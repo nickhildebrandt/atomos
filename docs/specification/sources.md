@@ -1215,6 +1215,7 @@ source added after it is entered by the block that adds it.
 | M0.309 | - | in force | REQ-CI-619, REQ-CI-767 |
 | M0.318 | - | in force | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
 | M0.324 | - | in force | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
+| M0.493 | - | in force | REQ-CI-490, REQ-CI-641, REQ-CI-642 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

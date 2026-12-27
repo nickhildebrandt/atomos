@@ -15,20 +15,41 @@
 //!   beside the running tests -- the next in order that fits, where the
 //!   next does not; one at least.
 //! - **A machine is admitted** by what it is given: before QEMU starts, the
-//!   side that starts it reserves its memory at the run's broker
-//!   ([`broker`], `atomos_qemu::reservation`), and waits until the room is
-//!   there -- `atomos test` the memory of every machine of a boot in one
-//!   request before the first of them starts, the harness's
-//!   `atomos_testkit::qemu::Machine` each machine's as it starts it. A test
-//!   is counted at the larger of its estimate and its machines'
+//!   side that starts it reserves the whole memory the machine is given and
+//!   QEMU's own beside it at the run's broker ([`broker`],
+//!   `atomos_qemu::reservation`), holds it for as long as the machine lives,
+//!   and waits until the room is there -- `atomos test` the memory of every
+//!   machine of a boot in one request before the first of them starts, the
+//!   harness's `atomos_testkit::qemu::Machine` each machine's as it starts
+//!   it. A test is counted at the larger of its estimate and its machines'
 //!   reservations ([`ledger`]): what its machines are given is the least it
-//!   holds, and its history only ever raises that.
+//!   holds, and its history only ever raises that, never stands in for it.
 //!   Admitting by history alone let twenty-one tests start in 241.9 GiB
 //!   whose plane machines, at their 16 GiB floor (Q-513), wanted more than
-//!   that together (atomos-build17, 2026-12-24).
+//!   that together (atomos-build17, 2026-12-24), and fourteen plane
+//!   machines of 16 GiB each fill a host of 251 GiB with no swap, each
+//!   resident whole within seconds of its start (atomos-build23,
+//!   2026-12-26).
+//! - **The room is the run's own** ([`room`]): the least of what the run's
+//!   own control groups have left of their bounds, the bounds of the groups
+//!   above it that it shares with other runs, and the host's memory, read by
+//!   the runner as the run starts -- never what other runs hold, which
+//!   ends. A machine larger than the room is refused at once, saying so,
+//!   rather than run alone; and at every grant what the host has free and
+//!   what every bounded group has left are read again, beside what each
+//!   test's machines hold -- their QEMUs' resident memory -- so that what
+//!   another run took meanwhile, or a machine granted has not yet touched,
+//!   is never given twice.
+//! - **A machine the kernel killed for want of memory** in a test's groups
+//!   is said after what the test said ([`control_groups::killed_for_memory`]):
+//!   at the run's bound the kernel kills in the run's own groups, and the
+//!   machine ends without a word.
 //! - **A wait for room is no time of the test's own:** it is left out of
 //!   its time, which the stage judges and keeps, and its deadline is moved
-//!   by it; the time is said beside the test.
+//!   by it; the time is said beside the test. Where every running test
+//!   waits, and only for what other runs hold, nothing of the run's ends to
+//!   free it and nothing says when theirs will: that wait is said, and
+//!   counts against the tests' deadlines, so that it ends.
 //!
 //! Each test is a process of its own -- its program run with `--exact`
 //! and its name, one thread -- in its crate's directory, what it says
@@ -36,8 +57,8 @@
 //! control groups (`atomos_ci::control_groups`), it is born in its group
 //! under `tests/` (`cargo xtask control-groups exec`), is told its group
 //! under `builds/`, its two groups' memory is read every [`LOOK`] --
-//! `anon` and `shmem`, what its programs and its machines hold, never the
-//! page cache, which the kernel gives back -- and its groups are emptied
+//! what they hold that the kernel cannot give back at once
+//! ([`control_groups::held`]), never the page cache of files -- and its groups are emptied
 //! when it ends, before its memory is given back. How it came out is
 //! written to `<results>/<test>.done`: its status, its seconds, the most
 //! it held or reserved in mebibytes (`-` where neither was measured) and
@@ -52,6 +73,7 @@
 
 pub mod broker;
 pub mod ledger;
+pub mod room;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
@@ -68,7 +90,7 @@ use crate::control_groups;
 use crate::history::{self, Fields};
 use crate::process::{Program, Started};
 use broker::{Broker, Event};
-use ledger::{Account, Ledger, Ticket};
+use ledger::{Account, Free, Ledger, Refusal, Ticket};
 
 /// How often a test's memory is read and its deadline looked at: every two
 /// seconds, as the stage always measured its tests.
@@ -149,11 +171,12 @@ pub struct Test {
 pub struct Run {
     /// How many tests run at once at most.
     pub jobs: usize,
-    /// The room, in mebibytes: the memory free as the run starts, less
-    /// what is kept for the rest of the host. Counted however many tests
-    /// may run at once: a cap on their number never lets their machines
-    /// past the memory.
-    pub room: u64,
+    /// Where the kernel says what the run's machines have room for: the
+    /// room, what it has free as the run starts, and what the host has
+    /// free at each decision ([`room`]). Counted however many tests may run
+    /// at once: a cap on their number never lets their machines past the
+    /// memory.
+    pub host: room::Host,
     /// The scope the stage laid its control groups in, where it did.
     pub scope: Option<PathBuf>,
     /// The program a test is born in its group by: the driver itself,
@@ -185,6 +208,9 @@ pub enum Error {
     /// be found.
     #[error("the driver's own program could not be found")]
     Driverless(#[source] std::io::Error),
+    /// What the run's machines have room for could not be read.
+    #[error("what the run's machines have room for could not be read")]
+    Room(#[source] room::Error),
     /// The broker's socket could not be made.
     #[error("the broker of the run's memory could not listen")]
     Broker {
@@ -232,6 +258,9 @@ struct Running {
     since: Option<Instant>,
     /// What it waited for room before.
     waited: Duration,
+    /// What of its waiting was spent while every running test waited only
+    /// for what other runs hold: counted against its deadline.
+    unspared: Duration,
 }
 
 impl Running {
@@ -256,25 +285,30 @@ impl Running {
         self.waited += ended.map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
     }
 
+    /// What its groups hold now, in mebibytes ([`control_groups::held`]):
+    /// none where it runs in no groups of its own. A group that cannot be
+    /// read -- emptied as its test ended -- holds nothing.
+    fn holding(&self) -> Option<u64> {
+        self.groups.as_ref().map(|groups| {
+            groups
+                .iter()
+                .filter_map(|group| control_groups::held(group).ok())
+                .fold(0, u64::saturating_add)
+                >> 20
+        })
+    }
+
+    /// Its processes ([`processes`]).
+    fn processes(&self, host: &room::Host) -> Vec<u32> {
+        processes(self.groups.as_ref(), self.started.pid(), host)
+    }
+
     /// Its groups' memory read, the most kept.
     fn measured(&mut self) {
-        if let Some(groups) = &self.groups {
-            let held = groups.iter().map(|group| held(group)).sum::<u64>() >> 20;
+        if let Some(held) = self.holding() {
             self.peak = Some(self.peak.unwrap_or(0).max(held));
         }
     }
-}
-
-/// What a group's programs and machines hold, in bytes: `anon` and
-/// `shmem` of its `memory.stat`; nothing where it cannot be read.
-fn held(group: &Path) -> u64 {
-    std::fs::read_to_string(group.join("memory.stat"))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.split_once(' '))
-        .filter(|(key, _)| matches!(*key, "anon" | "shmem"))
-        .filter_map(|(_, bytes)| bytes.trim().parse::<u64>().ok())
-        .sum()
 }
 
 /// A run under way.
@@ -291,6 +325,11 @@ struct Runner<'a> {
     /// the next finds it stuck on the same, it is, and not a machine's end
     /// still on its way to the run.
     stuck: Option<Vec<Ticket>>,
+    /// Whether the last look found every running test waiting only for
+    /// what other runs hold ([`Ledger::waits_on_others`]).
+    others: bool,
+    /// When the last look was.
+    looked_at: Instant,
     most: usize,
 }
 
@@ -299,9 +338,13 @@ struct Runner<'a> {
 ///
 /// # Errors
 ///
-/// Where the broker could not listen, a test's end could not be waited
-/// for or how it came out not written, or the run was ended by a signal.
+/// Where the room could not be read, the broker could not listen, a test's
+/// end could not be waited for or how it came out not written, or the run
+/// was ended by a signal.
 pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Result<usize, Error> {
+    let reading = run.host.read().map_err(Error::Room)?;
+    let (room, said) = run.host.room(&reading);
+    Output::new(false).note(&said_room(room, said));
     let (sender, events) = mpsc::channel();
     let broker = Broker::listening(run.sockets.as_deref(), sender.clone())
         .map_err(|source| Error::Broker { source })?;
@@ -317,10 +360,12 @@ pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Resul
         broker,
         events,
         sender,
-        ledger: Ledger::new(run.room),
+        ledger: Ledger::new(room),
         running: BTreeMap::new(),
         answers: BTreeMap::new(),
         stuck: None,
+        others: false,
+        looked_at: Instant::now(),
         most: 0,
     };
     let mut accounts: Account = 0;
@@ -347,7 +392,7 @@ pub fn run(run: &Run, tests: Vec<Test>, estimate: impl Fn(&str) -> u64) -> Resul
             Ok(event) => runner.handled(event)?,
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
         }
-        runner.settled();
+        runner.settled()?;
         if Instant::now() >= look {
             runner.looked(
                 atomos_syscall_process::process::noted_signal()
@@ -430,6 +475,7 @@ impl Runner<'_> {
                 waiting: 0,
                 since: None,
                 waited: Duration::ZERO,
+                unspared: Duration::ZERO,
             },
         );
         self.most = self.most.max(self.running.len());
@@ -445,19 +491,25 @@ impl Runner<'_> {
                 account,
                 mebibytes,
                 answer,
-            } => {
-                if self.ledger.ask(account, ticket, mebibytes) {
+            } => match self.ledger.ask(account, ticket, mebibytes) {
+                Ok(()) => {
                     if let Some(running) = self.running.get_mut(&account) {
                         running.asked(now);
                     }
                     self.answers.insert(ticket, (account, answer));
-                } else {
-                    said(
-                        &answer,
-                        &broker::refused(&format!("no test of account {account} runs")),
-                    );
                 }
-            }
+                Err(Refusal::Unrun) => said(
+                    &answer,
+                    &broker::refused(&format!("no test of account {account} runs")),
+                ),
+                Err(Refusal::Larger { room }) => said(
+                    &answer,
+                    &broker::refused(&format!(
+                        "{mebibytes} MiB is more than the run's room of {room} MiB: \
+                             it never fits, and is not waited for"
+                    )),
+                ),
+            },
             Event::Unread { said: line, answer } => said(
                 &answer,
                 &broker::refused(&format!(
@@ -482,16 +534,33 @@ impl Runner<'_> {
         Some(answer)
     }
 
-    /// The requests the ledger grants now, answered.
-    fn settled(&mut self) {
+    /// The requests the ledger grants now, by what the host has free now
+    /// and what each running test's machines hold, answered. Nothing is
+    /// read where nothing waits.
+    fn settled(&mut self) -> Result<(), Error> {
+        if self.answers.is_empty() {
+            return Ok(());
+        }
+        let host = &self.run.host;
+        let reading = host.read().map_err(Error::Room)?;
+        let free = Free {
+            mebibytes: reading.least(),
+            own: reading.own,
+            resident: self
+                .running
+                .iter()
+                .map(|(account, running)| (*account, host.machines(&running.processes(host))))
+                .collect(),
+        };
         let now = Instant::now();
-        let granted = self.ledger.granted();
+        let granted = self.ledger.granted(&free);
         for answer in granted
             .into_iter()
             .filter_map(|ticket| self.unanswered(ticket, now))
         {
             said(&answer, broker::GRANTED);
         }
+        Ok(())
     }
 
     /// The requests the ledger refuses, answered, where this look and the
@@ -519,18 +588,35 @@ impl Runner<'_> {
     }
 
     /// Every running test's memory read and its deadline held to, moved by
-    /// what it waited for room, and a run stuck since the last look
-    /// unstuck; on `signal`, one the run noted, every test ended as the
-    /// runner is dropped.
+    /// what it waited for room -- but for what it waited while every test
+    /// waited only for what other runs hold, said as that begins -- and a
+    /// run stuck since the last look unstuck; on `signal`, one the run
+    /// noted, every test ended as the runner is dropped.
     fn looked(&mut self, signal: Option<i32>) -> Result<(), Error> {
         if let Some(signal) = signal {
             return Err(Error::Interrupted(signal));
         }
         self.unstuck();
         let now = Instant::now();
+        let since = now.saturating_duration_since(self.looked_at);
+        self.looked_at = now;
+        let others = self.ledger.waits_on_others();
+        if others && !self.others {
+            Output::new(false).note(&format!(
+                "every running test waits for memory that only other runs hold -- the host's \
+                 free memory, or what a control group shared with them has left -- and none of \
+                 this run's ends to free it: the wait counts against each test's deadline \
+                 until a machine is granted ({} waiting)",
+                self.ledger.waiting().len()
+            ));
+        }
+        self.others = others;
         for running in self.running.values_mut() {
             running.measured();
-            let within = running.deadline + running.waited(now);
+            if others && running.waiting > 0 {
+                running.unspared += since;
+            }
+            let within = (running.deadline + running.waited(now)).saturating_sub(running.unspared);
             unwaited(running.started.hold_to(within), &running.name)?;
         }
         Ok(())
@@ -567,6 +653,9 @@ impl Runner<'_> {
         if let Some(emptied) = emptied {
             Output::new(false).error(&format!("{}: {emptied}", running.name));
         }
+        if let Some(groups) = &running.groups {
+            killed(self.run, &running.name, groups)?;
+        }
         let done = format!(
             "{status} {:.3} {peak} {:.3}\n",
             seconds.as_secs_f64(),
@@ -590,6 +679,98 @@ impl Runner<'_> {
         }
         Ok(())
     }
+}
+
+/// What the run says of its `room`, in mebibytes, and what `said` it: the
+/// figure the stage's log keeps, and where it came from.
+fn said_room(room: u64, said: room::Said<'_>) -> String {
+    let gibibytes =
+        |mebibytes: u64| format!("{}.{} GiB", mebibytes / 1024, mebibytes % 1024 * 10 / 1024);
+    let source = match said {
+        room::Said::Own(group) => format!(
+            "what the run's own control group {} has left of its bound",
+            group.display()
+        ),
+        room::Said::Shared(group, bound) => format!(
+            "the bound of {}, which the run shares with others ({})",
+            group.display(),
+            gibibytes(bound >> 20)
+        ),
+        room::Said::Host => {
+            "the host's memory, no control group bounding the run tighter".to_owned()
+        }
+    };
+    format!(
+        "the machines' room: {}, {source}; what the host has free, and what every bounded \
+         group has left, is read at every grant",
+        gibibytes(room)
+    )
+}
+
+/// The processes of a test whose first is `pid`: those of its `groups`,
+/// where it runs in any, else `pid` and its descendants
+/// ([`room::Host::descendants`]). A group that cannot be read has none.
+fn processes(groups: Option<&[PathBuf; 2]>, pid: u32, host: &room::Host) -> Vec<u32> {
+    match groups {
+        Some(groups) => groups
+            .iter()
+            .filter_map(|group| control_groups::processes(group).ok())
+            .flatten()
+            .collect(),
+        None => host.descendants(pid),
+    }
+}
+
+/// Within what the kernel kills for want of memory: the tightest bound
+/// over the run ([`room::Host::bounding`]), else the host's memory.
+fn within(bounding: Option<(&Path, u64)>) -> String {
+    bounding.map_or_else(
+        || "the host's memory".to_owned(),
+        |(group, _)| format!("the bound of {}", group.display()),
+    )
+}
+
+/// What the kernel's out-of-memory killer killed of `test`'s in its
+/// `groups`, said after what the test said (`<results>/<test>.log`) and on
+/// the stage's standard error: where the run's bound is reached the kernel
+/// kills in the run's own groups, and a machine killed so ends without a
+/// word, which its test reads as a machine that stopped answering. A count
+/// that cannot be read is said on the stage's standard error.
+fn killed(run: &Run, test: &str, groups: &[PathBuf; 2]) -> Result<(), Error> {
+    let mut killed = 0;
+    for group in groups {
+        match control_groups::killed_for_memory(group) {
+            Ok(count) => killed += count,
+            Err(error) => {
+                Output::new(false).error(&format!(
+                    "{test}: whether the kernel killed any of its processes for want of memory \
+                     is not known: {}",
+                    atomos_error::said(&error)
+                ));
+                return Ok(());
+            }
+        }
+    }
+    if killed == 0 {
+        return Ok(());
+    }
+    let sentence = format!(
+        "the kernel killed {killed} of this test's processes for want of memory within \
+         {} (oom_kill of its groups' memory.events): a machine of the test's that \
+         ended without a word was killed so, and did not hang",
+        within(run.host.bounding())
+    );
+    let log = run.results.join(format!("{test}.log"));
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&log)
+        .and_then(|mut file| {
+            use std::io::Write as _;
+            writeln!(file, "{sentence}")
+        })
+        .map_err(|source| Error::Unwritten(test.to_owned(), log, source))?;
+    Output::new(false).error(&format!("{test}: {sentence}"));
+    Ok(())
 }
 
 /// A failed `test`'s record kept in `kept`: what it said, in `results`, as
@@ -624,14 +805,15 @@ fn written(run: &Run, test: &str, done: &str) -> Result<(), Error> {
 }
 
 /// What a misused `acceptance` says.
-pub const USAGE: &str = "acceptance takes <memory> <tier> <jobs> <room> <scope|-> <directory> \
-                         <binary> <results> [--ignored], each test's deadline in seconds and its \
-                         name on standard input, a tab between, a line each";
+pub const USAGE: &str = "acceptance takes <memory> <tier> <jobs> <scope|-> <directory> <binary> \
+                         <results> [--ignored], each test's deadline in seconds and its name on \
+                         standard input, a tab between, a line each";
 
-/// `cargo xtask acceptance <memory> <tier> <jobs> <room> <scope|->
-/// <directory> <binary> <results> [--ignored]`: the tests named on
-/// standard input run ([`run`]), each estimated by the history of what it
-/// held in `<memory>` ([`needs`]); answers the most that ran at once.
+/// `cargo xtask acceptance <memory> <tier> <jobs> <scope|-> <directory>
+/// <binary> <results> [--ignored]`: the tests named on standard input run
+/// ([`run`]) in the room this process's own control group and the host
+/// leave ([`room`]), each estimated by the history of what it held in
+/// `<memory>` ([`needs`]); answers the most that ran at once.
 pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
@@ -639,11 +821,11 @@ pub fn main(arguments: &[String]) -> ExitCode {
         [asked @ .., "--ignored"] => (asked, true),
         asked => (asked, false),
     };
-    let [memory, tier, jobs, room, scope, directory, binary, results] = asked else {
+    let [memory, tier, jobs, scope, directory, binary, results] = asked else {
         output.error(USAGE);
         return ExitCode::from(crate::task::USAGE);
     };
-    let (Ok(jobs), Ok(room)) = (jobs.parse::<usize>(), room.parse::<u64>()) else {
+    let Ok(jobs) = jobs.parse::<usize>() else {
         output.error(USAGE);
         return ExitCode::from(crate::task::USAGE);
     };
@@ -665,9 +847,15 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let fields = history::fields(&history);
     let run = std::env::current_exe()
         .map_err(Error::Driverless)
-        .map(|driver| Run {
+        .and_then(|driver| {
+            Ok((
+                driver,
+                room::Host::of(&crate::machine::Kernel::this()).map_err(Error::Room)?,
+            ))
+        })
+        .map(|(driver, host)| Run {
             jobs,
-            room,
+            host,
             scope: (*scope != "-").then(|| PathBuf::from(scope)),
             driver,
             directory: PathBuf::from(directory),
@@ -723,15 +911,42 @@ mod tests {
 
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
-    use super::{Error, Run, Runner, Test, UNMEASURED, UNSTARTED, needs, records, run, test};
+    use super::{
+        Error, Run, Runner, Test, UNMEASURED, UNSTARTED, needs, processes, records, run, test,
+        within,
+    };
     use crate::history::fields;
+
+    /// The files of a kernel of `directory`'s own.
+    fn kernel_in(directory: &Path) -> crate::machine::Kernel {
+        crate::machine::Kernel {
+            meminfo: directory.join("meminfo"),
+            cgroup: directory.join("cgroup"),
+            groups: directory.join("groups"),
+            hostname: directory.join("hostname"),
+            processes: directory.join("processes"),
+        }
+    }
+
+    /// A host of `directory`'s own of `mebibytes`, whose kernel says all of
+    /// them are free, the process in no bounded group.
+    fn host_with(directory: &Path, mebibytes: u64) -> super::room::Host {
+        let kernel = kernel_in(directory);
+        std::fs::write(
+            &kernel.meminfo,
+            format!("MemTotal: {0} kB\nMemAvailable: {0} kB\n", mebibytes * 1024),
+        )
+        .expect("written");
+        std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
+        super::room::Host::of(&kernel).expect("this process's group read")
+    }
 
     /// A run of `binary` in `directory`, three at a time in 4 GiB, laid in
     /// `scope` where one is given, born there by `driver`.
     fn asked(directory: &Path, binary: &Path, scope: Option<&Path>, driver: &Path) -> Run {
         Run {
             jobs: 3,
-            room: 4096,
+            host: host_with(directory, 4096),
             scope: scope.map(Path::to_owned),
             driver: driver.to_owned(),
             directory: directory.to_owned(),
@@ -748,6 +963,36 @@ mod tests {
         Test {
             name: name.to_owned(),
             deadline: atomos_testkit::timeout::Timeout::Start.duration(),
+        }
+    }
+
+    /// A driver in `here` that bears a test in its groups, as `cargo xtask
+    /// control-groups exec` does, writing `<test>.born` where it does.
+    fn driver_in(here: &Path) -> PathBuf {
+        let driver = here.join("driver");
+        atomos_testkit::executable::write(
+            &driver,
+            "#!/bin/sh\n[ \"$1 $2 $5\" = 'control-groups exec --' ] || exit 9\n\
+             printf '%s\\n' \"$4\" >\"$4.born\"\nshift 5\nexec \"$@\"\n",
+            0o755,
+        );
+        driver
+    }
+
+    /// `test`'s two groups under `scope`, empty and holding nothing, the
+    /// kernel having killed `killed` of its processes in the first.
+    fn emptied(scope: &Path, test: &str, killed: u64) {
+        for (group, killed) in [("tests", killed), ("builds", 0)] {
+            let at = scope.join(group).join(test);
+            std::fs::create_dir_all(&at).expect("made");
+            std::fs::write(at.join("memory.current"), "0\n").expect("written");
+            std::fs::write(at.join("memory.stat"), "anon 0\nfile 0\nshmem 0\n").expect("written");
+            std::fs::write(
+                at.join("memory.events"),
+                format!("oom {killed}\noom_kill {killed}\n"),
+            )
+            .expect("written");
+            std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
         }
     }
 
@@ -818,38 +1063,57 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-490, REQ-CI-642. Technique: scenario (a run laid
-    /// in control groups, its groups read). Oracle: specification: a test
-    /// born through the driver, its groups' anon and shmem the most it
-    /// held, its groups emptied, and a group that cannot be emptied said.
+    /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
+    /// run laid in control groups, its groups read). Oracle: specification:
+    /// a test born through the driver, what its groups held that the
+    /// kernel cannot give back at once the most it held, its groups
+    /// emptied, a group that cannot be emptied said, what the kernel killed
+    /// of a test's for want of memory said after what the test said, and
+    /// nothing said of a test it killed nothing of.
     #[test]
     fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let here = directory.path();
-        let driver = here.join("driver");
-        atomos_testkit::executable::write(
-            &driver,
-            "#!/bin/sh\n[ \"$1 $2 $5\" = 'control-groups exec --' ] || exit 9\n\
-             printf '%s\\n' \"$4\" >\"$4.born\"\nshift 5\nexec \"$@\"\n",
-            0o755,
-        );
+        let driver = driver_in(here);
         let binary = here.join("program");
         atomos_testkit::executable::write(&binary, "#!/bin/sh\necho \"$@\"\n", 0o755);
         let scope = here.join("scope");
-        for (group, stat) in [
-            ("tests", "anon 2097152\nfile 99999999\nshmem 1048576\n"),
-            ("builds", "anon 1048576\n"),
+        // A machine of the test's killed by the kernel for want of memory,
+        // in its group under `tests/`.
+        // Its groups hold three mebibytes beside five of page cache, one of
+        // them shared memory, and one: four.
+        for (group, current, stat, events) in [
+            (
+                "tests",
+                "8388608\n",
+                "anon 2097152\nfile 6291456\nshmem 1048576\n",
+                "oom 1\noom_kill 1\n",
+            ),
+            (
+                "builds",
+                "1048576\n",
+                "anon 1048576\nfile 0\nshmem 0\n",
+                "oom 0\noom_kill 0\n",
+            ),
         ] {
             let at = scope.join(group).join("measured");
             std::fs::create_dir_all(&at).expect("made");
+            std::fs::write(at.join("memory.current"), current).expect("written");
             std::fs::write(at.join("memory.stat"), stat).expect("written");
+            std::fs::write(at.join("memory.events"), events).expect("written");
             std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
         }
+        emptied(&scope, "spared", 0);
         // A test whose groups were never made: nothing measured, and its
         // groups said, as they cannot be emptied.
         let run_of = asked(here, &binary, Some(&scope), &driver);
-        let most = run(&run_of, vec![named("measured"), named("unmade")], |_| 1).expect("ran");
-        assert_eq!(most, 2);
+        let most = run(
+            &run_of,
+            vec![named("measured"), named("unmade"), named("spared")],
+            |_| 1,
+        )
+        .expect("ran");
+        assert_eq!(most, 3);
         let done = |name: &str| {
             std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end written")
         };
@@ -868,7 +1132,20 @@ mod tests {
         );
         assert_eq!(
             std::fs::read_to_string(here.join("measured.log")).expect("said"),
-            "--exact measured --test-threads=1\n"
+            "--exact measured --test-threads=1\n\
+             the kernel killed 1 of this test's processes for want of memory within the \
+             host's memory (oom_kill of its groups' memory.events): a machine of the test's \
+             that ended without a word was killed so, and did not hang\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(here.join("unmade.log")).expect("said"),
+            "--exact unmade --test-threads=1\n",
+            "nothing said of kills it cannot count"
+        );
+        assert_eq!(
+            std::fs::read_to_string(here.join("spared.log")).expect("said"),
+            "--exact spared --test-threads=1\n",
+            "nothing said where nothing was killed"
         );
         for group in ["tests", "builds"] {
             assert_eq!(
@@ -883,6 +1160,73 @@ mod tests {
             "nothing it held: {}",
             done("unmade")
         );
+    }
+
+    /// Verifies: REQ-CI-490. Technique: fault injection (the test's log
+    /// gone as it ends). Oracle: specification: a kill of the kernel's that
+    /// cannot be said after what the test said fails the run, naming the
+    /// log.
+    #[test]
+    fn a_kill_that_cannot_be_said_after_what_the_test_said_fails_the_run() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let driver = driver_in(here);
+        let binary = here.join("program");
+        atomos_testkit::executable::write(
+            &binary,
+            format!("#!/bin/sh\nrm '{}'/\"$2.log\"\n", here.display()),
+            0o755,
+        );
+        let scope = here.join("scope");
+        emptied(&scope, "gone", 1);
+        let run_of = asked(here, &binary, Some(&scope), &driver);
+        let error = run(&run_of, vec![named("gone")], |_| 1).expect_err("unsaid");
+        assert!(
+            matches!(&error, Error::Unwritten(test, log, _)
+                if test == "gone" && *log == here.join("gone.log")),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-CI-490. Technique: partition (a bounded group over
+    /// the run, none). Oracle: specification: a kill is said within the
+    /// tightest bound over the run, else within the host's memory.
+    #[test]
+    fn a_kill_is_said_within_the_tightest_bound_or_the_host_s_memory() {
+        assert_eq!(within(None), "the host's memory");
+        assert_eq!(
+            within(Some((Path::new("/sys/fs/cgroup/user.slice"), 1 << 30))),
+            "the bound of /sys/fs/cgroup/user.slice"
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (a test in its groups,
+    /// one in none; a group that cannot be read). Oracle: specification: a
+    /// test's processes are those of its groups where it runs in any, else
+    /// its first and their descendants; a group that cannot be read has
+    /// none.
+    #[test]
+    fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let groups = [here.join("tests/t"), here.join("builds/t")];
+        for (group, procs) in groups.iter().zip(["41\n", "52\n53\n"]) {
+            std::fs::create_dir_all(group).expect("made");
+            std::fs::write(group.join("cgroup.procs"), procs).expect("written");
+        }
+        for (pid, children) in [(7, "8"), (8, "")] {
+            let task = here.join(format!("processes/{pid}/task/{pid}"));
+            std::fs::create_dir_all(&task).expect("made");
+            std::fs::write(task.join("children"), children).expect("written");
+        }
+        let host = host_with(here, 4096);
+        let mut found = processes(Some(&groups), 7, &host);
+        found.sort_unstable();
+        assert_eq!(found, vec![41, 52, 53], "its groups', not its first's");
+        assert_eq!(processes(None, 7, &host), vec![7, 8]);
+        let unread = [groups[0].clone(), here.join("gone")];
+        assert_eq!(processes(Some(&unread), 7, &host), vec![41]);
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes of
@@ -1022,6 +1366,8 @@ mod tests {
             running: std::collections::BTreeMap::new(),
             answers: std::collections::BTreeMap::new(),
             stuck: None,
+            others: false,
+            looked_at: std::time::Instant::now(),
             most: 0,
         };
         let mut theirs = Vec::new();
@@ -1035,7 +1381,7 @@ mod tests {
                     answer: std::sync::Arc::new(ours),
                 })
                 .expect("asked");
-            runner.settled();
+            runner.settled().expect("settled");
             theirs.push(their);
         }
         runner.looked(None).expect("a look");
@@ -1063,6 +1409,134 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-641. Technique: state transition (the host's free
+    /// memory below a request, then above it). Oracle: specification: the
+    /// host's free memory is read at each decision, and a machine it cannot
+    /// hold waits, unanswered, until it can.
+    #[test]
+    fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it_has() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        let mut run_of = asked(here, here, None, here);
+        run_of.host = host_with(here, 10);
+        let (sender, events) = std::sync::mpsc::channel();
+        let mut ledger = Ledger::new(100);
+        ledger.admit(0, 10);
+        let mut runner = Runner {
+            run: &run_of,
+            broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
+            events,
+            sender,
+            ledger,
+            running: std::collections::BTreeMap::new(),
+            answers: std::collections::BTreeMap::new(),
+            stuck: None,
+            others: false,
+            looked_at: std::time::Instant::now(),
+            most: 0,
+        };
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        runner
+            .handled(Event::Asked {
+                ticket: 1,
+                account: 0,
+                mebibytes: 50,
+                answer: std::sync::Arc::new(ours),
+            })
+            .expect("asked");
+        runner.settled().expect("settled");
+        assert_eq!(runner.ledger.waiting(), vec![1], "ten free hold no fifty");
+        runner.looked(None).expect("a look");
+        runner.looked(None).expect("the next");
+        assert_eq!(
+            runner.ledger.waiting(),
+            vec![1],
+            "never refused for the host"
+        );
+        host_with(here, 60);
+        runner.settled().expect("settled");
+        assert_eq!(runner.ledger.waiting(), Vec::<u64>::new());
+        // The grant is written as it is decided: read without waiting.
+        theirs.set_nonblocking(true).expect("not waited on");
+        let mut said = [0; 8];
+        std::io::Read::read_exact(&mut theirs, &mut said).expect("its answer, written already");
+        assert_eq!(&said, b"granted\n");
+        // A host whose memory cannot be read ends the run, saying so.
+        std::fs::remove_file(here.join("meminfo")).expect("removed");
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        runner
+            .handled(Event::Asked {
+                ticket: 2,
+                account: 0,
+                mebibytes: 1,
+                answer: std::sync::Arc::new(ours),
+            })
+            .expect("asked");
+        let error = runner.settled().expect_err("unread");
+        assert!(
+            atomos_error::said(&error).starts_with(&format!(
+                "what the run's machines have room for could not be read: {} could not be read: ",
+                here.join("meminfo").display()
+            )),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (what says the room: the
+    /// host's memory, the run's own group, a group above it it shares).
+    /// Oracle: specification: the room is said with where it came from, and
+    /// a run whose room cannot be read starts nothing.
+    #[test]
+    fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
+        use super::room::Said;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        assert_eq!(
+            super::said_room(2048 + 512, Said::Host),
+            "the machines' room: 2.5 GiB, the host's memory, no control group bounding the run \
+             tighter; what the host has free, and what every bounded group has left, is read at \
+             every grant"
+        );
+        let slice = here.join("groups/gate.slice");
+        assert_eq!(
+            super::said_room(100 * 1024 + 100, Said::Own(&slice)),
+            format!(
+                "the machines' room: 100.0 GiB, what the run's own control group {} has left of \
+                 its bound; what the host has free, and what every bounded group has left, is \
+                 read at every grant",
+                slice.display()
+            )
+        );
+        let user = here.join("groups/user.slice");
+        assert_eq!(
+            super::said_room(231_936, Said::Shared(&user, 453 << 29)),
+            format!(
+                "the machines' room: 226.5 GiB, the bound of {}, which the run shares with others \
+                 (226.5 GiB); what the host has free, and what every bounded group has left, is \
+                 read at every grant",
+                user.display()
+            )
+        );
+        host_with(here, 4096);
+        std::fs::create_dir_all(slice.join("run.scope")).expect("made");
+        std::fs::write(slice.join("memory.max"), format!("{}\n", 239_u64 << 30)).expect("written");
+        std::fs::write(here.join("cgroup"), "0::/gate.slice/run.scope\n").expect("written");
+        let bounded = super::room::Host::of(&kernel_in(here)).expect("of");
+        // Its group's files unread: the run starts no test.
+        let run_of = Run {
+            host: bounded,
+            ..asked(here, here, None, here)
+        };
+        let error = run(&run_of, vec![named("never")], |_| 1).expect_err("unread");
+        assert!(
+            matches!(error, Error::Room(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(!here.join("never.log").exists(), "nothing started");
+    }
+
     /// Verifies: REQ-CI-641. Technique: partition over the events. Oracle:
     /// specification: a request of no running test and one that is no
     /// request are refused, saying why; a signal the run noted ends it.
@@ -1081,6 +1555,8 @@ mod tests {
             running: std::collections::BTreeMap::new(),
             answers: std::collections::BTreeMap::new(),
             stuck: None,
+            others: false,
+            looked_at: std::time::Instant::now(),
             most: 0,
         };
         let answered = |event: fn(UnixStream) -> Event, runner: &mut Runner<'_>| {
@@ -1101,6 +1577,25 @@ mod tests {
             &mut runner,
         );
         assert_eq!(refused, "refused no test of account 4 runs\n");
+        // A machine of a running test larger than the room is refused at
+        // once, saying the room.
+        runner.ledger.admit(4, 1);
+        let larger = answered(
+            |answer| Event::Asked {
+                ticket: 9,
+                account: 4,
+                mebibytes: 4097,
+                answer: std::sync::Arc::new(answer),
+            },
+            &mut runner,
+        );
+        assert_eq!(
+            larger,
+            "refused 4097 MiB is more than the run's room of 4096 MiB: it never fits, and is \
+             not waited for\n"
+        );
+        assert_eq!(runner.ledger.waiting(), Vec::<u64>::new());
+        runner.ledger.end(4);
         let unread = answered(
             |answer| Event::Unread {
                 said: "release\n".to_owned(),
