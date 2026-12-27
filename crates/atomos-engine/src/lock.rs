@@ -1048,6 +1048,24 @@ pub fn heard(
     Ok((heard, origin, said))
 }
 
+/// Whether a build that takes `taken` -- a record, or else a lock list, as
+/// [`heard`] takes them -- may wait for snapshot.debian.org's import of the
+/// archive's state ([`in_state`]): where it installs packages, and the one it
+/// takes names a state. A build that names none asks the archive as it is
+/// now, and never waits.
+#[must_use]
+pub fn waits((recorded, locking): (Option<&Recorded>, Option<&Locking>), installs: bool) -> bool {
+    installs
+        && match (recorded, locking) {
+            (Some(recorded), _) => recorded
+                .archive
+                .as_ref()
+                .is_some_and(|archive| archive.state.is_some()),
+            (None, Some(locking)) => locking.lock.state().is_some(),
+            (None, None) => false,
+        }
+}
+
 /// The archive in the state a lock list or a record names -- `state`, the
 /// digest of `releases` ([`upstream::state_of`]) -- and where the build
 /// takes its indexes and packages from: the one decision of both ways
