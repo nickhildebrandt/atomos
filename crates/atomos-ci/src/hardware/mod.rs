@@ -121,7 +121,8 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         minutes besides unless --within says), lid, camera, sound, wifi, idle-memory,
         idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
-        45), storm, seal-opening (how this start opened what the TPM seals: run once after
+        45), storm, undriven-graphics (an NVIDIA card no driver takes asleep and cut from
+        its power), seal-opening (how this start opened what the TPM seals: run once after
         each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
         --samples MiB, and read back past the cache), and rollback, which judges a trial
         reboot --rollback left on the machine and takes it away; the firmware's and the
@@ -149,7 +150,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 30] = [
+pub const CLAIMS: [&str; 31] = [
     "suspend",
     "power",
     "thermal",
@@ -178,6 +179,7 @@ pub const CLAIMS: [&str; 30] = [
     "attack-surface",
     "app-memory",
     "storm",
+    "undriven-graphics",
     "seal-opening",
     "restore-rate",
 ];
@@ -482,7 +484,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, undriven-graphics, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.

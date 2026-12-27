@@ -86,7 +86,7 @@ pub const ESP: u64 = 1 << 30;
 
 /// A slot for the system image: eight gibibytes (decision 0061). The largest
 /// system atomos can plausibly build -- a GNOME desktop, an office suite,
-/// every firmware, NVIDIA's driver and CUDA, developer tools -- packs to
+/// every firmware, developer tools -- packs to
 /// about five at 128 KiB blocks ([measurement 0092]: 5.0 GiB, 6.5 on the
 /// most pessimistic ratio, 6.8 with every recommend), and the 64 KiB blocks
 /// of [`crate::squashfs::BLOCK_SIZE`] make an image 1.9 to 3.6 % larger
