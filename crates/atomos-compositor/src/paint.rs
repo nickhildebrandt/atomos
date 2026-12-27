@@ -8,7 +8,8 @@
 //! background. What of them a frame draws is the scene's to find
 //! ([`crate::scene`]): only what changed since the frame its buffer holds,
 //! and nothing hidden under an opaque window. A capture draws the same
-//! elements but the flash, whole ([`crate::capture`]). Over all of it, where
+//! elements but the flash, the handover frame and every surface of a
+//! trusted role, whole ([`crate::capture::elements`]). Over all of it, where
 //! it covers anything, the handover frame (decision 0269): black, and the
 //! firmware's logo where the firmware drew it, each at the share it covers,
 //! so that the frame and the content cross-fade. Effects and shadows come
@@ -296,7 +297,8 @@ fn height(rect: Rect) -> i32 {
 /// The elements of every window's surfaces of `desktop` on `view`, bottom
 /// to top, with the overview's colours and the place a dragged window
 /// would go: what a frame shows but the pointer and the compositor's own
-/// indicators, and what a capture takes ([`crate::capture`]).
+/// indicators. A capture takes the same but what it leaves out
+/// ([`crate::capture::elements`]).
 #[must_use]
 pub fn windows<'a>(desktop: &'a Desktop, view: &View) -> Vec<Element<'a>> {
     desktop
@@ -395,12 +397,19 @@ pub fn cursor_on<'a>(shown: Cursor<'a>, pointer: (f64, f64), view: &View) -> Cur
 /// shows one.
 #[must_use]
 pub fn cursor<'a>(desktop: &'a Desktop, view: &View) -> Option<Element<'a>> {
-    let on = cursor_on(
+    Some(pointer(
         desktop.cursor(view.scale)?,
         desktop.pointer_position(),
         view,
-    );
-    Some(Element {
+    ))
+}
+
+/// The element of the pointer `shown` at `position` in the logical space,
+/// on `view`: its image where [`cursor_on`] puts it.
+#[must_use]
+pub fn pointer<'a>(shown: Cursor<'a>, position: (f64, f64), view: &View) -> Element<'a> {
+    let on = cursor_on(shown, position, view);
+    Element {
         content: Content::Texture {
             texture: on.texture,
             source: Rect::of(on.texture.size()),
@@ -409,7 +418,7 @@ pub fn cursor<'a>(desktop: &'a Desktop, view: &View) -> Option<Element<'a>> {
         clip: Rect::of(view.size),
         alpha: 1.0,
         opaque: Opaque::NONE,
-    })
+    }
 }
 
 /// `colour` filling `destination`, shown inside `clip`.
