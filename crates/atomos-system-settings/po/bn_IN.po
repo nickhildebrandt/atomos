@@ -34,7 +34,7 @@ msgid "Control how you connect to Wi-Fi networks"
 msgstr "কীভাবে আপনি Wi-Fi নেটওয়ার্কগুলিতে সংযুক্ত হন তা নিয়ন্ত্রণ করুন"
 
 msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
-msgstr "নেটওয়ার্ক;বেতার;Wi-Fi;Wifi;IP;LAN;প্রক্সি;WAN;ব্রডব্যান্ড;মোডেম;ব্লুটুথ;vpn;vlan;ব্রিজ;বন্ড;DNS;"
+msgstr "নেটওয়ার্ক;বেতার;Wi-Fi;Wifi;IP;LAN;প্রক্সি;WAN;ব্রডব্যান্ড;মোডেম;vpn;vlan;ব্রিজ;বন্ড;DNS;"
 
 msgid "Network"
 msgstr "নেটওয়ার্ক"
@@ -42,17 +42,8 @@ msgstr "নেটওয়ার্ক"
 msgid "Control how you connect to the Internet"
 msgstr "ইন্টারনেটের সংগে আপনার সংযোগের ধরন নিয়ন্ত্রণ করুন"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "নেটওয়ার্ক;আইপি;LAN;প্রক্সি;WAN;ব্রডব্যান্ড;মোডেম;ব্লুটুথ;VPN;ডিএনএস;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth চালু এবং বন্ধ করুন এবং আপনার ডিভাইসগুলি সংযুক্ত করুন"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "ভাগ;ভাগকরা;ব্লুটুথ;ওবেক্স;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "নেটওয়ার্ক;আইপি;LAN;প্রক্সি;WAN;ব্রডব্যান্ড;মোডেম;VPN;ডিএনএস;"
 
 msgid "Displays"
 msgstr "প্রদর্শন"
@@ -69,8 +60,8 @@ msgstr "শব্দ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "শব্দের মাত্রা, ইনপুট, আউটপুট, এবং সর্তকতা শব্দ পরিবর্তন করুন"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "কার্ড;মাইক্রোফোন;ভলিউম;বিবর্ণ;ব্যালেন্স;ব্লুটুথ;হেডসেট;অডিও;আউটপুট;ইনপুট;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "কার্ড;মাইক্রোফোন;ভলিউম;বিবর্ণ;ব্যালেন্স;হেডসেট;অডিও;আউটপুট;ইনপুট;"
 
 msgid "Power"
 msgstr "পাওয়ার"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "নাম (_N)"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "কোনো Bluetooth পাওয়া যায়নি"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "ব্লুটুথ বন্ধ আছে"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ডিভাইসগুলি"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

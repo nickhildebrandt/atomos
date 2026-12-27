@@ -42,16 +42,7 @@ msgstr "Ret"
 msgid "Control how you connect to the Internet"
 msgstr "Controlar cómo se connecta ta Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Activar y desactivar o Bluetooth y connectar os tuyos dispositivos"
-
-msgid "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
 
 msgid "Displays"
@@ -69,7 +60,7 @@ msgstr "Son"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Cambiar o volumen de dentrada y salida de son y as alertas sonoras"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_Nombre"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr ""
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr ""
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Dispositivos"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
