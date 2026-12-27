@@ -61,6 +61,8 @@ pub(crate) struct Typist {
     pub(crate) committed: Vec<ServerTextInput>,
     /// Each text input destroyed.
     pub(crate) inputs_destroyed: usize,
+    /// How often a surface's commit applied a cursor rectangle that moved.
+    pub(crate) cursors_moved: usize,
     /// What the input method committed, in order.
     pub(crate) sent: Vec<Sent>,
     /// How many of its commits answered late, after a `supersede`.
@@ -120,6 +122,7 @@ impl Typist {
             seat,
             committed: Vec::new(),
             inputs_destroyed: 0,
+            cursors_moved: 0,
             sent: Vec::new(),
             arrived: 0,
             grabbed: 0,
@@ -134,10 +137,15 @@ impl Typist {
 }
 
 impl CompositorHandler for Typist {
+    // A cursor rectangle a field of version 2 held aside applies with its
+    // surface's commit, as a compositor applies it.
     fn commit(
         &mut self,
-        _surface: &atomos_wayland_protocols::wayland::server::wl_surface::WlSurface,
+        surface: &atomos_wayland_protocols::wayland::server::wl_surface::WlSurface,
     ) {
+        if self.text_input.surface_committed(surface) {
+            self.cursors_moved += 1;
+        }
     }
 }
 
@@ -321,16 +329,23 @@ impl World<Typist> {
         Method { manager, keyboards }
     }
 
-    /// A field's client, its surface given the keyboard's focus and the
-    /// text inputs' where `focused`.
+    /// A field's client speaking text-input version 1, as GTK 4 does, its
+    /// surface given the keyboard's focus and the text inputs' where
+    /// `focused`.
     pub(crate) fn field(&mut self, focused: bool) -> Field {
+        self.field_of_version(focused, 1)
+    }
+
+    /// A field's client, its text input of `version`, its surface given the
+    /// keyboard's focus and the text inputs' where `focused`.
+    pub(crate) fn field_of_version(&mut self, focused: bool, version: u32) -> Field {
         let seated = self.seated_neighbour();
         let mut neighbour = seated.neighbour;
         let handle = neighbour.queue.handle();
         neighbour.heard.globals.clear();
         let registry = neighbour.connection.display().get_registry(&handle, ());
         self.neighbour_heard(&mut neighbour);
-        let manager: ZwpTextInputManagerV3 = bound(&neighbour.heard, &registry, &handle, 1);
+        let manager: ZwpTextInputManagerV3 = bound(&neighbour.heard, &registry, &handle, version);
         let seat: WlSeat = bound(&neighbour.heard, &registry, &handle, 1);
         if focused {
             self.focus(Some(&seated.surface_on_server));
@@ -376,6 +391,18 @@ impl Field {
             .iter()
             .map(|global| global.interface.clone())
             .collect()
+    }
+
+    /// The version of the global of `interface` the field's client was
+    /// offered.
+    pub(crate) fn version_offered(&self, interface: &str) -> u32 {
+        self.neighbour
+            .heard
+            .globals
+            .iter()
+            .find(|global| global.interface == interface)
+            .expect("the global offered")
+            .version
     }
 
     /// The events the field's client heard, taken: both sides pumped
