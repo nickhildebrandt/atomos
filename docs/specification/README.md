@@ -2341,8 +2341,10 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/lib.rs | major | Q-249 | what the fuzz targets link |
 | crates/atomos-testd/src/main.rs | major | Q-230; Q-144; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads the claims, asks every one and says what it found, the verdict the harness reads, so an error lets a gate pass that should fail |
 | crates/atomos-testd/src/manual.rs | major | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers whether a page of the manual is there whole, so an error passes a manual with broken references |
+| crates/atomos-testd/src/measured.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/memory.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/neighbours.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-testd/src/network_state.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/nts.rs | critical | REQ-TIME-76 | it implements critical requirements |
 | crates/atomos-testd/src/page.rs | major | Q-186 | the URL a claim asks for a page by |
 | crates/atomos-testd/src/probe/ | major | Q-144 | the prober on the other end of every wire, standing for the world |
