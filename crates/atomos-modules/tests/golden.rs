@@ -74,6 +74,13 @@ fn time_writes_its_goldens() {
 }
 
 #[test]
+fn authority_writes_its_goldens() {
+    // Every image: its account, its unit, its name on the system bus, and
+    // the table compiled from what actions the image has.
+    built("").golden("authority", "authority/every-image");
+}
+
+#[test]
 fn layers_writes_its_goldens() {
     built("").golden("layers", "layers/every-image");
 }
