@@ -20,6 +20,13 @@
 #   again      a client of the world connecting twice from one port, the
 #              server greeting and closing first; and the SYN proxy's
 #              counters
+#   lost       a client of the world that speaks first, as KIND says
+#              (packets.py, `lost`), one packet of its handshake lost once
+#              as LOST says -- `ack`, its handshake's ACK on `uplink`, or
+#              `server`, the SYN the proxy sends the server on the loopback
+#              --: how long until the server's answer, how many packets the
+#              loss took (`lost: dropped <n>`), and the SYN proxy's
+#              counters
 #   elsewhere  a client of the world connecting to the router's address on
 #              `private` while a flood comes to its public port, the flood's
 #              own connection, judged as THRESHOLD says
@@ -288,6 +295,36 @@ tracked)
 again)
     serve python3 "$H/listen.py" tcp "$ROUTER" 8080 30
     $W python3 "$H/packets.py" again "$ROUTER" 8080 40404
+    python3 "$H/packets.py" counters
+    ;;
+lost)
+    # The first packet of its kind that arrives, dropped, and no other: a
+    # limit of one packet an hour lets the first through to the drop.
+    case "${LOST:?}" in
+    ack)
+        device=uplink
+        packet="ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags == ack ip length 52"
+        ;;
+    server)
+        device=lo
+        packet="ip saddr ${GATEWAY:-5.1.0.1} tcp dport 8080 tcp flags & (syn | ack) == syn"
+        ;;
+    *)
+        echo "LOST is ack or server, not $LOST" >&2
+        exit 2
+        ;;
+    esac
+    $P/nft -f - <<RULES
+table netdev lost {
+	chain once {
+		type filter hook ingress device "$device" priority 0; policy accept;
+		$packet limit rate 1/hour burst 1 packets counter drop
+	}
+}
+RULES
+    serve python3 "$H/listen.py" answers "$ROUTER" 8080 30
+    $W python3 "$H/packets.py" lost "$ROUTER" 8080 "${KIND:?}" "${DEADLINE:?}"
+    $P/nft list chain netdev lost once | sed -n 's/.* counter packets \([0-9]*\) .*/lost: dropped \1/p'
     python3 "$H/packets.py" counters
     ;;
 elsewhere)
