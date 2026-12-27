@@ -397,6 +397,7 @@ stages, in execution order, and the tiers that run them:
   bench        release
   outstanding  release
   measurements release
+  budgets      release
   mutation     none: the router's VM runs it, by its name
 ```
 
@@ -413,6 +414,35 @@ the finding says how many -- so that a loop every input drives it into costs
 the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
+
+The `budgets` stage is where an absolute performance budget is judged
+strictly ([CONTRIBUTING §5d rule
+45](../CONTRIBUTING.md#5d-code-structure-and-conventions), roadmap M0.469).
+Such a budget holds the code's cost to a number of nanoseconds of processor
+time, and what runs beside it on a shared machine adds a fifth to nearly a
+half, which no count of the kernel's says. So every one is judged through
+`atomos_testkit::budget::Absolute`: each run is the test program run again
+for its one test, in a process of its own held to one processor with every
+thread and helper it starts, and the budget is judged on the runs whose
+core's other hardware threads were charged no busy tick in `/proc/stat`
+and ran a hundredth of their span at the most by `/proc/schedstat`; on a
+shared machine, where too few runs were alone, a budget the statistic of
+every run keeps still passes, and one it breaks is not judged, said with its
+count. The stage is the release tier's last, and its one job runs alone: no
+other job of the run is started beside it, and it starts only once every job
+before it has ended. It
+waits for the machine to be quiet -- a hundredth of the processors' time
+busy at the most over ten seconds, by `/proc/stat` -- and fails, naming the
+ten busiest processes of the last window, where that does not come within
+ten minutes. It builds the test programs as the flakes stage built them,
+and runs each test of `ci/absolute-budgets.tsv` by itself, `--exact` and on
+one thread, with `ATOMOS_RESERVED_MACHINE=1`, under which too few runs alone
+fail the budget, the machine quiet again before each program. A test its
+program does not run, ignores or filters away fails the stage; the whole
+step ends within twenty minutes. The `lint` stage holds the list to the
+code both ways: every `Absolute` a crate declares is a row's test, and every
+row names a test declared beside one. On the release machine the stage-3
+loop runs it as it runs every stage, by its name, after the others.
 
 ## The effect stage in parts
 
