@@ -124,9 +124,7 @@ impl Packages for Chooses {
     }
 }
 
-/// A sandbox that runs nothing and hands the image straight back, with
-/// what dpkg would unpack of the packages it is handed that a test of the
-/// image reads ([`super::installed_into`]).
+/// A sandbox that runs nothing and hands the image straight back.
 ///
 /// Every image installs at least one package -- the firewall is always on and
 /// `nftables` is not in the root -- so every build needs a sandbox, and a
@@ -135,8 +133,7 @@ impl Packages for Chooses {
 pub(crate) struct Nothing;
 
 impl Sandbox for Nothing {
-    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        super::installed_into(image, &handed(grant.commands()));
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 
@@ -262,10 +259,8 @@ impl Recording {
 }
 
 impl Sandbox for Recording {
-    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        let commands = grant.commands();
-        super::installed_into(image, &handed(commands));
-        self.asked().push(commands.to_vec());
+    fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        self.asked().push(grant.commands().to_vec());
         Ok(())
     }
 

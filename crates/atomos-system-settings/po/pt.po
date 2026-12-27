@@ -44,17 +44,8 @@ msgstr "Rede"
 msgid "Control how you connect to the Internet"
 msgstr "Controlar como se liga à Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Rede;IP;LAN;Proxy;WAN;Broadband;Banda;larga;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Ativar e desativar o Bluetooth e ligar os seus dispositivos"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "partilhar;partilha;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Rede;IP;LAN;Proxy;WAN;Broadband;Banda;larga;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Ecrãs"
@@ -73,8 +64,8 @@ msgstr "Som"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Alterar o volume do som, entradas, saídas e os sons de alerta"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Placa;Microfone;Volume;Desvanecimento;Balanço;Bluetooth;Auscultadores;Áudio;Entrada;Saída;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Placa;Microfone;Volume;Desvanecimento;Balanço;Auscultadores;Áudio;Entrada;Saída;"
 
 msgid "Power"
 msgstr "Energia"
@@ -424,36 +415,6 @@ msgstr "_Nome"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Definido pela configuração do sistema ou pelo serviço de identidade da organização"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth não encontrado"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Inserir um periférico \"dongle\" para utilizar o Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth desativado"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Ative para ligar dispositivos"
-
-msgid "Devices"
-msgstr "Dispositivos"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "A procurar dispositivos…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Desligado"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Não configurado"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -42,17 +42,8 @@ msgstr "Мережа"
 msgid "Control how you connect to the Internet"
 msgstr "Вказати яким способом з'єднуватись з інтернетом"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Мережа;IP;LAN;Проксі;WAN;Broadband;Модем;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Увімкнути або вимкнути з'єднання з пристроєм через Bluetooth"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "оприлюднення;поділитись;блютуз;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Мережа;IP;LAN;Проксі;WAN;Broadband;Модем;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Дисплеї"
@@ -71,8 +62,8 @@ msgstr "Звук"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Змінити рівень звуку"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Карта;Мікрофон;Гучність;Згасання;Баланс;Bluetooth;Гарнітура;Аудіо;Вивід;Ввід;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Карта;Мікрофон;Гучність;Згасання;Баланс;Гарнітура;Аудіо;Вивід;Ввід;Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 
 msgid "Power"
 msgstr "Живлення"
@@ -422,36 +413,6 @@ msgstr "_Назва"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Встановлено конфігурацією системи або службою ідентифікації організації"
-
-msgid "No Bluetooth Found"
-msgstr "Немає знайдено жодного Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Приєднайте адаптер, щоб скористатися Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth вимкнено"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Увімкніть, щоб під'єднати пристрої"
-
-msgid "Devices"
-msgstr "Пристрої"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Пошук пристроїв…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Роз'єднано"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Не налаштовано"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

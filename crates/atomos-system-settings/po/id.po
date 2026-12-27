@@ -41,17 +41,8 @@ msgstr "Jaringan"
 msgid "Control how you connect to the Internet"
 msgstr "Kendalikan bagaimana Anda menyambung ke Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Jaringan;IP;LAN;Proksi;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Nyalakan dan matikan Bluetooth dan sambungkan perangkat Anda"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "berbagi;bluetooth;obex;bersama;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Jaringan;IP;LAN;Proksi;WAN;Broadband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Layar"
@@ -70,8 +61,8 @@ msgstr "Suara"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Mengubah aras suara, masukan, keluaran, dan suara peringatan"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kartu;Mikrofon;Volume;Fade;Balans;Bluetooth;Headset;Audio;Keluaran;Masukan;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kartu;Mikrofon;Volume;Fade;Balans;Headset;Audio;Keluaran;Masukan;"
 
 msgid "Power"
 msgstr "Daya"
@@ -421,36 +412,6 @@ msgstr "_Nama"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Diatur oleh konfigurasi sistem atau layanan identitas organisasi"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth Tidak Ditemukan"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Tancapkan sebuah dongle untuk memakai Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth Dimatikan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Nyalakan untuk menyambungkan perangkat"
-
-msgid "Devices"
-msgstr "Perangkat"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Mencari perangkat…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Terputus"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Tak Disiapkan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

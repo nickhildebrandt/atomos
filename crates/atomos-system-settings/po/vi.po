@@ -41,17 +41,8 @@ msgstr "Mạng"
 msgid "Control how you connect to the Internet"
 msgstr "Điều khiển cách kết nối Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;mạng;mang;IP;LAN;Proxy;ủy nhiệm;uy nhiem;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bật/tắt Bluetooth và kết nối các thiết bị của bạn"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;chia sẻ;chia se;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;mạng;mang;IP;LAN;Proxy;ủy nhiệm;uy nhiem;WAN;Broadband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Màn hình"
@@ -68,8 +59,8 @@ msgstr "Âm thanh"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Thay đổi âm lượng, đầu vào/ra và âm thanh cảnh báo"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Cac;Microphone;Míc;Volume;Âm;lượng;Am;luong;thanh;Fade;Balance;Cân bằng;Can bang;Bluetooth;Headset;Audio;Tiếng;Tieng;Input;Đầu vào;dau vao;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Cac;Microphone;Míc;Volume;Âm;lượng;Am;luong;thanh;Fade;Balance;Cân bằng;Can bang;Headset;Audio;Tiếng;Tieng;Input;Đầu vào;dau vao;"
 
 msgid "Power"
 msgstr "Nguồn điện"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "Tê_n"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Không tìm thấy Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Cắm thiết bị để dùng Bluetooth."
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth bị tắt"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Thiết bị"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

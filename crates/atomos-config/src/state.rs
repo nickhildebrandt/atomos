@@ -42,8 +42,6 @@
 //! scanner's changed key no longer refused as changed -- or
 //! where it shares the fate of what is kept beside it -- the journal
 //! shipper's cursor, which a journal kept on the pool outlives -- or
-//! where a person would have to give again, in whatever place they are,
-//! what only they can give -- Bluetooth's bonds, each a pairing -- or
 //! where systemd keeps what makes a missed run of a timer up -- a pool's
 //! scrub, a backup -- and nowhere else: what a service makes again at its
 //! next start is [`REBUILT`].
@@ -98,8 +96,6 @@ pub enum Keeper {
     /// The time service, which keeps the clock on every machine (decision
     /// 0207).
     Clock,
-    /// BlueZ, where the machine has Bluetooth: the keys of what it paired.
-    Bluetooth,
     /// The scan service, where the machine runs the desktop's (decision
     /// 0224): the keys of the scanners a person confirmed.
     Scans,
@@ -447,48 +443,6 @@ pub const TIMERS: Place = Place {
     loss: Loss::Upkeep,
 };
 
-/// BlueZ's bonds (roadmap M22.20): the keys each paired device and the
-/// machine agreed when a person paired them -- the link keys, the long-term
-/// keys and the identity resolving keys -- and the machine's own identity
-/// resolving key, by which a paired device knows it behind its private
-/// address. Lost, every headset, keyboard and mouse is a stranger at the
-/// next start: each must be paired again, in whatever place its person is,
-/// and a device that still holds the old keys is refused as one whose
-/// pairing was lost.
-pub const BONDS: Place = Place {
-    keeper: Keeper::Bluetooth,
-    path: "/var/lib/bluetooth",
-    dataset: "atomos-bluetooth",
-    unit: Some("bluetooth.service"),
-    // bluetoothd runs as a user of its own, whose bonds they are.
-    user: crate::schema::hardware::BLUETOOTH_ACCOUNT,
-    group: crate::schema::hardware::BLUETOOTH_ACCOUNT,
-    // Debian's unit says `StateDirectoryMode=0700`: the keys are its
-    // user's alone.
-    mode: 0o700,
-    // A directory a controller, a file or two a paired device: a few KiB
-    // for a person's devices -- the least room a place keeps.
-    reservation: LEAST_ROOM,
-    // Writers at once: one, bluetoothd.
-    writers: 1,
-    // Each paired device's record, which holds its keys -- to be there for
-    // as long as the machine runs, a moment no clock reaches: bluetoothd
-    // writes a record beside itself and renames it, so its name stays.
-    content: Some(
-        "find /var/lib/bluetooth -mindepth 3 -maxdepth 3 -name info -printf '%p 9999999999\\n'",
-    ),
-    holds: "BlueZ's bonds, the keys of every paired device",
-    lost: "every pairing, so that each headset, keyboard and mouse must be paired again -- in \
-           whatever place its person is, where anybody near may be the one that answers -- \
-           and a device that still holds the old keys is refused",
-    // Debian's unit names it in `StateDirectory=`: bluetoothd starts on its
-    // bonds or not at all.
-    reach: Reach::Required,
-    // A pairing lost is made again wherever its person is, where anybody
-    // near may be the one that answers: somebody left unprotected.
-    loss: Loss::Holding,
-};
-
 /// The keys of the scanners a person confirmed (decision 0224): the one
 /// file the scan service keeps, `keys` in its directory, a line a scanner
 /// -- its id and its key's fingerprint. Kept, a scanner whose key changed
@@ -603,12 +557,11 @@ pub const NETWORK: Place = Place {
 };
 
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 9] = [
+pub const PLACES: [Place; 8] = [
     LEASES,
     FEEDS,
     CURSOR,
     CLOCK,
-    BONDS,
     SCANNER_KEYS,
     TIMERS,
     BUFFER,
@@ -933,10 +886,6 @@ impl Config {
             // persistent calendar timer of atomos's own, the memory
             // controllers' daily check (the health module).
             Keeper::Clock | Keeper::Timers => true,
-            Keeper::Bluetooth => self
-                .hardware
-                .iter()
-                .any(|driver| driver.value == crate::schema::hardware::Hardware::Bluetooth),
             // The desktop carries the scan service, as its module installs
             // it, wherever it is declared.
             Keeper::Scans => crate::schema::desktop::scans(self),
@@ -1206,34 +1155,6 @@ mod tests {
         assert!(!scans(&bare));
         assert!(!bare.keeps(super::Keeper::Scans));
         assert!(!kept_here(&bare));
-    }
-
-    #[test]
-    fn bluez_s_bonds_are_kept_where_the_machine_has_bluetooth_and_nowhere_else() {
-        use super::BONDS;
-        // Its unit's directory, its daemon's user's alone, in the mode
-        // Debian's unit makes it.
-        assert_eq!(BONDS.directory(), "bluetooth");
-        assert!(BONDS.kept_by("bluetooth.service"));
-        assert!(!BONDS.kept_by("bluetooth.target"));
-        assert_eq!(
-            (BONDS.user, BONDS.group, BONDS.mode),
-            ("atomos-bluetoothd", "atomos-bluetoothd", 0o700)
-        );
-        assert_eq!(class("bluetooth"), Some(Class::Kept(&BONDS)));
-        let config = |source: &str| crate::recommended::on("", source).expect("the case reads");
-        let pooled = "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
-                      - name: srv\n        path: /srv\n";
-        let with = config(&format!("hardware: [bluetooth, audio]\n{pooled}"));
-        assert_eq!(with.state_places(), [&CLOCK, &BONDS, &TIMERS]);
-        assert_eq!(
-            with.state_holder().map(|pool| pool.name.value.as_str()),
-            Some("data")
-        );
-        assert_eq!(
-            config(&format!("hardware: [audio]\n{pooled}")).state_places(),
-            [&CLOCK, &TIMERS]
-        );
     }
 
     /// Verifies: REQ-NET-808. Technique: partition (the place's own

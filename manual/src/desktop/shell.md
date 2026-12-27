@@ -401,8 +401,8 @@ This is the desktop shell's first part. Still to come:
 - the clipboard history on Super+V, which keeps nothing while the screen
   is locked and never a password, and which no screenshot, recording or
   screen sharing shows: what you copied is yours to see alone;
-- more of the quick settings: the network and airplane mode, Bluetooth,
-  the power profile and the location;
+- more of the quick settings: the network and airplane mode, the power
+  profile and the location;
 - what Keep Awake holds is honoured once two parts are there: the
   compositor telling the settings daemon of your absence -- until then
   nothing dims or blanks the screen by itself, kept awake or not -- and

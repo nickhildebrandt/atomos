@@ -42,17 +42,8 @@ msgstr "تور"
 msgid "Control how you connect to the Internet"
 msgstr "ئىنتېرنېتقا قانداق باغلىنىشنى تىزگىنلەيدۇ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "تور؛IP؛يەرلىك تور؛ۋاكالەتچى؛شەھەر تورى؛بەلباغ كەڭلىكى؛مودېم؛كۆكچىش؛مەۋھۇم كۆچمە تور؛ دائىرە ئىسىم مۇلازىمېتىر؛"
-
-msgid "Bluetooth"
-msgstr "كۆكچىش"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "كۆكچىشنى ئېچىپ ۋە يېپىپ ئۈسكۈنىڭىزنى ئۇلاڭ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;ھەمبەھىر;كۆكچىش;ھەمبەھىرلەۋاتىدۇ;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "تور؛IP؛يەرلىك تور؛ۋاكالەتچى؛شەھەر تورى؛بەلباغ كەڭلىكى؛مودېم؛مەۋھۇم كۆچمە تور؛ دائىرە ئىسىم مۇلازىمېتىر؛"
 
 msgid "Displays"
 msgstr "كۆرسەتكۈچلەر"
@@ -71,8 +62,8 @@ msgstr "ئاۋاز"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ئاۋاز مىقدارى، كىرگۈزۈش، چىقىرىش ۋە ھەر خىل ئاۋازلارنى ئۆزگەرتىدۇ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "كارتا؛مىكروفون؛ئاۋاز مىقدارى؛سۇسلاشتۇر؛تەڭپۇڭ؛كۆكچىش؛تىڭشىغۇچ؛ئاۋاز؛چىقىرىش؛كىرگۈزۈش؛"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "كارتا؛مىكروفون؛ئاۋاز مىقدارى؛سۇسلاشتۇر؛تەڭپۇڭ؛تىڭشىغۇچ؛ئاۋاز؛چىقىرىش؛كىرگۈزۈش؛"
 
 msgid "Power"
 msgstr "توك مەنبە"
@@ -422,36 +413,6 @@ msgstr "ئاتى(_N)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "سىستېما سەپلىمىسى ياكى تەشكىلاتنىڭ كىملىك مۇلازىمىتى تەرىپىدىن بەلگىلەنگەن"
-
-msgid "No Bluetooth Found"
-msgstr "كۆكچىش تېپىلمىدى"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "كۆك چىش ئىشلىتىش ئۈچۈن كۆكچىش ماسلاشتۇرغۇچنى چېتىش كېرەك"
-
-msgid "Bluetooth Turned Off"
-msgstr "كۆكچىش تاقالدى"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "ئۈسكۈنىلەرگە باغلىنىش ئۈچۈن ئېچىڭ"
-
-msgid "Devices"
-msgstr "ئۈسكۈنە"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "ئۈسكۈنە ئىزدەۋاتىدۇ…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "باغلانمىغان"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "تەڭشەلمىگەن"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -61,7 +61,6 @@ made through the one account module and named in the build's decisions
 | `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
 | `atomos-time`, `atomos-time-steer`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process and its steerer -- the steerer's numbered by its name, which no other account is given, as the journal's retention takes its records by it (decision 0295); a machine that serves time, its server |
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
-| `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
 | `atomos-drawing`, `atomos-scand` | [`desktop`](../modules/desktop.md) | a machine with the desktop: the unit that finds what it draws with, in the render group, and the scan service, for the keys of the scanners a person confirmed (decision 0224) |
 

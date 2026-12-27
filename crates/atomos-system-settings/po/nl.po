@@ -48,17 +48,8 @@ msgstr "Netwerk"
 msgid "Control how you connect to the Internet"
 msgstr "Regelen hoe u verbinding maakt met het internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;Netwerk;IP;LAN;Proxy;WAN;Broadband;Breedband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth aan- en uitzetten en uw apparaten aansluiten"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;delen;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;Netwerk;IP;LAN;Proxy;WAN;Broadband;Breedband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Schermen"
@@ -77,8 +68,8 @@ msgstr "Geluid"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Geluidsvolume, invoer, uitvoer en gebeurtenisgeluiden wijzigen"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Kaart;Microphone;Microfoon;Volume;Fade;Balance;Balans;Bluetooth;Headset;Audio;Output;Uitvoer;Input;Invoer;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Kaart;Microphone;Microfoon;Volume;Fade;Balance;Balans;Headset;Audio;Output;Uitvoer;Input;Invoer;"
 
 msgid "Power"
 msgstr "Energie"
@@ -428,36 +419,6 @@ msgstr "_Naam"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Ingesteld door de systeemconfiguratie of de identiteitsdienst van de organisatie"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth niet aangetroffen"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Sluit een dongle aan om Bluetooth te gebruiken"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth uitgeschakeld"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Schakel in om apparaten te verbinden"
-
-msgid "Devices"
-msgstr "Apparaten"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Zoeken naar apparaten…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Niet verbonden"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Niet ingesteld"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

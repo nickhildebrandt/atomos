@@ -692,16 +692,14 @@
               "intel_graphics",
               "nvidia_graphics",
               "audio",
-              "wifi",
-              "bluetooth"
+              "wifi"
             ],
             "x-atomos-words": {
               "amd_graphics": "An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.",
               "intel_graphics": "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa stack.",
               "nvidia_graphics": "An NVIDIA card, through the open-source driver: `nouveau`, its firmware, and the Mesa stack.",
               "audio": "A sound card: the kernel's own drivers need firmware on most modern machines, and something has to be listening for them.",
-              "wifi": "Wireless networking: the firmware for the chipsets Debian can distribute, and what the backend needs to authenticate with them.",
-              "bluetooth": "Bluetooth: BlueZ, confined, pairing only with the person's consent and visible only when asked; the firmware for the controllers Debian can distribute; and, beside `audio`, PipeWire's Bluetooth plugin and its codecs."
+              "wifi": "Wireless networking: the firmware for the chipsets Debian can distribute, and what the backend needs to authenticate with them."
             },
             "x-atomos-value": "word"
           },

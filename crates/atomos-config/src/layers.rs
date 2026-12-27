@@ -299,7 +299,7 @@ mod tests {
         for key in super::FORKED_FOR {
             assert_eq!(holds(&[(key, "yes")]), super::HELPED_START, "{key}");
         }
-        assert_eq!(holds(&[("StateDirectory", "bluetooth")]), 2);
+        assert_eq!(holds(&[("StateDirectory", "atomos-scand")]), 2);
         assert_eq!(holds(&[("StateDirectory", "")]), 1);
         assert_eq!(holds(&[("PrivateUsers", "self")]), 2);
         for off in ["no", "false", "off", "0"] {

@@ -189,7 +189,7 @@ What was read:
   as Debian 13 ships it;
 - the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
   1.0.0, section 3.1 — wireless interfaces off where they are not used, and
-  Bluetooth not in use, which atomos installs for nothing.
+  Bluetooth not in use, which atomos does not have (decision 0406).
 
 What was decided:
 

@@ -36,7 +36,6 @@ atomos-arguments	test/shells	a_script_run_in_fish_hands_the_words_and_offers_wha
 atomos-arguments	test/shells	a_script_run_in_zsh_hands_the_words_and_offers_what_the_tree_answers	-	starts zsh unshare
 atomos-arguments	test/shells	bash_hands_the_words_whole_and_offers_what_the_tree_answers	-	starts bash
 atomos-base-line	test/keys	pkg_config_finds_no_library_but_the_inputs_a_plan_lays	-	starts pkg-config
-atomos-bluetooth	test/service	a_connection_that_cannot_be_taken_is_said	-	starts this test program
 atomos-bus	test/clients	gdbus_asks_the_bus_its_id	-	starts the pinned gdbus, and unshare
 atomos-bus	test/clients	libdbus_asks_who_owns_the_bus_and_introspects_it	-	starts the pinned dbus-send, and unshare
 atomos-bus	test/clients	sd_bus_lists_the_names_and_owns_one	-	starts the pinned busctl, and unshare
@@ -1444,7 +1443,6 @@ atomos-modules	lib/atomos_modules	updates::units::tests::systemd_verifies_every_
 atomos-modules	lib/atomos_modules	updates::units::tests::systemd_verifies_what_is_laid_over_emergency_and_rescue_mode	-	starts systemd-analyze
 atomos-modules	test/apt	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts the build sandbox, this test program
 atomos-modules	test/desktop	systemd_analyze_scores_the_scan_service_under_its_ceiling	-	starts systemd-analyze
-atomos-modules	test/drivers	bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other	-	starts setpriv
 atomos-modules	test/drivers_packages	a_kiosk_carries_codecs_under_patent_pools_only_for_its_page_by_debian_s_own_records	network	starts apt-get
 atomos-modules	test/drivers_packages	an_index_apt_could_not_fetch_whole_fails_as_unfetched	network	starts apt-get
 atomos-modules	test/drivers_packages	every_package_a_category_names_is_a_package_debian_has	network	starts apt-get

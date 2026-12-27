@@ -209,7 +209,7 @@ gnome-shell's order.
   and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the network and
   airplane mode (the third part), the power profile (M12.51) and the
   location (M12.67); Bluetooth has none, left out of atomos 1.0
-  (D-20261227-1045, R21.9). Keep awake (M12.41) is the first
+  (decision 0406, R21.9). Keep awake (M12.41) is the first
   such toggle: `Item::KeepAwake` after Do Not Disturb, the power profile's
   place before it.
 - **Keep awake** (M12.41; the owner, 2026-12-20; new in the port, GNOME's

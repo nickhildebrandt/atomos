@@ -41,17 +41,8 @@ msgstr "Sietka"
 msgid "Control how you connect to the Internet"
 msgstr "Nałady złučennia z internetam"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;sietka;proksi;blutuz;madem;mabilnaje;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Uklučennie ci vyklučennie Bluetooth i złučennie z pryładami"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;apublikavać;abahulić;supolny;ahulny;blutuz;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;sietka;proksi;madem;mabilnaje;"
 
 msgid "Displays"
 msgstr "Dyspłei"
@@ -70,8 +61,8 @@ msgstr "Huk"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Zmianiennie hučnasci, hukavych uvachodaŭ i vychadaŭ, pryznačennie hukaŭ dla abviestak"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Mikrafon;Hučnasć;Zhasannie;Bałans;blutuz;Navušniki;Aŭdyja;Huk;Vychad;Uvachod;Huk;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Mikrafon;Hučnasć;Zhasannie;Bałans;Navušniki;Aŭdyja;Huk;Vychad;Uvachod;Huk;"
 
 msgid "Power"
 msgstr "Siłkavannie"
@@ -421,36 +412,6 @@ msgstr "_Nazva"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Zadajecca kanfihuracyjaj sistemy abo słužbaj identyfikacyi arhanizacyi"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth nie znojdzieny"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Kab karystacca Bluetooth, padklučycie adaptar"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth vyklučany"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Uklučycie, kab padłučać pryłady"
-
-msgid "Devices"
-msgstr "Pryłady"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Searching for devices…"
-msgstr "Pošuk pryład…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Adłučana"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Nie naładžana"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

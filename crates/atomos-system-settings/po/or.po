@@ -53,16 +53,7 @@ msgstr "ନେଟୱର୍କ"
 msgid "Control how you connect to the Internet"
 msgstr "ଇଣ୍ଟରନେଟ ସହିତ କିପରି ସଂଯୁକ୍ତ କରିବେ ତାହା ନିୟନ୍ତ୍ରଣ କରନ୍ତୁ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
-
-msgid "Bluetooth"
-msgstr "ବ୍ଲୁଟୁଥ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ବ୍ଲୁଟୁଥ୍‌ କୁ ଅନ୍‌ କିମ୍ବା ଅଫ୍‌ କରି ଆପଣଙ୍କର ଉପକରଣ ସହିତ ସଂଯୋଗ କରନ୍ତୁ"
-
-msgid "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
 
 msgid "Displays"
@@ -80,7 +71,7 @@ msgstr "ଶବ୍ଦ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ଧ୍ୱନି ସ୍ତର, ନିବେଶ, ଫଳାଫଳ, ଏବଂ ସତର୍କ ସୂଚନା ପରିବର୍ତ୍ତନ କରନ୍ତୁ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -422,32 +413,6 @@ msgid "_Name"
 msgstr "ନାମ (_N)"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr ""
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr ""
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ଉପକରଣଗୁଡ଼ିକ"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -43,16 +43,7 @@ msgstr "Шабака"
 msgid "Control how you connect to the Internet"
 msgstr "Идора кунед, ки шумо чӣ тавр ба Интернет пайваст мешавед"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Фаъол ва хомӯш кардани Bluetooth ва пайваст кардани дастгоҳҳо"
-
-msgid "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
 
 msgid "Displays"
@@ -70,7 +61,7 @@ msgstr "Садо"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Тағйир додани сатҳи садо, вурудҳо, бароришҳо ва садоҳои огоҳӣ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -417,34 +408,6 @@ msgid "_Name"
 msgstr "_Ном"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-#, fuzzy
-msgid "No Bluetooth Found"
-msgstr "Ягон адаптери Bluetooth ёфт нашуд"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-#, fuzzy
-msgid "Bluetooth Turned Off"
-msgstr "Дастрасии муштараки Bluetooth"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Дастгоҳҳо"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

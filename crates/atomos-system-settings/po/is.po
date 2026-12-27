@@ -34,7 +34,7 @@ msgid "Control how you connect to Wi-Fi networks"
 msgstr "Stjórnaðu hvernig þú tengist þráðlausum Wi-Fi netkerfum"
 
 msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
-msgstr "Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;breiðband;internet;mótald;Bluetooth;vpn;vlan;bridge;bond;DNS;"
+msgstr "Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;breiðband;internet;mótald;vpn;vlan;bridge;bond;DNS;"
 
 msgid "Network"
 msgstr "Netkerfi"
@@ -42,17 +42,8 @@ msgstr "Netkerfi"
 msgid "Control how you connect to the Internet"
 msgstr "Stjórnaðu hvernig þú tengist internetinu"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;breiðband;internet;mótald;Bluetooth;vpn;vlan;bridge;bond;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Kveiktu og slökktu á Bluetooth og tengdu tækin þín"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "deila;sameign;tengja;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Netkerfi;þráðlaust;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;breiðband;internet;mótald;vpn;vlan;bridge;bond;DNS;"
 
 msgid "Displays"
 msgstr "Skjáir"
@@ -69,8 +60,8 @@ msgstr "Hljóð"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Breyta hljóðstyrk, inntaki, úttaki og aðvörunarhljóðum"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Hljóðkort;hljóðnemi;Hljóðstyrkur;Deyfing;Jafnvægi;Bluetooth;Heyrnartól;Hljóðkerfi;Inntak;Úttak;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Hljóðkort;hljóðnemi;Hljóðstyrkur;Deyfing;Jafnvægi;Heyrnartól;Hljóðkerfi;Inntak;Úttak;"
 
 msgid "Power"
 msgstr "Aflstjórnun"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_Heiti"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Enginn Bluetooth-búnaður fannst"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth ekki í gangi"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Tæki"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

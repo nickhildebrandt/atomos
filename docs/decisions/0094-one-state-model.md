@@ -11,7 +11,14 @@ early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 [0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)
 (systemd-pstore's directory no named gap any more);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
-(2026-12-25: a VM set's instance keeps no place)
+(2026-12-25: a VM set's instance keeps no place);
+[0406](0406-bluetooth-leaves-atomos-1-0.md) (2026-12-27: BlueZ's bonds no
+kept place)
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): BlueZ's bonds, the kept place the amendment
+> of 2026-12-21 added (`/var/lib/bluetooth`, `<pool>/atomos-bluetooth`),
+> are gone with Bluetooth.
 
 **Amended 2026-12-17 (coordinator, on the analysis of `fix/state-kiosk`), in "no tmpfiles rule":** systemd gives a `StateDirectory=` its owner only as the unit starts, and since Kea runs once per network (decision 0086) no Kea starts on a machine whose served networks' cards are all absent -- the flagship in QEMU -- so its place stayed root's and `storage:owned/var/lib/kea` and `state:outlived/var/lib/kea` failed. Each kept place's owner and mode are now also a `d` rule of `tmpfiles.d(5)`, `/etc/tmpfiles.d/atomos-state.conf`, written by the storage module from the model's own `Place` -- one source, nothing copied by hand -- and applied by `systemd-tmpfiles-setup.service` at every start after `local-fs.target`, before which each place's dataset is mounted (the early key's datasets are among the local filesystems): as systemd's own rule gives the journal's dataset its owner. The alternative, the two claims holding only once a Kea started, was not chosen: it would excuse a place that is wrong rather than make it right, and a place's owner is the image's property, not the hardware's. Still nothing lies between the dataset and the service.
 

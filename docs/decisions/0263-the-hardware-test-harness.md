@@ -13,7 +13,8 @@ and 0343's amendment of 2026-12-28: the `app-memory` claim's starts judged
 by their median's confidence sequence in place of rule 45's sign test;
 [0414](0414-one-system-for-testing-measuring-and-debugging.md): the claims
 answered by atomos-testd, the program's copy onto a machine of atomos's and
-its SSH controller gone with the block labagent
+its SSH controller gone with the block labagent;
+[0406](0406-bluetooth-leaves-atomos-1-0.md): the `bluetooth` capture
 
 > **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
 > and `restore-rate`, what only the test laptop can show of its TPM's
@@ -34,6 +35,13 @@ its SSH controller gone with the block labagent
 > `pidfd_spawn` (ci/owners.tsv). A bomb's process grows only in
 > `workload.slice`, whose bound of tasks holds it: its word run anywhere
 > else starts nothing and says why.
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the `bluetooth` capture is gone with
+> Bluetooth, and so is the privacy check's read of a Bluetooth adapter's
+> address from debugfs, which no atomos machine has. That the laptop's combined chip keeps its Bluetooth half
+> undriven is the image's own claims' to say there
+> (`hardening:bluetooth/no_controller`), its interface seen in `devices`.
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -392,8 +400,7 @@ mechanism):
 **The privacy check comes first, and refuses.** Before a topic reads
 anything, the program gathers on the machine every identifier it holds
 (`capture::identifiers`): the DMI serials, asset tags and product UUID;
-every MAC -- the interfaces', the radios', a Bluetooth adapter's from
-debugfs, the ARP neighbours' -- each with the IPv6 interface identifier
+every MAC -- the interfaces', the radios', the ARP neighbours' -- each with the IPv6 interface identifier
 made of it; disk serials, WWNs, EUIs and NGUIDs, partition, partition
 table and file system UUIDs from sysfs and udev's database (the internal
 disk and its Windows by those alone, never their sectors); the machine

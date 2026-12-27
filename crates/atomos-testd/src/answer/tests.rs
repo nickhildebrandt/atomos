@@ -1984,3 +1984,28 @@ fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
         assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
     }
 }
+
+/// Verifies: REQ-PERIPHERAL-133. Technique: example. Oracle:
+/// specification -- the daemon asks the machine's own filesystem and
+/// kernel, by the kinds' fields as `docs/boot/testd.md` writes them.
+#[test]
+fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
+    assert_eq!(
+        about(&claim("path-absent", &["/atomos-no-such-path"])),
+        Answer::Ok(value("no such file or directory"))
+    );
+    assert!(matches!(
+        about(&claim("path-absent", &["/"])),
+        Answer::Failed(why) if why == "/ is there, a directory"
+    ));
+    // The local family, which every kernel has.
+    assert!(matches!(
+        about(&claim("address-family-unsupported", &["1"])),
+        Answer::Failed(why) if why.contains(" family 1 ")
+    ));
+    // A family that is no number is no claim of the kind.
+    assert!(matches!(
+        about(&claim("address-family-unsupported", &["bluetooth"])),
+        Answer::Failed(why) if why.starts_with("this daemon does not understand")
+    ));
+}

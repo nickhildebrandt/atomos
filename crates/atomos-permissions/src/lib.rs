@@ -4,8 +4,8 @@
 //! 2026-12-22: "like Android and iOS, clean, without duct tape"): whether an
 //! app, a service, a unit or a command of the person's may have a sensitive
 //! resource -- the location, a camera, a microphone, the screen, running in
-//! the background, the notifications, Bluetooth, a device, a file, another
-//! app's secrets, the keyboard while another window has it.
+//! the background, the notifications, a device, a file, another app's
+//! secrets, the keyboard while another window has it.
 //!
 //! ## Two ways to grant, and no third
 //!

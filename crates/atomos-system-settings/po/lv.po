@@ -41,17 +41,8 @@ msgstr "Tīkls"
 msgid "Control how you connect to the Internet"
 msgstr "Noteikt, kā savienoties ar internetu"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Tīkls;IP;LAN;Starpnieks;WAN;Platjosla;Modems;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Ieslēgt un izslēgt Bluetooth un savienot savas ierīces"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "koplietot;koplietošana;šārēt;šārēšana;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Tīkls;IP;LAN;Starpnieks;WAN;Platjosla;Modems;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Displeji"
@@ -68,8 +59,8 @@ msgstr "Skaņa"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Mainīt skaļumu, ievades, izvades un paziņojumu skaņas"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Karte;Mikrofons;Skaļums;Klusināt;Balanss;Bluetooth;Austiņas;Audio;Izvade;Ievade;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Karte;Mikrofons;Skaļums;Klusināt;Balanss;Austiņas;Audio;Izvade;Ievade;"
 
 msgid "Power"
 msgstr "Barošana"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_Nosaukums"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth nav atrasts"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Pievienojiet Bluetooth spraudni"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth ir izslēgts"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Ierīces"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

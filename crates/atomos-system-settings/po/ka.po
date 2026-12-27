@@ -41,17 +41,8 @@ msgstr "ქსელი"
 msgid "Control how you connect to the Internet"
 msgstr "აკონტროლეთ, როგორ უერთდებით ინტერნეტს"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;ქსელი;პროქსი;მობილურიინტერნეტი;მოდემი;"
-
-msgid "Bluetooth"
-msgstr "ბლუთუზი"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ჩართეთ და გამორთეთ ბლუთუზი და მიართეთ თქვენი მოწყობილობები"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;ქსელი;პროქსი;მობილურიინტერნეტი;მოდემი;"
 
 msgid "Displays"
 msgstr "ეკრანები"
@@ -70,8 +61,8 @@ msgstr "ხმა"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "შეცვალეთ ხმის დონეები, შეყვანის გამოყვანისა და განგაშის ხმები"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;ბარათი;დინამიკები;მიკროფონი;ხმა;ყურსაცვამები;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;ბარათი;დინამიკები;მიკროფონი;ხმა;ყურსაცვამები;"
 
 msgid "Power"
 msgstr "კვება"
@@ -421,36 +412,6 @@ msgstr "_სახელი"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "დაყენებულია სისტემის კონფიგურაციის ან ორგანიზაციის იდენტიფიკაციის სერვისის მიერ"
-
-msgid "No Bluetooth Found"
-msgstr "ბლუთუზი ვერ ვიპოვე"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ბლუთუზის გამოსაყენებლად შეაერთეთ ის."
-
-msgid "Bluetooth Turned Off"
-msgstr "ბლუთუზი გამორთულია"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "ჩართეთ მოწყობილობების მისაერთებლად"
-
-msgid "Devices"
-msgstr "მოწყობილობა"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "მოწყობილობების ძებნა…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "გათიშულია"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "მორგებული არაა"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -322,8 +322,6 @@ fn every_address_family_is_named_and_numbered_as_the_kernel_does() {
         ("AF_NETLINK", 16),
         ("AF_PACKET", 17),
         ("AF_PPPOX", 24),
-        ("AF_BLUETOOTH", 31),
-        ("AF_ALG", 38),
     ];
     let said: Vec<(&str, u32)> = AddressFamily::ALL
         .iter()

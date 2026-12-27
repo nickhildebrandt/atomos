@@ -41,17 +41,8 @@ msgstr "เครือข่าย"
 msgid "Control how you connect to the Internet"
 msgstr "ควบคุมวิธีการเชื่อมต่อกับอินเทอร์เน็ตของคุณ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "เครือข่าย;ไอพี;แลน;พร็อกซี;แวน;บรอดแบนด์;โมเด็ม;บลูทูธ;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "บลูทูธ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "เปิด-ปิดบลูทูธ และเชื่อมต่ออุปกรณ์ของคุณ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "แบ่งปัน;ใช้ร่วม;บลูทูธ;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "เครือข่าย;ไอพี;แลน;พร็อกซี;แวน;บรอดแบนด์;โมเด็ม;vpn;DNS;"
 
 msgid "Displays"
 msgstr "จอแสดงผล"
@@ -68,8 +59,8 @@ msgstr "เสียง"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ปรับระดับเสียง เสียงเข้า เสียงออก และเสียงแจ้งเตือน"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "การ์ด;ไมโครโฟน;ความดัง;เฟด;สมดุล;บลูทูธ;ชุดหูฟัง;เสียง;เสียงออก;เสียงเข้า;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "การ์ด;ไมโครโฟน;ความดัง;เฟด;สมดุล;ชุดหูฟัง;เสียง;เสียงออก;เสียงเข้า;"
 
 msgid "Power"
 msgstr "พลังงาน"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_ชื่อ"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ไม่พบบลูทูธ"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "เสียบดองเกิลเพื่อใช้บลูทูธ"
-
-msgid "Bluetooth Turned Off"
-msgstr "บลูทูธปิดอยู่"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "อุปกรณ์"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

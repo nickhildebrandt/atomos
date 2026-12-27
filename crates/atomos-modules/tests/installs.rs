@@ -49,8 +49,7 @@ impl Sandbox for Installs {
         Some(self)
     }
 
-    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        common::installed_into(image, &common::sandboxes::handed(grant.commands()));
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 
@@ -165,7 +164,7 @@ fn so_does_every_branch_the_examples_do_not_reach() {
             "networks:\n  - name: office\n    internet: none\nsites:\n  - name: here\n    \
              timezone: Europe/Paris\n    country: FR\n",
             "locale: fr_FR.UTF-8\n\
-             hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi, bluetooth]\n\
+             hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
              networks:\n  - network: office\n",
         ),
     ] {
