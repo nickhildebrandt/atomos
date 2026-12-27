@@ -148,7 +148,8 @@ pub const MEASUREMENT: &str = "ATOMOS_MEASUREMENT";
 /// tier ([`TIER`]) and the measurement ([`MEASUREMENT`]). They are of the
 /// project's own and no input of a run's, so a program the driver starts
 /// is not handed them of the caller's (`crate::inputs::withheld`): the
-/// runner hands each on itself, read once, in this one place.
+/// runner hands each on itself, read once, in this one place ([`placed`]),
+/// beside the variables of cargo's configuration.
 pub const PLACED: [&str; 5] = [
     ORACLES,
     crate::run::RECORDS_VARIABLE,
@@ -254,6 +255,9 @@ pub enum Error {
     /// What the run's machines have room for could not be read.
     #[error("what the run's machines have room for could not be read")]
     Room(#[source] room::Error),
+    /// What a test is handed could not be said.
+    #[error("what a test is handed")]
+    Unplaced(#[source] Unplaced),
     /// The broker's socket could not be made.
     #[error("the broker of the run's memory could not listen")]
     Broker {
@@ -903,9 +907,11 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Ok((
                 driver,
                 room::Host::of(&crate::machine::Kernel::this()).map_err(Error::Room)?,
+                placed(Path::new(directory), &|name| std::env::var_os(name))
+                    .map_err(Error::Unplaced)?,
             ))
         })
-        .map(|(driver, host)| Run {
+        .map(|(driver, host, placed)| Run {
             jobs,
             host,
             scope: (*scope != "-").then(|| PathBuf::from(scope)),
@@ -915,7 +921,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             results: PathBuf::from(results),
             ignored,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            placed: placed(|name| std::env::var_os(name)),
+            placed,
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
     match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test))) {
@@ -930,18 +936,108 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// What the stage and the driver placed for every test ([`PLACED`]), as
-/// `variable` reads the environment: each variable that names anything, in
-/// the order of [`PLACED`]; none that is unset or empty.
-fn placed(variable: impl Fn(&str) -> Option<OsString>) -> Vec<(&'static str, OsString)> {
+/// The workspace's configuration of cargo's, beneath the directory cargo
+/// finds it in.
+pub const CONFIGURATION: &str = ".cargo/config.toml";
+
+/// Why what a test is handed could not be said.
+#[derive(Debug, thiserror::Error)]
+pub enum Unplaced {
+    /// cargo's configuration could not be read.
+    #[error("{} could not be read", path.display())]
+    Read {
+        /// Its file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// cargo's configuration does not read.
+    #[error("{}", path.display())]
+    Configuration {
+        /// Its file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_cargo::configuration::Malformed,
+    },
+}
+
+/// Every variable [`placed`] may hand a test, by name: [`PLACED`], then
+/// those cargo's configuration may give
+/// ([`atomos_cargo::configuration::ENVIRONMENT`]) -- what a process the
+/// driver starts on its way to a test hands on of its own environment
+/// (`cargo xtask flakes enter`).
+pub fn placed_names() -> impl Iterator<Item = &'static str> {
     PLACED
+        .into_iter()
+        .chain(atomos_cargo::configuration::ENVIRONMENT)
+}
+
+/// What a test program the driver starts itself -- not through cargo: an
+/// acceptance run's, a flakes round's, a budget's -- is handed beside the
+/// job's environment, the one place that says it, as `variable` reads the
+/// environment: what the stage and the driver placed for every test
+/// ([`PLACED`]), each variable that names anything, in that order; then
+/// what cargo's own test run would hand it of cargo's configuration, a
+/// program started in `directory` -- the variables cargo gives every
+/// program it runs ([`atomos_cargo::configuration::Settings::environment`],
+/// the one reader of the file), from [`CONFIGURATION`] in `directory` or
+/// the nearest directory above it, the workspace's, against which a path
+/// of `relative = true` is resolved; each where the caller sets none of
+/// its own, as cargo gives one only where its environment has none, and
+/// every one of the project's own (`ATOMOS_*`, the sysroot's) in every
+/// case, as no program the driver starts is handed the caller's
+/// (`crate::inputs::withheld`) and cargo, started by a job, so gives it.
+/// Where no directory holds the file, nothing of cargo's, as cargo then
+/// gives none. cargo also reads a configuration in its home and above the
+/// workspace; the deps stage holds every one the index holds to the keys
+/// the repository uses (decision 0149), and the workspace's alone names
+/// any.
+///
+/// # Errors
+///
+/// [`Unplaced`]: cargo's configuration could not be read, or does not
+/// read as the deps stage reads it.
+pub fn placed(
+    directory: &Path,
+    variable: &dyn Fn(&str) -> Option<OsString>,
+) -> Result<Vec<(&'static str, OsString)>, Unplaced> {
+    let mut placed: Vec<(&'static str, OsString)> = PLACED
         .into_iter()
         .filter_map(|name| {
             variable(name)
                 .filter(|value| !value.is_empty())
                 .map(|value| (name, value))
         })
-        .collect()
+        .collect();
+    let directory = std::path::absolute(directory).map_err(|source| Unplaced::Read {
+        path: directory.join(CONFIGURATION),
+        source,
+    })?;
+    let Some(workspace) = directory
+        .ancestors()
+        .find(|above| above.join(CONFIGURATION).exists())
+    else {
+        return Ok(placed);
+    };
+    let path = workspace.join(CONFIGURATION);
+    let text = std::fs::read_to_string(&path).map_err(|source| Unplaced::Read {
+        path: path.clone(),
+        source,
+    })?;
+    let settings =
+        atomos_cargo::configuration::read(&text, atomos_cargo::configuration::Processor::Any)
+            .map_err(|source| Unplaced::Configuration { path, source })?;
+    placed.extend(
+        settings
+            .environment(workspace)
+            .into_iter()
+            .filter(|(name, _)| {
+                crate::inputs::withheld(std::ffi::OsStr::new(name)) || variable(name).is_none()
+            }),
+    );
+    Ok(placed)
 }
 
 /// A line of standard input: a test's deadline in whole seconds, a tab,
@@ -966,8 +1062,8 @@ mod tests {
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
     use super::{
-        Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test, UNMEASURED, UNSTARTED, needs,
-        placed, processes, run, test, within,
+        CONFIGURATION, Error, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test, UNMEASURED,
+        UNSTARTED, Unplaced, needs, placed, placed_names, processes, run, test, within,
     };
     use crate::history::fields;
 
@@ -1100,6 +1196,13 @@ mod tests {
     /// none.
     #[test]
     fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let here = directory.path();
+        // A directory no configuration of cargo's is above: what is placed
+        // alone.
+        let placed = |variable: &dyn Fn(&str) -> Option<OsString>| {
+            placed(here, variable).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
         assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
         assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
         assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
@@ -1114,18 +1217,16 @@ mod tests {
             .into_iter()
             .map(|name| (name, OsString::from(format!("/placed/{name}"))))
             .collect();
-        assert_eq!(placed(environment("", "")), every);
+        assert_eq!(placed(&environment("", "")), every);
         for left in PLACED {
             let without: Vec<_> = every
                 .iter()
                 .filter(|(name, _)| *name != left)
                 .cloned()
                 .collect();
-            assert_eq!(placed(environment(left, "")), without, "{left} empty");
-            assert_eq!(placed(environment("", left)), without, "{left} unset");
+            assert_eq!(placed(&environment(left, "")), without, "{left} empty");
+            assert_eq!(placed(&environment("", left)), without, "{left} unset");
         }
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let here = directory.path();
         let records = |placed| Run {
             placed,
             ..asked(here, &here.join("t"), None, &here.join("d"))
@@ -1134,9 +1235,72 @@ mod tests {
             records(every.clone()).records(),
             Some(Path::new("/placed/ATOMOS_CI_RECORDS"))
         );
-        let unnamed = placed(environment(crate::run::RECORDS_VARIABLE, ""));
+        let unnamed = placed(&environment(crate::run::RECORDS_VARIABLE, ""));
         assert_eq!(records(unnamed).records(), None, "an empty path names none");
-        assert_eq!(placed(|_: &str| None), Vec::new(), "none set");
+        assert_eq!(placed(&|_: &str| None), Vec::new(), "none set");
+    }
+
+    /// Verifies: REQ-CI-6121. Technique: partition -- the workspace's own
+    /// configuration of cargo's, found from the workspace and from a
+    /// crate's directory beneath it, with the caller's variables and
+    /// without; none; one that does not read; one that cannot be read.
+    /// Oracle: specification, cargo's `[env]` -- after what is placed, the
+    /// sysroot beneath the workspace in every case, as no program the
+    /// driver starts is handed the caller's; the C compiler's flags where
+    /// the caller sets none; nothing of cargo's without the file; and a
+    /// file that does not read refused by its path and line.
+    #[test]
+    fn a_test_is_handed_what_cargo_s_configuration_gives_it_after_what_is_placed() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let none = |_: &str| None;
+        let tier = |name: &str| (name == TIER).then(|| OsString::from("release"));
+        assert_eq!(placed(root.path(), &none).expect("none"), []);
+        std::fs::create_dir(root.path().join(".cargo")).expect("made");
+        let configuration = root.path().join(CONFIGURATION);
+        std::fs::write(
+            &configuration,
+            include_str!("../../../../.cargo/config.toml"),
+        )
+        .expect("written");
+        let krate = root.path().join("crates/atomos-a");
+        std::fs::create_dir_all(&krate).expect("made");
+        let sysroot = root.path().join("target/sysroot").into_os_string();
+        for directory in [root.path(), &krate] {
+            let handed = placed(directory, &tier).expect("handed");
+            assert_eq!(handed.len(), 3, "{handed:?}");
+            assert_eq!(handed[0], (TIER, OsString::from("release")));
+            assert_eq!(handed[1].0, "CFLAGS_x86_64_unknown_linux_gnu");
+            assert_eq!(handed[2], ("ATOMOS_SYSROOT", sysroot.clone()));
+        }
+        let names: Vec<&str> = placed_names().collect();
+        assert_eq!(names[..PLACED.len()], PLACED);
+        assert_eq!(
+            names[PLACED.len()..],
+            ["CFLAGS_x86_64_unknown_linux_gnu", "ATOMOS_SYSROOT"]
+        );
+        let callers =
+            |name: &str| (!PLACED.contains(&name)).then(|| OsString::from("/the/caller-s"));
+        assert_eq!(
+            placed(&krate, &callers).expect("handed"),
+            [("ATOMOS_SYSROOT", sysroot)]
+        );
+        std::fs::write(&configuration, "[build]\n").expect("written");
+        let refused = placed(&krate, &none).expect_err("refused");
+        assert!(
+            matches!(&refused, Unplaced::Configuration { path, .. } if path == &configuration),
+            "{refused:?}"
+        );
+        assert!(
+            atomos_error::said(&refused).contains("line 1"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        std::fs::remove_file(&configuration).expect("removed");
+        std::fs::create_dir(&configuration).expect("made");
+        assert!(matches!(
+            placed(&krate, &none),
+            Err(Unplaced::Read { path, .. }) if path == configuration
+        ));
     }
 
     /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a

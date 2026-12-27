@@ -43,41 +43,55 @@ unsigned (Q-405).
 ## The recipe
 
 One step, `Build OpenZFS 2.4.5 for the kernel, sign and install it`, in the
-build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md)):
+build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md)),
+of two halves, as OpenZFS's own `--with-config=user` and
+`--with-config=kernel` divide it: **the userland** -- the programs, the
+libraries, their headers, the units and the `udev` rules -- built once for
+every kernel, and **the modules**, built against the kernel the image
+carries. [The sysroot](../build/sysroot.md) is laid from the userland by
+the same step -- the same recipe, release, signature and switches -- with
+its environment held to the sysroot's lock list, where an image's is held
+to its project's. Where both give the same packages, the key is one and so
+is the result; where not, each is a build of its own. That every image
+ships the very bytes a program was linked against waits for a release that
+builds the userland once and every image takes it (roadmap M24.4).
 
-1. **The kernel**: its release, and the headers by exactly that name,
-   `linux-headers-<release>`. A name the archive does not have is a refusal,
-   never a build against another kernel.
+1. **The kernel**, for the modules: its release, and the headers by exactly
+   that name, `linux-headers-<release>`. A name the archive does not have
+   is a refusal, never a build against another kernel.
 2. **The environment's packages**: a root of Debian's essential and
    required packages at the lock list's state (Q-400), as the image's root
-   is laid, with the compiler, the autotools, the
-   libraries' development files and the headers -- by name, version and
-   checksum, as the build's verified indexes name them.
-3. **The key** of the result: one framed SHA-256 (domain `atomos openzfs`,
+   is laid, with the compiler, the autotools and the
+   libraries' development files, and for the modules the headers -- by
+   name, version and checksum, as the build's verified indexes name them.
+3. **The key** of each half: one framed SHA-256 (domain `atomos openzfs`,
    each field length-prefixed) over this module's epoch, the OpenZFS
-   version and the tarball's SHA-256, the kernel's release, and each of
-   those packages as `name version architecture sha256`; the facility
-   keeps the result under that key framed once more with its own epoch,
-   the code that builds a recipe's result. Not the archive's whole state: a security update to a
+   version and the tarball's SHA-256, the half, the kernel's release for
+   the modules alone, and each of those packages as
+   `name version architecture sha256`; the facility keeps each half under
+   its key framed once more with its own epoch, the code that builds a
+   recipe's result. Not the archive's whole state: a security update to a
    package the environment does not hold rebuilds nothing; one to the
-   compiler or the headers rebuilds exactly this. Not the db key either: the
-   result is signed after it is taken.
+   compiler or the headers rebuilds exactly what used it. Not the db key
+   either: the result is signed after it is taken.
 4. **On a miss**: the environment made -- a root of its own, never the
    image -- by dpkg in the sandbox, the extractor resolving its packages,
    and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by its
-   pin), and kept with the downloads; then one recipe built in the
-   recipe's sandbox ([sandbox](../build/sandbox.md), roadmap M24.6),
+   pin), and kept with the downloads; then one recipe for each half built
+   in the recipe's sandbox ([sandbox](../build/sandbox.md), roadmap M24.6),
    through the build facility's door and under its grant: the environment
    its read-only root, the tarball its one source in `/build`, fixed
-   commands and no shell -- unpack, `configure` (its run state in `zed`'s
-   runtime directory, below), `make`, `make install-strip DESTDIR=/out`,
-   `strip --strip-debug` of the two modules taken from the build tree into
-   `/out/modules` -- never through `modules_install`, whose signing with a
-   key that is not there fails and goes on. Only `/out` leaves the sandbox,
-   and the build directory goes with it. The results are kept under the
-   key.
+   commands and no shell -- unpack, `configure` with the same switches (its
+   run state in `zed`'s runtime directory, below) and the half's
+   `--with-config`, `make`; for the userland `make install-strip
+   DESTDIR=/out`, for the modules `strip --strip-debug` of the two modules
+   taken from the build tree into `/out/modules` -- never through
+   `modules_install`, whose signing with a key that is not there fails and
+   goes on. Only `/out` leaves the sandbox, and the build directory goes
+   with it. The results are kept under their keys: another kernel builds
+   the modules alone, and a path both halves made otherwise is a refusal.
 5. **Outside the sandbox**: each module signed with the db key, in the
    kernel's own format (PKCS #7, the module's SHA-256, RSA), the step's
    result kept under the certificate's digest -- then compressed
