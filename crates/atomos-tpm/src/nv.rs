@@ -296,29 +296,122 @@ pub struct Provisioned {
 /// velocity brake begins the anchor once its ledger asks for it (decision
 /// 0097), by its own authorization. Nothing at run time defines an index.
 ///
+/// **A TPM that limits its rate of NV writes is waited out, boundedly.** A
+/// real TPM may answer one of the act's writes -- some 360 counts for the
+/// installed version's day -- that it cannot for now (`TPM_RC_NV_RATE`, or
+/// another of the warnings that ask for the command again later:
+/// [`binding::Error::Busy`]). The act then waits on `clock` for the time
+/// the TPM itself names before it accepts another NV write
+/// (`TPM_PT_NV_WRITE_RECOVERY`, read anew each time), and is asked again
+/// from where it stands: every step of it reads before it writes, so
+/// nothing is done twice. The wait is bounded by progress, not by a time of
+/// atomos's choosing: a TPM busy again with nothing written since its last
+/// wait has had the time it asked for, and is said busy -- as it is where
+/// what the act came to, or the time, does not read. As each wait follows
+/// a write and the act makes finitely many, it ends.
+///
 /// # Errors
 ///
-/// What [`define`], [`raised`] and [`write()`] refuse.
+/// What [`define`], [`raised`] and [`write()`] refuse, a TPM busy as above
+/// among it.
 pub fn provision(
     tpm: &mut Tpm,
     parent: &StorageParent,
     installed: u64,
     pcr_7: &[u8; 32],
+    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<Provisioned, Error> {
     let policy = proven_policy(pcr_7);
+    let mut waited = None;
+    loop {
+        match provisioned(tpm, parent, installed, &policy) {
+            Err(busy @ Error::Tpm(binding::Error::Busy { .. })) => {
+                // What the act came to, and the TPM's own time before it
+                // takes another NV write (TPM 2.0 Part 2,
+                // `TPM_PT_NV_WRITE_RECOVERY`): where either is not read,
+                // the TPM's busy answer is what is said, as it is the
+                // cause.
+                let Ok(now) = laid(tpm, parent, &policy) else {
+                    return Err(busy);
+                };
+                if waited.as_ref() == Some(&now) {
+                    return Err(busy);
+                }
+                waited = Some(now);
+                let Ok(recovery) = tpm.nv_write_recovery() else {
+                    return Err(busy);
+                };
+                // The event it waits for is one the TPM never announces.
+                clock.pause(recovery.unwrap_or_default());
+            }
+            done => return done,
+        }
+    }
+}
+
+/// The one call that lays atomos's NV indices in the TPM on `device`, as
+/// the machine is installed: the TPM opened, its storage parent taken, PCR 7
+/// read as this start holds it, and [`provision`] asked with the minimum
+/// counted to `installed`, waiting on `clock`. atomos Setup calls it as it
+/// installs a machine that takes updates; `atomos test`'s stand-in for Setup
+/// calls it at a test machine's first start -- nothing else does, and
+/// nothing at run time.
+///
+/// # Errors
+///
+/// [`Error::Tpm`] where the TPM is not reached, keeps no storage parent or
+/// answers no PCR 7; what [`provision`] refuses.
+pub fn lay(
+    device: binding::Device,
+    installed: u64,
+    clock: &dyn atomos_monotonic::Clock,
+) -> Result<Provisioned, Error> {
+    let mut tpm = Tpm::open(device)?;
+    let parent = crate::parent::take(&mut tpm)?;
+    let unanswered = binding::Error::Refused {
+        command: "TPM2_PCR_Read",
+        answer: "no value for PCR 7".to_owned(),
+    };
+    let pcr_7 = tpm.pcrs(&[7])?.into_iter().next().ok_or(unanswered)?;
+    provision(&mut tpm, &parent, installed, &pcr_7, clock)
+}
+
+/// What the TPM holds at each index of [`NvIndex::ALL`], the record held
+/// to `policy`: how far [`provision`] has come.
+fn laid(tpm: &mut Tpm, parent: &StorageParent, policy: &[u8]) -> Result<Vec<Held>, Error> {
+    NvIndex::ALL
+        .into_iter()
+        .map(|index| {
+            held(
+                tpm,
+                parent,
+                index,
+                if index.policed() { policy } else { &[] },
+            )
+        })
+        .collect()
+}
+
+/// [`provision`]'s act asked once: what a busy TPM ends where it stands.
+fn provisioned(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    installed: u64,
+    policy: &[u8; 32],
+) -> Result<Provisioned, Error> {
     for index in NvIndex::ALL {
-        let policy: &[u8] = if index.policed() { &policy } else { &[] };
+        let policy: &[u8] = if index.policed() { policy } else { &[] };
         define(tpm, parent, index, policy)?;
     }
     let minimum = raised(tpm, parent, Counter::Minimum, installed)?;
-    let proven = match held(tpm, parent, NvIndex::Proven, &policy)? {
+    let proven = match held(tpm, parent, NvIndex::Proven, policy)? {
         Held::Written(count) if count >= installed => count,
         _ => {
             write(
                 tpm,
                 parent,
                 Record::Proven,
-                &policy,
+                policy,
                 &NvWriter::Policy(&proven_by_the_machine()),
                 installed,
             )?;

@@ -20,7 +20,7 @@ use tss_esapi::constants::SessionType;
 use tss_esapi::handles::{NvIndexHandle, NvIndexTpmHandle, ObjectHandle, TpmHandle};
 use tss_esapi::interface_types::resource_handles::{NvAuth, Provision};
 use tss_esapi::interface_types::session_handles::AuthSession;
-use tss_esapi::structures::{Auth, MaxNvBuffer, NvPublic};
+use tss_esapi::structures::{Auth, CapabilityData, MaxNvBuffer, NvPublic};
 use tss_esapi::tss2_esys::TPM2_ALG_ID;
 
 use super::{Error, Step, Tpm, refused, refused_in_policy};
@@ -86,7 +86,7 @@ impl Tpm {
         let public = unmarshalled(public)?;
         let parent = self.kept(parent)?;
         let session = self.session(parent, SessionType::Hmac)?;
-        let defined = esys(
+        let defined = owned(
             "TPM2_NV_DefineSpace",
             self.context.execute_with_session(Some(session), |context| {
                 context.nv_define_space(Provision::Owner, None, public)
@@ -207,6 +207,48 @@ impl Tpm {
         })
     }
 
+    /// How long the TPM says it needs before it accepts another command that
+    /// writes its NV memory, as it says it now (`TPM_PT_NV_WRITE_RECOVERY`,
+    /// TPM 2.0 Part 2, §6.13: an approximation that may go up or down over
+    /// time, so asked anew each time and never cached): the wait a TPM that
+    /// limits its rate of NV writes (`TPM_RC_NV_RATE`) names. None where it
+    /// names none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
+    pub fn nv_write_recovery(&mut self) -> Result<Option<std::time::Duration>, Error> {
+        use tss_esapi::constants::CapabilityType;
+        let property = tss_esapi::constants::PropertyTag::WriteRecovery.into();
+        let (answered, _) = esys(
+            "TPM2_GetCapability",
+            self.context.execute_without_session(|context| {
+                context.get_capability(CapabilityType::TpmProperties, property, 1)
+            }),
+        )?;
+        Ok(write_recovery(&answered))
+    }
+
+    /// Whether an authorization was set for the TPM's owner hierarchy
+    /// since it was last cleared (`TPMA_PERMANENT`'s `ownerAuthSet`, TPM 2.0
+    /// Part 2, §8.6): what keeps every definition under it, and the making of
+    /// a storage key, from whoever was not given it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
+    pub fn owner_authorization_set(&mut self) -> Result<bool, Error> {
+        use tss_esapi::constants::CapabilityType;
+        let property = tss_esapi::constants::PropertyTag::Permanent.into();
+        let (answered, _) = esys(
+            "TPM2_GetCapability",
+            self.context.execute_without_session(|context| {
+                context.get_capability(CapabilityType::TpmProperties, property, 1)
+            }),
+        )?;
+        Ok(owner_set(&answered))
+    }
+
     /// `act` on the index at `handle`, held to `name`, in a session of
     /// `kind` salted by `parent` and set as the command's: the session
     /// flushed and the index's handle let go of after, whatever `act` did.
@@ -295,6 +337,55 @@ impl Tpm {
     fn closed(&mut self, object: &mut ObjectHandle) {
         // A handle the stack no longer holds needs no closing; nothing to say.
         let _closed: Result<(), _> = self.context.tr_close(object);
+    }
+}
+
+/// [`esys`] for a command authorised by the owner hierarchy: where the TPM
+/// answers that the authorization is not the hierarchy's
+/// (`TPM_RC_BAD_AUTH`), the refusal says whose it is -- the owner's, which
+/// another system set where atomos holds none (decision 0078, the research's
+/// row "Owner authorization set and forgotten") -- beside the TPM's words.
+fn owned<T>(call: &'static str, answer: Result<T, tss_esapi::Error>) -> Result<T, Error> {
+    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
+    match answer {
+        Err(error @ tss_esapi::Error::Tss2Error(code))
+            if code.kind() == Some(Answered::BadAuth) =>
+        {
+            Err(Error::Refused {
+                command: call,
+                answer: format!(
+                    "{}: the owner hierarchy's authorization is not the one given -- another \
+                     system set one",
+                    atomos_error::said(&error)
+                ),
+            })
+        }
+        answer => esys(call, answer),
+    }
+}
+
+/// The time TPM 2.0 names `TPM_PT_NV_WRITE_RECOVERY`, in milliseconds, in
+/// what `TPM2_GetCapability` answered when the TPM's properties were asked
+/// from that one on: none where the answer holds no such property -- the
+/// TPM has none to name, or answered of another capability.
+fn write_recovery(answered: &CapabilityData) -> Option<std::time::Duration> {
+    match answered {
+        CapabilityData::TpmProperties(properties) => properties
+            .find(tss_esapi::constants::PropertyTag::WriteRecovery)
+            .map(|recovery| std::time::Duration::from_millis(u64::from(recovery.value()))),
+        _ => None,
+    }
+}
+
+/// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered when
+/// the TPM's properties were asked from `TPM_PT_PERMANENT` on, has
+/// `ownerAuthSet`, its bit 0: none answered is none set.
+fn owner_set(answered: &CapabilityData) -> bool {
+    match answered {
+        CapabilityData::TpmProperties(properties) => properties
+            .find(tss_esapi::constants::PropertyTag::Permanent)
+            .is_some_and(|permanent| permanent.value() & 1 == 1),
+        _ => false,
     }
 }
 
@@ -395,4 +486,78 @@ fn busy(error: tss_esapi::Error) -> bool {
             )
         )
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use tss_esapi::constants::PropertyTag;
+    use tss_esapi::structures::{
+        CapabilityData, HandleList, TaggedProperty, TaggedTpmPropertyList,
+    };
+
+    use super::{owner_set, write_recovery};
+
+    /// The TPM's properties as `TPM2_GetCapability` answers them: `listed`,
+    /// each property with its value, in the order given.
+    fn properties(listed: &[(PropertyTag, u32)]) -> CapabilityData {
+        CapabilityData::TpmProperties(
+            TaggedTpmPropertyList::try_from(
+                listed
+                    .iter()
+                    .map(|&(property, value)| TaggedProperty::new(property, value))
+                    .collect::<Vec<_>>(),
+            )
+            .expect("a list of properties"),
+        )
+    }
+
+    /// Verifies: REQ-TPM-23. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §6.13, `TPM_PT_NV_WRITE_RECOVERY`: milliseconds;
+    /// `TPM2_GetCapability` answers the properties from the one asked on,
+    /// and none it does not have).
+    #[test]
+    fn the_time_a_tpm_names_before_another_nv_write_is_its_milliseconds_or_none() {
+        assert_eq!(
+            write_recovery(&properties(&[
+                (PropertyTag::WriteRecovery, 25),
+                (PropertyTag::AuditCounter0, 7),
+            ]))
+            .map(|named| named.as_millis()),
+            Some(25)
+        );
+        assert_eq!(
+            write_recovery(&properties(&[(PropertyTag::WriteRecovery, 0)])),
+            Some(Duration::ZERO)
+        );
+        // Answered from a later property on: the TPM names none.
+        assert_eq!(
+            write_recovery(&properties(&[(PropertyTag::AuditCounter0, 25)])),
+            None
+        );
+        assert_eq!(write_recovery(&properties(&[])), None);
+        assert_eq!(
+            write_recovery(&CapabilityData::Handles(HandleList::new())),
+            None
+        );
+    }
+
+    /// Verifies: REQ-TPM-23. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §8.6, `TPMA_PERMANENT`: `ownerAuthSet` is bit 0, and
+    /// the other bits say other things).
+    #[test]
+    fn an_owner_s_authorization_is_set_exactly_where_bit_0_of_the_permanent_attributes_is() {
+        // ownerAuthSet (bit 0) alone and beside lockoutAuthSet (bit 2); none,
+        // and endorsementAuthSet (bit 1) with lockoutAuthSet without it.
+        for (value, set) in [(1, true), (0b101, true), (0, false), (0b110, false)] {
+            assert_eq!(
+                owner_set(&properties(&[(PropertyTag::Permanent, value)])),
+                set,
+                "{value:#b}"
+            );
+        }
+        assert!(!owner_set(&properties(&[(PropertyTag::StartupClear, 1)])));
+        assert!(!owner_set(&CapabilityData::Handles(HandleList::new())));
+    }
 }

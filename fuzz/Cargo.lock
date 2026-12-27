@@ -2904,6 +2904,7 @@ dependencies = [
  "atomos-error",
  "atomos-init",
  "atomos-json",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-tpm-model",
