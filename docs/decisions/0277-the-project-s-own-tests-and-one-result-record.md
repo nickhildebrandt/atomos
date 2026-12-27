@@ -610,6 +610,18 @@ r48 and cioneworld) changes §6, §9 and §10:
   became of a case is the record's `Status`, not a second enum of three:
   CTRF's `other` is read as `other`, decided by the one type that writes
   it, and a test daemon says it as skipped, as JUnit and TAP do.
+  *Amended 2026-12-27* (coretech-r25 C-FORMATS-1, D-20261226-2153): the
+  readers stood apart so that the hardware harness and the CI's driver
+  linked no XML reader. One owner per format replaces that reason: the
+  readers are `atomos_test_record::suite`, beside the writers of the same
+  formats, and `atomos-suite-report` is gone. The cost was measured on one
+  build machine in one run, `cargo build --locked -p atomos-xtask --profile
+  tooling` from an empty target directory, base and tip alternating, two
+  rounds: the driver links 78 crates instead of 76 (atomos-xml and
+  quick-xml), and its binary is 148,325,672 bytes instead of 145,557,928,
+  2,767,744 more (+1.9 %). The build took 66.6 and 86.6 s against the
+  base's 70.2 and 73.9 s; the difference lies within the spread of the two
+  rounds, and no cost in time is claimed.
 - **The QEMU part.** A QEMU test's evidence (roadmap M0.268) -- its
   timeline, its programs' timelines, its consoles and what it left out --
   is the record's QEMU part, `atomos_test_record::qemu`: its layout, the
