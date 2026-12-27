@@ -560,6 +560,7 @@ fn report(problem: &Failure, next: &boot::NextStep) {
 /// console can be after the machine has already stopped; and no journal will
 /// ever read these.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

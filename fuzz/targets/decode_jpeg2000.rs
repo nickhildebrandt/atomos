@@ -77,6 +77,10 @@ const SLACK_BYTES: u64 = 64 << 20;
 /// its reservation then fails to allocate, and the run ends as a crash
 /// AFL keeps, where the budget's own count, which only a reservation
 /// moves, would never see it.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn limit_address_space() {
     let held = std::fs::read_to_string("/proc/self/status")
         .ok()
