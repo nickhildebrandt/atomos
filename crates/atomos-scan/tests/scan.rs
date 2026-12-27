@@ -189,7 +189,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
             "known-vulnerability CVE-2026-2 openssl 3.5.1-1",
             "known-vulnerability CVE-2024-6387 openssh 1:9.2p1-2",
             "vulnerable-package linux 6.12.57-1",
-            "vulnerable-package busybox 1:1.37.0-6",
+            "vulnerable-package dbus 1.16.2-2",
             "vulnerable-package golang-1.24 1.24.4-1",
             "vulnerable-package zfs-linux 2.4.5",
             "vulnerable-package cggmp21 0.3.0",
