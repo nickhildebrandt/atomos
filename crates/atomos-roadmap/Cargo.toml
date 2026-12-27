@@ -1,0 +1,27 @@
+[package]
+name = "atomos-roadmap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace"
+
+[package.metadata.atomos]
+# Read by the CI's rules, the manual's build and the tests of other
+# domains alike, so of the domain every other reaches.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A page of every form, generated: read as the rows it was made of (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

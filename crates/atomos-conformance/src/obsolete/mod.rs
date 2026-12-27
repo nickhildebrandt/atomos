@@ -39,7 +39,6 @@ use crate::lists::declaration::{Column, Kind as ListKind, declared};
 use crate::lists::identity::{Target, TestIdentity, program};
 use crate::lists::questions::{is_question, questions};
 use crate::lists::row::rows;
-use crate::roadmap;
 use crate::{Day, Tree};
 
 /// The list.
@@ -357,7 +356,7 @@ impl Records {
                 .map(|(id, question)| (id, question.open))
                 .collect(),
             registered,
-            roadmap: roadmap::done(&text(roadmap::PATH)),
+            roadmap: atomos_roadmap::done(&text(atomos_roadmap::PATH)),
         }
     }
 }
