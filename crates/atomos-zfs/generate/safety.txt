@@ -1,0 +1,4 @@
+// SAFETY: ZF-1: the declarations are OpenZFS 2.4.5's, generated from its headers,
+// and the libraries linked are that release's, from the project's sysroot at build
+// time and the image's atomos-openzfs package at run time, held to the pin by
+// `atomos_zfs::Zfs::open` before anything else is called.

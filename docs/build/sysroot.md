@@ -52,7 +52,7 @@ A laying holds the build to it, so two machines lay the same bytes.
 
 ```console
 $ cargo xtask sysroot lay      # laid where it is not its pins; else left as it is
-$ cargo xtask sysroot check    # says whether it is its pins; lays nothing (atomos-sysroot)
+$ cargo xtask sysroot check    # says whether it is its pins; lays nothing (atomos-sysroot-check)
 $ cargo xtask sysroot pin      # builds anew, writes the pins and the lock list, lays
 ```
 
@@ -69,10 +69,11 @@ themselves:
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.
 
-The check is the program of the sysroot's own crate, `atomos-sysroot`,
-which links nothing but that crate: the driver links no cryptography of
-its own, and a sysroot already laid should not cost the build of the
-program that lays one. That program, `atomos-manual-build`, links the
+The check is a program of its own, `atomos-sysroot-check`, on the
+sysroot's own crate, `atomos-sysroot` -- a library alone, so that a build
+script may link it -- and on nothing heavier: the driver links no
+cryptography of its own, and a sysroot already laid should not cost the
+build of the program that lays one. That program, `atomos-manual-build`, links the
 build facility: run through cargo in a target directory of its own, its
 check took 40.7 s on a 64-core build VM, the check's own crate 6.5 s; in
 one built before, 0.28 to 0.37 s against 0.19 to 0.21 s; the check alone,
