@@ -594,7 +594,12 @@ the manifests and the lock, though its line reader is not to stay, and
 its caller still hands it the processor baseline, so that the driver
 links nothing of the product. That is the second reading of TOML in one
 crate, a step that M0.369 (block cargoleaf) ends by putting every
-refusal on the one reading.
+refusal on the one reading. (*Amended 2026-12-27*, block
+ecosystemcargogo, roadmap M15.137: the lock has one reader, the strict
+`atomos_cargo::lock`, which reads only the lines cargo writes and names
+any other by its number -- the lenient one is gone, and every caller, the
+driver's fold, watch, `deps` and snapshot among them, takes what it needs
+from its value.)
 `atomos-toolchain-file` stays a crate of its own: `rust-toolchain.toml` is
 rustup's file, not Cargo's. M0.369 puts its reading, too, on the one
 reading of TOML (the coordinator, 2026-12-24).
