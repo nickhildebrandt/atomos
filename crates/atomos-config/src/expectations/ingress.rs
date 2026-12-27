@@ -620,7 +620,7 @@ fn late(
 /// known by ([`card_name`](atomos_ingress_definition::units::card_name)).
 /// None where no network served is on such a bond.
 #[must_use]
-pub(super) fn card_returning(config: &Config) -> Option<[String; 5]> {
+pub fn card_returning(config: &Config) -> Option<[String; 5]> {
     let machine = config.machine.as_ref()?;
     let attachments = crate::ingress::attachments(config);
     let served = served(config, &attachments);
@@ -732,3 +732,45 @@ fn unlimited(attachments: &[Attachment], name: &str, cards: &[String]) -> Breake
         ),
     }
 }
+
+/// The script that holds the ingress program back from `interface`, which
+/// the test daemon's `held-back` runs (decision 0086) -- asked by the QEMU
+/// test of the gateway alone, never by a claim an image carries, since it
+/// takes the program off the network (D-20261224-1421, the coordinator's
+/// ruling of 2026-12-25): a runtime drop-in of its own
+/// name -- beside a breaker's, `atomos-broken.conf` -- has the network's
+/// unit wait, in place of its attach, for as long as it is not stopped;
+/// then the unit is started again without waiting for it: it stops as ever
+/// -- the network's entries and statement taken away, its Kea, bound to it,
+/// stopped first -- and stays in its start, attaching nothing, its Kea's
+/// start waiting behind it. Its drop-in is laid as the breakers' are
+/// ([`super::unit_files::DropIn`]), the one way a unit's section is laid
+/// over a machine under test.
+#[must_use]
+pub fn holding_back(interface: &str) -> String {
+    let unit = atomos_ingress_definition::units::instance(interface);
+    let laid = super::unit_files::DropIn::new(&unit, HELD_BACK_DROP_IN).laid(&[(
+        super::unit_files::Section::Service,
+        "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
+    )]);
+    format!(
+        "{laid} && {}",
+        super::restarted(&unit, super::Restart::Queued)
+    )
+}
+
+/// The script that releases the program again over `interface`: the
+/// drop-in of [`holding_back`] taken away, whether it was laid or not, and
+/// the network's unit started again -- its Kea with it.
+#[must_use]
+pub fn releasing(interface: &str) -> String {
+    let unit = atomos_ingress_definition::units::instance(interface);
+    format!(
+        "rm -f {} && {}",
+        super::unit_files::DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
+        super::restarted(&unit, super::Restart::Waited)
+    )
+}
+
+/// What [`holding_back`]'s drop-in is named.
+const HELD_BACK_DROP_IN: &str = "atomos-held-back";

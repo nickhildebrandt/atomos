@@ -85,7 +85,7 @@ pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE,
-    BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
+    BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
     DHCP_EXPOSURE, DISK_SELF_TEST_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
@@ -110,6 +110,7 @@ pub use hardening::{
     udisks_declared, udisks_mount_options, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SELF_TESTS, SMARTD_WATCHES, self_test_unit};
+pub use ingress::{card_returning, holding_back, releasing};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,
@@ -566,6 +567,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {
@@ -2453,57 +2477,6 @@ fn covered(path: &str) -> Breaker {
         mends: format!("umount {path}"),
     }
 }
-
-/// The script that holds the ingress program back from `interface`, which
-/// the test daemon's `held-back` runs (decision 0086) -- asked by the QEMU
-/// test of the gateway alone, never by a claim an image carries, since it
-/// takes the program off the network (D-20261224-1421, the coordinator's
-/// ruling of 2026-12-25): a runtime drop-in of its own
-/// name -- beside a breaker's, `atomos-broken.conf` -- has the network's
-/// unit wait, in place of its attach, for as long as it is not stopped;
-/// then the unit is started again without waiting for it: it stops as ever
-/// -- the network's entries and statement taken away, its Kea, bound to it,
-/// stopped first -- and stays in its start, attaching nothing, its Kea's
-/// start waiting behind it. Written here beside the breakers' drop-ins, the
-/// one place a unit's section is laid over a machine under test.
-#[must_use]
-pub fn holding_back(interface: &str) -> String {
-    let unit = atomos_ingress_definition::units::instance(interface);
-    let laid = DropIn::new(&unit, HELD_BACK_DROP_IN).laid(&[(
-        Section::Service,
-        "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
-    )]);
-    format!("{laid} && {}", restarted(&unit, Restart::Queued))
-}
-
-/// The script that releases the program again over `interface`: the
-/// drop-in of [`holding_back`] taken away, whether it was laid or not, and
-/// the network's unit started again -- its Kea with it.
-#[must_use]
-pub fn releasing(interface: &str) -> String {
-    let unit = atomos_ingress_definition::units::instance(interface);
-    format!(
-        "rm -f {} && {}",
-        DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
-        restarted(&unit, Restart::Waited)
-    )
-}
-
-/// What the test daemon's `card-returned` is asked on `config`'s machine
-/// -- the network, its number, its VLAN or 0, and the card by its socket
-/// and by its name --
-/// by a test of the machine's own in the QEMU test of the router alone,
-/// never by a claim an image carries: it has the kernel refuse a card's
-/// unit's run, which takes the program off the card (D-20261224-1421,
-/// decision 0086 as amended 2026-12-24). None where no network Kea serves
-/// is on a bond of two cards or more.
-#[must_use]
-pub fn card_returning(config: &Config) -> Option<[String; 5]> {
-    ingress::card_returning(config)
-}
-
-/// What [`holding_back`]'s drop-in is named.
-const HELD_BACK_DROP_IN: &str = "atomos-held-back";
 
 /// Whether [`restarted`] waits for the restart it asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

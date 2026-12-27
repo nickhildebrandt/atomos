@@ -27,6 +27,7 @@ pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
+mod absence;
 mod attack;
 mod command;
 mod kernel_setting;
@@ -472,6 +473,12 @@ fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answ
                 }
             }
         },
+
+        ("path-absent", [path]) => absence::absent(Path::new(path)),
+
+        ("address-family-unsupported", [family]) => {
+            absence::family_unsupported(Path::new(absence::STATUS), family.parse().ok()?)
+        }
 
         ("symlink-ends-with", [path, suffix]) => match std::fs::read_link(path) {
             Ok(target) => {
