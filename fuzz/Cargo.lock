@@ -504,6 +504,7 @@ dependencies = [
  "atomos-programs",
  "atomos-test-world",
  "atomos-text-location",
+ "atomos-tpm-model",
  "atomos-tsv",
  "atomos-vault",
  "atomos-yaml",
@@ -2989,10 +2990,18 @@ dependencies = [
  "atomos-json",
  "atomos-secret",
  "atomos-syscall-process",
+ "atomos-tpm-model",
  "atomos-vault",
  "hex",
  "serde",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-tpm-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
 ]
 
 [[package]]
@@ -3037,6 +3046,8 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-time-record",
+ "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-update-interface",
  "atomos-vault",
  "atomos-version",
