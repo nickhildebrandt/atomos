@@ -64,8 +64,8 @@ atomos-intake = { path = "../crates/atomos-intake" }
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # atomos's own D-Bus broker, driven by what its connections send
 # (`drive_dbus_broker`); what its launcher and broker say to each other
-# (`read_bus_controller`), and the sockets systemd hands the launcher
-# (`read_listen_fds`).
+# (`read_bus_controller`), the sockets systemd hands the launcher
+# (`read_listen_fds`), and the bus's policy files (`read_bus_policy`).
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
@@ -1659,6 +1659,10 @@ path = "targets/drive_dbus_broker.rs"
 [[bin]]
 name = "read_bus_controller"
 path = "targets/read_bus_controller.rs"
+
+[[bin]]
+name = "read_bus_policy"
+path = "targets/read_bus_policy.rs"
 
 [[bin]]
 name = "read_listen_fds"

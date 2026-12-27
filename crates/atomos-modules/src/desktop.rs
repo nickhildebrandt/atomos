@@ -559,6 +559,11 @@ impl Legacy for Desktop {
         // desktop for more than one until the login screen exists.
         let planned = atomos_config::accounts::planned(&config.users);
         let shares = Shares::of(config);
+        // The system bus's policy the grant's step writes, compiled here by
+        // the bus's own compiler wherever a desktop is planned -- its text is
+        // the module's own, of no input -- so that no plan passes that a
+        // build would refuse (`bus::compiled_policy`).
+        crate::bus::compiled_policy(ID, REALTIME_POLICY, &realtime_policy())?;
         Ok(desktop
             .value
             .users

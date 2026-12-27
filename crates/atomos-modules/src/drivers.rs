@@ -846,6 +846,16 @@ impl Legacy for Drivers {
         .with("codecs", said(taken.codecs))
         .declared("hardware", config.hardware.first().map(at));
 
+        // The system bus's policies the step writes, each compiled here by
+        // the bus's own compiler, so that the plan fails where the build
+        // would (`bus::compiled_policy`).
+        if categories.contains(&Hardware::Wifi) {
+            crate::bus::compiled_policy(ID, SUPPLICANT_POLICY, &supplicant_policy(RADIO_DRIVERS))?;
+        }
+        if categories.contains(&Hardware::Bluetooth) {
+            crate::bus::compiled_policy(ID, BLUEZ_POLICY, BLUEZ_POLICY_TEXT)?;
+        }
+
         // The country is an input only where it decides something, so that a
         // machine without a wireless card is not rebuilt because its timezone
         // moved (§13).

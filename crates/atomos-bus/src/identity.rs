@@ -106,7 +106,7 @@ mod tests {
     fn own(pidfd: bool) -> Credentials {
         Credentials {
             uid: atomos_syscall::process::getuid().as_raw(),
-            gids: Vec::new(),
+            gids: crate::policy::Groups::default(),
             pid: Some(std::process::id()),
             pidfd: pidfd.then(|| {
                 atomos_syscall::process::pidfd_open(
