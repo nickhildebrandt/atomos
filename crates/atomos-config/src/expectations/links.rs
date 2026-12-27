@@ -49,9 +49,9 @@ fn another_port(config: &Config, link: &LinkEnd) -> u16 {
 /// Every claim of one end of one link.
 fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     let device = link.name.as_str();
-    let origin = Origin::in_the_project("links.name", Some(link.entered.line));
-    let ported = Origin::in_the_project("links.port", link.port_at.map(|at| at.line));
-    let between = Origin::in_the_project("links.between", Some(link.peer.named.line));
+    let origin = Origin::in_the_project("links.name", Some(link.entered));
+    let ported = Origin::in_the_project("links.port", link.port_at);
+    let between = Origin::in_the_project("links.between", Some(link.peer.named));
     let own = link.address.split('/').next().unwrap_or(&link.address);
     let theirs = link.peer.address.as_str();
     let key = link.peer.key.clone().unwrap_or_default();

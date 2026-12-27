@@ -5,12 +5,16 @@
 //! site with a pool -- derived, never written -- and the project's `backup`
 //! says how often and how long.
 
+mod common;
+
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
 };
+
+use common::places::written;
 
 /// A project of one site: a hub, `keeper`, a machine it pulls, `files`, a
 /// class, `desks`, and `blocks` -- the project's `backup`, say -- before
@@ -327,6 +331,23 @@ fn a_class_a_second_hub_a_plain_pool_and_a_machine_out_of_reach_are_refused() {
             "a machine its site's backup hub reaches on no network".to_owned()
         )
     );
+    // Refused where the project says the machine is of that site: at its
+    // `site` where its entry writes one, else -- the project's one site --
+    // at its name.
+    let refused_at = |project: &str| match site_assembled(
+        project,
+        &[("keeper", &keeper), ("files", &unaddressed)],
+    ) {
+        Err(Error::Invalid(invalid)) => invalid.location,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    let unsited = site_project("");
+    assert_eq!(refused_at(&unsited), written(&unsited, "name:", "files"));
+    let sited = unsited.replace(
+        "  - name: files\n    instances: one\n",
+        "  - name: files\n    instances: one\n    site: berlin\n",
+    );
+    assert_eq!(refused_at(&sited), written(&sited, "site:", "berlin"));
 }
 
 #[test]
