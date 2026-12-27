@@ -1293,42 +1293,6 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         })
         .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
     );
-    assert!(line(Check::IngressVerdicts).ends_with("\txdp-verdicts\n"));
-    assert!(
-        line(Check::IngressAttached {
-            interface: "lan".to_owned(),
-        })
-        .ends_with("\txdp-attached\tlan\n")
-    );
-    assert!(
-        line(Check::IngressServed {
-            interface: "lan".to_owned(),
-        })
-        .ends_with("\txdp-served\tlan\n")
-    );
-    assert!(
-        line(Check::IngressLatePort {
-            interface: "lan".to_owned(),
-            networks: vec!["lan".to_owned(), "voice".to_owned()],
-        })
-        .ends_with("\txdp-late-port\tlan\tlan\tvoice\n")
-    );
-    assert!(
-        line(Check::IngressVlanRemade {
-            interface: "voice".to_owned(),
-            remaking: "nmcli".to_owned(),
-        })
-        .ends_with("\txdp-vlan-remade\tvoice\tnmcli\n")
-    );
-    assert!(
-        line(Check::IngressJudged {
-            interface: "guests".to_owned(),
-            number: 3,
-            vlan: 20,
-        })
-        .ends_with("\txdp-judged\tguests\t3\t20\n")
-    );
-    assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
     assert!(
         line(Check::DhcpHeldBack {
             interface: "guests".to_owned(),
@@ -1357,6 +1321,56 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         })
         .ends_with("\tanswered-afar\tlte\ttcp/443\n")
     );
+}
+
+#[test]
+fn the_ingress_program_s_checks_are_their_interface_and_then_what_they_name() {
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(line(Check::IngressVerdicts).ends_with("\txdp-verdicts\n"));
+    assert!(
+        line(Check::IngressAttached {
+            interface: "lan".to_owned(),
+        })
+        .ends_with("\txdp-attached\tlan\n")
+    );
+    assert!(
+        line(Check::IngressServed {
+            interface: "lan".to_owned(),
+        })
+        .ends_with("\txdp-served\tlan\n")
+    );
+    assert!(
+        line(Check::IngressLatePort {
+            interface: "lan".to_owned(),
+            networks: vec!["lan".to_owned(), "voice".to_owned()],
+        })
+        .ends_with("\txdp-late-port\tlan\tlan\tvoice\n")
+    );
+    assert!(
+        line(Check::IngressCardReturned {
+            interface: "trunk".to_owned(),
+            number: 2,
+            vlan: 0,
+            socket: "52:54:00:00:01:02".to_owned(),
+        })
+        .ends_with("\txdp-card-returned\ttrunk\t2\t0\t52:54:00:00:01:02\n")
+    );
+    assert!(
+        line(Check::IngressVlanRemade {
+            interface: "voice".to_owned(),
+            remaking: "nmcli".to_owned(),
+        })
+        .ends_with("\txdp-vlan-remade\tvoice\tnmcli\n")
+    );
+    assert!(
+        line(Check::IngressJudged {
+            interface: "guests".to_owned(),
+            number: 3,
+            vlan: 20,
+        })
+        .ends_with("\txdp-judged\tguests\t3\t20\n")
+    );
+    assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
 }
 
 #[test]
@@ -1633,6 +1647,12 @@ fn of_the_ingress() -> Vec<Check> {
         Check::IngressLatePort {
             interface: String::new(),
             networks: Vec::new(),
+        },
+        Check::IngressCardReturned {
+            interface: String::new(),
+            number: 0,
+            vlan: 0,
+            socket: String::new(),
         },
         Check::IngressVlanRemade {
             interface: String::new(),

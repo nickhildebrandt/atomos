@@ -1,41 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The wait for a bond's cards against the kernel the tests run on: in a
-//! user and network namespace of each test's own, where it is root and
-//! every link is the namespace's, a bond and two cards -- ends of pairs of
-//! virtual wire, as a container has them -- made by `ip`, the oracle of
-//! what the kernel holds (rtnetlink(7) and the bond's membership, as `ip`
-//! shows it). Each card joins the bond only once the wait has looked and
-//! is waiting, one after the other, so the wait is held to end on the
-//! announcement of the second and on no earlier look; a card that never
-//! joins is named once the wait has waited out its deadline.
+//! A bond's card judged by its own unit's run (`attach-card`) against the
+//! kernel the tests run on: in a user, network and mount namespace of the
+//! test's own, where it is root and every link is the namespace's, a bond
+//! and two cards -- ends of pairs of virtual wire, as a container has them
+//! -- made by `ip`, the oracle of what the kernel holds (the bond's
+//! membership and the address it keeps of each card, as `ip` shows them),
+//! and sysfs mounted for the namespace, which the run reads.
+//!
+//! The bond takes its cards one after the other. Before the bond takes a
+//! card, the card's run finds it by the address it came with; while the
+//! bond is taking it -- the card carrying the bond's address, another
+//! card's, and no address of its own kept yet (`bond_enslave`, Linux 6.12)
+//! -- the run finds no card by its socket and fails, and never takes the
+//! card whose address it carries for it; once the bond holds it, the run
+//! finds it by the address the bond keeps of it (`bonding_slave/
+//! perm_hwaddr`). The moment inside the taking is held still by setting
+//! the bond's address on the card before the bond takes it, which is the
+//! kernel's own state in that moment as sysfs shows it.
+//!
+//! The run asks the kernel's sysfs through a view of it: each interface's
+//! own files, as the kernel writes them, linked from a directory of the
+//! test's, and each card given a device beneath it -- a card of virtual
+//! wire has none, and the run judges only an interface with a device as a
+//! card. The program's table and links are a stand-in's: a user namespace
+//! gives no right to load a program.
 
-use std::path::Path;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
-use atomos_ingress::joined::{Links, Member, Rtnetlink, waited};
+use atomos_ingress::program::{Context, Kernel, run};
+use atomos_ingress::xdp::Mode;
+use atomos_syscall::mount::MountFlags;
 
 /// Set where a test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_INGRESS_BOND_INSIDE";
 
-/// Where the kernel lists its interfaces: the wait asks it only of a card
-/// named by its PCI slot, and these are named by their addresses. sysfs,
-/// mounted for the machine's network namespace, shows none of the test's.
-const INTERFACES: &str = "/sys/class/net";
-
 /// `ip`, by its full path: `/usr/sbin` is not on every `PATH`.
 const IP: &str = "/usr/sbin/ip";
 
-/// Runs `inside` as root of a user and network namespace of its own: the
-/// test `name` runs itself again there.
+/// Runs `inside` as root of a user, network and mount namespace of its
+/// own: the test `name` runs itself again there.
 fn namespaced(name: &str, inside: fn()) {
     if std::env::var_os(INSIDE).is_some() {
         inside();
         return;
     }
     let out = atomos_testkit::run::command("timeout")
-        .args(["90", "unshare", "--map-root-user", "--net"])
+        .args(["90", "unshare", "--map-root-user", "--net", "--mount"])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args([
             "--exact",
@@ -87,10 +99,19 @@ fn after<'a>(line: &'a str, word: &str) -> &'a str {
         .unwrap_or_else(|| panic!("nothing after {word} in {line}"))
 }
 
+/// The index `ip` says of the link `name`.
+fn index(name: &str) -> u32 {
+    let said = link(name);
+    said.split(':')
+        .next()
+        .and_then(|index| index.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no index in {said}"))
+}
+
 /// A bond `trunk`, down, and two cards for it, `card_a` and `card_b`, each
-/// one end of a pair of virtual wire: the bond's index, and the address
-/// each card came with -- the socket a binding names it by.
-fn cabled() -> (u32, [String; 2]) {
+/// one end of a pair of virtual wire: the address each card came with --
+/// the socket a binding names it by.
+fn cabled() -> [String; 2] {
     ip(&[
         "link",
         "add",
@@ -100,7 +121,7 @@ fn cabled() -> (u32, [String; 2]) {
         "mode",
         "active-backup",
     ]);
-    for card in ["card_a", "card_b"] {
+    for card in CARDS {
         ip(&[
             "link",
             "add",
@@ -112,113 +133,197 @@ fn cabled() -> (u32, [String; 2]) {
             &format!("{card}_peer"),
         ]);
     }
-    let trunk = link("trunk");
-    let bond = trunk
-        .split(':')
-        .next()
-        .and_then(|index| index.trim().parse().ok())
-        .unwrap_or_else(|| panic!("no index in {trunk}"));
-    let address = |card: &str| after(&link(card), "link/ether").to_owned();
-    (bond, [address("card_a"), address("card_b")])
+    CARDS.map(|card| after(&link(card), "link/ether").to_owned())
 }
 
-/// The kernel's links, which tell `waiting` each time the wait waits.
-struct Told {
-    kernel: Rtnetlink,
-    waiting: mpsc::Sender<()>,
-    looks: u32,
+/// The two cards of [`cabled`].
+const CARDS: [&str; 2] = ["card_a", "card_b"];
+
+/// The namespace's sysfs, mounted at `root`'s `sys`: its interfaces.
+fn mounted(root: &Path) -> PathBuf {
+    let sys = root.join("sys");
+    std::fs::create_dir(&sys).expect("a mount point");
+    atomos_syscall::mount::mount("sysfs", &sys, "sysfs", MountFlags::empty(), "")
+        .unwrap_or_else(|errno| panic!("sysfs mounted: {}", atomos_error::said(&errno)));
+    sys.join("class").join("net")
 }
 
-impl Links for Told {
-    type Error = atomos_ingress::joined::Error;
+/// The view at `view` of the interfaces the kernel lists under `net`, as
+/// they are now: each interface a directory of links to its own files, and
+/// each of [`CARDS`] a device beneath it, under `root`'s `devices`.
+fn viewed(net: &Path, view: &Path, root: &Path) {
+    if view.exists() {
+        std::fs::remove_dir_all(view).expect("the view before");
+    }
+    for interface in std::fs::read_dir(net).expect("the kernel's interfaces") {
+        let interface = interface.expect("an interface").file_name();
+        // The bonding driver lists its own file among the interfaces
+        // (`bonding_masters`), which is none.
+        if !net.join(&interface).is_dir() {
+            continue;
+        }
+        let into = view.join(&interface);
+        std::fs::create_dir_all(&into).expect("the interface's view");
+        for file in std::fs::read_dir(net.join(&interface)).expect("its files") {
+            let file = file.expect("a file").file_name();
+            std::os::unix::fs::symlink(net.join(&interface).join(&file), into.join(&file))
+                .expect("a link to the kernel's file");
+        }
+        if CARDS.iter().any(|card| interface == *card) {
+            let device = root.join("devices").join(&interface);
+            std::fs::create_dir_all(&device).expect("its device");
+            std::os::unix::fs::symlink(&device, into.join("device")).expect("a card's device");
+        }
+    }
+}
 
-    fn members(&mut self) -> Result<Vec<Member>, Self::Error> {
-        self.looks += 1;
-        self.kernel.members()
+/// The program's table and links as a stand-in keeps them, which a user
+/// namespace cannot load.
+#[derive(Debug, Default)]
+struct Table {
+    entries: BTreeMap<[u32; 2], [u32; 2]>,
+    links: BTreeMap<u32, u32>,
+}
+
+/// What the stand-in refuses: what a card's run never asks.
+#[derive(Debug, thiserror::Error)]
+#[error("a card's run asks no {0}")]
+struct Unasked(&'static str);
+
+impl Kernel for Table {
+    type Error = Unasked;
+
+    fn load(&mut self, _: &[u8]) -> Result<u64, Unasked> {
+        Err(Unasked("load"))
     }
 
-    fn announced(&mut self, until: Instant) -> Result<(), Self::Error> {
-        // The cards' thread hears the first two waits; it may have ended
-        // by a later one.
-        let _ = self.waiting.send(());
-        self.kernel.announced(until)
+    fn unload(&mut self) -> Result<(), Unasked> {
+        Err(Unasked("unload"))
+    }
+
+    fn entries(&mut self) -> Result<BTreeMap<[u32; 2], [u32; 2]>, Unasked> {
+        Ok(self.entries.clone())
+    }
+
+    fn enter(&mut self, at: [u32; 2], network: [u32; 2]) -> Result<(), Unasked> {
+        self.entries.insert(at, network);
+        Ok(())
+    }
+
+    fn remove(&mut self, at: [u32; 2]) -> Result<(), Unasked> {
+        self.entries.remove(&at);
+        Ok(())
+    }
+
+    fn linked(&mut self) -> Result<BTreeMap<u32, u32>, Unasked> {
+        Ok(self.links.clone())
+    }
+
+    fn link(&mut self, port: u32) -> Result<Mode, Unasked> {
+        self.links.insert(port, port);
+        Ok(Mode::Generic)
+    }
+
+    fn unlink(&mut self, port: u32) -> Result<(), Unasked> {
+        self.links.remove(&port);
+        Ok(())
     }
 }
 
-/// Verifies: REQ-FIREWALL-214. Technique: state transition. Oracle:
-/// rtnetlink(7) and the bond's membership, as `ip` shows it.
+/// `attach-card` of the card `socket` for the bond's own network, as its
+/// unit starts it: its code and what it said.
+fn carded(
+    socket: &str,
+    sockets: &[String; 2],
+    context: &Context,
+    table: &mut Table,
+) -> (u8, String) {
+    let words = [
+        "attach-card".to_owned(),
+        socket.to_owned(),
+        format!("1:trunk+{}+{}=early", sockets[0], sockets[1]),
+    ];
+    let mut journal = Vec::new();
+    let code = run(&words, context, table, &mut journal);
+    (code, String::from_utf8(journal).expect("text"))
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: scenario, state-transition. Oracle: reference.
+///
+/// The states of a card a bond takes -- not the bond's, inside the
+/// taking, the bond's -- as the kernel makes them, `ip` the oracle of
+/// each.
 #[test]
 #[ignore = "an oracle: needs unshare and ip, and the mechanism stage runs it"]
-fn a_bond_s_second_card_joining_while_it_is_waited_for_ends_the_wait() {
+fn a_bond_s_card_is_found_by_its_socket_before_and_after_the_bond_takes_it_and_never_inside() {
     namespaced(
-        "a_bond_s_second_card_joining_while_it_is_waited_for_ends_the_wait",
+        "a_bond_s_card_is_found_by_its_socket_before_and_after_the_bond_takes_it_and_never_inside",
         || {
-            let (bond, sockets) = cabled();
-            let (waiting, waited_for) = mpsc::channel();
-            let mut links = Told {
-                kernel: Rtnetlink::new().expect("route netlink"),
-                waiting,
-                looks: 0,
+            let scratch = tempfile::tempdir().expect("a directory");
+            let root = scratch.path();
+            let net = mounted(root);
+            let sockets = cabled();
+            let view = root.join("net");
+            let context = Context {
+                interfaces: view.clone(),
+                pins: root.to_owned(),
+                protected: root.join("protected"),
+                cards: root.join("cards"),
+                ..Context::of_the_machine()
             };
-            // Both cards join after the wait began, one after the other:
-            // each once the wait has looked, found it missing, and waits.
-            let joining = std::thread::spawn(move || {
-                for card in ["card_a", "card_b"] {
-                    waited_for.recv().expect("the wait waits");
-                    ip(&["link", "set", card, "master", "trunk"]);
-                }
-            });
-            let deadline = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-            let unheld = waited(&sockets, bond, &mut links, Path::new(INTERFACES), deadline)
-                .expect("the kernel's links");
-            joining.join().expect("the second card joined");
-            assert_eq!(unheld, [] as [String; 0]);
-            // Looked with neither card the bond's, with the first alone, and
-            // after the second's announcement with both.
-            assert!(links.looks >= 3, "looked {} times", links.looks);
-            assert!(Instant::now() < deadline);
-            // The oracle: the kernel holds both cards in the bond, each by
-            // the address it came with.
-            for (card, socket) in ["card_a", "card_b"].iter().zip(&sockets) {
+            let (a, b) = (index("card_a"), index("card_b"));
+            let mut table = Table::default();
+            // Neither card the bond's: the second judged by the address it
+            // came with, not the bond's yet.
+            viewed(&net, &view, root);
+            let (code, journal) = carded(&sockets[1], &sockets, &context, &mut table);
+            assert_eq!(code, 0, "{journal}");
+            assert!(journal.contains("not the bond's yet"), "{journal}");
+            assert_eq!(table.entries, BTreeMap::from([([b, 0], [1, 1])]));
+            // The first card the bond's, the bond's address its own; the
+            // second inside the bond's taking of it: the bond's address --
+            // the first card's -- and none of its own kept yet.
+            ip(&["link", "set", "card_a", "master", "trunk"]);
+            let bond = after(&link("trunk"), "link/ether").to_owned();
+            assert_eq!(bond, sockets[0]);
+            ip(&["link", "set", "card_b", "address", &bond]);
+            viewed(&net, &view, root);
+            let (code, journal) = carded(&sockets[1], &sockets, &context, &mut table);
+            assert_eq!(
+                code,
+                atomos_ingress_definition::units::NO_CARD_YET,
+                "{journal}"
+            );
+            assert!(
+                journal.contains(&format!("no card is the socket {}", sockets[1])),
+                "{journal}"
+            );
+            // The first card's run finds the first card, by the address
+            // the bond keeps of it, never the second, which carries it now.
+            let (code, journal) = carded(&sockets[0], &sockets, &context, &mut table);
+            assert_eq!(code, 0, "{journal}");
+            assert!(journal.contains("the bond's already"), "{journal}");
+            assert_eq!(
+                table.entries,
+                BTreeMap::from([([a, 0], [1, 1]), ([b, 0], [1, 1])])
+            );
+            // The second the bond's: found by the address the bond keeps of
+            // it, though it carries the bond's.
+            ip(&["link", "set", "card_b", "address", &sockets[1]]);
+            ip(&["link", "set", "card_b", "master", "trunk"]);
+            viewed(&net, &view, root);
+            let (code, journal) = carded(&sockets[1], &sockets, &context, &mut table);
+            assert_eq!(code, 0, "{journal}");
+            assert!(journal.contains("the bond's already"), "{journal}");
+            assert_eq!(table.links, BTreeMap::from([(a, a), (b, b)]));
+            // The oracle: the kernel holds both cards in the bond, each
+            // with the bond's address and kept by the address it came with.
+            for (card, socket) in CARDS.iter().zip(&sockets) {
                 let said = link(card);
                 assert_eq!(after(&said, "master"), "trunk", "{said}");
+                assert_eq!(after(&said, "link/ether"), bond, "{said}");
                 assert_eq!(after(&said, "perm_hwaddr"), socket, "{said}");
             }
-        },
-    );
-}
-
-/// Verifies: REQ-FIREWALL-214. Technique: boundary value. Oracle:
-/// rtnetlink(7) and the bond's membership, as `ip` shows it.
-#[test]
-#[ignore = "an oracle: needs unshare and ip, and the mechanism stage runs it"]
-fn a_bond_s_card_that_never_joins_is_named_at_the_deadline() {
-    namespaced(
-        "a_bond_s_card_that_never_joins_is_named_at_the_deadline",
-        || {
-            let (bond, sockets) = cabled();
-            ip(&["link", "set", "card_a", "master", "trunk"]);
-            let (waiting, waits) = mpsc::channel();
-            let mut links = Told {
-                kernel: Rtnetlink::new().expect("route netlink"),
-                waiting,
-                looks: 0,
-            };
-            // A deadline still to come, which the wait waits out: the second
-            // card never joins, and its running out is the test's subject.
-            let deadline = Instant::now() + Duration::from_millis(200);
-            let unheld = waited(&sockets, bond, &mut links, Path::new(INTERFACES), deadline)
-                .expect("the kernel's links");
-            // Waited to the deadline -- a lower bound, which load only
-            // lengthens --, then looked again, and named the card missing.
-            assert!(Instant::now() >= deadline);
-            assert_eq!(unheld, [sockets[1].clone()]);
-            assert!(waits.try_iter().count() >= 1);
-            assert!(links.looks >= 2, "looked {} times", links.looks);
-            // The oracle: the kernel holds the first card in the bond and
-            // the second in none.
-            assert_eq!(after(&link("card_a"), "master"), "trunk");
-            assert!(!link("card_b").contains(" master "), "{}", link("card_b"));
         },
     );
 }

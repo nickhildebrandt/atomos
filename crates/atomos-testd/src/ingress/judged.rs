@@ -46,21 +46,38 @@ fn judged(
 ) -> Result<(), String> {
     let unasked = |why: String| format!("not asked: {why}");
     let port = kernel.port(interface).map_err(unasked)?;
-    for (card, at) in kernel.cards(&port).map_err(unasked)? {
-        let [a, b, c, d] = at.to_be_bytes();
-        let hardware = made_up([0x02, 0x4a, a, b, c, d]);
-        let frame = tagged(&discovery(hardware, at), vlan);
-        let records = kernel.tried(&frame, at).map_err(unasked)?;
-        let own = source(number, hardware);
-        if !records.iter().any(|class| class.contains(&own)) {
-            return Err(format!(
-                "a DHCP discovery tagged {vlan} arriving on {card} is judged as none of \
-                 {interface}'s: the program recorded nothing of it under the network's number \
-                 {number}"
-            ));
-        }
+    for card in kernel.cards(&port).map_err(unasked)? {
+        judged_on(card, interface, (number, vlan), kernel)?;
     }
     Ok(())
+}
+
+/// The frame of the VLAN `vlan` -- a priority tag where it is 0, which the
+/// program reads through as the kernel does -- judged as the network
+/// numbered `number`, `interface`'s, arriving on the interface `card` at
+/// the index `at`.
+pub(super) fn judged_on(
+    (card, at): (String, u32),
+    interface: &str,
+    (number, vlan): (u32, u16),
+    kernel: &mut dyn Kernel,
+) -> Result<(), String> {
+    let [a, b, c, d] = at.to_be_bytes();
+    let hardware = made_up([0x02, 0x4a, a, b, c, d]);
+    let frame = tagged(&discovery(hardware, at), vlan);
+    let records = kernel
+        .tried(&frame, at)
+        .map_err(|why| format!("not asked: {why}"))?;
+    let own = source(number, hardware);
+    if records.iter().any(|class| class.contains(&own)) {
+        Ok(())
+    } else {
+        Err(format!(
+            "a DHCP discovery tagged {vlan} arriving on {card} is judged as none of \
+             {interface}'s: the program recorded nothing of it under the network's number \
+             {number}"
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -117,6 +134,10 @@ mod tests {
             Err("not asked".to_owned())
         }
 
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            Err("not asked".to_owned())
+        }
+
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
@@ -147,7 +168,7 @@ mod tests {
         assert!(kernel.tried.iter().all(|(length, _)| *length > 60));
         // Nothing else of the kernel's is asked.
         assert!(kernel.tag().is_err() && kernel.digest().is_err());
-        assert!(kernel.shown("eth1").is_err());
+        assert!(kernel.shown("eth1").is_err() && kernel.refused(5).is_err());
         assert!(kernel.verdicts(&[], &mut std::iter::empty()).is_err());
     }
 

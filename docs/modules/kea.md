@@ -237,7 +237,9 @@ Decided here, and not fields:
   interface, on which Kea answers nobody until it starts again (measured).
   The old interface's going stops the network's unit and its Kea; the new
   one's device upholds the unit, which starts again, and its Kea after it
-  ([`ingress`](ingress.md)).
+  ([`ingress`](ingress.md)). A card of a bond plugged in again is no new
+  interface of the bond's: the bond's networks' Kea run on, and the card's
+  own unit judges it for them.
 
 ## Declared ports
 

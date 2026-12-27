@@ -232,8 +232,6 @@ crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(1)	a publication's pa
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
-crates/atomos-ingress/src/joined.rs	Duration::from_millis(50)	the deadline the wait for a bond's cards is given, its running out the test's subject: nothing announced, the look after it judged
-crates/atomos-ingress/tests/bond.rs	Duration::from_millis(200)	the deadline the wait for a bond's cards is given, its running out the test's subject: a card never enslaved, named once it ran out
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-network-manager/tests/checkpoint.rs	Duration::from_secs(30)	a checkpoint's time to be confirmed, on the model's clock, which the test moves on itself: nothing waits for it
