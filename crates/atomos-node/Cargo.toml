@@ -112,7 +112,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # Fields compressed as journald compresses them, with XZ and Zstandard, and
-# the tests' requests coded with Deflate, by the one encoder (C-FORMATS-1).
+# the tests' requests coded with Deflate, by the one encoder (C-TECHNOLOGIES-1).
 # The shipper's own coding is atomos-http's, which links zlib's and
 # libzstd's encoders alone (decision 0039, roadmap M7.72).
 atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }

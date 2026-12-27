@@ -399,6 +399,10 @@ fn exercise(data: &[u8], spare: &File) {
 
 /// The descriptor every chunk's descriptors are duplicates of, or the end
 /// of the run.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn spare() -> File {
     File::open("/dev/null").unwrap_or_else(|error| {
         eprintln!("read_wire_message: /dev/null could not be opened: {error}");

@@ -315,6 +315,10 @@ const LOSES_THE_KEEPER_S_DATASET: &[(&str, &str)] = &[
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
     let update = updated_on_a_pool(
         at,

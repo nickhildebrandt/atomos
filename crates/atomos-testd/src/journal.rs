@@ -1334,6 +1334,7 @@ fn unattributed(
 
 /// A verb's failure, said on standard error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -2572,6 +2573,10 @@ pub(crate) mod tests {
     /// a `journal-not` before decision 0256 §1's mend -- hold the line said
     /// and ended, and the answers to `journal` of the living line and to
     /// `journal-not` of the ended one, a line each.
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn the_held_journal() -> String {
         let journalctl = super::JOURNALCTL;
         // Each step said as it ends, with how long it took, on the standard
