@@ -139,6 +139,10 @@ pub enum Work {
     /// a time on a quiet machine reserved for it, by the driver's own
     /// program ([`crate::budgets`]).
     Budgets,
+    /// Every project of the index held to its canonical form by `atomos
+    /// format --verify`, the program built from the tree first
+    /// ([`crate::canonical`]).
+    Canonical,
 }
 
 impl Work {
@@ -325,6 +329,10 @@ impl Job {
                     crate::task::JOB,
                     self.id()
                 );
+            }
+            Work::Canonical => {
+                "atomos built, and atomos format --verify over every project of the index"
+                    .to_owned()
             }
         };
         format!(
@@ -522,6 +530,16 @@ pub const FLAKES_SCOPE: [&str; 6] = [
     "--property=Delegate=yes",
 ];
 
+/// What the job of the canonical form needs: one core, and the memory
+/// to build `atomos` into cargo's own directory, as the documentation's
+/// stage builds it, before it runs over every project of the index.
+pub const CANONICAL: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: false,
+    build: Some(TARGET),
+};
+
 /// What cargo is asked for the doc tests: those of every crate of the
 /// workspace, its lock held as it is -- a gate never writes it.
 ///
@@ -648,8 +666,9 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
+        // deps stage before any job starts a program. The rows of
+        // ci/obsolete.tsv, which reads Git and the source alone; and the
+        // configuration's canonical form, by the program built.
         Stage::Contract => {
             let mut jobs = vec![
                 job(
@@ -664,6 +683,9 @@ fn jobs_of(
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
+            // The program a person formats with, run over every project of
+            // the index (decision 0282, S-FORM-1).
+            jobs.push(job("canonical", Work::Canonical, CANONICAL));
             jobs
         }
         // Beside the script's tests, the lists of compromised passwords
