@@ -2245,11 +2245,19 @@ The service hears that a USB device came by the kernel's announcements (a netlin
 
 What to do: Read the error the entry names: a kernel without netlink's uevents, or a unit that keeps the service from them, cannot run it.
 
--- 458e870a2bcf4bbea5e81adaac0e059c
-Subject: The kernel's tables of its modules are not of their form
+-- 1f910cfc9f71423faeff633ac96b069e
+Subject: The running kernel's release is not known
 Defined-By: atomos
 
-The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and they are not of the form the kernel writes. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
+The service finds the kernel's modules and their tables by the running kernel's release, which the kernel says in /proc/sys/kernel/osrelease, and it could not be read or says none. No driver is loaded for a device plugged in, and the service ends.
+
+What to do: Nothing on the machine mends it: the release is the running kernel's own word. Report it as a defect of the machine's, with the entry.
+
+-- 458e870a2bcf4bbea5e81adaac0e059c
+Subject: The kernel's tables of its modules are not read
+Defined-By: atomos
+
+The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and one of them could not be read or is not of the form the kernel writes; the entry says which, and why. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
 
 What to do: Install the kernel's modules again, or update the machine, so that its tables are whole.
 
@@ -6574,6 +6582,14 @@ Defined-By: atomos
 The Weather asks the machine's forecast service, atomos-forecasts, for the forecast of the place it shows, and was given none, for the reason the entry says: the service could not be reached or answered in time, or answered that it could not fetch one. The window says so, shows what it held before where it held something, and asks again after a while that grows.
 
 What to do: Read the entries of atomos-forecasts at the same time: they say why MET Norway could not be asked. Where the service could not be reached, see whether atomos-forecasts.socket is active.
+
+-- 90d0fa40445e40e29d0aabc628a1a16e
+Subject: A forecast is not shown: its place's time zone is not known
+Defined-By: atomos
+
+The Weather shows a forecast's hours and days in the time zone of its place, and the place's zone is not in the system's time zone database, or the machine's own zone -- the current location's -- could not be read; the entry names the place and why. Its forecast is not shown, as the Clocks show such a place by its name alone, rather than hours placed in a zone that is not the place's.
+
+What to do: Where the place's zone is missing, update the machine, whose time zone database is too old for it; where the machine's own zone could not be read, set the machine's time zone in the Settings.
 
 -- 0388433b3cad4074b7cd4ab661e3561e
 Subject: The Weather was told no current location
