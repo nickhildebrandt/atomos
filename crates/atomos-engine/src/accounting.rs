@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What each step of a build cost (roadmap M15.107): its time on the clock,
-//! what its programs spent of the processor, and, where the build runs in a
-//! group delegated to it, the most memory they held.
+//! What each step of a build that ran cost (roadmap M15.107): what its
+//! programs spent of the processor, and, where the build runs in a group
+//! delegated to it, the most memory they held.
 //!
 //! Nothing can be scheduled by measurement without these numbers: the
 //! action graph's critical-path priority and its admission by memory
 //! (decision 0275, point 6) read them from the build's record, each by the
 //! step's key ([`crate::manifest::Step::cost`]).
 //!
-//! **The clock** is read for every step: from its beginning to its result
-//! kept, where it ran, and to its result restored, where it came from the
-//! cache -- what it costs to compute and what it costs to restore, both by
-//! the key (primitivesplan §4.4).
+//! **The clock** is not read here. A step's time is the one its line says,
+//! measured once from its beginning to its end -- its result kept, where it
+//! ran, and restored, where it came from the cache: what it costs to
+//! compute and what it costs to restore (primitivesplan §4.4) -- and the
+//! record keeps it in `durations` under the step's key, which the progress
+//! says as the step ends ([`crate::progress::Ended`]). The bound sums those
+//! times ([`Bound::of`]).
 //!
 //! **The processor** is the kernel's account of each program the sandbox
 //! ran for the step, as `wait4(2)` hands it to the sandbox when it reaps
@@ -52,7 +55,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_syscall_process::control_group::{Group, Hierarchy};
 use atomos_syscall_process::process::ProcessorTime;
@@ -67,43 +70,21 @@ pub const ENGINE: &str = "atomos-engine";
 /// (systemd's `user.delegate`, readable by the group's owner).
 const DELEGATED: &str = "user.delegate";
 
-/// What a step cost, as the build's record keeps it beside its key.
+/// What a step that ran cost, as the build's record keeps it beside its
+/// key; a step from the cache runs no program and has none. Its time on
+/// the clock is not here: the record's `durations` keep it, by the key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 pub struct Cost {
-    /// Its time on the clock, in microseconds: from its beginning to its
-    /// result kept, or restored where it came from the cache.
-    pub elapsed_microseconds: u64,
     /// What its programs spent of the processor, in user mode and in the
     /// kernel, in microseconds -- none where the build could not measure
-    /// it ([`Accounting::unmeasured`]), and none for a step from the cache,
-    /// which runs no program.
+    /// it ([`Accounting::unmeasured`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub processor_microseconds: Option<u64>,
     /// The most memory charged to its programs at once, in bytes, the page
     /// cache they read and wrote through included -- an upper bound of what
-    /// they needed: none where the build could not measure it, and none for
-    /// a step from the cache.
+    /// they needed: none where the build could not measure it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_peak_bytes: Option<u64>,
-}
-
-impl Cost {
-    /// A step's whose only cost is its time on the clock: one from the
-    /// cache.
-    #[must_use]
-    pub fn on_the_clock(elapsed: Duration) -> Self {
-        Self {
-            elapsed_microseconds: microseconds(elapsed),
-            processor_microseconds: None,
-            memory_peak_bytes: None,
-        }
-    }
-
-    /// Its time on the clock.
-    #[must_use]
-    pub fn elapsed(&self) -> Duration {
-        Duration::from_micros(self.elapsed_microseconds)
-    }
 }
 
 /// A duration in whole microseconds, as the record keeps one; the largest
@@ -206,8 +187,6 @@ struct Current {
 pub struct Begun<'a> {
     /// What measures it.
     accounting: &'a Accounting,
-    /// When.
-    started: Instant,
     /// Its group, or why it has none -- none where the build measures no
     /// memory.
     group: Option<Result<Group, String>>,
@@ -297,12 +276,11 @@ impl Accounting {
         }
     }
 
-    /// A step begun at `started` -- where the run took it up, before its
-    /// key was asked of the cache, as a step from the cache is timed from
-    /// there too: what the programs the sandbox reaps from now on spent
-    /// counted to it, and its group made where the build measures memory,
-    /// until [`Self::end`]. One step at a time, as the run takes them.
-    pub fn begin(&self, started: Instant) -> Begun<'_> {
+    /// A step begun, where the run found it is to run: what the programs
+    /// the sandbox reaps from now on spent counted to it, and its group
+    /// made where the build measures memory, until [`Self::end`]. One step
+    /// at a time, as the run takes them.
+    pub fn begin(&self) -> Begun<'_> {
         let group = self.memory.as_ref().ok().map(|above| {
             let name = format!(
                 "atomos-step-{}-{}",
@@ -322,7 +300,6 @@ impl Accounting {
         });
         Begun {
             accounting: self,
-            started,
             group,
         }
     }
@@ -358,7 +335,6 @@ impl Accounting {
     /// away as `begun` goes -- the one place a step's group is removed,
     /// however the step ends.
     pub fn end(&self, begun: Begun<'_>) -> Cost {
-        let elapsed = microseconds(begun.started.elapsed());
         let current = self.now().take().unwrap_or_default();
         let peak = match &begun.group {
             Some(Ok(group)) => Some(current.missed.map_or_else(
@@ -383,7 +359,6 @@ impl Accounting {
         // Its group taken away here, as the step ends.
         drop(begun);
         Cost {
-            elapsed_microseconds: elapsed,
             processor_microseconds: self.processor.is_ok().then(|| microseconds(current.spent)),
             memory_peak_bytes,
         }
@@ -473,11 +448,12 @@ fn delegated(path: &Path) -> bool {
     atomos_syscall::fs::getxattr(path, DELEGATED).is_ok_and(|value| value == b"1")
 }
 
-/// The least time the steps of a build could take, by what each cost
-/// (primitivesplan §4.5): the longer of the time its longest chain takes
-/// one step after another -- every step, as each is built on the one before
-/// it (the plan is linear, §14) -- and the processor time its programs
-/// spent, spread over every processor of the machine.
+/// The least time the steps of a build could take, by how long each took
+/// and what each cost (primitivesplan §4.5): the longer of the time its
+/// longest chain takes one step after another -- every step, as each is
+/// built on the one before it (the plan is linear, §14) -- and the
+/// processor time its programs spent, spread over every processor of the
+/// machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bound {
     /// The steps' longest chain on the clock: all of them, one after
@@ -494,13 +470,14 @@ pub struct Bound {
 }
 
 impl Bound {
-    /// The bound of steps that cost `costs`, each with whether it ran, on
-    /// a machine of `processors`.
+    /// The bound of `steps`, each with how long it took -- the time its
+    /// line said, as the record's `durations` keep it -- and what it cost,
+    /// none for a step from the cache, on a machine of `processors`.
     #[must_use]
-    pub fn of(costs: &[(Cost, bool)], processors: std::num::NonZeroUsize) -> Self {
-        let ran = || costs.iter().filter(|(_, ran)| *ran).map(|(cost, _)| cost);
+    pub fn of(steps: &[(Duration, Option<Cost>)], processors: std::num::NonZeroUsize) -> Self {
+        let ran = || steps.iter().filter_map(|(_, cost)| cost.as_ref());
         Self {
-            critical_path: costs.iter().map(|(cost, _)| cost.elapsed()).sum(),
+            critical_path: steps.iter().map(|(took, _)| *took).sum(),
             processor: ran()
                 .map(|cost| cost.processor_microseconds.map(Duration::from_micros))
                 .sum(),
@@ -541,7 +518,7 @@ mod tests {
     use std::io::Write as _;
     use std::num::NonZeroUsize;
     use std::process::Stdio;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_syscall_process::control_group::{Group, Hierarchy, cpu_stat};
     use atomos_syscall_process::process::ProcessorTime;
@@ -601,7 +578,7 @@ mod tests {
         std::fs::remove_file(hierarchy.processes.join("self/cgroup")).expect("removed");
         let accounting = Accounting::in_hierarchy(&hierarchy, 41);
         accounting.spent(spending(7, 7));
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         accounting.place(4242);
         accounting.spent(spending(2_000, 1_000));
         accounting.spent(spending(400, 100));
@@ -612,7 +589,7 @@ mod tests {
             "the two programs of the step, and nothing reaped before it"
         );
         assert!(steps_s(&own).is_empty(), "no group made");
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         assert_eq!(
             accounting.end(begun).processor_microseconds,
             Some(0),
@@ -630,7 +607,7 @@ mod tests {
             "{memory}"
         );
         let told = Accounting::of_the_clock_alone("a test's build measures the clock alone");
-        let begun = told.begin(Instant::now());
+        let begun = told.begin();
         told.spent(spending(2_000, 1_000));
         assert_eq!(told.end(begun).processor_microseconds, None);
         assert_eq!(
@@ -662,7 +639,7 @@ mod tests {
             memory(&hierarchy)
         );
         let undelegated = Accounting::in_hierarchy(&hierarchy, 41);
-        let cost = undelegated.end(undelegated.begin(Instant::now()));
+        let cost = undelegated.end(undelegated.begin());
         assert_eq!(cost.memory_peak_bytes, None);
         assert_eq!(
             std::fs::read_dir(own.path()).expect("read").count(),
@@ -719,7 +696,7 @@ mod tests {
         std::fs::write(own.path().join(ENGINE).join("memory.peak"), "0\n").expect("laid");
         let again = Accounting::in_hierarchy(&hierarchy, 41);
         assert_eq!(again.unmeasured(), None, "everything measured, again");
-        let begun = again.begin(Instant::now());
+        let begun = again.begin();
         let [step] = steps_s(&own).try_into().expect("one step's group");
         assert_eq!(step.path().parent(), Some(own.path()));
         // Its files as the kernel lays them, and what its programs held.
@@ -754,7 +731,7 @@ mod tests {
             "{}",
             memory(&hierarchy)
         );
-        drop(beneath.begin(Instant::now()));
+        drop(beneath.begin());
         assert!(steps_s(&own).is_empty(), "nothing made");
     }
 
@@ -779,7 +756,7 @@ mod tests {
         };
 
         // A program that could not be moved: the kernel made no list.
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         accounting.place(4242);
         accounting.place(4243);
         accounting.spent(spending(10, 0));
@@ -797,7 +774,7 @@ mod tests {
 
         // A group whose peak cannot be read: the first reason stays.
         let accounting = Accounting::in_hierarchy(&hierarchy, 41);
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         assert_eq!(accounting.end(begun).memory_peak_bytes, None);
         let why = first_reason(&accounting);
         assert!(
@@ -807,11 +784,11 @@ mod tests {
 
         // A step whose run is left by a panic: its group goes as it is
         // dropped; one the kernel would not let go is left, said in the log.
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         let [step] = steps_s(&own).try_into().expect("one step's group");
         drop(begun);
         assert!(!step.path().exists(), "taken away as it was dropped");
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         let [step] = steps_s(&own).try_into().expect("one step's group");
         std::fs::write(step.path().join("memory.peak"), "1\n").expect("laid");
         drop(begun);
@@ -821,7 +798,7 @@ mod tests {
         accounting.spent(spending(5, 5));
         assert_eq!(
             accounting
-                .end(accounting.begin(Instant::now()))
+                .end(accounting.begin())
                 .processor_microseconds,
             Some(0),
             "a dropped step's spending is no later step's"
@@ -830,7 +807,7 @@ mod tests {
         // A group that could not be made, beneath a file.
         std::fs::remove_dir_all(own.path()).expect("removed");
         std::fs::write(own.path(), "").expect("laid");
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         accounting.place(4242);
         accounting.spent(spending(1, 1));
         let cost = accounting.end(begun);
@@ -839,7 +816,7 @@ mod tests {
             (Some(2), None)
         );
         let accounting = Accounting::in_hierarchy(&hierarchy, 41);
-        let cost = accounting.end(accounting.begin(Instant::now()));
+        let cost = accounting.end(accounting.begin());
         assert_eq!(cost.memory_peak_bytes, None);
         let why = first_reason(&accounting);
         assert!(why.contains("the build's control group"), "{why}");
@@ -856,7 +833,7 @@ mod tests {
     )]
     fn a_step_s_program_is_counted_as_the_kernel_reaps_it() {
         let accounting = Accounting::of_this_process();
-        let begun = accounting.begin(Instant::now());
+        let begun = accounting.begin();
         // A program that does its work on what it is given: the digest of
         // 64 MiB.
         let mut child = atomos_testkit::run::command("sha256sum")
@@ -888,7 +865,6 @@ mod tests {
             "the step's program spent: {cost:?}, {:?}",
             accounting.unmeasured()
         );
-        assert!(cost.elapsed_microseconds >= cost.processor_microseconds.unwrap_or_default());
     }
 
     /// Verifies: REQ-BUILD-19. Technique: partition. Oracle: specification
@@ -896,16 +872,20 @@ mod tests {
     /// processor time over the processors).
     #[test]
     fn the_bound_is_the_critical_path_or_the_processor_time_spread_whichever_is_longer() {
-        let cost = |elapsed: u64, processor: Option<u64>, memory: Option<u64>| Cost {
-            elapsed_microseconds: elapsed,
-            processor_microseconds: processor,
-            memory_peak_bytes: memory,
+        let ran = |took: u64, processor: Option<u64>, memory: Option<u64>| {
+            (
+                Duration::from_micros(took),
+                Some(Cost {
+                    processor_microseconds: processor,
+                    memory_peak_bytes: memory,
+                }),
+            )
         };
         let four = NonZeroUsize::new(4).expect("four");
         let steps = [
-            (cost(2_000, None, None), false),
-            (cost(10_000, Some(80_000), Some(64)), true),
-            (cost(30_000, Some(4_000), Some(16)), true),
+            (Duration::from_micros(2_000), None),
+            ran(10_000, Some(80_000), Some(64)),
+            ran(30_000, Some(4_000), Some(16)),
         ];
         let bound = Bound::of(&steps, four);
         let micros = |duration: Duration| duration.as_micros();
@@ -916,7 +896,7 @@ mod tests {
         assert_eq!(micros(bound.least()), 42_000);
         let one = NonZeroUsize::MIN;
         assert_eq!(micros(Bound::of(&steps, one).least()), 84_000);
-        let unmeasured = [steps[1], (cost(1_000, None, None), true)];
+        let unmeasured = [steps[1], ran(1_000, None, None)];
         let bound = Bound::of(&unmeasured, one);
         assert_eq!((bound.processor, bound.memory_peak), (None, None));
         assert_eq!(micros(bound.least()), 11_000);
@@ -940,13 +920,12 @@ mod tests {
             ),
             processors in 1usize..512,
         ) {
-            let costs: Vec<(Cost, bool)> = steps
+            let costs: Vec<(Duration, Option<Cost>)> = steps
                 .into_iter()
-                .map(|(elapsed, processor, ran)| (Cost {
-                    elapsed_microseconds: elapsed,
+                .map(|(took, processor, ran)| (Duration::from_micros(took), ran.then_some(Cost {
                     processor_microseconds: processor,
                     memory_peak_bytes: None,
-                }, ran))
+                })))
                 .collect();
             let processors = NonZeroUsize::new(processors).expect("positive");
             let bound = Bound::of(&costs, processors);
@@ -957,14 +936,13 @@ mod tests {
             prop_assert!(bound.least() >= bound.critical_path);
             prop_assert!(bound.least() >= spread);
             prop_assert!(bound.least() == bound.critical_path || bound.least() == spread);
-            let measured = costs.iter().all(|(cost, ran)| !ran || cost.processor_microseconds.is_some());
+            let measured = costs.iter().all(|(_, cost)| cost.is_none_or(|cost| cost.processor_microseconds.is_some()));
             prop_assert_eq!(bound.processor.is_some(), measured);
             // The steps' processor time together is the sum of their
             // records, every one that ran.
             let summed: u64 = costs
                 .iter()
-                .filter(|(_, ran)| *ran)
-                .filter_map(|(cost, _)| cost.processor_microseconds)
+                .filter_map(|(_, cost)| cost.and_then(|cost| cost.processor_microseconds))
                 .sum();
             if let Some(processor) = bound.processor {
                 prop_assert_eq!(processor.as_micros(), u128::from(summed));

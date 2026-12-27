@@ -19,9 +19,10 @@ use atomos_modulekit::step::Step;
 
 use common::modules::Writes;
 
-/// Everything said, in the order it was said.
+/// Everything said, in the order it was said, and the key each step of
+/// the plan ended under.
 #[derive(Default)]
-struct Recorded(Mutex<Vec<String>>);
+struct Recorded(Mutex<Vec<String>>, Mutex<Vec<String>>);
 
 impl Recorded {
     fn said(&self) -> Vec<String> {
@@ -30,6 +31,9 @@ impl Recorded {
     fn say(&self, what: String) {
         self.0.lock().expect("one test at a time").push(what);
     }
+    fn keys(&self) -> Vec<String> {
+        self.1.lock().expect("one test at a time").clone()
+    }
 }
 
 impl Progress for Recorded {
@@ -37,7 +41,13 @@ impl Progress for Recorded {
         self.say(format!("began {position}"));
     }
     fn ended(&self, position: usize, how: Ended) {
-        self.say(format!("ended {position} {how:?}"));
+        let (how, key) = match how {
+            Ended::Done => ("Done", None),
+            Ended::FromTheCache { key } => ("FromTheCache", Some(key)),
+            Ended::Ran { key } => ("Ran", Some(key)),
+        };
+        self.say(format!("ended {position} {how}"));
+        self.1.lock().expect("one test at a time").extend(key);
     }
 }
 
@@ -66,6 +76,9 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     let directory = temporary.path();
     let cache = Cache::at(directory).expect("a cache");
 
+    // Each step ends under its key, the same whether it ran or came from
+    // the cache: what the record joins its time with (REQ-BUILD-17).
+    let mut ran_under: Option<Vec<String>> = None;
     for (round, how) in [(1, "Ran"), (2, "FromTheCache")] {
         let recorded = Recorded::default();
         run::watched(
@@ -93,6 +106,12 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             ],
             "round {round}"
         );
+        let keys = recorded.keys();
+        assert!(
+            keys.len() == 2 && keys[0] != keys[1] && keys.iter().all(|key| !key.is_empty()),
+            "round {round}: {keys:?}"
+        );
+        assert_eq!(ran_under.get_or_insert(keys.clone()), &keys, "round {round}");
     }
 }
 
@@ -278,7 +297,7 @@ fn every_stage_is_known_before_the_first_begins() {
 fn nobody_watching_hears_it_all_and_does_nothing() {
     let silent = atomos_engine::progress::Silent;
     silent.began(0);
-    silent.ended(0, Ended::Ran);
+    silent.ended(0, Ended::Done);
 }
 
 #[test]

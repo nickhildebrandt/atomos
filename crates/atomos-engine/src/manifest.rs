@@ -74,8 +74,10 @@ pub struct Manifest {
     /// packing's alike, in its route's order: the times its
     /// lines said, laid in by the command that writes the record, up to
     /// the record itself (roadmap M15.49's phases, kept with every image).
-    /// Like `built`, nothing of what went into the image: two builds of
-    /// one configuration differ in it (§13).
+    /// The one place a time on the clock is kept: a step of the plan's
+    /// entry names its key, which joins it with its row in `steps`
+    /// (REQ-BUILD-17). Like `built`, nothing of what went into the image:
+    /// two builds of one configuration differ in it (§13).
     pub durations: Vec<Timing>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
@@ -203,11 +205,12 @@ pub struct Step {
     /// being what the build says when it ends (Q-312).
     #[serde(rename = "from_cache", serialize_with = "from_the_cache")]
     pub outcome: Outcome,
-    /// What it cost ([`crate::accounting`]): its time on the clock, and
-    /// what its programs spent of the processor and held of the memory --
-    /// how the build ran, as `built` says when, and nothing of what went
-    /// into it.
-    pub cost: crate::accounting::Cost,
+    /// What it cost where it ran ([`crate::accounting`]): what its programs
+    /// spent of the processor and held of the memory -- how the build ran,
+    /// as `built` says when, and nothing of what went into it. None where
+    /// it came from the cache; its time is in `durations`, by its key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost: Option<crate::accounting::Cost>,
 }
 
 /// A step's [`Outcome`] as the record writes it: whether its result came
@@ -221,6 +224,10 @@ fn from_the_cache<S: serde::Serializer>(outcome: &Outcome, to: S) -> Result<S::O
 pub struct Timing {
     /// The step, as its line named it: the plan's steps by their summaries.
     pub step: String,
+    /// A step of the plan's key, whole, as its row in `steps` carries it:
+    /// what joins the two, never their names (REQ-BUILD-17).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
     /// The phase of the build's work it is, as its timeline names it:
     /// `check`, `fetch`, `plan`, `step`, `assemble`, `pack`, `boot`,
     /// `output`, `cache`, `keys`, `record`, or `other`.
@@ -967,8 +974,8 @@ pub(crate) mod tests {
             module: "files",
             summary: "Write files".to_owned(),
             key: "1".to_owned(),
+            cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
             outcome,
-            cost: crate::accounting::Cost::default(),
         };
         let record = super::Manifest {
             steps: vec![
@@ -982,12 +989,11 @@ pub(crate) mod tests {
         assert_eq!(
             written["steps"],
             serde_json::json!([
-                {"module": "files", "summary": "Write files", "key": "1", "from_cache": true,
-                 "cost": {"elapsed_microseconds": 0}},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": true},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
-                 "cost": {"elapsed_microseconds": 0}},
+                 "cost": {}},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
-                 "cost": {"elapsed_microseconds": 0}},
+                 "cost": {}},
             ])
         );
     }
@@ -998,6 +1004,7 @@ pub(crate) mod tests {
             durations: vec![
                 super::Timing {
                     step: "Read package indexes".to_owned(),
+                    key: None,
                     phase: "fetch",
                     module: None,
                     outcome: "ran",
@@ -1005,6 +1012,7 @@ pub(crate) mod tests {
                 },
                 super::Timing {
                     step: "Install packages: vim".to_owned(),
+                    key: Some("5f1d".to_owned()),
                     phase: "step",
                     module: Some("packages"),
                     outcome: "cached",
@@ -1019,8 +1027,8 @@ pub(crate) mod tests {
             serde_json::json!([
                 {"step": "Read package indexes", "phase": "fetch", "outcome": "ran",
                  "microseconds": 3_816_199},
-                {"step": "Install packages: vim", "phase": "step", "module": "packages",
-                 "outcome": "cached", "microseconds": 412},
+                {"step": "Install packages: vim", "key": "5f1d", "phase": "step",
+                 "module": "packages", "outcome": "cached", "microseconds": 412},
             ])
         );
         // Begun with none: the command that times the build lays them in.
