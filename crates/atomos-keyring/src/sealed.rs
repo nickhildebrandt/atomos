@@ -84,6 +84,22 @@ pub enum Unopened {
     NotAKey(usize),
 }
 
+impl Unopened {
+    /// Whether it is the one cause that is the machine's and never the
+    /// version's (Q-499): every seal found was made for this image's key
+    /// and reference under another PCR 7 -- the machine's measured Secure
+    /// Boot state changed since it was sealed. Anything else -- one place's
+    /// seal refused otherwise beside it among them -- is not.
+    #[must_use]
+    pub fn is_measured_state_changed(&self) -> bool {
+        matches!(self, Self::Refused(refusals)
+        if !refusals.is_empty()
+            && refusals.iter().all(|(_, why)| {
+                matches!(why, atomos_tpm::Error::AnotherSecureBootState { .. })
+            }))
+    }
+}
+
 /// `lacking` said, each place with why.
 fn said(lacking: &[(PathBuf, Lack)]) -> String {
     lacking
@@ -223,6 +239,47 @@ mod tests {
 
     use super::{POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened};
 
+    /// Verifies: REQ-TPM-18. Technique: decision table. Oracle:
+    /// specification. The vault is shut by the machine's measured state
+    /// exactly where every seal found was refused as made under another
+    /// PCR 7 (Q-499): one refused otherwise beside it, a refusal of no seal,
+    /// and every other state are not.
+    #[test]
+    fn the_measured_state_is_the_cause_only_where_every_seal_was_made_under_another_pcr_7() {
+        let measured = || {
+            (
+                PathBuf::from("/efi/a"),
+                atomos_tpm::Error::AnotherSecureBootState {
+                    sealed: "07".repeat(32),
+                    now: "09".repeat(32),
+                },
+            )
+        };
+        let planted = || {
+            (
+                PathBuf::from("/efi/b"),
+                atomos_tpm::Error::NotTheSeal("its policy is".to_owned()),
+            )
+        };
+        assert!(Unopened::Refused(vec![measured()]).is_measured_state_changed());
+        assert!(Unopened::Refused(vec![measured(), measured()]).is_measured_state_changed());
+        for other in [
+            Unopened::Refused(vec![measured(), planted()]),
+            Unopened::Refused(vec![planted()]),
+            Unopened::Refused(Vec::new()),
+            Unopened::NoSeal(vec![(PathBuf::from("/efi/a"), Lack::Absent)]),
+            Unopened::Tpm(atomos_tpm::Error::Configured("01".to_owned())),
+            Unopened::NotAKey(20),
+            Unopened::Image {
+                what: "PCR public key",
+                path: POLICY_KEY.to_owned(),
+                why: "missing".to_owned(),
+            },
+        ] {
+            assert!(!other.is_measured_state_changed(), "{other}");
+        }
+    }
+
     /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
     #[test]
     fn its_places_are_the_ones_the_image_lays() {
@@ -278,7 +335,7 @@ mod tests {
         assert_eq!(
             Unopened::NoSeal(lacking).to_string(),
             "no ESP keeps a seal of the vault that reads: /a it keeps no seal; /b its seal is \
-             larger than 4100 bytes, which no seal is"
+             larger than 4132 bytes, which no seal is"
         );
         assert_eq!(
             Unopened::Refused(vec![(

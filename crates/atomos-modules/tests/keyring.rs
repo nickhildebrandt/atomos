@@ -146,10 +146,15 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
         "\nSupplementaryGroups=tss\n",
         "\nCapabilityBoundingSet=\n",
         "\nRestrictAddressFamilies=AF_UNIX\n",
+        "\nStandardError=journal+console\n",
     ] {
         assert!(keyring.contains(line), "{line:?}: {keyring}");
     }
-    assert!(!keyring.contains("\nFailureAction="), "{keyring}");
+    // Nothing halts the machine where it fails, and nothing of the
+    // network's waits for it (Q-499; decision 0152 §7).
+    for line in ["FailureAction=", "network-pre.target"] {
+        assert!(!keyring.contains(line), "{line:?}: {keyring}");
+    }
 }
 
 #[test]

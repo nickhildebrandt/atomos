@@ -59,7 +59,11 @@ atomos-ingress:!:::::::
 [Unit]
 Description=Ship the machine's journal to the project's telemetry receiver
 StartLimitIntervalSec=0
-After=systemd-journal-flush.service nss-lookup.target atomos-keyring.service
+Wants=network-online.target
+After=systemd-journal-flush.service network-online.target nss-lookup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=notify
@@ -146,8 +150,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
