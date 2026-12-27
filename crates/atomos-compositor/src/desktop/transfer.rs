@@ -47,18 +47,22 @@
 //! the pointer's point, moved as its client offsets it
 //! (`wl_surface.offset`, `attach`'s delta).
 
+use std::path::Path;
+
 use atomos_journal::Priority;
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
 use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::Serial;
 use atomos_wayland::text_input::TextInputData;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use wayland_server::Resource as _;
 use wayland_server::backend::ClientId;
+use wayland_server::{Client, Resource as _};
 
 use super::pointer::root_of;
-use super::{Changed, Desktop};
+use super::{Changed, Desktop, copies};
+use crate::shell::grant;
 
 impl SelectionHandler for Desktop {
     fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool {
@@ -82,6 +86,19 @@ impl SelectionHandler for Desktop {
 
     fn grants_control(&self) -> bool {
         !self.is_locked()
+    }
+
+    /// As the desktop's `copies` module tells `client` by its access and the process
+    /// that connected it, placed in the compositor's own user's manager: the
+    /// person's.
+    fn stands_in_for(&self, client: &Client) -> bool {
+        let access = client.get_data::<ClientAccess>();
+        copies::outlive(
+            &access::access_of(client),
+            access.and_then(ClientAccess::process),
+            atomos_syscall::process::getuid().as_raw(),
+            Path::new(grant::PROCESSES),
+        )
     }
 }
 
