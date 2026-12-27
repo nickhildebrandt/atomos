@@ -19,14 +19,17 @@
 //! lay its drop-in over.
 
 use atomos_feeds::sets::TABLE;
+use atomos_init_interface::layers::{
+    FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
+    TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
+};
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST,
-    HEADROOM_PARTS, OWN_MEMORY_TEXT, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS,
-    TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, OWN_MEMORY_TEXT, PID_MAX, PID_MAX_CONF, UNITS, WORKLOAD,
+    WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -543,12 +546,12 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 /// other slices keep together and what the machine holds of its own
 /// ([`OWNED`]), and
 /// `tasks`, as many processes as half of `high` holds and one at the least
-/// (`TasksMax=0` is no bound to systemd), the
-/// image's slices beside the base and the workload keeping `kept` percent
-/// of it as their drop-ins under `units` say, and `page` rounding a number
-/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
-/// laid over the slices. A floor or a protection said other than as a share
-/// of the memory fails: `atomos-init` laid nothing then.
+/// (`TasksMax=0` is no bound to systemd), the image's slices beside the
+/// base and the workload keeping `kept` percent of it as their drop-ins
+/// under `units` say, and `page` rounding a number of bytes down to a page
+/// as the kernel keeps it: what atomos-init laid over the slices
+/// (`atomos_init_interface::layers`). A floor or a protection said other
+/// than as a share of the memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
         "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS} \
@@ -585,7 +588,7 @@ fn worked_out() -> String {
 }
 
 /// What the machine holds of its own within its memory, `$own`, as
-/// `atomos_init::layers::Own::within` reckons it from what the image carries
+/// `atomos_init_interface::layers::Own::within` reckons it from what the image carries
 /// at `$own_memory` ([`OWN_MEMORY_TEXT`]) -- its words read by bash's own `read`, a share's
 /// part rounded up, the installed memory found as the least size whose
 /// `MemTotal` is `$total`, above the size `above` names where that is one --

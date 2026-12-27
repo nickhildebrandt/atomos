@@ -3,9 +3,10 @@
 #
 # systemd credentials of a test's own, sealed every way systemd seals one,
 # for PID 1's check of the SSH host key a machine keeps sealed on its ESP
-# (`atomos_init::sealed_key`, decision 0065) to be held to what systemd
-# itself writes -- `atomos_testkit::credentials` compiles them in -- and for
-# the booted machine's test to plant on an ESP in its key's place.
+# (`atomos_init_interface::sealed_key::check`, decision 0065) to be held to
+# what systemd itself writes -- `atomos_testkit::credentials` compiles them
+# in -- and for the booted machine's test to plant on an ESP in its key's
+# place.
 #
 # Run by hand as root on a Debian 13 machine with systemd 257.13 and swtpm;
 # the files it writes are committed, and a file there already is kept --
