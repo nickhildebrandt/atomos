@@ -74,9 +74,10 @@
 //! the `deps` stage asks, the coverage stage's settlement of each
 //! profile alone ([`conservation`], `cargo xtask conservation`), its
 //! reading of the measured machines' records ([`shares`], `cargo xtask
-//! shares`), and the effect stage's count of the claims its machine tests
-//! judged, each held to what its machines said ([`claims`], `cargo xtask
-//! claims`).
+//! shares`). The effect stage's count of the claims its machine tests
+//! judged, each held to what its machines said (`cargo xtask claims`), is
+//! handed to `atomos-manual-build`, as the tasks that link the product
+//! are.
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]),
@@ -121,7 +122,6 @@ pub mod binding;
 pub mod bless;
 pub mod budgets;
 pub mod candidate;
-pub mod claims;
 pub mod commits;
 pub mod conservation;
 pub mod continuous;

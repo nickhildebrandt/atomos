@@ -228,7 +228,7 @@ impl Parts {
 ///
 /// Its timeline cannot be read, is no timeline, or says no test whole.
 pub fn read(record: &Path) -> Result<Parts, Unread> {
-    let path = record.join(crate::task::RECORDED);
+    let path = record.join(atomos_test_record::qemu::TIMELINE);
     let json = std::fs::read_to_string(&path).map_err(|source| Unread::File {
         path: path.clone(),
         source,

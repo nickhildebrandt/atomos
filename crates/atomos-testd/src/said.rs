@@ -949,7 +949,7 @@ mod tests {
         // The claim's own line carries its kind, what was asked and when.
         let claimed = Line {
             kind: Some("command-reports".to_owned()),
-            asked: Some(atomos_test_world::answer::Said::asked(
+            asked: Some(atomos_test_world::answer::asked(
                 &claim.kind,
                 &claim.fields,
                 atomos_cryptography::digest::content,

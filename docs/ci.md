@@ -1043,8 +1043,10 @@ the answers its `claims` takes from it are read from that one redaction,
 so that the two agree: a secret a record names on one of its lines is
 withheld where an answer of it says it bare.
 
-The claims a run's tests judged are read back from their records
-(`atomos_ci::claims`):
+The claims a run's tests judged are read back from their records by
+`atomos-manual-build`, which the driver hands the job to (decision 0200,
+amended 2026-12-28): a record's lines are unpacked by the one bounded
+decoder, which links Debian's compression libraries:
 
 ```
 cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict

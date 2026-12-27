@@ -52,7 +52,8 @@
 
 use serde::Deserialize;
 
-use crate::{Case, Error, Format, Outcome, Report, abridged, added, milliseconds};
+use super::{Case, Error, Format, Report, abridged, added, milliseconds};
+use crate::Status;
 
 /// The words of the version line before its version.
 const VERSION: &str = "TAP version ";
@@ -94,7 +95,7 @@ struct Plan {
 /// unindented or not read; under `pragma +strict`, a line of nothing
 /// TAP has.
 pub fn read(document: &str) -> Result<Report, Error> {
-    let document = crate::checked(document)?;
+    let document = super::checked(document)?;
     let mut lines = document
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
@@ -264,22 +265,18 @@ impl Point {
                 .unwrap_or_default();
         }
         let (outcome, message) = match (self.ok, self.directive) {
-            (_, Some((false, reason))) => (Outcome::Skipped, reason),
+            (_, Some((false, reason))) => (Status::Skipped, reason),
             (ok, Some((true, reason))) => {
                 let message = if reason.is_empty() {
                     "todo".to_owned()
                 } else {
                     format!("todo: {reason}")
                 };
-                let outcome = if ok {
-                    Outcome::Passed
-                } else {
-                    Outcome::Skipped
-                };
+                let outcome = if ok { Status::Passed } else { Status::Skipped };
                 (outcome, message)
             }
-            (true, None) => (Outcome::Passed, said),
-            (false, None) => (Outcome::Failed, said),
+            (true, None) => (Status::Passed, said),
+            (false, None) => (Status::Failed, said),
         };
         let name = if self.description.is_empty() {
             position.to_string()
@@ -421,10 +418,11 @@ mod tests {
     use std::time::Duration;
 
     use super::{Number, described, directive, planned, point, read, unescaped};
-    use crate::{Case, Error, Format, MOST_CASES, Outcome, Report};
+    use crate::Status;
+    use crate::suite::{Case, Error, Format, MOST_CASES, Report};
 
     /// A case of `name`, `outcome` and `message`, of no duration.
-    fn case(name: &str, outcome: Outcome, message: &str) -> Case {
+    fn case(name: &str, outcome: Status, message: &str) -> Case {
         Case {
             name: name.to_owned(),
             outcome,
@@ -457,15 +455,15 @@ mod tests {
         assert_eq!(
             read,
             [
-                case("held", Outcome::Passed, ""),
-                case("broke", Outcome::Failed, ""),
-                case("a", Outcome::Skipped, "no network"),
-                case("b", Outcome::Skipped, ""),
-                case("c", Outcome::Skipped, "todo: not yet"),
-                case("d", Outcome::Passed, "todo"),
-                case("e", Outcome::Failed, ""),
-                case("8", Outcome::Skipped, ""),
-                case("f", Outcome::Skipped, "todo: glued"),
+                case("held", Status::Passed, ""),
+                case("broke", Status::Failed, ""),
+                case("a", Status::Skipped, "no network"),
+                case("b", Status::Skipped, ""),
+                case("c", Status::Skipped, "todo: not yet"),
+                case("d", Status::Passed, "todo"),
+                case("e", Status::Failed, ""),
+                case("8", Status::Skipped, ""),
+                case("f", Status::Skipped, "todo: glued"),
             ]
         );
         assert_eq!(incomplete, None);
@@ -592,7 +590,7 @@ mod tests {
     fn a_bail_out_ends_the_run_with_its_reason() {
         let (read, incomplete) =
             cases("TAP version 14\n1..3\nok 1\nBail out!  no \\# console\nnot ok 2\nnonsense\n");
-        assert_eq!(read, [case("1", Outcome::Passed, "")]);
+        assert_eq!(read, [case("1", Status::Passed, "")]);
         assert_eq!(
             incomplete.as_deref(),
             Some("the run bailed out: no # console")
@@ -617,8 +615,8 @@ mod tests {
         assert_eq!(
             read,
             [
-                case("outer", Outcome::Failed, ""),
-                case("after", Outcome::Passed, ""),
+                case("outer", Status::Failed, ""),
+                case("after", Status::Passed, ""),
             ]
         );
         assert_eq!(incomplete, None);
@@ -640,19 +638,19 @@ mod tests {
         assert_eq!(
             read,
             [
-                case("spec", Outcome::Failed, "First line invalid"),
+                case("spec", Status::Failed, "First line invalid"),
                 Case {
                     duration: Some(Duration::from_micros(1500)),
-                    ..case("node", Outcome::Failed, "Expected 1\nto be 2")
+                    ..case("node", Status::Failed, "Expected 1\nto be 2")
                 },
-                case("empty block", Outcome::Passed, ""),
+                case("empty block", Status::Passed, ""),
                 Case {
                     duration: Some(Duration::from_millis(2)),
-                    ..case("skipped", Outcome::Skipped, "why")
+                    ..case("skipped", Status::Skipped, "why")
                 },
                 Case {
                     duration: Some(Duration::ZERO),
-                    ..case("crlf", Outcome::Passed, "")
+                    ..case("crlf", Status::Passed, "")
                 },
             ]
         );
@@ -748,7 +746,7 @@ mod tests {
     fn strict_mode_refuses_what_is_otherwise_passed_over() {
         let (read_cases, incomplete) =
             cases("TAP version 14\nnonsense\n  ---\n1..1\npragma +unknown\nok 1 - a\n  # note\n");
-        assert_eq!(read_cases, [case("a", Outcome::Passed, "")]);
+        assert_eq!(read_cases, [case("a", Status::Passed, "")]);
         assert_eq!(incomplete, None);
         let error = read("TAP version 14\npragma +strict\n1..1\n# fine\n\nok 1\nnonsense\n")
             .expect_err("strict");
@@ -778,6 +776,6 @@ mod tests {
         ));
         assert!(matches!(read(""), Err(Error::Empty)));
         assert!(matches!(read("\u{feff}\n"), Err(Error::Empty)));
-        assert_eq!(cases("\u{feff}ok\n").0, [case("1", Outcome::Passed, "")]);
+        assert_eq!(cases("\u{feff}ok\n").0, [case("1", Status::Passed, "")]);
     }
 }
