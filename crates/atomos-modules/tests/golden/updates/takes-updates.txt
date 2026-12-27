@@ -154,6 +154,7 @@ Type=oneshot
 Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-update brake keep 90 unsettable
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
 Group=root
