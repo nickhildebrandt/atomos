@@ -2531,6 +2531,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-desktop-entry",
+ "atomos-directories",
  "atomos-engine",
  "atomos-error",
  "atomos-gettext",
@@ -2549,6 +2550,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-s3-generator",
  "atomos-syscall-process",
+ "atomos-sysroot",
  "atomos-testkit",
  "atomos-wayland-scanner",
  "atomos-yaml",
@@ -4289,6 +4291,23 @@ dependencies = [
  "bitflags",
  "libc",
  "linux-raw-sys",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-sysroot"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-elf",
+ "atomos-error",
+ "atomos-output",
+ "atomos-removal",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",

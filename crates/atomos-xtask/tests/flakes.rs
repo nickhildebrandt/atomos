@@ -316,6 +316,7 @@ fn each_fixture_is_named_as_it_fails_and_nothing_else() {
         processors: 4,
         kept: Vec::new(),
         left_out: Vec::new(),
+        placed: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -383,6 +384,7 @@ fn a_program_is_ended_by_the_bound_its_row_taught() {
         processors: 4,
         kept: Vec::new(),
         left_out: Vec::new(),
+        placed: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -441,6 +443,7 @@ fn a_program_not_entered_or_never_measured_is_said_so() {
         processors: 1,
         kept: Vec::new(),
         left_out: Vec::new(),
+        placed: Vec::new(),
     };
     let ran = rounds(&setting, &mut |_| {}).expect("ran");
     let why = |unit: usize| {
@@ -513,6 +516,7 @@ fn no_program_starts_once_the_budget_is_spent() {
             vec![2, 2, 2, 2, 2, 2, 2],
         ],
         left_out: Vec::new(),
+        placed: Vec::new(),
     };
     let mut said = Vec::new();
     let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
@@ -587,6 +591,7 @@ fn a_log_that_cannot_be_kept_ends_the_rounds_naming_it() {
             processors: 1,
             kept: Vec::new(),
             left_out: Vec::new(),
+            placed: Vec::new(),
         };
         match rounds(&setting, &mut |_| {}) {
             Err(atomos_ci::flakes::rounds::Error::Log { path, .. }) => path,
@@ -623,11 +628,13 @@ const PROBE: &str = "#!/bin/bash\n\
     cat /proc/sys/net/ipv4/ip_local_port_range\n\
     grep '^CapEff:' /proc/self/status\n\
     echo \"$CARGO_MANIFEST_DIR $CARGO_PKG_NAME\"\n\
+    echo \"${ATOMOS_SYSROOT-unset}\"\n\
     (exec 3<>/dev/tcp/127.0.0.1/9) 2>&1 | grep -o 'Connection refused\\|Network is unreachable'\n";
 
-/// Verifies: REQ-CI-655, REQ-CI-660. Technique: scenario through the
-/// driver's own program. Oracle: what the program reads of itself -- the
-/// mask, the zone, the ports, no capability, cargo's variables kept, and
+/// Verifies: REQ-CI-655, REQ-CI-660, REQ-CI-6121. Technique: scenario
+/// through the driver's own program. Oracle: what the program reads of
+/// itself -- the mask, the zone, the ports, no capability, cargo's
+/// variables kept -- the sysroot of its configuration among them --, and
 /// the loopback up, which refuses a connection rather than being
 /// unreachable.
 #[test]
@@ -648,6 +655,7 @@ fn a_program_starts_with_every_condition_of_its_round() {
         .args([&probe])
         .env("CARGO_MANIFEST_DIR", root.path())
         .env("CARGO_PKG_NAME", "atomos-probe")
+        .env("ATOMOS_SYSROOT", root.path().join("target/sysroot"))
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
@@ -671,7 +679,12 @@ fn a_program_starts_with_every_condition_of_its_round() {
         format!("{} atomos-probe", root.path().display()),
         "{text}"
     );
-    assert_eq!(lines[5], "Connection refused", "{text}");
+    assert_eq!(
+        lines[5],
+        root.path().join("target/sysroot").display().to_string(),
+        "{text}"
+    );
+    assert_eq!(lines[6], "Connection refused", "{text}");
     // On the machine's network, the ports are the machine's.
     let machine = Run::new(PROGRAM)
         .args(["flakes", "enter", "--umask", "022", "--"])
@@ -695,6 +708,7 @@ fn a_program_starts_with_every_condition_of_its_round() {
         .args([&probe])
         .env_remove("CARGO_MANIFEST_DIR")
         .env_remove("CARGO_PKG_NAME")
+        .env_remove("ATOMOS_SYSROOT")
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
@@ -702,6 +716,63 @@ fn a_program_starts_with_every_condition_of_its_round() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.get(1), Some(&"UTC"), "{text}");
     assert_eq!(lines.get(4), Some(&" "), "{text}");
+    assert_eq!(lines.get(5), Some(&"unset"), "{text}");
+}
+
+/// Verifies: REQ-CI-6121. Technique: scenario through the rounds and the
+/// driver's own program, in a workspace of the test's own with the
+/// repository's configuration of cargo's, run where cargo gave this test
+/// another sysroot. Oracle: specification, cargo's `[env]` -- the program
+/// reads the sysroot beneath its workspace, as cargo's own test run hands
+/// it, never the caller's and never none.
+#[test]
+fn a_program_of_the_rounds_reads_the_sysroot_cargo_s_configuration_names() {
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    std::fs::create_dir(root.path().join(".cargo")).expect("made");
+    std::fs::write(
+        root.path().join(atomos_ci::admission::CONFIGURATION),
+        include_str!("../../../.cargo/config.toml"),
+    )
+    .expect("written");
+    let directory = root.path().join("fixtures");
+    std::fs::create_dir(&directory).expect("made");
+    let seen = directory.join("sysroot.seen");
+    let units = [one(
+        &directory,
+        "sysroot",
+        &format!(
+            "printf %s \"${{ATOMOS_SYSROOT-unset}}\" > '{}'",
+            seen.display()
+        ),
+        0,
+    )];
+    let placed = atomos_ci::admission::placed(&directory, &|name| std::env::var_os(name))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let setting = Setting {
+        units: &units,
+        rounds: 1,
+        rows: vec![1],
+        jobs: 1,
+        unmeasured: HOUR,
+        floor: Duration::from_secs(1),
+        budget: HOUR,
+        seed: "sysroot".to_owned(),
+        out: root.path().join("out"),
+        bound: Listed::new(),
+        enter: PathBuf::from(PROGRAM),
+        starving: None,
+        processors: 1,
+        kept: Vec::new(),
+        left_out: Vec::new(),
+        placed,
+    };
+    let mut said = Vec::new();
+    let ran = rounds(&setting, &mut |line| said.push(line.to_owned())).expect("ran");
+    assert_eq!((ran.whole, ran.failures.len()), (1, 0), "{said:#?}");
+    assert_eq!(
+        std::fs::read_to_string(&seen).expect("the program wrote what it read"),
+        root.path().join("target/sysroot").display().to_string()
+    );
 }
 
 /// A probe of what a program inherits, said a line each: its descriptors,

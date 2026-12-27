@@ -106,6 +106,10 @@ pub struct Setting<'a> {
     /// ci/obsolete.tsv leaves out, as the driver hands them
     /// ([`crate::obsolete::VARIABLE`]), a word a line.
     pub left_out: Vec<String>,
+    /// What every program is handed beside its crate's directory and name:
+    /// what the driver hands every test program it starts itself
+    /// ([`crate::admission::placed`]).
+    pub placed: Vec<(&'static str, std::ffi::OsString)>,
 }
 
 /// The processors' pressure a program ran under, at most: the share of
@@ -671,14 +675,17 @@ fn start(
         network: own_network.then_some(OWN_PORTS),
         zone: Some(condition.zone.to_owned()),
     };
-    let child = Program::new(&setting.enter)
+    let mut entering = Program::new(&setting.enter)
         .args(conditions.words())
         .arg(&of.program)
         .args(&given)
         .current_dir(&of.directory)
         .env("CARGO_MANIFEST_DIR", &of.directory)
-        .env("CARGO_PKG_NAME", &of.krate)
-        .start(&file, None)?;
+        .env("CARGO_PKG_NAME", &of.krate);
+    for (name, value) in &setting.placed {
+        entering = entering.env(name, value);
+    }
+    let child = entering.start(&file, None)?;
     Ok(Running {
         unit,
         started: child,
