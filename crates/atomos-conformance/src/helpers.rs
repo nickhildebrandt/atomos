@@ -19,8 +19,13 @@
 //!   `hex` crate (decision 0053) -- a string that is one byte as two digits
 //!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
 //!   copy of it, in tests too; a byte inside a wider format (a hardware
-//!   address, `%XX`, `\xNN`) is that format's -- and the kernel's mount
-//!   table is named by atomos-mounts alone.
+//!   address, `%XX`, `\xNN`) is that format's --, the kernel's mount
+//!   table is named by atomos-mounts alone, and the kernel's randomness is
+//!   drawn through decision 0074's two sources -- the typed
+//!   `random::Source` holds every reader of it -- and no `RandomState` is
+//!   made only to hash random bits out of -- `RandomState::new()` or `::default()` with a
+//!   method called on it at once; a state kept, a table's keys against
+//!   floods, and every `HashMap::new()` pass by construction.
 //! - [`RECORD`], §5d rule 32: a build's record has one writer, atomos-engine's
 //!   manifest module -- a key only the record has, written as a JSON key in
 //!   a string or before a `json!`'s colon anywhere else, is a record written
@@ -44,8 +49,9 @@
 //! (`syntax::DEEPEST`); an attribute longer than a rule reads in a row is
 //! read as no test's, its item as the product's code.
 //! What the rules cannot see, said: a name held in a constant first -- the
-//! verifier's, a priority's digits -- and a copy written another way than
-//! these, which review holds.
+//! verifier's, a priority's digits --, a device's path put together from
+//! pieces, a state bound first and hashed once, and a copy written another
+//! way than these, which review holds.
 
 use std::collections::BTreeMap;
 
@@ -480,12 +486,41 @@ fn is_mount_table(text: &str) -> bool {
             })
 }
 
-/// §5d rule 28: every string that writes bytes as hexadecimal by hand, and
-/// every one outside atomos-mounts that names the kernel's mount table.
+/// Whether the lexemes from `index` draw from a hasher's state made where
+/// it is used: `RandomState::new()` or `RandomState::default()`, a method
+/// called on it at once -- `.build_hasher()`, `.hash_one(..)` --, so that
+/// what it hashes is random bits and the keys go with the statement. A
+/// state kept -- bound, a field, an element -- is a table's keys, and no
+/// draw.
+fn draws_from_a_fresh_state(lexemes: &[Lexeme], index: usize) -> bool {
+    let kinds = |offset: usize| lexemes.get(index + offset).map(|lexeme| &lexeme.kind);
+    matches!(kinds(0), Some(Kind::Name(name)) if name == "RandomState")
+        && kinds(1) == Some(&Kind::Punct(':', true))
+        && kinds(2) == Some(&Kind::Punct(':', false))
+        && matches!(kinds(3), Some(Kind::Name(name)) if name == "new" || name == "default")
+        && kinds(4) == Some(&Kind::Edge)
+        && kinds(5) == Some(&Kind::Edge)
+        && matches!(kinds(6), Some(Kind::Punct('.', _)))
+}
+
+/// §5d rule 28: every string that writes bytes as hexadecimal by hand,
+/// every one outside atomos-mounts that names the kernel's mount table, and
+/// every draw from a hasher's state made for it.
 fn written_once(tree: &Tree) -> Vec<Finding> {
     every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
         let mut findings = Vec::new();
-        for lexeme in lexemes {
+        for (index, lexeme) in lexemes.iter().enumerate() {
+            if draws_from_a_fresh_state(lexemes, index) {
+                findings.push(at(
+                    path,
+                    lexeme,
+                    WRITTEN_ONCE_ID,
+                    "draws random bits from a RandomState made for it: \
+                     atomos_syscall_process::random::fill, the kernel's randomness for what \
+                     is not secret, or atomos_cryptography::random for what is (decision 0074)"
+                        .to_owned(),
+                ));
+            }
             let Kind::Text(text) = &lexeme.kind else {
                 continue;
             };
@@ -1022,10 +1057,12 @@ pub(crate) const JOURNAL: Rule = Rule {
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
     paragraph: "\u{a7}5d rule 28",
-    holds: "bytes become hexadecimal through the hex crate, and the kernel's mount table is \
-            named by atomos-mounts alone",
-    // A construction (decision 0279): the hex crate and atomos-mounts are
-    // the one place of each, and this holds every other source to them.
+    holds: "bytes become hexadecimal through the hex crate, the kernel's mount table is named \
+            by atomos-mounts alone, and the kernel's randomness is drawn through its named \
+            sources",
+    // A construction (decision 0279): the hex crate, atomos-mounts and
+    // decision 0074's two sources of randomness are the one place of each,
+    // and this holds every other source to them.
     // Measurement 0182: a literal's copy has no construction; its positive
     // form is review's.
     class: Class::Construction,
@@ -1079,9 +1116,27 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
             files: &[("crates/atomos-alpha/Cargo.toml", "")],
             links: &[],
         },
+        Case {
+            name: "random bits hashed by a RandomState made for them",
+            files: &[(
+                "crates/atomos-alpha/src/lib.rs",
+                "fn id() -> u64 {\n    let mut drawn = std::hash::RandomState::new().build_hasher();\n    \
+                 drawn.write_u8(0);\n    drawn.finish()\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a value hashed by a default RandomState, in a test",
+            files: &[(
+                "crates/atomos-alpha/tests/a.rs",
+                "fn f() -> u64 { RandomState::default().hash_one(1) }\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "bytes inside wider formats, the mount table's reader, and documentation",
+        name: "bytes inside wider formats, the mount table's reader, a table's hashing keys, and \
+               documentation",
         files: &[
             (
                 "crates/atomos-alpha/src/lib.rs",
@@ -1090,7 +1145,12 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
                  const W: &str = \"{byte:04x}\";\nconst X: &str = \"{byte-x:02x}\";\n\
                  const Y: &str = \"0123456789abcdefg\";\nconst Z: &str = \"/proc/self/mountinfo2\";\n\
                  const P: &str = \"/proc//mounts\";\nconst Q: &str = \"/proc/x1/mounts\";\n\
-                 const N: u8 = 0x0f;\n",
+                 const N: u8 = 0x0f;\n\
+                 /// RandomState::new().build_hasher(), said.\n\
+                 struct Keys { keys: [RandomState; 2] }\n\
+                 fn k() -> Keys { Keys { keys: [RandomState::new(), RandomState::default()] } }\n\
+                 fn h(keys: &Keys) -> u64 { keys.keys[0].hash_one(1) ^ keys.keys[1].build_hasher().finish() }\n\
+                 fn m() -> HashMap<u8, u8> { HashMap::new() }\n",
             ),
             (
                 "crates/atomos-mounts/src/lib.rs",
@@ -1474,6 +1534,24 @@ mod tests {
             [
                 "crates/:0:0: holds no Rust file, nor do the fuzz targets: the rule reads every \
                  one, and has none to read (C-HELPERS-3, \u{a7}5d rule 28)"
+            ]
+        );
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[6].tree()),
+            [
+                "crates/atomos-alpha/src/lib.rs:2:32: draws random bits from a RandomState made \
+                 for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
+                 is not secret, or atomos_cryptography::random for what is (decision 0074) \
+                 (C-HELPERS-3, \u{a7}5d rule 28)"
+            ]
+        );
+        assert_eq!(
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[7].tree()),
+            [
+                "crates/atomos-alpha/tests/a.rs:1:17: draws random bits from a RandomState made \
+                 for it: atomos_syscall_process::random::fill, the kernel's randomness for what \
+                 is not secret, or atomos_cryptography::random for what is (decision 0074) \
+                 (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(
