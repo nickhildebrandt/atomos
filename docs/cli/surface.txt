@@ -161,6 +161,12 @@ atomos doctor
     --for <ROLE>  one of build|test|target
     --cache <CACHE>
 
+atomos format
+    [MACHINE]...
+    -p, --project <PATH>
+    -n, --dry-run
+    --verify
+
 atomos init
     [DIRECTORY]
     --administrator <ADMINISTRATOR>
