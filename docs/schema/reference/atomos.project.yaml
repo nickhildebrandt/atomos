@@ -15,7 +15,7 @@
 name: reference
 
 # For a human reader. Default: none.
-description: "Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}"
+description: Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}
 
 # The organisation the project is of, as it names itself: the first line of
 # the release document every version comes with (Q-504, decision 0314). One
@@ -46,6 +46,21 @@ emergency_contacts:
     # A mailbox, as an administrator's `mail` is written.
     mail: noc@reference.example.com
 
+# The one name the instance answers to, inside and out; required wherever a
+# machine serves a network (Q-278). Default: none.
+domain: reference.example.com
+
+# The organisation's own certificate authorities, each its certificate in
+# PEM, one certificate and nothing else: every machine of the project trusts
+# each for the domain above and every name below it alone, by an anchor
+# atomos makes and keeps beside the project's keys -- the people's
+# programs, their browser and their containers, never atomos's own
+# fetches (D-20261224-1413-11, Q-568). Refused: no domain, a private key in
+# it, no authority, ended, or a key below 128 bits of security. An
+# organisation that holds its key can read the encrypted traffic of these
+# names on the machines. Default: none.
+authorities: ['${office-root}']
+
 # Values looked up once, before the file is read: each `${name}` in this
 # file and in every machine's file of the project -- the whole of a value,
 # its kind kept, or a piece of text. Each is used somewhere, and a machine's
@@ -60,7 +75,7 @@ variables:
     file: maintainer.txt
   - name: generated
     # A program by its absolute path and its arguments, run on the build machine.
-    command: [/usr/bin/printf, "%s", "2026-12-13"]
+    command: [/usr/bin/printf, '%s', '2026-12-13']
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
@@ -72,76 +87,6 @@ variables:
     parse: yaml
   - name: office-root
     file: office-root.pem
-
-# The one name the instance answers to, inside and out; required wherever a
-# machine serves a network (Q-278). Default: none.
-domain: reference.example.com
-
-# The organisation's own certificate authorities, each its certificate in
-# PEM, one certificate and nothing else: every machine of the project trusts
-# each for the domain above and every name below it alone, by an anchor
-# atomos makes and keeps beside the project's keys -- the people's
-# programs, their browser and their containers, never atomos's own
-# fetches (D-20261224-1413-11, Q-568). Refused: no domain, a private key in
-# it, no authority, ended, or a key below 128 bits of security. An
-# organisation that holds its key can read the encrypted traffic of these
-# names on the machines. Default: none.
-authorities:
-  - ${office-root}
-
-# The threat feeds the project's machines take: a resolver that asks
-# upstream refuses the names they list, a machine a route crosses drops the
-# addresses (decisions 0089, 0092). Naming a feed accepts its terms. A
-# choice, written where a machine of the project takes one; every free feed
-# is recommended, and one left out is acknowledged as threat-feed-left-out.
-threats:
-  # The feed, by its word in the catalogue. Required, but beside a
-  # collection, which an entry names instead.
-  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
-  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
-  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
-    # The vault entry of the key an account at abuse.ch is given, beside a
-    # feed published under one. Required there, refused beside a free feed.
-    key: vault:feeds-key
-  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
-    key: vault:feeds-key
-  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
-  # URL: its API root, `collections/` and its id. One a project, taken only
-  # where declared; an entry is a feed or a collection, never both. Its
-  # indicators of one address, network, domain or URL each are refused and
-  # dropped as every feed's lists.
-  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
-    # The vault entry of an account of the collection's server, its user
-    # and password as `<user>:<password>`. Required.
-    key: vault:cti
-
-# Where the machines keep time from, each asked over NTS alone. A choice,
-# written where a machine of the project reaches the internet; PTB's, Netnod's
-# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
-
-# Names a threat feed lists that every machine of the project lets through
-# all the same, each with every name below it, said among each machine's
-# decisions: their one home, as the networks are the project's (decision
-# 0089; decision 0282's layout). Default: none.
-allowances:
-  # The name. Required.
-  - name: calendar.partner.example.net
-    # Why it is safe, in the operator's words: said wherever it is let
-    # through. Required.
-    because: the partner's shared calendar, which a feed listed by mistake
-    # The project's networks whose clients it is let through for, on each
-    # machine that serves one of them. Default: none -- every client of
-    # every machine.
-    networks: [lan]
-  - name: files.vendor.example.net
-    because: the printers' firmware, which a feed listed by mistake
-    # The machines it holds on, each by the name the project file knows it
-    # by -- a router pair by its pair's: for a machine's own lookups, or a
-    # network's clients on one of its providers alone. Default: none --
-    # every machine of the project.
-    machines: [gateway]
 
 # The places the machines are, each its clock. A choice, written by every
 # project; one site on UTC is recommended where atomos knows no other zone.
@@ -155,31 +100,37 @@ sites:
     # the site and the zone is several countries' -- Europe/Berlin is
     # Germany's, Denmark's, Norway's, Sweden's and Svalbard's.
     country: DE
-    # How many people work from the site: its headcount, a fact only the
-    # project knows, which the continuity model weighs an outage by
-    # (decision 0084, decision 0154). Required.
-    people: 10
     # Where the site is: degrees north and east on WGS 84, as a map shows
     # them, and the radius its machines are within, `m` or `km`. The
     # project's own data, for managing its machines -- the fleet, the risk
     # analysis, physical security; never where a desktop session's apps are
     # told the machine is (decision 0201, amended 2026-12-22). Default: none.
-    position: { latitude: 52.5200, longitude: 13.4050, radius: 200m }
+    position:
+      latitude: 52.5200
+      longitude: 13.4050
+      radius: 200m
+    # The site's parts and failure domains -- a building, a floor, a room --
+    # each a name a machine's entry may name, with a position of its own
+    # where the project writes one. Default: none.
+    rooms:
+      - name: server-room
+        position:
+          latitude: 52.5203
+          longitude: 13.4049
+          radius: 20m
+        # Its power feeds, as the site's: the server room's A and B feeds.
+        power_feeds: 2
+      - name: office
     # How many independent power feeds supply the site's machines that name
     # no room, each machine drawing from as many as its `power_supplies`: a
     # fact of the building. Default: one is assumed, and the risk analysis
     # says so where machines others depend on draw from it
     # (single-power-feed).
     power_feeds: 1
-    # The site's parts and failure domains -- a building, a floor, a room --
-    # each a name a machine's entry may name, with a position of its own
-    # where the project writes one. Default: none.
-    rooms:
-      - name: server-room
-        position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
-        # Its power feeds, as the site's: the server room's A and B feeds.
-        power_feeds: 2
-      - name: office
+    # How many people work from the site: its headcount, a fact only the
+    # project knows, which the continuity model weighs an outage by
+    # (decision 0084, decision 0154). Required.
+    people: 10
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
     cluster:
@@ -211,16 +162,15 @@ networks:
     vlan: 10
     # Its names below the domain, one DNS label. Default: none.
     subdomain: lan
-    # The run of addresses its provider hands out, `first-last`. Default:
-    # none, and nothing handed out.
-    dhcp: 192.168.10.100-192.168.10.200
     # A limit on what its clients start through its provider, every route
     # from it taken together, each way alike. Default: none, not held.
     rate: 50MiB/s
+    # The run of addresses its provider hands out, `first-last`. Default:
+    # none, and nothing handed out.
+    dhcp: 192.168.10.100-192.168.10.200
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    dhcp: 192.168.20.100-192.168.20.250
     # What its clients send through the routes from it, together. Default:
     # none, not held.
     upload: 10MiB/s
@@ -234,6 +184,7 @@ networks:
       # New ones a second, 1/s to 65535/s, four seconds' worth at once.
       # Default: 256/s.
       new: 64/s
+    dhcp: 192.168.20.100-192.168.20.250
   - name: fibre
     # `none`, `outbound` (the internet behind it, not reaching in) or
     # `exposed` (the internet reaching in). Required on a network no machine
@@ -283,6 +234,95 @@ networks:
   - name: vaduz-uplink
     internet: exposed
 
+# Every machine, once. Required: one at least.
+machines:
+  # Its name: a single machine's host name, a class's name. Required.
+  - name: gateway
+    # `one`, a single machine, or `many`, a class. Required; no default.
+    instances: one
+    # Its site. Default: the project's one; required where it has several.
+    site: berlin
+    # The room of its site it is in: one its site's `rooms` names. Default:
+    # none.
+    room: server-room
+    # How many power supplies of its own this machine draws through, each
+    # on another of its place's feeds: a fact of the machine, read with its
+    # room's or site's `power_feeds` -- one supply, or two on one feed, is
+    # a single power feed. Default: one is assumed (single-power-feed).
+    power_supplies: 2
+    # Its file, relative to this one. Default: <name>.atomos.yaml.
+    file: reference.atomos.yaml
+  - name: branch
+    instances: one
+    site: vaduz
+  # The two application servers, whose pools hold the workloads' data.
+  - name: apps
+    instances: one
+    site: berlin
+  - name: records
+    instances: one
+    site: berlin
+  - name: desk
+    instances: many
+    site: berlin
+  - name: node
+    instances: one
+    site: berlin
+
+# The threat feeds the project's machines take: a resolver that asks
+# upstream refuses the names they list, a machine a route crosses drops the
+# addresses (decisions 0089, 0092). Naming a feed accepts its terms. A
+# choice, written where a machine of the project takes one; every free feed
+# is recommended, and one left out is acknowledged as threat-feed-left-out.
+threats:
+  # The feed, by its word in the catalogue. Required, but beside a
+  # collection, which an entry names instead.
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
+    # The vault entry of the key an account at abuse.ch is given, beside a
+    # feed published under one. Required there, refused beside a free feed.
+    key: vault:feeds-key
+  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
+    key: vault:feeds-key
+  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
+  # URL: its API root, `collections/` and its id. One a project, taken only
+  # where declared; an entry is a feed or a collection, never both. Its
+  # indicators of one address, network, domain or URL each are refused and
+  # dropped as every feed's lists.
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    # The vault entry of an account of the collection's server, its user
+    # and password as `<user>:<password>`. Required.
+    key: vault:cti
+
+# Names a threat feed lists that every machine of the project lets through
+# all the same, each with every name below it, said among each machine's
+# decisions: their one home, as the networks are the project's (decision
+# 0089; decision 0282's layout). Default: none.
+allowances:
+  # The name. Required.
+  - name: calendar.partner.example.net
+    # Why it is safe, in the operator's words: said wherever it is let
+    # through. Required.
+    because: the partner's shared calendar, which a feed listed by mistake
+    # The project's networks whose clients it is let through for, on each
+    # machine that serves one of them. Default: none -- every client of
+    # every machine.
+    networks: [lan]
+  - name: files.vendor.example.net
+    because: the printers' firmware, which a feed listed by mistake
+    # The machines it holds on, each by the name the project file knows it
+    # by -- a router pair by its pair's: for a machine's own lookups, or a
+    # network's clients on one of its providers alone. Default: none --
+    # every machine of the project.
+    machines: [gateway]
+
+# Where the machines keep time from, each asked over NTS alone. A choice,
+# written where a machine of the project reaches the internet; PTB's, Netnod's
+# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
+
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 
 # How long each class of the project's data is kept (decision 0160): whole
@@ -307,41 +347,6 @@ location:
   # The vault entry of the project's Google API key. Required beside
   # `google`, refused beside the others.
   key: vault:google-geolocation
-
-# Every machine, once. Required: one at least.
-machines:
-  # Its name: a single machine's host name, a class's name. Required.
-  - name: gateway
-    # Its file, relative to this one. Default: <name>.atomos.yaml.
-    file: reference.atomos.yaml
-    # Its site. Default: the project's one; required where it has several.
-    site: berlin
-    # The room of its site it is in: one its site's `rooms` names. Default:
-    # none.
-    room: server-room
-    # How many power supplies of its own this machine draws through, each
-    # on another of its place's feeds: a fact of the machine, read with its
-    # room's or site's `power_feeds` -- one supply, or two on one feed, is
-    # a single power feed. Default: one is assumed (single-power-feed).
-    power_supplies: 2
-    # `one`, a single machine, or `many`, a class. Required; no default.
-    instances: one
-  - name: branch
-    site: vaduz
-    instances: one
-  # The two application servers, whose pools hold the workloads' data.
-  - name: apps
-    site: berlin
-    instances: one
-  - name: records
-    site: berlin
-    instances: one
-  - name: desk
-    site: berlin
-    instances: many
-  - name: node
-    site: berlin
-    instances: one
 
 # The single machine (`instances: one`) the project's atomos Management
 # Plane runs on, whole: written in a managed project -- a machine of it
@@ -623,7 +628,7 @@ workloads:
     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
     # The program and its arguments, where not the image's own. Default:
     # the image's.
-    command: [/app/server, --port, "8080"]
+    command: [/app/server, --port, '8080']
     # How many copies run: a choice, refused unwritten; a consequence (one)
     # where the workload mounts a volume, and refused written there. 2 is
     # recommended.
@@ -875,8 +880,7 @@ administrators:
     expires: 2027-12-27
     rights:
       - right: rollout
-        machines:
-          - gateway
+        machines: [gateway]
     admitted:
       by: recovery
       signature: |
@@ -888,15 +892,14 @@ administrators:
         -----END SSH SIGNATURE-----
   - name: dora
     mail: dora@service.example.net
+    external: true
     key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJrA5x6IV4wEPlC0drqiOzCReT/m4Eperx0Onk8ud/ak
     created: 2026-12-27
     expires: 2027-12-27
-    external: true
     rights:
       - right: diagnostics
       - right: lock
-        sites:
-          - berlin
+        sites: [berlin]
     admitted:
       by: ada
       signature: |

@@ -2,9 +2,10 @@
 # service, and its web console, on 9090, is an administration
 # interface wherever it listens.
 
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+
 keyboard: us
 locale: C.UTF-8
-target: installation  # installed on the machine's own disks; vm for a virtual machine
 
 networks:
   - network: uplink
@@ -12,10 +13,13 @@ networks:
 services:
   - name: pages
     package: nginx
-    command: [/usr/sbin/nginx, -g, "daemon off;"]
+    command:
+      - /usr/sbin/nginx
+      - -g
+      - daemon off;
     speaks: [http, https, http3]
     reachable_from: [uplink]
   - name: console
-    command: [/usr/bin/console, --listen, "0.0.0.0:9090"]
+    command: [/usr/bin/console, --listen, '0.0.0.0:9090']
     speaks: [administration/9090]
     reachable_from: [uplink]

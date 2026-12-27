@@ -1672,6 +1672,15 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             log,
             &unset(),
         ),
+        // The program built into cargo's own target directory, and run
+        // from there over every project.
+        Work::Canonical => crate::canonical::run(
+            root,
+            &Program::cargo(),
+            &crate::canonical::built(&target_directory(root)),
+            log,
+            &unset(),
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
