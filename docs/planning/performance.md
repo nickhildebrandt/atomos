@@ -41,6 +41,7 @@ a gain (§13).
 | Files with the same contents stored once in the squashfs, as `mksquashfs` stores them | Every image 2.5 to 5.6 % smaller and the memory at rest the same: a plain machine 6.1 MB, one with four containers of one image in ids of their own 13.9 MB, the kiosk 16.6 MB; warm builds unchanged, packing without kept blocks 4 to 6 % faster | [measurement 0057](../measurements/0057-files-stored-once.md) |
 | `atomos test` waits for what failed, never for a claim about unbuilt work; a neighbour given its pools' disks (PF-1) | The office gateway's full test from 1,114.2 s to 815.6 s, the short one from 127.4 s to 99.4 s, its neighbour at multi-user in 6.7 s instead of 65.1 s; the prober's own pass is now the short test's bound | [roadmap M0.57](roadmap.md); the Azure build VM, HEAD and the block interleaved |
 | x86-64-v2 measured against the baseline x86-64-v3 (decision 0301 kept v3) | At v2 the image editor's colour step 1.2 to 1.5 times slower, missing its 16 ms drag, `atomos-crc` 1.7 times; the graph's engine and the journal verifier unchanged | [measurement 0215](../measurements/0215-x86-64-v2-against-v3.md) |
+| Argon2id's four lanes computed at once, a thread of OpenSSL's pool each, rather than one after another (roadmap M4.245) | Every unlock by a passphrase: the default cost from 181.3 ms to 65.5 ms, the floor's from 90.3 ms to 34.4 ms; 2.3 to 2.4 times on four processors, nothing lost on one; the same key, the attacker's cost unchanged | [measurement 0462](../measurements/0462-argon2id-s-lanes-on-threads.md) |
 
 ## Technology choices
 

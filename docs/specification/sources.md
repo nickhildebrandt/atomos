@@ -1388,6 +1388,7 @@ entered by the block that adds it.
 | M4.118 | - | in force | REQ-SEC-153, REQ-SEC-154 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
 | M4.202 | - | in force | none: no requirement of the SEC or PERIPHERAL pages names it yet |
+| M4.245 | - | in force | REQ-CRYPTO-265 |
 | M5.1 | amended 2026-12-21 | in force | REQ-CLUSTER-2, REQ-CLUSTER-74, REQ-CLUSTER-75, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CONTAINER-24, REQ-SIGN-40 |
 | M5.2 | amended 2026-12-20 | superseded by M1.6 | REQ-CONTAINER-34 |
 | M5.3 | amended 2026-12-22 | in force | REQ-CLUSTER-89, REQ-CLUSTER-251, REQ-IDENTITY-67, REQ-IDENTITY-68, REQ-IDENTITY-71, REQ-IDENTITY-120, REQ-IDENTITY-161, REQ-IDENTITY-162, REQ-IDENTITY-163, REQ-MODULE-52 |
