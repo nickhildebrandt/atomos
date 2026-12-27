@@ -43,8 +43,8 @@ fn a_run_other_than_fetch_or_answer_is_refused_with_its_usage() {
 
 /// Verifies: REQ-RATES-11, REQ-RATES-13. Technique: partition, each run without the
 /// cache directory, and the answerer given no socket. Oracle:
-/// specification, each says what it lacks, status 1; a connection that
-/// fails is its caller's, said at Debug, status 0.
+/// specification, each says what it lacks, status 1; standard input that
+/// is no socket is the service's own fault, said at Error, status 1.
 #[test]
 fn each_run_says_what_it_lacks() {
     let (status, said) = ran(&["fetch"], None, b"");
@@ -64,13 +64,13 @@ fn each_run_says_what_it_lacks() {
         .prefix("atomos-exchange-rates-program-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    // Its failing is the connection's, said at Debug, and the run ends
-    // well.
+    // No caller's fault: what systemd handed is no connection, and the
+    // instance fails, said at Error (CONTRIBUTING §6).
     let (status, said) = ran(&["answer"], Some(directory.path()), b"{}\0");
-    assert_eq!(status, Some(0));
+    assert_eq!(status, Some(1));
     assert!(
         said.starts_with(
-            "<7>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
+            "<3>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
         ),
         "{said}"
     );
