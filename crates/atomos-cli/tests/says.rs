@@ -624,6 +624,26 @@ fn a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_i
     );
 }
 
+fn a_test_of_one_machine_of_a_project_of_several_reads_the_others_first() {
+    // One machine of a project of several is tested beside the rest of it,
+    // so what the project derives is made for all of them before any is
+    // built, each machine read for it: one whose file is not there refuses
+    // the test, naming the file, before anything is built.
+    let at = common::vault::project_of_gw("beside");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "{}  - name: fw\n    instances: one\n",
+            common::vault::PROJECT
+        ),
+    )
+    .expect("a project of two machines");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let (ended, said) = unattended(&at, &["test", "gw.atomos.yaml"]);
+    assert_eq!(ended, Some(false), "{said}");
+    assert!(said.contains("fw.atomos.yaml"), "{said}");
+}
+
 /// Each of `commands` by the words that name it: the command, and the
 /// verb of one that has verbs.
 fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
@@ -1251,6 +1271,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "with_verbose_everything_is_logged_between_the_steps",
         body: with_verbose_everything_is_logged_between_the_steps,
+    },
+    Test {
+        name: "a_test_of_one_machine_of_a_project_of_several_reads_the_others_first",
+        body: a_test_of_one_machine_of_a_project_of_several_reads_the_others_first,
     },
     Test {
         name: "a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused",
