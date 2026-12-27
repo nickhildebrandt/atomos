@@ -55,6 +55,10 @@ atomos-metrics = { workspace = true }
 # which the boot's check of the version's own networks asks; and, in the
 # tests, NetworkManager's name, which the test's stand-in of it holds.
 atomos-namespace = { workspace = true }
+# The one monotonic clock a wait is counted on (§5d rule 28), which the
+# admission, the rejoin and the renewal hand etcd's waits, and a test
+# moves by the pauses alone.
+atomos-monotonic = { workspace = true }
 # What the unit each of its parts runs in held at most, read from the
 # group the one reader of a process's group names, and said as the part
 # ends (measurement 0240, amended 2026-12-26).
