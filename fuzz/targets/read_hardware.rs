@@ -9,7 +9,11 @@
 //! disk's declared zones, RAID level and address, an ATA disk's IDENTIFY, a
 //! disk's model against the list of drive-managed ones, a processor's
 //! flaw's line -- the list of
-//! processors online in `/sys/devices/system/cpu/online`, and the record
+//! processors online in `/sys/devices/system/cpu/online`, the processors'
+//! ticks of `/proc/stat` that `atomos test` sizes its boots by (roadmap
+//! M0.146) -- the memory free it reads by the one readers of
+//! `/proc/meminfo` and of a control group's files, fuzzed as `read_meminfo`
+//! and `read_control_group_files` -- and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
 //! text. Whatever it is, each reader refuses it or reads what it says, the
@@ -18,7 +22,26 @@
 //!
 //! Checksums: none.
 
-use atomos_hardware::{cpulist, disk, inventory, sysfs};
+use atomos_hardware::{cpulist, disk, free, inventory, sysfs};
+
+/// What `free` reads of a text: the processors' ticks of `/proc/stat`,
+/// never more busy than all, a processor at least, and no more idle
+/// between a reading and itself or a later one than there are.
+fn free_said(text: &str) {
+    if let Some(ticks) = free::ticks(text) {
+        assert!(ticks.busy <= ticks.all);
+        assert!(ticks.processors >= 1);
+        assert_eq!(free::idle(ticks, ticks), None);
+        let later = free::Ticks {
+            busy: ticks.busy,
+            all: ticks.all.saturating_add(1),
+            processors: ticks.processors,
+        };
+        if later.all > ticks.all {
+            assert!(free::idle(ticks, later).is_some_and(|idle| idle <= ticks.processors));
+        }
+    }
+}
 
 /// One run: read the text with the reader the first byte chooses, and hold
 /// what is read to what it says.
@@ -129,6 +152,7 @@ fn exercise(data: &[u8]) {
                 assert!(count >= 1);
                 assert_eq!(cpulist::read(&text), Ok(count));
             }
+            free_said(&text);
         }
         _ => {
             if let Ok(read) = inventory::read(&text) {
