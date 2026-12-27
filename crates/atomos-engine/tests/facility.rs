@@ -7,9 +7,11 @@
 //! `keyserver.ubuntu.com` serve them); a result kept and found again; and a
 //! module signed with the db key, which every build has (Q-405).
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
+use atomos_engine::facility::Release;
 use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
 use atomos_engine::openpgp::Keyring;
@@ -19,8 +21,10 @@ use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
-use atomos_modulekit::facility::{Made, Package, Pinned};
+use atomos_modulekit::facility::{Made, Package};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_recipe::source::Source;
+use atomos_recipe::value::Moment;
 use atomos_testkit::heard::{Heard, Told, listen};
 
 /// OpenZFS 2.4.5's clear-signed list of checksums.
@@ -34,6 +38,29 @@ const KEY_SHA256: &str = "c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfb
 /// What the list names for the tarball.
 const SHA256: &str = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec";
 
+/// When OpenZFS signed the list, as its signature says (`gpg
+/// --list-packets`: created 1796332332): the moment a release of it is
+/// held to, as atomos-modules' `zfs` hands it on.
+const LISTED: &str = "2026-12-03T21:12:12Z";
+
+/// [`LISTED`], read as a recipe's `released` is.
+fn listed() -> Moment {
+    Moment::try_from(LISTED.to_owned()).expect("a moment")
+}
+
+/// Requirement: the moment OpenZFS's source is held to is the one its
+/// list's signature says -- what atomos-modules' `zfs` hands on as its
+/// `SIGNED`, so that the build's verification of the list after the
+/// release arrives holds (Q-277 as amended by decision 0300). Technique:
+/// the real list read. Oracle: OpenZFS's own signature, by its pinned key.
+#[test]
+fn openzfs_s_list_was_signed_at_the_moment_its_source_is_held_to() {
+    let keyring = Keyring::pinned(KEY, &[KEY_SHA256]).expect("the pinned key");
+    let verified = atomos_engine::openpgp::verify(&keyring, CHECKSUMS, after_the_release())
+        .expect("OpenZFS's own list");
+    assert_eq!(verified.moments, [listed().seconds()]);
+}
+
 /// What fetches a file, given its address and the most it may be.
 type Download = dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync;
 
@@ -42,14 +69,29 @@ fn after_the_release() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_hours(498_984)
 }
 
-fn the_release<'a>(sha256: &'a str, key_sha256: &'a str) -> Pinned<'a> {
-    Pinned {
-        url: "https://example.org/zfs-2.4.5.tar.gz",
-        sha256,
-        size: 35_165_348,
-        checksums: "https://example.org/zfs-2.4.5.sha256.asc",
-        key: KEY,
-        key_sha256,
+/// OpenZFS's release `name`, pinned as `sha256` and `size`, its list of
+/// checksums by the key `key_sha256` pins, as the base line carries it.
+fn pinned_source(name: &str, (sha256, size): (&str, u64), key_sha256: &str) -> Source {
+    atomos_yaml::read(&format!(
+        "url: https://example.org/{name}\nsha256: {sha256}\nsize: {size}\nchecksums:\n  \
+         url: https://example.org/zfs-2.4.5.sha256.asc\n  key:\n    file: openzfs.asc\n    \
+         sha256: {key_sha256}\n"
+    ))
+    .expect("a source")
+}
+
+fn the_release(sha256: &str, key_sha256: &str) -> Source {
+    pinned_source("zfs-2.4.5.tar.gz", (sha256, 35_165_348), key_sha256)
+}
+
+/// `source`, released at `released`, with the key `KEY`.
+fn keyed<'a>(source: &'a Source, released: &'a Moment) -> Release<'a> {
+    Release {
+        source,
+        tag: "zfs-2.4.5",
+        released,
+        signer: Some(KEY),
+        object: None,
     }
 }
 
@@ -192,55 +234,53 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     assert!(refused.0.contains("asks for clang"), "{}", refused.0);
 }
 
+/// Requirement: a source whose project signs a list of checksums is held
+/// to the list, by the key the line pins, before the release is fetched
+/// (decision 0024; roadmap M24.2). Technique: error guessing over the
+/// name, the hash, the pin, the key's file and the list. Oracle:
+/// OpenZFS's own list and key.
 #[test]
 fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else() {
-    let name = "zfs-2.4.5.tar.gz";
     let now = after_the_release();
     assert!(
-        facility::signed_for(&the_release(SHA256, KEY_SHA256), name, CHECKSUMS, now).is_ok(),
+        facility::signed_for(&the_release(SHA256, KEY_SHA256), KEY, CHECKSUMS, now).is_ok(),
         "OpenZFS's own list, by OpenZFS's own key"
     );
-    let refused = |pinned: Pinned<'_>, name: &str, checksums: &[u8], why: &str| {
-        let refusal = facility::signed_for(&pinned, name, checksums, now).expect_err("refused");
+    let refused = |pinned: Source, key: &[u8], checksums: &[u8], why: &str| {
+        let refusal = facility::signed_for(&pinned, key, checksums, now).expect_err("refused");
         assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
     };
-    refused(
-        the_release(SHA256, KEY_SHA256),
-        "zfs-2.4.4.tar.gz",
-        CHECKSUMS,
-        "does not name",
-    );
+    let named = |name: &str| pinned_source(name, (SHA256, 1), KEY_SHA256);
+    refused(named("zfs-2.4.4.tar.gz"), KEY, CHECKSUMS, "does not name");
     let other = SHA256.replace('d', "e");
     refused(
         the_release(&other, KEY_SHA256),
-        name,
+        KEY,
         CHECKSUMS,
         "does not name",
     );
     refused(
         the_release(SHA256, &"0".repeat(64)),
-        name,
-        CHECKSUMS,
-        "is not the key whose SHA-256 is",
-    );
-    // Its fingerprint is a name, never a pin: SHA-1 vouches for nothing.
-    refused(
-        the_release(SHA256, "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027"),
-        name,
+        KEY,
         CHECKSUMS,
         "is not the key whose SHA-256 is",
     );
     // And a list that does not name the release says who signed it, by the
-    // fingerprint that names the key.
+    // fingerprint that names the key -- a name, never a pin: SHA-1 vouches
+    // for nothing, and a pin is sixty-four digits, which the source's
+    // reader holds it to.
     refused(
-        the_release(SHA256, KEY_SHA256),
-        "zfs-2.4.3.tar.gz",
+        named("zfs-2.4.3.tar.gz"),
+        KEY,
         CHECKSUMS,
         "signed by 4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027",
     );
-    let mut garbled = the_release(SHA256, KEY_SHA256);
-    garbled.key = b"not a key";
-    refused(garbled, name, CHECKSUMS, "the release key atomos carries");
+    refused(
+        the_release(SHA256, KEY_SHA256),
+        b"not a key",
+        CHECKSUMS,
+        "the release key atomos carries",
+    );
     // A file holding the pinned key and another certificate is refused: the
     // other could sign by its own self-signatures (decision 0024).
     let mut signer = Keyring::default();
@@ -248,21 +288,26 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
         .read(include_bytes!("fixtures/release/signer.asc"))
         .expect("a key");
     let signer = signer.pins().remove(0);
-    let mut beside = the_release(SHA256, &signer);
-    beside.key = include_bytes!("fixtures/release/signer-and-other.pgp");
     refused(
-        beside,
-        name,
+        the_release(SHA256, &signer),
+        include_bytes!("fixtures/release/signer-and-other.pgp"),
         CHECKSUMS,
         &format!("which atomos pins: the key file is to hold the pin {signer} alone, and holds"),
     );
     let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
     refused(
         the_release(SHA256, KEY_SHA256),
-        name,
+        KEY,
         changed.as_bytes(),
         "the signed list of checksums",
     );
+    // A source its project vouches for otherwise has no list to hold.
+    let unsigned: Source = atomos_yaml::read(&format!(
+        "url: https://example.org/a.tar\nsha256: {SHA256}\nsize: 1\nunsigned:\n  reason: none\n  \
+         announced: https://example.org/news\n"
+    ))
+    .expect("a source");
+    refused(unsigned, KEY, CHECKSUMS, "not a list of checksums");
 }
 
 #[test]
@@ -283,13 +328,17 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     cache
         .keep_file(Retention::Retained, &digest, b"release")
         .expect("kept");
+    let listed = listed();
     // Pinned as what it is: its hash and its size, seven bytes.
-    let small_release = || Pinned {
-        size: 7,
-        ..the_release(&small, KEY_SHA256)
-    };
+    let small_release = pinned_source("zfs-2.4.5.tar.gz", (&small, 7), KEY_SHA256);
     assert_eq!(
-        facility::source(&cache, (&unasked, &unasked), &small_release(), now).expect("kept"),
+        facility::source(
+            &cache,
+            (&unasked, &unasked),
+            keyed(&small_release, &listed),
+            now
+        )
+        .expect("kept"),
         b"release"
     );
     // Requirement: Q-307, every download -- a recipe's source the first
@@ -298,8 +347,13 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     // damaged) and fault injection. Oracle: the pin.
     let fresh = cache.clone().fresh();
     assert_eq!(
-        facility::source(&fresh, (&unasked, &unasked), &small_release(), now)
-            .expect("kept, and a fresh build takes it"),
+        facility::source(
+            &fresh,
+            (&unasked, &unasked),
+            keyed(&small_release, &listed),
+            now
+        )
+        .expect("kept, and a fresh build takes it"),
         b"release"
     );
     let kept = directory
@@ -311,25 +365,22 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
     let last = damaged.len() - 1;
     damaged[last] ^= 0x01;
     std::fs::write(&kept, &damaged).expect("damaged");
-    let refusal = facility::source(&fresh, (&unasked, &unasked), &small_release(), now)
-        .expect_err("never served damaged: asked for again");
+    let refusal = facility::source(
+        &fresh,
+        (&unasked, &unasked),
+        keyed(&small_release, &listed),
+        now,
+    )
+    .expect_err("never served damaged: asked for again");
     assert!(refusal.0.contains("answered 404"), "{}", refusal.0);
     assert!(!kept.exists(), "the damaged file taken away");
 
-    let refused = |download: &Download, pinned: Pinned<'_>, why: &str| {
+    let refused = |download: &Download, pinned: Source, why: &str| {
         let fetch = |url: &str, limit: u64| download(url, limit);
-        let refusal =
-            facility::source(&cache, (&fetch, &fetch), &pinned, now).expect_err("refused");
+        let refusal = facility::source(&cache, (&fetch, &fetch), keyed(&pinned, &listed), now)
+            .expect_err("refused");
         assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
     };
-    refused(
-        &unasked,
-        the_release("not hex", KEY_SHA256),
-        "the pinned SHA-256",
-    );
-    let mut nameless = the_release(SHA256, KEY_SHA256);
-    nameless.url = "https://example.org/";
-    refused(&unasked, nameless, "names no file");
     refused(&unasked, the_release(SHA256, KEY_SHA256), "answered 404");
     // The list holds, and what comes as the release is not it.
     let answering = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
@@ -368,7 +419,7 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     result.link("/usr/sbin/zfs", "zpool").expect("linked");
     let key = [7; 32];
     assert!(facility::built(&cache, &key).is_none(), "nothing kept yet");
-    facility::keep(&cache, &key, &result);
+    facility::keep(&cache, &key, (&result, &BTreeSet::new()));
     let found = facility::built(&cache, &key).expect("kept");
     assert_eq!(found.entries(), result.entries());
     assert!(
@@ -376,14 +427,14 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
         "nothing of it marked as changed"
     );
     cache
-        .keep_recipe_result(&[8; 32], b"not a layer")
+        .keep_recipe_result(&[8; 32], b"not a layer", &BTreeSet::new())
         .expect("kept");
     assert!(
         facility::built(&cache, &[8; 32]).is_none(),
         "a layer that does not read"
     );
     // A store that keeps nothing keeps nothing, and says nothing of it.
-    facility::keep(&Cache::none(), &key, &result);
+    facility::keep(&Cache::none(), &key, (&result, &BTreeSet::new()));
     assert!(
         Cache::at(directory.path())
             .map(Cache::fresh)
@@ -637,7 +688,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
             ["waits"],
             "nothing timed while it waits"
         );
-        facility::keep(&cache, &[6; 32], &result());
+        facility::keep(&cache, &[6; 32], (&result(), &BTreeSet::new()));
         drop(held);
         asking.join().expect("the asking build ended")
     });
@@ -695,8 +746,8 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
     let key = [5; 32];
     std::thread::scope(|scope| {
         for _ in 0..4 {
-            scope.spawn(|| facility::keep(&one, &key, &first));
-            scope.spawn(|| facility::keep(&other, &key, &second));
+            scope.spawn(|| facility::keep(&one, &key, (&first, &BTreeSet::new())));
+            scope.spawn(|| facility::keep(&other, &key, (&second, &BTreeSet::new())));
         }
     });
     let found = facility::built(&Cache::at(directory.path()).expect("a store"), &key)
@@ -709,6 +760,274 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
         .expect("the staging folder")
         .count();
     assert_eq!(aside, 0, "nothing left half-written");
+}
+
+/// An OpenPGP packet of `tag` (RFC 9580 section 4.2), its length in the
+/// five-octet form, which holds any body.
+fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = vec![0xc0 | tag, 0xff];
+    out.extend(u32::try_from(body.len()).expect("short").to_be_bytes());
+    out.extend_from_slice(body);
+    out
+}
+
+/// `value` as an OpenPGP multiprecision integer: its length in bits, then
+/// its bytes, with no leading zero.
+fn mpi(value: &[u8]) -> Vec<u8> {
+    let at = value
+        .iter()
+        .position(|&byte| byte != 0)
+        .unwrap_or(value.len());
+    let value = &value[at..];
+    let bits = value.first().map_or(0, |&first| {
+        (value.len() - 1) * 8 + usize::try_from(8 - first.leading_zeros()).expect("a bit count")
+    });
+    let mut out = u16::try_from(bits).expect("short").to_be_bytes().to_vec();
+    out.extend_from_slice(value);
+    out
+}
+
+/// A vendor's key, an Ed25519 primary of version 4 made at `made`, from a
+/// fixed seed: its key file, one public key packet, as a project publishes
+/// it bare.
+fn vendor_key(signing: &atomos_cryptography::key::PrivateKey, made: u32) -> Vec<u8> {
+    let point = signing
+        .public()
+        .and_then(|public| public.raw())
+        .expect("its point");
+    let mut body = vec![4];
+    body.extend(made.to_be_bytes());
+    // EdDSALegacy (22) on Ed25519's curve, its point prefixed 0x40: 263 bits.
+    body.extend_from_slice(&[22, 9, 0x2b, 0x06, 0x01, 0x04, 0x01, 0xda, 0x47, 0x0f, 0x01]);
+    body.extend(mpi(&[&[0x40], point.as_slice()].concat()));
+    packet(6, &body)
+}
+
+/// A detached signature over `file`, made at `made` by `signing`, whose
+/// key's fingerprint is `fingerprint`: SHA-256, its moment and its issuer
+/// hashed (RFC 9580 section 5.2.4), `r` and `s` of Ed25519 over the digest.
+fn vendor_signature(
+    signing: &atomos_cryptography::key::PrivateKey,
+    fingerprint: &[u8],
+    file: &[u8],
+    made: u32,
+) -> Vec<u8> {
+    let mut hashed = vec![5, 2];
+    hashed.extend(made.to_be_bytes());
+    hashed.extend_from_slice(&[22, 33, 4]);
+    hashed.extend_from_slice(fingerprint);
+    let mut body = vec![4, 0x00, 22, 8];
+    body.extend(u16::try_from(hashed.len()).expect("short").to_be_bytes());
+    body.extend(hashed);
+    let mut signed = file.to_vec();
+    signed.extend_from_slice(&body);
+    signed.extend_from_slice(&[0x04, 0xff]);
+    signed.extend(u32::try_from(body.len()).expect("short").to_be_bytes());
+    let digest = atomos_cryptography::digest::Sha2::Sha256.of(
+        atomos_cryptography::digest::SignatureFormat::OpenPgp,
+        &signed,
+    );
+    let value = signing.sign(&digest).expect("signed");
+    let (r, s) = value.split_at(32);
+    body.extend_from_slice(&[0, 0]);
+    body.extend_from_slice(&digest[..2]);
+    body.extend(mpi(r));
+    body.extend(mpi(s));
+    packet(2, &body)
+}
+
+/// Requirement: a finished release is held to its key at the moment it
+/// says it was released: one whose moment lies before its key was made is
+/// refused, the release named by its address, as a signature made at a time
+/// it cannot hold; the same release signed at the second its key was made,
+/// or later within its life, is had (brief kernelfirmware2, item 3). A
+/// pinned key's life is from its making to its revocation -- it signs on
+/// its pin alone, whatever its own self-signatures say of its end (Q-283)
+/// -- and a revocation ends it whatever the moment, so its making is the
+/// one bound a moment can lie outside of. Technique: boundary values around
+/// the key's making, through the build's own fetch. Oracle: RFC 9580 -- a
+/// signature is no older than the key that makes it -- and the release's
+/// address.
+#[test]
+fn a_finished_release_whose_moment_lies_outside_its_key_s_life_is_refused_by_name() {
+    const MADE: u32 = 1_793_491_200; // 2026-11-01T00:00:00Z, the key made.
+    const WITHIN: u32 = 1_795_555_186; // 2026-11-24T21:19:46Z.
+    const BEFORE: u32 = MADE - 1; // 2026-10-31T23:59:59Z.
+    let signing = atomos_cryptography::key::PrivateKey::ed25519_from_seed(&[7; 32]).expect("a key");
+    let key = vendor_key(&signing, MADE);
+    let mut keyring = Keyring::default();
+    keyring.read(&key).expect("a key file");
+    let (fingerprint, pin) = (keyring.fingerprints().remove(0), keyring.pins().remove(0));
+    let fingerprint_bytes = atomos_hexadecimal::decode_either_case::<Vec<u8>>(&fingerprint).expect("hex");
+    let file = b"firmware-1/vendor.bin".to_vec();
+    let finished = |released: &str| {
+        atomos_recipe::finished::read(
+            "vendor-firmware",
+            &format!(
+                "name: vendor-firmware\nversion: \"1\"\ntag: v1\nreleased: {released}\n\
+                 licence:\n  expression: LicenseRef-vendor\n  verified_in: [LICENCE:1]\n\
+                 texts: [LICENCE]\nsource:\n  url: https://example.org/vendor-firmware-1.tar\n  \
+                 sha256: {}\n  size: {}\n  signature:\n    \
+                 url: https://example.org/vendor-firmware-1.tar.sig\n    over: file\n    key:\n      \
+                 file: vendor.asc\n      sha256: {pin}\nwatch:\n  github: vendor/firmware\n  \
+                 fixes_in: series\ndirectory: firmware-1\nlays:\n  directories:\n    \
+                 - from: [firmware]\n      to: /usr/lib/firmware\n      verified_in: [install.sh:1]\n",
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(&file)),
+                file.len()
+            ),
+        )
+        .expect("a finished release")
+    };
+    let had = |released: &str, made: u32| {
+        let directory =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let cache = Cache::at(directory.path()).expect("a store");
+        let release = finished(released);
+        let signature = vendor_signature(&signing, &fingerprint_bytes, &file, made);
+        let fetched = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+            Ok(
+                if url.rsplit('/').next() == Some("vendor-firmware-1.tar.sig") {
+                    signature.clone()
+                } else {
+                    file.clone()
+                },
+            )
+        };
+        facility::source(
+            &cache,
+            (&fetched, &fetched),
+            Release {
+                source: &release.source,
+                tag: release.tag.as_str(),
+                released: &release.released,
+                signer: Some(&key),
+                object: None,
+            },
+            after_the_release(),
+        )
+    };
+    assert_eq!(
+        had("2026-11-01T00:00:00Z", MADE).expect("signed as its key was made"),
+        file
+    );
+    assert_eq!(
+        had("2026-11-24T21:19:46Z", WITHIN).expect("signed within its key's life"),
+        file
+    );
+    let refused = had("2026-10-31T23:59:59Z", BEFORE).expect_err("signed before its key");
+    assert!(
+        refused
+            .0
+            .starts_with("https://example.org/vendor-firmware-1.tar: ")
+            && refused
+                .0
+                .ends_with(&format!("{fingerprint}: made at a time it cannot hold")),
+        "{}",
+        refused.0
+    );
+}
+
+/// Requirement: a recipe's release is had by the one verifier whatever
+/// its project's word is -- none, atomos's own SHA-256 alone; a tag the
+/// line carries -- and refused where the line carries no key or tag object
+/// the source names (decision 0300, roadmap M24.15). Technique: equivalence
+/// partitioning over the kinds of authentication, through the build's own
+/// facility. Oracle: the pin and the base line's files.
+#[test]
+fn a_release_is_had_by_its_kind_of_word_and_refused_where_the_line_carries_none() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let fetched = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        if url.ends_with("unsigned.tar.gz") {
+            Ok(b"an unsigned release".to_vec())
+        } else if url.ends_with("signed.tar") {
+            Ok(b"a signed release".to_vec())
+        } else if url.ends_with("signed.tar.sign") {
+            Ok(b"no signature".to_vec())
+        } else {
+            Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
+                url: url.to_owned(),
+                status: 404,
+            }))
+        }
+    };
+    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+    let read = |yaml: String| -> Source { atomos_yaml::read(&yaml).expect("a source") };
+    let released = Moment::try_from("2026-12-15T19:16:05Z".to_owned()).expect("a moment");
+
+    // Unsigned: fetched and held to atomos's own SHA-256.
+    let unsigned = read(format!(
+        "url: https://example.org/unsigned.tar.gz\nsha256: {}\nsize: 19\nunsigned:\n  \
+         reason: a test's\n  announced: https://example.org/news\n",
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"an unsigned release"))
+    ));
+    assert_eq!(
+        recipes.source(&unsigned, ("1", &released)).expect("had"),
+        b"an unsigned release"
+    );
+
+    // Signed by a key the line carries: the key is had, and what comes as
+    // its signature is none, which the verifier refuses as such.
+    let held = read(format!(
+        "url: https://example.org/signed.tar\nsha256: {}\nsize: 16\nsignature:\n  \
+         url: https://example.org/signed.tar.sign\n  over: file\n  key:\n    \
+         file: linux-firmware.asc\n    \
+         sha256: d519d920c4857d8abb61840f172dfcc77a07626deaff649c447e92f965377b25\n",
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"a signed release"))
+    ));
+    let refusal = recipes
+        .source(&held, ("1", &released))
+        .expect_err("no signature holds over it");
+    assert!(
+        refusal
+            .0
+            .starts_with("https://example.org/signed.tar: not a well-formed OpenPGP file"),
+        "{}",
+        refusal.0
+    );
+
+    // A tag the line carries, with its key: asked for, and not there.
+    let tagged = read(zlib_rs_tagged("zlib-rs-v0.6.10.tag", "zlib-rs.asc"));
+    let refusal = recipes
+        .source(&tagged, ("v0.6.10", &released))
+        .expect_err("not there");
+    assert!(refusal.0.contains("answered 404"), "{}", refusal.0);
+
+    // A key, and a tag object, the line does not carry.
+    let unkeyed = read(zlib_rs_tagged("zlib-rs-v0.6.10.tag", "nobody.asc"));
+    let refusal = recipes
+        .source(&unkeyed, ("v0.6.10", &released))
+        .expect_err("no key");
+    assert!(
+        refusal.0.contains("the line carries no key nobody.asc"),
+        "{}",
+        refusal.0
+    );
+    let untagged = read(zlib_rs_tagged("nobody.tag", "zlib-rs.asc"));
+    let refusal = recipes
+        .source(&untagged, ("v0.6.10", &released))
+        .expect_err("no tag object");
+    assert!(
+        refusal.0.contains("the line carries no tag nobody.tag"),
+        "{}",
+        refusal.0
+    );
+}
+
+/// zlib-rs's source as the base line pins it, its tag object's file and
+/// its key's file named `tag` and `key`.
+fn zlib_rs_tagged(tag: &str, key: &str) -> String {
+    format!(
+        "url: https://example.org/zlib-rs.tar.gz\nsha256: {SHA256}\nsize: 1\ntag:\n  \
+         file: {tag}\n  \
+         sha256: fae9268fa01eb586265bea6e271cb6cfe4658f062d2ced53ebbb390776b2bd16\n  \
+         object: 42b1a7583a2825f8f218ca7b1968d381fa5df939\n  \
+         commit: ead6f425b038de4a274cc51efafa9a968c5cc6cd\n  \
+         tree: 8bd94526851939c162bc206a4b828baa2db373ae\n  key:\n    file: {key}\n    \
+         sha256: 8ba57904854cdd2c682b37105f170447f24d684a1ef6b8f7d4ba9563ede37fae\n"
+    )
 }
 
 #[test]
@@ -737,7 +1056,7 @@ fn a_build_signs_its_modules_with_its_db_key() {
     // Said without the key.
     assert!(!format!("{keyed:?}").contains("PRIVATE"), "{keyed:?}");
     let refused = keyed
-        .source(&the_release(SHA256, KEY_SHA256))
+        .source(&the_release(SHA256, KEY_SHA256), ("zfs-2.4.5", &listed()))
         .expect_err("an empty list holds nothing");
     assert!(refused.0.contains("the signed list"), "{}", refused.0);
 }
@@ -835,14 +1154,10 @@ impl atomos_modulekit::module::Legacy for Recipe {
         kept_environments(facility, &tree);
         let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"release"));
         let source = facility
-            .source(&Pinned {
-                url: "https://example.org/release.tar.gz",
-                sha256: &sha256,
-                size: 7,
-                checksums: "https://example.org/release.sha256.asc",
-                key: KEY,
-                key_sha256: KEY_SHA256,
-            })
+            .source(
+                &pinned_source("release.tar.gz", (&sha256, 7), KEY_SHA256),
+                ("zfs-2.4.5", &listed()),
+            )
             .expect("kept");
         say(String::from_utf8_lossy(&source).into_owned());
         let result = || {
@@ -1524,8 +1839,10 @@ const COUNTRIES: atomos_modulekit::download::Wanted = atomos_modulekit::download
     sha256: None,
 };
 
-/// A step that builds from source: one recipe, asked of the facility, its
-/// result laid into the image -- or a build of it that fails.
+/// A step that builds from source: one recipe, asked of the facility, which
+/// keeps the file it builds by its hash and names it so in its result, and
+/// the file the result names taken from the facility and laid into the
+/// image -- or a build of it that fails.
 struct Compiling {
     fails: bool,
 }
@@ -1583,13 +1900,30 @@ impl atomos_modulekit::module::Legacy for Compiling {
                     atomos_modulekit::sandbox::Refusal("make: *** [all] Error 2".to_owned()),
                 ));
             }
+            facility
+                .keep_file(&atomos_cryptography::digest::content(b"built"), b"built")
+                .map_err(|refusal| {
+                    atomos_modulekit::module::Error::sandboxed(
+                        atomos_modulekit::module::ModuleId::new("recipe"),
+                        "keeping",
+                        refusal,
+                    )
+                })?;
             let mut result = Rootfs::new();
             result
-                .write("/usr/lib/built", b"built", 0o644)
+                .write(
+                    "/usr/lib/built",
+                    &atomos_cryptography::digest::content(b"built"),
+                    0o644,
+                )
                 .expect("written");
             Ok(result)
         })?;
-        let laid = result.read("/usr/lib/built").unwrap_or_default().to_vec();
+        let named: [u8; 32] = result
+            .read("/usr/lib/built")
+            .and_then(|named| named.try_into().ok())
+            .expect("the result names the file by its hash");
+        let laid = facility.file(&named, 5).expect("the file kept");
         build
             .image
             .write("/usr/lib/built", &laid, 0o644)
@@ -1744,4 +2078,182 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     let none = recipes_alone(vec![Box::new(Marking), Box::new(Sealing)], &cache, &signer)
         .expect("nothing to build");
     assert_eq!(said(&none), (0, vec![], vec![]));
+}
+
+/// Requirement: the facility keeps a file a recipe hands it by its SHA-256
+/// in the blob store the build has, and gives it back held to that hash and
+/// its size; where the build keeps no store it holds it for the build
+/// alone; where the recipes are served only it keeps none, said (the
+/// coordinator's ruling of 2026-12-27, point 3: no second store).
+/// Technique: equivalence partitioning -- a cache at a directory, none, and
+/// one served only -- with a size and a hash that are not the file's.
+/// Oracle: the file kept, and `Recipes::keep_file`'s documentation.
+#[test]
+fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let fetched = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        }))
+    };
+    let bytes = b"a firmware file";
+    let sha256 = atomos_cryptography::digest::content(bytes);
+    let other = atomos_cryptography::digest::content(b"another");
+    let size = bytes.len() as u64;
+    let at = Cache::at(directory.path()).expect("a store");
+    let none = Cache::none();
+    for cache in [&at, &none] {
+        let recipes = Recipes::new(cache, &signer, (&fetched, &fetched));
+        assert_eq!(recipes.file(&sha256, size), None, "nothing kept yet");
+        recipes.keep_file(&sha256, bytes).expect("kept");
+        assert_eq!(recipes.file(&sha256, size).as_deref(), Some(&bytes[..]));
+        assert_eq!(recipes.file(&sha256, size + 1), None, "of another size");
+        assert_eq!(recipes.file(&other, size), None, "another hash");
+    }
+    // A store that cannot keep it refuses, naming the file: a result kept
+    // after it would name a file the store never held.
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let unwritable =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        let cache = Cache::at(unwritable.path()).expect("a store");
+        let blobs = unwritable.path().join("blobs");
+        std::fs::create_dir_all(&blobs).expect("its place");
+        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
+            .expect("read-only");
+        let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+        let refused = recipes.keep_file(&sha256, bytes).expect_err("not kept");
+        assert!(
+            refused
+                .0
+                .starts_with(&format!("{}: not kept: ", atomos_hexadecimal::encode(sha256))),
+            "{}",
+            refused.0
+        );
+        assert_eq!(recipes.file(&sha256, size), None, "nothing held instead");
+        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
+            .expect("writable again, to be taken away");
+    }
+    // Kept in the blob store itself: another build over it is given it.
+    let again = Cache::at(directory.path()).expect("the store again");
+    assert_eq!(
+        Recipes::new(&again, &signer, (&fetched, &fetched))
+            .file(&sha256, size)
+            .as_deref(),
+        Some(&bytes[..])
+    );
+    std::fs::write(
+        directory
+            .path()
+            .join(atomos_engine::store::RECIPES_SERVED_ONLY),
+        b"",
+    )
+    .expect("the flag");
+    let served = Cache::at(directory.path()).expect("served only");
+    let recipes = Recipes::new(&served, &signer, (&fetched, &fetched));
+    assert_eq!(
+        recipes.file(&sha256, size).as_deref(),
+        Some(&bytes[..]),
+        "what the recipes job kept is served"
+    );
+    let refused = recipes
+        .keep_file(&other, b"another")
+        .expect_err("kept by a test");
+    assert!(
+        refused
+            .0
+            .contains("served only and kept by the recipes job alone"),
+        "{}",
+        refused.0
+    );
+    assert_eq!(recipes.file(&other, 7), None, "nothing kept of it");
+}
+
+/// Requirement: what a recipe keeps while it is built -- the files its
+/// result names by their hashes -- is used again whenever its result is
+/// served, so that the build's root reaches them and they stay as long as
+/// the result does (the coordinator's ruling of 2026-12-27, points 2 and 6;
+/// review finding: a collection had taken the files no image of the last
+/// hour took). Technique: state transition -- built and kept, then served
+/// to another build. Oracle: the references the serving build notes.
+#[test]
+fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let part = b"a file of the result";
+    let named = atomos_hexadecimal::encode(atomos_cryptography::digest::content(part));
+    let digest = atomos_oci::digest::Digest::read(&format!("sha256:{named}")).expect("a digest");
+    let reached = |cache: &Cache| {
+        cache
+            .used()
+            .iter()
+            .any(|reference| reference.place == "blobs" && reference.name == named)
+    };
+    let building = Cache::at(directory.path()).expect("a store");
+    let (_, made, ()) = facility::recipe(
+        &building,
+        ("a recipe", &[3; 32]),
+        || {
+            building.keep_blob(&digest, part).expect("kept");
+            let mut result = Rootfs::new();
+            result
+                .write("/manifest", named.as_bytes(), 0o644)
+                .expect("written");
+            Ok::<_, atomos_modulekit::module::Error>(result)
+        },
+        taken,
+    )
+    .expect("built");
+    assert_eq!(made, Made::Built);
+    let serving = Cache::at(directory.path()).expect("the store again");
+    assert!(!reached(&serving), "nothing used yet");
+    let (_, made, ()) = facility::recipe(
+        &serving,
+        ("a recipe", &[3; 32]),
+        || -> Result<Rootfs, atomos_modulekit::module::Error> { panic!("built again") },
+        taken,
+    )
+    .expect("served");
+    assert_eq!(made, Made::Kept);
+    assert!(reached(&serving), "{:?}", serving.used());
+    // A recipe that kept nothing has no references, and is served alone.
+    let plain = Cache::at(directory.path()).expect("the store again");
+    let mut result = Rootfs::new();
+    result.write("/out", b"built", 0o644).expect("written");
+    facility::keep(&plain, &[4; 32], (&result, &BTreeSet::new()));
+    let alone = Cache::at(directory.path()).expect("the store again");
+    assert!(facility::built(&alone, &[4; 32]).is_some(), "served");
+    assert!(!reached(&alone), "{:?}", alone.used());
+    // References the store of steps cannot keep cost at most the making
+    // again of what a collection takes: said, and the result kept and
+    // served all the same.
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let unwritable =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        // Opened first: a store makes its place when it opens.
+        let cache = Cache::at(unwritable.path()).expect("a store");
+        let steps = unwritable.path().join(atomos_cache::places::STEPS);
+        std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
+            .expect("read-only");
+        let references = BTreeSet::from([atomos_cache::usage::Reference::new(
+            atomos_cache::places::BLOBS,
+            &named,
+        )]);
+        let log = atomos_testkit::heard::listen();
+        facility::keep(&cache, &[5; 32], (&result, &references));
+        let heard = log.heard();
+        std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
+            .expect("writable again, to be taken away");
+        assert!(
+            heard.iter().any(|(_, line)| line
+                .contains("not kept, so a collection may take it before its result")),
+            "{heard:?}"
+        );
+        let again = Cache::at(unwritable.path()).expect("the store again");
+        assert!(facility::built(&again, &[5; 32]).is_some(), "served");
+        assert!(!reached(&again), "{:?}", again.used());
+    }
 }
