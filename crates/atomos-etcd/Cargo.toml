@@ -29,6 +29,10 @@ atomos-https = { workspace = true }
 # etcd's answers, which its gateway writes as JSON (the protobuf JSON
 # mapping).
 atomos-json = { workspace = true }
+# The one monotonic clock a wait is counted on (§5d rule 28): the waits
+# for the quorum and for the cluster's turn read it and pause by it, and a
+# test moves it by the pauses alone.
+atomos-monotonic = { workspace = true }
 # The client's key read as a secret: wiped when it goes and never printed
 # (decision 0156).
 atomos-secret = { workspace = true }

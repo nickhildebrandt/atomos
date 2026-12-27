@@ -46,8 +46,10 @@
 
 use std::time::Duration;
 
+use atomos_monotonic::Clock;
+
 use crate::answers::Members;
-use crate::quorum::{Clock, LOOKED_AGAIN, Standing, looked, takes_no_voter};
+use crate::quorum::{LOOKED_AGAIN, Standing, looked, takes_no_voter};
 use crate::{Error, Expected, Keys, Then};
 
 /// The key of the cluster's turn, in its etcd: beside Kubernetes'
@@ -541,6 +543,9 @@ pub fn waited<T>(
                         last: waiting.last().to_owned(),
                     });
                 }
+                // What it waits for -- etcd answering, the turn, the quorum
+                // -- is asked again after the pause (decision 0148, amended
+                // 2026-12-26).
                 clock.pause(LOOKED_AGAIN);
             }
         }
@@ -553,13 +558,14 @@ mod tests {
     use std::collections::{BTreeSet, VecDeque};
     use std::time::Duration;
 
+    use atomos_monotonic::{Clock as _, Moved};
+
     use super::{
         Admission, Admitted, Advanced, HELD_FOR, KEY, Rejoin, Renewal, Renewed, WITHIN, Waiting,
         given_back, taken_at_once, waited,
     };
     use crate::answers::{Member, Members, Transacted};
-    use crate::quorum::tests::Moved;
-    use crate::quorum::{Clock as _, LOOKED_AGAIN};
+    use crate::quorum::LOOKED_AGAIN;
     use crate::{Error, Etcd, Expected, Keys, Then};
 
     /// Three voters, this server the first, 0x1.

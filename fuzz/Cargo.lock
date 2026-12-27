@@ -792,6 +792,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-json",
+ "atomos-monotonic",
  "atomos-secret",
  "thiserror",
 ]
@@ -2813,6 +2814,7 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
+ "atomos-monotonic",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
