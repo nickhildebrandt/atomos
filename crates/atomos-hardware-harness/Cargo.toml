@@ -61,7 +61,9 @@ atomos-error = { workspace = true }
 atomos-frametrace = { workspace = true }
 # The processors' throttling for heat, counted once per core and per
 # package by the one reader of the hardware's throttling (roadmap M7.83),
-# for the `thermal` claim.
+# for the `thermal` claim; and the machine's graphics cards, read by the one
+# reader of them the installer judges a machine by (decision 0407): the
+# NVIDIA cards whose sleep the `undriven-graphics` claim asks.
 atomos-hardware = { workspace = true }
 # The signature lists of the `db` the boot authority is judged against, by
 # their one reader (§5d rule 28), and the one arithmetic of a TPM's
