@@ -220,7 +220,8 @@ is then never found only by reading every machine's summary.
 
 A project with workloads says them once more, after its machines, as none
 of them is a machine's, under the heading **Workloads and the entries
-that keep their data**. For each workload it says how many copies run and where, its
+that keep their data**. For each workload it says how many copies run and
+where, the cluster that runs it and the objects it is given there, its
 identity, and for each of its references the instance and the objects it
 needs, the credential, the network path that opens, what appears in its
 container, what is measured and what is backed up; for each entry its
@@ -230,6 +231,15 @@ follows from. What their lines raise is held as a machine's findings are,
 until the project's file acknowledges it naming its subject. A workload's
 image is read as a registry names one, and refused unless it is pinned by
 its digest.
+
+Where the project names a domain, every workload's observation follows,
+**Observation of the workloads**: each native service and each workload of
+the cluster, whether it writes `metrics` and `dashboards` or nothing. It
+says its folder in Grafana, its data sources and the routes that hold them
+to its own series, the scrape where it serves metrics, each section of its
+dashboard and whether it is there, the people's dashboards it names, and
+its row on the Service page, each with the line it follows from.
+[Observing a workload](../guides/services/observe-a-workload.md) shows how.
 
 ## What a build adds
 
