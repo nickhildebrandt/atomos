@@ -62,7 +62,8 @@ block transitionrecords on 2026-12-26, each dated as the decisions it
 carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
 into point 4 by the block utillinuxkept; the owner's words of 2026-12-27
 23:10 (D-20261227-2310), written into point 4 by the block utillinuxwhole
-on 2026-12-28
+on 2026-12-28; [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27, D-20261227-1051: Q11's NVK not kept, no
+NVIDIA driver in Mesa's recipe)
 
 
 **Decided (the coordinator, 2026-12-25, for foldtrain4; built 2026-12-29,
@@ -725,7 +726,9 @@ change (the debianexit report, part 9):
 - **Q8** -- Old graphics hardware (Haswell and older) and pre-2015 Intel
   video decoding: left out? The plan: left out.
 - **Q11** -- NVK, Mesa's Vulkan driver for NVIDIA: kept for NVIDIA
-  machines? The plan: kept.
+  machines? The plan: kept. *(Amended 2026-12-27 by [0407](0407-no-nvidia-graphics-in-atomos-1-0.md): not
+  kept; atomos 1.0 supports no NVIDIA graphics, and Mesa's recipe builds no
+  NVIDIA driver -- neither NVK nor Gallium's nouveau, nor Zink.)*
 - **Q12** -- An exploited hole in a project atomos builds, and the project
   has released no fix yet (a patch of atomos's is excluded, point 1): the
   plan: switch the affected feature off by its build switch and ship at

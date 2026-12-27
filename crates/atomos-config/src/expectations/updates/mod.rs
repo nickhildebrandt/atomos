@@ -312,7 +312,10 @@ fn published_claims(
         claims.push(anchor_indices(origin.clone()));
         claims.extend(pushed::writer_claims(&origin, settable));
     }
-    claims.extend(hardware_claims(&origin));
+    claims.extend(hardware_claims(
+        &origin,
+        crate::schema::desktop::carried(config).is_some(),
+    ));
     claims.extend(braked(config, &published.brake));
     // On a server of a site's cluster that versions are pushed to, what the
     // units that ask its etcd are handed (roadmap M5.244).
@@ -369,8 +372,13 @@ fn anchor_indices(origin: Origin) -> Expectation {
 /// then refuse to read. So each bites on every machine. The processor's
 /// capabilities are CPUID's, which no
 /// drop-in hides, and its unit tests hold. And its confinement, as
-/// `systemctl show` says it, broken by lifting `ProcSubset=pid`.
-fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
+/// `systemctl show` says it, broken by lifting `ProcSubset=pid`. Where the
+/// machine `draws` a session on its screen, its graphics cards too
+/// (decision 0407), broken by hiding the PCI functions: every machine the
+/// tests draw a session on has a card to hide -- QEMU's standard VGA, which
+/// `atomos_qemu`'s `Display::for_screen` gives every machine with a
+/// screen --, where one that draws none may lack it.
+fn hardware_claims(origin: &Origin, draws: bool) -> Vec<Expectation> {
     let held = |id: &str, hidden: &str| Expectation {
         breaker: super::dropped_in(HARDWARE, super::Section::Service, hidden),
         id: id.to_owned(),
@@ -410,6 +418,14 @@ fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
             origin.clone(),
         ),
     ]
+    .into_iter()
+    .chain(draws.then(|| {
+        held(
+            "updates:hardware_graphics",
+            "TemporaryFileSystem=/sys/bus/pci:ro\n",
+        )
+    }))
+    .collect()
 }
 
 /// What the hardware's unit is confined by, as `systemctl show` says it:
@@ -1377,6 +1393,41 @@ mod tests {
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"))
+    }
+
+    /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
+    /// The hardware's reader is held to the machine's graphics cards where
+    /// it draws a session on its screen, broken by its PCI functions
+    /// hidden; a machine that draws none, which may have no card to hide,
+    /// is asked nothing of them.
+    #[test]
+    fn the_graphics_cards_are_claimed_where_the_machine_draws_a_session() {
+        let graphics = |config: &crate::schema::Config| {
+            super::derive(config)
+                .into_iter()
+                .find(|claim| claim.id == "updates:hardware_graphics")
+        };
+        assert_eq!(graphics(&receiving()), None);
+        let mut drawn = receiving();
+        let desktop = crate::project::image(
+            "laptop.atomos.yaml",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n",
+        )
+        .expect("parses");
+        drawn.users = desktop.users;
+        drawn.desktop = desktop.desktop;
+        let claim = graphics(&drawn).expect("claimed");
+        assert_eq!(claim.level, super::Level::Two);
+        assert_eq!(
+            claim.breaker,
+            super::super::dropped_in(
+                super::HARDWARE,
+                super::super::Section::Service,
+                "TemporaryFileSystem=/sys/bus/pci:ro\n"
+            )
+        );
+        assert!(matches!(claim.check, super::Check::HardwareSeen { .. }));
     }
 
     #[test]
