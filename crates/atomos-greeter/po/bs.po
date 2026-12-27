@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Prozor za prijavu"
 
-msgid "Accessibility"
-msgstr "Pristupačnost"
-
-msgid "Large Text"
-msgstr "Veliki Tekst"
-
-msgid "High Contrast"
-msgstr "Veliki kontrast"
-
 msgid "Power Off"
 msgstr ""
 
