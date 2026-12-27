@@ -42,8 +42,9 @@ msgstr "Nova _xanela"
 msgid "New _Tab"
 msgstr "Nova _lapela"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Mostrar todas as _lapelas"
+msgstr "_Mostrar todas as lapelas"
 
 msgid "_Undo"
 msgstr "_Desfacer"
@@ -96,8 +97,9 @@ msgstr "Mostrar _ficheiros ocultos"
 msgid "_Open"
 msgstr "_Abrir"
 
-msgid "Open in New _Tab"
-msgstr "Abrir en nova _lapela"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "A_brir en nova lapela"
 
 msgid "Open in New _Window"
 msgstr "Abrir en nova _xanela"

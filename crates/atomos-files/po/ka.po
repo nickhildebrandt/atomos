@@ -99,8 +99,9 @@ msgstr "_ფარული ფაილების ჩვენება"
 msgid "_Open"
 msgstr "_გახსნა"
 
-msgid "Open in New _Tab"
-msgstr "ახ_ალ ჩანართში გახსნა"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "ახალ _ჩანართში გახსნა"
 
 msgid "Open in New _Window"
 msgstr "ახალ ფან_ჯარაში გახსნა"

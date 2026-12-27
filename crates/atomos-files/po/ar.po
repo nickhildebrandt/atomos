@@ -91,7 +91,7 @@ msgstr "أظهر الملفات ال_مخفيّة"
 msgid "_Open"
 msgstr "ا_فتح"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "افتح في _لسان جديد"
 
 msgid "Open in New _Window"

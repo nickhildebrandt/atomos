@@ -39,11 +39,13 @@ msgstr "Dəyişdirilib"
 msgid "New _Window"
 msgstr "Yeni _pəncərə"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Yeni _vərəqə"
+msgstr "Y_eni vərəqə"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Bütün _vərəqələri göstər"
+msgstr "_Bütün vərəqələri göstər"
 
 msgid "_Undo"
 msgstr "_Geri qaytar"
@@ -95,7 +97,7 @@ msgstr "_Gizli faylları göstər"
 msgid "_Open"
 msgstr "_Aç"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Yeni _Vərəqdə Aç"
 
 msgid "Open in New _Window"

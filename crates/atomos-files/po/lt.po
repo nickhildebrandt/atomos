@@ -39,11 +39,13 @@ msgstr "Pakeistas"
 msgid "New _Window"
 msgstr "Naujas _langas"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Nauja _kortelė"
+msgstr "_Nauja kortelė"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Rodyti visas _korteles"
+msgstr "R_odyti visas korteles"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
@@ -98,11 +100,13 @@ msgstr "_Rodyti paslėptus failus"
 msgid "_Open"
 msgstr "_Atverti"
 
-msgid "Open in New _Tab"
-msgstr "Atverti naujoje _kortelėje"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "A_tverti naujoje kortelėje"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Atverti naujame _lange"
+msgstr "Atverti nau_jame lange"
 
 msgid "Cu_t"
 msgstr "Iški_rpti"

@@ -98,7 +98,7 @@ msgstr "По_казване на скритите файлове"
 msgid "_Open"
 msgstr "Отв_аряне"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Отваряне в нов подпро_зорец"
 
 msgid "Open in New _Window"

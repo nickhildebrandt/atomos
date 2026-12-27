@@ -237,10 +237,12 @@ locations are (R23.1, R23.4, R23.5):
   every failure as "%s: %s" -- what failed and why.
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
-selection -- "_Open", "Open in New _Tab" and "Open in New _Window" (where
+selection -- "_Open", "Open in New T_ab" and "Open in New _Window" (where
 every item selected is a folder), "Cu_t", "_Copy", "Rena_me", "Mo_ve to Trash",
 "_Restore From Trash" (in the trash), "_Star", "_Unstar", each hidden where
-it does not apply; on the background -- "New _Folder", "_Paste",
+it does not apply -- upstream's "Open in New _Tab" takes "a", as "Cu_t" holds
+"t" in the same menu and every access key is unique within its menu
+(R9.5); on the background -- "New _Folder", "_Paste",
 "Select _All". Upstream's other items wait for their rows (§8).
 
 Main menu: "New _Window", "New _Tab", "Show All Ta_bs" · "_Undo", "_Redo"
@@ -548,7 +550,7 @@ and the actions follow the tab shown (`glib::BindingGroup`,
 are the window's settings and apply to every tab.
 
 - **Opened**: New Tab (Ctrl+T, the main menu, the overview's button) at
-  the place shown, beside the tab shown; "Open in New _Tab"
+  the place shown, beside the tab shown; "Open in New T_ab"
   (Ctrl+Return in a view, the selection's menu) a tab for each folder
   selected, behind the tab shown, which keeps the keyboard and its
   selection; "Open in New _Window" (Shift+Return) a window for each.

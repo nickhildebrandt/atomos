@@ -99,11 +99,13 @@ msgstr "Afichar los _fichièrs amagats"
 msgid "_Open"
 msgstr "D_obrir"
 
-msgid "Open in New _Tab"
-msgstr "Dobrir dins un ongle_t novèl"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Dobrir dins un onglet _novèl"
 
+# atomos gave the item an access key, as its English label has one (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Dobrir dins una fenèstra novèla"
+msgstr "Dobrir dins _una fenèstra novèla"
 
 msgid "Cu_t"
 msgstr "_Talhar"

@@ -90,7 +90,7 @@ msgstr "_Verbargte Dateien opwiesen"
 msgid "_Open"
 msgstr "_Opmaken"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "In nejer _Registerkoort opmaken"
 
 msgid "Open in New _Window"

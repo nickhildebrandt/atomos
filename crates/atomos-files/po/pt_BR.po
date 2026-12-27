@@ -39,8 +39,9 @@ msgstr "Modificado"
 msgid "New _Window"
 msgstr "Nova _janela"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Nova _aba"
+msgstr "_Nova aba"
 
 msgid "Show All Ta_bs"
 msgstr "Mostrar todas as a_bas"
@@ -96,7 +97,7 @@ msgstr "Mostrar arquivos _ocultos"
 msgid "_Open"
 msgstr "_Abrir"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Abrir em nova a_ba"
 
 msgid "Open in New _Window"

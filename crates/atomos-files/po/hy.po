@@ -90,7 +90,7 @@ msgstr "Ցույց տալ _թաքնված ֆայլերը"
 msgid "_Open"
 msgstr "_Բացել"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

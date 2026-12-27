@@ -99,8 +99,9 @@ msgstr "Показывать скрытые _файлы"
 msgid "_Open"
 msgstr "_Открыть"
 
-msgid "Open in New _Tab"
-msgstr "Открыть в новой _вкладке"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Открыт_ь в новой вкладке"
 
 msgid "Open in New _Window"
 msgstr "Открыть в _новом окне"

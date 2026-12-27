@@ -90,7 +90,7 @@ msgstr "नुकल फ़ाइलसभ देखाबू (_H)"
 msgid "_Open"
 msgstr "खोलू (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "नवीन टैबमे खोलू (_T)"
 
 msgid "Open in New _Window"

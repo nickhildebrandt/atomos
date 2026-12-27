@@ -95,8 +95,9 @@ msgstr "숨긴 파일 표시(_H)"
 msgid "_Open"
 msgstr "열기(_O)"
 
-msgid "Open in New _Tab"
-msgstr "새 탭에서 열기(_T)"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "새 탭에서 열기(_P)"
 
 msgid "Open in New _Window"
 msgstr "새 창에서 열기(_W)"

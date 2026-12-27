@@ -91,7 +91,7 @@ msgstr "छुपी फाइलें दिखाएं (_H)"
 msgid "_Open"
 msgstr "खोलें (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "नए टैब में खोलें (_T)"
 
 msgid "Open in New _Window"

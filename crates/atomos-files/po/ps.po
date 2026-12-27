@@ -91,7 +91,7 @@ msgstr "پټې _دوتنې ښودل"
 msgid "_Open"
 msgstr "پرانيستل_"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "نوي _ټوپ کې پرانيستل"
 
 msgid "Open in New _Window"

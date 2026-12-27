@@ -91,7 +91,7 @@ msgstr "_Mostra els fitxers ocults"
 msgid "_Open"
 msgstr "_Obri"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Obri en una _pestanya nova"
 
 msgid "Open in New _Window"

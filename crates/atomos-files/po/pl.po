@@ -98,7 +98,7 @@ msgstr "_Ukryte pliki"
 msgid "_Open"
 msgstr "_Otwórz"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "O_twórz w nowej karcie"
 
 msgid "Open in New _Window"

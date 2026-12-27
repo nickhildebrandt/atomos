@@ -39,8 +39,9 @@ msgstr "Datum spremembe"
 msgid "New _Window"
 msgstr "Novo o_kno"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Nov za_vihek"
+msgstr "_Nov zavihek"
 
 msgid "Show All Ta_bs"
 msgstr "Pokaži vse zavi_hke"
@@ -97,11 +98,13 @@ msgstr "Pokaži _skrite datoteke"
 msgid "_Open"
 msgstr "_Odpri"
 
-msgid "Open in New _Tab"
-msgstr "Odpri v novem _zavihku"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Od_pri v novem zavihku"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Odpri v _novem oknu"
+msgstr "Odp_ri v novem oknu"
 
 msgid "Cu_t"
 msgstr "I_zreži"
@@ -154,8 +157,9 @@ msgstr "_Prestavi na novo okno"
 msgid "Close _Other Tabs"
 msgstr "Zapri _druge zavihke"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Close"
-msgstr "Za_pri"
+msgstr "_Zapri"
 
 msgid "Files"
 msgstr "Datoteke"

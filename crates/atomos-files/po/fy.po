@@ -91,7 +91,7 @@ msgstr "Lit Fer_hoalen Triemen Sjen"
 msgid "_Open"
 msgstr "Iepenje"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

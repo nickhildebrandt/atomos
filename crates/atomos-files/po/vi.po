@@ -42,8 +42,9 @@ msgstr "Cửa _sổ mới"
 msgid "New _Tab"
 msgstr "Thẻ _mới"
 
+# atomos gave the item an access key, as its English label has one (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Hiện tất cả thẻ"
+msgstr "Hiện _tất cả thẻ"
 
 msgid "_Undo"
 msgstr "_Hoàn lại"
@@ -95,11 +96,13 @@ msgstr "Hiện tập tin ẩ_n"
 msgid "_Open"
 msgstr "_Mở"
 
-msgid "Open in New _Tab"
-msgstr "Mở _trong thẻ mới"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "M_ở trong thẻ mới"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Mở trong cửa _sổ mới"
+msgstr "Mở trong _cửa sổ mới"
 
 msgid "Cu_t"
 msgstr "Cắ_t"

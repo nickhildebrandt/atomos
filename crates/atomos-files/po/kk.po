@@ -42,8 +42,9 @@ msgstr "Жаңа _терезе"
 msgid "New _Tab"
 msgstr "Жаңа _бет"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Барлық _беттерді көрсету"
+msgstr "Ба_рлық беттерді көрсету"
 
 msgid "_Undo"
 msgstr "Бол_дырмау"
@@ -98,8 +99,9 @@ msgstr "Жас_ырын файлдарды көрсету"
 msgid "_Open"
 msgstr "А_шу"
 
-msgid "Open in New _Tab"
-msgstr "Жаңа бе_тте ашу"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Жаңа _бетте ашу"
 
 msgid "Open in New _Window"
 msgstr "Жаңа тере_зеде ашу"

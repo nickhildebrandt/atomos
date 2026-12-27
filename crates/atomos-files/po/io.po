@@ -91,7 +91,7 @@ msgstr "Montrez _Celita Dokumenti"
 msgid "_Open"
 msgstr "_Apertez"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

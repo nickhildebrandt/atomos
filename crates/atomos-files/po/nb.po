@@ -36,14 +36,16 @@ msgstr "Plassering"
 msgid "Modified"
 msgstr "Endret"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Window"
-msgstr "Nytt _vindu"
+msgstr "_Nytt vindu"
 
 msgid "New _Tab"
 msgstr "Ny _fane"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Vis alle _faner"
+msgstr "V_is alle faner"
 
 msgid "_Undo"
 msgstr "_Angre"
@@ -96,8 +98,9 @@ msgstr "_Vis skjulte filer"
 msgid "_Open"
 msgstr "_Åpne"
 
-msgid "Open in New _Tab"
-msgstr "Åpne i ny _fane"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Åpne _i ny fane"
 
 msgid "Open in New _Window"
 msgstr "Åpne i nytt _vindu"

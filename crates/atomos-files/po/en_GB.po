@@ -95,8 +95,8 @@ msgstr "Show _Hidden Files"
 msgid "_Open"
 msgstr "_Open"
 
-msgid "Open in New _Tab"
-msgstr "Open in New _Tab"
+msgid "Open in New T_ab"
+msgstr "Open in New T_ab"
 
 msgid "Open in New _Window"
 msgstr "Open in New _Window"

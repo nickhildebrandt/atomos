@@ -91,7 +91,7 @@ msgstr "Bontšha _Difaele tše Utilwego"
 msgid "_Open"
 msgstr "_Bula"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

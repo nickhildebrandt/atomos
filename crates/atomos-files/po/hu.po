@@ -42,11 +42,13 @@ msgstr "Új _ablak"
 msgid "New _Tab"
 msgstr "Új _lap"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Összes _lap megjelenítése"
+msgstr "_Összes lap megjelenítése"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
-msgstr "_Visszavonás"
+msgstr "V_isszavonás"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Redo"
@@ -99,11 +101,13 @@ msgstr "Rejtett _fájlok megjelenítése"
 msgid "_Open"
 msgstr "_Megnyitás"
 
-msgid "Open in New _Tab"
-msgstr "Megnyi_tás új lapon"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Megnyitás új _lapon"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Megnyitás új _ablakban"
+msgstr "Megnyitás _új ablakban"
 
 msgid "Cu_t"
 msgstr "_Kivágás"

@@ -39,8 +39,9 @@ msgstr "Ändrad"
 msgid "New _Window"
 msgstr "Nytt _fönster"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Ny _flik"
+msgstr "N_y flik"
 
 msgid "Show All Ta_bs"
 msgstr "Visa alla f_likar"
@@ -96,11 +97,13 @@ msgstr "Visa _dolda filer"
 msgid "_Open"
 msgstr "_Öppna"
 
-msgid "Open in New _Tab"
-msgstr "Öppna i ny f_lik"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Öppn_a i ny flik"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Öppna i nytt _fönster"
+msgstr "Öppna _i nytt fönster"
 
 msgid "Cu_t"
 msgstr "Kli_pp ut"

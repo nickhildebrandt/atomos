@@ -36,14 +36,16 @@ msgstr "Ubicación"
 msgid "Modified"
 msgstr "Modificado"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Window"
-msgstr "_Ventana nueva"
+msgstr "Ventana _nueva"
 
 msgid "New _Tab"
 msgstr "_Pestaña nueva"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Mostrar todas las _pestañas"
+msgstr "_Mostrar todas las pestañas"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
@@ -97,7 +99,7 @@ msgstr "Mostrar archivos _ocultos"
 msgid "_Open"
 msgstr "_Abrir"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Abrir en una pe_staña nueva"
 
 msgid "Open in New _Window"

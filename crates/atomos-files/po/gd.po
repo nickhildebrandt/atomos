@@ -91,7 +91,7 @@ msgstr "Seall faidhlichean _falaichte"
 msgid "_Open"
 msgstr "_Fosgail"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Fosgail ann an _taba ùr"
 
 msgid "Open in New _Window"

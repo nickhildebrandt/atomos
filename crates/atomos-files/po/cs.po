@@ -49,8 +49,9 @@ msgstr "Zobrazit vše_chny karty"
 msgid "_Undo"
 msgstr "_Zpět"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Redo"
-msgstr "Zno_vu"
+msgstr "Znov_u"
 
 msgid "_View Options"
 msgstr ""
@@ -99,11 +100,12 @@ msgstr "_Zobrazovat skryté soubory"
 msgid "_Open"
 msgstr "_Otevřít"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Otevřít v nové kar_tě"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Otevřít v novém _okně"
+msgstr "Otevřít v _novém okně"
 
 msgid "Cu_t"
 msgstr "_Vyjmout"

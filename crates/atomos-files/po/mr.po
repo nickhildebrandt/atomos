@@ -91,7 +91,7 @@ msgstr "लपविलेले फाइल दाखवा (_H)"
 msgid "_Open"
 msgstr "उघडा (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "नविन टॅब मध्ये उघडा (_T)"
 
 msgid "Open in New _Window"

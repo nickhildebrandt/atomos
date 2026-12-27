@@ -91,7 +91,7 @@ msgstr "ཡིབ་བཞིན་པའི་ཡིག་ཆ་མངོན་
 msgid "_Open"
 msgstr "ཁ་ཕྱེ(_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "ཤོག་བྱང་གསར་བའི་ནང་ཁ་ཕྱེ་བ(_T)"
 
 msgid "Open in New _Window"

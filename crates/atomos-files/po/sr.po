@@ -43,8 +43,9 @@ msgstr "Но_ви прозор"
 msgid "New _Tab"
 msgstr "Нови _језичак"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Прикажи све _језичке"
+msgstr "Прикажи _све језичке"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
@@ -99,11 +100,12 @@ msgstr "Прикажи _скривене датотеке"
 msgid "_Open"
 msgstr "_Отвори"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Отвори у новом _језичку"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Отвори у новом _прозору"
+msgstr "Отвори у _новом прозору"
 
 msgid "Cu_t"
 msgstr "Исе_ци"

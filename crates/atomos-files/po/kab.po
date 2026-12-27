@@ -91,7 +91,7 @@ msgstr "Sken ifuyla yeffren (_H)"
 msgid "_Open"
 msgstr "_Ldi"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Ldi deg iccer amaynu_t"
 
 msgid "Open in New _Window"

@@ -114,7 +114,7 @@
         <attribute name="action">win.open</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">Open in New _Tab</attribute>
+        <attribute name="label" translatable="yes">Open in New T_ab</attribute>
         <attribute name="action">win.open-in-new-tab</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>

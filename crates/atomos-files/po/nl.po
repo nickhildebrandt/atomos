@@ -98,11 +98,13 @@ msgstr "_Verborgen bestanden tonen"
 msgid "_Open"
 msgstr "_Openen"
 
-msgid "Open in New _Tab"
-msgstr "Openen in nieuw _tabblad"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Openen _in nieuw tabblad"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Openen in nieuw _venster"
+msgstr "Openen in nie_uw venster"
 
 msgid "Cu_t"
 msgstr "K_nippen"

@@ -91,7 +91,7 @@ msgstr "(_H)மறைந்த கோப்புகளை காட்டு"
 msgid "_Open"
 msgstr "(_O)திற"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "புது _சாளரத்தில் திறக்கவும்"
 
 msgid "Open in New _Window"

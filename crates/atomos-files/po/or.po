@@ -91,7 +91,7 @@ msgstr "ଲୁଚାଯାଇଥିବା ଫାଇଲଗୁଡ଼ିକ ଦେ�
 msgid "_Open"
 msgstr "ଖୋଲନ୍ତୁ (_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "ନୂତନ ଟ୍ୟାବରେ ଖୋଲନ୍ତୁ (_T)"
 
 msgid "Open in New _Window"

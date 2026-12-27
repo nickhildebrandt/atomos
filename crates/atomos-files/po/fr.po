@@ -96,11 +96,12 @@ msgstr "Afficher les fichiers _cachés"
 msgid "_Open"
 msgstr "_Ouvrir"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Ouvrir dans un nouvel on_glet"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Ouvrir dans une nouvelle _fenêtre"
+msgstr "Ouvrir dans _une nouvelle fenêtre"
 
 msgid "Cu_t"
 msgstr "_Couper"

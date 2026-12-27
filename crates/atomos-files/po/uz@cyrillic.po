@@ -91,7 +91,7 @@ msgstr "_Яширилган файлларни кўрсатиш"
 msgid "_Open"
 msgstr "_Очиш"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Янги _табда очиш"
 
 msgid "Open in New _Window"

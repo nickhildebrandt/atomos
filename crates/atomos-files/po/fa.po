@@ -97,8 +97,9 @@ msgstr "نمایش _پرونده‌های نهفته"
 msgid "_Open"
 msgstr "_گشودن"
 
-msgid "Open in New _Tab"
-msgstr "گشودن در _زبانهٔ جدید"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "گشودن _در زبانهٔ جدید"
 
 msgid "Open in New _Window"
 msgstr "گشودن در پنجرهٔ _جدید"

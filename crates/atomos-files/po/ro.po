@@ -39,8 +39,9 @@ msgstr "Modificat"
 msgid "New _Window"
 msgstr "_Fereastră nouă"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Filă no_uă"
+msgstr "Filă _nouă"
 
 msgid "Show All Ta_bs"
 msgstr "Arată _toate filele"
@@ -96,11 +97,13 @@ msgstr "Arat_ă fișierele ascunse"
 msgid "_Open"
 msgstr "_Deschide"
 
-msgid "Open in New _Tab"
-msgstr "Deschide în_tr-o filă nouă"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Deschide _într-o filă nouă"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "Deschide într-o _fereastră nouă"
+msgstr "Deschide într-_o fereastră nouă"
 
 msgid "Cu_t"
 msgstr "Ta_ie"

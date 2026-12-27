@@ -39,11 +39,13 @@ msgstr "Τροποποιήθηκε"
 msgid "New _Window"
 msgstr "Νέο παρά_θυρο"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Νέα _καρτέλα"
+msgstr "_Νέα καρτέλα"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Εμφάνιση όλων των _καρτελών"
+msgstr "Εμφάνιση _όλων των καρτελών"
 
 msgid "_Undo"
 msgstr "_Αναίρεση"
@@ -97,8 +99,9 @@ msgstr "Εμφάνιση _κρυφών αρχείων"
 msgid "_Open"
 msgstr "Άν_οιγμα"
 
-msgid "Open in New _Tab"
-msgstr "Άνοιγμα σε νέα _καρτέλα"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "_Άνοιγμα σε νέα καρτέλα"
 
 msgid "Open in New _Window"
 msgstr "Άνοιγμα σε νέο παρά_θυρο"

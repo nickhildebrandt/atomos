@@ -39,8 +39,9 @@ msgstr "Diubah"
 msgid "New _Window"
 msgstr "_Jendela Baru"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "_Tab Baru"
+msgstr "Tab Ba_ru"
 
 msgid "Show All Ta_bs"
 msgstr "Tampilkan Semua Ta_b"
@@ -97,8 +98,9 @@ msgstr "Ta_mpilkan Berkas Tersembunyi"
 msgid "_Open"
 msgstr "_Buka"
 
-msgid "Open in New _Tab"
-msgstr "Buka di _Tab baru"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Buka _di Tab baru"
 
 msgid "Open in New _Window"
 msgstr "Buka di _Jendela Baru"

@@ -98,8 +98,9 @@ msgstr "הצגת קבצים _נסתרים"
 msgid "_Open"
 msgstr "_פתיחה"
 
-msgid "Open in New _Tab"
-msgstr "פתיחה ב_לשונית חדשה"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "פ_תיחה בלשונית חדשה"
 
 msgid "Open in New _Window"
 msgstr "פתיחה ב_חלון חדש"

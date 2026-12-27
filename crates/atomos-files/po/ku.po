@@ -91,7 +91,7 @@ msgstr "Pelên _veşartî nîşan bide"
 msgid "_Open"
 msgstr "_Veke"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

@@ -91,7 +91,7 @@ msgstr "Näytä _piilotiedostot"
 msgid "_Open"
 msgstr "_Avaa"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Avaa uudessa _välilehdessä"
 
 msgid "Open in New _Window"

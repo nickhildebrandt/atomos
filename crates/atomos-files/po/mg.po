@@ -91,7 +91,7 @@ msgstr "Asehoy ireo rakitra _miafina"
 msgid "_Open"
 msgstr "_Sokafy"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr ""
 
 msgid "Open in New _Window"

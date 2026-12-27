@@ -95,8 +95,9 @@ msgstr "يوشۇرۇن ھۆججەتنى كۆرسەت(_H)"
 msgid "_Open"
 msgstr "ئاچ(_O)"
 
-msgid "Open in New _Tab"
-msgstr "يېڭى بەتكۈچتە ئاچ(_T)"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "يېڭى بەتكۈچتە ئاچ(_P)"
 
 msgid "Open in New _Window"
 msgstr "يېڭى كۆزنەكتە ئاچ(_W)"

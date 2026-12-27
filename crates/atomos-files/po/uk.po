@@ -39,11 +39,13 @@ msgstr "Змінено"
 msgid "New _Window"
 msgstr "Створити _вікно"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Нова _вкладка"
+msgstr "_Нова вкладка"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Show All Ta_bs"
-msgstr "Показати усі в_кладки"
+msgstr "Показати _усі вкладки"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Undo"
@@ -96,11 +98,13 @@ msgstr "Показувати с_ховані файли"
 msgid "_Open"
 msgstr "_Відкрити"
 
-msgid "Open in New _Tab"
-msgstr "Відкрити у новій в_кладці"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "В_ідкрити у новій вкладці"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "_Відкрити у новому вікні"
+msgstr "Відкрити _у новому вікні"
 
 msgid "Cu_t"
 msgstr "Ви_різати"

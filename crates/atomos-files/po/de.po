@@ -39,8 +39,9 @@ msgstr "Geändert"
 msgid "New _Window"
 msgstr "Neues _Fenster"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Tab"
-msgstr "Neuer _Reiter"
+msgstr "_Neuer Reiter"
 
 msgid "Show All Ta_bs"
 msgstr "_Alle Reiter anzeigen"
@@ -96,11 +97,12 @@ msgstr "_Verborgene Dateien anzeigen"
 msgid "_Open"
 msgstr "Ö_ffnen"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "In neuem _Reiter öffnen"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Open in New _Window"
-msgstr "In neuem _Fenster öffnen"
+msgstr "_In neuem Fenster öffnen"
 
 msgid "Cu_t"
 msgstr "_Ausschneiden"

@@ -97,7 +97,7 @@ msgstr "Ver ficheiros _ocultos"
 msgid "_Open"
 msgstr "_Abrir"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Abrir em novo _separador"
 
 msgid "Open in New _Window"

@@ -91,7 +91,7 @@ msgstr "Катылга_ндарды көрсөтүү"
 msgid "_Open"
 msgstr "_Ачуу"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Жаңы _салмадан ачуу"
 
 msgid "Open in New _Window"

@@ -99,8 +99,9 @@ msgstr "Erakutsi fitxategi _ezkutuak"
 msgid "_Open"
 msgstr "I_reki"
 
-msgid "Open in New _Tab"
-msgstr "Ireki _fitxa berrian"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Open in New T_ab"
+msgstr "Ireki fi_txa berrian"
 
 msgid "Open in New _Window"
 msgstr "Ireki _leiho berrian"

@@ -91,7 +91,7 @@ msgstr "Mostra file _nascosti"
 msgid "_Open"
 msgstr "_Apri"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Apri in nuova sc_heda"
 
 msgid "Open in New _Window"

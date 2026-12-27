@@ -91,7 +91,7 @@ msgstr "ਲੁਕਵੀਆਂ ਫ਼ਾਇਲਾਂ ਵੇਖੋ(_H)"
 msgid "_Open"
 msgstr "ਖੋਲ੍ਹੋ(_O)"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "ਨਵੀਂ ਟੈਬ 'ਚ ਖੋਲ੍ਹੋ(_T)"
 
 msgid "Open in New _Window"
