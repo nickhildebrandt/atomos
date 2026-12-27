@@ -922,7 +922,9 @@ mod tests {
     /// lists `listening` -- its lines as `ss -Hltn` writes them, or its
     /// failure where none -- for the interfaces `named`, of which `there`
     /// are on the machine (a directory each under a stand-in of
-    /// `/sys/class/net`): whether it holds, and what it said.
+    /// `/sys/class/net`): whether it holds, and what it said. The claim is
+    /// run by the image's `bash`, Debian's pinned (decision 0077); `ss` is
+    /// the test's own stand-in, first on its `PATH`.
     fn listening_asked(listening: Option<&str>, named: &[&str], there: &[&str]) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -947,15 +949,11 @@ exit 1
         let named: Vec<String> = named.iter().map(|name| (*name).to_owned()).collect();
         let script = super::on_named_interfaces(&named)
             .replace("/sys/class/net", &net.display().to_string());
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &script])
             .env(
                 "PATH",
-                format!(
-                    "{}:{}",
-                    at.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display()),
             )
             .output()
             .expect("bash runs");
@@ -982,7 +980,7 @@ exit 1
     /// and the effect run of 2026-12-26: a machine none of whose profiles
     /// brings `admin` up had no socket on 7443.
     #[test]
-    #[ignore = "an oracle: needs bash, sh, sort and tr, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, sh, sort and tr, and the mechanism stage runs it"]
     fn the_receiver_is_claimed_on_the_named_networks_interfaces_alone() {
         let line = |at: &str| format!("LISTEN 0      4096   {at} *:*\n");
         let both = format!("{}{}", line("*%lan-wg:7443"), line("0.0.0.0%lan:7443"));
@@ -1121,7 +1119,9 @@ exit 1
     /// under a directory of the test's own in place of systemd's: for the
     /// breaking script and then the mending one, how it ended, what it said
     /// and what it asked `systemctl`; and each socket's drop-in after it,
-    /// in the order of `listened`, if there.
+    /// in the order of `listened`, if there. The scripts are run by the
+    /// image's `sh`, Debian's pinned (decision 0077); `systemctl` is the
+    /// test's own stand-in, first on its `PATH`.
     fn broken_and_mended(listened: &[&str], refused: &str) -> [Ran; 2] {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
@@ -1141,15 +1141,11 @@ exit 1
         let units = at.join("units");
         [breaks, mends].map(|script| {
             let script = script.replace("/run/systemd/system", &units.display().to_string());
-            let out = atomos_testkit::run::command("sh")
+            let out = atomos_testkit::run::pinned("sh")
                 .args(["-c", &script])
                 .env(
                     "PATH",
-                    format!(
-                        "{}:{}",
-                        at.display(),
-                        std::env::var("PATH").unwrap_or_default()
-                    ),
+                    format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", at.display()),
                 )
                 .output()
                 .expect("sh runs");
@@ -1191,7 +1187,7 @@ exit 1
     /// the bound ones was refused the port, and the bound ones, stopped
     /// and masked for the moment, were started again within 20 ms.
     #[test]
-    #[ignore = "an oracle: needs sh, mkdir, printf and rm, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned sh, mkdir, printf and rm, and the mechanism stage runs it"]
     fn the_receiver_is_broken_onto_every_interface_by_its_own_unit_and_mended_whatever_failed() {
         let unbound = Some("[Socket]\nBindToDevice=\n".to_owned());
         let moved = Some("[Socket]\nListenStream=\nListenStream=7444\n".to_owned());
