@@ -162,7 +162,15 @@ name a caller and to read where its process runs for a judgment of it:
    unit, never a group of the unit's name the caller made elsewhere in
    the person's tree, which `GetUnitByPIDFD` ruled out by asking the
    manager --, then its `Transient`, `FragmentPath` and `DropInPaths`),
-   the process still there after.
+   the process still there after. *Amended 2026-12-27* (block
+   peercaller, roadmap M22.414): `unit::placed` is gone; the Console's
+   host service, as every service of the person's that the bus hands a
+   caller's pidfd, reads it by `unit::whereabouts`, which takes the
+   bus's user and pidfd as plain values with the user the service serves
+   -- the service's own, which it names, as a service names the units it
+   allows to `Caller::judged` -- and says where the caller runs: a unit
+   of the person's manager, a session's scope of theirs, or elsewhere.
+   What each service then lets ask it stays its own (point 2).
 6. **The polkit agent** places a request's subject by `unit::group`; its
    model's `placement` is deleted (decision 0244, point 4, amended alike).
 

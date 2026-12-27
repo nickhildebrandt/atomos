@@ -87,7 +87,18 @@ sender. It takes the user, which must be the portal's own, and the pidfd
 hand over). `atomos-peer` reads the process's group file, the unified
 line of `/proc/<pid>/cgroup`, below `user@<uid>.service`, and checks that
 the process behind the pidfd is still there
-([decision 0216](0216-a-peer-s-identity-by-its-pidfd.md)).
+([decision 0216](0216-a-peer-s-identity-by-its-pidfd.md)). *Amended
+2026-12-27* (block peercaller, roadmap M22.414): the steps after the bus's
+answer -- the same user, the process's group read by its pidfd, the
+process still there -- are one function of `atomos-peer`,
+`atomos_peer::unit::whereabouts`, which every service of the person's
+that tells its callers by their unit calls (the portal, the document
+store, the operations service, the Console's host service, the Secret
+Service), and the principal is read of what it says
+(`Whereabouts::principal`, `Whereabouts::granted`); their one error,
+`unit::Unidentified`, names each refusal.
+The portal's own `caller` module keeps the bus's call and its `Caller`
+alone; atomos-peer speaks no D-Bus.
 
 - A process whose unit is `app-atomos-<id>@<n>.service` below `app.slice`
   is the confined app `<id>`, also where the unit sits in slices of its
@@ -341,7 +352,11 @@ tests pass on a build machine.
 - Trash cases by descriptor as an app opens them, and links planted in the
   trash or as the trash, passed over and never followed.
 - `atomos-peer`'s `placed` with real pidfds, for a live process and for
-  one that ended.
+  one that ended. *Amended 2026-12-27* (block peercaller, roadmap
+  M22.414): `placed` is gone; the same tests hold
+  `atomos_peer::unit::whereabouts`, with real pidfds, for a live process
+  and for one that ended, and a caller of another user refused before
+  anything is read.
 
 ## Amended 2026-12-22: the host is asked for a sensitive resource
 

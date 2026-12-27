@@ -9,15 +9,16 @@
 //! broker give): a descriptor that names that process whatever reuses its
 //! number. `atomos-peer` reads the unit the process runs in of the person's
 //! own manager, and checks the process is still there
-//! ([`atomos_peer::unit::placed`]). A process of an app runs in a unit of
-//! the app's in `app.slice`, named by systemd's convention -- its own
+//! ([`atomos_peer::unit::whereabouts`]). A process of an app runs in a unit
+//! of the app's in `app.slice`, named by systemd's convention -- its own
 //! service, `app-<id>.service` (decision 0239, roadmap M22.3), or an
 //! instance or a scope of the app's ([`unit::Placement::app`]): that is
 //! [`Principal::App`], the app `<id>`. Anything else in the apps' slice,
 //! and an app's unit anywhere else, is refused
-//! ([`Error::Unrecognised`]): it fails closed, never the host. Every
-//! other process of the person -- a terminal's, a unit of the session's --
-//! is [`Principal::Host`], unconfined and able to do all the person may.
+//! ([`atomos_peer::unit::Unidentified::NoPrincipal`]): it fails closed,
+//! never the host. Every other process of the person -- a terminal's, a
+//! unit of the session's -- is [`Principal::Host`], unconfined and able to
+//! do all the person may.
 //!
 //! **Why no `.flatpak-info`, no number and no registration.** xdg-desktop-
 //! portal identifies a confined app by the file Flatpak lays into its
@@ -39,7 +40,6 @@ use std::path::Path;
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
-use atomos_peer::Refusal;
 use atomos_peer::unit::{self, Principal};
 
 /// Why a caller could not be told.
@@ -54,31 +54,16 @@ pub enum Error {
         #[source]
         source: atomos_dbus::connection::Error,
     },
-    /// The sender runs as another user than the portal's.
-    #[error("{sender} runs as user {uid}, not the portal's")]
-    Stranger {
-        /// The sender's unique name.
-        sender: String,
-        /// Its user.
-        uid: u32,
-    },
-    /// Where the process runs could not be read.
-    #[error("where {sender} runs could not be read")]
-    Unplaced {
+    /// The sender is not identified as the person's: another user, a
+    /// process whose place cannot be read, or one where apps run that is
+    /// no app ([`unit::Unidentified`]).
+    #[error("{sender} could not be told")]
+    Unidentified {
         /// The sender's unique name.
         sender: String,
         /// Why.
         #[source]
-        source: Refusal,
-    },
-    /// The process runs where an app runs, and as no app.
-    #[error("{sender} runs as no app where apps run")]
-    Unrecognised {
-        /// The sender's unique name.
-        sender: String,
-        /// Where.
-        #[source]
-        source: unit::Error,
+        source: unit::Unidentified,
     },
 }
 
@@ -94,13 +79,15 @@ pub struct Caller {
 }
 
 /// Who sent `call`, asked of the bus on `connection` within `within`: a
-/// process of user `uid`'s, its files under `processes`.
+/// process of user `uid`'s, its files under `processes`, told by
+/// [`unit::whereabouts`] and read as the app it is asked for only this
+/// time ([`unit::Whereabouts::principal`]).
 ///
 /// # Errors
 ///
-/// [`Error`] where the bus does not say who sent it, the sender is
-/// another user, where it runs cannot be read, or it runs as no app where
-/// apps run.
+/// [`Error::Unanswered`] where the bus does not say who sent it, and
+/// [`Error::Unidentified`] where the sender is another user, where it runs
+/// cannot be read, or it runs as no app where apps run.
 pub fn of(
     connection: &mut Connection,
     call: &Message,
@@ -113,18 +100,10 @@ pub fn of(
         Ok(credentials) => credentials,
         Err(source) => return Err(Error::Unanswered { sender, source }),
     };
-    if credentials.user != uid {
-        return Err(Error::Stranger {
-            sender,
-            uid: credentials.user,
-        });
-    }
-    let placement = match unit::placed(&credentials.process, uid, processes) {
-        Ok(placement) => placement,
-        Err(source) => return Err(Error::Unplaced { sender, source }),
-    };
-    match Principal::of(placement.as_ref()) {
+    match unit::whereabouts(credentials.user, &credentials.process, uid, processes)
+        .and_then(|whereabouts| whereabouts.principal())
+    {
         Ok(app) => Ok(Caller { name: sender, app }),
-        Err(source) => Err(Error::Unrecognised { sender, source }),
+        Err(source) => Err(Error::Unidentified { sender, source }),
     }
 }

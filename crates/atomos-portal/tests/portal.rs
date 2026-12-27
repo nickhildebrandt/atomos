@@ -824,7 +824,11 @@ fn a_caller_that_cannot_be_told_is_refused_and_said() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<4>atomos-portal: a file was not trashed: where :1."),
+        journal.contains("<4>atomos-portal: a file was not trashed: :1."),
+        "{journal}"
+    );
+    assert!(
+        journal.contains(" could not be told: where its process runs could not be read: "),
         "{journal}"
     );
 }
@@ -960,9 +964,14 @@ fn a_sender_of_another_user_than_the_portal_s_is_refused() {
         PATIENCE,
     );
     match told {
-        Err(error @ atomos_portal::caller::Error::Stranger { .. }) => assert_eq!(
+        Err(
+            error @ atomos_portal::caller::Error::Unidentified {
+                source: atomos_peer::unit::Unidentified::Stranger { .. },
+                ..
+            },
+        ) => assert_eq!(
             atomos_error::said(&error),
-            format!("{sender} runs as user {uid}, not the portal's")
+            format!("{sender} could not be told: it runs as user {uid}, not as the person")
         ),
         other => panic!("a stranger, not {other:?}"),
     }

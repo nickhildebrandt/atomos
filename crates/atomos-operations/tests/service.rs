@@ -2126,7 +2126,7 @@ fn the_service_answers_the_person_s_apps_and_own_programs_and_no_other() {
         (
             HOST,
             1,
-            Some(format!("runs as user {uid}, not the service's")),
+            Some(format!("runs as user {uid}, not as the person")),
         ),
         ("", 0, Some("could not be read".to_owned())),
     ];

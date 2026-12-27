@@ -9,7 +9,9 @@ descriptors told by a bounded worker. The store's own half is built
 (roadmap M22.43, its first slice; the rest in M22.343 and M22.344) ·
 **Amended** 2026-12-24 (fileservicegrants): a reused document passes on
 nothing, `AddNamed` proves no more than the file there allows, `AddFull`
-names each descriptor once ·
+names each descriptor once · **Amended** 2026-12-27 (peercaller): the
+store's own `caller` module gone, its caller read by
+`atomos_peer::unit::whereabouts` ·
 **Paragraphs:** §3, §5, §12 ·
 Q-592 · builds on [decision 0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md) and
@@ -132,7 +134,12 @@ portal tells it (0227, 0239): the bus hands over its pidfd
 (`atomos_dbus::connection::Connection::credentials`, the one reading of
 `GetConnectionCredentials`' answer), and `atomos-peer` reads its unit. An
 app's own unit is that app, anything else where apps run is refused, and
-every other process of the person's is the host.
+every other process of the person's is the host. *Amended 2026-12-27*
+(block peercaller, roadmap M22.414): the store keeps no module of its own
+for it -- its `caller` module, a near copy of the portal's, is gone --;
+it asks the bus and reads the answer by `atomos_peer::unit::whereabouts`,
+granting by `Whereabouts::granted`, as every service of the person's
+does.
 
 - **The host** may make documents and grant any app any permission, take
   any back, delete, look up by path, ask where a document is and list an

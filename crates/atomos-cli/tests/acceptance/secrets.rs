@@ -7,7 +7,9 @@
 //! capture, and the attribute it is found by is there: the control that
 //! the capture saw the traffic. The store on disk does not hold it
 //! either; the journal says who read and kept it, told by the cgroup of
-//! its process; and `plain`, asked for on the bus, is refused.
+//! its process -- her login's, and two transient services and a scope of her
+//! service manager's, each in its unit --; and `plain`, asked for on the
+//! bus, is refused.
 
 #![expect(
     clippy::print_stdout,
@@ -102,6 +104,44 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
         Timeout::Answer.duration(),
     );
     println!("{kept}");
+
+    // The same lookup from a transient unit of each kind of ada's service
+    // manager -- a service and a scope in the apps' slice, a service in the
+    // session's slice --: the provider tells each by the unit its process
+    // runs in, read through the pidfd the bus hands over
+    // (`atomos_peer::unit::whereabouts`, roadmap M22.414), and gives it the
+    // secret: within one user the unit is a hurdle, not a boundary
+    // (decision 0216).
+    for (how, unit) in [
+        (
+            "--wait --pipe --collect --slice=app.slice --unit=app-org.example.Probe.service",
+            "app.slice/app-org.example.Probe.service",
+        ),
+        (
+            "--scope --collect --slice=app.slice --unit=app-org.example.Probe-7.scope",
+            "app.slice/app-org.example.Probe-7.scope",
+        ),
+        (
+            "--wait --pipe --collect --slice=session.slice --unit=probe-caller.service",
+            "session.slice/probe-caller.service",
+        ),
+    ] {
+        let read = desktop.as_ada(&format!(
+            "echo \"read=$(systemd-run --user --quiet {how} secret-tool lookup purpose {CONTROL})\""
+        ));
+        println!("{read}");
+        assert_eq!(value_of(&read, "read"), SECRET, "{unit}: {read}");
+        let gave = desktop.line_of(
+            selected,
+            |line| {
+                line.contains(&format!(
+                    "gave the secret of \"{LABEL}\" in login to {unit} as :1."
+                ))
+            },
+            Timeout::Answer.duration(),
+        );
+        println!("{gave}");
+    }
 
     // The breaker's other half: asked for on the bus, `plain` is refused.
     let plain = desktop.as_ada(

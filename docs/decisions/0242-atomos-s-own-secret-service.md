@@ -185,17 +185,21 @@ Three facts shape the design:
    from a pidfd: the bus's (`GetConnectionCredentials`' `ProcessFD`) for a
    sender, the kernel's (`SO_PEERPIDFD`) for a peer of the socket, placed
    by `atomos_peer::unit::placed` and still alive once read (decision
-   0216). No new system call is used: the bus and the socket hand the
-   pidfd over, and atomos-peer reads `/proc/self/fdinfo` and the process's
-   `cgroup` file, as it does for the portal's front end (decision 0227). A
-   sender is told at its first call and remembered until its name leaves
-   the bus (at most 4096 at once); a peer when it connects. A process the
-   bus hands no pidfd of, or that runs as another user, is told as such --
-   never by a process number -- and what could not be told is not
-   remembered: the next call asks again. A caller refused the portal's
-   back end is said in the journal too. Every secret handed out or kept is said in
-   the journal by its label, its collection and to which program by its
-   unit and connection -- never the secret. The test
+   0216; *amended 2026-12-27*, block peercaller, roadmap M22.414: a sender
+   is placed by `atomos_peer::unit::whereabouts`, the one reading of the
+   bus's answer every service of the person's shares, a peer by
+   `atomos_peer::Caller::placed`). No new system call is used: the bus and
+   the socket hand the pidfd over, and atomos-peer reads
+   `/proc/self/fdinfo` and the process's `cgroup` file, as it does for the
+   portal's front end (decision 0227). A sender is told at its first call
+   and remembered until its name leaves the bus (at most 4096 at once); a
+   peer when it connects. A process the bus hands no pidfd of, or that
+   runs as another user, is told as such -- never by a process number --
+   and what could not be told is not remembered: the next call asks again.
+   A caller refused the portal's back end is said in the journal too.
+   Every secret handed out or kept is said in the journal by its label,
+   its collection and to which program by its unit and connection -- never
+   the secret. The test
    `a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unencrypted`
    is the breaker of R22.58: a monitor of a real bus (`BecomeMonitor`)
    records everything while a secret is stored on the socket and read on

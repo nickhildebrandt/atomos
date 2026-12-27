@@ -33,6 +33,7 @@ fn main() -> ExitCode {
     let settings = Settings {
         shell: shell::login_shell(std::env::var_os("SHELL").as_deref().map(Path::new)),
         kernel: Kernel::default(),
+        uid: atomos_syscall::process::getuid().as_raw(),
         idle: service::IDLE,
     };
     let served = Connection::open(&address.to_string_lossy(), manager::PATIENCE)

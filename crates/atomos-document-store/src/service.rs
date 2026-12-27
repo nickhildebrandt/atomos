@@ -55,7 +55,7 @@ use atomos_dbus::value::{self, Array, Value};
 use atomos_error::said;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_peer::unit::Principal;
+use atomos_peer::unit::{self, Principal};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -64,7 +64,7 @@ use crate::documents::{self, Changes, Documents, Permissions};
 use crate::inspection::{self, DEADLINE, INSPECTIONS, INSPECTIONS_PER_CALLER, Seen};
 use crate::request::{self, FLAGS, REUSE_EXISTING, Request};
 use crate::view::{Node, View};
-use crate::{caller, mount, protocol, say};
+use crate::{mount, protocol, say};
 
 /// The store's name on the bus, the Documents portal's.
 pub const NAME: ReverseDomainName =
@@ -553,7 +553,15 @@ impl Store {
         }))
     }
 
-    /// Who sent `call`, told by the bus and the kernel; the refusal it is
+    /// Who sent `call`, told by the bus and the kernel, never by the
+    /// caller -- one reading with the portal's (decision 0227): the bus
+    /// hands over the sender's user and a pidfd of its process
+    /// ([`Connection::credentials`]), and `atomos-peer` tells where it runs
+    /// ([`unit::whereabouts`]). The store grants by an app's own unit, as
+    /// the image installs it ([`unit::Whereabouts::granted`]): an instance
+    /// or a scope another program made under the app's name is not the app
+    /// (decision 0274), anything else where apps run is refused, and every
+    /// other process of the person's is the host. The refusal it is
     /// answered where it cannot be told, which is said.
     fn caller(
         &self,
@@ -562,21 +570,27 @@ impl Store {
         journal: &mut dyn Journal,
     ) -> Result<Principal, Answer> {
         let sender = call.sender().map_or_else(String::new, ToString::to_string);
-        caller::of(
-            connection,
-            &sender,
-            self.places.uid,
-            &self.places.processes,
-            PATIENCE,
-        )
-        .map_err(|error| {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!("a call of {sender} was refused: {}", said(&error)),
-            );
-            Answer::Refusal(NOT_ALLOWED, "the caller could not be told".to_owned())
-        })
+        connection
+            .credentials(&sender, PATIENCE)
+            .map_err(|error| format!("the bus did not say who it is: {}", said(&error)))
+            .and_then(|credentials| {
+                unit::whereabouts(
+                    credentials.user,
+                    &credentials.process,
+                    self.places.uid,
+                    &self.places.processes,
+                )
+                .and_then(|whereabouts| whereabouts.granted())
+                .map_err(|error| said(&error))
+            })
+            .map_err(|why| {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!("a call of {sender} was refused: {why}"),
+                );
+                Answer::Refusal(NOT_ALLOWED, "the caller could not be told".to_owned())
+            })
     }
 
     /// `Delete`'s answer: the document deleted, every view's handles of it
@@ -1161,9 +1175,11 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use atomos_dbus::message::Message;
     use atomos_error::said;
     use atomos_peer::unit::Principal;
     use atomos_syscall_process::Errno;
+    use atomos_testkit::bus::Bus;
 
     use super::{
         Answer, FAILED, INVALID_ARGUMENT, NOT_ALLOWED, NOT_FOUND, Places, Served, Store, Turn,
@@ -1219,6 +1235,41 @@ mod tests {
             device: Arc::new(File::from(device)),
             file_system: 0,
         }
+    }
+
+    /// Verifies: REQ-DOC-2. Technique: fault-injection. Oracle: specification.
+    ///
+    /// A sender the bus does not know -- one gone before the store asks
+    /// who it is -- is not told: refused as not allowed, and the bus's
+    /// refusal said with the sender's name.
+    #[test]
+    fn a_sender_the_bus_does_not_know_is_refused_and_said() {
+        let mut bus = Bus::start("documents");
+        let mut connection = bus.connect();
+        let store = Store::new(
+            Places {
+                uid: 1000,
+                gid: 1000,
+                runtime: PathBuf::from("/run/user/1000"),
+                processes: PathBuf::from("/proc"),
+            },
+            VALID,
+        );
+        let gone = Message::method_call("/org/freedesktop/portal/documents", "List")
+            .and_then(|call| call.with_sender(":1.4096"))
+            .expect("a call");
+        let mut journal = Vec::new();
+        let refused = store.caller(&mut connection, &gone, &mut journal);
+        assert!(
+            matches!(refused, Err(Answer::Refusal(NOT_ALLOWED, _))),
+            "refused as not allowed"
+        );
+        let journal = String::from_utf8(journal).expect("text");
+        assert!(
+            journal.contains("a call of :1.4096 was refused: the bus did not say who it is: "),
+            "{journal}"
+        );
+        bus.stop();
     }
 
     /// Verifies: REQ-DOC-12. Technique: partition, fault-injection. Oracle: specification.

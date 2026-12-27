@@ -15,16 +15,18 @@
 //! to the socket is the person, as the kernel says (`SO_PEERCRED`), or is
 //! refused; the directory it is in is the person's alone.
 //!
-//! **Who asks.** Every caller is told by its process, never by what it
-//! says of itself: the pidfd the bus hands over for a sender
+//! **Who asks.** Every caller is told by its process, never by what it says
+//! of itself: the pidfd the bus hands over for a sender
 //! (`GetConnectionCredentials`' `ProcessFD`), or the socket for a peer
-//! (`SO_PEERPIDFD`), placed by `atomos_peer::unit::placed` in the unit of
-//! the person's service manager it runs in, and still alive once read
-//! (decision 0216). A sender is told once, at its first call, and
-//! forgotten when its name leaves the bus; a peer once, when it connects.
-//! A bus that hands over no pidfd tells nothing, and is never trusted by a
-//! process number. The Secret portal's back end answers only a process in
-//! the front end's unit ([`crate::portal`]).
+//! (`SO_PEERPIDFD`), placed -- a sender by
+//! `atomos_peer::unit::whereabouts`, a peer by
+//! `atomos_peer::Caller::placed` -- in the unit of the person's service
+//! manager it runs in, and still alive once read (decision 0216). A sender
+//! is told once, at its first call, and forgotten when its name leaves the
+//! bus; a peer once, when it connects. A bus that hands over no pidfd tells
+//! nothing, and is never trusted by a process number. The Secret portal's
+//! back end answers only a process in the front end's unit
+//! ([`crate::portal`]).
 //!
 //! **What it says.** Every secret handed out or kept, by its label and to
 //! which program by its unit -- never the secret -- so that the journal
@@ -189,16 +191,14 @@ pub enum Unidentified {
     /// pidfd of it.
     #[error("the bus could not be asked who it is")]
     Unasked(#[source] connection::Error),
-    /// It runs as another user than the person.
-    #[error("it runs as user {user}, not as the person")]
-    Stranger {
-        /// The user the bus says.
-        user: u32,
-    },
+    /// The bus's sender runs as another user than the person, or where its
+    /// process runs could not be read ([`atomos_peer::unit::whereabouts`]).
+    #[error(transparent)]
+    Sender(#[from] atomos_peer::unit::Unidentified),
     /// The kernel named nobody at the socket's other end.
     #[error("the kernel named no process at the socket's other end")]
     Untold(#[source] atomos_peer::Refusal),
-    /// Where its process runs could not be read.
+    /// Where the process of the socket's peer runs could not be read.
     #[error("where its process runs could not be read")]
     Unplaced(#[source] atomos_peer::Refusal),
 }
@@ -648,24 +648,21 @@ pub fn refusal(user: Result<u32, &atomos_peer::Refusal>, own: u32, open: usize) 
 /// Where the process of a sender on the bus runs, as the bus's
 /// `credentials` of it say ([`Connection::credentials`]): a process of user
 /// `uid`, placed by its pidfd with its files under `processes`, and still
-/// there -- `None` outside the person's service manager.
+/// there ([`atomos_peer::unit::whereabouts`]) -- `None` outside the
+/// person's service manager.
 ///
 /// # Errors
 ///
-/// [`Unidentified::Stranger`] where it runs as another user,
-/// [`Unidentified::Unplaced`] where where its process runs could not be
-/// read, or it ended.
+/// [`Unidentified::Sender`] where it runs as another user, or where its
+/// process runs could not be read, or it ended.
 pub fn identified(
     credentials: &Credentials,
     uid: u32,
     processes: &Path,
 ) -> Result<Option<Placement>, Unidentified> {
-    if credentials.user != uid {
-        return Err(Unidentified::Stranger {
-            user: credentials.user,
-        });
-    }
-    atomos_peer::unit::placed(&credentials.process, uid, processes).map_err(Unidentified::Unplaced)
+    let whereabouts =
+        atomos_peer::unit::whereabouts(credentials.user, &credentials.process, uid, processes)?;
+    Ok(whereabouts.placement().cloned())
 }
 
 /// Where the process of a `caller` of the provider's own socket runs in

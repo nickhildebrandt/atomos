@@ -18,8 +18,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_event_loop::{EventLoop, Generic, PingSource, PostAction, Signals};
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
-use atomos_peer::Refusal;
-use atomos_peer::unit::{self, Placement};
+use atomos_peer::unit::{self, Principal, Whereabouts};
 use atomos_syscall_process::process::Signal;
 
 use crate::interface::{NAME, PATH};
@@ -71,31 +70,16 @@ enum Unjudged {
         #[source]
         source: connection::Error,
     },
-    /// The caller runs as another user.
-    #[error("{sender} runs as user {user}, not the service's")]
-    Stranger {
-        /// The caller's name on the bus.
-        sender: String,
-        /// The user it runs as.
-        user: u32,
-    },
-    /// Where the caller runs could not be read.
-    #[error("where {sender} runs could not be read")]
-    Unplaced {
+    /// The caller is not identified as the person's: another user, a
+    /// process whose place cannot be read, or one where apps run that is
+    /// no app's own unit.
+    #[error("{sender} could not be told")]
+    Unidentified {
         /// The caller's name on the bus.
         sender: String,
         /// What the peer said.
         #[source]
-        source: atomos_peer::Refusal,
-    },
-    /// The caller runs in the apps' slice, and as no app.
-    #[error("{sender} runs as no app")]
-    NoApp {
-        /// The caller's name on the bus.
-        sender: String,
-        /// What the peer said.
-        #[source]
-        source: unit::Error,
+        source: unit::Unidentified,
     },
     /// The caller runs neither in a session's scope, nor as a terminal's
     /// shell, nor as an app.
@@ -106,16 +90,6 @@ enum Unjudged {
         /// Its control group.
         group: String,
     },
-}
-
-/// Where a caller runs, as its control group says.
-enum Placed {
-    /// In a logind session's scope -- a login's own processes --: the
-    /// scope.
-    Session(String),
-    /// In the person's service manager, in this unit; or outside it: the
-    /// group.
-    Manager(Result<Placement, String>),
 }
 
 /// `service` served on `bus`, its stop by `signals` and its runs' ends by
@@ -223,50 +197,41 @@ fn judged(
         Ok(credentials) => credentials,
         Err(source) => return Err(Unjudged::Unsaid { sender, source }),
     };
-    if credentials.user != uid {
-        return Err(Unjudged::Stranger {
-            sender,
-            user: credentials.user,
-        });
-    }
-    let placed = unit::grouped(&credentials.process, processes, |group| {
-        if let Some(session) = group.session(uid) {
-            return Ok(Placed::Session(format!("session-{session}.scope")));
-        }
-        let placement = group.manager(uid).map_err(Refusal::Unplaced)?;
-        Ok(Placed::Manager(
-            placement.ok_or_else(|| group.path().to_owned()),
-        ))
-    });
-    let placement = match placed {
-        Ok(Placed::Session(scope)) => {
+    let whereabouts =
+        match unit::whereabouts(credentials.user, &credentials.process, uid, processes) {
+            Ok(whereabouts) => whereabouts,
+            Err(source) => return Err(Unjudged::Unidentified { sender, source }),
+        };
+    let placement = match &whereabouts {
+        Whereabouts::Session(session) => {
             return Ok(Judged {
                 caller: Caller::Person,
-                unit: scope,
+                unit: format!("session-{session}.scope"),
             });
         }
-        Ok(Placed::Manager(placement)) => placement,
-        Err(source) => return Err(Unjudged::Unplaced { sender, source }),
-    };
-    let placement = match placement {
-        Ok(placement) if unit::is_terminal(&placement.unit) => {
+        Whereabouts::Unit(placement) if unit::is_terminal(&placement.unit) => {
             return Ok(Judged {
                 caller: Caller::Person,
-                unit: placement.unit,
+                unit: placement.unit.clone(),
             });
         }
-        Ok(placement) => placement,
-        Err(group) => return Err(Unjudged::Elsewhere { sender, group }),
+        Whereabouts::Unit(placement) => placement,
+        Whereabouts::Elsewhere(group) => {
+            return Err(Unjudged::Elsewhere {
+                sender,
+                group: group.clone(),
+            });
+        }
     };
     // What the service keeps for an app is the app's grant: its own unit
     // as the image installs it, never an instance or a scope another
     // program made under its name (decision 0274).
-    match placement.granted() {
-        Ok(Some(installed)) => Ok(Judged {
-            caller: Caller::App(installed.app().to_string()),
+    match whereabouts.granted() {
+        Ok(Principal::App(app)) => Ok(Judged {
+            caller: Caller::App(app),
             unit: placement.unit.clone(),
         }),
-        Ok(None) => {
+        Ok(Principal::Host) => {
             let mut group = placement.slices.clone();
             group.push(placement.unit.clone());
             Err(Unjudged::Elsewhere {
@@ -274,7 +239,7 @@ fn judged(
                 group: group.join("/"),
             })
         }
-        Err(source) => Err(Unjudged::NoApp { sender, source }),
+        Err(source) => Err(Unjudged::Unidentified { sender, source }),
     }
 }
 

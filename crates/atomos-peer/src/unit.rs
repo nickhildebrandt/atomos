@@ -3,14 +3,17 @@
 //! The unit a process runs in: read from the process's control group
 //! (`/proc/<pid>/cgroup`, [`group`], the one reader of that file), the
 //! process named by a pidfd and still there once read. In a person's own
-//! service manager ([`placed`]) -- how a service of the person's own tells
-//! which app asks it (decision 0227), where a system service, which sees
-//! no other user's `/proc`, asks the unit's group instead
-//! ([`crate::Caller::judged`]); in the system's manager ([`system`]) -- how
-//! the keyring, which runs as root, tells which system unit asks it, and
-//! the system unit that holds it ([`holder`]) -- how the test daemon counts
-//! the machine's processes to their units; and a logind session's scope
-//! ([`Group::session`]) -- how the polkit agent places a request's subject.
+//! service manager or a session's scope of theirs ([`whereabouts`]) -- how
+//! every service of the person's own tells who asks it, by the user and the
+//! pidfd its broker names (decision 0227): the portal, the document store,
+//! the operations service, the Console's host service and the Secret
+//! Service --, where a system service, which sees no other user's `/proc`,
+//! asks the unit's group instead ([`crate::Caller::judged`]); in the
+//! system's manager ([`system`]) -- how the keyring, which runs as root,
+//! tells which system unit asks it, and the system unit that holds it
+//! ([`holder`]) -- how the test daemon counts the machine's processes to
+//! their units; and a logind session's scope ([`Group::session`]) -- how
+//! the polkit agent places a request's subject.
 //!
 //! **The format** (cgroups(7), "/proc/pid/cgroup"): one line per hierarchy,
 //! `<id>:<controllers>:<path>`; the unified hierarchy of cgroup v2, the one
@@ -489,7 +492,8 @@ impl Placement {
 
 /// Who a caller of a person's service is, by where its process runs
 /// ([`Placement::app`]): the one reading every service of the person's
-/// tells an app by (decision 0227) -- the portal, the document store.
+/// tells an app by (decision 0227) -- the portal, the document store --,
+/// of the caller's [`Whereabouts`].
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Principal {
     /// A process of the person's outside every app's unit: unconfined.
@@ -690,11 +694,125 @@ pub fn read(text: &str, uid: u32) -> Result<Option<Placement>, Error> {
     group(text)?.manager(uid)
 }
 
-/// Where the process `pidfd` names runs in user `uid`'s manager, its
-/// files read under `processes` (`/proc` on a machine): `None` where it
-/// runs outside it. The process must be still there once its group is
-/// read: a process that ended, whose number another may have taken by
-/// then, was never what was read.
+/// Where a caller of a person's own service runs, as the group of its
+/// process says ([`whereabouts`]): in a unit of the person's own service
+/// manager, in the scope of one of the person's logind sessions, or
+/// anywhere else. Each service judges by it what it serves: the app a
+/// caller is ([`Whereabouts::principal`], [`Whereabouts::granted`]), or a
+/// rule of its own over the placement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Whereabouts {
+    /// In this unit of the person's own service manager ([`Group::manager`]).
+    Unit(Placement),
+    /// In the scope of the person's logind session of this ID
+    /// ([`Group::session`]): a login's own processes.
+    Session(String),
+    /// In no unit of the person's manager and no session of theirs: the
+    /// group's path, as the process's file says it.
+    Elsewhere(String),
+}
+
+impl Whereabouts {
+    /// The unit of the person's manager the caller runs in; `None` for a
+    /// session's scope and anywhere else.
+    #[must_use]
+    pub fn placement(&self) -> Option<&Placement> {
+        match self {
+            Self::Unit(placement) => Some(placement),
+            Self::Session(_) | Self::Elsewhere(_) => None,
+        }
+    }
+
+    /// The principal the caller is, asked only this time
+    /// ([`Principal::of`]): an app in a unit of the app's, the host
+    /// outside the apps' slice.
+    ///
+    /// # Errors
+    ///
+    /// [`Unidentified::NoPrincipal`] where it runs where an app runs, and
+    /// as no app ([`Principal::of`]'s).
+    pub fn principal(&self) -> Result<Principal, Unidentified> {
+        Principal::of(self.placement()).map_err(Unidentified::NoPrincipal)
+    }
+
+    /// The principal a service grants something by ([`Principal::granted`]):
+    /// an app only in its own unit, as the image installs it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unidentified::NoPrincipal`] where it runs where an app runs, and
+    /// is no app's own unit there ([`Principal::granted`]'s).
+    pub fn granted(&self) -> Result<Principal, Unidentified> {
+        Principal::granted(self.placement()).map_err(Unidentified::NoPrincipal)
+    }
+}
+
+/// Why a caller of a person's own service is not identified: each
+/// refusal of [`whereabouts`] and of the principal it is read as. Its
+/// text names the caller as "it", for the service to say who beside it.
+#[derive(Debug, thiserror::Error)]
+pub enum Unidentified {
+    /// It runs as another user than the person, whose service it asks.
+    #[error("it runs as user {user}, not as the person")]
+    Stranger {
+        /// The user the broker named.
+        user: u32,
+    },
+    /// Where its process runs could not be read, or the process ended
+    /// while it was read.
+    #[error("where its process runs could not be read")]
+    Unplaced(#[source] Refusal),
+    /// It runs where an app runs, and as no app -- or, where it is granted
+    /// something, as no app's own unit.
+    #[error("it runs as no app where apps run")]
+    NoPrincipal(#[source] Error),
+}
+
+/// Where a caller of user `uid`'s own service runs, as the broker that
+/// carried its call named it -- the user it runs as, `user`, and a pidfd
+/// of its process, `pidfd`, as a message bus answers
+/// `GetConnectionCredentials` (`UnixUserID`, `ProcessFD`) -- its files
+/// read under `processes` (`/proc` on a machine): the one reading every
+/// service of the person's tells its callers by, which then judges by its
+/// own rule (decisions 0216 and 0227). The user must be the person's, and
+/// the process still there once its group is read: a process that ended,
+/// whose number another may have taken by then, was never what was read.
+/// The bus is the service's to ask; nothing here speaks to it.
+///
+/// # Errors
+///
+/// [`Unidentified::Stranger`] for another user, before anything is read;
+/// [`Unidentified::Unplaced`] for a descriptor that is no pidfd
+/// ([`Refusal::Unnamed`]), a group that cannot be read
+/// ([`Refusal::Unreadable`]), does not read or is a group of the manager
+/// that is no unit's ([`Refusal::Unplaced`]), and a process that ended
+/// while it was read ([`Refusal::Gone`]).
+pub fn whereabouts(
+    user: u32,
+    pidfd: &impl AsFd,
+    uid: u32,
+    processes: &Path,
+) -> Result<Whereabouts, Unidentified> {
+    if user != uid {
+        return Err(Unidentified::Stranger { user });
+    }
+    grouped(pidfd, processes, |group| {
+        if let Some(session) = group.session(uid) {
+            return Ok(Whereabouts::Session(session.to_owned()));
+        }
+        Ok(group.manager(uid).map_err(Refusal::Unplaced)?.map_or_else(
+            || Whereabouts::Elsewhere(group.path().to_owned()),
+            Whereabouts::Unit,
+        ))
+    })
+    .map_err(Unidentified::Unplaced)
+}
+
+/// The unit of the system's service manager the process `pidfd` names
+/// runs in ([`Group::system`]), its files read under `processes` (`/proc`
+/// on a machine): `None` where its group is no unit's own. The process must
+/// be still there once its group is read: a process that ended, whose
+/// number another may have taken by then, was never what was read.
 ///
 /// # Errors
 ///
@@ -702,20 +820,6 @@ pub fn read(text: &str, uid: u32) -> Result<Option<Placement>, Error> {
 /// [`Refusal::Unreadable`] where its group cannot be read,
 /// [`Refusal::Unplaced`] where that does not read, [`Refusal::Gone`] where
 /// the process ended while it was read.
-pub fn placed(pidfd: &impl AsFd, uid: u32, processes: &Path) -> Result<Option<Placement>, Refusal> {
-    grouped(pidfd, processes, |group| {
-        group.manager(uid).map_err(Refusal::Unplaced)
-    })
-}
-
-/// The unit of the system's service manager the process `pidfd` names
-/// runs in ([`Group::system`]), its files read under `processes` (`/proc`
-/// on a machine): `None` where its group is no unit's own. The process must
-/// be still there once its group is read, as for [`placed`].
-///
-/// # Errors
-///
-/// As [`placed`]'s.
 pub fn system(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, Refusal> {
     grouped(pidfd, processes, |group| Ok(group.system()))
 }
@@ -723,25 +827,24 @@ pub fn system(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, 
 /// The unit of the system's service manager that holds the process
 /// `pidfd` names ([`Group::holder`]), its files read under `processes`:
 /// `None` where a slice or the root holds it. The process must be still
-/// there once its group is read, as for [`placed`].
+/// there once its group is read, as for [`system`].
 ///
 /// # Errors
 ///
-/// As [`placed`]'s.
+/// As [`system`]'s.
 pub fn holder(pidfd: &impl AsFd, processes: &Path) -> Result<Option<Placement>, Refusal> {
     grouped(pidfd, processes, |group| Ok(group.holder()))
 }
 
 /// What `reading` says of the group of the process `pidfd` names, its
-/// files read under `processes`, the process still there once it is said:
-/// how a service that tells its callers by more than one place reads them
-/// -- a session's scope ([`Group::session`]) and the person's manager
-/// ([`Group::manager`]), say.
+/// files read under `processes`, the process still there once it is said
+/// ([`crate::alive`]): the one way [`whereabouts`], [`system`] and
+/// [`holder`] read a process's group.
 ///
 /// # Errors
 ///
-/// As [`placed`]'s, and what `reading` says.
-pub fn grouped<T>(
+/// As [`system`]'s, and what `reading` says.
+fn grouped<T>(
     pidfd: &impl AsFd,
     processes: &Path,
     reading: impl FnOnce(&Group<'_>) -> Result<T, Refusal>,

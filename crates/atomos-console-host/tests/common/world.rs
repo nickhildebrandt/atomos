@@ -73,6 +73,8 @@ pub(crate) struct Making {
     pub(crate) state: State,
     /// The service's idle time.
     pub(crate) idle: Duration,
+    /// The user the service serves: the test's own, or another.
+    pub(crate) person: u32,
 }
 
 impl Default for Making {
@@ -81,6 +83,7 @@ impl Default for Making {
             caller: Some((CONSOLE.to_owned(), console())),
             state: State::default(),
             idle: Timeout::Start.duration(),
+            person: uid(),
         }
     }
 }
@@ -112,6 +115,7 @@ impl World {
                 groups: kernel.path().join("cgroup"),
                 processes: kernel.path().join("proc"),
             },
+            uid: making.person,
             idle: making.idle,
         };
         let address = bus.address().to_owned();

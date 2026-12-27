@@ -27,15 +27,14 @@
 //! - [`protocol`]: the kernel's FUSE protocol, read and written.
 //! - [`mount`]: a view's file system mounted in the store's own user
 //!   namespace and handed over detached.
-//! - [`request`], [`caller`], [`service`]: the store on the person's
-//!   bus -- a call read, its caller told by its unit, and every call and
-//!   every view's request answered in order on one thread.
+//! - [`request`], [`service`]: the store on the person's bus -- a call
+//!   read, its caller told by its unit, and every call and every view's
+//!   request answered in order on one thread.
 //! - [`inspection`]: what a caller's descriptors are, asked of the kernel
 //!   by a worker the store waits for no longer than a deadline.
 
 #![forbid(unsafe_code)]
 
-pub mod caller;
 pub mod documents;
 pub mod inspection;
 pub mod mount;

@@ -378,9 +378,9 @@ impl Caller {
 
     /// Where in its own user's service manager the process runs, its files
     /// read under `processes` (`/proc` on a machine), and still there once
-    /// read ([`unit::placed`]): `None` where it runs outside that manager
-    /// -- how a person's own service tells which of the person's units
-    /// connected to its socket.
+    /// read: `None` where it runs outside that manager -- how a person's
+    /// own service tells which of the person's units connected to its
+    /// socket, as [`unit::whereabouts`] tells one its broker named.
     ///
     /// # Errors
     ///

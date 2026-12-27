@@ -15,7 +15,7 @@
 //!
 //! The unit is the one whose control group holds the process the
 //! descriptor names, as `atomos-peer` reads it for every service (decision
-//! 0216, [`atomos_peer::unit::placed`]): the process's group in the
+//! 0216, [`atomos_peer::unit::whereabouts`]): the process's group in the
 //! person's service manager, read by the descriptor and the process still
 //! there after. A group the caller made below its own unit's, under any
 //! name -- one named like the Console's app unit among them -- is its
@@ -31,6 +31,7 @@ use std::path::Path;
 use atomos_console_model::unit;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_peer::unit::Whereabouts;
 use atomos_systemd_client::service;
 use atomos_systemd_client::unit::Unit;
 
@@ -52,16 +53,13 @@ pub enum Refusal {
     /// The bus could not be asked who the sender is.
     #[error("the bus could not say who called")]
     Bus(#[from] connection::Error),
-    /// The caller runs as another user.
-    #[error("the caller runs as user {0}, not as this service's")]
-    OtherUser(u32),
     /// The caller's unit is not the Console's, as the image installed it.
     #[error("the caller may not start a shell")]
     Unit(#[from] unit::Refusal),
-    /// The caller's process could not be placed: its group does not read,
-    /// or it ended while it was read.
-    #[error("the caller's unit could not be told")]
-    Unplaced(#[from] atomos_peer::Refusal),
+    /// The caller is not identified as the person's: it runs as another
+    /// user, or its group does not read, or it ended while it was read.
+    #[error("the caller could not be told")]
+    Unidentified(#[from] atomos_peer::unit::Unidentified),
     /// The caller's process runs in no unit of the person's manager.
     #[error("the caller runs in no unit of the person's service manager")]
     Outside,
@@ -86,8 +84,9 @@ pub enum Refusal {
     Ended,
 }
 
-/// The caller of `call`, identified, where it is the Console: its process's
-/// group read under `processes` (`/proc` on a machine).
+/// The caller of `call`, identified, where it is the Console and runs as
+/// user `uid`, the person the service serves: its process's group read
+/// under `processes` (`/proc` on a machine).
 ///
 /// # Errors
 ///
@@ -95,13 +94,16 @@ pub enum Refusal {
 pub fn identify(
     connection: &mut Connection,
     call: &Message,
+    uid: u32,
     processes: &Path,
 ) -> Result<Caller, Refusal> {
     let sender = call.sender().ok_or(Refusal::NoSender)?.to_string();
     let connection::Credentials { user, process } =
         connection.credentials(&sender, manager::PATIENCE)?;
-    same_user(user, atomos_syscall::process::getuid().as_raw())?;
-    let placed = atomos_peer::unit::placed(&process, user, processes)?.ok_or(Refusal::Outside)?;
+    let placed = match atomos_peer::unit::whereabouts(user, &process, uid, processes)? {
+        Whereabouts::Unit(placement) => placement,
+        Whereabouts::Session(_) | Whereabouts::Elsewhere(_) => return Err(Refusal::Outside),
+    };
     let object = manager::unit(connection, &placed.unit)?
         .ok_or_else(|| Refusal::Unloaded(placed.unit.clone()))?;
     // The manager's own word on where it runs that unit: the caller's group
@@ -134,22 +136,35 @@ fn in_the_manager(user: u32, placed: &atomos_peer::unit::Placement) -> String {
     path
 }
 
-/// Whether `user`, the caller's, is `own`, the service's.
-fn same_user(user: u32, own: u32) -> Result<(), Refusal> {
-    (user == own).then_some(()).ok_or(Refusal::OtherUser(user))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::same_user;
+    use atomos_peer::unit::Placement;
 
+    use super::in_the_manager;
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification.
+    ///
+    /// The group the manager's `ControlGroup` must name for a caller's
+    /// placement: the person's manager's own group, then each slice, then
+    /// the unit -- for a unit in a slice and for one directly in the
+    /// manager, as `init.scope` is.
     #[test]
-    fn a_caller_of_another_user_is_refused() {
-        assert!(same_user(1000, 1000).is_ok());
-        let other = same_user(0, 1000).expect_err("another user");
+    fn the_group_a_placement_names_is_the_manager_s_then_its_slices_then_its_unit() {
+        let console = Placement {
+            slices: vec!["app.slice".to_owned()],
+            unit: "app-de.ts13.atomos.Console.service".to_owned(),
+        };
         assert_eq!(
-            other.to_string(),
-            "the caller runs as user 0, not as this service's"
+            in_the_manager(1000, &console),
+            "/user.slice/user-1000.slice/user@1000.service/app.slice/app-de.ts13.atomos.Console.service"
+        );
+        let own = Placement {
+            slices: Vec::new(),
+            unit: "init.scope".to_owned(),
+        };
+        assert_eq!(
+            in_the_manager(7, &own),
+            "/user.slice/user-7.slice/user@7.service/init.scope"
         );
     }
 }

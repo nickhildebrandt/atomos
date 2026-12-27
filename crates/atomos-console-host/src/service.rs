@@ -80,6 +80,9 @@ pub struct Settings {
     pub shell: PathBuf,
     /// Where the kernel's files are read.
     pub kernel: Kernel,
+    /// The person's user ID, the service's own: the user whose callers
+    /// alone it serves ([`caller::identify`]).
+    pub uid: u32,
     /// How long it waits for a call before it ends.
     pub idle: Duration,
 }
@@ -293,7 +296,7 @@ fn open(
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
 ) -> Result<Answer, Refused> {
-    let caller = caller::identify(connection, call, &settings.kernel.processes)
+    let caller = caller::identify(connection, call, settings.uid, &settings.kernel.processes)
         .map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let request = Request::read(body.first()).map_err(|error| invalid(&error))?;
@@ -333,7 +336,7 @@ fn inspect(
     settings: &Settings,
     call: &Message,
 ) -> Result<Answer, Refused> {
-    caller::identify(connection, call, &settings.kernel.processes)
+    caller::identify(connection, call, settings.uid, &settings.kernel.processes)
         .map_err(|refusal| denied(&refusal))?;
     let body = call.body().map_err(|error| invalid(&error))?;
     let unit = body

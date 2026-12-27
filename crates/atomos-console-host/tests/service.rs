@@ -412,6 +412,66 @@ fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
     world.end().expect("the service ends with its bus");
 }
 
+/// Verifies: R22.35, REQ-PERM-80. Technique: partition. Oracle: specification.
+///
+/// A caller of another user than the person the service serves -- the
+/// Console's own unit all the same -- is refused before its place is
+/// read, said, and nothing started: the service holds the caller to the
+/// user it was given, never to the caller's own.
+#[test]
+fn a_caller_of_another_user_than_the_person_is_refused() {
+    let person = uid().wrapping_add(1);
+    let mut world = World::new(
+        "console-stranger",
+        Making {
+            person,
+            ..Making::default()
+        },
+    );
+    let refused = world.open(Vec::new()).expect_err("refused");
+    let connection::Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, interface::ACCESS_DENIED);
+    assert_eq!(
+        text,
+        format!(
+            "the caller could not be told: it runs as user {}, not as the person",
+            uid()
+        )
+    );
+    assert_eq!(world.started().len(), 0, "no shell started");
+    world.end().expect("the service ends with its bus");
+}
+
+/// Verifies: R22.35. Technique: fault-injection. Oracle: specification.
+///
+/// A caller whose group does not read -- a path seen from another
+/// namespace, which climbs -- is not told, never taken for any unit:
+/// refused, said, and nothing started.
+#[test]
+fn a_caller_whose_group_does_not_read_is_refused() {
+    let mut world = World::new("console-unread", Making::default());
+    atomos_testkit::peers::placed(
+        &world.kernel.path().join("proc"),
+        std::process::id(),
+        "/../../app.slice/app-de.ts13.atomos.Console.service",
+    );
+    let refused = world.open(Vec::new()).expect_err("refused");
+    let connection::Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, interface::ACCESS_DENIED);
+    assert!(
+        text.starts_with(
+            "the caller could not be told: where its process runs could not be read: "
+        ),
+        "{text}"
+    );
+    assert_eq!(world.started().len(), 0, "no shell started");
+    world.end().expect("the service ends with its bus");
+}
+
 // Requirement: as above. Technique: a group named as an instance of a
 // template of the Console's name, which the manager has no unit of (one
 // the caller made in its own subtree); oracle: refused, said, and nothing
@@ -988,6 +1048,7 @@ fn the_service_ends_when_idle_and_refuses_a_name_another_holds() {
     let settings = service::Settings {
         shell: "/bin/sh".into(),
         kernel: atomos_console_host::inspect::Kernel::default(),
+        uid: uid(),
         idle: Timeout::Answer.duration(),
     };
     let taken = service::run(&mut second, &settings).expect_err("taken");
@@ -1304,6 +1365,7 @@ fn a_manager_that_cannot_list_its_shells_keeps_the_service_from_starting() {
     let settings = service::Settings {
         shell: "/bin/sh".into(),
         kernel: atomos_console_host::inspect::Kernel::default(),
+        uid: uid(),
         idle: Timeout::Answer.duration(),
     };
     let refused = service::run(&mut connection, &settings).expect_err("refused");

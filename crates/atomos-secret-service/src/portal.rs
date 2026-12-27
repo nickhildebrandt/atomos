@@ -16,9 +16,9 @@
 //! app, so a caller that could name any app would read every app's secret.
 //! The program tells every caller by its process ([`crate::program`]): the
 //! pidfd the bus hands over for it (`ProcessFD`), placed by
-//! `atomos_peer::unit::placed` in a unit of the person's service manager
-//! and still alive once read (decision 0216). Only a process in the unit
-//! `session.slice/atomos-portal.service` is the front end; every other
+//! `atomos_peer::unit::whereabouts` in a unit of the person's service
+//! manager and still alive once read (decision 0216). Only a process in the
+//! unit `session.slice/atomos-portal.service` is the front end; every other
 //! caller is refused.
 //!
 //! **A hurdle, not yet a boundary, against the person's own processes.**

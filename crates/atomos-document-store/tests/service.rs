@@ -1245,7 +1245,7 @@ fn a_caller_of_another_user_is_refused() {
         NOT_ALLOWED
     );
     let journal = stopped(bus, store);
-    assert!(journal.contains("not the store's"), "{journal}");
+    assert!(journal.contains("not as the person"), "{journal}");
 }
 
 /// Verifies: REQ-DOC-10. Technique: boundary. Oracle: specification.
