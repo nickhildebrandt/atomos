@@ -876,7 +876,9 @@ fn records_said<S: Screen>(
         .take_said()
         .into_iter()
         .filter(|(priority, line)| *priority == Priority::Debug && a_record(line))
-        .map(|(_, line)| atomos_compositor_interface::frame_record::read(&line).expect("FL-15's records"))
+        .map(|(_, line)| {
+            atomos_compositor_interface::frame_record::read(&line).expect("FL-15's records")
+        })
         .collect()
 }
 
@@ -1099,7 +1101,8 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     world.session.set_debug_detail(false);
     let said = said_but_the_diagnosis(&mut world);
     assert_eq!(said[1..], detail_switched_off(), "{said:?}");
-    let records = atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+    let records =
+        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
     let [on_time, late] = records.as_slice() else {
         panic!("{records:?}")
     };

@@ -1121,7 +1121,9 @@ fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_moni
         .take_said()
         .into_iter()
         .filter(|(priority, _)| *priority == Priority::Debug)
-        .flat_map(|(_, line)| atomos_compositor_interface::frame_record::read(&line).expect("records"))
+        .flat_map(|(_, line)| {
+            atomos_compositor_interface::frame_record::read(&line).expect("records")
+        })
         .filter(|record| record.output == 1 && record.submit_us.is_some())
         .collect();
     let (before, after): (Vec<_>, Vec<_>) = records

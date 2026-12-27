@@ -2041,7 +2041,8 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
         .collect();
     println!("the overview opening: {opening:?}, said: {said:?}");
     assert_eq!(said.len(), 1, "{said:?}");
-    let records = atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+    let records =
+        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
     // A record for every frame the passage drew, each aimed at the
     // presentation the passage was drawn for, its count the next.
     assert_eq!(

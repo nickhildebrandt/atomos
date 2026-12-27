@@ -72,8 +72,8 @@ fn a_connector_gone_since_the_list_was_read_is_passed_over() {
         still_there::<u8>(Err(Errno::NOENT), "describe a connector").ok(),
         Some(None)
     );
-    let refused = still_there::<u8>(Err(Errno::ACCESS), "describe a connector")
-        .expect_err("another refusal");
+    let refused =
+        still_there::<u8>(Err(Errno::ACCESS), "describe a connector").expect_err("another refusal");
     assert_eq!(
         refused.to_string(),
         "the DRM device refused to describe a connector"
@@ -130,8 +130,7 @@ pub(crate) mod card {
 
     use atomos_display_scale::Scale;
     use atomos_graphics::{
-        CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer,
-        Size,
+        CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer, Size,
     };
     use atomos_monitor::Identity;
     use atomos_syscall::drm::{
@@ -277,8 +276,7 @@ pub(crate) mod card {
             if let Some(errno) = script.no_import {
                 return Err(errno);
             }
-            let handle =
-                501 + u32::try_from(script.imported.len()).map_err(|_| Errno::NOSPC)?;
+            let handle = 501 + u32::try_from(script.imported.len()).map_err(|_| Errno::NOSPC)?;
             script.imported.push(handle);
             Ok(handle)
         }
