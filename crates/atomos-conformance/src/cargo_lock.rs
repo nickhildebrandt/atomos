@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `Cargo.lock` as a graph: the edges between the packages that the
-//! workspace's one reader of a lock, [`atomos_cargo_workspace::lock`], reads and
+//! workspace's one reader of a lock, [`atomos_cargo::lock`], reads and
 //! resolves -- the versions a lock pins (§5d rule 1's fuzz lock), and what
 //! a direct dependency resolves to and brings (C-DEPS-1).
 //!
@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo::lock::{self, Lock};
 
 use crate::manifests;
 
@@ -47,9 +47,9 @@ impl Graph {
     ///
     /// # Errors
     ///
-    /// What [`atomos_cargo_workspace::lock::read`] refuses: a line it cannot place, a
-    /// table other than a package, a package without its name or version.
-    pub(crate) fn read(text: &str) -> Result<Self, atomos_cargo_workspace::Error> {
+    /// What [`atomos_cargo::lock::read`] refuses: a line cargo would not
+    /// write, a list left open, a package without its name or version.
+    pub(crate) fn read(text: &str) -> Result<Self, lock::Malformed> {
         let lock = lock::read(text)?;
         let edges = lock
             .packages
@@ -78,7 +78,7 @@ impl Graph {
             Err(_) => Err((0, format!("{path} is no UTF-8"))),
             Ok(text) => Self::read(text).map_err(|refused| {
                 (
-                    refused.line().unwrap_or(0),
+                    refused.line(),
                     format!(
                         "{path} is no lock Cargo writes: {}",
                         atomos_error::said(&refused)
@@ -225,11 +225,15 @@ mod tests {
                     "source = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
                 );
             }
-            let named: Vec<String> = dependencies
-                .iter()
-                .map(|named| format!("\"{named}\""))
-                .collect();
-            let _ = writeln!(text, "dependencies = [{}]", named.join(", "));
+            // As cargo writes the list: a dependency a line, and none where
+            // there is none.
+            if !dependencies.is_empty() {
+                text.push_str("dependencies = [\n");
+                for named in *dependencies {
+                    let _ = writeln!(text, " \"{named}\",");
+                }
+                text.push_str("]\n");
+            }
         }
         text
     }
@@ -258,7 +262,7 @@ mod tests {
             ),
         ] {
             let text = text.expect("the lock");
-            let read = atomos_cargo_workspace::lock::read(&text).expect("a lock");
+            let read = atomos_cargo::lock::read(&text).expect("a lock");
             let package = read
                 .packages
                 .iter()
@@ -365,7 +369,7 @@ mod tests {
         assert_eq!(read["b"].iter().copied().collect::<Vec<_>>(), ["0.3.0"]);
         let refused =
             Graph::read("version = 4\n\n[[package]]\nname = \"b\"\n").expect_err("refused");
-        assert_eq!(refused.line(), Some(3));
+        assert_eq!(refused.line(), 4);
     }
 
     /// Verifies: REQ-DEP-21. Technique: boundary (two packages of one name
@@ -376,9 +380,9 @@ mod tests {
     fn an_entry_with_its_source_resolves_to_that_source_alone() {
         let text = "version = 4\n\n\
                     [[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\n\
-                    dependencies = [\"x 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)\"]\n\n\
+                    dependencies = [\n \"x 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)\",\n]\n\n\
                     [[package]]\nname = \"x\"\nversion = \"1.0.0\"\n\
-                    source = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"y\"]\n\n\
+                    source = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"y\",\n]\n\n\
                     [[package]]\nname = \"x\"\nversion = \"1.0.0\"\n\
                     source = \"git+https://github.com/rust-lang/x#0123456789abcdef\"\n\n\
                     [[package]]\nname = \"y\"\nversion = \"1.0.0\"\n\

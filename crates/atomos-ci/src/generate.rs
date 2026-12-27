@@ -1183,8 +1183,8 @@ mod tests {
             root.join("Cargo.lock"),
             format!(
                 "version = 4\n\n[[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\n\
-                 dependencies = [\"x\"]\n\n[[package]]\nname = \"atomos-b\"\n\
-                 version = \"0.1.0\"\ndependencies = [\"y\"]\n\n[[package]]\nname = \"x\"\n\
+                 dependencies = [\n \"x\",\n]\n\n[[package]]\nname = \"atomos-b\"\n\
+                 version = \"0.1.0\"\ndependencies = [\n \"y\",\n]\n\n[[package]]\nname = \"x\"\n\
                  version = \"1.0.0\"\n{registry}\n[[package]]\nname = \"y\"\n\
                  version = \"1.2.0\"\n{registry}"
             ),

@@ -79,6 +79,10 @@ package fonts-noto-cjk 1:20240730+repack1-1 all f5dc28a754e17327d99f0a612134d92c
 package fonts-noto-core 20201225-2 all 97978d09b68445fcf85342b106cd2e812d7813e3d5626f9884a5f344c3a55973 12188336 debian/pool/main/f/fonts-noto/fonts-noto-core_20201225-2_all.deb oracles
 package fonts-noto-mono 20201225-2 all 7636f002caeb4a4082f69e2d9b8eb89da6c50b9c67f55db84e68638049b06006 397580 debian/pool/main/f/fonts-noto/fonts-noto-mono_20201225-2_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles
+package golang-1.24-src 1.24.4-1 all c396bc2c2e94606e0a060cff52b9bbbf1d7cefacb040eb3c40a55604111e66e1 21182488 debian/pool/main/g/golang-1.24/golang-1.24-src_1.24.4-1_all.deb oracles
+package golang-go 2:1.24~2 amd64 884c2158ecd8ed3205bdaf70bbb3a3afe03c48298c6cd527d86a6ddf2c7e8f5a 44336 debian/pool/main/g/golang-defaults/golang-go_1.24~2_amd64.deb oracles
+package golang-src 2:1.24~2 all e1cc08319df53c17b7468d1136bc39154d06734601b144a07dba81181fae8016 5136 debian/pool/main/g/golang-defaults/golang-src_1.24~2_all.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles
 package gsettings-desktop-schemas 48.0-1 all 151133be02bff0bff4c860260a3418378821fad8c5d11133f588d4de760797a5 699668 debian/pool/main/g/gsettings-desktop-schemas/gsettings-desktop-schemas_48.0-1_all.deb oracles

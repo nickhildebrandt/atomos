@@ -253,11 +253,6 @@ mod tests {
         let order = super::super::realise::Ordered {
             release: Some("zstd-1.5.7.tar.gz".to_owned()),
             certificate: Some(atomos_recipe::value::Sha256::of(b"a certificate")),
-            crates: vec![(
-                "a-1.0.0".to_owned(),
-                "a-1.0.0.crate".to_owned(),
-                "00".repeat(32),
-            )],
             variables: vec![("CC".to_owned(), "clang".to_owned())],
             steps: Vec::new(),
             jobs: 4,

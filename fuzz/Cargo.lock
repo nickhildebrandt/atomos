@@ -836,6 +836,11 @@ version = "0.1.0"
 name = "atomos-ecosystem"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cargo",
  "atomos-cryptography",
  "atomos-json",
  "atomos-uri",
@@ -1144,6 +1149,7 @@ dependencies = [
  "atomos-append",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-manager-model",
  "atomos-archive-methods",
  "atomos-archive-read",
@@ -2787,7 +2793,6 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
- "atomos-cargo",
  "atomos-cryptography",
  "atomos-elf",
  "atomos-epoch",

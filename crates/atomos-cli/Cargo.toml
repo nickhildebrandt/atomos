@@ -349,8 +349,11 @@ atomos-base-line = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }
-# The lock, read for the SHA-256 the list of a program's crates the release
-# step writes is held to (tests/released.rs).
+# The lock, read by its one reader for the SHA-256 the list of a program's
+# crates the release step writes is held to (tests/released.rs).
+atomos-cargo = { workspace = true }
+# The crates' manifests, read for the release tools they declare
+# (tests/released.rs).
 atomos-cargo-workspace = { workspace = true }
 # Each frame's record a booted desktop's compositor says, read by their
 # one definition's reader, the fluidity harness's (FL-15, roadmap
