@@ -41,7 +41,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{
     BAR_HEIGHT, DesktopMachine, a_desktop_built_with, a_desktop_started, as_ada, below_the_bar,
-    every_app_stopped, first_screen_that, the_session_s_apps_run,
+    first_screen_that, until_logged_in,
 };
 use super::login::ssh_as;
 
@@ -62,8 +62,8 @@ const COVERED_FRAMES: u32 = 1500;
 const PACED_FRAME_MS: u32 = 16;
 
 /// The share of the screen below the top bar in the desktop's background
-/// where no window is shown: the empty desktop's, as [`every_app_stopped`]
-/// holds it.
+/// where no window is shown: the empty desktop's, as
+/// [`every_app_stopped`](super::desktop::every_app_stopped) holds it.
 const EMPTY: f64 = 0.99;
 
 /// The cube's unit in `ada`'s service manager.
@@ -154,9 +154,8 @@ pub(crate) fn a_cube_in_fifo_mode_runs_to_its_end_shown_and_covered(
     port: u16,
     key: &Path,
 ) {
-    the_session_s_apps_run(machine, port, key);
-    // The session's own apps stopped: the cube's window is the one there.
-    every_app_stopped(machine, port, key);
+    // No app runs at login (R22.63): the cube's window is the one there.
+    until_logged_in(machine, port, key);
     let shown = cube_ran(
         &as_ada(
             port,

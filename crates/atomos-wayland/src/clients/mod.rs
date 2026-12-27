@@ -364,12 +364,14 @@ impl Dropped {
             Self::Failed { pid, .. }
             | Self::Overran { pid, .. }
             | Self::Hogged { pid, .. }
-            | Self::Objects { pid, .. } => *pid,
+            | Self::Objects { pid, .. }
+            | Self::Refused { pid, .. } => *pid,
         }
     }
 
-    /// The bound it passed, as a word: `failure`, `dispatch`, `window` or
-    /// `objects`.
+    /// The bound it passed, as a word: `failure`, `dispatch`, `window`,
+    /// `objects`, or `protocol-error` where it was ended with
+    /// `wl_display.error`.
     #[must_use]
     pub const fn word(&self) -> &'static str {
         match self {
@@ -377,6 +379,7 @@ impl Dropped {
             Self::Overran { .. } => "dispatch",
             Self::Hogged { .. } => "window",
             Self::Objects { .. } => "objects",
+            Self::Refused { .. } => "protocol-error",
         }
     }
 }
@@ -1511,6 +1514,16 @@ mod tests {
                 },
                 Some(7),
                 "objects",
+            ),
+            (
+                Dropped::Refused {
+                    pid: Some(5),
+                    interface: "xdg_wm_base".to_owned(),
+                    code: 0,
+                    message: "a role given twice".to_owned(),
+                },
+                Some(5),
+                "protocol-error",
             ),
         ];
         for (dropped, pid, word) in cases {

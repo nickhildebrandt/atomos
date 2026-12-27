@@ -213,12 +213,12 @@ messages! {
     SESSION_END_ALLOWANCE_UNKNOWN = Message {
         id: 0x83df_028e_f851_4019_9e3e_ee77_51ea_693f,
         name: "session-end-allowance-unknown",
-        subject: "logind did not say whether the machine may end",
+        subject: "logind did not say whether the machine may end or sleep",
         explanation: "The shell asks the session whether the person may \
-                      power the machine off or restart it, and the session \
-                      asks logind. logind did not answer, for the reason the \
-                      entry says, so the answer is no: the shell does not \
-                      offer the power-off or the restart until it asks \
+                      power the machine off, restart it or suspend it, and \
+                      the session asks logind. logind did not answer, for \
+                      the reason the entry says, so the answer is no: the \
+                      shell does not offer that action until it asks \
                       again.",
         remedy: "Read logind's entries just before this one; where logind \
                  is running, the shell asks again when its menu opens.",

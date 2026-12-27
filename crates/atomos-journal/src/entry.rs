@@ -22,7 +22,8 @@
 //! making, so that the list is out of reach:
 //!
 //! ```compile_fail
-//! let entry = atomos_journal::entry::Entry::new(atomos_journal::Priority::Info, "said");
+//! let said = &atomos_journal::message::journal::ENTRIES_LEFT_OUT;
+//! let entry = atomos_journal::entry::Entry::new(atomos_journal::Priority::Info, said, "said");
 //! let fields = entry.journal_fields();
 //! ```
 //!
@@ -749,13 +750,23 @@ mod tests {
     #[test]
     fn the_list_of_fields_refused_outside_is_the_twin_that_compiles_within() {
         // twin: begin
-        let entry = crate::entry::Entry::new(crate::Priority::Info, "said");
+        let said = &crate::message::journal::ENTRIES_LEFT_OUT;
+        let entry = crate::entry::Entry::new(crate::Priority::Info, said, "said");
         let fields = entry.journal_fields();
         // twin: end
         let (example, twin) = texts();
         assert_eq!(example, twin);
-        assert_eq!(twin.lines().count(), 2);
+        assert_eq!(twin.lines().count(), 3);
         let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, ["PRIORITY", "CODE_FILE", "CODE_LINE", "MESSAGE"]);
+        assert_eq!(
+            names,
+            [
+                "PRIORITY",
+                "MESSAGE_ID",
+                "CODE_FILE",
+                "CODE_LINE",
+                "MESSAGE"
+            ]
+        );
     }
 }

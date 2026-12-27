@@ -28,10 +28,10 @@ use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
-    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_NOT_ANSWERED, LOGIN_CONNECTIONS_FULL,
-    LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED,
-    LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL,
-    PASSED_OVER, STATUS, WAIT,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTION_NOT_ANSWERED,
+    LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT,
+    LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
+    LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_password_policy::blocklist::Blocklist;
@@ -256,10 +256,10 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
         }
         // Who is answered, as who is not is: once a connection, at the
         // level of a trace, as root's every `verify` is one.
-        say!(
-            Priority::Debug,
-            "a connection of {} is answered",
-            caller.who()
+        let text = format!("a connection of {} is answered", caller.who());
+        daemon.record(
+            &Entry::new(Priority::Debug, &LOGIN_CONNECTION_ANSWERED, &text)
+                .with(&[(CALLER, caller.word())]),
         );
         let serving = Arc::clone(daemon);
         let spawned = std::thread::Builder::new()

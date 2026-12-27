@@ -2343,7 +2343,7 @@ fn started_by_the_bus() {
             });
         assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
         assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
-        quiet("started by the bus", &served.errors);
+        quiet("started by the bus", &served.errors, &[]);
         if let Request::Open(_) = request {
             let kept = read(&home.join(SCHEMA.word()).join(model::FILE_NAME));
             let state = model::read(kept.as_bytes())
@@ -2369,7 +2369,7 @@ fn started_by_the_bus() {
             command.env("XDG_DATA_HOME", &home);
         });
     assert_eq!(unasked.exit, Some(0), "asked nothing: {}", unasked.errors);
-    quiet("started by the bus, asked nothing", &unasked.errors);
+    quiet("started by the bus, asked nothing", &unasked.errors, &[]);
 }
 
 /// A standalone process starts beside any other, owns no name, and, quit,
