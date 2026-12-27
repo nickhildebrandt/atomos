@@ -24,6 +24,7 @@
 //! device's there is to have (Q-159).
 
 use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
+use crate::error::Location;
 use crate::schema::Config;
 use crate::schema::networks::{parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -78,18 +79,14 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
                 .any(|access| access.port_or_default() == *candidate)
         })
         .unwrap_or(port);
-    let joined = written(config, NETWORK, Some(access.network.defined.line()));
+    let joined = written(config, NETWORK, Some(crate::schema::at(&access.network)));
     let mut out = Vec::new();
     out.push(Expectation {
         // Another port for a moment, and the one it was.
         breaker: Breaker::OfItsKind,
         id: format!("wireguard:listens/{network}"),
         level: Level::Three,
-        origin: written(
-            config,
-            PORT,
-            access.port.as_ref().map(|port| port.defined.line()),
-        ),
+        origin: written(config, PORT, access.port.as_ref().map(crate::schema::at)),
         check: Check::WireguardListens {
             device: device.to_owned(),
             port,
@@ -113,7 +110,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             breaker: Breaker::OfItsKind,
             id: format!("wireguard:peer/{network}/{}", peer.name.value),
             level: Level::Two,
-            origin: written(config, KEY, Some(peer.key.defined.line())),
+            origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             // The key, and the one address it may send from and no other,
             // so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
             check: Check::WireguardPeer {
@@ -127,7 +124,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             breaker: unreachable(address),
             id: format!("wireguard:routed/{network}/{}", peer.name.value),
             level: Level::Two,
-            origin: written(config, ADDRESS, Some(peer.address.defined.line())),
+            origin: written(config, ADDRESS, Some(crate::schema::at(&peer.address))),
             // What is sent to the peer's address leaves through the
             // tunnel -- beside a wire, rather than out onto it -- asked of
             // the kernel's rules and tables, which no route of a DHCP
@@ -186,16 +183,16 @@ fn sealed(config: &Config, access: &WireGuard, device: &str) -> Option<Expectati
     })
 }
 
-/// Where an access's field is written, at `line` or defaulted: under
+/// Where an access's field is written, at `at` or defaulted: under
 /// `wireguard` in a configuration of a single file, `whole`, and -- a machine
 /// of a project's tunnel being its network's (round 15) -- under that
 /// network's `wireguard` in the project file, `project`, the network itself
 /// by its `name`.
-fn written(config: &Config, (whole, project): Field, line: Option<u64>) -> Origin {
+fn written(config: &Config, (whole, project): Field, at: Option<Location>) -> Origin {
     if super::of_a_project(config) {
-        Origin::in_the_project(project, line)
+        Origin::in_the_project(project, at)
     } else {
-        Origin::written(whole, line)
+        Origin::written(whole, at)
     }
 }
 
@@ -215,7 +212,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
             breaker: breaker.clone(),
             id: format!("wireguard:joined/{network}/{}", peer.name.value),
             level: Level::Four,
-            origin: written(config, KEY, Some(peer.key.defined.line())),
+            origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             check: Check::JoinedAs {
                 network: network.clone(),
                 peer: peer.name.value.clone(),
@@ -227,7 +224,7 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
                 breaker,
                 id: format!("wireguard:out/{network}/{}", peer.name.value),
                 level: Level::Four,
-                origin: written(config, TUNNEL, Some(tunnel.defined.line())),
+                origin: written(config, TUNNEL, Some(crate::schema::at(tunnel))),
                 check: Check::JoinedAs {
                     network: network.clone(),
                     peer: peer.name.value.clone(),
@@ -257,7 +254,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
         },
         id: format!("wireguard:test_peer/{}", access.network.value),
         level: Level::Two,
-        origin: written(config, NETWORK, Some(access.network.defined.line())),
+        origin: written(config, NETWORK, Some(crate::schema::at(&access.network))),
         check: Check::WireguardPeer {
             device: device.to_owned(),
             key: None,
@@ -272,7 +269,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
 /// on the wire asks -- and for nothing else.
 fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
-    let joined = written(config, NETWORK, Some(access.network.defined.line()));
+    let joined = written(config, NETWORK, Some(crate::schema::at(&access.network)));
     let mut out = Vec::new();
     let address = config
         .networks
@@ -319,7 +316,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
             breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
             id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
             level: Level::Four,
-            origin: written(config, ADDRESS, Some(peer.address.defined.line())),
+            origin: written(config, ADDRESS, Some(crate::schema::at(&peer.address))),
             check: Check::AnswersFor {
                 network: network.clone(),
                 address: peer.address.value.clone(),
