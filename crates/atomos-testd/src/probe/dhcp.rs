@@ -54,6 +54,23 @@ const PROBED_FOR: Duration = Duration::from_millis(450);
 /// client holds too (decision 0137, 4).
 const DECLINED_FOR: Duration = Duration::from_secs(10);
 
+/// How long one exchange of the prober's own lease may take: five
+/// discoveries three seconds apart, an address declined and asked again
+/// after [`DECLINED_FOR`], and room besides.
+const EXCHANGING: Duration = Duration::from_secs(40);
+
+/// One exchange of the prober's own lease, `argv` run within
+/// [`EXCHANGING`]: what the client printed where it was handed an address,
+/// and what it said where it was not -- or why it could not be run.
+fn exchanged_within(argv: &[&str]) -> Result<String, String> {
+    let ran = output_within(argv, EXCHANGING)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(ran.said)
+    }
+}
+
 /// The command busybox's DHCP client is run by for one `exchange` in
 /// `namespace` -- `tries` discoveries at most, `pause` seconds apart --
 /// asking for the name `label` where one is given, with the script the
@@ -803,26 +820,88 @@ impl Prober {
     }
 
     /// An address on the wire, from the network's DHCP server, waited for
-    /// as the machine that runs the network boots: where one came, kept with
-    /// the address and what came with it ([`Lease`]).
+    /// as the machine that runs the network boots ([`Prober::leased_by`]).
     pub(super) fn lease(&mut self, namespace: &str, name: &str) -> Result<(), String> {
+        self.leased_by(
+            (namespace, name),
+            (&exchanged_within, &run),
+            &atomos_monotonic::Monotonic,
+        )
+    }
+
+    /// An address on the wire in `namespace`, from the DHCP server of the
+    /// network `name`, asked for by `exchange` -- each exchange busybox's
+    /// client's own tries, one after another -- until one is handed or
+    /// [`ARRIVING`] has passed by `clock`. Where one came, it is kept with
+    /// what came with it ([`Lease`]) and the prober stands on its address.
+    /// Where none came, the machine is absent there, said with what the last
+    /// exchange said and the state the prober's card stood in, as `runner`
+    /// shows it: every claim asked from or of the network answers with that
+    /// ([`Prober::approach`], [`Prober::crossing`], [`Prober::handed`]), and
+    /// no route leaves the wire ([`Prober::routed`]). Before, a lease that
+    /// never came went unsaid, and the first route from that wire was
+    /// refused in its place (2026-12-25, the threat feeds' gateway: "Nexthop
+    /// has invalid gateway" from `voice`, whose DHCP server never answered).
+    pub(super) fn leased_by(
+        &mut self,
+        (namespace, name): (&str, &str),
+        (exchange, runner): (Runner<'_>, Runner<'_>),
+        clock: &impl atomos_monotonic::Clock,
+    ) -> Result<(), String> {
         let asked = exchanged(namespace, Exchange::Taken, (5, 3), None);
-        let started = std::time::Instant::now();
+        let until = clock.now() + ARRIVING;
+        let mut exchanges = 0_u32;
         let handed = loop {
-            let tried = output_within(&words(&asked), Duration::from_secs(40));
-            if let Ok(ran) = tried
-                && ran.worked
-            {
-                break Some(Lease::said(&ran.printed));
-            }
-            if started.elapsed() > ARRIVING {
-                break None;
+            exchanges += 1;
+            match exchange(&words(&asked)) {
+                Ok(printed) => break Ok(Lease::said(&printed)),
+                Err(said) if clock.now() >= until => break Err(said),
+                Err(_) => {}
             }
         };
-        if let Some(handed) = handed {
-            self.leased.insert(name.to_owned(), handed);
-            if let Some(own) = defended_on_the_wire(namespace, &run)? {
-                self.own.insert(name.to_owned(), own);
+        let card = || {
+            runner(&[
+                "ip", "-n", namespace, "-br", "address", "show", "dev", "wire",
+            ])
+            .map_or_else(
+                |why| format!("unknown ({why})"),
+                |shown| shown.split_whitespace().collect::<Vec<_>>().join(" "),
+            )
+        };
+        match handed {
+            Ok(handed) => {
+                self.leased.insert(name.to_owned(), handed);
+                if let Some(own) = defended_on_the_wire(namespace, runner)? {
+                    self.own.insert(name.to_owned(), own);
+                } else {
+                    self.absent.insert(
+                        name.to_owned(),
+                        format!(
+                            "the machine handed the prober an address on {name}, and its card \
+                             there, wire in {namespace}, holds none: it stood as \"{}\"",
+                            card()
+                        ),
+                    );
+                }
+            }
+            Err(said) => {
+                let last = said
+                    .lines()
+                    .rev()
+                    .map(str::trim)
+                    .find(|line| !line.is_empty())
+                    .map_or_else(|| "nothing".to_owned(), |line| format!("\"{line}\""));
+                self.absent.insert(
+                    name.to_owned(),
+                    format!(
+                        "the machine handed the prober no address on {name} within {}s: {exchanges} \
+                         {} of DHCP brought none, the last saying {last}; the prober's card there, \
+                         wire in {namespace}, stood as \"{}\"",
+                        ARRIVING.as_secs(),
+                        if exchanges == 1 { "exchange" } else { "exchanges" },
+                        card()
+                    ),
+                );
             }
         }
         Ok(())
@@ -943,10 +1022,17 @@ impl Prober {
 
     /// Whether a client on `network` is handed an address `within` a range,
     /// and whether it should be.
+    ///
+    /// Never asked where the machine is absent ([`Prober::leased_by`]): a
+    /// client handed nothing says nothing of a machine that is not there,
+    /// and a claim that nothing is handed would hold of it unasked.
     pub(super) fn handed(&self, network: &str, within: &str, should: bool) -> Answer {
         let Some(side) = self.side(network) else {
             return Answer::Failed(format!("not asked: no wire is on {network}"));
         };
+        if let Some(why) = self.absent.get(network) {
+            return Answer::Failed(format!("not asked: {why}"));
+        }
         if let Stand::Not(why) = &side.stand {
             return Answer::Failed(format!("not asked: {network}: {why}"));
         }
@@ -1027,8 +1113,8 @@ mod tests {
 
     use super::{
         ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
-        defended_on_the_wire, exchanged, handed_within, heard, name_refused, range_of, scripts,
-        server_in, told_apart,
+        defended_on_the_wire, exchanged, exchanged_within, handed_within, heard, name_refused,
+        range_of, scripts, server_in, told_apart,
     };
     use crate::answer::{Answer, output_within, value};
 
@@ -1962,6 +2048,29 @@ mod tests {
         assert!(
             why.starts_with(&format!("{}: ", file.join("probe").display())),
             "{why}"
+        );
+    }
+
+    #[test]
+    fn an_exchange_hands_on_what_the_client_printed_or_what_it_said() {
+        // Handed: what it printed, which the lease is read from. Not
+        // handed: everything it said, its complaint the last line.
+        assert_eq!(
+            exchanged_within(&["sh", "-c", "echo 'server 10.30.0.1'; echo started >&2"]),
+            Ok("server 10.30.0.1\n".to_owned())
+        );
+        assert_eq!(
+            exchanged_within(&[
+                "sh",
+                "-c",
+                "echo started; echo 'no lease, failing' >&2; exit 1"
+            ]),
+            Err("started\nno lease, failing\n".to_owned())
+        );
+        assert!(
+            exchanged_within(&["/nonexistent/udhcpc"])
+                .is_err_and(|why| why.contains("/nonexistent/udhcpc")),
+            "a client that cannot be run says why"
         );
     }
 
