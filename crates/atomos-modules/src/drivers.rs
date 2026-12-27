@@ -14,8 +14,8 @@
 //!
 //! ## The video path, and no display server
 //!
-//! A graphics category installs **what makes the card usable**: the firmware,
-//! Mesa's drivers for OpenGL through EGL and for Vulkan, and video decoding
+//! A graphics category installs **what makes the card usable**: Mesa's
+//! drivers for OpenGL through EGL and for Vulkan, and video decoding
 //! through VA-API. It installs **no display server**, and nothing that pulls
 //! one in (§12c): the Xorg video drivers depend on the X server itself, so
 //! they are not here, and a desktop that runs only Wayland does not arrive
@@ -51,12 +51,13 @@
 //!
 //! ## What is proprietary
 //!
-//! A category installs its free parts, its firmware -- Debian's
-//! `non-free-firmware` -- and the video decoding of a graphics card, whose
-//! drivers Debian builds with codecs under patent pools: every image
-//! carries the proprietary parts its hardware needs, and building it agrees
-//! to their terms (D-20261229-1147-10; [`atomos_config::proprietary`]).
-//! Without them a card may not start at all.
+//! A category installs its free parts and the video decoding of a graphics
+//! card, whose drivers Debian builds with codecs under patent pools: every
+//! image carries the proprietary parts its hardware needs, and building it
+//! agrees to their terms (D-20261229-1147-10; [`atomos_config::proprietary`]).
+//! A category's firmware is the kernel step's: laid from linux-firmware's
+//! release for the drivers the image carries (`kernel`'s firmware; roadmap
+//! M24.15). Without its firmware a card may not start at all.
 //!
 //! The names are Debian stable's and nobody else's (§12c): when stable renames
 //! a package, this list changes with it, and the oracle that asks a real
@@ -574,9 +575,9 @@ const INTEL_VIDEO: &[&str] = &[
     "i965-va-driver",
 ];
 
-/// Install and configure what a category needs, its firmware and its video
-/// decoding among it; a wireless card told `country`, which it needs and
-/// nothing else does.
+/// Install and configure what a category needs, its video decoding among
+/// it; a wireless card told `country`, which it needs and nothing else
+/// does.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -761,8 +762,10 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
     )
 }
 
-/// Every package these categories need, each one once: their free parts,
-/// their firmware and their video decoding.
+/// Every package these categories need, each one once: their free parts
+/// and their video decoding. Their firmware is the kernel step's, laid from
+/// linux-firmware's release for the drivers the image carries (roadmap
+/// M24.15).
 ///
 /// A set rather than a list: the two graphics categories share most of their
 /// packages.
@@ -775,7 +778,6 @@ pub fn packages(hardware: &[Hardware]) -> Vec<String> {
             add(GRAPHICS);
         }
         add(free_for(driver));
-        add(firmware_for(driver));
         add(codecs_for(driver));
     }
     add(together(hardware));
@@ -834,49 +836,6 @@ fn together(hardware: &[Hardware]) -> &'static [&'static str] {
 #[must_use]
 pub fn bluetooth_sound(hardware: &[Hardware]) -> bool {
     hardware.contains(&Hardware::Audio) && hardware.contains(&Hardware::Bluetooth)
-}
-
-/// A category's firmware: every package of Debian's `non-free-firmware`.
-fn firmware_for(driver: Hardware) -> &'static [&'static str] {
-    match driver {
-        // The firmware is what makes the difference between a card that
-        // initialises and one that does not.
-        Hardware::AmdGraphics => &["firmware-amd-graphics"],
-        // The GuC, HuC and DMC firmware: without the GuC a current Intel
-        // GPU is declared wedged, without the DMC its display never powers
-        // down.
-        Hardware::IntelGraphics => &["firmware-intel-graphics"],
-        // Almost every machine made since Skylake needs one of these two
-        // for its sound card to produce a sound: SOF's firmware and its
-        // topologies, and the older SST DSPs'.
-        Hardware::Audio => &["firmware-sof-signed", "firmware-intel-sound"],
-        // The firmware for every wireless chipset Debian can distribute.
-        Hardware::Wifi => &[
-            "firmware-iwlwifi",
-            "firmware-atheros",
-            "firmware-realtek",
-            "firmware-brcm80211",
-            "firmware-mediatek",
-            "firmware-ti-connectivity",
-            "firmware-libertas",
-        ],
-        // The firmware of every Bluetooth controller Debian can distribute:
-        // Intel's (`intel/ibt-*`, in the Wi-Fi package of the same cards),
-        // Realtek's (`rtl_bt/`), Qualcomm's (`qca/`), MediaTek's (the
-        // `BT_RAM_CODE` of the MT7921, MT7922 and MT7925), Broadcom's
-        // (`brcm/BCM4343*.hcd`, `BCM4345*.hcd`) and TI's (`TIInit_*`).
-        // `firmware-misc-nonfree` is not among them: of Bluetooth it holds
-        // two Broadcom dongles' patches of 2009, in a package of every other
-        // kind of device.
-        Hardware::Bluetooth => &[
-            "firmware-iwlwifi",
-            "firmware-realtek",
-            "firmware-atheros",
-            "firmware-mediatek",
-            "bluez-firmware",
-            "firmware-ti-connectivity",
-        ],
-    }
 }
 
 /// A category's video decoding: drivers Debian builds with codecs under
