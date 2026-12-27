@@ -65,6 +65,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# Where its configuration is, which the build names too (decision 0367,
+# §5d rule 4).
+atomos-time-interface = { workspace = true }
 # Its status record's one definition, which its server answers from and
 # atomos-testd writes for the world's time servers (decision 0207), and the
 # one wait for the clock beside it, which `atomos-time wait` and the
