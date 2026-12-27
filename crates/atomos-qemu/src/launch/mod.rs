@@ -70,13 +70,14 @@ use std::ops::ControlFlow;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{PidfdFlags, pidfd_of_child};
-use atomos_syscall::time::Timespec;
+use atomos_syscall_process::supervision::{
+    self, Environment, Exit, Program, Started, Streams, Waited,
+};
 
 use crate::directory::{Directory, Unaddressed};
 use crate::machine::{self, Identity, Machine, Port, QEMU, Serial, TESTD_PORT, Written};
@@ -574,7 +575,10 @@ pub fn launch(
 /// QEMU as `described` is started: in its directory, which every socket it
 /// is told is named in, told what the description says, with `environment`
 /// alone, nothing on its standard input or output, and what it says on its
-/// standard error going to `errors`.
+/// standard error going to `errors`. Its command is made by atomos's one
+/// runner (`atomos_syscall_process::supervision`), and laid whole here:
+/// QEMU is kept running beside its caller and ended by the launch itself,
+/// never run to an end by the runner.
 ///
 /// # Errors
 ///
@@ -588,11 +592,10 @@ fn hypervisor(
     environment: impl IntoIterator<Item = (OsString, OsString)>,
     errors: File,
 ) -> Result<Child, Error> {
-    Command::new(QEMU)
+    Program::new(QEMU, Environment::only(environment))
         .args(described.arguments()?)
         .current_dir(&described.directory)
-        .env_clear()
-        .envs(environment)
+        .command()
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(errors)
@@ -658,32 +661,25 @@ fn manufacture(tpm: &Tpm, life: Life, patience: &dyn Patience) -> Result<(), Err
     }
     .map_err(unmade(&tpm.log()))?;
     let began = Instant::now();
-    let mut setup = Command::new(SWTPM_SETUP)
+    let mut setup = Program::new(SWTPM_SETUP, Environment::only(MANUFACTURING_ENVIRONMENT))
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
-        .env_clear()
-        .envs(MANUFACTURING_ENVIRONMENT)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log)
-        .spawn()
+        .start(Streams::Into(log), |_| {})
         .map_err(unstarted(SWTPM_SETUP))?;
-    let ended = descriptor(&setup).and_then(|process| ended(&process, setup.id(), patience));
-    if !matches!(ended, Ok(Ok(()))) {
-        stopped(&mut setup);
-    }
-    if let Err(spent) = ended.map_err(Error::Unwaited)? {
-        return Err(Error::Unended {
-            state: tpm.state(),
-            log: tpm.log(),
-            spent,
-        });
-    }
-    let status = setup.wait().map_err(Error::Unwaited)?;
-    if !status.success() {
+    let exit = match ended(&mut setup, patience).map_err(Error::Unwaited)? {
+        Ok(exit) => exit,
+        Err(spent) => {
+            return Err(Error::Unended {
+                state: tpm.state(),
+                log: tpm.log(),
+                spent,
+            });
+        }
+    };
+    if !exit.success() {
         return Err(Error::Unmanufactured {
             state: tpm.state(),
-            status,
+            status: exit.into(),
             said: said_last(&read(&tpm.log()), "it said"),
         });
     }
@@ -744,7 +740,8 @@ fn emulated(
 
 /// `swtpm` started on `tpm`, manufactured: its socket bound and handed to
 /// it, its `commands` kept where it is told to, what it says added to its
-/// log.
+/// log. Its command is made by the one runner and laid whole here, as
+/// QEMU's is ([`hypervisor`]): the launch keeps it and stops it.
 #[expect(
     clippy::disallowed_methods,
     reason = "§15.9: the machine's TPM, emulated by the one launch of a machine"
@@ -756,11 +753,11 @@ fn emulator(tpm: &Tpm, commands: Commands) -> Result<Child, Error> {
         Commands::Recorded => tpm.recording().to_vec(),
         Commands::Unrecorded => Vec::new(),
     };
-    Command::new(SWTPM)
+    Program::new(SWTPM, Environment::Only(Vec::new()))
         .args(tpm.emulator())
         .args(recording)
         .current_dir(tpm.directory())
-        .env_clear()
+        .command()
         .stdin(Stdio::from(OwnedFd::from(listening)))
         .stdout(Stdio::null())
         .stderr(log)
@@ -781,31 +778,58 @@ fn descriptor(program: &Child) -> Result<OwnedFd, std::io::Error> {
     Ok(pidfd_of_child(program, PidfdFlags::empty())?)
 }
 
-/// Whether the process `pid`, heard on its descriptor `process`, ended
-/// within `patience` -- reaped already or not: how the patience was spent
-/// where it did not.
+/// How the program `started` ended, waited for by the runner within
+/// `patience` -- its end heard on its pidfd, never a look again after a
+/// pause -- and reaped; or how the patience was spent, past which its
+/// group was asked to end and ended a grace later
+/// (`atomos_syscall_process::supervision`).
 fn ended(
-    process: &OwnedFd,
-    pid: u32,
+    started: &mut Started,
     patience: &dyn Patience,
-) -> Result<Result<(), Spent>, std::io::Error> {
-    let mut waiting = patience.begun(pid);
-    loop {
-        let rest = match waiting.rest() {
-            Ok(rest) => rest,
-            Err(spent) => return Ok(Err(spent)),
-        };
-        // Ready to read once it ended (`pidfd_open(2)`): one `poll(2)`,
-        // bounded by what is left of the patience -- asked again with what
-        // is left where a signal's handler cut it short, which `poll` is
-        // never restarted after (`signal(7)`).
-        let mut asked = [PollFd::new(process, PollFlags::IN)];
-        match poll(&mut asked, Some(&Timespec::from(rest))).map_err(std::io::Error::from) {
-            Ok(0) => {}
-            Ok(_) => return Ok(Ok(())),
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
+) -> Result<Result<Exit, Spent>, std::io::Error> {
+    let pid = started
+        .id()
+        .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned());
+    let mut held = Held {
+        waiting: patience.begun(pid),
+        spent: None,
+    };
+    Ok(match started.wait(&mut held, None)? {
+        Waited::Exited(exit) => Ok(exit),
+        Waited::Overran => Err(held
+            .spent
+            .unwrap_or_else(|| Spent("its patience was spent".into()))),
+        Waited::Interrupted(signal) => Err(Spent(
+            format!("this process was asked to end by signal {signal}, and ended it").into(),
+        )),
+        // Neither is asked of it: no stop, no cap.
+        Waited::Stopped | Waited::Excess => Err(Spent("it was ended before its end".into())),
+    })
+}
+
+/// A wait of a launch's under way, holding the runner's wait
+/// (`supervision::Clock`): the runner waits by its rest, and how it was
+/// spent is kept.
+struct Held {
+    waiting: Box<dyn Waiting>,
+    spent: Option<Spent>,
+}
+
+impl supervision::Clock for Held {
+    fn rest(&mut self) -> Option<Duration> {
+        match self.waiting.rest() {
+            Ok(rest) => Some(rest),
+            Err(spent) => {
+                self.spent = Some(spent);
+                None
+            }
         }
+    }
+
+    /// Never asked of a launch's wait, which says how its patience was
+    /// spent itself ([`Spent`]): no bound by the clock to tell.
+    fn within(&self) -> Duration {
+        Duration::ZERO
     }
 }
 

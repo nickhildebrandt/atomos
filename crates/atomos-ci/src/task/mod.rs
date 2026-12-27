@@ -161,6 +161,7 @@ use std::time::Duration;
 
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::machine::Told;
+use atomos_syscall_process::supervision;
 
 use self::help::usage;
 use crate::base;
@@ -413,7 +414,7 @@ pub enum Error {
     /// A program of the run's own could not be started or waited for: the
     /// revision's statement.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A directory or file of the run could not be made.
     #[error("{} could not be made", path.display())]
     Unmade {
@@ -536,7 +537,7 @@ impl Error {
     fn signal(&self) -> Option<i32> {
         match self {
             Self::Interrupted(signal)
-            | Self::Program(process::Error::Interrupted { signal, .. }) => Some(*signal),
+            | Self::Program(supervision::Error::Interrupted { signal, .. }) => Some(*signal),
             _ => None,
         }
     }
@@ -843,7 +844,7 @@ fn run(
 /// The run's ending signals noted rather than ending the driver, so that
 /// it ends its jobs first: the signal, once one came, nought before. One
 /// thread hands what was noted to the run; a wait for a program of the
-/// driver's own sees it itself ([`process::Waited::Interrupted`]). Noted,
+/// driver's own sees it itself ([`supervision::Waited::Interrupted`]). Noted,
 /// never blocked: a blocked signal is every child's too, and a job could
 /// not be asked to end. Where the kernel would not take the handlers, a
 /// signal ends the driver as it ends any program, and the reaper ends
@@ -1028,7 +1029,7 @@ fn mutation_job(
     root: &Path,
     log: std::fs::File,
     within: &Within,
-    stop: Arc<std::sync::atomic::AtomicBool>,
+    stop: Arc<supervision::Stop>,
 ) -> Outcome {
     let Some(cores) = within.cores else {
         return Outcome::Failed(format!(
@@ -1903,7 +1904,7 @@ fn job(arguments: &[String], output: &Output) -> ExitCode {
     };
     // Noted, so that a wait for a program it runs ends at once and ends
     // that program's group, which the run's signal to this one's does not
-    // reach (crate::process::Waited::Interrupted).
+    // reach (atomos_syscall_process::supervision::Waited::Interrupted).
     let noted = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON)
         .map_err(Error::Unnoted);
     let ready = noted
@@ -2032,7 +2033,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
     use plan::Work;
     // A program it runs ends on a signal this program noted, never on a
     // flag: nothing sets one here.
-    let unset = || Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let unset = || Arc::new(atomos_syscall_process::supervision::Stop::new());
     let snapshots = || {
         Snapshots::found(
             &snapshot::Places::from_environment(),

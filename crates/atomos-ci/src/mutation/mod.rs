@@ -88,12 +88,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_conformance::coverage::CORE;
+use atomos_syscall_process::supervision::{self, Exit, Waited};
 
 use crate::continuous::mutants::{self, Mutant};
 use crate::continuous::outcomes::{self, Baseline};
 use crate::continuous::results::LISTS;
 use crate::model::Tier;
-use crate::process::{Exit, Program, Waited};
+use crate::process::{FromItsStart, Program};
 use crate::replay::Setting;
 use crate::run::Outcome;
 
@@ -394,7 +395,7 @@ pub enum Error {
         program: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: supervision::Error,
     },
     /// `df` said no room that could be read.
     #[error("df could not say the room under {}: {said}", path.display())]
@@ -938,7 +939,7 @@ pub fn removed(path: &Path) -> Result<(), std::io::Error> {
 /// # Errors
 ///
 /// It could not be run.
-fn ran(program: &Program, within: Duration) -> Result<crate::process::Said, Error> {
+fn ran(program: &Program, within: Duration) -> Result<supervision::Said, Error> {
     program.output(within).map_err(|source| Error::Run {
         program: program.said(),
         source,
@@ -1307,7 +1308,12 @@ pub fn mutated(
             // The job was asked to end: the copies still running go with
             // it, ended as their values are dropped.
             (Ok(_), Some(asked)) => Ok(asked),
-            (Ok(running), None) => running.wait(within, Some(&setting.stop)),
+            // Held to its time from its own start, however long the
+            // copies waited for before it took.
+            (Ok(running), None) => {
+                let mut bound = FromItsStart::of(running, within);
+                running.wait(&mut bound, Some(&setting.stop))
+            }
         };
         if let Ok(asked @ (Waited::Interrupted(_) | Waited::Stopped)) = result {
             ending = Some(asked);
@@ -1384,7 +1390,7 @@ pub fn ended(
             Outcome::Cancelled,
             vec!["the job was asked to end, and ended cargo-mutants".to_owned()],
         )),
-        Ok(Waited::Overran) => Err(failed(format!(
+        Ok(Waited::Overran | Waited::Excess) => Err(failed(format!(
             "cargo-mutants ran past {} s and was ended: {named}",
             within.as_secs()
         ))),

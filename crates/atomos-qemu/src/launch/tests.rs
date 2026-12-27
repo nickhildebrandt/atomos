@@ -12,13 +12,14 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::supervision::{Exit, Streams};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use super::{
     Commands, Emulator, Error, Launched, Life, MANUFACTURING_TOOK, Overdue, Patience, Spent,
-    Unsaid, Waiting, Wall, descriptor, emulated, ended, manufactured, prepared, said_last,
-    unconnected, unstarted, whole_lines,
+    Unsaid, Waiting, Wall, emulated, ended, manufactured, prepared, said_last, unconnected,
+    unstarted, whole_lines,
 };
 use crate::machine::{
     Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, Machine, Port, Processor,
@@ -147,23 +148,31 @@ impl Waiting for Glancing {
 }
 
 /// Requirement: every wait of a launch bounded by the caller's measure,
-/// looked at again while it lasts. Technique: state transition -- looked
-/// at, not ended, then spent. Oracle: how it was spent, with the program
-/// still running.
+/// looked at again while it lasts, and a program past it ended by the
+/// runner. Technique: state transition -- looked at, not ended, then
+/// spent; and a program that ends within it. Oracle: how it was spent, the
+/// program ended and reaped, and how the other ended.
 #[test]
 fn a_program_s_end_is_looked_for_until_its_patience_is_spent() {
-    let mut program = sleeping();
-    let process = descriptor(&program).expect("its descriptor");
-    let looked = ended(&process, program.id(), &Glance).expect("looked for");
+    let started = |program: &str, arguments: &[&str]| {
+        atomos_testkit::run::program(program)
+            .args(arguments)
+            .start(Streams::Discarded, |_| {})
+            .expect("it runs")
+    };
+    let mut running = started("/bin/sleep", &["600"]);
+    let looked = ended(&mut running, &Glance).expect("looked for");
     assert_eq!(
         looked.map_err(|spent| spent.to_string()),
         Err("0.0 s passed by the clock".to_owned())
     );
-    assert_eq!(program.try_wait().expect("asked"), None, "still running");
-    program.kill().expect("killed");
-    program.wait().expect("waited for");
-    let looked = ended(&process, program.id(), &Wall(Timeout::Answer.duration()));
-    assert!(matches!(looked, Ok(Ok(()))), "{looked:?}");
+    assert!(
+        running.id().is_none(),
+        "ended past its patience, and reaped"
+    );
+    let mut ending = started("/bin/sh", &["-c", "exit 3"]);
+    let looked = ended(&mut ending, &Wall(Timeout::Answer.duration())).expect("looked for");
+    assert_eq!(looked.map_err(|spent| spent.to_string()), Ok(Exit::Code(3)));
 }
 
 /// Requirement: typed errors, each naming what it is about. Technique:

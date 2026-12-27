@@ -13,11 +13,11 @@ mod common;
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use atomos_ci::process::Program;
 use atomos_ci::refusals;
 use atomos_ci::run::Outcome;
+use atomos_syscall_process::supervision::Stop;
 
 /// The workspace's manifest and its lock.
 const MANIFEST: &str = "[workspace]\nmembers = [\"crates/atomos-alpha\"]\nresolver = \"3\"\n";
@@ -86,7 +86,7 @@ fn refused(root: &Path, places: &Path) -> (Outcome, String) {
         places,
         &cargo,
         std::fs::File::create(&log).expect("the log"),
-        &Arc::new(AtomicBool::new(false)),
+        &Arc::new(Stop::new()),
     );
     (outcome, std::fs::read_to_string(&log).expect("the log"))
 }

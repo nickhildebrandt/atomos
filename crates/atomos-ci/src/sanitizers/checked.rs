@@ -232,7 +232,8 @@ fn failed(log: &mut File, why: String) -> Outcome {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{BUILT_BY, is_built_by, run};
     use crate::run::Outcome;
@@ -367,7 +368,13 @@ mod tests {
         let log = std::fs::File::create(&path).expect("a log");
         let setting = |sanitizer| Setting {
             target: HOST.to_owned(),
-            stop: Arc::new(AtomicBool::new(stopped)),
+            stop: {
+                let stop = Stop::new();
+                if stopped {
+                    stop.set();
+                }
+                Arc::new(stop)
+            },
             ..Setting::of(sanitizer, root, None)
         };
         let outcome = run(

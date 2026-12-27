@@ -662,7 +662,10 @@ fn git(
 
 /// What a program that ran said on its standard output, where it ended
 /// well; otherwise why not, of `what`.
-fn succeeded(said: atomos_ci::process::Said, what: &str) -> Result<Vec<u8>, Unread> {
+fn succeeded(
+    said: atomos_syscall_process::supervision::Said,
+    what: &str,
+) -> Result<Vec<u8>, Unread> {
     if said.exit.success() {
         Ok(said.output)
     } else {
