@@ -230,6 +230,43 @@ pub(crate) fn now() -> u64 {
 
 /// Ask the machine about one claim.
 pub(crate) fn about(claim: &Claim) -> Answer {
+    asked(claim, &Asking::default())
+}
+
+/// One asking of the claims -- a round, with the asks again while the
+/// machine settles; a breaker's wait for its claim to fail, or to hold again
+/// -- and what it learned of the units it ran: a claim that runs a unit is
+/// answered by that one run for the rest of the asking, until the machine
+/// says something new since -- for a pool's service, an event ZFS posted --
+/// as asking again changes nothing the run read, and a start at each ask
+/// met systemd's start limit (roadmap M19.47, [`crate::pool_services`]). A
+/// new asking runs it again.
+#[derive(Debug, Default)]
+pub(crate) struct Asking {
+    /// Each unit run, by its name: the answer its run gave, and how much
+    /// the machine had said when it ended -- the evidence it was run on.
+    ran: std::cell::RefCell<std::collections::BTreeMap<String, (Answer, usize)>>,
+}
+
+impl Asking {
+    /// The answer the run of `unit` gave in this asking, where it ran, and
+    /// the evidence it was run on.
+    pub(crate) fn ran(&self, unit: &str) -> Option<(Answer, usize)> {
+        self.ran.borrow().get(unit).cloned()
+    }
+
+    /// `answer`, the one the run of `unit` gave on `evidence`, kept for the
+    /// rest of the asking, or until the machine says more.
+    pub(crate) fn keep(&self, unit: &str, answer: Answer, evidence: usize) {
+        self.ran
+            .borrow_mut()
+            .insert(unit.to_owned(), (answer, evidence));
+    }
+}
+
+/// [`about`], within `asking`: a claim that runs a unit answered by its run
+/// in it, where it ran already.
+pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
@@ -244,7 +281,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             fields: rest.to_vec(),
             ..claim.clone()
         };
-        let answer = about(&inside);
+        let answer = asked(&inside, asking);
         return if answer.holds() {
             answer
         } else {
@@ -259,6 +296,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {
