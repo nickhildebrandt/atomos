@@ -1,0 +1,39 @@
+<busconfig>
+  /f.conf, line 1, column 12: it is no XML document atomos reads: the document has no root element, or leaves one open
+
+<!DOCTYPE busconfig [<!ENTITY a "b">]><busconfig/>
+  /f.conf, line 1, column 1: it is no XML document atomos reads: the document declares a document type, and so entities of its own, which are not read
+
+<busconfig xmlns:o="urn:o"><o:policy/></busconfig>
+  /f.conf, line 1, column 28: the element <policy> is not allowed inside <busconfig>
+
+<busconfig xmlns:o="urn:o"><policy o:context="default"/></busconfig>
+  /f.conf, line 1, column 28: the attribute context is not one of <policy>'s
+
+<busconfig xmlns:o="urn:o"><policy context="default"><o:allow/></policy></busconfig>
+  /f.conf, line 1, column 54: the element <allow> is not allowed inside <policy>
+
+<busconfig xmlns:o="urn:o"><policy context="default"><allow o:own="a.b"/></policy></busconfig>
+  /f.conf, line 1, column 54: the attribute own is not one of <allow>'s
+
+<busconfig><policy context="default">x</policy></busconfig>
+  /f.conf, line 1, column 12: <policy> holds no text
+
+<busconfig><policy context="default"><allow own="a.b">x</allow></policy></busconfig>
+  /f.conf, line 1, column 38: <allow> holds no text
+
+<busconfig><limit>5</limit></busconfig>
+  /f.conf, line 1, column 12: the element <limit> names nothing
+
+<busconfig><limit name="a" other="b">5</limit></busconfig>
+  /f.conf, line 1, column 12: the attribute other is not one of <limit>'s
+
+<busconfig><include other="b">x</include></busconfig>
+  /f.conf, line 1, column 12: the attribute other is not one of <include>'s
+
+<busconfig><includedir other="b">x</includedir></busconfig>
+  /f.conf, line 1, column 12: the attribute other is not one of <includedir>'s
+
+<busconfig><include>x<a/></include></busconfig>
+  /f.conf, line 1, column 22: the element <a> is not allowed inside <include>
+
