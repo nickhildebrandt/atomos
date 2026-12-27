@@ -1151,6 +1151,7 @@ mod tests {
             name: name.to_owned(),
             processor: None,
             work: None,
+            load: None,
         }
     }
 

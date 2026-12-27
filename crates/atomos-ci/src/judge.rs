@@ -709,6 +709,7 @@ impl Phases {
                     seconds: *seconds,
                     processor: None,
                     work: None,
+                    load: None,
                     result: kept.to_owned(),
                     name: phase_named(test, phase),
                 })
@@ -960,6 +961,7 @@ mod tests {
             name: test.to_owned(),
             processor: None,
             work: None,
+            load: None,
         }
     }
 

@@ -401,9 +401,7 @@ fn audited(tree: &Tree) -> Vec<Finding> {
         // is made. It is not lexed, the most of the time the rule takes.
         if !syntax::is_rust(path)
             || NAMING.iter().any(|place| path.starts_with(place))
-            || !bytes
-                .windows(TLS.0.len())
-                .any(|window| window == TLS.0.as_bytes())
+            || !syntax::holds(bytes, TLS.0.as_bytes())
         {
             continue;
         }
