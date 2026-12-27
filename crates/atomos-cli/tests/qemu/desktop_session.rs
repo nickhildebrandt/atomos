@@ -1050,7 +1050,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &root,
         "after the session's work",
     );
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&but_her_places_failed_on_purpose(&plain(&machine.said())));
     // Its compositor stopped, last (archreview-r73 R73-22): systemd's
     // watchdog finds it, and the unit's restart is scheduled; what the
     // session does then is the owner's answer to wait for (nick-bericht M2).
@@ -1554,6 +1554,31 @@ fn time_to_serve(processors: std::num::NonZeroU32) {
             &all,
         );
     }
+}
+
+/// `said` without the starts of her places unit the shell's test failed on
+/// purpose (`desktop_shell::her_unit_refuses_what_is_not_hers`), whose own
+/// assertions read each -- exactly as many as it fails, so that any other
+/// failure of that unit is one that failed to start.
+fn but_her_places_failed_on_purpose(said: &str) -> String {
+    let failed = format!(
+        "systemd[1]: Failed to start {} - ",
+        atomos_config::schema::desktop::places_unit("ada")
+    );
+    let on_purpose = said.lines().filter(|line| line.contains(&failed)).count();
+    assert_eq!(
+        on_purpose,
+        acceptance::desktop_shell::HER_UNIT_FAILED_ON_PURPOSE,
+        "her places unit failed to start other than the shell's test failed it:\n{}",
+        said.lines()
+            .filter(|line| line.contains(&failed))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    said.lines()
+        .filter(|line| !line.contains(&failed))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]

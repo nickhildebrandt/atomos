@@ -977,12 +977,12 @@ fn the_services_module_makes_the_accounts_and_groups_the_project_declares_and_no
 fn only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_directory() {
     // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
     // the `tmpfiles.d` rules are the storage module's, each derived from
-    // data: the state model's places' owners (decision 0094), and the places
-    // of a person's home the session's programs see, from the list the
-    // units bind them from (the coordinator's ruling (b) of 2026-12-23). The
-    // third is the keyring module's: the system bus's directory, there
-    // before the keyring starts, which its unit binds always (decision 0327
-    // as amended 2026-12-28). A fourth is a decision, and this test with it.
+    // data: the state model's places' owners (decision 0094). The places of
+    // a person's home the session's programs see are made by the person's
+    // own unit from a file outside `tmpfiles.d` (D-20261226-1659). The second
+    // is the keyring module's: the system bus's directory, there before the
+    // keyring starts, which its unit binds always (decision 0327 as amended
+    // 2026-12-28). A third is a decision, and this test with it.
     let mut found = Vec::new();
     every_source(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
@@ -1008,10 +1008,6 @@ fn only_the_storage_module_writes_a_tmpfiles_rule_and_the_keyring_s_its_bus_dire
         (
             "storage.rs",
             "pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";",
-        ),
-        (
-            "storage.rs",
-            "pub const SESSION_PLACES: &str = \"/etc/tmpfiles.d/atomos-session.conf\";",
         ),
         (
             "keyring.rs",
