@@ -241,9 +241,7 @@ layers:workload_unpressed
 links:{id}/{device}
 manuals:readable
 media:gstreamer/{}
-media:sound/confined/{unit}
-media:sound/not_for_system_accounts/{account}
-media:sound/starts_for_a_person
+media:sound/starts_for_a_person/{person}
 memory:logins/bounded
 memory:logins/{id}
 memory:seat/{}
