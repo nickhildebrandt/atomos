@@ -55,7 +55,7 @@ use super::system::{Build, Symbol, Toggle};
 
 /// The record a build system writes of what it took, one per kind of
 /// build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Format {
     /// The kernel's `.config`, as `make olddefconfig` leaves it.
     Kconfig,
@@ -848,7 +848,7 @@ fn cargo(
 /// is held to and the value it must have there -- none where the record
 /// holds no entry for what is asked (a symbol not set, a definition not
 /// made, a feature not on).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Requested {
     /// The switch, as the build system spells it: `--disable-nls`.
     pub switch: String,
@@ -1111,6 +1111,16 @@ pub enum Refused {
 /// otherwise, with its requested and its effective value.
 pub fn held(build: &Build, asked: &[Requested], text: &str) -> Result<Effective, Refused> {
     let format = Format::of(build).ok_or(Refused::Unrecorded(build.kind()))?;
+    held_to(format, asked, text)
+}
+
+/// [`held`], for a record of `format`: what a plan's hold step asks where
+/// it carries the format and not the build ([`crate::plan::Step::Hold`]).
+///
+/// # Errors
+///
+/// As [`held`].
+pub fn held_to(format: Format, asked: &[Requested], text: &str) -> Result<Effective, Refused> {
     let mut effective = format.read(text)?;
     let differ = differences(format, asked, &effective);
     if differ.is_empty() {
@@ -1132,7 +1142,7 @@ mod tests {
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{Difference, Effective, Format, Refused, Requested, Unheld, differences, held};
-    use crate::line::BASE;
+    use crate::LAYOUT;
     use crate::system::Build;
 
     fn build(text: &str) -> Build {
@@ -1186,7 +1196,7 @@ mod tests {
         let effective = "#\n# Automatically generated file; DO NOT EDIT.\n#\nCONFIG_TLS=y\n\
                          # CONFIG_MODULES is not set\n# CONFIG_DEBUG_INFO is not set\n";
         let Err(Refused::Differs(differ)) =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), effective)
+            held(&kernel, &Requested::all(&kernel, &LAYOUT), effective)
         else {
             panic!("the BTF symbol olddefconfig left unset is refused");
         };
@@ -1206,8 +1216,7 @@ mod tests {
         // A module where built in was asked, and a symbol set where it was
         // to be off.
         let other = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=m\nCONFIG_MODULES=y\n";
-        let Err(Refused::Differs(differ)) =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), other)
+        let Err(Refused::Differs(differ)) = held(&kernel, &Requested::all(&kernel, &LAYOUT), other)
         else {
             panic!("refused");
         };
@@ -1221,8 +1230,7 @@ mod tests {
             ]
         );
         let taken = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=y\n# CONFIG_MODULES is not set\n";
-        let kept =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), taken).expect("taken as asked");
+        let kept = held(&kernel, &Requested::all(&kernel, &LAYOUT), taken).expect("taken as asked");
         assert_eq!(kept.entries.len(), 2);
     }
 
@@ -1280,7 +1288,7 @@ mod tests {
     #[test]
     fn each_kind_holds_a_switch_to_its_record_s_entry() {
         let said = |build: &Build| -> Vec<String> {
-            Requested::all(build, &BASE.layout)
+            Requested::all(build, &LAYOUT)
                 .iter()
                 .map(|requested| requested.said(Format::of(build).expect("a read record")))
                 .collect()
@@ -1838,13 +1846,13 @@ mod tests {
         );
         held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X 1"),
         )
         .expect("taken as asked");
         let Err(Refused::Differs(differ)) = held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X 0"),
         ) else {
             panic!("a definition made 0 is refused");
@@ -1855,7 +1863,7 @@ mod tests {
         );
         let Err(Refused::Differs(differ)) = held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X"),
         ) else {
             panic!("a definition made empty is refused");
@@ -1867,13 +1875,13 @@ mod tests {
         let cmake = switched("cmake", &[("enable", "DEPENDENT")], "");
         held(
             &cmake,
-            &Requested::all(&cmake, &BASE.layout),
+            &Requested::all(&cmake, &LAYOUT),
             "DEPENDENT:BOOL=ON\n",
         )
         .expect("taken as asked");
         let Err(Refused::Differs(differ)) = held(
             &cmake,
-            &Requested::all(&cmake, &BASE.layout),
+            &Requested::all(&cmake, &LAYOUT),
             "DEPENDENT:INTERNAL=ON\n",
         ) else {
             panic!("a hidden option is refused");
@@ -1932,9 +1940,8 @@ mod tests {
             "autotools:\n  switches:\n    - without: python\n      verified_in: [a:1]\n      \
              reason: {row: M24.2}\n      summary: Python\n",
         );
-        held(&python, &Requested::all(&python, &BASE.layout), &log("")).expect("taken as asked");
-        let Err(Refused::Differs(differ)) =
-            held(&python, &Requested::all(&python, &BASE.layout), trap)
+        held(&python, &Requested::all(&python, &LAYOUT), &log("")).expect("taken as asked");
+        let Err(Refused::Differs(differ)) = held(&python, &Requested::all(&python, &LAYOUT), trap)
         else {
             panic!("a summary line absent is refused");
         };
@@ -1990,7 +1997,7 @@ mod tests {
         assert_eq!(
             held(
                 &static_off,
-                &Requested::all(&static_off, &BASE.layout),
+                &Requested::all(&static_off, &LAYOUT),
                 &answered
             )
             .expect("taken")
@@ -2008,7 +2015,7 @@ mod tests {
     fn a_record_that_is_not_one_is_refused_and_each_kind_has_its_format() {
         let meson = switched("meson", &[("enable", "a")], "");
         assert!(matches!(
-            held(&meson, &Requested::all(&meson, &BASE.layout), "{}"),
+            held(&meson, &Requested::all(&meson, &LAYOUT), "{}"),
             Err(Refused::Unread(_))
         ));
         assert_eq!(

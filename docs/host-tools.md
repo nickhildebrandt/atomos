@@ -43,7 +43,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `liblzma-dev` | Debian 13's | compile | liblzma, the one LZMA (decision 0039) |
 | `libzstd-dev` | Debian 13's | compile | libzstd, which images and the cache are compressed with (decision 0039) |
 | `zlib1g-dev` | Debian 13's | compile | zlib, deflate for DB-IP's database and the Archive Manager (decision 0039) |
-| `libbz2-dev` | Debian 13's | workspace, effect, package, bench | libbz2, the Archive Manager's .bz2 (decision 0114) |
+| `libbz2-dev` | Debian 13's | compile | libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4) |
 | `libjemalloc-dev` | Debian 13's | compile | jemalloc, the allocator atomos links (decision 0039) |
 | `libgstreamer1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111) |
 | `libgstreamer-plugins-base1.0-dev` | Debian 13's | workspace, effect, package, bench | GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111) |

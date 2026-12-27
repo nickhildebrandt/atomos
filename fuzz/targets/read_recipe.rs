@@ -20,9 +20,9 @@
 
 use std::collections::BTreeMap;
 
+use atomos_base_line::BASE;
 use atomos_recipe::input::Use;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given};
-use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::read;
 

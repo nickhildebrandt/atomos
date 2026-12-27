@@ -7,9 +7,9 @@
 //! ask. The records are the oracle: each is what its upstream wrote, kept
 //! as it was written.
 
+use atomos_base_line::BASE;
 use atomos_recipe::checks::{Log, ran};
 use atomos_recipe::effective::{Effective, Format, Refused, Requested, held};
-use atomos_recipe::line::{self, BASE};
 use atomos_recipe::options::{Untaken, option, taken};
 use atomos_recipe::system::Build;
 
@@ -28,7 +28,7 @@ fn record(file: &str) -> String {
 
 /// The line's recipe `name`.
 fn line_recipe(name: &str) -> atomos_recipe::Recipe {
-    line::recipes()
+    atomos_base_line::recipes()
         .expect("the line's recipes")
         .into_iter()
         .find(|recipe| recipe.name.as_str() == name)
@@ -192,7 +192,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
 /// per kind of symbol. Oracle: the upstream record itself.
 #[test]
 fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
-    let glibc = line::toolchain_recipes()
+    let glibc = atomos_base_line::toolchain_recipes()
         .expect("the toolchain's recipes")
         .into_iter()
         .find(|recipe| recipe.name.as_str() == "glibc")
@@ -220,8 +220,8 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
     // The toolchain pass's own switches are its placement's (pass 7 of
     // data/toolchain.yaml), asked after the recipe's by that pass's hold
     // step: the record holds them, and keeps what they are held to.
-    let toolchain = line::toolchain().expect("the line's toolchain");
-    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
+    let recipes = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
     let passes = toolchain.passes(&recipes).expect("the passes");
     let pass = passes
         .iter()

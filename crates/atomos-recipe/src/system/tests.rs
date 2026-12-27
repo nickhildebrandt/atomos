@@ -1040,20 +1040,20 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
 #[test]
 fn the_layout_gives_each_directory_relative_to_the_prefix() {
     use super::Directory;
+    use crate::LAYOUT;
     use crate::Layout;
-    use crate::line::BASE;
-    assert_eq!(BASE.layout.relative(Directory::Libdir), "lib");
-    assert_eq!(BASE.layout.relative(Directory::Sysconfdir), "../etc");
-    assert_eq!(BASE.layout.relative(Directory::Prefix), ".");
+    assert_eq!(LAYOUT.relative(Directory::Libdir), "lib");
+    assert_eq!(LAYOUT.relative(Directory::Sysconfdir), "../etc");
+    assert_eq!(LAYOUT.relative(Directory::Prefix), ".");
     let elsewhere = Layout {
         prefix: "/opt/atomos",
         libraries: "/usr/lib",
-        ..BASE.layout
+        ..LAYOUT
     };
     assert_eq!(elsewhere.relative(Directory::Libdir), "../../usr/lib");
     let root = Layout {
         prefix: "/",
-        ..BASE.layout
+        ..LAYOUT
     };
     assert_eq!(root.relative(Directory::Libdir), "usr/lib");
     assert_eq!(
@@ -1064,7 +1064,7 @@ fn the_layout_gives_each_directory_relative_to_the_prefix() {
             Directory::Localstatedir,
             Directory::Runstatedir
         ]
-        .map(|directory| BASE.layout.place(directory)),
+        .map(|directory| LAYOUT.place(directory)),
         ["/usr", "/usr/lib", "/etc", "/var", "/run"]
     );
 }
@@ -1086,7 +1086,7 @@ fn the_layout_gives_each_directory_relative_to_the_prefix() {
 /// Oracle: specification.
 #[test]
 fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
-    use crate::line::BASE;
+    use crate::LAYOUT;
     let built = makefile("variable: BUILD_STATIC\n      value: \"no\"").expect("a makefile");
     let Build::Makefile(ref inner) = built else {
         panic!("a makefile build");
@@ -1094,7 +1094,7 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
     let spelled: Vec<String> = inner
         .directories()
         .iter()
-        .map(|directory| directory.spelled(&BASE.layout))
+        .map(|directory| directory.spelled(&LAYOUT))
         .collect();
     assert_eq!(spelled, ["PREFIX=/usr", "LIBDIR=/usr/lib"]);
     let libcap = build(
@@ -1110,7 +1110,7 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
     let given: Vec<String> = libcap
         .directories()
         .iter()
-        .map(|directory| directory.spelled(&BASE.layout))
+        .map(|directory| directory.spelled(&LAYOUT))
         .collect();
     assert_eq!(given, ["prefix=/usr", "lib=lib"]);
     // A switch on a directory variable, as the build is read.

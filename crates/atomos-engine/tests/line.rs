@@ -1,0 +1,761 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The base line run as one graph (roadmap M24.4, decision 0300): the
+//! line's own recipes and toolchain, every build answered by a stand-in
+//! for the sandbox that makes what each recipe declares, so that what is
+//! tested is the graph run -- its plan, its keys, the store asked, the two
+//! modes -- and not a compiler.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use atomos_engine::line::{self, Definition, Failure, Grounds, Item, Unmade};
+use atomos_engine::sandbox::{self, Access, Realisation, Realised};
+use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
+use atomos_modulekit::facility::Made;
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_recipe::key::Environment;
+use atomos_recipe::outputs::Kind;
+use atomos_recipe::toolchain::Toolchain;
+use atomos_recipe::{Line, Recipe};
+
+/// The line as it is written: its definition, its toolchain and both sets
+/// of recipes.
+struct Written {
+    line: Line,
+    toolchain: Toolchain,
+    toolchain_recipes: Vec<Recipe>,
+    recipes: Vec<Recipe>,
+}
+
+fn written() -> Written {
+    Written {
+        line: atomos_base_line::BASE,
+        toolchain: atomos_base_line::toolchain().expect("the line's toolchain"),
+        toolchain_recipes: atomos_base_line::toolchain_recipes().expect("its recipes"),
+        recipes: atomos_base_line::recipes().expect("the line's recipes"),
+    }
+}
+
+impl Written {
+    fn definition(&self) -> Definition<'_> {
+        Definition {
+            line: &self.line,
+            toolchain: &self.toolchain,
+            toolchain_recipes: &self.toolchain_recipes,
+            recipes: &self.recipes,
+        }
+    }
+}
+
+/// What a run stands on: trees and digests of the test's own.
+fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
+    Grounds {
+        environment,
+        digests: Environment {
+            output: [1; 32],
+            description: [2; 32],
+        },
+        clang: [3; 32],
+        rust: [4; 32],
+        llvm,
+        protocol: [5; 32],
+        jobs: 16,
+    }
+}
+
+/// What `recipe`'s build would install: each declared output as declared
+/// -- a file holding its path and `salt`, a directory holding one header
+/// -- and each path left out.
+fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
+    let mut tree = Rootfs::new();
+    for output in recipe.outputs.all() {
+        let path = output.path.to_string();
+        match &output.kind {
+            Kind::File { .. } => tree
+                .put(
+                    &path,
+                    Entry::file(format!("{path}{salt}").into_bytes(), 0o644),
+                )
+                .expect("a file"),
+            Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
+            Kind::Directory => {
+                tree.put(&path, Entry::directory(0o755))
+                    .expect("a directory");
+                tree.put(&format!("{path}/one.h"), Entry::file(b"h".to_vec(), 0o644))
+                    .expect("a header");
+            }
+        }
+    }
+    for left in &recipe.outputs.left_out {
+        let path = left.path.to_string();
+        tree.put(&path, Entry::file(path.as_bytes().to_vec(), 0o644))
+            .expect("a file left out");
+    }
+    tree
+}
+
+/// What a plan's build was handed: its own release's file, every release
+/// by its file, and each tree laid with how it is laid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Handed {
+    release: Option<String>,
+    releases: Vec<String>,
+    laid: Vec<(String, Access)>,
+}
+
+/// A stand-in for the sandbox: each plan it was asked to realise, by its
+/// title, what it was handed, and what it makes of each -- a recipe of
+/// `recipes` what it declares, with `salted`'s salt where it names it and
+/// `effective` as its record of its switches; a toolchain's pass its
+/// carried places as given and `passes_make` in its destination; and
+/// `debug_linked`'s debug information, a file and a hard link to it -- or
+/// refuses where `failing` names it, or unwinds where `unwinding` does.
+struct Builder<'a> {
+    recipes: &'a [Recipe],
+    salted: BTreeMap<&'a str, &'a str>,
+    failing: Option<&'a str>,
+    unwinding: Option<&'a str>,
+    passes_make: Vec<(&'a str, &'a [u8])>,
+    effective: Option<&'a [u8]>,
+    debug_linked: bool,
+    asked: Mutex<Vec<String>>,
+    handed: Mutex<BTreeMap<String, Handed>>,
+}
+
+impl<'a> Builder<'a> {
+    fn new(recipes: &'a [Recipe]) -> Self {
+        Self {
+            recipes,
+            salted: BTreeMap::new(),
+            failing: None,
+            unwinding: None,
+            passes_make: Vec::new(),
+            effective: None,
+            debug_linked: false,
+            asked: Mutex::new(Vec::new()),
+            handed: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    fn handed_to(&self, title: &str) -> Handed {
+        self.handed.lock().expect("the record")[title].clone()
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("the record").clone()
+    }
+
+    fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
+        self.asked
+            .lock()
+            .expect("the record")
+            .push(realisation.recipe.to_owned());
+        self.handed.lock().expect("the record").insert(
+            realisation.recipe.to_owned(),
+            Handed {
+                release: realisation.release.map(str::to_owned),
+                releases: (realisation.releases.iter())
+                    .map(|release| release.file.to_owned())
+                    .collect(),
+                laid: (realisation.laid.iter())
+                    .map(|laid| (laid.path.to_owned(), laid.access))
+                    .collect(),
+            },
+        );
+        assert!(
+            self.unwinding != Some(realisation.recipe),
+            "{} unwinds",
+            realisation.recipe
+        );
+        if self.failing == Some(realisation.recipe) {
+            return Err(sandbox::Error::Refused {
+                program: "the plan".to_owned(),
+                status: "step 1 of the plan failed".to_owned(),
+            });
+        }
+        // As the sandbox reads them back: a carried place apart from the
+        // destination and the debug information, which come back as such.
+        let carried = (realisation.laid.iter())
+            .filter(|laid| {
+                laid.access == Access::Carried && !["/destination", "/debug"].contains(&laid.path)
+            })
+            .map(|laid| {
+                let tree = Rootfs::seeded(laid.tree.entries().clone()).expect("a tree");
+                (laid.path.to_owned(), tree)
+            })
+            .collect();
+        let recipe =
+            (self.recipes.iter()).find(|recipe| recipe.name.as_str() == realisation.recipe);
+        let destination = if let Some(recipe) = recipe {
+            as_declared(
+                recipe,
+                self.salted.get(realisation.recipe).copied().unwrap_or(""),
+            )
+        } else {
+            let mut made = Rootfs::new();
+            for (path, bytes) in &self.passes_make {
+                made.write(path, bytes, 0o644).expect("a file");
+            }
+            made
+        };
+        let mut debug = Rootfs::new();
+        if self.debug_linked {
+            debug
+                .write("/usr/lib/debug/a.debug", b"debug", 0o644)
+                .expect("a file");
+            debug
+                .put(
+                    "/usr/lib/debug/b.debug",
+                    Entry {
+                        content: Content::HardLink("usr/lib/debug/a.debug".to_owned()),
+                        ..Entry::file(Vec::new(), 0o644)
+                    },
+                )
+                .expect("a hard link");
+        }
+        Ok(Realised {
+            destination,
+            debug,
+            effective: recipe.and(self.effective).map(<[u8]>::to_vec),
+            carried,
+        })
+    }
+}
+
+/// A store of the test's own at `directory`.
+fn cache(directory: &Path) -> Cache {
+    Cache::at(directory).expect("a usable cache")
+}
+
+/// The line run on `cache`, built by `builder`, no release fetched.
+fn run_line(
+    written: &Written,
+    cache: &Cache,
+    builder: &Builder<'_>,
+) -> Result<line::Built, Failure> {
+    run_line_releasing(written, cache, builder, &|_| Ok(Vec::new()))
+}
+
+/// The line run on `cache`, built by `builder`, each recipe's releases as
+/// `releases` has them.
+fn run_line_releasing(
+    written: &Written,
+    cache: &Cache,
+    builder: &Builder<'_>,
+    releases: &(dyn Fn(&Recipe) -> Result<line::Releases, Unmade> + Sync),
+) -> Result<line::Built, Failure> {
+    let (environment, llvm) = (Rootfs::new(), Rootfs::new());
+    let planned = line::planned(written.definition()).expect("the line is a graph");
+    line::run(
+        &planned,
+        &grounds(&environment, &llvm),
+        cache,
+        releases,
+        &|realisation| builder.realise(realisation),
+    )
+}
+
+/// Each node's key, by its name.
+fn keys(built: &line::Built) -> BTreeMap<String, [u8; 32]> {
+    (built.iter())
+        .map(|(item, made)| (item.to_string(), made.under))
+        .collect()
+}
+
+/// The golden's path.
+fn golden() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/line/plan.txt")
+}
+
+/// Roadmap M24.4 (requirement: one golden plan -- the graph of the line's
+/// toolchain and recipes, in the order its one list scheduler takes it
+/// with one token, each node with its critical path and what it waits
+/// for; technique: golden file, blessed by `ATOMOS_BLESS=1`; oracle: the
+/// reviewed golden, `tests/golden/line/plan.txt`).
+#[test]
+fn the_line_has_one_plan() {
+    let written = written();
+    let text = line::planned(written.definition())
+        .expect("the line is a graph")
+        .text();
+    if atomos_testkit::golden::Mode::asked().blesses() {
+        std::fs::create_dir_all(golden().parent().expect("a directory")).expect("made");
+        std::fs::write(golden(), &text).expect("blessed");
+        return;
+    }
+    let expected = std::fs::read_to_string(golden()).unwrap_or_else(|error| {
+        panic!(
+            "{}: {}; write it with ATOMOS_BLESS=1",
+            golden().display(),
+            atomos_error::said(&error)
+        )
+    });
+    assert_eq!(
+        text, expected,
+        "if the change is meant, write it with ATOMOS_BLESS=1"
+    );
+}
+
+/// Roadmap M24.4 and decision 0300 (requirement: the release's graph and
+/// the person's differ only in where results come from -- the release
+/// builds every node and keeps it, a person's store whose recipes are
+/// served only takes every node from it under the same keys and builds
+/// none, and refuses, by its name and key, a node it does not hold;
+/// technique: the requirement's own scenario, one store run in both
+/// modes, and a person's store that holds nothing; oracle: the stand-in's
+/// record of what it built, and the keys of both runs).
+#[test]
+fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let released = {
+        let builder = Builder::new(&written.recipes);
+        let built = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        assert!(built.values().all(|made| made.made == Made::Built));
+        assert_eq!(
+            built.len(),
+            written.recipes.len() + 1,
+            "every recipe and the toolchain"
+        );
+        let asked = builder.asked();
+        for recipe in &written.recipes {
+            assert_eq!(
+                asked
+                    .iter()
+                    .filter(|title| *title == recipe.name.as_str())
+                    .count(),
+                1,
+                "{} built once",
+                recipe.name
+            );
+        }
+        built
+    };
+
+    std::fs::write(directory.path().join(RECIPES_SERVED_ONLY), b"").expect("the flag");
+    let builder = Builder::new(&written.recipes);
+    let persons = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert!(
+        builder.asked().is_empty(),
+        "a person's build builds nothing"
+    );
+    assert!(persons.values().all(|made| made.made == Made::Kept));
+    assert_eq!(keys(&persons), keys(&released), "the same keys");
+    for (item, made) in &persons {
+        let release = released.get(item).expect("the same nodes");
+        assert_eq!(made.digests, release.digests, "{item}: the same artefact");
+    }
+
+    let empty = tempfile::tempdir().expect("a directory");
+    std::fs::write(empty.path().join(RECIPES_SERVED_ONLY), b"").expect("the flag");
+    let builder = Builder::new(&written.recipes);
+    match run_line(&written, &cache(empty.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Toolchain,
+            cause,
+        }) => match *cause {
+            Unmade::Store(atomos_modulekit::module::Error::Unserved { key, .. }) => {
+                assert_eq!(
+                    key,
+                    hex::encode(released[&Item::Toolchain].under),
+                    "named by its key"
+                );
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        builder.asked().is_empty(),
+        "nothing built where nothing is kept"
+    );
+}
+
+/// Roadmap M24.4 (requirement: a node's key is worked out from what its
+/// inputs built, so that what changed rebuilds what reads it and nothing
+/// else; technique: the requirement's own scenario, a recipe given a `run`
+/// input whose artefact differs between two runs; oracle: the keys).
+#[test]
+fn a_node_is_keyed_by_what_its_inputs_built() {
+    let mut written = written();
+    let (reader, read, other) = ("curl", "zstd", "xz");
+    let input: atomos_recipe::input::Inputs =
+        atomos_yaml::read(&format!("- run: {read}\n  verified_in: [\"README:1\"]\n"))
+            .expect("an input");
+    (written.recipes.iter_mut())
+        .find(|recipe| recipe.name.as_str() == reader)
+        .expect("the reader")
+        .inputs = input;
+    let mut keyed = Vec::new();
+    for salt in ["", " again"] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut builder = Builder::new(&written.recipes);
+        builder.salted.insert(read, salt);
+        let built = run_line(&written, &cache(directory.path()), &builder)
+            .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+        let asked = builder.asked();
+        let at = |title: &str| asked.iter().position(|asked| asked == title).expect(title);
+        assert!(at(read) < at(reader), "the input is built first");
+        keyed.push(keys(&built));
+    }
+    let (first, second) = (&keyed[0], &keyed[1]);
+    assert_eq!(
+        first[read], second[read],
+        "the input's own key is its recipe's"
+    );
+    assert_ne!(
+        first[reader], second[reader],
+        "what reads it is keyed by what it built"
+    );
+    assert_eq!(first[other], second[other], "what does not read it is not");
+    assert_eq!(first["the toolchain"], second["the toolchain"]);
+}
+
+/// Roadmap M24.4 (requirement: a node whose build fails ends the run,
+/// named by the node, and nothing that reads it starts; technique:
+/// equivalence partitioning -- a failing toolchain, a failing recipe;
+/// oracle: the failure's node and the stand-in's record).
+#[test]
+fn a_failed_node_ends_the_run() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.failing = Some("probe");
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Toolchain,
+            cause,
+        }) => assert!(
+            matches!(&*cause, Unmade::Sandbox { step, .. } if step == "probe"),
+            "{cause:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
+    let asked = builder.asked();
+    assert!(
+        written
+            .recipes
+            .iter()
+            .all(|recipe| !asked.iter().any(|title| title == recipe.name.as_str())),
+        "no recipe starts before the toolchain it is built in: {asked:?}"
+    );
+
+    // curl reads zstd: zstd's failure ends the run before curl starts.
+    let mut written = written;
+    let input: atomos_recipe::input::Inputs =
+        atomos_yaml::read("- run: zstd\n  verified_in: [\"README:1\"]\n").expect("an input");
+    (written.recipes.iter_mut())
+        .find(|recipe| recipe.name.as_str() == "curl")
+        .expect("curl")
+        .inputs = input;
+    let mut builder = Builder::new(&written.recipes);
+    builder.failing = Some("zstd");
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Recipe(name),
+            cause,
+        }) => {
+            assert_eq!(name, "zstd");
+            assert!(matches!(*cause, Unmade::Sandbox { .. }), "{cause:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        !builder.asked().iter().any(|title| title == "curl"),
+        "what reads a failed node never starts"
+    );
+}
+
+/// Roadmap M24.4 (requirement: the line's recipes are a graph a build can
+/// run -- an input of no recipe and recipes built from themselves are
+/// refused before anything runs; technique: equivalence partitioning;
+/// oracle: the failure's kind).
+#[test]
+fn a_line_that_is_no_graph_is_refused() {
+    let input = |name: &str| -> atomos_recipe::input::Inputs {
+        atomos_yaml::read(&format!("- run: {name}\n  verified_in: [\"README:1\"]\n"))
+            .expect("an input")
+    };
+    let mut written = written();
+    let set = |written: &mut Written, reader: &str, read: &str| {
+        (written.recipes.iter_mut())
+            .find(|recipe| recipe.name.as_str() == reader)
+            .expect("a recipe")
+            .inputs = input(read);
+    };
+    set(&mut written, "curl", "no-such-recipe");
+    assert!(matches!(
+        line::planned(written.definition()),
+        Err(Failure::Unknown(name)) if name == "no-such-recipe"
+    ));
+    set(&mut written, "curl", "zstd");
+    set(&mut written, "zstd", "curl");
+    match line::planned(written.definition()) {
+        Err(Failure::Cyclic(ways)) => {
+            assert!(ways.contains("curl") && ways.contains("zstd"), "{ways}");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Roadmap M24.4 (requirement: each node's build is handed its releases --
+/// its recipe's own first, then those beside it -- a toolchain's pass its
+/// recipe's and a plan of no recipe none, and each input it reads laid
+/// where its key says: one it links against not to be run; technique:
+/// the requirement's own scenario, a recipe given a `link` input; oracle:
+/// what the stand-in was handed).
+#[test]
+fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
+    let mut written = written();
+    let input: atomos_recipe::input::Inputs =
+        atomos_yaml::read("- link: zstd\n  verified_in: [\"README:1\"]\n").expect("an input");
+    (written.recipes.iter_mut())
+        .find(|recipe| recipe.name.as_str() == "curl")
+        .expect("curl")
+        .inputs = input;
+    let directory = tempfile::tempdir().expect("a directory");
+    let builder = Builder::new(&written.recipes);
+    let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
+        Ok(vec![
+            (format!("{}.tar.gz", recipe.name), b"own".to_vec()),
+            ("beside.tar.xz".to_owned(), b"beside".to_vec()),
+        ])
+    };
+    run_line_releasing(&written, &cache(directory.path()), &builder, &released)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+
+    let curl = builder.handed_to("curl");
+    assert_eq!(
+        curl.release.as_deref(),
+        Some("curl.tar.gz"),
+        "its own first"
+    );
+    assert_eq!(curl.releases, ["curl.tar.gz", "beside.tar.xz"]);
+    assert!(
+        curl.laid
+            .contains(&("/inputs/zstd".to_owned(), Access::Linked)),
+        "a linked input is laid not to be run: {:?}",
+        curl.laid
+    );
+    assert!(
+        !curl
+            .laid
+            .iter()
+            .any(|(path, access)| path == "/inputs/zstd" && *access == Access::Run),
+        "and only so"
+    );
+
+    let mut passes = 0;
+    for title in builder.asked() {
+        if written
+            .recipes
+            .iter()
+            .any(|recipe| recipe.name.as_str() == title)
+        {
+            continue;
+        }
+        let handed = builder.handed_to(&title);
+        match title.split_once(", ") {
+            Some((recipe, _)) => {
+                passes += 1;
+                let own = format!("{recipe}.tar.gz");
+                assert_eq!(handed.release.as_deref(), Some(own.as_str()), "{title}");
+                assert_eq!(handed.releases, [own.as_str(), "beside.tar.xz"], "{title}");
+            }
+            None => assert_eq!(
+                (handed.release, handed.releases),
+                (None, Vec::new()),
+                "{title} builds no release"
+            ),
+        }
+    }
+    assert!(passes > 0, "the toolchain's passes were handed theirs");
+}
+
+/// Roadmap M24.5 (requirement: the toolchain's root is held to naming
+/// nothing of the environment it was built in before the store keeps it --
+/// a root of the line's own files kept, one that names the environment's
+/// tools refused, named by its file, and no recipe built in it; technique:
+/// equivalence partitioning; oracle: the failure's node, cause and path,
+/// and the stand-in's record).
+#[test]
+fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.passes_make = vec![("/usr/lib/notes.txt", b"made by the line")];
+    let built = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert_eq!(
+        built[&Item::Toolchain]
+            .realised
+            .destination
+            .read("/usr/lib/notes.txt"),
+        Some(&b"made by the line"[..]),
+        "the last pass's root is the toolchain's"
+    );
+
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.passes_make = vec![("/usr/lib/gcc/specs", b"-L/tools/lib -rpath /tools/lib")];
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Toolchain,
+            cause,
+        }) => assert!(
+            matches!(&*cause, Unmade::Contaminated { path, .. } if path.ends_with("usr/lib/gcc/specs")),
+            "{cause:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
+    let asked = builder.asked();
+    assert!(
+        (written.recipes.iter())
+            .all(|recipe| !asked.iter().any(|title| title == recipe.name.as_str())),
+        "no recipe is built in it: {asked:?}"
+    );
+}
+
+/// Roadmap M24.4 (requirement: what a node made comes back from the store
+/// as it was made -- its record of its switches, and its debug information
+/// with a hard link in it -- so that a person's build reads what the
+/// release built; technique: the requirement's own scenario, one store
+/// built into and then served from; oracle: the made and the kept trees
+/// and record, equal).
+#[test]
+fn what_a_node_made_comes_back_from_the_store_as_it_was_made() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.effective = Some(b"--disable-static\n");
+    builder.debug_linked = true;
+    let released = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+
+    std::fs::write(directory.path().join(RECIPES_SERVED_ONLY), b"").expect("the flag");
+    let builder = Builder::new(&written.recipes);
+    let persons = run_line(&written, &cache(directory.path()), &builder)
+        .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    let zstd = Item::Recipe("zstd".to_owned());
+    let (made, kept) = (&released[&zstd].realised, &persons[&zstd].realised);
+    assert_eq!(persons[&zstd].made, Made::Kept);
+    assert_eq!(kept.effective.as_deref(), Some(&b"--disable-static\n"[..]));
+    assert_eq!(kept.effective, made.effective);
+    assert_eq!(
+        kept.debug
+            .entries()
+            .get("usr/lib/debug/b.debug")
+            .map(|entry| &entry.content),
+        Some(&Content::HardLink("usr/lib/debug/a.debug".to_owned())),
+        "the hard link kept as one"
+    );
+    assert_eq!(kept.debug.entries(), made.debug.entries());
+    assert_eq!(kept.destination.entries(), made.destination.entries());
+}
+
+/// Roadmap M24.4 (requirement: an artefact is what its files hold -- a hard
+/// link counts as the file it names, so that a tree and its copy whose
+/// files are linked rather than copied are one artefact; technique: two
+/// trees of the same files, one linked; oracle: their digests, equal, and
+/// unequal to a tree whose second file differs).
+#[test]
+fn a_hard_link_is_the_file_it_names_in_an_artefact() {
+    let mut copied = Rootfs::new();
+    copied.write("/usr/lib/a", b"bytes", 0o755).expect("a file");
+    copied.write("/usr/lib/b", b"bytes", 0o755).expect("a file");
+    let mut linked = Rootfs::new();
+    linked.write("/usr/lib/a", b"bytes", 0o755).expect("a file");
+    linked
+        .put(
+            "/usr/lib/b",
+            Entry {
+                content: Content::HardLink("usr/lib/a".to_owned()),
+                ..Entry::file(Vec::new(), 0o644)
+            },
+        )
+        .expect("a hard link");
+    let mut other = Rootfs::new();
+    other.write("/usr/lib/a", b"bytes", 0o755).expect("a file");
+    other.write("/usr/lib/b", b"other", 0o755).expect("a file");
+    let digests = |tree: &Rootfs| line::artefact_of(tree).digests();
+    assert_eq!(
+        digests(&linked),
+        digests(&copied),
+        "the link is its file, mode and all"
+    );
+    assert_ne!(digests(&other), digests(&copied));
+
+    // A hard link whose file was taken out of the tree since, or whose
+    // name is now a directory's, names no file: the artefact holds nothing
+    // for it.
+    let mut alone = Rootfs::new();
+    alone.write("/usr/lib/c", b"c", 0o644).expect("a file");
+    let mut dangling = Rootfs::seeded(alone.entries().clone()).expect("a copy");
+    dangling
+        .write("/usr/lib/a", b"bytes", 0o755)
+        .expect("a file");
+    dangling
+        .put(
+            "/usr/lib/b",
+            Entry {
+                content: Content::HardLink("usr/lib/a".to_owned()),
+                ..Entry::file(Vec::new(), 0o644)
+            },
+        )
+        .expect("a hard link");
+    let mut to_a_directory = Rootfs::seeded(dangling.entries().clone()).expect("a copy");
+    dangling.remove("/usr/lib/a").expect("taken out");
+    assert_eq!(digests(&dangling), digests(&alone), "a link to nothing");
+    to_a_directory.remove("/usr/lib/a").expect("taken out");
+    to_a_directory
+        .put("/usr/lib/a", Entry::directory(0o755))
+        .expect("a directory");
+    let mut with_the_directory = Rootfs::seeded(alone.entries().clone()).expect("a copy");
+    with_the_directory
+        .put("/usr/lib/a", Entry::directory(0o755))
+        .expect("a directory");
+    assert_eq!(
+        digests(&to_a_directory),
+        digests(&with_the_directory),
+        "a link to what is no file"
+    );
+}
+
+/// Roadmap M24.4 (requirement: a node whose build ends without a result --
+/// its thread unwinding -- ends the run as that node not made, rather than
+/// leaving it waiting, and nothing that reads it starts; technique: fault
+/// injection, the stand-in unwinding on one recipe; oracle: the failure's
+/// node and cause, and the stand-in's record).
+#[test]
+fn a_build_that_unwinds_ends_the_run() {
+    let mut written = written();
+    let input: atomos_recipe::input::Inputs =
+        atomos_yaml::read("- run: zstd\n  verified_in: [\"README:1\"]\n").expect("an input");
+    (written.recipes.iter_mut())
+        .find(|recipe| recipe.name.as_str() == "curl")
+        .expect("curl")
+        .inputs = input;
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder.unwinding = Some("zstd");
+    match run_line(&written, &cache(directory.path()), &builder) {
+        Err(Failure::Unmade {
+            item: Item::Recipe(name),
+            cause,
+        }) => {
+            assert_eq!(name, "zstd");
+            assert!(matches!(*cause, Unmade::Ended), "{cause:?}");
+        }
+        other => panic!("{other:?}"),
+    }
+    let asked = builder.asked();
+    assert!(asked.iter().any(|title| title == "zstd"));
+    assert!(
+        !asked.iter().any(|title| title == "curl"),
+        "what reads it never starts: {asked:?}"
+    );
+}

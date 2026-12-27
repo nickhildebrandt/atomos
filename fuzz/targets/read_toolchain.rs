@@ -14,8 +14,8 @@
 //!   configured for the machines its place says: the tools for the target,
 //!   the rest for it as their host -- never natively.
 
+use atomos_base_line::BASE;
 use atomos_recipe::key::Environment;
-use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::Step;
 use atomos_recipe::toolchain::{self, BUILD, Place, TARGET};
 
@@ -80,7 +80,7 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
 #[cfg(fuzzing)]
 fn main() {
-    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let recipes = atomos_base_line::toolchain_recipes().expect("the toolchain's recipes");
     afl::fuzz!(|data: &[u8]| {
         exercise(data, &recipes);
     });
@@ -95,7 +95,7 @@ fn main() {
         eprintln!("read_toolchain: could not read the input from stdin");
         std::process::exit(3);
     }
-    let Ok(recipes) = line::toolchain_recipes() else {
+    let Ok(recipes) = atomos_base_line::toolchain_recipes() else {
         eprintln!("read_toolchain: the line's recipes are refused");
         std::process::exit(3);
     };

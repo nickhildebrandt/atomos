@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the recipe crate's tests share: a golden file held to what is made
+//! What the base line's tests share: a golden file held to what is made
 //! now, written again under `ATOMOS_BLESS=1`.
 
 /// Whether the file at `path` is `text`, writing it under `ATOMOS_BLESS=1`.

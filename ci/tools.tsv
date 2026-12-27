@@ -52,7 +52,7 @@ package	libxkbcommon-dev	-	workspace,effect,package,bench	xkbcommon, the composi
 package	liblzma-dev	-	compile	liblzma, the one LZMA (decision 0039)
 package	libzstd-dev	-	compile	libzstd, which images and the cache are compressed with (decision 0039)
 package	zlib1g-dev	-	compile	zlib, deflate for DB-IP's database and the Archive Manager (decision 0039)
-package	libbz2-dev	-	workspace,effect,package,bench	libbz2, the Archive Manager's .bz2 (decision 0114)
+package	libbz2-dev	-	compile	libbz2, the Archive Manager's .bz2 (decision 0114) and a recipe's release compressed by bzip2, which the engine's runner unpacks (roadmap M24.4)
 package	libjemalloc-dev	-	compile	jemalloc, the allocator atomos links (decision 0039)
 package	libgstreamer1.0-dev	-	workspace,effect,package,bench	GStreamer, the Sound Recorder's capture, playback and decoding (decision 0111)
 package	libgstreamer-plugins-base1.0-dev	-	workspace,effect,package,bench	GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111)

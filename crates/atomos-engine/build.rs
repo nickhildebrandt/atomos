@@ -53,10 +53,11 @@ const KEPT: [(&str, &[&str], &str); 5] = [
     ),
     (
         "RECIPES",
-        &["facility"],
+        &["facility", "line"],
         "What a kept recipe's result is named by besides the recipe's own key \
          (decision 0056): the engine's code that ran it -- the facility, its \
-         environment and its sandbox.",
+         environment and its sandbox, and the line's run, which lays a plan's \
+         places and packs what it made for the store.",
     ),
 ];
 

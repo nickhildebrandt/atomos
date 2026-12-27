@@ -195,6 +195,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-base-line"
+version = "0.1.0"
+dependencies = [
+ "atomos-graph",
+ "atomos-hardware",
+ "atomos-recipe",
+]
+
+[[package]]
 name = "atomos-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -280,6 +289,7 @@ dependencies = [
 name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "thiserror",
 ]
 
@@ -611,6 +621,7 @@ dependencies = [
  "atomos-oci",
  "atomos-programs",
  "atomos-recipe",
+ "atomos-recipe-runner",
  "atomos-secret",
  "atomos-security-documents",
  "atomos-syscall",
@@ -763,6 +774,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-attestation",
  "atomos-authority-model",
+ "atomos-base-line",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-budget",
@@ -1721,6 +1733,22 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-recipe-runner"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-cargo",
+ "atomos-cryptography",
+ "atomos-epoch",
+ "atomos-recipe",
+ "bzip2",
+ "flate2",
+ "liblzma",
+ "thiserror",
+ "zstd",
 ]
 
 [[package]]

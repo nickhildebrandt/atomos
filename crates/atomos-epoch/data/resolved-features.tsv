@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	644ad977adbace96
+inputs	aae6ac0c0923a942
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -30,6 +30,7 @@ workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
+workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
@@ -169,6 +170,7 @@ workspace	atomos-qr 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
+workspace	atomos-recipe-runner 0.1.0	-
 workspace	atomos-recovery 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-release-index 0.1.0	-
@@ -550,6 +552,7 @@ workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
+workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
@@ -689,6 +692,7 @@ workspace-tests	atomos-qr 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
+workspace-tests	atomos-recipe-runner 0.1.0	-
 workspace-tests	atomos-recovery 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-release-index 0.1.0	-
@@ -1115,6 +1119,7 @@ atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
+atomos-cli	atomos-recipe-runner 0.1.0	-
 atomos-cli	atomos-recovery 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
@@ -1151,6 +1156,8 @@ atomos-cli	aya-obj 0.6.0	-
 atomos-cli	base64 0.23.1	alloc,std
 atomos-cli	bitflags 2.13.2	-
 atomos-cli	bytes 1.12.1	default,std
+atomos-cli	bzip2 0.6.1	bzip2-sys
+atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
 atomos-cli	cfg-if 1.0.5	-
 atomos-cli	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -1181,6 +1188,7 @@ atomos-cli	liblzma-sys 0.4.9	bindgen
 atomos-cli	libz-sys 1.1.33	-
 atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
+atomos-cli	memchr 2.8.3	alloc,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
 atomos-cli	object 0.40.0	coff,elf,macho,pe,read_core,std,write,write_core,write_std,xcoff
@@ -1195,8 +1203,10 @@ atomos-cli	roff 1.1.1	-
 atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
+atomos-cli	serde_core 1.0.228	std
 atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
+atomos-cli	serde_json 1.0.157	default,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
@@ -1293,6 +1303,7 @@ atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
+atomos-manual-build	atomos-recipe-runner 0.1.0	-
 atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
@@ -1335,6 +1346,8 @@ atomos-manual-build	brotli 9.1.6	alloc-stdlib,std
 atomos-manual-build	brotli-decompressor 6.4.2	alloc-stdlib,std
 atomos-manual-build	byteorder-lite 0.1.0	default,std
 atomos-manual-build	bytes 1.12.1	default,std
+atomos-manual-build	bzip2 0.6.1	bzip2-sys
+atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
 atomos-manual-build	cc 1.4.7	parallel
 atomos-manual-build	cfg-if 1.0.5	-
 atomos-manual-build	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -1437,8 +1450,10 @@ atomos-manual-build	rustix 1.1.7	alloc,default,fs,std
 atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
+atomos-manual-build	serde_core 1.0.228	std
 atomos-manual-build	serde_derive 1.0.228	default
 atomos-manual-build	serde_json 1.0.157	default,float_roundtrip,std
+atomos-manual-build	serde_json 1.0.157	default,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-

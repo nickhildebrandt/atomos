@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks"
+description = "The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks -- the format alone, whose line atomos-base-line holds"
 
 [package.metadata.atomos]
 domain = "build"
@@ -19,8 +19,9 @@ atomos-cargo = { workspace = true }
 # release's pin checked as SHA-256 (the cryptography standard of
 # 2026-12-13).
 atomos-cryptography = { workspace = true }
-# The line's recipes ordered by their inputs, each after what it is built
-# from, by the one dependency model's engine (decision 0159).
+# A line whose inputs cannot be built each after what it is built from,
+# refused with the one dependency model's engine's own error (decision
+# 0159), which atomos-base-line orders the line's recipes by.
 atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).

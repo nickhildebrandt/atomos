@@ -6,8 +6,9 @@
 //!
 //! A recipe is a file of atomos's configuration language (decision 0282:
 //! general words, closed shapes), one per release, beside the keys and tag
-//! objects it names, in this crate's `data/` -- the base line's
-//! definition. It says:
+//! objects it names, in `atomos-base-line`'s `data/` -- the base line's
+//! definition, a crate of its own, which this one, the format, does not
+//! hold. It says:
 //!
 //! - **the release** -- `name`, upstream's `version`, the `tag` every
 //!   citation is read at, and the moment it was `released`: when its
@@ -67,11 +68,60 @@
 //! ```
 //! use std::collections::BTreeMap;
 //!
+//! use atomos_hardware::level::BASELINE;
 //! use atomos_recipe::key::{Compilers, Environment, Given};
-//! use atomos_recipe::line::{self, BASE};
 //! use atomos_recipe::plan::plan;
+//! use atomos_recipe::profile::PROFILE;
+//! use atomos_recipe::{Layout, Line};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // A line: the one baseline, the one build profile, and a layout.
+//! let line = Line {
+//!     baseline: BASELINE,
+//!     profile: PROFILE,
+//!     layout: Layout {
+//!         prefix: "/usr",
+//!         libraries: "/usr/lib",
+//!         configuration: "/etc",
+//!         state: "/var",
+//!         runtime: "/run",
+//!     },
+//! };
+//! // A recipe, read from its file's text: the kernel's headers.
+//! let recipe = atomos_recipe::read(
+//!     "linux-headers",
+//!     r#"
+//! name: linux-headers
+//! version: 7.3.10
+//! tag: v7.3.10
+//! released: 2026-12-19T12:52:41Z
+//! licence:
+//!   expression: GPL-2.0-only WITH Linux-syscall-note
+//!   verified_in: [COPYING:3]
+//! source:
+//!   url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+//!   sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
+//!   size: 162733828
+//!   signature:
+//!     url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+//!     over: decompressed
+//!     key:
+//!       file: linux.asc
+//!       sha256: 74011aacc95cce68bf221c6f5a2d9fed0d8e370a985816ea423eafeccc26f781
+//! watch:
+//!   kernel: longterm
+//!   fixes_in: point
+//!   limited_by: openzfs
+//! build:
+//!   headers: {}
+//! check:
+//!   none: "headers only: nothing of them is compiled that a suite could test"
+//! outputs:
+//!   runtime: []
+//!   development:
+//!     - directory: /usr/include/linux
+//! "#,
+//! )?;
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
 //! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
 //! let given = Given {
@@ -80,14 +130,12 @@
 //!     compilers: &compilers,
 //!     inputs: &BTreeMap::new(),
 //! };
-//! for recipe in line::recipes()? {
-//!     // Every command and variable of its build, before anything runs.
-//!     let planned = plan(&recipe, &BASE);
-//!     // The key its result is kept under, of what its build reads.
-//!     let keyed = recipe.keyed(&BASE, &given)?;
-//!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
-//!     assert!(!planned.steps.is_empty());
-//! }
+//! // Every command and variable of its build, before anything runs.
+//! let planned = plan(&recipe, &line);
+//! // The key its result is kept under, of what its build reads.
+//! let keyed = recipe.keyed(&line, &given)?;
+//! assert_eq!(keyed, recipe.keyed(&line, &given)?);
+//! assert!(!planned.steps.is_empty());
 //! # Ok(())
 //! # }
 //! ```
@@ -100,7 +148,10 @@
 //! builds: the engine's build facility runs a plan, and its
 //! `atomos_engine::release` holds a fetched release to the recipe's source,
 //! on the engine's own OpenPGP reader (decision 0024) -- one verifier,
-//! which this crate's types describe and do not run.
+//! which this crate's types describe and do not run. And it holds no recipe
+//! of the line: those are `atomos-base-line`'s, which the code that carries
+//! a plan out does not link, so that a recipe added or changed moves no
+//! other recipe's key (roadmap M24.4).
 
 #![forbid(unsafe_code)]
 
@@ -110,7 +161,6 @@ pub mod compiler;
 pub mod effective;
 pub mod input;
 pub mod key;
-pub mod line;
 pub mod options;
 pub mod outputs;
 pub mod plan;
@@ -257,7 +307,7 @@ impl TryFrom<RawRecipe> for Recipe {
         {
             return Err(Contradiction::KernelProfile);
         }
-        raw.profile.fit(language, &line::BASE.profile)?;
+        raw.profile.fit(language, &profile::PROFILE)?;
         if matches!(raw.check, Check::Targets { .. }) && !matches!(raw.build, Build::Makefile(_)) {
             return Err(Contradiction::CheckTargets);
         }
@@ -438,6 +488,17 @@ impl Layout {
         }
     }
 }
+
+/// A layout of the tests' own making, as a line lays one out: merged
+/// `/usr`, one library directory, the system's state where the FHS puts it.
+#[cfg(test)]
+const LAYOUT: Layout = Layout {
+    prefix: "/usr",
+    libraries: "/usr/lib",
+    configuration: "/etc",
+    state: "/var",
+    runtime: "/run",
+};
 
 /// The base line: what every recipe of it is built with besides itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -87,6 +87,17 @@ impl Digest {
     }
 }
 
+impl From<[u8; 32]> for Digest {
+    /// The digest of the SHA-256 `bytes`: what a hash already held as its
+    /// 32 bytes names, which no reading can refuse.
+    fn from(bytes: [u8; 32]) -> Self {
+        Self {
+            rendered: format!("sha256:{}", hex::encode(bytes)),
+            bytes,
+        }
+    }
+}
+
 impl std::fmt::Display for Digest {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.rendered)
@@ -126,6 +137,19 @@ mod tests {
             verified(&digest, Vec::new()).expect("the empty blob"),
             Vec::<u8>::new()
         );
+    }
+
+    /// Requirement: a SHA-256 held as its 32 bytes is the digest a
+    /// registry writes of it -- one name, one spelling -- with nothing to
+    /// refuse. Technique: example-based, the empty blob's. Oracle: the
+    /// digest read from its written form, and the blob it names.
+    #[test]
+    fn a_digest_of_its_bytes_is_the_one_read_from_its_name() {
+        let bytes = atomos_cryptography::digest::sha256(b"");
+        let digest = Digest::from(bytes);
+        assert_eq!(digest, Digest::read(EMPTY).expect("a digest"));
+        assert_eq!(digest.to_string(), EMPTY);
+        assert!(digest.names(b""));
     }
 
     #[test]

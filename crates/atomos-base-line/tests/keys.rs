@@ -6,9 +6,9 @@
 
 use std::collections::BTreeMap;
 
+use atomos_base_line::BASE;
 use atomos_recipe::input::{Undeclared, Use};
 use atomos_recipe::key::{Change, Compilers, Digests, Environment, Given, Keyed, Unkeyed};
-use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::{Recipe, read};
 use proptest::prelude::*;
@@ -95,7 +95,7 @@ fn the_page_s_example_of_inputs_names_recipes_of_the_line() {
         .find(|yaml| yaml.starts_with("inputs:\n"))
         .expect("the page's example of inputs");
     let recipe = xz_with(example).expect("the example, read");
-    let line: Vec<String> = (line::recipes().expect("the line").iter())
+    let line: Vec<String> = (atomos_base_line::recipes().expect("the line").iter())
         .map(|each| each.name.to_string())
         .collect();
     assert!(recipe.inputs.iter().count() >= 2, "{example}");
@@ -195,7 +195,7 @@ fn a_build_is_laid_with_exactly_what_its_key_holds() {
         ]
     );
     // A cargo recipe is given Rust beside its C compiler.
-    let zlib = line::recipes()
+    let zlib = atomos_base_line::recipes()
         .expect("the line")
         .into_iter()
         .find(|recipe| recipe.name.as_str() == "zlib-rs")
@@ -545,7 +545,7 @@ fn each_input_is_found_at_its_own_place() {
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
     );
     // Without inputs: no directory at all, the environment's none.
-    for recipe in line::recipes().expect("the line's recipes") {
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let alone = plan(&recipe, &BASE);
         let searched: Vec<&str> = (alone.environment.iter())
             .filter(|(name, _)| name.starts_with("PKG_CONFIG"))
@@ -615,7 +615,7 @@ fn pkg_config_finds_no_library_but_the_inputs_a_plan_lays() {
         )]),
         own
     );
-    for recipe in line::recipes().expect("the line's recipes") {
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let searched = searched_by(&recipe);
         assert_eq!(listed(&searched), 0, "{}: {searched:?}", recipe.name);
     }

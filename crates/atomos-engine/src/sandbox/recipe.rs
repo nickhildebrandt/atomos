@@ -59,7 +59,7 @@ const WRITABLE: [(&str, &str, u32); 3] = [
 
 /// What the sandbox mounts in a recipe's root besides [`WRITABLE`]: made in
 /// it, where missing, before it becomes read-only.
-const MOUNTED: [&str; 3] = ["proc", "sys", "dev"];
+pub(super) const MOUNTED: [&str; 3] = ["proc", "sys", "dev"];
 
 /// Lay `recipe` down in `place`, as the builder: its root, every mode as it
 /// says and every path the builder's own, with the places the sandbox mounts
@@ -114,7 +114,7 @@ fn sources_laid(directory: &Path, sources: &[Source<'_>]) -> Result<(), std::io:
 
 /// `name`, where it is one name of a file in a directory: no slash, not
 /// empty, and neither `.` nor `..`, which would lay a source somewhere else.
-fn one_name(name: &str) -> Result<&str, std::io::Error> {
+pub(super) fn one_name(name: &str) -> Result<&str, std::io::Error> {
     if name.is_empty() || name.contains('/') || name == "." || name == ".." {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -127,7 +127,7 @@ fn one_name(name: &str) -> Result<&str, std::io::Error> {
 /// A directory to mount on at `relative` in `root`, made where missing:
 /// [`super::place`]'s refusal of a way there that is not a directory, said
 /// as an error of the tree on the way in.
-fn mount_point(root: &Path, relative: &str) -> Result<(), std::io::Error> {
+pub(super) fn mount_point(root: &Path, relative: &str) -> Result<(), std::io::Error> {
     super::place(root, relative)
         .map(drop)
         .map_err(|error| std::io::Error::other(atomos_error::said(&error)))
@@ -206,7 +206,7 @@ fn mount(place: &Path) -> Result<PathBuf, Error> {
 /// `source` bound at `target`, then made `flags` there besides what the
 /// mount it came from has and a namespace may not take away (`mount(2)`,
 /// "locked" flags): a bind takes none of them by itself.
-fn bound(
+pub(super) fn bound(
     source: &Path,
     target: &Path,
     flags: atomos_syscall::mount::MountFlags,

@@ -58,15 +58,15 @@
 
 use serde::Deserialize;
 
-use crate::value::{GitObject, Https, Sha256, Word};
+use crate::value::{GitObject, Https, HttpsFile, Sha256, Word};
 
 /// The release's file: where it is, what it is, and how its project says
 /// so.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawSource")]
 pub struct Source {
-    /// Where the release is.
-    pub url: Https,
+    /// Where the release is: an address that names its file.
+    pub url: HttpsFile,
     /// What atomos pins it by.
     pub pin: Pin,
     /// How its project authenticates it.
@@ -260,7 +260,7 @@ pub enum Unsound {
     Unexplained,
     /// An address that names no file.
     #[error("{0} names no file")]
-    Fileless(String),
+    Fileless(Https),
     /// None, or more than one, of the four kinds.
     #[error(
         "a source is authenticated in one way: signature, checksums, tag, commit or unsigned -- \
@@ -319,9 +319,7 @@ impl TryFrom<RawSource> for Source {
             }
             kinds.push(Authentication::Unsigned { reason, announced });
         }
-        if raw.url.file().is_none() {
-            return Err(Unsound::Fileless(raw.url.to_string()));
-        }
+        let url = HttpsFile::try_from(raw.url).map_err(Unsound::Fileless)?;
         let authentication = kinds
             .pop()
             .filter(|_| kinds.is_empty())
@@ -336,7 +334,7 @@ impl TryFrom<RawSource> for Source {
             }
         };
         Ok(Self {
-            url: raw.url,
+            url,
             pin,
             authentication,
         })
@@ -398,6 +396,26 @@ mod tests {
     /// bytes, every other kind by its file's (the coordinator's ruling on
     /// block gnupart, 2026-12-24). Technique: equivalence partitioning.
     /// Oracle: the shapes' rules.
+    /// Requirement: a source hands on the file its address names, as it was
+    /// read -- the last part of its path -- so that no reader of it asks
+    /// again and has a case of none to answer (roadmap M24.4). Technique:
+    /// example-based, a file below directories. Oracle: the address's last
+    /// part.
+    #[test]
+    fn a_source_hands_on_the_file_its_address_names() {
+        let source = atomos_yaml::read::<Source>(&format!(
+            "url: https://example.org/releases/1.3/zlib-1.3.1.tar.xz\nsha256: {}\nsize: 1\n\
+             unsigned:\n  reason: x\n  announced: https://a.org/news\n",
+            "0".repeat(64)
+        ))
+        .expect("a source");
+        assert_eq!(source.url.file(), "zlib-1.3.1.tar.xz");
+        assert_eq!(
+            source.url.to_string(),
+            "https://example.org/releases/1.3/zlib-1.3.1.tar.xz"
+        );
+    }
+
     #[test]
     fn a_source_is_authenticated_in_exactly_one_way() {
         let head = format!(

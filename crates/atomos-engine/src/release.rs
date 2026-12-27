@@ -155,14 +155,16 @@ pub enum Unverified {
 /// fetched it -- the build facility, the watch (M24.9), the bump of a pin
 /// (M24.12). For a tag, `tag` is the recipe's tag, which the tag object
 /// must name; `released` is the moment the recipe says the release was
-/// signed at, which the project's signature must say.
+/// signed at, which the project's signature must say -- none for a release
+/// beside a recipe's own, whose moment no recipe says and whose
+/// `SOURCE_DATE_EPOCH` is its recipe's.
 ///
 /// # Errors
 ///
 /// [`Unverified`], saying which part does not hold.
 pub fn verify(
     source: &Source,
-    (tag, released): (&str, &Moment),
+    (tag, released): (&str, Option<&Moment>),
     file: &[u8],
     evidence: Evidence<'_>,
     now: SystemTime,
@@ -213,7 +215,7 @@ pub fn verify(
     let named = format!("the key {}", key.file);
     let pin = key.sha256.to_string();
     if let Authentication::Checksums { url: list, .. } = &source.authentication {
-        let name = source.url.file().unwrap_or_default();
+        let name = source.url.file();
         let list = list.to_string();
         let listing = listing(
             &list,
@@ -222,7 +224,9 @@ pub fn verify(
             (&found.to_string(), name),
             now,
         )?;
-        dated(&list, released, &listing.moments)?;
+        if let Some(released) = released {
+            dated(&list, released, &listing.moments)?;
+        }
         return Ok(Verified {
             kind,
             signers: listing.signers,
@@ -254,7 +258,9 @@ pub fn verify(
     } else {
         verify_detached(&keyring, file, said, now).map_err(refused)?
     };
-    dated(&url, released, &held.moments)?;
+    if let Some(released) = released {
+        dated(&url, released, &held.moments)?;
+    }
     Ok(Verified {
         kind,
         signers: held.signers,

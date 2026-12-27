@@ -5,7 +5,8 @@
 //! of TOML that refuses what it cannot place; the features cargo resolves
 //! in each build root, as the CI's driver writes them down and the cache
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
-//! read from ([`tree`]); and FNV-1a ([`fnv`]).
+//! read from ([`tree`]); the checksum file of a crate laid as a directory
+//! source ([`vendored`]); and FNV-1a ([`fnv`]).
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
@@ -23,6 +24,7 @@ pub mod manifest;
 pub mod resolved;
 mod toml;
 pub mod tree;
+pub mod vendored;
 
 use std::path::PathBuf;
 

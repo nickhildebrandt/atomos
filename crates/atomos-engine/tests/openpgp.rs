@@ -576,7 +576,7 @@ fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
 #[test]
 fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
     let openssl = std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-recipe/data/keys/openssl.asc"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-base-line/data/keys/openssl.asc"),
     )
     .expect("OpenSSL's key, as its recipe carries it");
     // A moment after the last of the three was signed, before expat's key

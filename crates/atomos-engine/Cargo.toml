@@ -105,6 +105,9 @@ atomos-programs = { workspace = true }
 # The base line's recipes, whose sources the one verification of a release
 # holds to their pins and their projects' signatures (roadmap M24.2).
 atomos-recipe = { workspace = true }
+# A recipe's plan carried out inside the recipe sandbox by the one runner,
+# whose epoch is every recipe key's protocol part (roadmap M24.4).
+atomos-recipe-runner = { workspace = true }
 # The keys a build makes or is handed -- SSH's, WireGuard's, Secure Boot's
 # and the PCR policy's private halves -- in the one box, wiped and never
 # printed (decision 0156).
@@ -143,6 +146,11 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# The line's recipes, its toolchain and the keys they name: the base laid
+# from the line's own outputs, each release's pin held to its project's key,
+# and the toolchain's root held to no file of the environment (roadmap
+# M24.3, M24.5).
+atomos-base-line = { workspace = true }
 # The velocity brake's limits a test's published machine carries (decision
 # 0097); its units are the updates module's.
 atomos-brake = { workspace = true }
