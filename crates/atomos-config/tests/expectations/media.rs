@@ -60,11 +60,7 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
     // Pointed at the hardware's line, the one a sound card is named on.
     let starts = claim(&claimed, "media:sound/starts_for_a_person");
     assert_eq!(
-        (
-            starts.origin.field.as_str(),
-            starts.origin.line,
-            starts.level
-        ),
+        (starts.origin.field(), starts.origin.line(), starts.level),
         ("hardware", Some(2), Level::One)
     );
     assert_eq!(starts.breaker, Breaker::OfItsKind);
@@ -118,7 +114,7 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
         let clock = claim(&claimed, &format!("media:sound/clock/{setting}"));
         assert_eq!(clock.level, Level::Three);
         assert_eq!(
-            (clock.origin.field.as_str(), clock.origin.line),
+            (clock.origin.field(), clock.origin.line()),
             ("hardware", Some(1))
         );
         assert_eq!(
@@ -184,16 +180,16 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
         SOUND + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len()
     );
     let gtk = claim(&claimed, "media:gstreamer/gtk4");
-    assert_eq!(gtk.origin.field, "desktop");
+    assert_eq!(gtk.origin.field(), "desktop");
     // The consented ones are the consent's: said at its line in the
     // project's file.
     for id in ["media:gstreamer/va", "media:gstreamer/libav"] {
         let consented = claim(&claimed, id);
         assert_eq!(
             (
-                consented.origin.field.as_str(),
-                consented.origin.line,
-                consented.origin.in_project
+                consented.origin.field(),
+                consented.origin.line(),
+                consented.origin.in_project()
             ),
             ("proprietary", Some(1), true),
             "{id}"
@@ -227,7 +223,7 @@ fn the_claims_say_the_line_that_brought_the_stack() {
     let claimed = claims("hardware:\n  - intel_graphics\n  - audio\n");
     let started = claim(&claimed, "media:sound/starts_for_a_person");
     assert_eq!(
-        (started.origin.field.as_str(), started.origin.line),
+        (started.origin.field(), started.origin.line()),
         ("hardware", Some(3))
     );
 }
@@ -323,7 +319,7 @@ fn each_kind_of_account_that_is_no_person_s_is_asked_in_a_session_of_its_own() {
             &format!("media:sound/not_for_system_accounts/{account}"),
         );
         assert_eq!(
-            (claim.level, claim.origin.field.as_str()),
+            (claim.level, claim.origin.field()),
             (Level::Three, "hardware")
         );
         let Check::CommandSucceeds { argv } = &claim.check else {
