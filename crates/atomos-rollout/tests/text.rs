@@ -145,7 +145,7 @@ fn a_plan_with_no_machine_on_the_version_or_left_writes_neither_heading() {
 #[test]
 fn a_plan_is_named_by_the_sha_256_of_its_text() {
     // Computed apart from atomos, over the text above.
-    let digest = atomos_update::manifest::sha256(
+    let digest = atomos_update_interface::sha256(
         "959d939abcf9d5ae0af1de9f8655a28c019bc03b81228c0c7fb8b76d56d36868",
     );
     assert_eq!(Some(of_every_kind().digest()), digest);

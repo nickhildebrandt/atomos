@@ -23,7 +23,7 @@ use atomos_init::slot::{VERSION, field};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stated {
     /// Its version, `IMAGE_VERSION`, where it names one written as a
-    /// version is (`20261209T0130Z`, [`crate::manifest::is_version`]).
+    /// version is (`20261209T0130Z`, [`atomos_update_interface::is_version`]).
     pub version: Option<String>,
     /// The SHA-256 of its declaration, where it carries one in lowercase
     /// hexadecimal ([`atomos_brake::declaration::FIELD`]).
@@ -37,10 +37,10 @@ impl Stated {
     pub fn read(text: &str) -> Self {
         Self {
             version: field(text, VERSION)
-                .filter(|version| crate::manifest::is_version(version))
+                .filter(|version| atomos_update_interface::is_version(version))
                 .map(str::to_owned),
             declaration: field(text, atomos_brake::declaration::FIELD)
-                .and_then(crate::manifest::sha256),
+                .and_then(atomos_update_interface::sha256),
         }
     }
 
@@ -149,7 +149,7 @@ mod tests {
         fn any_text_reads(text in ".{0,200}") {
             let stated = Stated::read(&text);
             if let Some(version) = stated.version {
-                prop_assert!(crate::manifest::is_version(&version));
+                prop_assert!(atomos_update_interface::is_version(&version));
             }
         }
     }
