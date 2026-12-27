@@ -25,10 +25,8 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_system_settings::page::Page;
 use atomos_system_settings::varlink::PERMISSION_DENIED;
-use atomos_system_settings_model::datetime::Synchronisation;
+use atomos_system_settings_model::datetime::{self, ClockFormat, Synchronisation};
 use atomos_system_settings_model::panel::Panel;
-use atomos_system_settings_model::text::Text;
-use atomos_system_settings_model::view::Kind;
 use atomos_testkit::timeout::Timeout;
 use atomos_time_interface::{Standing, WATCH};
 use atomos_varlink::message::Reply;
@@ -72,14 +70,17 @@ const SAYABLE: [Synchronisation; 6] = [
     Synchronisation::Denied,
 ];
 
-/// The synchronisation `page`'s row says, by its value and its line; none
-/// where the page shows no such row.
+/// The synchronisation `page`'s row says, by its value and its line -- the
+/// row the page's model shows for each -- none where the page shows no
+/// such row.
 fn synchronisation(page: &Page) -> Option<Synchronisation> {
     let view = page.view();
     let row = view.row("date-time", "synchronisation")?;
     SAYABLE.into_iter().find(|said| {
-        row.kind == Kind::Value(said.said().map(Text::of))
-            && row.subtitle == Some(Text::of(said.line()))
+        let modelled = datetime::view(*said, "", None, ClockFormat::Hours24);
+        modelled
+            .row("date-time", "synchronisation")
+            .is_some_and(|shown| shown.kind == row.kind && shown.subtitle == row.subtitle)
     })
 }
 
