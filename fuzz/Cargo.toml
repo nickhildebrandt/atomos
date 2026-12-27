@@ -166,9 +166,10 @@ atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
 # `read_release_file`, `read_packages_index`, `read_deb_members`).
 atomos-debian = { path = "../crates/atomos-debian" }
 # DNS's wire format, read once for the project (decision 0271): a message
-# and a name (`read_dns_message`, `read_dns_name`), the code of an
-# answer believed (`read_dns_answer`), and messages on a stream after their
-# lengths (`read_dns_frames`).
+# and a name (`read_dns_message`, `read_dns_name`), EDNS's and DNSSEC's
+# records (`read_dns_records`), the code of an answer believed
+# (`read_dns_answer`), and messages on a stream after their lengths
+# (`read_dns_frames`).
 atomos-dns = { path = "../crates/atomos-dns" }
 # The kernel's FUSE requests as the document store reads and its views
 # answer them, and a call to the store (`read_document_store_input`,
@@ -953,6 +954,10 @@ path = "targets/read_dns_message.rs"
 [[bin]]
 name = "read_dns_name"
 path = "targets/read_dns_name.rs"
+
+[[bin]]
+name = "read_dns_records"
+path = "targets/read_dns_records.rs"
 
 [[bin]]
 name = "read_ruleset"
