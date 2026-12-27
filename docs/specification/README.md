@@ -94,7 +94,7 @@ source that owes them named in the inventory.
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | ENV | Development environments: a person's Debian stable userland, laid by atomos's bootstrapper and run as it is ([decision 0298](../decisions/0298-development-environments.md)) | `REQ-ENV-<n>` | [environments.md](environments.md) | -- |
 | QR | QR codes: the reader and the one writer of `atomos-qr`, and the Camera that reads its viewfinder with them | `REQ-QR-<n>` | [qr.md](qr.md) | `atomos-qr`; `crates/atomos-camera/src/codes.rs` |
-| DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols`, `atomos-semantics` |
+| DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols`, `atomos-semantics`, `atomos-view` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
 | STATUS | What a machine says of itself: the five verdicts and the categories, a reading judged, the two tiers, the summary and its exit code, the pages and the JSON of `atomos status` | `REQ-STATUS-<n>` | [status.md](status.md) | `atomos-status`; `crates/atomos-catalogue/src/status.rs` |
@@ -2338,6 +2338,7 @@ at the rates that measurement assumes.
 | crates/atomos-vault/src/ssh/pattern.rs | critical | REQ-VAULT-225; REQ-LOGIN-112 | decides whether two projects' trusted patterns overlap |
 | crates/atomos-vault/src/ssh/revocation.rs | critical | REQ-VAULT-224; REQ-LOGIN-110 | writes the key revocation list every image carries |
 | crates/atomos-version/ | major | [0068](../decisions/0068-every-program-names-its-commit.md) | the version and commit every program states; an error misstates what runs |
+| crates/atomos-view/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); R4.3 | what every window of the desktop shows of its state, so an error leaves a screen stale, shows an entry in another's place or runs a handler a view no longer gives |
 | crates/atomos-wake/ | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | the one holder of CAP_WAKE_ALARM; its bounds keep what a caller gains to what the person may ask anyway |
 | crates/atomos-wake/src/peer.rs | major | REQ-PERM-68 | who may ask for a wake |
 | crates/atomos-wake/src/serving.rs | major | REQ-PERM-68; REQ-PERM-69 | accepts and judges connections |
