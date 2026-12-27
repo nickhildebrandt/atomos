@@ -19,7 +19,7 @@
 //! the overview's component, or the active window, or nowhere while the
 //! compositor holds it or the session is away from the front of its seat.
 
-use atomos_wayland::seat::Modifiers;
+use atomos_wayland::seat::{Modifiers, ResolvedKey};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use atomos_wayland_server::ObjectId;
@@ -27,6 +27,8 @@ use atomos_wayland_server::Resource;
 
 use super::responsiveness::Awaited;
 use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
+use crate::input::keyboard::Resolution;
+use crate::input::milliseconds;
 
 /// What is kept of a window no longer shown, to say it went: its surface,
 /// its number, and whether the shell was told of it.
@@ -204,24 +206,32 @@ impl Desktop {
         self.repick(time);
     }
 
-    /// The key `code` pressed or released at `time`, told to the input
-    /// method where it takes keys, else to the client with the keyboard's
+    /// The key `code` pressed or released at `time_us`, meaning
+    /// `resolution`, told to the input method uncomposed where it takes
+    /// keys, else
+    /// composed by the seat's composer to the client with the keyboard's
     /// focus.
-    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
-        if !self.key_to_input_method(time, code, pressed) {
-            self.key_to_client(time, code, pressed);
+    pub fn key(&mut self, time_us: i64, code: u32, pressed: bool, resolution: &Resolution) {
+        if !self.key_to_input_method(time_us, code, pressed, resolution) {
+            self.type_to_client(milliseconds(time_us), code, pressed, resolution);
         }
     }
 
-    /// The key `code` pressed or released at `time`, told to the client
-    /// with the keyboard's focus.
-    pub(super) fn key_to_client(&mut self, time: u32, code: u32, pressed: bool) {
+    /// The key `code` pressed or released at `time`, meaning `resolved`,
+    /// told to the client with the keyboard's focus.
+    pub(super) fn key_to_client(
+        &mut self,
+        time: u32,
+        code: u32,
+        pressed: bool,
+        resolved: &ResolvedKey,
+    ) {
         let client = self
             .seat
             .keyboard_focus()
             .and_then(|surface| surface.client())
             .map(|client| client.id());
-        if let Some((serial, client)) = self.seat.key(time, code, pressed).zip(client) {
+        if let Some((serial, client)) = self.seat.key(time, code, pressed, resolved).zip(client) {
             if pressed {
                 self.want_answer(client.clone(), Awaited::Press);
                 self.pressed = Some(Press {
@@ -248,6 +258,7 @@ impl Desktop {
     /// went up.
     pub fn forget_keys(&mut self) {
         self.seat.forget_keys();
+        self.text_composer.forget_keys();
         self.input_method_keys_lost();
     }
 
