@@ -207,7 +207,6 @@ fn assemble_one(
         project: project.name.value.clone(),
         machine: None,
         from_the_project: Vec::new(),
-        written_empty: None,
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
