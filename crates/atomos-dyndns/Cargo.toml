@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271).
 atomos-dns = { workspace = true }
+# Where its settings are and its credential's name, which the build names
+# too (decision 0367, §5d rule 4).
+atomos-dyndns-interface = { workspace = true }
 atomos-error = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
