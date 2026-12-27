@@ -482,14 +482,58 @@ fn a_daemon_is_hardened_as_it_is_described() {
         // Its configuration directory's mode as its package has it, in the
         // four digits systemd reads.
         "ConfigurationDirectoryMode=2750\n",
-        // The ceiling of tasks it declares -- bluetoothd's one -- which the
-        // build sums over the workload's units against its bound.
-        "TasksMax=1\n",
+        // The ceiling of tasks it declares -- bluetoothd's one -- with room
+        // for the helper systemd's executor forks beside itself while it
+        // sets up the state directory (measured 2026-12-27: at one, every
+        // start failed with EAGAIN before bluetoothd ran); the build sums
+        // it over the workload's units against its bound.
+        "TasksMax=2\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
     assert!(!written.contains("ProtectClock=yes"), "{written}");
     assert!(!written.contains("PrivateDevices"), "{written}");
+}
+
+/// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
+    // Its program's tasks where its start holds no more; the executor and
+    // its helper for a state directory the drop-in gives it; and with PAM's
+    // process beside them, as its package's unit says `PAMName=` -- the
+    // drop-in's settings read over the package's.
+    let ceiling = |packaged: Option<&str>, state: Option<&'static str>, tasks: u32| {
+        let mut image = common::image();
+        if let Some(unit) = packaged {
+            image
+                .put(
+                    "/usr/lib/systemd/system/quiet.service",
+                    atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+                )
+                .expect("the package's unit");
+        }
+        harden(
+            &mut image,
+            &Daemon {
+                state,
+                tasks: Some(tasks),
+                ..QUIET
+            },
+        )
+        .expect("hardened");
+        let written = quiet_drop_in(&image);
+        written
+            .lines()
+            .find_map(|line| line.strip_prefix("TasksMax="))
+            .map_or_else(|| panic!("no TasksMax= in:\n{written}"), str::to_owned)
+    };
+    assert_eq!(ceiling(None, None, 1), "1");
+    assert_eq!(ceiling(None, Some("quiet"), 1), "2");
+    assert_eq!(ceiling(None, Some("quiet"), 5), "5");
+    let session = "[Service]\nExecStart=/usr/bin/quiet\nPAMName=login\n";
+    assert_eq!(ceiling(Some(session), Some("quiet"), 1), "3");
+    let emptied = "[Service]\nExecStart=/usr/bin/quiet\nStateDirectory=quiet\n";
+    assert_eq!(ceiling(Some(emptied), None, 1), "2");
 }
 
 #[test]

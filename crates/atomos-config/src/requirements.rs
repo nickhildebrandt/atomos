@@ -362,6 +362,45 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
     ))
 }
 
+/// A unit whose `TasksMax=` is a number below the tasks its start holds
+/// before its program runs ([`crate::layers::start_tasks`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Starting {
+    /// The unit's name.
+    pub unit: String,
+    /// Its `TasksMax=`.
+    pub most: u64,
+    /// The tasks its start holds at once.
+    pub start: u64,
+}
+
+/// The finding of the units `units`, whose ceilings of tasks are below what
+/// their starts hold: each named with its ceiling and its start's tasks.
+/// None where there is none.
+#[must_use]
+pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
+    if units.is_empty() {
+        return None;
+    }
+    let named: Vec<String> = units
+        .iter()
+        .map(|unit| {
+            format!(
+                "{} holds {} at most and its start {}",
+                unit.unit, unit.most, unit.start
+            )
+        })
+        .collect();
+    Some(Warning::new(
+        &warnings::UNIT_TASKS_BELOW_ITS_START,
+        format!(
+            "{}: systemd's executor and the helpers it forks beside itself while it sets a unit \
+             up are refused a task, and the unit fails at every start before its program runs",
+            named.join("; ")
+        ),
+    ))
+}
+
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
 /// tasks ([`crate::layers::workload_tasks`]) holds `tasks` where the
 /// image's other slices keep `kept` percent of it: the most there is where
@@ -2156,6 +2195,35 @@ mod tests {
             nowhere.text.ends_with("the sum fits on no machine"),
             "{}",
             nowhere.text
+        );
+    }
+
+    /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_unit_whose_ceiling_is_below_its_start_is_refused_by_name() {
+        // None where every start fits; each unit below its start named,
+        // with its ceiling and what its start holds.
+        use super::{Starting, ceilings_below_their_starts};
+        assert_eq!(ceilings_below_their_starts(&[]), None);
+        let refused = ceilings_below_their_starts(&[
+            Starting {
+                unit: "bluetooth.service".to_owned(),
+                most: 1,
+                start: 2,
+            },
+            Starting {
+                unit: "a.service".to_owned(),
+                most: 2,
+                start: 3,
+            },
+        ])
+        .expect("refused");
+        assert_eq!(refused.id(), "unit-tasks-below-its-start");
+        assert_eq!(
+            refused.text,
+            "bluetooth.service holds 1 at most and its start 2; a.service holds 2 at most and its \
+             start 3: systemd's executor and the helpers it forks beside itself while it sets a \
+             unit up are refused a task, and the unit fails at every start before its program runs"
         );
     }
 
