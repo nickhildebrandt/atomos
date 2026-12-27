@@ -10,9 +10,10 @@
 //! the person's PipeWire, which holds the card for the session, and is not
 //! asked here.
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "sound";
@@ -89,8 +90,8 @@ pub fn read(text: &str) -> Result<Vec<Card>, Error> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
-    let mut record = Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Failed,
@@ -164,12 +165,12 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
 mod tests {
     use std::fmt::Write as _;
 
+    use atomos_test_record::Verdict;
     use proptest::prelude::*;
 
     use super::{Card, Error, read, run};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     const LAPTOP: &str = " 0 [sofhdadsp      ]: sof-hda-dsp - sof-hda-dsp\n\
                       HP-HPEliteBook65015.6inchG10NotebookPC-SBKPFV3-8B8C\n";
