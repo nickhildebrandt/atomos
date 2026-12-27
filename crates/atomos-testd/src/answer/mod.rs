@@ -22,6 +22,7 @@ use running::{dated, output_of};
 pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
 pub(crate) use running::{Ran, Running, output_within, ran_once, start, talk_to};
 
+mod anew;
 mod attack;
 mod command;
 mod password;
@@ -198,6 +199,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_the_clock(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = anew::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::journal::about(kind, &fields) {
