@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# What became of a case, in the status every format of atomos's own record
+# says (`atomos_test_record::Status`): one word for CTRF's `other` and a
+# skip, decided once.
+atomos-test-record = { workspace = true }
 # A JUnit report, read by atomos's one XML reader under the bounds a
 # document from anyone is held to.
 atomos-xml = { workspace = true }
