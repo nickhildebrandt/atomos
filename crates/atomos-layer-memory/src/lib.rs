@@ -169,9 +169,9 @@ impl Own {
     }
 
     /// The text the image carries of it, below its header, which
-    /// `atomos-init` reads back (`atomos_init::layers::read_own`): a line
-    /// for each number, its word first -- `held`, `kept` for each share,
-    /// `above` and `before` -- in decimal.
+    /// `atomos-init` reads back (`atomos_init_interface::layers::read_own`):
+    /// a line for each number, its word first -- `held`, `kept` for each
+    /// share, `above` and `before` -- in decimal.
     #[must_use]
     pub fn text(&self) -> String {
         use std::fmt::Write as _;

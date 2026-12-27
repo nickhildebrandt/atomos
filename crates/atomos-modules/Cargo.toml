@@ -327,6 +327,9 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
+# The places of the layers' memory and of the sealed secrets as PID 1 reads
+# them, in what it shares with the programs after it (§5d rule 4).
+atomos-init-interface = { workspace = true }
 atomos-json = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.

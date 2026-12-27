@@ -974,7 +974,8 @@ fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
     // (nothing, a machine ID). Oracle: the ESP read back. And its name is
     // the one atomos-init reads, in whichever case, as FAT names are.
     assert!(
-        disk::HOST_KEY_TO_MAKE.eq_ignore_ascii_case(atomos_init::sealed_key::HOST_KEY.mark),
+        disk::HOST_KEY_TO_MAKE
+            .eq_ignore_ascii_case(atomos_init_interface::sealed_key::HOST_KEY.mark),
         "{}",
         disk::HOST_KEY_TO_MAKE
     );

@@ -228,7 +228,7 @@ fn vouched_for(at: &Path, key: &str) {
 /// update leaves in place.
 fn rebuilt_keeping_the_esp(at: &Path, build: &dyn Fn()) {
     let kept = [
-        atomos_init::sealed_key::HOST_KEY.sealed,
+        atomos_init_interface::sealed_key::HOST_KEY.sealed,
         atomos_init::host_identity::RECORD,
     ]
     .map(|place| {

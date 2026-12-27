@@ -30,7 +30,7 @@
 //!
 //! How much memory that is, only the machine knows: `atomos-init` works the
 //! floor and the workload's bounds out of the memory at every start and lays
-//! them over the two slices (`atomos_init::layers`). What the machine holds
+//! them over the two slices (`atomos_init_interface::layers`). What the machine holds
 //! of its own while it runs -- the kernel, systemd and the base's services,
 //! as the requirements measured them for this configuration
 //! ([`atomos_config::requirements::own`]) -- the image carries beside them

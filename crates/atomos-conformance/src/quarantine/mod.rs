@@ -298,6 +298,9 @@ pub const GUARDED: &[Guarded] = &[
     // The updates and their rollback floor an image expects.
     module("atomos-config", "expectations::updates", UPDATES),
     whole("atomos-init", BOOT),
+    // What PID 1 holds a sealed credential on the ESP to, and where it
+    // hands the signed PCR policy on (roadmap M3.307).
+    whole("atomos-init-interface", BOOT),
     whole("atomos-image", BOOT),
     // The one reader of ELF, by which the build lays what init and every
     // service need to start: atomos-image's until roadmap M15.133.

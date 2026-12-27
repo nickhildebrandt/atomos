@@ -34,6 +34,11 @@ atomos-hexadecimal = { workspace = true }
 # layer, written once for the build, the test fitting and PID 1 alike: a
 # leaf that depends on nothing.
 atomos-image-names = { workspace = true }
+# What PID 1 shares with the programs after it (CONTRIBUTING §5d rule 4):
+# where it hands on the signed PCR policy, the form of a credential sealed
+# to the TPM, and the arithmetic of the layers' bounds -- a leaf, which
+# links no cryptography library (decision 0074).
+atomos-init-interface = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's modules as `depmod` describes them, read as the build lays
 # them into the initramfs: one reader, and the order `modprobe` loads a

@@ -56,6 +56,9 @@ atomos-update-interface = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The mark of the SSH host key to be made, as PID 1 reads it on the ESP
+# (decision 0065), which the disk writer's name for it is held to.
+atomos-init-interface = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
 atomos-pools-model = { workspace = true }

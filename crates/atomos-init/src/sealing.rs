@@ -20,7 +20,7 @@
 //! noughts when the key was sealed -- that PID 1 handed no sealed key on at
 //! this start and none is on the ESP, whose place a key made at this start
 //! never takes (roadmap M4.278, M4.276), that the installation's mark says
-//! a key is to be made ([`sealed_key::Kept::mark`]: a key is made at the
+//! a key is to be made ([`atomos_init_interface::sealed_key::Kept::mark`]: a key is made at the
 //! installation's first start alone, never where one was ever kept), that
 //! the start is no version's on trial, and that the
 //! credential the sealing left is there, whole, sealed as atomos
@@ -76,11 +76,13 @@
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use atomos_init_interface::policy;
+use atomos_init_interface::sealed_key::{HOST_KEY, Refusal};
 use atomos_syscall_process::replacement::{Attributes, Existing, STAGING_PREFIX, replace};
 
 use crate::esp::trial::Running;
 use crate::host_identity::{self, Record};
-use crate::sealed_key::{self, Refusal};
+use crate::sealed_key;
 
 /// PCR 12 as the kernel reads it: what configured this boot from outside
 /// the image -- a signed add-on's command line, a credential from the ESP,
@@ -120,7 +122,7 @@ pub struct Places {
     /// The image's PCR public key, as `atomos-init` handed it on.
     pub policy_key: PathBuf,
     /// Where PID 1 hands on the sealed key it found on the ESP to be opened
-    /// ([`sealed_key::Kept::handed`]).
+    /// ([`atomos_init_interface::sealed_key::Kept::handed`]).
     pub handed: PathBuf,
     /// The credential the sealing left at this start ([`SEALED_NOW`]).
     pub sealed_now: PathBuf,
@@ -129,7 +131,7 @@ pub struct Places {
     /// The record beside it ([`host_identity::RECORD`]).
     pub record: PathBuf,
     /// The installation's mark that a key is to be made
-    /// ([`sealed_key::Kept::mark`]).
+    /// ([`atomos_init_interface::sealed_key::Kept::mark`]).
     pub mark: PathBuf,
     /// The public half of the key made at this start ([`PUBLIC`]).
     pub public: PathBuf,
@@ -158,14 +160,12 @@ impl Places {
             pcr_12: PathBuf::from(PCR_12),
             pcr_7: PathBuf::from(host_identity::PCR_7),
             storage_key: PathBuf::from(host_identity::STORAGE_KEY),
-            policy_key: Path::new("/")
-                .join(crate::policy::TO)
-                .join(crate::policy::FILES[1]),
-            handed: Path::new("/").join(sealed_key::HOST_KEY.handed),
+            policy_key: Path::new("/").join(policy::TO).join(policy::KEY),
+            handed: Path::new("/").join(HOST_KEY.handed),
             sealed_now: PathBuf::from(SEALED_NOW),
-            sealed: esp.join(sealed_key::HOST_KEY.sealed),
+            sealed: esp.join(HOST_KEY.sealed),
             record: esp.join(host_identity::RECORD),
-            mark: esp.join(sealed_key::HOST_KEY.mark),
+            mark: esp.join(HOST_KEY.mark),
             public: PathBuf::from(PUBLIC),
             recorded: Path::new("/").join(host_identity::RECORDED),
             root: PathBuf::from("/"),

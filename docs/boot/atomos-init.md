@@ -606,7 +606,8 @@ says it is sealed -- a host secret's or systemd's null key's as readily as
 the TPM's -- so a credential planted there would make the machine answer with
 a key its planter knows. Once the ESP is mounted at `/efi` and the image's
 PCR public key handed to systemd, `atomos-init` reads the credential's headers,
-which are not encrypted (`atomos_init::sealed_key`), and copies it to
+which are not encrypted (`atomos_init_interface::sealed_key`, the form PID 1
+shares with the programs that seal and sign), and copies it to
 `/run/atomos-init/ssh-host-key.tpm`, `0400`, only where it is sealed exactly
 as the ssh module's unit seals it:
 
@@ -650,12 +651,16 @@ atomos-init: the SSH host key sealed on the ESP is sealed as atomos seals it, an
 atomos-init: the SSH host key sealed on the ESP did not open at this start, and is kept: PID 1 refused it before it was opened, as it is sealed with a host secret alone, not to the TPM. This start offers no SSH, and no key is made in its place. The kept key is ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOrnEqcB0Fh1ZbyCjU3e9d0RCV8TRJr3BnEWCHGp3Ty. Where a copy of the sealed key this machine wrote at EFI/ATOMOS/ssh/host.tpm on its ESP is kept, put it back and start the machine again: a start that opens it serves it again; atomos keeps none. Where none is kept, the machine makes no other key by itself: installing it anew, the owner's act, is what makes one, sealed at its first start and admitted to the project (atomos ssh admit).
 ```
 
-The base64 is read here, not by OpenSSL (Q-205): PID 1 links no
-cryptography library, and base64 is no cryptography. Tested by unit and
-property tests against credentials systemd 257.13 sealed every way it seals
-one (`crates/atomos-init/tests/sealed_key.rs`), the record by unit and
-property tests (`crates/atomos-init/tests/host_identity.rs`), both by the
-fuzz target `check_sealed_key`, and on a booted machine that has a
+The base64 is read by PID 1's own reader, not by OpenSSL (Q-205): PID 1
+links no cryptography library
+([decision 0074](../decisions/0074-the-cryptography-crate.md)), and base64
+is no cryptography; the reader is held to the one base64,
+`atomos_cryptography::base64`, by property tests both ways. Tested by unit
+and property tests against credentials systemd 257.13 sealed every way it
+seals one (`crates/atomos-init-interface/tests/sealed_key.rs`, and the copy
+handed on in `crates/atomos-init/tests/sealed_key.rs`), the record by unit
+and property tests (`crates/atomos-init/tests/host_identity.rs`), both by
+the fuzz target `check_sealed_key`, and on a booted machine that has a
 credential sealed with systemd's null key, and one sealed with a host
 secret, planted on its ESP, and its own put back after
 (`crates/atomos-cli/tests/qemu/sealed.rs`).
