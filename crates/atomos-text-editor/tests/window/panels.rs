@@ -13,8 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::layout;
-use atomos_desktop_kit::utility_pane::Presentation;
+use atomos_desktop_kit::utility_pane::{PANE_MINIMUM_WIDTH, Presentation};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::typing;
@@ -160,7 +159,7 @@ fn nothing_shown() {
 /// pane would scroll sideways were it wider. Technique: boundary-value
 /// analysis at the pane's narrowest width, at the default text scale,
 /// where one `sp` is one pixel. Oracle: each pane's content asks for no
-/// more than `layout::PANE_MINIMUM_WIDTH`, shown beside the text.
+/// more than `utility_pane::PANE_MINIMUM_WIDTH`, shown beside the text.
 fn panes_fit() {
     let window = window();
     activate(&window, "win.toggle-properties");
@@ -174,7 +173,7 @@ fn panes_fit() {
             .unwrap_or_else(|| panic!("{}: no pane", pane.title()));
         let (minimum, ..) = content.measure(gtk::Orientation::Horizontal, -1);
         assert!(
-            f64::from(minimum) <= layout::PANE_MINIMUM_WIDTH,
+            f64::from(minimum) <= PANE_MINIMUM_WIDTH,
             "{}: {minimum}",
             pane.title()
         );

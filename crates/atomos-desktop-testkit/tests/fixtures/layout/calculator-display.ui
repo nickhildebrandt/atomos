@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Source: crates/atomos-calculator/data/ui/display.ui, the calculator's
+     display: the equation beside its backspace key, and below them the
+     hidden spinner beside the answer's words. The equation's source view
+     in its scrolled window is a label of the same requested size here, and
+     the answer's text view a label that wraps by words, as the view does:
+     each measured by GTK, without the app's style sheet. -->
+<interface>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkBox">
+        <child>
+          <object class="GtkLabel">
+            <property name="label">12 × (3 + 4)</property>
+            <property name="xalign">0</property>
+            <property name="hexpand">true</property>
+            <property name="width-request">20</property>
+            <property name="height-request">45</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton">
+            <property name="valign">center</property>
+            <property name="icon-name">edit-clear-symbolic</property>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <child>
+          <object class="AdwSpinner">
+            <property name="margin-start">12</property>
+            <property name="visible">false</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">The answer is too long for one line of a narrow window, so that its words wrap onto the next.</property>
+            <property name="wrap">true</property>
+            <property name="wrap-mode">word</property>
+            <property name="xalign">0</property>
+            <property name="margin-start">12</property>
+            <property name="margin-end">12</property>
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

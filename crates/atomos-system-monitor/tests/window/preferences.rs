@@ -8,6 +8,7 @@
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, layout, picture};
+use atomos_layout::MINIMUM_SIZE;
 use atomos_system_monitor::preferences::{self, Preferences};
 use atomos_system_monitor::settings::keys;
 use atomos_system_monitor::window::Window;
@@ -98,7 +99,10 @@ fn drawn() {
 fn smallest_preferences() {
     let window = scripted();
     let _preferences = shown_preferences(&window);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     compared_preferences(&window, "narrow");
     window.destroy();
 }

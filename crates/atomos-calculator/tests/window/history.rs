@@ -18,10 +18,10 @@ use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::{Calculation, LIMIT, SCREENFUL};
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
-use atomos_desktop_kit::layout::PANE_MINIMUM_WIDTH;
 use atomos_desktop_kit::program;
-use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
+use atomos_desktop_kit::utility_pane::{PANE_MINIMUM_WIDTH, Presentation, UtilityPane};
 use atomos_desktop_testkit::{accessibility, layout, picture, translations};
+use atomos_layout::MINIMUM_SIZE;
 use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
@@ -525,13 +525,16 @@ pub(crate) fn pictures() {
     accessibility::compare(&accessibility::tree(&view), &golden("history", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&window), Vec::<String>::new());
-    resized(&window, (360, 294));
+    resized(&window, (MINIMUM_SIZE.width, MINIMUM_SIZE.height));
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    resized(&window, (360, 294));
+    resized(&window, (MINIMUM_SIZE.width, MINIMUM_SIZE.height));
     assert_eq!(history_pane(&window).presentation(), Presentation::Sheet);
     assert!(history_pane(&window).open());
-    assert_eq!((window.width(), window.height()), (360, 294));
+    assert_eq!(
+        (window.width(), window.height()),
+        (MINIMUM_SIZE.width, MINIMUM_SIZE.height)
+    );
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("history", "narrowest.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
