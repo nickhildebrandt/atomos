@@ -462,12 +462,15 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),
         // The ingress program run in a process of its own, which the daemon
-        // stops and continues as it runs (`xdp-verdicts`).
-        Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
-        // A network's Kea seen to fall silent while the ingress program is
-        // held back from it, and to serve again once released: a test of
-        // the machine's own runs it, in the QEMU test of the gateway alone.
-        Some(ingress::HELD_BACK) => exited(ingress::HELD_BACK, ingress::held_back(rest)),
+        // stops and continues as it runs (`xdp-verdicts`); a network's Kea
+        // seen to fall silent while the program is held back from it, and to
+        // serve again once released; and a card of a bond taken off its bus
+        // and found again, judged by its own unit -- first while the kernel
+        // refuses the unit's run. The last two are a test of the machine's
+        // own, in the QEMU test of the gateway and of the router alone.
+        Some(verb @ (ingress::STOPPED_RUNS | ingress::HELD_BACK | ingress::CARD_RETURNED)) => {
+            exited(verb, ingress::verb(verb, rest))
+        }
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.

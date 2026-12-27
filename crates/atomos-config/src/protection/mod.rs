@@ -102,7 +102,10 @@ pub fn held(config: &Config) -> Vec<Held> {
         layer: Layer::Firewall,
         taken: Taken::Ruleset,
     }];
-    out.extend(crate::ingress::held(&crate::ingress::attachments(config)));
+    out.extend(crate::ingress::held(
+        &crate::ingress::attachments(config),
+        &crate::ingress::cards(config),
+    ));
     out.sort();
     out
 }
