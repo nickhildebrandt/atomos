@@ -33,6 +33,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::compositor;
 use super::desktop::{as_ada, first_screen_that, settled};
+use super::entries;
 use super::login::logged_in_as;
 use super::pooled::as_root;
 
@@ -292,8 +293,8 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
          echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
          grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
          echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
-         echo \"said $(journalctl -b -o cat _PID=$pid MESSAGE_ID={} | head -n 1)\"",
-            COMPOSITOR_CONSOLE_SWITCHES_FILTERED.id()
+         {}",
+            entries::command("-b _PID=$pid", &[])
         ),
     );
     assert!(
@@ -320,9 +321,10 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     assert_eq!(field("NoNewPrivs:"), "1", "{process}");
     assert_eq!(field("Seccomp:"), "2", "{process}");
     // Its entry that it is under its filter
-    // ([`COMPOSITOR_CONSOLE_SWITCHES_FILTERED`]), the first of its process.
+    // ([`COMPOSITOR_CONSOLE_SWITCHES_FILTERED`]), found by its identity
+    // among its process's.
     assert!(
-        !field("said ").is_empty(),
+        !entries::of(&process, &[&COMPOSITOR_CONSOLE_SWITCHES_FILTERED]).is_empty(),
         "the compositor never said it is under its filter: {process}"
     );
     let comm = field("comm ");

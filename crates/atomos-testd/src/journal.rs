@@ -47,6 +47,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::identity::{self, Read};
+use atomos_journal::message::Message;
 
 use crate::answer::{Answer, Ran, ran_once};
 
@@ -627,7 +629,10 @@ pub(crate) struct Logged {
     unit: String,
     /// The severity the line is at, or more severe.
     severity: Option<Priority>,
-    /// The identifier in its `MESSAGE_ID` field.
+    /// The identifier of the message it is an instance of: by its
+    /// `MESSAGE_ID`, or, for a message of atomos's catalogue, by the name a
+    /// program of atomos's wrote at the head of its text
+    /// ([`atomos_journal::identity`]).
     message_id: Option<String>,
     /// A text its message holds.
     contains: Option<String>,
@@ -663,26 +668,44 @@ impl Logged {
     }
 
     /// Whether `entry`, a line of `journalctl --output=json`, is one: its
-    /// `PRIORITY` at the severity's level or below, its `MESSAGE_ID` the
-    /// identifier, its `MESSAGE` holding the text -- a message journald kept
-    /// as bytes that are no UTF-8, written as an array of numbers, read as
-    /// the text they make.
+    /// `PRIORITY` at the severity's level or below; an instance of the
+    /// message the identifier names -- one of atomos's catalogue as the one
+    /// function of the journal finds it, by its `MESSAGE_ID` or by the name
+    /// a program of atomos's wrote at the head of its text
+    /// ([`atomos_journal::identity`]), any other by its `MESSAGE_ID` alone
+    /// --; and its text holding the text asked, the name at its head left
+    /// out where it names its message -- a message journald kept as bytes
+    /// that are no UTF-8, written as an array of numbers, read as the text
+    /// they make.
     fn is(&self, entry: &serde_json::Value) -> bool {
-        let field = |name: &str| entry.get(name);
+        let field = |name: &str| entry.get(name).map(message);
         let at = self.severity.is_none_or(|severity| {
-            field("PRIORITY")
+            entry
+                .get("PRIORITY")
                 .and_then(serde_json::Value::as_str)
                 .and_then(|level| level.parse::<u8>().ok())
                 .is_some_and(|level| level <= severity.level())
         });
-        let identified = self.message_id.as_ref().is_none_or(|identifier| {
-            field("MESSAGE_ID").and_then(serde_json::Value::as_str) == Some(identifier.as_str())
+        let id = field("MESSAGE_ID");
+        let identifier = field("SYSLOG_IDENTIFIER");
+        let text = field("MESSAGE").unwrap_or_default();
+        let found = identity::identity(&Read {
+            id: id.as_deref(),
+            identifier: identifier.as_deref(),
+            text: &text,
         });
-        let holding = self.contains.as_ref().is_none_or(|text| {
-            field("MESSAGE")
-                .map(message)
-                .is_some_and(|message| message.contains(text.as_str()))
-        });
+        let identified = self
+            .message_id
+            .as_ref()
+            .is_none_or(|asked| match catalogued(asked) {
+                Some(wanted) => found.is_some_and(|found| found.message.id == wanted.id),
+                None => id.as_deref() == Some(asked.as_str()),
+            });
+        let said = found.map_or(text.as_str(), |found| found.text);
+        let holding = self
+            .contains
+            .as_ref()
+            .is_none_or(|asked| said.contains(asked.as_str()));
         at && identified && holding
     }
 }
@@ -696,11 +719,12 @@ impl std::fmt::Display for Logged {
             self.severity
                 .map(|severity| format!("at {} or more severe", severity.word())),
         );
-        parts.extend(
-            self.message_id
-                .as_ref()
-                .map(|identifier| format!("of MESSAGE_ID {identifier}")),
-        );
+        parts.extend(self.message_id.as_ref().map(|identifier| {
+            catalogued(identifier).map_or_else(
+                || format!("of MESSAGE_ID {identifier}"),
+                |message| format!("of the message {} ({identifier})", message.name),
+            )
+        }));
         parts.extend(
             self.contains
                 .as_ref()
@@ -708,6 +732,19 @@ impl std::fmt::Display for Logged {
         );
         formatter.write_str(&parts.join(", "))
     }
+}
+
+/// The message of atomos's catalogue whose identifier is `id`, as the
+/// journal's one function finds an entry's message by its `MESSAGE_ID`
+/// ([`atomos_journal::identity`]); none for an identifier of another
+/// catalogue.
+fn catalogued(id: &str) -> Option<&'static Message> {
+    identity::identity(&Read {
+        id: Some(id),
+        identifier: None,
+        text: "",
+    })
+    .map(|found| found.message)
 }
 
 /// A message as `journalctl --output=json` writes it: text; the bytes of
@@ -820,7 +857,10 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
     let narrowing = Narrowing {
         whose: whose.as_ref(),
         severity: asked.severity,
-        message_id: asked.message_id.as_deref(),
+        message_id: asked
+            .message_id
+            .as_deref()
+            .filter(|id| catalogued(id).is_none()),
         text: asked.contains.as_deref(),
     };
     let unattributed = match unattributed(
@@ -1071,8 +1111,9 @@ impl Whose {
 /// lines are 495 MB of it, read in 11 to 17 s, where these words read the
 /// ten that weigh in 0.1 to 2.2 s (measured on a build VM, 2026-12-26,
 /// journalreaders' first fix round): lines that may not be the unit's ([`Whose`], where only those
-/// weigh), less severe than the claim's severity, of another `MESSAGE_ID`,
-/// or whose message does not hold the claim's text. What is left a claim
+/// weigh), less severe than the claim's severity, of another `MESSAGE_ID`
+/// where the claim's names no message of atomos's catalogue, or whose
+/// message does not hold the claim's text. What is left a claim
 /// reads as the unit's own ([`Logged::is`]), and `_SYSTEMD_UNIT`'s absence,
 /// which no match of journalctl's can ask.
 #[derive(Debug, Clone, Copy)]
@@ -1081,7 +1122,10 @@ struct Narrowing<'a> {
     whose: Option<&'a Whose>,
     /// The claim's severity, or none.
     severity: Option<Priority>,
-    /// The claim's `MESSAGE_ID`, or none.
+    /// The claim's `MESSAGE_ID` where it names no message of atomos's
+    /// catalogue, or none: an instance of one of atomos's said on a stream
+    /// carries no such field, and is found by its text's name
+    /// ([`Logged::is`]).
     message_id: Option<&'a str>,
     /// The text the claim's line holds, or none.
     text: Option<&'a str>,
@@ -1227,6 +1271,8 @@ fn refused(verb: &str, why: &str) -> ExitCode {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::time::Duration;
+
+    use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
 
     use super::{Line, Logged, READS, answered, read_whole};
     use crate::answer::Answer;
@@ -1734,6 +1780,72 @@ pub(crate) mod tests {
             "39f53479d3a045ac8e11786248231fbf",
             "calibration"
         ]));
+    }
+
+    /// Requirement (decision 0256 as amended 2026-12-27, the coordinator's
+    /// ruling on the kept stream): a claim of a message of atomos's
+    /// catalogue finds its instance in either form -- its `MESSAGE_ID`, or
+    /// the name a program of atomos's wrote at the head of its text on its
+    /// stream -- and a foreign program's bracketed text is none; the text
+    /// asked is looked for beside the name, never in it. Technique:
+    /// partition of the form (field, text) by the sayer (its own program, a
+    /// foreign one). Oracle: the catalogue, through `atomos_journal::identity`.
+    #[test]
+    fn a_message_of_the_catalogue_is_found_by_its_field_or_by_its_own_program_s_text() {
+        let periods = KEYRING_PERIODS.id();
+        let id = periods.as_str();
+        let by_text = "{\"__CURSOR\":\"s=1\",\"PRIORITY\":\"6\",\"MESSAGE\":\"[keyring-periods] \
+                       the keyring keeps the long run's short periods\",\
+                       \"SYSLOG_IDENTIFIER\":\"atomos-keyring\",\"_PID\":\"9\",\
+                       \"_SYSTEMD_UNIT\":\"atomos-keyring.service\"}\n";
+        let by_field = format!(
+            "{{\"__CURSOR\":\"s=1\",\"PRIORITY\":\"6\",\"MESSAGE\":\"the keyring keeps the long \
+             run's short periods\",\"MESSAGE_ID\":\"{id}\",\"SYSLOG_IDENTIFIER\":\
+             \"atomos-keyring\",\"_PID\":\"9\",\"_SYSTEMD_UNIT\":\"atomos-keyring.service\"}}\n"
+        );
+        let foreign = "{\"__CURSOR\":\"s=1\",\"PRIORITY\":\"6\",\"MESSAGE\":\"[keyring-periods] \
+                       the keyring keeps the long run's short periods\",\
+                       \"SYSLOG_IDENTIFIER\":\"readings\",\"_PID\":\"9\",\
+                       \"_SYSTEMD_UNIT\":\"atomos-keyring.service\"}\n";
+        let answer = |entries: &str, fields: &[&str]| {
+            let (_directory, journalctl) = journal_of(entries, "", "true");
+            answered(
+                asking(&journalctl),
+                &Logged::of(fields).expect("a claim's fields"),
+                true,
+            )
+        };
+        let unit = "atomos-keyring.service";
+        for entries in [by_text, by_field.as_str()] {
+            assert_eq!(
+                answer(entries, &[unit, "info", id]),
+                Answer::Ok,
+                "{entries}"
+            );
+            assert_eq!(
+                answer(entries, &[unit, "-", id, "the long run's short periods"]),
+                Answer::Ok,
+                "{entries}"
+            );
+        }
+        // The name is the identity, not the text.
+        assert_ne!(
+            answer(by_text, &[unit, "-", id, "[keyring-periods]"]),
+            Answer::Ok
+        );
+        // Another message of the catalogue is not this one.
+        assert_ne!(
+            answer(by_text, &[unit, "-", KEYRING_STOPPED.id().as_str()]),
+            Answer::Ok
+        );
+        // A foreign program's bracketed text is its own words.
+        let Answer::Failed(why) = answer(foreign, &[unit, "-", id]) else {
+            panic!("a foreign program's text taken for the keyring's message");
+        };
+        assert!(
+            why.contains(&format!("of the message keyring-periods ({id})")),
+            "{why}"
+        );
     }
 
     /// Equivalence partition of the turned round claim and the oracle of

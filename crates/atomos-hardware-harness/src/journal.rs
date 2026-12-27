@@ -148,7 +148,7 @@ pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
 mod tests {
     use std::os::unix::net::UnixDatagram;
 
-    use atomos_journal::Priority;
+    use atomos_journal::{Priority, identity};
 
     use super::{HARDWARE_CLAIM, HARDWARE_STEP, entry, message, note, priority, say, step_entry};
     use crate::record::{Measure, Record, Unit, Verdict};
@@ -207,6 +207,21 @@ mod tests {
         );
         assert_eq!(value("MESSAGE_ID"), "7d7c86db3e4546c5a5ce95cbb7efa89f");
         assert_eq!(HARDWARE_CLAIM.id(), "7d7c86db3e4546c5a5ce95cbb7efa89f");
+        // As a reader of the journal finds it: by the one judge of an
+        // entry's identity.
+        let (id, identifier, text) = (
+            value("MESSAGE_ID"),
+            value("SYSLOG_IDENTIFIER"),
+            value("MESSAGE"),
+        );
+        assert!(identity::is(
+            &identity::Read {
+                id: Some(&id),
+                identifier: Some(&identifier),
+                text: &text,
+            },
+            &HARDWARE_CLAIM
+        ));
         assert_eq!(value("PRIORITY"), "6");
         assert_eq!(value("SYSLOG_IDENTIFIER"), "atomos-hardware-harness");
         assert_eq!(value("ATOMOS_CLAIM"), "suspend");
@@ -277,6 +292,14 @@ mod tests {
         assert_eq!(value("MESSAGE").as_deref(), Some("recording"));
         assert_eq!(value("MESSAGE_ID"), Some(HARDWARE_STEP.id()));
         assert_eq!(HARDWARE_STEP.id(), "45442b8452934b0ba8f91088937db3d3");
+        assert!(identity::is(
+            &identity::Read {
+                id: value("MESSAGE_ID").as_deref(),
+                identifier: value("SYSLOG_IDENTIFIER").as_deref(),
+                text: value("MESSAGE").as_deref().unwrap_or_default(),
+            },
+            &HARDWARE_STEP
+        ));
         assert_eq!(value("PRIORITY").as_deref(), Some("6"));
         assert_eq!(
             value("SYSLOG_IDENTIFIER").as_deref(),

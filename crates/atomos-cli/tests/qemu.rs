@@ -2289,8 +2289,11 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
     // The keyring's start says the periods it keeps (REQ-VAULT-147): asked
-    // of the router's journal, by the catalogue's identifier, at the
-    // priority said of the short periods alone, and by their words.
+    // of the router's journal, by the catalogue's identifier -- which the
+    // keyring, keeping its stream, names at the head of its text, and the
+    // test daemon's claim finds through the journal's one function
+    // (`atomos_journal::identity`) --, at the priority said of the short
+    // periods alone, and by their words.
     let file = project.join("atomos.project.yaml");
     let written = std::fs::read_to_string(&file).expect("the project file");
     let asked = edited(

@@ -19,6 +19,10 @@ kind = "own"
 # 0200; and on whose side an error of a connection lies, which
 # `per_connection` ends an instance by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
+# atomos's own programs, from the one table derived from the workspace's
+# manifests (decision 0264): an entry's text names its message only where a
+# program of atomos's said it (`identity`).
+atomos-programs = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
 # and the descriptors systemd handed in, taken.
 atomos-syscall = { workspace = true }

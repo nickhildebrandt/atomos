@@ -25,10 +25,13 @@
 //! `ci/journal-unidentified.tsv` lists, a list that only shrinks; a test
 //! reads what a program said by its messages' identities through a
 //! [`Recording`], or a [`SharedRecording`] where the program's threads
-//! say. `atomos-init` alone writes the kernel's log, before
+//! say. A reader of the journal finds an entry's message by one function,
+//! [`identity`](mod@identity): by its `MESSAGE_ID`, or by the name a
+//! program of atomos's wrote at the head of its text on a stream. `atomos-init` alone writes the kernel's log, before
 //! journald runs. The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
-//! serving loop's failure is said by; besides the entries it writes only
+//! serving loop's failure is said by, atomos-syscall, and atomos-programs,
+//! whose table tells a program of atomos's from a foreign one; besides the entries it writes only
 //! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! A serving loop's failures to accept are said the same way in every
@@ -54,6 +57,7 @@ pub mod accepting;
 pub mod ending;
 pub mod entry;
 pub mod file;
+pub mod identity;
 pub mod limit;
 pub mod message;
 pub mod notify;

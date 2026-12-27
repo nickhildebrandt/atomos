@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_STARVATION,
@@ -48,7 +49,8 @@ const GRANT: &str = "atomos-realtime.service";
 /// written as binary: what `journalctl --output-fields` is asked for, so
 /// that a field the journal adds of its own, as `_SELINUX_CONTEXT`, which
 /// it may write as binary, is not exported.
-const GRANT_S_FIELDS: &str = "MESSAGE_ID,ATOMOS_REALTIME_PROCESS,ATOMOS_REALTIME_USER,\
+const GRANT_S_FIELDS: &str = "MESSAGE_ID,MESSAGE,SYSLOG_IDENTIFIER,ATOMOS_REALTIME_PROCESS,\
+                              ATOMOS_REALTIME_USER,\
                               ATOMOS_REALTIME_ASKER,ATOMOS_REALTIME_THREAD,\
                               ATOMOS_REALTIME_PRIORITY";
 
@@ -99,14 +101,30 @@ impl Seated {
     }
 
     /// The grant's entries of this boot that are instances of `message`, by
-    /// its `MESSAGE_ID` (decision 0256: an entry is matched by its identity,
-    /// never by its prose).
+    /// their identity (`atomos_journal::identity`; decision 0256: an entry
+    /// is matched by its identity, never by its prose).
     fn entries(&self, message: &Message) -> Vec<Fields> {
-        let id = message.id();
-        exported(&self.as_root(&format!(
+        let mut entries = exported(&self.as_root(&format!(
             "journalctl -b -q --no-pager -o export --output-fields={GRANT_S_FIELDS} \
-             -u {GRANT} MESSAGE_ID={id} || true"
-        )))
+             -u {GRANT} || true"
+        )));
+        entries.retain(|entry| {
+            let field = |name: &str| {
+                entry
+                    .iter()
+                    .find(|(field, _)| field == name)
+                    .map(|(_, value)| value.as_str())
+            };
+            identity::is(
+                &Read {
+                    id: field("MESSAGE_ID"),
+                    identifier: field("SYSLOG_IDENTIFIER"),
+                    text: field("MESSAGE").unwrap_or_default(),
+                },
+                message,
+            )
+        });
+        entries
     }
 
     /// The first of the grant's entries of `message` that `matches`,
