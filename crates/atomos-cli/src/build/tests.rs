@@ -979,7 +979,7 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
         let place = crate::reading::Place::Machine {
-            project,
+            project: crate::reading::resolution(&project).expect("the project reads"),
             name: "gw".to_owned(),
             file,
         };
@@ -1009,11 +1009,11 @@ fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
     )
     .expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
-    let place = crate::reading::Place::Machine {
-        project: std::path::PathBuf::from("office/atomos.project.yaml"),
-        name: "gw".to_owned(),
-        file: std::path::PathBuf::from("office/machines/gw.atomos.yaml"),
-    };
+    let place = crate::reading::machine_at(
+        std::path::Path::new("office/atomos.project.yaml"),
+        "gw",
+        std::path::Path::new("office/machines/gw.atomos.yaml"),
+    );
     let made = Made::of(
         (&config, &place),
         &named,
