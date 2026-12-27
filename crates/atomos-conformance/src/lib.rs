@@ -933,7 +933,7 @@ mod tests {
         "C-TESTCODE-4",
         "C-ORACLES-1",
         "C-ORACLES-2",
-        "C-BUDGET-1",
+        "C-BUDGETS-3",
         "C-LICENCE-2",
         "C-PROCESSOR-1",
         "C-LANGUAGE-1",

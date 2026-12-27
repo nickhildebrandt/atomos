@@ -439,14 +439,18 @@ waits for the machine to be quiet -- a hundredth of the processors' time
 busy at the most over ten seconds, by `/proc/stat` -- and fails, naming the
 ten busiest processes of the last window, where that does not come within
 ten minutes. It builds the test programs as the flakes stage built them,
-and runs each test of `ci/absolute-budgets.tsv` by itself, `--exact` and on
+and runs the test of each absolute budget of
+[`ci/budgets.tsv`](#the-table-of-budgets) -- each row whose instrument is the
+judgement, `crates/atomos-testkit/src/budget/mod.rs::judged_where`, its scope
+the test, `test:<crate>/<target>/<test>` -- by itself, `--exact` and on
 one thread, with `ATOMOS_RESERVED_MACHINE=1`, under which too few runs alone
 fail the budget, the machine quiet again before each program. A test its
 program does not run, ignores or filters away fails the stage; the whole
-step ends within twenty minutes. The `lint` stage holds the list to the
-code both ways: every `Absolute` a crate declares is a row's test, and every
-row names a test declared beside one. On the release machine the stage-3
-loop runs it as it runs every stage, by its name, after the others.
+step ends within twenty minutes. The `lint` stage holds these rows to the
+code both ways (C-BUDGETS-3): every `Absolute` a crate declares is a row's
+test, and every such row names a test declared beside one. On the release
+machine the stage-3 loop runs it as it runs every stage, by its name,
+after the others.
 
 ## The effect stage in parts
 
@@ -896,16 +900,17 @@ good, and no base but `main` is compared with.
 ### The table of budgets
 
 `ci/budgets.tsv` is the table of atomos's budgets (decision 0279 section
-4; CONTRIBUTING §5d rule 45, C-BUDGETS-1 and C-BUDGETS-2): a row a
-measured quantity held to a bound -- its quantity, unit, scope, class,
+4; CONTRIBUTING §5d rule 45, C-BUDGETS-1, C-BUDGETS-2 and C-BUDGETS-3): a
+row a measured quantity held to a bound -- its quantity, unit, scope, class,
 bound, noise, instrument, measurement record, rule, breaker, and why. It
 holds today the commit tier's processor time, the bench's scenarios, the
 reference projects' warm rebuilds -- the steps that run again, the files
 each machine fetches, the entries of its steps the cache keeps that no
-record reaches (BT-6) -- and the synthetic heavy user project's growth.
-The budgets still written elsewhere -- the apps' start bounds of the
-desktop's R22.9, the picture loader's first frame (measurement 0173), the
-confinement's start (measurement 0170), the fuzz seed's budget and the
+record reaches (BT-6) --, the synthetic heavy user project's growth, and
+the absolute budgets the `budgets` stage judges: the archive reader's first
+entry, the camera's 1080p conversion, the confinement's start and the
+picture loader's first frame. The budgets still written elsewhere -- the
+apps' start bounds of the desktop's R22.9, the fuzz seed's budget and the
 tests' durations (`ci/test-durations.tsv`) -- move into it by roadmap
 M0.391; a new budget is a row of it. Its classes are rule 45's: a
 **count gate** (steps, bytes, packages, frames, system calls, files,

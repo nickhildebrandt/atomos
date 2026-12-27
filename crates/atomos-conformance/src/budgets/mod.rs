@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The budgets of atomos: `ci/budgets.tsv`, the one table of them
-//! (decision 0279 section 4; CONTRIBUTING §5d rule 45, rules C-BUDGETS-1
-//! and C-BUDGETS-2; STD-PERF-03).
+//! (decision 0279 section 4; CONTRIBUTING §5d rule 45, rules C-BUDGETS-1,
+//! C-BUDGETS-2 and C-BUDGETS-3; STD-PERF-03).
 //!
 //! A budget is a measured quantity held to a bound. Each row of the table
 //! says what is measured, in which unit, over what, by which of rule 45's
@@ -20,7 +20,11 @@
 //! The table is read once, here ([`read`]), by this module's rules and by
 //! the programs that judge against it: the bench reads each scenario's
 //! shift (`atomos_ci::bench`), the CI's driver stage 1's bound
-//! (`atomos_ci::times`).
+//! (`atomos_ci::times`), and the `budgets` stage of stage 3 the tests of
+//! the absolute budgets (`atomos_ci::budgets`): the rows whose instrument
+//! is the one judgement of an absolute budget ([`ABSOLUTE`]), each scoped
+//! to its test ([`Tested`]), which C-BUDGETS-3 (`crate::testing`) holds to
+//! the code.
 //!
 //! - **C-BUDGETS-1** (`ROWS`), over the tree: every row of the table's
 //!   form, its unit one its class admits -- a wall-clock unit in a gate is
@@ -488,6 +492,56 @@ pub struct Accepted {
     pub shift: Bound,
     /// The commit of the release before it is accepted for, in full.
     pub base: String,
+}
+
+/// The instrument of every absolute budget: the one judgement of
+/// `atomos_testkit::budget::Absolute` (§5d rule 45), which holds the code's
+/// cost to a number of processor time on the runs alone on their core. A
+/// row it measures is an absolute budget's, its scope the test that judges
+/// it ([`Tested`]).
+pub const ABSOLUTE: &str = "crates/atomos-testkit/src/budget/mod.rs::judged_where";
+
+impl Budget {
+    /// Whether the budget is an absolute one: measured by [`ABSOLUTE`].
+    #[must_use]
+    pub fn is_absolute(&self) -> bool {
+        matches!(&self.instrument, Instrument::Code(place) if place.to_string() == ABSOLUTE)
+    }
+}
+
+/// The test an absolute budget's row names by its scope,
+/// `test:<crate>/<target>/<test>`: the test the `budgets` stage of stage 3
+/// runs on a machine reserved for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tested {
+    /// Its crate.
+    pub krate: String,
+    /// Its target as cargo names it, `<kind>/<name>`: `test/<name>` or
+    /// `lib/<name>`.
+    pub target: String,
+    /// The test, as its program lists it.
+    pub test: String,
+}
+
+impl Tested {
+    /// The test the scope `scope` names: `test:`, then the crate, the
+    /// target's kind and its name, and the test, a `/` between each, none
+    /// empty and no `/` in the test; none where it is not of that form.
+    #[must_use]
+    pub fn written(scope: &str) -> Option<Self> {
+        let mut parts = scope.strip_prefix("test:")?.splitn(4, '/');
+        let (krate, kind, name, test) =
+            (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+        ([krate, kind, name, test]
+            .iter()
+            .all(|part| !part.is_empty())
+            && !test.contains('/'))
+        .then(|| Self {
+            krate: krate.to_owned(),
+            target: format!("{kind}/{name}"),
+            test: test.to_owned(),
+        })
+    }
 }
 
 /// A row out of the table's form: its line, from one (nought for the table
@@ -1472,8 +1526,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Amount, Bound, COLUMNS, Gate, Holdings, Instrument, LIST, Place, ROWS_ID, SCENARIOS, Unit,
-        Wrong, read,
+        ABSOLUTE, Amount, Bound, COLUMNS, Gate, Holdings, Instrument, LIST, Place, ROWS_ID,
+        SCENARIOS, Tested, Unit, Wrong, read,
     };
     use crate::{Change, Day, Finding, Tree};
 
@@ -1694,6 +1748,61 @@ mod tests {
         assert_eq!(
             Amount::written("1.50").map(|amount| amount.to_string()),
             Some("1.5".to_owned())
+        );
+    }
+
+    /// Partition of an absolute budget's scope: a test of a test target,
+    /// one of the library by its module path, and scopes short of a part,
+    /// with a part empty, of another kind, or with a `/` in the test; and
+    /// a row the judgement measures against one another instrument
+    /// measures.
+    /// Oracle: the scope's form, `test:<crate>/<target>/<test>`, the target
+    /// as cargo names it.
+    /// Verifies: C-BUDGETS-3
+    #[test]
+    fn an_absolute_budget_s_scope_names_its_test_by_crate_target_and_name() {
+        assert_eq!(
+            Tested::written("test:atomos-a/test/speed/the_work_keeps_its_budget"),
+            Some(Tested {
+                krate: "atomos-a".to_owned(),
+                target: "test/speed".to_owned(),
+                test: "the_work_keeps_its_budget".to_owned(),
+            })
+        );
+        assert_eq!(
+            Tested::written("test:atomos-a/lib/atomos_a/way::tests::the_frame_is_converted")
+                .map(|tested| (tested.target, tested.test)),
+            Some((
+                "lib/atomos_a".to_owned(),
+                "way::tests::the_frame_is_converted".to_owned()
+            ))
+        );
+        for refused in [
+            "test:atomos-a/test/speed",
+            "test:atomos-a//speed/the_work",
+            "test:/test/speed/the_work",
+            "test:atomos-a/test/speed/",
+            "test:atomos-a/test/speed/the/work",
+            "crate:atomos-a/test/speed/the_work",
+        ] {
+            assert_eq!(Tested::written(refused), None, "{refused}");
+        }
+        let row = |instrument: &str| {
+            format!(
+                "work\tthe work's processor time\tprocessor-seconds\t\
+                 test:atomos-a/test/speed/the_work\tcpu-gate\t<= 0.01\tthe runs alone\t\
+                 {instrument}\t0427\tSTD-PERF-03\tcrates/a/src/lib.rs::fails\tten ms\n"
+            )
+        };
+        let absolute = read(&table(&row(ABSOLUTE)));
+        assert!(
+            matches!(absolute.as_slice(), [Ok(budget)] if budget.is_absolute()),
+            "{absolute:?}"
+        );
+        let other = read(&table(&row("crates/a/src/lib.rs::judged_where")));
+        assert!(
+            matches!(other.as_slice(), [Ok(budget)] if !budget.is_absolute()),
+            "{other:?}"
         );
     }
 

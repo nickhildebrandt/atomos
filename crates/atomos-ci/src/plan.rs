@@ -132,9 +132,9 @@ pub enum Work {
     /// scope of the user's service manager, whose processor controller
     /// its starved row needs.
     Flakes,
-    /// Every absolute budget of `ci/absolute-budgets.tsv`, one program at
-    /// a time on a quiet machine reserved for it, by the driver's own
-    /// program ([`crate::budgets`]).
+    /// Every absolute budget of `ci/budgets.tsv`, one program at a time on
+    /// a quiet machine reserved for it, by the driver's own program
+    /// ([`crate::budgets`]).
     Budgets,
 }
 
