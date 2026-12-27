@@ -127,6 +127,20 @@ pub fn unit(name: &str) -> Result<Call<UnitPath>, Error> {
     })
 }
 
+/// `LoadUnit`: the object of the unit `name`, loaded first where the
+/// manager does not have it loaded -- a unit nothing has asked for yet,
+/// whose state is then `inactive`.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn load_unit(name: &str) -> Result<Call<UnitPath>, Error> {
+    manager_call("LoadUnit", vec![name.into()], |body| match body {
+        [Value::ObjectPath(path)] => UnitPath::read(path),
+        _ => None,
+    })
+}
+
 /// `GetUnitByPIDFD`: the unit the process of `pidfd` runs in. The
 /// descriptor goes with the call; whoever must keep it passes a copy.
 ///
@@ -138,13 +152,7 @@ pub fn unit_of_process(pidfd: OwnedFd) -> Result<Call<Placed>, Error> {
         let [Value::ObjectPath(path), Value::String(id), invocation] = body else {
             return None;
         };
-        let invocation = invocation
-            .array()
-            .filter(|bytes| *bytes.element() == Type::Byte)?
-            .items()
-            .iter()
-            .filter_map(Value::byte)
-            .collect();
+        let invocation = unit::invocation_of(invocation)?;
         Some(Placed {
             path: UnitPath::read(path)?,
             id: id.clone(),

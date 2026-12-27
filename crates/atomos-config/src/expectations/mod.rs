@@ -28,6 +28,7 @@ mod engines;
 mod exhaustion;
 mod files;
 mod firewall;
+pub mod fresh_run;
 mod hardening;
 mod hardware;
 mod health;
