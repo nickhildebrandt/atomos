@@ -130,7 +130,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_effects(service) {
+    if let Some(problem) = unsayable_effects(service).or_else(|| unsayable_beneath(service)) {
         return Some(problem);
     }
     if service.program.private_devices
@@ -163,6 +163,17 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// Why `service`'s program, which opens beneath a directory, cannot have
+/// `RestrictSUIDSGID=` left out of its walls, if it cannot: the lift costs
+/// a system unit nothing only where it writes nowhere (REQ-PERM-280).
+fn unsayable_beneath(service: &Service) -> Option<String> {
+    service
+        .program
+        .walls()
+        .beneath_unlifted()
+        .map(str::to_owned)
 }
 
 /// What a unit cannot say of how often `service` may be started, if
