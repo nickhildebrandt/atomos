@@ -240,6 +240,10 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 /// one entry down from the system's, which it is ranked after (decision
 /// 0260). The menu, as a counted file's two entries carry one ID, is the
 /// one way to choose it there: `LoaderEntryOneShot` names the system's.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started(at: &Path, disk: &Path, act: &str, setup: bool) -> String {
     let mut machine = starting(at, disk, act, setup);
     let said = plain(&machine.finished(Timeout::Boot.duration()));
@@ -358,6 +362,10 @@ fn setup_stopped_said(said: &str, counted: &str) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_is_blessed() {
     // A version put in place with its three tries and started once, as
     // every update's first start is; then atomos Setup chosen at the menu

@@ -72,6 +72,7 @@ fn main() -> ExitCode {
 
 /// What it is run with, said where it was run with anything else.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit that runs it on its standard streams -- its version, its usage -- never a person (CONTRIBUTING.md §6b)"
 )]

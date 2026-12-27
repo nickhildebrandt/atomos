@@ -1081,7 +1081,7 @@ atomos-jbig2 = { path = "../crates/atomos-jbig2" }
 atomos-jpeg2000 = { path = "../crates/atomos-jpeg2000" }
 atomos-pdf-image = { path = "../crates/atomos-pdf-image" }
 
-# atomos's one JPEG decoder (C-FORMATS-1; decisions 0247 and 0254): a JPEG
+# atomos's one JPEG decoder (C-TECHNOLOGIES-1; decisions 0247 and 0254): a JPEG
 # read and decoded as the decode helper and the PDF engine decode one
 # (`decode_jpeg`).
 atomos-jpeg = { path = "../crates/atomos-jpeg" }

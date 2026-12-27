@@ -117,6 +117,10 @@ impl Socket {
     }
 
     /// `transaction` sent in one datagram and its answer read to its end.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+    )]
     fn commit(&mut self, transaction: &Transaction) -> Result<(), Refused> {
         atomos_syscall::net::sendto(
             &self.socket,
@@ -137,6 +141,10 @@ impl Socket {
     }
 
     /// Every message of the dump `request` asks.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+    )]
     fn dumped<Q: NetlinkSerializable, T: NetlinkDeserializable>(&mut self, request: Q) -> Vec<T> {
         let request = self.requests.framed(request, NLM_F_DUMP);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
@@ -597,6 +605,10 @@ fn ranges_and_timeouts_read_back_as_written() {
 /// the kernel charges --; one of as many elements as the send buffer holds
 /// lands whole; one element more is refused at its send, the set as it
 /// was.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
 fn a_transaction_is_answered_whole_within_its_room_and_refused_beyond_it() {
     let mut socket = Socket::new();
     sockopt::set_socket_send_buffer_size(&socket.socket, 1 << 30).expect("asked");

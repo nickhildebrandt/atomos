@@ -180,7 +180,7 @@ struct MemoryRefused;
 impl<R: Read> Read for Decoding<R> {
     #[expect(
         clippy::disallowed_methods,
-        reason = "brotli-decompressor's decoder, the decoder's alone (C-FORMATS-1): the owner \
+        reason = "brotli-decompressor's decoder, the decoder's alone (C-TECHNOLOGIES-1): the owner \
                   table grants this file"
     )]
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
