@@ -213,7 +213,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
-    ProgramManifest, Recovery, Restart, Root, Screen, Session, Slice, User,
+    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SESSION_BUS, SESSION_CLASS,
+    SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice, User, Variable, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1194,7 +1195,7 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
         },
         SystemFile {
             path: ENVIRONMENT.to_owned(),
-            contents: environment(),
+            contents: environment(&SESSION_ENVIRONMENT),
             because: "what the desktop's apps find the compositor and their settings by \
                       (desktop)"
                 .to_owned(),
@@ -1829,14 +1830,28 @@ fn pam() -> String {
         .to_owned()
 }
 
-/// The person's service manager's environment: the compositor's socket,
-/// by its path, and the kit's settings schemas beside Debian's.
-fn environment() -> String {
-    format!(
-        "WAYLAND_DISPLAY={SOCKET}\n\
-         XDG_SESSION_TYPE=wayland\n\
-         GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
-    )
+/// What every program of the session finds the compositor and its settings
+/// by: the compositor's socket, by its path, the session's type, and the
+/// kit's settings schemas beside Debian's -- the person's service manager's
+/// environment ([`environment`]) and each shell part's unit alike.
+const SESSION_ENVIRONMENT: [(Variable, &str); 3] = [
+    (WAYLAND_DISPLAY, SOCKET),
+    (SESSION_TYPE, "wayland"),
+    (SCHEMA_DIRECTORY, SCHEMAS),
+];
+
+/// The person's service manager's environment, `environment.d(5)`'s file
+/// of `pairs`: each variable by its one name, the type's, so that no name
+/// is spelled a second time and none the unit builder refuses is written.
+fn environment(pairs: &[(Variable, &str)]) -> String {
+    let mut written = String::new();
+    for (variable, value) in pairs {
+        written.push_str(variable.word());
+        written.push('=');
+        written.push_str(value);
+        written.push('\n');
+    }
+    written
 }
 
 /// The rule [`FONT_ORDER`] holds: `DejaVu Sans` before every other face
@@ -1958,6 +1973,19 @@ const SHELL_RECOVERY: Recovery = Recovery {
     last: "5s",
 };
 
+/// Where a program of the shell finds the compiled settings schemas
+/// (`g_settings_schema_source_get_default`).
+const SCHEMA_DIRECTORY: Variable = match Variable::new("GSETTINGS_SCHEMA_DIR") {
+    Ok(variable) => variable,
+    Err(_) => panic!("GSETTINGS_SCHEMA_DIR is a variable a unit sets"),
+};
+
+/// The desktop a person's session is (`pam_systemd(8)`): `atomos`.
+const SESSION_DESKTOP: Variable = match Variable::new("XDG_SESSION_DESKTOP") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_SESSION_DESKTOP is a variable a unit sets"),
+};
+
 /// The shell's parts for `person`, of the id `uid` where the account is
 /// made: one unit for each of the shell's components
 /// (`atomos_programs::SHELL_PARTS`), each run as the person in the person's
@@ -2007,9 +2035,7 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
     program.restart = Restart::Recovering(SHELL_RECOVERY);
-    program.environment = [("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned())]
-        .into_iter()
-        .collect();
+    program.environment = [(WAYLAND_DISPLAY, SOCKET.to_owned())].into_iter().collect();
     program.limits.unswapped = true;
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
@@ -2057,14 +2083,10 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     program.directories.alone.runtime = true;
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
-    program.environment = [
-        ("WAYLAND_DISPLAY", SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
-    ]
-    .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
-    .collect();
+    program.environment = SESSION_ENVIRONMENT
+        .into_iter()
+        .map(|(variable, value)| (variable, value.to_owned()))
+        .collect();
     // How it draws, as the machine draws: the file as it stands at each of
     // its starts -- one alone after it ended by itself among them -- which
     // the drawing unit wrote before the compositor started.
@@ -2168,12 +2190,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     program.environment = [
         // A person's session on the seat, which logind starts the person's
         // own service manager beside.
-        ("XDG_SESSION_CLASS", "user"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "user"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, found again before each of its starts -- its own
     // restarts among them: a start job of this unit, the one its
@@ -2256,12 +2278,12 @@ fn greeter_session() -> Service {
     program.environment = [
         // A session of the login screen's on the seat: logind's greeter
         // class, which no person's account is.
-        ("XDG_SESSION_CLASS", "greeter"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "greeter"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, as the person's session's compositor finds it.
     program.environment_file = Some(DRAWING_FILE.to_owned());
@@ -2312,13 +2334,13 @@ fn login_screen(uid: Option<u32>) -> Service {
     // run; its compositor's socket named by its path.
     let runtime = format!("/run/{GREETER}");
     program.environment = [
-        ("WAYLAND_DISPLAY", GREETER_SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_RUNTIME_DIR", runtime.as_str()),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+        (WAYLAND_DISPLAY, GREETER_SOCKET),
+        (SESSION_TYPE, "wayland"),
+        (RUNTIME_DIRECTORY, runtime.as_str()),
+        (SCHEMA_DIRECTORY, SCHEMAS),
     ]
     .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .map(|(variable, value)| (variable, value.to_owned()))
     .collect();
     program.environment_file = Some(DRAWING_FILE.to_owned());
     if let Some(uid) = uid {
@@ -2395,9 +2417,8 @@ fn drawing_unit() -> Service {
     // The renderer it makes to ask Mesa: on a render node Mesa has no
     // driver for, its software rasteriser answers, which here, as in the
     // session's units, must not compile code.
-    program.environment = [("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned())]
-        .into_iter()
-        .collect();
+    let (name, value) = SOFTWARE_RASTERISER;
+    program.environment = [(name, value.to_owned())].into_iter().collect();
     let mut service = Service::declared(program);
     // Started once by each start of the session, however often that comes:
     // the session's own start limit is the one that ends a crash loop, its
@@ -2445,12 +2466,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
         .directories
         .runtime
         .push(SESSION_MANAGER_RUNTIME.to_owned());
-    program.environment = [(
-        "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-        format!("unix:path={SESSION_MANAGER_BUS}"),
-    )]
-    .into_iter()
-    .collect();
+    program.environment = [(SESSION_BUS, format!("unix:path={SESSION_MANAGER_BUS}"))]
+        .into_iter()
+        .collect();
     if let Some(uid) = uid {
         program.slice = Slice::Account(uid);
         program.person_bus = Some(PersonBus {
