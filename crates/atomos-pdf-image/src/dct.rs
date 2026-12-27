@@ -3,7 +3,7 @@
 //! atomos's own.
 //!
 //! `DCTDecode` (ISO 32000-2 section 7.4.8): a JPEG, by atomos's one JPEG
-//! decoder, `atomos-jpeg` (C-FORMATS-1), read as PDF reads it.
+//! decoder, `atomos-jpeg` (C-TECHNOLOGIES-1), read as PDF reads it.
 //!
 //! - **Colour transform** (Table 13). An Adobe `APP14` marker's transform
 //!   code decides where the JPEG carries one, over `/ColorTransform`;

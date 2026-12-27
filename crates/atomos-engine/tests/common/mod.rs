@@ -248,6 +248,10 @@ pub(crate) fn stub_naming(magic: &[u8]) -> Vec<u8> {
 /// The inside half of a test binary that is both halves of a sandbox: what
 /// the shipped binary does under its hidden argument. `arguments` are the
 /// binary's own, the sentinel first after its name.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 pub(crate) fn sandbox_inside(arguments: &[String]) -> std::process::ExitCode {
     let work = std::path::PathBuf::from(&arguments[2]);
     match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
