@@ -82,6 +82,8 @@ pub enum Error {
 /// A locale's compose sequences, as libxkbcommon compiled them.
 #[derive(Clone)]
 pub struct ComposeTable {
+    /// An experiment: the file's text kept, never freed.
+    _kept: Vec<u8>,
     table: compose::Table,
     path: PathBuf,
 }
@@ -144,13 +146,17 @@ impl ComposeTable {
         // alone, never the NUL the binding would refuse with a panic.
         let table = compose::Table::new_from_buffer(
             &context,
-            text,
+            &text,
             &directory,
             compose::FORMAT_TEXT_V1,
             compose::COMPILE_NO_FLAGS,
         )
         .map_err(|()| Error::Compile(path.clone()))?;
-        Ok(Self { table, path })
+        Ok(Self {
+            table,
+            path,
+            _kept: text,
+        })
     }
 
     /// The file it was compiled from.
