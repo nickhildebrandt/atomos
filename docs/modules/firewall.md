@@ -373,6 +373,7 @@ The baseline, and why each line is in it:
 | `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early`, after its own `iif lo accept` | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule — and multicast, the reserved block and the limited broadcast are never a source. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558), and only after the connection tracker looked it up. Before the tracker, it holds for what crosses the machine as for what reaches it |
 | No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule. One exception, on an end of a project's link between sites (Q-274): the other end's echo through the link, from its address there to this end's, which is how either asks whether the link carries |
 | The scan service's browse, where the machine runs the service (a desktop, once the Desktop root takes it, roadmap M22.130) | Its answers let in, and nothing else of multicast DNS ([decision 0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)). The service asks the groups `224.0.0.251` and `ff02::fb` from a port of its own, and each responder answers by unicast from its own address to that port (RFC 6762 section 6.7) -- an answer the connection tracker ties to no question, since the question went to a group, and which the input chain's policy would drop. So the output chain keeps the address and port a question of the service's account went out from -- `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }`, the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, 1.5 s, and the input chain lets in what comes to them from port 5353 of the local networks alone: `udp sport 5353 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } ip daddr . udp dport @scans.asked accept`, and the same over IPv6 from `fc00::/7` and `fe80::/10`. The networks and the groups are the service's own lists, the port and the window multicast DNS's crate's. Not by the socket's control group (`socket cgroupv2`): nftables resolves the group's path to its number as the ruleset loads, when the service its socket starts has no group yet -- `cgroupv2 path fails`, and the whole ruleset with it (nftables 1.1.3, 2026-12-23) -- and a group made again at the next start is another number. Each set holds 240 elements, twice the addresses and ports a process's browses can ask from before the kernel collects what expired, every ten seconds -- one at most for each datagram of queries, of which they send ten a second at most |
+| The resolver's way out in the clear, on a machine that runs its own resolver and has a way out | In `output`: `meta skuid "unbound"` to port 53 by TCP and UDP by a way out reaches the servers the configuration names for the resolver in the clear -- the project's resolvers, and `dns.upstream` where `dns.tls_name: none` says so -- and nobody else: anything else is logged as `atomos-in-the-clear unbound.service:`, ten a second at most, counted in `clear.unbound` and dropped. A second wall behind the resolver's configuration, whose holes beneath its zones of a policy's once sent names to the root's servers in the clear (roadmap M4.214, M4.215). By the account's name, which nftables reads as a uid from the image's account database as the ruleset loads, not by the service's control group, which a restart makes again with another number: no other program's packets, and nothing inside the house, are held. The claim `firewall:resolver_walled` holds it on the booted machine |
 | A link between sites | Its port on the exposed network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
 
 And what the rest of the ruleset holds to:
@@ -607,8 +608,10 @@ M21.29.
   accepted from every address an administrator may come from there --
   anything but a bogon where the internet reaches in, the network's subnet
   otherwise -- below the limits and **whatever every set the machine fills
-  itself holds**. A network `ssh.reachable_from` names where no way in
-  arrives is refused too: there would be nothing to prove.
+  itself holds**; and the answer to its first packet, sent by sshd's
+  account, leaves by the interface it came in on, whatever the output and
+  postrouting hooks hold. A network `ssh.reachable_from` names where no
+  way in arrives is refused too: there would be nothing to prove.
 
 What V2 costs, plainly: the feeds' screen, and a narrowing by country, let
 the administrators' way in through. Where `ssh.reachable_from` names a
@@ -623,17 +626,29 @@ A set is taken as holding only what the ruleset gives it where it is
 declared `flags constant`, which the kernel holds to; the set of bogons is.
 Every other set, elements given or not, is one some program may fill.
 
+What the machine sends is followed as the kernel runs it (decision 0309,
+amended 2026-12-26): the output chains, then the postrouting chains, the
+way out chosen before them, and after a route chain that sets a mark every
+way out, as the kernel routes such a packet again. `meta skuid` is read by
+the account's name: a packet a process's socket sends is its account's,
+and one the kernel sends itself -- a reset, an ICMP error, the SYN proxy's
+answer, WireGuard's -- is nobody's, which neither `meta skuid "x"` nor
+`meta skuid != "x"` matches. The resolver's way out in the clear
+(above) is proved so.
+
 The proof reads only what it models where it stands, and refuses the rest
 with its line: a ruleset that does not begin with `flush ruleset`, a table
 declared twice, an interface name with `*`, `oifname` before the routing
-decision, a fragment's offset after the kernel reassembles fragments (at
--400) or a port before, a drop on the output or postrouting hook or in a
-translation chain, a translation of destinations (which the block that
-forwards a service the internet reaches will model), the SYN proxy outside
-the input hook, a set looked up
-on an arriving packet's way that a rule writes (the ways out's learnt
-addresses are looked up on the output hook, which no arriving packet
-meets). The module writes none of these; a template change that
+decision, the routing table asked of the interface a packet came in on
+(`fib ... iif`, the reverse-path check) on a hook it leaves by, a fragment's offset after the kernel
+reassembles fragments (at -400) or a port before, a drop in a translation
+chain, a translation of destinations (which the block that forwards a
+service the internet reaches will model), a socket's owner by its number
+rather than its account's name, the SYN proxy outside the input hook, a set
+looked up on an arriving packet's way that a rule writes (the ways out's
+learnt addresses are looked up on the output hook, which no arriving packet
+meets), and one looked up on the output hook that a rule there writes. The
+module writes none of these; a template change that
 did would stop the build until the proof models it. The scan service's browse is
 one: its sets hold an address and a port (`type ipv4_addr . inet_service`),
 and the output hook writes what the input hook looks up. It is written
@@ -828,6 +843,7 @@ prober asks a pair it stands on both of.
 | `firewall:unspoofed/<network>` | L4 | On a network this machine serves, a SYN to its resolver over TCP whose source is the prober's address on another network is dropped: nothing reaches that network, where an honest SYN is answered ([`unspoofed`](../boot/testd.md#the-file-it-reads)). Broken by the ruleset's `fib saddr` rules taken out: the kernel's own filter is off, so nothing else drops it. And on a network the internet reaches into, a SYN to its first proxied port whose source is the prober's address on the first network this machine serves -- a client's of its own, which nothing from the internet carries -- is dropped the same; broken there by the `fib saddr` rules and the `@bogons` rules taken out, as an address of a private range is a bogon as well |
 | `firewall:reverse_path/<tunnel>` | L2 | Each `WireGuard` tunnel's interface, an access's or a link's, is filtered loosely: the early chain's loose rule names it and the strict one leaves it out. Broken by the loose rules taken out |
 | `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
+| `firewall:resolver_walled` | L4 | On a machine that runs its own resolver and has a way out, the resolver is told a policy's zone with nothing to cover it, so that it asks beneath it in the clear from the root's servers on: the wall counts and drops what it asks, the kernel's log names `unbound.service`, and a chain of the claim's own after the wall sees none of it pass. Broken by the wall's counted drop taken out |
 | `firewall:limit/<network>/<protocol>/<port>` | L2 | `nft list ruleset` on the machine holds each opening's limit per source, at the ceiling the opening carries, as nft lists it back |
 | `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings, the same for each |
 | `firewall:ceiling/<network>/concurrent`, `firewall:ceiling/<network>/new` | L2 | And a network's own, for each it says, of its line in the project file |

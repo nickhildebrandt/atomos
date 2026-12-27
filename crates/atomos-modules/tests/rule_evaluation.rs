@@ -8,7 +8,10 @@
 //! echo, whose `th dport` is no port at all -- and the rule that
 //! decided each packet's fate in the kernel, read from the rules' counters,
 //! is the one `atomos_ruleset`'s evaluation says, for the state of the sets
-//! the kernel held.
+//! the kernel held. What the machine sends itself is held so too (decision
+//! 0309, amended 2026-12-26): a process's packets and the kernel's own -- a
+//! reset, an ICMP error, which no process's socket sends -- through the
+//! output and postrouting hooks, `meta skuid` among their rules.
 //!
 //! The oracle shares nothing with the evaluation but the ruleset's text:
 //! the kernel evaluates the packet, and the counters say where it ended.
@@ -25,7 +28,7 @@ use std::fmt::Write as _;
 
 use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Included, Load};
 use atomos_ruleset::rules::{self, Field, Interval, families, protocols, states};
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space};
+use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space, destination};
 
 /// The rules an input or forward chain draws from: a counter before each
 /// verdict, which tells where a packet ended.
@@ -608,6 +611,7 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
     let said = sent(&texts, plain.len(), script);
     let listings = listed(&said);
     let boundaries = Boundaries {
+        accounts: Vec::new(),
         names: vec!["a".to_owned(), "b".to_owned(), "x".to_owned()],
         intervals: [
             "10.0.0.1",
@@ -805,6 +809,7 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
     let said = sent(&texts, texts.len(), patterned_script);
     let listings = listed(&said);
     let boundaries = Boundaries {
+        accounts: Vec::new(),
         names: PLANNED.map(str::to_owned).to_vec(),
         intervals: Vec::new(),
     };
@@ -831,4 +836,394 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
         compared += 1;
     }
     assert_eq!(compared, PATTERNS.len() * PATTERNED.len());
+}
+
+/// The rules the output chain of a ruleset of what the machine sends draws
+/// from: the owner of the socket a packet leaves by, by itself, negated and
+/// in a set -- `u` the namespace's root, whose sockets the oracle's
+/// processes open, and `v` an account no socket here is of -- beside the
+/// way out, the destination, the port, the protocol, the connection and a
+/// set filled at run time; a counter before each verdict.
+const SENT_RULES: &[&str] = &[
+    "meta skuid \"u\" counter accept",
+    "meta skuid != \"u\" counter drop",
+    "meta skuid \"v\" counter drop",
+    "meta skuid != \"v\" th dport 53 counter drop",
+    "meta skuid \"u\" oifname \"b\" ip daddr { 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 counter accept",
+    "meta skuid \"u\" meta l4proto { tcp, udp } th dport 53 counter drop",
+    "oifname \"a\" udp dport 53 counter drop",
+    "meta skuid { \"u\", \"v\" } oifname \"b\" counter drop",
+    "meta l4proto icmp counter drop",
+    "ip daddr @s counter drop",
+    "ct state new counter drop",
+    "meta skuid != { \"u\", \"v\" } counter accept",
+];
+
+/// The rules the postrouting chain of such a ruleset draws from.
+const LEAVING_RULES: &[&str] = &[
+    "meta skuid \"u\" oifname \"b\" counter drop",
+    "meta skuid != \"v\" counter accept",
+    "ip daddr @s counter drop",
+];
+
+/// The ruleset of what the machine sends: an output chain of the rules
+/// `output` picks and a postrouting chain of those `leaving` picks, each
+/// first a counter every packet that meets it moves, of the policies
+/// `policies`.
+fn sending_ruleset(output: &[usize], leaving: &[usize], policies: (bool, bool)) -> String {
+    let lines = |rules: &[usize], from: &[&str]| -> String {
+        rules
+            .iter()
+            .flat_map(|rule| ["\t\t", from[rule % from.len()], "\n"])
+            .collect()
+    };
+    let policy = |accept: bool| if accept { "accept" } else { "drop" };
+    format!(
+        "flush ruleset\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+         \tchain output {{\n\t\ttype filter hook output priority filter; policy {};\n\t\tcounter\n{}\t}}\n\
+         \tchain leaving {{\n\t\ttype filter hook postrouting priority srcnat; policy {};\n\t\tcounter\n{}\t}}\n}}\n",
+        policy(policies.0),
+        lines(output, SENT_RULES),
+        policy(policies.1),
+        lines(leaving, LEAVING_RULES),
+    )
+}
+
+/// The family of rulesets of what the machine sends the oracle loads: each
+/// rule alone in its chain of a policy each way, and eight of several rules
+/// drawn by a linear congruential generator, so that every run loads the
+/// same.
+fn sending_family() -> Vec<String> {
+    let mut all = Vec::new();
+    for rule in 0..SENT_RULES.len() {
+        for policies in [(true, true), (false, true)] {
+            all.push(sending_ruleset(&[rule], &[], policies));
+        }
+    }
+    for rule in 0..LEAVING_RULES.len() {
+        all.push(sending_ruleset(&[], &[rule], (true, false)));
+    }
+    let mut state: u64 = 0x2026_1226;
+    let mut next = |below: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(state >> 33).expect("31 bits") % below
+    };
+    for _ in 0..8 {
+        let output: Vec<usize> = (0..=next(4)).map(|_| next(SENT_RULES.len())).collect();
+        let leaving: Vec<usize> = (0..next(3)).map(|_| next(LEAVING_RULES.len())).collect();
+        let policies = (next(2) == 0, next(2) == 0);
+        all.push(sending_ruleset(&output, &leaving, policies));
+    }
+    all
+}
+
+/// One packet the machine sends in the oracle: the way it leaves, its
+/// protocol, its destination and port, whether a process's socket --
+/// root's, `u`'s -- sends it or the kernel itself, and the state its
+/// connection is in.
+#[derive(Debug, Clone, Copy)]
+struct Sent {
+    output: &'static str,
+    protocol: u128,
+    target: &'static str,
+    port: u16,
+    by_a_process: bool,
+    state: u128,
+}
+
+/// Every packet the oracle has the machine send: from root's sockets, by
+/// UDP and TCP to port 53 and 22 of the client on `a` and of the world on
+/// `b`; and from none -- the kernel's own -- a reset to the client's port
+/// 53 for its connection to a port nothing listens on, and an ICMP error
+/// for its datagram to one.
+fn sent_packets() -> Vec<Sent> {
+    let mut all = Vec::new();
+    for (output, target) in [("a", "10.0.0.1"), ("b", "8.8.8.8")] {
+        for protocol in [protocols::UDP, protocols::TCP] {
+            for port in [53, 22] {
+                all.push(Sent {
+                    output,
+                    protocol,
+                    target,
+                    port,
+                    by_a_process: true,
+                    state: states::NEW,
+                });
+            }
+        }
+    }
+    all.push(Sent {
+        output: "a",
+        protocol: protocols::TCP,
+        target: "10.0.0.1",
+        port: 53,
+        by_a_process: false,
+        state: states::ESTABLISHED,
+    });
+    all.push(Sent {
+        output: "a",
+        protocol: protocols::ICMP,
+        target: "10.0.0.1",
+        port: 0,
+        by_a_process: false,
+        state: states::RELATED,
+    });
+    all
+}
+
+/// The script that has the machine send every packet of [`sent_packets`]
+/// through every ruleset of `files` in every state of its set, and lists
+/// the table after each: `u` and `v` named in the account database nftables
+/// reads them from as a ruleset loads, bound over the machine's in this
+/// mount namespace alone -- `u` the namespace's root, `v` a number nothing
+/// here runs as.
+fn sending_script(files: &[(std::path::PathBuf, bool)]) -> String {
+    let accounts = files[0]
+        .0
+        .parent()
+        .expect("the scratch directory")
+        .join("passwd");
+    let mut out = format!(
+        "trap 'kill $client $world 2>/dev/null' EXIT\n\
+         printf 'u:x:0:0::/nonexistent:/usr/sbin/nologin\\nv:x:1:1::/nonexistent:/usr/sbin/nologin\\n' > {accounts}\n\
+         mount --bind {accounts} /etc/passwd\n\
+         for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; done\n\
+         echo 0 > /proc/sys/net/ipv4/icmp_ratelimit\nip link set lo up\n\
+         namespaced client unshare --net sleep 600\n\
+         namespaced world unshare --net sleep 600\n\
+         for side in $client $world; do nsenter --net=/proc/$side/ns/net sh -c \
+         'for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
+         done; ip link set lo up'; done\n\
+         ip link add name a type veth peer name wire0\nip link set wire0 netns $client\n\
+         ip link add name b type veth peer name wire2\nip link set wire2 netns $world\n\
+         ip addr add 10.0.0.254/24 dev a\nip addr add 8.8.8.254/24 dev b\n\
+         for card in a b; do ip link set dev $card up; done\n\
+         C=\"nsenter --net=/proc/$client/ns/net\"\nW=\"nsenter --net=/proc/$world/ns/net\"\n\
+         $C sh -c 'ip addr add 10.0.0.1/24 dev wire0; ip link set wire0 up'\n\
+         $W sh -c 'ip addr add 8.8.8.8/24 dev wire2; ip link set wire2 up'\n\
+         for side in \"$W\" \"$C\"; do echo 'table inet w {{ chain i {{ type filter hook \
+         input priority 0; policy drop; }}; }}' | $side nft -f -; done\n\
+         SEND='import socket, sys, time\n\
+         target, port, tcp = sys.argv[1], int(sys.argv[2]), sys.argv[3] == \"tcp\"\n\
+         try:\n\
+         \x20   if tcp:\n        s = socket.socket(); s.setblocking(False); s.connect_ex((target, port))\n\
+         \x20   else:\n        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", (target, port))\n\
+         \x20   time.sleep(0.05); s.close()\n\
+         except OSError:\n    pass'\n\
+         PROVOKE='import socket, sys, time\n\
+         if sys.argv[1] == \"tcp\":\n    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); \
+         s.bind((\"10.0.0.1\", 53)); s.setblocking(False); s.connect_ex((\"10.0.0.254\", 9))\n\
+         else:\n    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", (\"10.0.0.254\", 9))\n\
+         time.sleep(0.05); s.close()'\n",
+        accounts = accounts.display()
+    );
+    for (index, (file, _)) in files.iter().enumerate() {
+        for (world, elements) in SENDING_WORLDS.iter().enumerate() {
+            let _ = writeln!(out, "nft -f {}", file.display());
+            if !elements.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "nft add element inet t s '{{ {} }}'",
+                    elements.join(", ")
+                );
+            }
+            let _ = writeln!(out, "echo '%%% {index} {world} -'\nnft list table inet t");
+            for (number, packet) in sent_packets().iter().enumerate() {
+                let command = if packet.by_a_process {
+                    format!(
+                        "python3 -c \"$SEND\" {} {} {}",
+                        packet.target,
+                        packet.port,
+                        if packet.protocol == protocols::TCP {
+                            "tcp"
+                        } else {
+                            "udp"
+                        }
+                    )
+                } else {
+                    format!(
+                        "$C python3 -c \"$PROVOKE\" {}",
+                        if packet.protocol == protocols::TCP {
+                            "tcp"
+                        } else {
+                            "udp"
+                        }
+                    )
+                };
+                let _ = writeln!(
+                    out,
+                    "{command}\necho '%%% {index} {world} {number}'\nnft list table inet t"
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Each state of the set `s` the oracle of what the machine sends loads.
+const SENDING_WORLDS: &[&[&str]] = &[&[], &["10.0.0.1"]];
+
+/// Where the kernel ended a packet the machine sent, between the listings
+/// `before` and `after` of `text`'s table: the output chain, then the
+/// postrouting chain, each first moving its own counter, the rules of each
+/// whose counters moved taken in turn -- a drop deciding, an accept ending
+/// the chain -- or the chain's policy.
+fn kernel_sent(text: &str, before: &[Vec<u64>], after: &[Vec<u64>]) -> Concrete {
+    let ruleset = rules::read(text).expect("the family reads");
+    let chains = &ruleset.tables[0].chains;
+    let moved = |chain: usize, rule: usize| after[chain][rule] > before[chain][rule];
+    assert!(moved(0, 0), "a packet never met the output chain:\n{text}");
+    for chain in [0, 1] {
+        let rules = &chains[chain].rules;
+        let mut accepted = false;
+        for rule in (1..rules.len()).filter(|rule| moved(chain, *rule)) {
+            let written = &rules[rule].text;
+            if written.ends_with("drop") {
+                return (1, Some((0, chain, Some(rule))));
+            }
+            if written.ends_with("accept") {
+                accepted = true;
+                break;
+            }
+        }
+        if !accepted
+            && chains[chain].base.map(|base| base.policy)
+                == Some(atomos_ruleset::rules::Policy::Drop)
+        {
+            return (1, Some((0, chain, None)));
+        }
+    }
+    (0, None)
+}
+
+/// Every fate the evaluation gives `packet`, sent by the machine, in the
+/// world `elements`: the outcomes of what it sends whose classes hold it
+/// and whose paths assumed of `s` what the world holds.
+fn evaluated_sent(
+    evaluation: &Evaluation,
+    outcomes: &[atomos_ruleset::evaluation::Outcome],
+    packet: &Sent,
+    elements: &[&str],
+) -> BTreeSet<Concrete> {
+    use atomos_ruleset::space::NO_SOCKET;
+    let space: &Space = evaluation.space();
+    let point = |dimension, value: u128| {
+        space
+            .covering(dimension, &[Interval::of(value)])
+            .iter()
+            .next()
+            .expect("an atom")
+    };
+    let atoms = [
+        (Dimension::InputInterface, NO_INTERFACE),
+        (Dimension::OutputInterface, space.interface(packet.output)),
+        (Dimension::Family, point(Dimension::Family, families::IPV4)),
+        (
+            Dimension::Protocol,
+            point(Dimension::Protocol, packet.protocol),
+        ),
+        (
+            Dimension::Ipv4Destination,
+            point(Dimension::Ipv4Destination, number(packet.target)),
+        ),
+        // An ICMP error's "port", where `th dport` reads it, is its
+        // checksum's two bytes: every rule of the family that reads a port
+        // names a protocol with it or asks the socket's owner first, which
+        // the kernel's own error has none of. Port 0's atom stands for it.
+        (
+            Dimension::DestinationPort,
+            point(Dimension::DestinationPort, packet.port.into()),
+        ),
+        (Dimension::State, point(Dimension::State, packet.state)),
+        (
+            Dimension::Destination,
+            point(Dimension::Destination, destination::REMOTE),
+        ),
+        (
+            Dimension::SocketUser,
+            if packet.by_a_process {
+                space.account("u")
+            } else {
+                NO_SOCKET
+            },
+        ),
+    ];
+    outcomes
+        .iter()
+        .filter(|outcome| {
+            atoms
+                .iter()
+                .all(|(dimension, atom)| outcome.class.atoms(*dimension).contains(*atom))
+        })
+        .filter(|outcome| {
+            outcome
+                .trail
+                .assumed
+                .iter()
+                .all(|assumption| match assumption {
+                    Assumption::Listed { held: holds, .. } => {
+                        elements.contains(&packet.target) == *holds
+                    }
+                    Assumption::Loaded { .. } | Assumption::Carried { .. } => false,
+                })
+        })
+        .map(|outcome| match &outcome.fate {
+            Fate::Accepted => (0, None),
+            Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
+            Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
+        })
+        .collect()
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-217. Technique: differential
+/// testing against the kernel, every packet the machine sends -- from a
+/// process's socket and the kernel's own -- through every ruleset of the
+/// family of the output and postrouting hooks in every state of its set.
+/// Oracle: the kernel's nftables, `meta skuid` read of the socket's owner
+/// by the name the account database gives its number, its rules' counters
+/// read: the evaluation's verdict is the kernel's, and a test of the owner
+/// of a packet no process's socket sent holds neither way.
+#[test]
+#[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, mount, sleep and python3, and the mechanism stage runs it"]
+fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
+    let texts = sending_family();
+    let said = sent(&texts, texts.len(), sending_script);
+    let listings = listed(&said);
+    let boundaries = Boundaries {
+        accounts: vec!["u".to_owned(), "v".to_owned()],
+        names: vec!["a".to_owned(), "b".to_owned()],
+        intervals: ["10.0.0.1", "8.8.8.8"]
+            .iter()
+            .map(|address| (Dimension::Ipv4Destination, Interval::of(number(address))))
+            .chain([22, 53, 0].map(|port| (Dimension::DestinationPort, Interval::of(port))))
+            .collect(),
+    };
+    let packets = sent_packets();
+    let mut compared = 0;
+    for pair in listings.windows(2) {
+        let ((_, _, _, before), (index, world, Some(number), after)) = (&pair[0], &pair[1]) else {
+            continue;
+        };
+        let text = &texts[*index];
+        let packet = &packets[*number];
+        let ruleset = rules::read(text).expect("the family reads");
+        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
+            .expect("the family is modelled");
+        let outcomes = evaluation.sending(&evaluation.space().everything(), Load::Within);
+        let kernel = kernel_sent(text, before, after);
+        let found = evaluated_sent(&evaluation, &outcomes, packet, SENDING_WORLDS[*world]);
+        assert_eq!(
+            found,
+            BTreeSet::from([kernel]),
+            "{packet:?} with s holding {:?} in\n{text}",
+            SENDING_WORLDS[*world]
+        );
+        compared += 1;
+    }
+    assert_eq!(
+        compared,
+        SENDING_WORLDS.len() * texts.len() * sent_packets().len()
+    );
 }
