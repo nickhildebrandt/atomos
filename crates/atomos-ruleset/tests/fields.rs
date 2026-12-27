@@ -135,3 +135,27 @@ fn each_field_is_read_on_its_dimension_with_what_it_implies() {
         "{classes:?}"
     );
 }
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, an owner
+/// named, an owner refused, one in a tuple, and the packet of no process's
+/// socket under each. Oracle: specification (the kernel's `meta skuid` ends the rule
+/// where no process opened the socket a packet leaves by, `!=` or not).
+#[test]
+fn a_socket_s_owner_is_read_of_a_process_s_socket_alone() {
+    use atomos_ruleset::space::{NO_SOCKET, UNNAMED_ACCOUNT};
+    for (rule, owners) in [
+        ("meta skuid \"u\" drop", &[2][..]),
+        ("meta skuid != \"u\" drop", &[UNNAMED_ACCOUNT][..]),
+        ("meta skuid { \"u\", \"v\" } drop", &[2, 3][..]),
+        // And in a tuple, beside an interface.
+        ("meta skuid . iifname { \"u\" . \"a\" } drop", &[2][..]),
+    ] {
+        let (evaluation, classes) = dropped(rule);
+        let space = evaluation.space();
+        assert_eq!(classes.len(), 1, "{rule}");
+        let dropped: Vec<usize> = classes[0].atoms(Dimension::SocketUser).iter().collect();
+        assert_eq!(dropped, owners, "{rule}");
+        assert!(!dropped.contains(&NO_SOCKET), "{rule}");
+        assert_eq!(space.account("u"), 2, "{rule}");
+    }
+}
