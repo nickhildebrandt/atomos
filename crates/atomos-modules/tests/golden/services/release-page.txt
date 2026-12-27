@@ -9,6 +9,7 @@ kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-steer:x:469:
+atomos-authority:x:322:
 atomos-ingress:x:487:
 releases:x:310:
 == /etc/gshadow  file, 0640, 0:42
@@ -22,6 +23,7 @@ kvm:*::
 nogroup:*::
 atomos-time:!::
 atomos-time-steer:!::
+atomos-authority:!::
 atomos-ingress:!::
 releases:!::
 == /etc/passwd  file, 0644, 0:0
@@ -31,6 +33,7 @@ _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-authority:x:322:322:atomos-authority:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 releases:x:310:310:releases:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
@@ -40,6 +43,7 @@ _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
+atomos-authority:!:::::::
 atomos-ingress:!:::::::
 releases:!:::::::
 == /etc/systemd/system/multi-user.target.wants/releases.service  link to ../releases.service, 0777, 0:0

@@ -39,6 +39,9 @@ atomos-access = { path = "../crates/atomos-access" }
 # (`read_authority_policy`, `read_authority_script`, `read_authority_table`,
 # `read_authority_subject`, decision 0297).
 atomos-authority-model = { path = "../crates/atomos-authority-model" }
+# A process's files as the authority reads them (`read_authority_process`,
+# decision 0297).
+atomos-authority = { path = "../crates/atomos-authority" }
 # A firmware's event log, replayed and PCR 7 predicted from it
 # (`read_event_log`, archreview-r28 R28-3).
 atomos-attestation = { path = "../crates/atomos-attestation" }
@@ -3031,6 +3034,10 @@ path = "targets/read_authority_table.rs"
 [[bin]]
 name = "read_authority_subject"
 path = "targets/read_authority_subject.rs"
+
+[[bin]]
+name = "read_authority_process"
+path = "targets/read_authority_process.rs"
 
 [[bin]]
 name = "read_authority_script"

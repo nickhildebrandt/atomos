@@ -16,6 +16,7 @@ keyboard	Set keyboard layout: us
 keyring	Install the libraries atomos-keyring links
 networks	Install NetworkManager to manage the interfaces
 ssh	Install OpenSSH server
+authority	Install atomos's own polkit (atomos-authority): its account, its unit and its name on the system bus
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool projects, 90 days

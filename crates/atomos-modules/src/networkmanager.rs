@@ -197,6 +197,11 @@ const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 /// reads it when it loads, and nothing has to run to apply it (§14b).
 const BONDING: &str = "90-atomos-bonding";
 
+/// The rules file NetworkManager's package lays for polkit: its actions
+/// granted to the group `netdev`, read by polkit alone, which
+/// NetworkManager does not ask where only root drives it.
+const POLKIT_RULES: &str = "/usr/share/polkit-1/rules.d/org.freedesktop.NetworkManager.rules";
+
 /// Who ends up writing `/etc/resolv.conf` on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {
@@ -273,6 +278,18 @@ pub fn own_the_interfaces(
         )?],
     )?;
 
+    // The package's polkit rules are dead where only root drives it: it
+    // asks polkit nothing then (`auth-polkit=root-only`). Left in, they
+    // would grant its actions to a group no project declares, which
+    // atomos's authority refuses to compile (M4.124; the coordinator,
+    // 2026-12-27: a package file no machine runs is left out).
+    build.image.remove(POLKIT_RULES).map_err(|source| {
+        Error::tree(
+            crate::networks::ID,
+            format!("leaving out {POLKIT_RULES}, which root alone driving it makes dead"),
+            source,
+        )
+    })?;
     systemfile::install(
         build.image,
         &SystemFile {

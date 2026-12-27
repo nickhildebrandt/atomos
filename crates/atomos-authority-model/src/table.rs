@@ -34,6 +34,19 @@ use crate::rights::{
 };
 use crate::script;
 
+/// Where the image's build lays the table ([`compile`]), on the verified
+/// root: the authority's one argument, as its unit names it.
+pub const LAID: &str = "/usr/lib/atomos-authority/table.json";
+
+/// Where an image's packages lay their actions' files (polkit(8),
+/// "DECLARING ACTIONS"), which the table is compiled from.
+pub const ACTIONS: &str = "/usr/share/polkit-1/actions";
+
+/// Where an image's packages lay their rules files, and where an
+/// administrator's would be (polkit(8), "AUTHORIZATION RULES"), which the
+/// table is compiled from.
+pub const RULES: [&str; 2] = ["/usr/share/polkit-1/rules.d", "/etc/polkit-1/rules.d"];
+
 /// The table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -44,6 +57,12 @@ pub struct Table {
     /// holding `full` there in the signed list (decision 0096).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub administrators: BTreeSet<u32>,
+    /// The uids of those administrators for whom the signed list declares
+    /// the prompt's absence (Q-364): each one of [`Table::administrators`],
+    /// whose own challenge is met without a question
+    /// ([`crate::decide::unprompted`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unprompted: BTreeSet<u32>,
     /// The rules decided elsewhere whose accounts the image has, in
     /// [`DECIDED`]'s order, then the packages' in their files' order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -63,6 +82,10 @@ pub struct Sources<'a> {
     pub group: &'a str,
     /// The accounts of the administrators who hold `full` on the machine.
     pub administrators: &'a [&'a str],
+    /// The accounts of those administrators for whom the signed list
+    /// declares the prompt's absence (Q-364), each one of
+    /// [`Sources::administrators`].
+    pub unprompted: &'a [&'a str],
     /// The accounts of the image's persons, as the project declares them:
     /// whose session units the login daemon starts.
     pub persons: &'a [&'a str],
@@ -105,6 +128,12 @@ pub enum Error {
     /// An administrator of the machine that is no account of the image's.
     #[error("the administrator's account {0} is no account of the image's")]
     Administrator(String),
+    /// An account declared without the prompt that is no administrator's
+    /// on the machine.
+    #[error(
+        "{0} is declared without the prompt, and is no administrator holding full on the machine"
+    )]
+    Unprompted(String),
     /// A person that is no account of the image's, or is root.
     #[error("the person {0} is no account of the image's that a person holds")]
     Person(String),
@@ -438,6 +467,20 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
                 .ok_or_else(|| Error::Administrator((*administrator).to_owned()))
         })
         .collect::<Result<BTreeSet<u32>, Error>>()?;
+    // The prompt's absence is an administrator's alone, never anybody
+    // else's the signed list does not name (Q-364).
+    let unprompted = sources
+        .unprompted
+        .iter()
+        .map(|account| {
+            named
+                .accounts
+                .get(account)
+                .copied()
+                .filter(|uid| administrators.contains(uid))
+                .ok_or_else(|| Error::Unprompted((*account).to_owned()))
+        })
+        .collect::<Result<BTreeSet<u32>, Error>>()?;
     let sessions = sources
         .persons
         .iter()
@@ -465,6 +508,7 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
     let table = Table {
         actions,
         administrators,
+        unprompted,
         rules,
     };
     classified(&table, sources.ordinary)?;
@@ -521,7 +565,9 @@ impl Table {
 /// # Errors
 ///
 /// [`Error::Json`] for no JSON of the table's form, [`Error::Identifier`]
-/// for an action, implied action or rule's action that is no identifier.
+/// for an action, implied action or rule's action that is no identifier,
+/// [`Error::Unprompted`] for an account without the prompt that is no
+/// administrator's.
 pub fn read(bytes: &[u8]) -> Result<Table, Error> {
     let table: Table = atomos_json::from_slice(bytes).map_err(Error::Json)?;
     let named = table
@@ -542,6 +588,9 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
         if !action::identifier(identifier) {
             return Err(Error::Identifier(identifier.chars().take(64).collect()));
         }
+    }
+    if let Some(uid) = table.unprompted.difference(&table.administrators).next() {
+        return Err(Error::Unprompted(format!("the account of uid {uid}")));
     }
     Ok(table)
 }

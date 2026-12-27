@@ -57,6 +57,10 @@ atomos-archive-decoder = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
+# The image's polkit actions and rules compiled into the authority's table
+# as the image's caches are made, over the finished tree, by atomos's own
+# model of its polkit (decision 0297 point 4, roadmap M4.125).
+atomos-authority-model = { workspace = true }
 # The one reader of a moment of the backup's, the spelling an import of
 # snapshot.debian.org shares (Q-454).
 atomos-backup-moment = { workspace = true }

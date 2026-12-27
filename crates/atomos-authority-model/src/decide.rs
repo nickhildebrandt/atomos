@@ -32,7 +32,10 @@
 //! 4. a challenge, whatever answered it, is met first by a temporary
 //!    authorisation of the subject's process and user for the action and
 //!    these details, as polkit checks its temporary authorisations after
-//!    the implicit answer;
+//!    the implicit answer; then an administrator's own challenge is met
+//!    without a question where the signed list declares the prompt's
+//!    absence for that administrator ([`unprompted`], Q-364's optional
+//!    absence of the prompt, decision 0297 point 4);
 //! 5. a challenge, or the action's own implicit refusal, is met by an
 //!    action that implies this one and that steps 3 and 4 authorise the
 //!    subject for without a question -- a rule's `yes`, its implicit
@@ -41,10 +44,19 @@
 //!    `org.freedesktop.policykit.imply`; one step, as polkit takes it),
 //!    never for an action that grants root to whoever is no administrator.
 //!
-//! An answer is an [`Outcome`]; a challenge becomes a question only where
-//! the person is present ([`verdict`]), and is refused where nobody is:
-//! a challenge on a machine without a screen, or at a locked one, refuses
-//! at once (never a hang).
+//! An answer is an [`Outcome`], each with where it came from; a challenge
+//! becomes a question only where the person is present ([`verdict`]), and
+//! is refused where nobody is: a challenge on a machine without a screen,
+//! or at a locked one, refuses at once (never a hang).
+//!
+//! **A presence check for a person's own tools** (decision 0297 point 4;
+//! archreview-r22 F-2): a caller checking its own process for an action
+//! the image does not have is challenged as `auth_self` is, and is never
+//! kept ([`check`]): a yes tells that caller its own person is present and
+//! grants nothing, since no mechanism of the image asks for that action --
+//! it gives the asker nothing it could not get by asking its own person.
+//! Root and a mechanism asking for another subject are refused as polkit
+//! refuses an action not registered.
 //!
 //! **What a person who is no administrator could be granted** is read
 //! from the same steps at build (`granted_to_a_person`): step 3's
@@ -199,8 +211,8 @@ pub enum Refusal {
 pub enum Outcome {
     /// Authorised, from where.
     Authorised(Source),
-    /// Refused, and why.
-    Refused(Refusal),
+    /// Refused, why, and from where the refusing answer came.
+    Refused(Refusal, Source),
     /// A person authenticates first, from where the challenge came.
     Challenged(Challenge, Source),
 }
@@ -218,9 +230,10 @@ pub fn decide<I: Eq + Clone>(
 ) -> Outcome {
     // 1. An action the image does not have.
     let Some(known) = table.action(action) else {
-        return Outcome::Refused(Refusal::Unregistered(
-            action.chars().take(LONGEST_IDENTIFIER).collect(),
-        ));
+        return Outcome::Refused(
+            Refusal::Unregistered(action.chars().take(LONGEST_IDENTIFIER).collect()),
+            Source::Default,
+        );
     };
     // 2. Root, which an action grants nothing.
     if subject.uid == 0 {
@@ -233,8 +246,8 @@ pub fn decide<I: Eq + Clone>(
     // action that steps 3 and 4 authorise without a question.
     let open = match outcome {
         Outcome::Challenged(..) => true,
-        Outcome::Refused(Refusal::Implicit | Refusal::Administrator) => !ruled,
-        Outcome::Refused(Refusal::Root | Refusal::Unregistered(_)) | Outcome::Authorised(_) => {
+        Outcome::Refused(Refusal::Implicit | Refusal::Administrator, _) => !ruled,
+        Outcome::Refused(Refusal::Root | Refusal::Unregistered(_), _) | Outcome::Authorised(_) => {
             false
         }
     };
@@ -242,7 +255,7 @@ pub fn decide<I: Eq + Clone>(
         let implied = table.implying(action).find_map(|implying| {
             match steps_three_and_four(table, temporary, subject, implying, details, now).0 {
                 Outcome::Authorised(source) => Some(source),
-                Outcome::Refused(_) | Outcome::Challenged(..) => None,
+                Outcome::Refused(..) | Outcome::Challenged(..) => None,
             }
         });
         if let Some(source) = implied {
@@ -277,13 +290,43 @@ fn steps_three_and_four<I: Eq + Clone>(
         subject.standing,
         administrator,
     );
-    // 4. A challenge met by a temporary authorisation.
-    let met = matches!(outcome, Outcome::Challenged(..))
-        && temporary.covering(subject, action, details, now).is_some();
-    if met {
-        return (Outcome::Authorised(Source::Temporary), ruled.is_some());
+    // 4. A challenge met by a temporary authorisation, then an
+    // administrator's own met without a question where the signed list
+    // declares it.
+    if let Outcome::Challenged(challenge, _) = outcome {
+        if temporary.covering(subject, action, details, now).is_some() {
+            return (Outcome::Authorised(Source::Temporary), ruled.is_some());
+        }
+        if unprompted(table, subject, challenge) {
+            return (Outcome::Authorised(Source::Project), ruled.is_some());
+        }
     }
     (outcome, ruled.is_some())
+}
+
+/// Whether `subject`'s `challenge` is met without a question: Q-364's
+/// optional absence of the prompt, as the owner gave it (2026-12-12; read
+/// with the coordinator's 2026-12-22 22:31 and the owner's 2026-12-23
+/// 08:18) -- an administrator's own challenge (`auth_admin*`), where the
+/// subject is one of the project's administrators holding `full` on the
+/// machine and the signed list declares the prompt's absence for them
+/// ([`Table::unprompted`], compiled from the list alone, never from a
+/// group). An `auth_self*` challenge, and anybody the signed list does not
+/// name, is asked as before.
+///
+/// **The one predicate** (decision 0297 point 4, its question 7): no
+/// condition on where the session came from is read here. Should the owner
+/// answer question 7 yes, its conditions -- the session is SSH's, its
+/// login used an administrator's certificate holding a right on this
+/// machine, the connection did not come from the machine itself, the key
+/// was not agent-forwarded, each read from a source the person cannot
+/// write, and one that cannot be read refusing -- are added here, as
+/// further facts of the [`Subject`], and nowhere else.
+#[must_use]
+pub fn unprompted<I>(table: &Table, subject: &Subject<I>, challenge: Challenge) -> bool {
+    challenge.authenticates == Authenticates::Administrator
+        && table.administrator(subject.uid)
+        && table.unprompted.contains(&subject.uid)
 }
 
 /// Step 3: what `ruled`, the first rule that applies, answers a subject
@@ -309,7 +352,9 @@ fn answered_by(
             };
             implicitly(administrator, rule.implicit, source)
         }
-        None if table.grants_root(action) && !administrator => Outcome::Refused(Refusal::Root),
+        None if table.grants_root(action) && !administrator => {
+            Outcome::Refused(Refusal::Root, Source::Project)
+        }
         None => implicitly(administrator, known.defaults.of(standing), Source::Default),
     }
 }
@@ -332,7 +377,7 @@ pub(crate) fn granted_to_a_person(
     table: &Table,
     (action, known): (&str, &Action),
 ) -> Option<String> {
-    let grants = |outcome: Outcome| !matches!(outcome, Outcome::Refused(_));
+    let grants = |outcome: Outcome| !matches!(outcome, Outcome::Refused(..));
     let by_defaults = [Standing::Any, Standing::Inactive, Standing::Active]
         .into_iter()
         .any(|standing| grants(answered_by(table, (action, known), None, standing, false)));
@@ -370,13 +415,15 @@ fn implicitly(administrator: bool, implicit: Implicit, source: Source) -> Outcom
         )
     };
     match implicit {
-        Implicit::No => Outcome::Refused(Refusal::Implicit),
+        Implicit::No => Outcome::Refused(Refusal::Implicit, source),
         Implicit::Yes => Outcome::Authorised(source),
         Implicit::AuthSelf | Implicit::AuthSelfKeep => challenge(Authenticates::Itself),
         Implicit::AuthAdmin | Implicit::AuthAdminKeep if administrator => {
             challenge(Authenticates::Administrator)
         }
-        Implicit::AuthAdmin | Implicit::AuthAdminKeep => Outcome::Refused(Refusal::Administrator),
+        Implicit::AuthAdmin | Implicit::AuthAdminKeep => {
+            Outcome::Refused(Refusal::Administrator, source)
+        }
     }
 }
 
@@ -386,7 +433,7 @@ fn implicitly(administrator: bool, implicit: Implicit, source: Source) -> Outcom
 pub fn verdict(outcome: Outcome, presence: Result<Present, Absence>) -> Verdict<Challenge> {
     match outcome {
         Outcome::Authorised(source) => Verdict::allow(format!("authorised ({})", source.word())),
-        Outcome::Refused(refusal) => Verdict::refuse(atomos_error::said(&refusal)),
+        Outcome::Refused(refusal, _) => Verdict::refuse(atomos_error::said(&refusal)),
         Outcome::Challenged(challenge, _) => match presence {
             Ok(present) => Verdict::ask(challenge, present, "a person authenticates"),
             Err(absence) => Verdict::refuse(format!(
@@ -413,12 +460,27 @@ pub enum Failure<E> {
     Unentitled(#[source] Unentitled),
 }
 
-/// A check's verdict, and the mechanism's proof to keep its answer by
-/// where the answer is a challenge whose yes is kept.
+impl Outcome {
+    /// Where the answer came from.
+    #[must_use]
+    pub fn source(&self) -> Source {
+        match self {
+            Self::Authorised(source) | Self::Refused(_, source) | Self::Challenged(_, source) => {
+                *source
+            }
+        }
+    }
+}
+
+/// A check's verdict, where it came from, and the mechanism's proof to
+/// keep its answer by where the answer is a challenge whose yes is kept.
 #[derive(Debug)]
 pub struct Checked<I> {
     /// The verdict.
     pub verdict: Verdict<Challenge>,
+    /// Where it came from: [`Source::Failure`] where the check failed before
+    /// it was decided ([`Failure`]).
+    pub source: Source,
     /// The proof [`Temporary::keep`] takes once the person says yes; none
     /// but for a mechanism's check challenged so.
     pub mechanism: Option<Mechanism<I>>,
@@ -453,6 +515,7 @@ pub fn check<I: Eq + Clone, E: std::error::Error + 'static>(
 ) -> Checked<I> {
     checked(table, temporary, asked).unwrap_or_else(|failure| Checked {
         verdict: Verdict::of(Err(failure)),
+        source: Source::Failure,
         mechanism: None,
     })
 }
@@ -467,14 +530,31 @@ fn checked<I: Eq + Clone, E: std::error::Error + 'static>(
     let details = crate::subject::details(asked.details).map_err(Failure::Details)?;
     let who = checker(table, asked.caller, &subject, asked.action, &details)
         .map_err(Failure::Unentitled)?;
-    let outcome = decide(
-        table,
-        temporary,
-        &subject,
-        asked.action,
-        &details,
-        asked.now,
-    );
+    let outcome = match (
+        &who,
+        decide(
+            table,
+            temporary,
+            &subject,
+            asked.action,
+            &details,
+            asked.now,
+        ),
+    ) {
+        // A presence check: the caller's own process, an action the image
+        // lacks; a yes grants nothing and is never kept.
+        (Checker::Itself, Outcome::Refused(Refusal::Unregistered(_), source)) => {
+            Outcome::Challenged(
+                Challenge {
+                    authenticates: Authenticates::Itself,
+                    keep: false,
+                },
+                source,
+            )
+        }
+        (_, outcome) => outcome,
+    };
+    let source = outcome.source();
     let kept = matches!(
         outcome,
         Outcome::Challenged(Challenge { keep: true, .. }, _)
@@ -485,6 +565,7 @@ fn checked<I: Eq + Clone, E: std::error::Error + 'static>(
     };
     Ok(Checked {
         verdict: verdict(outcome, asked.presence),
+        source,
         mechanism,
     })
 }

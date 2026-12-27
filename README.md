@@ -168,7 +168,7 @@ the checkout installs the Rust release that `rust-toolchain.toml` pins:
 cargo xtask release programs
     -p atomos-node -p atomos-node-health -p atomos-reflect -p atomos-time \
     -p atomos-trial-generator -p atomos-connection-table -p atomos-setup \
-    -p atomos-power
+    -p atomos-power -p atomos-authority
 target/release/atomos --version
 ```
 

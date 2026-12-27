@@ -22,8 +22,14 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(claim) = subject::read(&values[0]) {
         match claim {
-            Claim::Pidfd(index) => assert!(index < 4),
-            Claim::Started { pid, start } => assert!(pid > 0 && start > 0),
+            Claim::Pidfd { index, uid } => {
+                assert!(index < 4);
+                assert!(uid.is_none_or(|uid| i32::try_from(uid).is_ok()));
+            }
+            Claim::Started { pid, start, uid } => {
+                assert!(pid > 0 && start > 0);
+                assert!(uid.is_none_or(|uid| i32::try_from(uid).is_ok()));
+            }
             Claim::BusName(name) => assert!(name.starts_with(':')),
         }
     }

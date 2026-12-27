@@ -14,6 +14,7 @@ drivers	Install and configure hardware: intel_graphics, audio
 keyboard	Set keyboard layout: us
 media	Install the sound stack, and confine the sound services
 networks	Install NetworkManager to manage the interfaces
+authority	Install atomos's own polkit (atomos-authority): its account, its unit and its name on the system bus
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early
 journal	Configure the journal: in memory, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out

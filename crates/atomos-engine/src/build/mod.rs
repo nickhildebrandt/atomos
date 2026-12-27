@@ -817,7 +817,7 @@ fn held(
     let (ingredients, release, packages, placed) = progress::stage(watching, at.inventory, || {
         inventory((config, sources), &assembled, &kernel, delivery)
     })?;
-    let tooling = made_to_ship(sandbox, &mut assembled, &packages, (watching, at))?;
+    let tooling = made_to_ship((sandbox, config), &mut assembled, &packages, (watching, at))?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -1279,9 +1279,10 @@ fn without_tooling(
 
 /// The tree made ready to ship, once the inventory has read it: the
 /// package tooling taken out ([`without_tooling`]) and the caches the
-/// image's programs read made from what is left ([`caches_built`]).
+/// image's programs read made from what is left ([`caches_built`]), the
+/// authority's table of who `config` declares among them.
 fn made_to_ship(
-    sandbox: &dyn Sandbox,
+    (sandbox, config): (&dyn Sandbox, &Config),
     assembled: &mut Assembled,
     packages: &[manifest::Package],
     (watching, at): (&dyn Progress, &progress::At),
@@ -1293,20 +1294,27 @@ fn made_to_ship(
     // Every file is in, and the tooling out: the caches the image's
     // programs read are made from what is left.
     let epoch = assembled.upstream.epoch();
-    caches_built(sandbox, (&mut assembled.rootfs, epoch), at.caches, watching)?;
+    let declared = crate::image_caches::authority::Declared::of(config);
+    caches_built(
+        (sandbox, &declared),
+        (&mut assembled.rootfs, epoch),
+        at.caches,
+        watching,
+    )?;
     Ok(tooling)
 }
 
 /// The image's caches made over the finished tree, once the package
 /// tooling is out ([`crate::image_caches`]): the image's own cache builders
-/// in `sandbox`, the journal's catalogue, the stamps. The record does not
+/// in `sandbox`, the journal's catalogue, the authority's table of who the
+/// project `declared`, the stamps. The record does not
 /// name them among what atomos laid: they are made from the image's own
 /// packages, so two images of one project hold two of each, where that list
 /// holds one build of every thing (decision 0318). A plan that installs
 /// nothing has no package's cache, and no unit the stamps would stop: no
 /// phase.
 fn caches_built(
-    sandbox: &dyn Sandbox,
+    (sandbox, declared): (&dyn Sandbox, &crate::image_caches::authority::Declared),
     (rootfs, epoch): (&mut Rootfs, Option<u64>),
     stage: Option<usize>,
     watching: &dyn Progress,
@@ -1315,7 +1323,7 @@ fn caches_built(
         return Ok(());
     };
     let made = progress::stage(watching, stage, || {
-        crate::image_caches::built(rootfs, sandbox, epoch).map_err(Error::from)
+        crate::image_caches::built(rootfs, sandbox, (epoch, declared)).map_err(Error::from)
     })?;
     let ran: Vec<&str> = made.ran.iter().map(|cache| cache.program()).collect();
     tracing::info!(

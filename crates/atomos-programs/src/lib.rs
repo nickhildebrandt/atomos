@@ -685,11 +685,13 @@ pub fn beside() -> Vec<&'static Program> {
 /// atomos Setup's install program, which the setup module lays into every
 /// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
-/// machine's role (Q-631, decision 0202, roadmap M12.104), and the health
-/// watch, which watches every machine's hardware (roadmap M7.16).
+/// machine's role (Q-631, decision 0202, roadmap M12.104), the health
+/// watch, which watches every machine's hardware (roadmap M7.16), and the
+/// authority, atomos's own polkit, whose module runs on every machine as
+/// well (decision 0297 point 4).
 #[must_use]
-pub fn every_image() -> [&'static Program; 5] {
-    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH]
+pub fn every_image() -> [&'static Program; 6] {
+    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH, &AUTHORITY]
 }
 
 #[cfg(test)]
@@ -1009,7 +1011,8 @@ mod tests {
                 "atomos-time",
                 "atomos-setup",
                 "atomos-power",
-                "atomos-node-health"
+                "atomos-node-health",
+                "atomos-authority"
             ]
         );
         for carried in every {

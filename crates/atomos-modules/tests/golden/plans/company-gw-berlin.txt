@@ -19,6 +19,7 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: berlin-office
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 wireguard	Configure WireGuard: the link berlin-vienna to gw-vienna on port 51820, the link berlin-zurich to gw-zurich on port 51821
+authority	Install atomos's own polkit (atomos-authority): its account, its unit and its name on the system bus
 hostname	Set hostname: gw-berlin
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early,dhcp,storm@10.1.0.0 2:berlin-line=early
 journal	Configure the journal: on the pool system, 90 days

@@ -1946,6 +1946,7 @@ can test.
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service, unit or command of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image, never of a person's privacy --, in one vocabulary, one table format, one decision on the verdict every asker shares and one access history |
 | `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
 | `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
+| `atomos-authority` | atomos's own polkit (decision 0297): org.freedesktop.PolicyKit1 served on the system bus by atomos's model, the caller and the subject resolved through the kernel and logind, no agents, Q-364's optional absence of the prompt for an administrator the signed list declares it for, and one access record of every check |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the desktop shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
@@ -2909,6 +2910,20 @@ inherited from the workspace, each by the crate it is:
   which runs no JavaScript and refuses any other. It runs
   no program and opens no file: the build compiles the table with it, and
   `atomos-authority` (M4.125) answers by it.
+- `atomos-authority` depends on `atomos-authority-model`, whose decision it
+  answers by, and on `atomos-access`, whose verdict and record it writes;
+  on `atomos-dbus`, by which it serves the system bus and asks it who
+  called (decision 0150); on `atomos-peer`, by which a process's session
+  and logind's records are read as sd-login reads them and a user is named
+  by the machine's accounts (decision 0216); on `atomos-syscall` and
+  `atomos-syscall-process`, by which a process is opened by its number and
+  found still there; on `atomos-journal`, which takes its records in
+  journald's native protocol; on `atomos-namespace`, from which its name
+  is built (decision 0319); and on `atomos-error` and `atomos-version`. It
+  holds no decision of its own: a check is the model's, its subject the
+  kernel's ([decision
+  0297](docs/decisions/0297-one-protected-dialog-for-every-secret-and-approval.md)
+  point 4).
 - `atomos-permissions` depends on `atomos-peer`, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
   person's by and names a terminal's tab by, so that no second spelling of

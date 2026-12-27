@@ -377,6 +377,19 @@ pub const REALTIME_UNIT: &str = "atomos-realtime.service";
 /// a systemd update moving a weight needs, as the other ceilings do.
 pub const REALTIME_EXPOSURE: u32 = 15;
 
+/// The authority's unit (decision 0297 point 4), which the authority module
+/// lays on every machine.
+pub const AUTHORITY_UNIT: &str = super::authority::AUTHORITY_UNIT;
+
+/// The ceiling for [`AUTHORITY_UNIT`], in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline -- its own
+/// account with no capability, no network, local sockets alone, and
+/// `ProtectProc=` lifted, as deciding for another user's process needs --
+/// scoring 0.9 (measured with systemd 257, `systemd-analyze security
+/// --offline`, 2026-12-26, by the module's oracle). 1.2 leaves the room a
+/// systemd update moving a weight needs, as the other ceilings do.
+pub const AUTHORITY_EXPOSURE: u32 = 12;
+
 /// The unit that finds what a desktop machine draws with before each start
 /// of its person's session (the coordinator's ruling of 2026-12-24), which
 /// the desktop module lays wherever a desktop opens a session: ready once
@@ -1664,6 +1677,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::time::WAITER_UNIT),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
+    unprofiled(AUTHORITY_UNIT),
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
@@ -2019,7 +2033,9 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // and ends is not running after, and what it did is its own claims'
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
-        // and serves the calls its own tests make; the time service's
+        // and serves the calls its own tests make, and so is the authority,
+        // whose claim asks it over the bus (`authority:answers`); the time
+        // service's
         // steerer starts once a boot, by its socket, which a stop would end
         // for the boot -- whether it runs is `time:steerer_alone`'s; the
         // login screen and its compositor are laid, and started only by
@@ -2027,6 +2043,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
+            || unit == AUTHORITY_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
             || unit == GREETER_SESSION_UNIT
@@ -2233,6 +2250,8 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
 /// networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
     let mut daemons = timekeeping(config);
+    // atomos's own polkit, on every machine (decision 0297 point 4).
+    daemons.push((AUTHORITY_UNIT.to_owned(), AUTHORITY_EXPOSURE));
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).

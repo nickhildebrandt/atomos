@@ -21,6 +21,7 @@ networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: staff, guests
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
+authority	Install atomos's own polkit (atomos-authority): its account, its unit and its name on the system bus
 hostname	Set hostname: router
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early,dhcp,storm@192.168.10.0 2:servers/20=early,storm 3:guests/30=early,dhcp,storm@192.168.30.0
 journal	Configure the journal: on the pool state, 90 days

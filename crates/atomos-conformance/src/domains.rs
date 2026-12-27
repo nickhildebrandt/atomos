@@ -299,6 +299,16 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
     },
     NamedEdge {
         from: "atomos-modules",
+        to: "atomos-authority",
+        why: "a module reads the program's public constants: the bus name its policy and activation file name, and its table's place (decision 0297 point 4; repo-standards §3.3)",
+    },
+    NamedEdge {
+        from: "atomos-modules",
+        to: "atomos-authority-model",
+        why: "the build compiles the image's polkit actions into the authority's table, by the model the authority decides by (decision 0297 point 4; roadmap M4.125)",
+    },
+    NamedEdge {
+        from: "atomos-modules",
         to: "atomos-time",
         why: "a module reads the program's public constants: the status, the places and the format the program reads (decision 0207; repo-standards §3.3)",
     },
