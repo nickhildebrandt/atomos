@@ -50,7 +50,7 @@ pub(crate) mod row;
 use std::collections::{BTreeMap, BTreeSet};
 
 use self::questions::{Question, is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine, roadmap};
+use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine};
 
 pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
 pub(crate) use self::row::{Row, rows};
@@ -62,7 +62,7 @@ const ROWS_ID: &str = "C-LISTS-1";
 const BASE_ID: &str = "C-LISTS-2";
 
 /// The roadmap, whose rows end debts.
-const ROADMAP: &str = roadmap::PATH;
+const ROADMAP: &str = atomos_roadmap::PATH;
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -388,7 +388,7 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
             .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
     };
     let records = Records {
-        roadmap: text(ROADMAP).map(|text| roadmap::done(&text)),
+        roadmap: text(ROADMAP).map(|text| atomos_roadmap::done(&text)),
         questions: text(QUESTIONS).map(|text| questions(&text)),
         today,
     };
@@ -450,7 +450,7 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
 /// What a row's debt and grant are read against.
 struct Records {
     /// The Done of each of the roadmap's rows, where the tree has the
-    /// roadmap: [`roadmap::done`].
+    /// roadmap: [`atomos_roadmap::done`].
     roadmap: Option<BTreeMap<String, Option<String>>>,
     /// The owner's questions, where the tree has them.
     questions: Option<BTreeMap<String, Question>>,
@@ -515,7 +515,7 @@ impl Records {
 
     /// What is wrong with the row `ended_by` that ends `subject`.
     fn row_wrong(&self, subject: &str, ended_by: &str) -> Option<String> {
-        if !roadmap::is_id(ended_by) {
+        if !atomos_roadmap::is_id(ended_by) {
             return Some(format!(
                 "row: {ended_by} is no roadmap row, written M<milestone>.<item>"
             ));

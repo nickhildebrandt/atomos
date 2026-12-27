@@ -46,6 +46,9 @@ atomos-brake = { path = "../crates/atomos-brake" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
+# The roadmap, read by its one reader: its rows, their Done and share, and
+# the rows its table of what was dropped or changed names (`read_roadmap`).
+atomos-roadmap = { path = "../crates/atomos-roadmap" }
 # A command line, read as every atomos program reads its words, with the
 # completion's answer and the help of the same words (`read_command_line`).
 atomos-arguments = { path = "../crates/atomos-arguments" }
@@ -956,6 +959,10 @@ path = "targets/read_locked_crates.rs"
 [[bin]]
 name = "read_cargo_configuration"
 path = "targets/read_cargo_configuration.rs"
+
+[[bin]]
+name = "read_roadmap"
+path = "targets/read_roadmap.rs"
 
 [[bin]]
 name = "read_toolchain_file"

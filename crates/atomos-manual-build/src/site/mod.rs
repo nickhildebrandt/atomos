@@ -284,7 +284,7 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
         .map(|(name, bytes)| (name, String::from_utf8_lossy(&bytes).into_owned()))
         .collect();
     let assets = files(&source.join("assets"))?;
-    let roadmap = claims::roadmap(&read(&workspace.join(claims::ROADMAP))?);
+    let roadmap = claims::roadmap(&read(&workspace.join(atomos_roadmap::PATH))?);
     let lock = source.join(claims::LOCK);
     let pinned = match std::fs::read_to_string(&lock) {
         Ok(text) => claims::pins(&text).map_err(|why| Error::Malformed {
@@ -1912,6 +1912,64 @@ pub(crate) mod tests {
             ),
             "{}",
             page("about/index.html")
+        );
+    }
+
+    /// Verifies: REQ-CI-6096. Technique: state-transition. Oracle:
+    /// specification -- CONTRIBUTING §8b, and the roadmap read as its one
+    /// reader reads it for the repository's rules (REQ-CI-506).
+    ///
+    /// The site's roadmap given a table of what was dropped or changed
+    /// under an amended heading: a claim on a milestone row that table
+    /// names is built and noted to be read again, and a claim on a row the
+    /// table alone holds -- its milestone's row moved under the heading --
+    /// is refused, the build naming the claim and the row.
+    #[test]
+    fn a_claim_on_a_row_the_amended_table_of_what_was_dropped_names_is_noted_or_refused() {
+        let workspace = workspace();
+        let root = workspace.path();
+        let into = root.join("target/site");
+        let manual = copied_into(root, &into);
+        let dropped = "## Dropped or changed (amended 2026-12-26)\n\
+                       | Was | Now | Why |\n| --- | --- | --- |\n\
+                       | M1.1, M1.3 to M1.4 a built thing kept | changed | why |\n";
+        put(
+            root,
+            "docs/planning/roadmap.md",
+            &format!("| M1.1 | built | 1 | 100 | s |\n| M1.2 | planned | 1 | 0 | s |\n{dropped}"),
+        );
+        let outcome = written(
+            &inputs(root, None).expect("read"),
+            &settings(),
+            &into,
+            &manual,
+        )
+        .expect("written");
+        assert!(
+            outcome.notes.contains(
+                &"the claim built rests on M1.1, which the roadmap names as dropped or changed: \
+                  read the claim's words again"
+                    .to_owned()
+            ),
+            "{:?}",
+            outcome.notes
+        );
+        put(
+            root,
+            "docs/planning/roadmap.md",
+            &format!("| M1.1 | built | 1 | 100 | s |\n{dropped}| M1.2 | planned | 1 | 0 | s |\n"),
+        );
+        let Err(Error::Faults(faults)) = written(
+            &inputs(root, None).expect("read"),
+            &settings(),
+            &into,
+            &manual,
+        ) else {
+            panic!("refused");
+        };
+        assert_eq!(
+            faults,
+            ["the claim planned rests on M1.2, which is no row of the roadmap's milestones"]
         );
     }
 

@@ -8,7 +8,7 @@
 //! row. Two rows with one id are two things under one name, and one of
 //! them goes missing wherever the id is followed; a fold that keeps both
 //! sides' rows makes them. The roadmap's rows are read as every rule reads
-//! them ([`crate::roadmap`]), and its milestones' alone are counted: its
+//! them ([`atomos_roadmap`]), and its milestones' alone are counted: its
 //! table of what was dropped or changed names an id again on purpose. An
 //! index that is not there, or is no UTF-8, is a finding of its own, as
 //! every document of the records' rule is, never "no id twice".
@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 
 use super::{ID, document};
-use crate::{Finding, Tree, roadmap};
+use crate::{Finding, Tree};
 
 /// An index: its path, and how its rows' ids are read.
 struct Index {
@@ -41,7 +41,7 @@ const INDICES: [Index; 4] = [
         ids: record_numbers,
     },
     Index {
-        path: roadmap::PATH,
+        path: atomos_roadmap::PATH,
         ids: milestones,
     },
 ];
@@ -59,9 +59,9 @@ fn record_numbers(text: &str) -> Vec<(&str, usize)> {
 
 /// The ids of the roadmap's milestones' rows in `text`, each with its line.
 fn milestones(text: &str) -> Vec<(&str, usize)> {
-    roadmap::rows(text)
+    atomos_roadmap::rows(text)
         .into_iter()
-        .filter(|row| row.part == roadmap::Part::Milestones)
+        .filter(|row| row.part == atomos_roadmap::Part::Milestones)
         .map(|row| (row.id, row.line))
         .collect()
 }

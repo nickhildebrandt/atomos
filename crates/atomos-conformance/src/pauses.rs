@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -366,7 +366,7 @@ fn read_list(
             wrong("no last day");
             continue;
         }
-        if !row.strip_prefix("row: ").is_some_and(roadmap::is_id) {
+        if !row.strip_prefix("row: ").is_some_and(atomos_roadmap::is_id) {
             wrong("no roadmap row");
             continue;
         }

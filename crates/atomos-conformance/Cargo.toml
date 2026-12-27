@@ -23,6 +23,9 @@ atomos-cargo = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The roadmap's rows, read by the workspace's one reader of the roadmap,
+# which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
+atomos-roadmap = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

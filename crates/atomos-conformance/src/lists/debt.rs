@@ -6,9 +6,10 @@
 //! grant it cites (`granted: Q-<n>`), which C-LISTS-2 holds against the
 //! base.
 
+use atomos_roadmap::is_id;
+
 use super::row::Row;
 use crate::Day;
-use crate::roadmap::is_id;
 
 /// A row's debt.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -81,6 +81,9 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# The roadmap's rows, read by its one reader, which the bench's outstanding
+# scenarios are held to: a scenario waits for a row not done yet.
+atomos-roadmap = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
