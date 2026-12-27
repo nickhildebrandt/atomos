@@ -68,7 +68,7 @@ planned.
 | nautilus-filename-validator.c (538), nautilus-filename-utilities.c (505) | a typed name judged; a name's extension | model `naming` (`judge`, `stem`, `extension_start`) | |
 | nautilus-filename-utilities.c, nautilus-file-operations.c (`get_unique_target_file`) | the name of a copy and of a duplicate | model `conflict` (`keep_both`, `duplicate`) | no conflict dialog (D8) |
 | nautilus-file-operations.c (8114) | copy, move, rename, new folder, delete | model `operation` (`copy`, `move_to`, `rename`, `create_folder`, `delete`) | nothing replaced (F6, F7) |
-| GIO's `g_local_file_trash` (`gio/glocalfile.c`), the Trash Specification 1.0 | the home trash | model `trash` (`Trash`, `Info`) | home trash only (D4) |
+| GIO's `g_local_file_trash` (`gio/glocalfile.c`), the Trash Specification 1.0 | the trash: a file put in, listed, restored | `atomos-trash`, the desktop's one trash, written from the specification (`Trash`, `Directory`, `Info`); model `trash` (upstream's sentences, `delete`, `empty`) | each file system's trash (D4) |
 | nautilus-file-undo-operations.c (2715), nautilus-file-undo-manager.c (276) | undo and redo | model `undo` (`Record`, `History`, `label`); program `history/` (ViewModel) | a bounded stack (F11) |
 | nautilus-search-engine-simple.c (244), nautilus-file-utilities.c (`nautilus_iterate_directory_recursive`), nautilus-query.c (583), nautilus-search-hit.c (409) | search of a folder and below it | model `search` (`Query`, `search`, relevance) | bounded (F12); one file system (D7) |
 | nautilus-search-engine.c (412), -model.c, -localsearch.c | the providers run together | the crawler alone | no indexer (§8) |
@@ -119,15 +119,24 @@ person's file system and four small formats beside it.
   (`src/nautilus-file.c:2367-2375`): a leading dot, a name the folder's
   `.hidden` file lists (one name a line, bounded), or a trailing `~`. At
   most a million entries, in the order of their names' bytes.
-- **The trash** (model `trash`): the freedesktop.org Trash Specification
-  1.0's home trash, `$XDG_DATA_HOME/Trash`, with `files/` and `info/`; a
-  `.trashinfo` file of `[Trash Info]`, `Path=` (percent-encoded, absolute)
-  and `DeletionDate=` (`YYYY-MM-DDThh:mm:ss`, local time). Written as GIO
-  writes it: the information file first, under a free name in `info/`
-  with `O_EXCL`, written whole and synced, then the file renamed into
-  `files/` under the same name, never over what is there; a name already
-  taken becomes `name.2.ext` and on (GIO's `get_unique_filename`). Read by
-  a reader fuzzed as the others are.
+- **The trash** (`atomos-trash`, the desktop's one trash, which the
+  Trash portal and the Image Viewer's Save use too): the freedesktop.org
+  Trash Specification 1.0's home trash, `$XDG_DATA_HOME/Trash`, and the
+  trash of each other file system at its top directory --
+  `$topdir/.Trash/$uid` where the administrator made a sticky `.Trash`,
+  else `$topdir/.Trash-$uid` -- each with `files/` and `info/`; none on a
+  file system that is no person's disk (by its type and options). A
+  `.trashinfo` file of
+  `[Trash Info]`, `Path=` (percent-encoded; absolute in the home trash,
+  relative to the top directory in a top directory's) and `DeletionDate=`
+  (`YYYY-MM-DDThh:mm:ss`, local time). Written in the specification's
+  order: the
+  information file first, under a free name in `info/` with `O_EXCL`,
+  written whole and synced, then the file renamed into `files/` under the
+  same name, never over what is there; a name already taken becomes
+  `name (2).ext` and on. Read by a reader
+  fuzzed as the others are. The Trash view lists every trash; Files'
+  model deletes and empties through `operation`'s removal through no link.
 - **The starred files** (model `starred`):
   `$XDG_DATA_HOME/atomos-files/starred`, one `file:` URI a line, in the
   order of the paths, bounded in lines and length, written beside itself,
@@ -813,7 +822,6 @@ Deferred to later parts of roadmap row M22.23, or to the rows named:
 | Zoom (the Icon Size row, Ctrl+plus and Ctrl+minus) | M22.23, later slices |
 | Bookmarks, Other Locations and the network view, cloud accounts | M22.23, later slices |
 | Unmount, eject, drives not yet mounted | M22.23, through the media service's interface, the same methods Disks calls (M22.323); they stay Files' (decision 0296); whether the service's back end is udisks or atomos's own mounter is open with the owner (Q-637 against D-20261223-1107) |
-| The trash of each mounted file system (`.Trash-$uid`, `.Trash/$uid`) | M22.23, later slices (D4) |
 | The conflict dialog: Replace, Merge, Skip, apply to all | M22.23, later slices (D8) |
 | The thumbnail disk cache (`$XDG_CACHE_HOME/thumbnails/`) | M22.23, later slices (D11) |
 | glycin's loaders for formats beyond PNG and JPEG | with M22.27 (D11) |
@@ -851,7 +859,7 @@ brackets are upstream issues.
    (CVE-2026-111802, fixed by !2179 on removable devices). Port: `Trash`,
    `files/` and `info/` are opened through no link, and every name in them
    is reached, read and removed from its folder's descriptor, a folder
-   emptied name by name, through no link (`trash::Trash::empty`,
+   emptied name by name, through no link (`trash::empty`,
    `delete`), which the window's Empty Trash and Delete Permanently run.
 2. **F** A copy follows what a name became meanwhile: every name of a copy
    or move is reached from its folder's open descriptor through no link,
@@ -998,7 +1006,7 @@ decided.
 | D1 | New Folder button | at the header's end, shown only in the file chooser (`nautilus-toolbar.blp:106-112`) | at the content header's start (R23.1's creation actions), hidden below 400sp | keep the port's |
 | D2 | Rename | a popover at the item, its entry 30 to 50 characters wide [#46, #2962] | an `AdwDialog` shared with New Folder: GTK's list views give no item's place to point a popover at | keep the dialog |
 | D3 | Where starred files are kept | TinySPARQL | `$XDG_DATA_HOME/atomos-files/starred`, one URI a line | keep the file; no indexer |
-| D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | refused with a reason of its own | the per-mount trash in a later slice; never an offer to delete at once |
+| D4 | A file on another file system than the home trash | its own file system's `.Trash-$uid`, or "can't be put in the trash. Do you want to delete it immediately?" | its own file system's `.Trash/$uid` or `.Trash-$uid` (`atomos-trash`, 2026-12-26); on a file system of the system's own, refused with a reason of its own | built; never an offer to delete at once |
 | D5 | Several files of one app | one launch with all files (`%F`/`%U`), grouped per app (`src/nautilus-mime-actions.c:1514-1626`); more than five asks "Are you sure you want to open all files?" | one `Open` a file | group per app as upstream, one `Open` with every file of the app; ask above five |
 | D6 | Accents in search | case folded, accents not: a plain "e" finds an "e" with an acute accent, but not the other way round [#2264]; NFD's canonical order made `\u{e8}` miss a name where a mark of a lower class follows it | both sides folded by the desktop's one folding (`atomos_matching::folded`, decision 0205), each character on its own: case and accents aside either way round, and a name holds its text folded whatever follows it; words parted at any white space, the ideographic space too, where upstream parts them at the ASCII space alone (2026-12-22) | decided by decision 0205 |
 | D7 | Search across file systems | in its default mode, enters any folder not on a remote file system | enters no folder on another file system (`st_dev`): a search of the home folder does not walk a disk mounted below it | keep the port's |

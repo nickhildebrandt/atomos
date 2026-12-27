@@ -35,9 +35,6 @@ atomos-backup-moment = { workspace = true }
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).
 atomos-confinement = { workspace = true }
-# A trash's information file, a key file read by the one reader of the
-# format (decision 0342), as GIO reads it.
-atomos-desktop-entry = { workspace = true }
 # The one message type of the desktop: what the model says, by upstream's
 # identifiers (decision 0105).
 atomos-gettext = { workspace = true }
@@ -58,11 +55,14 @@ atomos-syscall = { workspace = true }
 # the one way in one batch synced by one syncfs, and a name moved without
 # replacing what is there (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
-# A folder's `file` URI and a trashed file's path, percent-encoded and read
-# by the one codec (decision 0366).
+# The person's trash, one for atomos, whose contents Files deletes for good
+# and whose records an undo restores (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
+# A folder's `file` URI and a starred file's, written and read by the one
+# codec (decision 0366).
 atomos-uri = { workspace = true }
-# The local time a file was put in the trash, as the trash specification
-# writes it.
+# The local time a redo, an undo or a version restored puts a file in the
+# trash at.
 jiff = { workspace = true }
 thiserror = { workspace = true }
 

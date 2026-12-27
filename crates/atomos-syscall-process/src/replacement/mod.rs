@@ -35,9 +35,11 @@
 //! length only when the file itself is written back, the file is synced
 //! once more after it is named, before the directory; a failure of that
 //! sync is the content in place, unflushed ([`Unflushed`]). A move whose
-//! name has to be on the disk -- the ESP's movers' -- is made by
+//! name has to be on the disk -- the ESP's movers', and the trash's, whose
+//! removable disks are FAT more often than not -- is made by
 //! [`moved_durably`], which syncs what it moved under its new name the
-//! same way, before its mover syncs the directories.
+//! same way, before its mover syncs the directory the name left and then
+//! the one it came to.
 //!
 //! **A name taken.** Where nothing may be replaced ([`Existing::Refused`]),
 //! a name is given by `RENAME_NOREPLACE`. A file system that refuses the
@@ -67,7 +69,8 @@
 //! the staging a file system without unnamed files takes, through
 //! `injected` -- the feature `fault-injection`, which a test target
 //! turns on as a development dependency and no program's build does -- and
-//! then asks the program's next start what it reads (REQ-FILE-1).
+//! then asks the program's next start what it reads (REQ-FILE-1); and
+//! makes its moves as on FAT, asking what a power cut keeps of them.
 
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::File;
@@ -299,9 +302,18 @@ const KERNEL: Kernel = Kernel {
     renamed: renameat2,
     synced: File::sync_all,
     synced_whole: syncfs,
-    file_system: |directory| Ok(fstatfs(directory)?.f_type),
+    file_system: file_system_of,
     owned: |file, user, group| std::os::unix::fs::fchown(file, Some(user), Some(group)),
 };
+
+/// The magic number of the file system `directory` is on (`statfs(2)`):
+/// FAT's where a test of this thread asked for it (`injected::on_fat`).
+fn file_system_of(directory: BorrowedFd<'_>) -> Result<i64, Errno> {
+    if on_fat() {
+        return Ok(MSDOS_SUPER_MAGIC);
+    }
+    Ok(fstatfs(directory)?.f_type)
+}
 
 /// An unnamed file in `directory`, made with `mode` less the umask
 /// (`O_TMPFILE`).
@@ -688,9 +700,9 @@ impl<'a> Name<'a> {
 }
 
 /// What exists at `from` moved to `to` -- a file renamed by a person, a
-/// directory into the trash, a laid tree into its name: over what is at
-/// `to` where `existing` is [`Existing::Replaced`], as `rename(2)` moves
-/// (a directory only over an empty one), and never over anything where it
+/// laid tree into its name: over what is at `to` where `existing` is
+/// [`Existing::Replaced`], as `rename(2)` moves (a directory only over an
+/// empty one), and never over anything where it
 /// is [`Existing::Refused`], on a file system without `RENAME_NOREPLACE`
 /// by the one fallback (the module's words). Not synced: a mover that
 /// needs the name on the disk syncs its directories, and moves by
@@ -705,9 +717,11 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
 }
 
 /// [`moved`] for a mover that needs the name on the disk and syncs its
-/// directories after -- the ESP's: what was moved is synced under its new
-/// name where it lies on FAT (`MSDOS_SUPER_MAGIC`), whose new entry's
-/// size and first cluster are written with it. Nothing more elsewhere.
+/// directories after -- the ESP's, and the trash's (a file put in a
+/// removable disk's trash, and restored): what was moved is synced under
+/// its new name where it lies on FAT (`MSDOS_SUPER_MAGIC`), whose new
+/// entry's size and first cluster are written with it. Nothing more
+/// elsewhere.
 ///
 /// # Errors
 ///
@@ -810,8 +824,8 @@ fn moved_with(
             let directory = kind_of(from.at, &source)? == Kind::Directory;
             named_without_replacing(kernel, (from.at, &source), (to.at, &target), directory)
         }
-    }
-    .map_err(io::Error::from)
+    }?;
+    moved_on_fat(to.at, &target)
 }
 
 /// [`moved_durably`], the kernel asked as `kernel` does.
@@ -848,7 +862,8 @@ fn whole_on_fat(kernel: Kernel, at: At<'_>, path: &CStr) -> Result<(), io::Error
         flags(libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC),
         0,
     )?);
-    (kernel.synced)(&opened)
+    (kernel.synced)(&opened)?;
+    synced_on_fat(&opened)
 }
 
 /// What a name holds, as a move tells it.
@@ -1211,10 +1226,11 @@ const fn crashed(_: Step, _: &mut Replacement) -> Result<(), io::Error> {
 }
 
 /// Whether a test of this thread asked for the staging of a file system
-/// without unnamed files ([`injected::unnamed_files_refused`]).
+/// without unnamed files ([`injected::unnamed_files_refused`]), or for
+/// FAT, which has none ([`injected::on_fat`]).
 #[cfg(any(test, feature = "fault-injection"))]
 fn unnamed_refused() -> bool {
-    injected::refusing_unnamed_files()
+    injected::refusing_unnamed_files() || injected::meeting_fat()
 }
 
 /// No unnamed file is refused: no program's build has the feature
@@ -1224,18 +1240,96 @@ const fn unnamed_refused() -> bool {
     false
 }
 
-/// A program's own replacements crashed, as a power cut stops them, and
+/// Whether a test of this thread asked for FAT ([`injected::on_fat`]).
+#[cfg(any(test, feature = "fault-injection"))]
+fn on_fat() -> bool {
+    injected::meeting_fat()
+}
+
+/// No file system is taken for FAT: no program's build has the feature
+/// `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+const fn on_fat() -> bool {
+    false
+}
+
+/// What a move gave the name `path` in `at`, noted as a power cut on FAT
+/// would empty it, where a test of this thread asked for FAT
+/// ([`injected::on_fat`]): until it is synced under that name.
+#[cfg(any(test, feature = "fault-injection"))]
+fn moved_on_fat(at: At<'_>, path: &CStr) -> Result<(), io::Error> {
+    if injected::meeting_fat() {
+        injected::moved(identity(at, path)?);
+    }
+    Ok(())
+}
+
+/// Nothing is noted: no program's build has the feature `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the move's answer, an error where a test's FAT notes the move"
+)]
+const fn moved_on_fat(_: At<'_>, _: &CStr) -> Result<(), io::Error> {
+    Ok(())
+}
+
+/// What a move gave a name, `synced` under it on FAT: noted as kept by a
+/// power cut, where a test of this thread asked for FAT
+/// ([`injected::on_fat`]); refused as a disk pulled out answers, where it
+/// asked for that ([`injected::syncs_on_fat_refused`]).
+#[cfg(any(test, feature = "fault-injection"))]
+fn synced_on_fat(synced: &File) -> Result<(), io::Error> {
+    if injected::refusing_syncs_on_fat() {
+        return Err(io::Error::from_raw_os_error(libc::EIO));
+    }
+    let status = synced.metadata()?;
+    injected::synced((status.dev(), status.ino()));
+    Ok(())
+}
+
+/// Nothing is noted: no program's build has the feature `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the sync's answer, an error where a test's FAT notes or refuses the sync"
+)]
+const fn synced_on_fat(_: &File) -> Result<(), io::Error> {
+    Ok(())
+}
+
+/// The device and the inode of what `path` in `at` names, never followed
+/// through a link.
+#[cfg(any(test, feature = "fault-injection"))]
+fn identity(at: At<'_>, path: &CStr) -> Result<(u64, u64), io::Error> {
+    let reached = File::from(openat(
+        at,
+        path,
+        flags(libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC),
+        0,
+    )?);
+    let status = reached.metadata()?;
+    Ok((status.dev(), status.ino()))
+}
+
+/// A program's own replacements crashed, as a power cut stops them,
 /// staged as on a file system without unnamed files -- the ESP's FAT, NFS
-/// -- for its tests (feature `fault-injection`): each asked of the calling
-/// thread, the one a program's replacement is committed on, so that tests
-/// running beside it on other threads are untouched.
+/// -- and its moves and replacements made as on FAT, for its tests
+/// (feature `fault-injection`): each asked of the calling thread, the one
+/// a program's replacement is committed on, so that tests running beside
+/// it on other threads are untouched.
 ///
 /// A test asks for a crash before a [`Step`], runs the program's write --
 /// which ends in the injected error, as the program would end where the
 /// power went -- and then asks the program's next start what it reads.
+/// On FAT it runs the program's move and asks whether a power cut then
+/// keeps what was moved at its new name ([`kept_at_a_power_cut`]).
 #[cfg(any(test, feature = "fault-injection"))]
 pub mod injected {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::io;
+    use std::os::unix::fs::MetadataExt as _;
+    use std::path::Path;
 
     use super::Step;
 
@@ -1245,6 +1339,14 @@ pub mod injected {
         /// Whether this thread's replacements are staged under a name of
         /// their own.
         static UNNAMED_REFUSED: Cell<bool> = const { Cell::new(false) };
+        /// Whether this thread's moves and replacements meet FAT.
+        static FAT: Cell<bool> = const { Cell::new(false) };
+        /// Whether the sync under its new name of what this thread moved
+        /// durably on FAT is refused.
+        static SYNCS_REFUSED: Cell<bool> = const { Cell::new(false) };
+        /// What this thread moved on FAT and has not synced under its new
+        /// name since, each by its device and inode.
+        static UNSYNCED: RefCell<Vec<(u64, u64)>> = const { RefCell::new(Vec::new()) };
     }
 
     /// What a test asked of its thread, for as long as it is held.
@@ -1256,16 +1358,33 @@ pub mod injected {
     #[derive(Debug)]
     #[must_use = "dropped, what was asked ends"]
     pub struct Injected {
-        /// Whether it refuses unnamed files, rather than crash a commit.
-        unnamed: bool,
+        /// What was asked.
+        asked: Asked,
+    }
+
+    /// What a test asked of its thread.
+    #[derive(Debug, Clone, Copy)]
+    enum Asked {
+        /// A commit crashed before a step.
+        Crash,
+        /// Unnamed files refused.
+        UnnamedRefused,
+        /// FAT met.
+        Fat,
+        /// The syncs of a durable move on FAT refused.
+        SyncsRefused,
     }
 
     impl Drop for Injected {
         fn drop(&mut self) {
-            if self.unnamed {
-                UNNAMED_REFUSED.set(false);
-            } else {
-                CRASH.set(None);
+            match self.asked {
+                Asked::Crash => CRASH.set(None),
+                Asked::UnnamedRefused => UNNAMED_REFUSED.set(false),
+                Asked::Fat => {
+                    FAT.set(false);
+                    UNSYNCED.take();
+                }
+                Asked::SyncsRefused => SYNCS_REFUSED.set(false),
             }
         }
     }
@@ -1275,7 +1394,9 @@ pub mod injected {
     /// undo is undone, and the commits after it run whole.
     pub fn crash_before(step: Step) -> Injected {
         CRASH.set(Some(step));
-        Injected { unnamed: false }
+        Injected {
+            asked: Asked::Crash,
+        }
     }
 
     /// This thread's replacements staged under a name of their own, as on a
@@ -1283,7 +1404,69 @@ pub mod injected {
     /// held.
     pub fn unnamed_files_refused() -> Injected {
         UNNAMED_REFUSED.set(true);
-        Injected { unnamed: true }
+        Injected {
+            asked: Asked::UnnamedRefused,
+        }
+    }
+
+    /// This thread's moves and replacements made as on FAT, whatever file
+    /// system they meet, for as long as what this returns is held: staged
+    /// under a name of their own, as FAT has no unnamed files, and each
+    /// move's new name kept by a power cut only once what was moved is
+    /// synced under it, as FAT's rename leaves the new entry's first
+    /// cluster and length to that write-back (the module's words).
+    pub fn on_fat() -> Injected {
+        FAT.set(true);
+        UNSYNCED.take();
+        Injected { asked: Asked::Fat }
+    }
+
+    /// Whether a power cut now leaves what `path` names -- never followed
+    /// through a link -- its content at that name, as far as FAT's rename
+    /// decides it ([`on_fat`]): not moved there by this thread since, or
+    /// synced under the name after its move. That its directory's entry is
+    /// on the disk is its mover's sync of the directory.
+    ///
+    /// # Errors
+    ///
+    /// What the system said of `path`.
+    pub fn kept_at_a_power_cut(path: &Path) -> Result<bool, io::Error> {
+        let status = std::fs::symlink_metadata(path)?;
+        let moved = (status.dev(), status.ino());
+        Ok(UNSYNCED.with_borrow(|unsynced| !unsynced.contains(&moved)))
+    }
+
+    /// The sync under its new name that a durable move of this thread makes
+    /// on FAT ([`on_fat`]) refused, as a disk pulled out answers (`EIO`),
+    /// for as long as what this returns is held: the move's name given, and
+    /// the move answering an [`Unflushed`](super::Unflushed).
+    pub fn syncs_on_fat_refused() -> Injected {
+        SYNCS_REFUSED.set(true);
+        Injected {
+            asked: Asked::SyncsRefused,
+        }
+    }
+
+    /// Whether the sync under its new name of what this thread moved
+    /// durably on FAT is refused.
+    pub(super) fn refusing_syncs_on_fat() -> bool {
+        SYNCS_REFUSED.get()
+    }
+
+    /// Whether this thread's moves and replacements meet FAT.
+    pub(super) fn meeting_fat() -> bool {
+        FAT.get()
+    }
+
+    /// `identity` moved on FAT, its content at its new name only once it
+    /// is synced there.
+    pub(super) fn moved(identity: (u64, u64)) {
+        UNSYNCED.with_borrow_mut(|unsynced| unsynced.push(identity));
+    }
+
+    /// `identity` synced under the name a move gave it.
+    pub(super) fn synced(identity: (u64, u64)) {
+        UNSYNCED.with_borrow_mut(|unsynced| unsynced.retain(|each| *each != identity));
     }
 
     /// Whether the commit stops before `step`: once, where it was asked.

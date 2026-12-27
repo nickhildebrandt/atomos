@@ -783,7 +783,7 @@ pub const PORTAL: Program = Program {
     preview: None,
     profile: "release",
     undumpable: false,
-    opens_beneath: true,
+    opens_beneath: false,
 };
 
 /// `atomos-power`, built by `crates/atomos-power`.

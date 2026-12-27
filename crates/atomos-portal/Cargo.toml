@@ -14,7 +14,6 @@ description = "atomos's own portal front end (decision 0227): org.freedesktop.po
 # what it needs, whether an image carries it yet.
 carried = false
 domain = "desktop/session/portal"
-opens_beneath = true
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -24,9 +23,6 @@ kind = "own"
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }
-# The trash's record, written by the one writer of the freedesktop.org key
-# file (decision 0342).
-atomos-desktop-entry = { workspace = true }
 # The person's configuration, data and runtime directories and the system's
 # data directories, by the one reader of a person's directories (§5d rule
 # 28).
@@ -36,6 +32,9 @@ atomos-error = { workspace = true }
 # The journal's one say and the portal's messages of its catalogue (§5d rule 27,
 # decision 0256).
 atomos-journal = { workspace = true }
+# The kernel's mount table, by its one reader's name, which the trash reads
+# the other file systems' trashes by.
+atomos-mounts = { workspace = true }
 # Its name asked of the bus, the portal specification's, named as the
 # standard's (decision 0319).
 atomos-namespace = { workspace = true }
@@ -44,14 +43,14 @@ atomos-namespace = { workspace = true }
 atomos-palette = { workspace = true }
 # Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
 atomos-peer = { workspace = true }
-# The kernel: a descriptor's flags and status, the trash's directories,
-# and a name moved without replacing (decision 0125).
+# The kernel: a descriptor's flags and status, and the directory of a
+# file handed over opened through no link (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# The path a trashed file's record says, percent-encoded by the one
-# encoder (decision 0366), as the Trash specification asks.
-atomos-uri = { workspace = true }
+# The person's trash, the desktop's one, a file handed over is put in as
+# Files puts it there (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The local time a trashed file's record says it was deleted at, as the

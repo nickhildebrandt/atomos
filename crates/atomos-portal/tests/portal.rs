@@ -890,7 +890,7 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     let again = document(home.path(), "report one.pdf");
     let file = std::fs::File::open(&again).expect("opened");
     assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
-    assert!(trash.join("files/report one.2.pdf").exists());
+    assert!(trash.join("files/report one (2).pdf").exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     // Each trashing is said by the app and the act alone, never by the
@@ -937,6 +937,61 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
             "the host asked to trash a file, and it was not: the file is no longer the one \
              handed over, or its directory cannot be opened",
         ],
+        "{journal:?}"
+    );
+}
+
+/// Verifies: the journal keeps no person's file name (§12d, archreview
+/// coretech-r28): a file trashed, one whose name is no longer it, and one
+/// the trash cannot take are each said without the file's name.
+/// Technique: equivalence partitioning -- taken, refused by the portal,
+/// refused by the trash. Oracle: a rare word in each name is in no entry
+/// at any level.
+#[test]
+fn no_journal_entry_names_a_person_s_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut bus = Bus::start("portal");
+    let home = directory();
+    let portal = serving(&bus, places(home.path()));
+    let mut client = bus.connect();
+    let taken = document(home.path(), "xylophonic-taken");
+    let file = std::fs::File::open(&taken).expect("opened");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(1));
+    let moved = document(home.path(), "xylophonic-moved");
+    let file = std::fs::File::open(&moved).expect("opened");
+    // Its name taken away, another kept: the kernel says the name it was
+    // opened by, which is no longer it.
+    atomos_testkit::links::hard(&moved, home.path().join("Documents/kept")).expect("linked");
+    std::fs::remove_file(&moved).expect("removed");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
+    let info = home.path().join(".local/share/Trash/info");
+    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o500)).expect("closed");
+    let refused = document(home.path(), "xylophonic-refused");
+    let file = std::fs::File::open(&refused).expect("opened");
+    assert_eq!(trash_file(&mut client, file.into()), Value::Uint32(0));
+    std::fs::set_permissions(&info, std::fs::Permissions::from_mode(0o700)).expect("opened");
+    assert!(refused.exists());
+    bus.stop();
+    let journal = portal.join().expect("the portal ended");
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_TRASHED),
+        ["the host trashed a file"],
+        "{journal:?}"
+    );
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_NOT_TRASHED).len(),
+        2,
+        "{journal:?}"
+    );
+    assert!(
+        journal
+            .entries
+            .iter()
+            .all(|entry| !entry.text.contains("xylophonic")
+                && entry
+                    .fields
+                    .iter()
+                    .all(|(_, value)| !value.contains("xylophonic"))),
         "{journal:?}"
     );
 }

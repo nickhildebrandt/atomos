@@ -8,7 +8,9 @@
 //! **The file is the descriptor, never a name the caller says.** The
 //! portal learns where the file is from the kernel (`/proc/self/fd/N`),
 //! opens its directory by that path with no symbolic link followed
-//! anywhere on the way (`openat2`'s `RESOLVE_NO_SYMLINKS`), and moves it
+//! anywhere on the way -- one name at a time from `/`, each `O_NOFOLLOW`,
+//! for `openat2`'s resolution is refused (`ENOSYS`) under the
+//! `RestrictSUIDSGID=` a person's unit carries -- and moves it
 //! only where the name in that directory is still the very file handed
 //! over (its device and inode). The trash itself -- `Trash`, its `files`
 //! and its `info` -- is opened below the data directory with no link
@@ -31,29 +33,25 @@
 //! descriptor opened for writing alone, or `O_PATH` with `O_NOFOLLOW` (a
 //! link itself), is refused as xdg-desktop-portal refuses it.
 //!
-//! **Where it goes.** The person's own trash, `$XDG_DATA_HOME/Trash`, for
-//! a file on the home's file system. A file elsewhere -- a removable disk,
-//! which the specification gives a trash of its own at its top directory
-//! -- is refused for now: telling a removable disk from a system's
-//! internal mount is GLib's rule of mount points and file systems, which
-//! comes with roadmap M22.99.
+//! **Where it goes** is the desktop's one trash's ([`atomos_trash`]), as
+//! Files puts a file there: the person's own trash, `$XDG_DATA_HOME/Trash`,
+//! for a file on the data directory's file system; else the trash of the
+//! file's own file system at its top directory (`.Trash/$uid` or
+//! `.Trash-$uid`); none on a file system of the system's own, where the
+//! file is not trashed. The trash's record is written first, exclusively,
+//! with no link followed, and synced; the file is then moved without
+//! replacing anything (`RENAME_NOREPLACE`), from the directory opened
+//! above, so the name moved is the one judged.
 
-use std::ffi::OsStr;
-use std::io::Write as _;
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
-use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::DirBuilderExt as _;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use atomos_desktop_entry::keyfile::{KeyFile, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{
-    Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, mkdirat,
-    openat, openat2, statat, unlinkat,
+    Access, AtFlags, CWD, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, openat, statat,
 };
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::replacement::{self, Existing, Name};
-use atomos_uri::percent;
+use atomos_trash::Trash;
 
 use crate::caller::App;
 
@@ -63,13 +61,6 @@ pub const INTERFACE: ReverseDomainName =
 
 /// Its version.
 pub const VERSION: u32 = 1;
-
-/// The most names tried for one file before the trash is called crowded.
-const ATTEMPTS: u32 = 10_000;
-
-/// The longest a trashed name's base may be: room for `.trashinfo` and a
-/// number within a name's 255 bytes.
-const LONGEST_BASE: usize = 255 - ".trashinfo".len() - ".10000".len();
 
 /// Why a file was not trashed.
 #[derive(Debug, thiserror::Error)]
@@ -93,27 +84,13 @@ pub enum Error {
     #[error("the file has no path the portal reaches")]
     Unresolved,
     /// The file's directory could not be opened, or its name there is no
-    /// longer the file.
-    #[error("{0} is no longer the file handed over, or its directory cannot be opened")]
+    /// longer the file: said without the path, a person's file (§12d).
+    #[error("the file's name is no longer the file handed over, or its directory cannot be opened")]
     Moved(PathBuf),
-    /// The trash could not be made or opened.
-    #[error("the trash at {path} could not be made or opened")]
-    Trash {
-        /// The directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is on another file system than the trash.
-    #[error("the file is on another file system than the person's trash")]
-    Elsewhere,
-    /// The trash's record could not be written, or the file not moved.
-    #[error("{0} could not be moved to the trash")]
-    Unmoved(PathBuf, #[source] std::io::Error),
-    /// Every name tried is taken.
-    #[error("the trash has no free name for {0}")]
-    Crowded(PathBuf),
+    /// The trash did not take the file: its file system keeps none, the
+    /// trash is unusable, or the record or the move failed.
+    #[error("the trash did not take the file")]
+    Trash(#[source] atomos_trash::Error),
 }
 
 impl Error {
@@ -133,22 +110,43 @@ impl Error {
             Self::Moved(_) => {
                 "the file is no longer the one handed over, or its directory cannot be opened"
             }
-            Self::Trash { .. } => "the trash could not be made or opened",
-            Self::Elsewhere => "the file is on another file system than the person's trash",
-            Self::Unmoved(..) => "the file could not be moved to the trash",
-            Self::Crowded(_) => "the trash has no free name for the file",
+            Self::Trash(error) => trash_cause(error),
         }
     }
 }
 
-/// `file` -- where the call carried one -- moved to the trash under `data`
-/// (`$XDG_DATA_HOME`) for `app`: the name it has there.
+/// Why the trash did not take a file, by the cause's kind alone, naming no
+/// path.
+const fn trash_cause(error: &atomos_trash::Error) -> &'static str {
+    use atomos_trash::Error as Refused;
+    match error {
+        Refused::NoTrash { .. } => "the file's file system keeps no trash",
+        Refused::OtherFileSystem { .. } => {
+            "the file is on another file system than the trash it was put in"
+        }
+        Refused::NoFreeName { .. } => "the trash has no free name for the file",
+        Refused::Unusable { .. } | Refused::TooMany { .. } => {
+            "the trash could not be made or opened"
+        }
+        Refused::Relative { .. } | Refused::Unnamed { .. } => {
+            "the file has no path the trash reaches"
+        }
+        Refused::Occupied { .. }
+        | Refused::NotInTrash { .. }
+        | Refused::NoInfo { .. }
+        | Refused::Replaced { .. }
+        | Refused::Io { .. } => "the file could not be moved to the trash",
+    }
+}
+
+/// `file` -- where the call carried one -- moved to the person's `trash`
+/// for `app`: the name it has there.
 ///
 /// # Errors
 ///
 /// [`Error`] for a file the caller may not remove, that cannot be told
 /// apart from another, or that cannot be moved.
-pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String, Error> {
+pub fn trashed(file: Option<&OwnedFd>, app: &App, trash: &Trash) -> Result<String, Error> {
     let file = file.ok_or(Error::Undescribed)?;
     let flags = fcntl_getfl(file).map_err(Error::Descriptor)?;
     let status = fstat(file).map_err(Error::Descriptor)?;
@@ -171,61 +169,37 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
         return Err(Error::Unresolved);
     };
     let moved = || Error::Moved(path.clone());
-    let directory = openat2(
-        CWD,
-        directory,
-        OFlags::PATH | OFlags::DIRECTORY,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS,
-    )
-    .map_err(|_| moved())?;
+    let directory = through_no_link(directory).map_err(|_| moved())?;
     let named = statat(&directory, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| moved())?;
     if !same(&named, &status) {
         return Err(moved());
     }
-    let (files, trash_status, information) = made(data)?;
-    if trash_status.st_dev != status.st_dev {
-        return Err(Error::Elsewhere);
-    }
-    let deleted = jiff::ZonedDateTime::now()
-        .strftime("%Y-%m-%dT%H:%M:%S")
-        .to_string();
-    for attempt in 1..=ATTEMPTS {
-        let candidate = trash_name(name, attempt);
-        let record_name = format!("{candidate}.trashinfo");
-        let opened = openat(
-            &information,
-            record_name.as_str(),
-            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::NOFOLLOW,
-            Mode::RUSR | Mode::WUSR,
-        );
-        let written = match opened {
-            Ok(written) => written,
-            Err(Errno::EXIST) => continue,
-            Err(error) => return Err(Error::Unmoved(path, error.into())),
-        };
-        let unmoved = |error: std::io::Error| {
-            let _ = unlinkat(&information, record_name.as_str(), AtFlags::empty());
-            Error::Unmoved(path.clone(), error)
-        };
-        let record = record(path.as_os_str(), &deleted).map_err(unmoved)?;
-        std::fs::File::from(written)
-            .write_all(record.as_bytes())
-            .map_err(unmoved)?;
-        match replacement::moved(
-            Name::in_directory(directory.as_fd(), &name),
-            Name::in_directory(files.as_fd(), candidate.as_str()),
-            Existing::Refused,
-        ) {
-            Ok(()) => return Ok(candidate),
-            // A file of that name without a record: another name.
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                let _ = unlinkat(&information, record_name.as_str(), AtFlags::empty());
+    let trash = trash.for_file(&path, status.st_dev).map_err(Error::Trash)?;
+    let deleted = jiff::ZonedDateTime::now().datetime();
+    let put = trash
+        .put_at(directory.as_fd(), name, &path, &deleted)
+        .map_err(Error::Trash)?;
+    Ok(put.name.to_string_lossy().into_owned())
+}
+
+/// The directory at the absolute `path`, opened as `O_PATH` one name at a
+/// time from `/`, each through no link: a link anywhere on the way, or a
+/// `..`, is refused.
+fn through_no_link(path: &Path) -> Result<OwnedFd, Errno> {
+    let flags = OFlags::PATH | OFlags::DIRECTORY;
+    let mut directory = openat(CWD, "/", flags, Mode::empty())?;
+    for component in path.components() {
+        match component {
+            Component::RootDir => {}
+            Component::Normal(name) => {
+                directory = openat(&directory, name, flags | OFlags::NOFOLLOW, Mode::empty())?;
             }
-            Err(error) => return Err(unmoved(error)),
+            Component::CurDir | Component::ParentDir | Component::Prefix(_) => {
+                return Err(Errno::INVAL);
+            }
         }
     }
-    Err(Error::Crowded(path))
+    Ok(directory)
 }
 
 /// Whether two statuses are of one file.
@@ -233,198 +207,39 @@ const fn same(left: &Stat, right: &Stat) -> bool {
     left.st_dev == right.st_dev && left.st_ino == right.st_ino
 }
 
-/// The person's trash under the data directory `data`: its `files`, their
-/// status, and its `info`. Each directory is made where it is not there,
-/// `0700` as GLib makes the trash and the data directory; the data
-/// directory is opened as its path says, and everything below it with no
-/// link followed (`RESOLVE_NO_SYMLINKS`), so a link planted as `Trash`,
-/// `files` or `info` sends nothing elsewhere.
-fn made(data: &Path) -> Result<(OwnedFd, Stat, OwnedFd), Error> {
-    let unmade = |path: &Path, source: std::io::Error| Error::Trash {
-        path: path.to_owned(),
-        source,
-    };
-    let data_directory = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(data)
-        .and_then(|()| {
-            let flags = OFlags::RDONLY | OFlags::DIRECTORY;
-            Ok(openat(CWD, data, flags, Mode::empty())?)
-        })
-        .map_err(|source| unmade(data, source))?;
-    let trash = data.join("Trash");
-    let opened = within(&data_directory, "Trash", &trash)?;
-    let files = within(&opened, "files", &trash.join("files"))?;
-    let information = within(&opened, "info", &trash.join("info"))?;
-    let status = fstat(&files).map_err(|source| unmade(&trash.join("files"), source.into()))?;
-    Ok((files, status, information))
-}
-
-/// The directory `name` in `parent`, at `path`, made `0700` where it is
-/// not there, and opened with no link followed.
-fn within(parent: &OwnedFd, name: &str, path: &Path) -> Result<OwnedFd, Error> {
-    let unmade = |source: Errno| Error::Trash {
-        path: path.to_owned(),
-        source: source.into(),
-    };
-    match mkdirat(parent, name, Mode::from_raw_mode(0o700)) {
-        Ok(()) | Err(Errno::EXIST) => {}
-        Err(error) => return Err(unmade(error)),
-    }
-    openat2(
-        parent,
-        name,
-        OFlags::RDONLY | OFlags::DIRECTORY,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
-    )
-    .map_err(unmade)
-}
-
-/// The name the file is tried under the `attempt`th time: its own first,
-/// then with a number before its first dot, as GIO names a second
-/// `report.pdf` `report.2.pdf`. A base too long for its record's name is
-/// cut, at a character's boundary.
-fn trash_name(name: &OsStr, attempt: u32) -> String {
-    let whole = name.to_string_lossy();
-    let mut base: &str = &whole;
-    if base.len() > LONGEST_BASE {
-        base = &base[..base.floor_char_boundary(LONGEST_BASE)];
-    }
-    if attempt == 1 {
-        return base.to_owned();
-    }
-    match base.split_once('.') {
-        Some((stem, rest)) => format!("{stem}.{attempt}.{rest}"),
-        None => format!("{base}.{attempt}"),
-    }
-}
-
-/// The trash's record of `path`, deleted at `deleted`, as the Trash
-/// specification writes it, written by the one writer of the format
-/// (decision 0342).
-///
-/// # Errors
-///
-/// The writer's refusal of a line ([`atomos_desktop_entry::keyfile::Unwritable`]),
-/// which an escaped path and a date never make it.
-fn record(path: &OsStr, deleted: &str) -> Result<String, std::io::Error> {
-    let path = Value::from_string(&escaped(path)).map_err(std::io::Error::other)?;
-    let deleted = Value::from_string(deleted).map_err(std::io::Error::other)?;
-    let file = KeyFile::of_group("Trash Info", [("Path", path), ("DeletionDate", deleted)]);
-    Ok(file.map_err(std::io::Error::other)?.to_string())
-}
-
-/// `path` escaped as the Trash specification asks, as GLib escapes it
-/// (`g_uri_escape_string` with `/` allowed): every byte but the unreserved
-/// characters of RFC 3986 and `/` as `%XX`, by the one encoder (decision
-/// 0366).
-fn escaped(path: &OsStr) -> String {
-    percent::write(path.as_bytes(), percent::TRASH_PATH)
-}
-
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsStr;
+    use std::path::Path;
 
-    use proptest::prelude::*;
+    use atomos_trash::Trash;
 
-    use super::{Error, escaped, record, trash_name, trashed};
+    use super::{Error, through_no_link, trashed};
     use crate::caller::App;
-
-    #[test]
-    fn a_second_file_of_one_name_is_numbered_before_its_first_dot() {
-        assert_eq!(trash_name(OsStr::new("report.pdf"), 1), "report.pdf");
-        assert_eq!(trash_name(OsStr::new("report.pdf"), 2), "report.2.pdf");
-        assert_eq!(trash_name(OsStr::new("a.tar.gz"), 3), "a.3.tar.gz");
-        assert_eq!(trash_name(OsStr::new("notes"), 2), "notes.2");
-        let long = "\u{e9}".repeat(200);
-        let cut = trash_name(OsStr::new(&long), 1);
-        assert!(cut.len() <= super::LONGEST_BASE && cut.chars().all(|c| c == '\u{e9}'));
-    }
 
     #[test]
     fn a_call_without_its_descriptor_trashes_nothing() {
         let data = tempfile::tempdir().expect("a directory");
+        let trash = Trash::new(data.path(), 1000, &data.path().join("mountinfo"));
         assert!(matches!(
-            trashed(None, &App::Host, data.path()),
+            trashed(None, &App::Host, &trash),
             Err(Error::Undescribed)
         ));
     }
 
-    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    /// Verifies: decision 0227 as amended 2026-12-26 -- the file's
+    /// directory reached through no link, without `openat2`.
+    /// Technique: equivalence partitioning -- the root, a directory, a
+    /// link to it, a path that climbs. Oracle: open(2)'s `O_NOFOLLOW`.
     #[test]
-    fn a_record_is_the_trash_specification_s_written_by_the_one_writer() {
-        assert_eq!(
-            record(OsStr::new("/home/p/a b;c"), "2026-12-24T11:50:00")
-                .ok()
-                .as_deref(),
-            Some("[Trash Info]\nPath=/home/p/a%20b%3Bc\nDeletionDate=2026-12-24T11:50:00\n")
-        );
-    }
-
-    #[test]
-    fn a_path_is_escaped_as_glib_escapes_it() {
-        assert_eq!(
-            escaped(OsStr::new("/home/a b/R\u{e9}sum\u{e9}~.txt")),
-            "/home/a%20b/R%C3%A9sum%C3%A9~.txt"
-        );
-        assert_eq!(escaped(OsStr::new("/x%y")), "/x%25y");
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Technique: property, any path. Oracle: specification -- the
-        /// Trash specification's escaping as GLib's `g_uri_escape_string`
-        /// with `/` allowed does it, written out here byte by byte: RFC
-        /// 3986's unreserved characters and `/` bare, every other byte
-        /// `%` and two upper-case digits.
-        #[test]
-        fn an_escaped_path_is_each_byte_as_glib_escapes_it(
-            bytes in proptest::collection::vec(1_u8.., 0..64)
-        ) {
-            use std::os::unix::ffi::OsStrExt as _;
-            let expected: String = bytes
-                .iter()
-                .map(|byte| {
-                    if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
-                        char::from(*byte).to_string()
-                    } else {
-                        format!("%{byte:02X}")
-                    }
-                })
-                .collect();
-            prop_assert_eq!(escaped(OsStr::from_bytes(&bytes)), expected);
-        }
-
-        #[test]
-        fn every_name_tried_fits_with_its_record_and_is_another(
-            name in "[^/\\x00]{1,300}",
-            attempt in 2_u32..=super::ATTEMPTS,
-        ) {
-            let first = trash_name(OsStr::new(&name), 1);
-            let numbered = trash_name(OsStr::new(&name), attempt);
-            let record = format!("{numbered}.trashinfo");
-            prop_assert!(record.len() <= 255, "{record}");
-            prop_assert_ne!(first, numbered);
-        }
-
-        /// A name's first try keeps the longest beginning of it that is
-        /// whole characters within the base's bound. Technique: property,
-        /// names about as long as the bound ending in any characters.
-        /// Oracle: invariant.
-        #[test]
-        fn a_long_name_keeps_the_longest_whole_characters_within_its_bound(
-            short in 0usize..8,
-            tail in "[^/\\x00\\p{Cc}]{0,8}",
-        ) {
-            let name = format!("{}{tail}", "n".repeat(super::LONGEST_BASE - short));
-            let kept = trash_name(OsStr::new(&name), 1);
-            prop_assert!(name.starts_with(&kept));
-            prop_assert!(kept.len() <= super::LONGEST_BASE);
-            let next = name[kept.len()..].chars().next();
-            prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > super::LONGEST_BASE));
-        }
+    fn a_directory_is_reached_through_no_link_and_no_climb() {
+        assert!(through_no_link(Path::new("/")).is_ok());
+        let place = tempfile::tempdir().expect("a directory");
+        // The temporary directory's own path, any link on it resolved.
+        let place = std::fs::canonicalize(place.path()).expect("its path");
+        std::fs::create_dir(place.join("real")).expect("a directory");
+        std::os::unix::fs::symlink("real", place.join("link")).expect("a link");
+        assert!(through_no_link(&place.join("real")).is_ok());
+        assert!(through_no_link(&place.join("link")).is_err());
+        assert!(through_no_link(&place.join("real/../real")).is_err());
     }
 }

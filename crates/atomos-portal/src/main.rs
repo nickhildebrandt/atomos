@@ -129,5 +129,6 @@ fn places() -> Result<Places, atomos_directories::Error> {
             .collect(),
         data: directories.base(Base::Data)?.to_path_buf(),
         processes: PathBuf::from("/proc"),
+        mount_table: PathBuf::from(atomos_mounts::MOUNTINFO),
     })
 }

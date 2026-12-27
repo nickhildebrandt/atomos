@@ -2543,6 +2543,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
+| `atomos-trash` | The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit |
 | `atomos-operations` | The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart |
 | `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
@@ -3037,19 +3038,21 @@ inherited from the workspace, each by the crate it is:
 - `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
   on and asks who a caller is, on `atomos-peer`, which reads the unit a
   caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
-  whose descriptors, `openat2` and `renameat2` move a file to the trash and
-  whose error number they fail with, on `atomos-error`, which says
-  an error whole, on `atomos-palette`, whose libadwaita accent colours it
-  tells apps the person's accent in, on `atomos-desktop-entry`, the one
-  writer of a trashed file's record (decision 0342), and on
-  `atomos-journal` and `atomos-version`, as every program of atomos does,
-  on `atomos-namespace`, whose typed name the name it asks the bus for is
-  (decision 0319), and on `atomos-uri`, the one percent-encoding a trashed
-  file's record says its path in (decision 0366); of the libraries, on
-  `jiff`, the local time that record says (decision 0227). It runs on the target, a user service of
-  the person's in `session.slice`, and links no GLib: it reads dconf's
-  databases and the compiled schemas itself. None of the atomos Desktop's
-  GTK crates is its, and it starts no program.
+  whose descriptors, opened one name at a time through no link, judge a
+  file handed over and whose error number they fail with, on
+  `atomos-trash`, the desktop's one trash, which the file is put in and
+  whose record it writes by `atomos-desktop-entry`, the one writer of a
+  key file (decision 0342), and `atomos-mounts`, which names the mount
+  table it finds the other file systems' trashes by, on `atomos-error`,
+  which says an error whole, on `atomos-palette`, whose libadwaita accent
+  colours it tells apps the person's accent in, on `atomos-journal` and
+  `atomos-version`, as every program of atomos does, and on
+  `atomos-namespace`, whose typed name the name it asks the bus for is
+  (decision 0319); of the libraries, on `jiff`, the local time a trashed
+  file's record says (decision 0227). It runs on the target, a user
+  service of the person's in `session.slice`, and links no GLib: it reads
+  dconf's databases and the compiled schemas itself. None of the atomos
+  Desktop's GTK crates is its, and it starts no program.
 - `atomos-instance-channel` depends on `atomos-varlink`, whose messages
   the issuer's interface is written and read in, on `atomos-namespace`,
   which names it, on `atomos-cryptography`, whose base64 carries the
@@ -3951,9 +3954,9 @@ inherited from the workspace, each by the crate it is:
   a key file, a desktop entry and an `Exec` line as text, opens no file
   and starts no program, so that the build reading an image's tree and
   auditing it, the manual's build, the test daemon on a machine, the
-  desktop's harness and Files' model read the same files by one code, and
-  the build's MIME cache, the desktop module's entry, the portal's and
-  Files' trash records are written by one. It links no GLib: the desktop's
+  desktop's harness and the desktop's one trash, `atomos-trash`, read the
+  same files by one code, and the build's MIME cache, the desktop module's
+  entry and the trash's records are written by one. It links no GLib: the desktop's
   harness, which does, holds it to GLib as an oracle test.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
@@ -5433,6 +5436,18 @@ inherited from the workspace, each by the crate it is:
   `atomos-matching` depends on nothing of this project: a folding, a
   score and a ranking from use are pure -- the store of a person's use a
   value whose file its keeper reads and replaces.
+  `atomos-trash` depends on `atomos-syscall` and `atomos-syscall-process`,
+  through which it reaches each trash one name at a time through no link,
+  on `atomos-mounts`, whose table says a file's own file system and the
+  file systems of the system's own, and on `atomos-desktop-entry`, the one
+  reader and writer of a key file, which its information files are
+  (decision 0342), and on `atomos-uri`, the one percent-encoding their
+  path is said in (decision 0366), and on nothing else of this project:
+  it is the
+  freedesktop.org Trash Specification once, Apache-2.0 and without a
+  toolkit, so that Files, the Image Viewer and the Trash portal --
+  atomos's own, beneath which no GPL crate may be (§11) -- put a file in
+  the trash one way (archreview-r45 F2-3).
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-test-harness` depends on `atomos-arguments`, which reads a test
@@ -6269,7 +6284,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
+    oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trash, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     layout, mime, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -7915,14 +7930,15 @@ it ran left behind -- is taken by its descriptor while it lives
     a replacement holds is the file its name is given, on each way the
     name is given, so that a writer that answers for what it laid reads
     its device and inode from the replacement's file before the commit.
-    A move of what exists already -- a file renamed by a person, a
-    directory into the trash, a laid tree into its name, a folder an
-    operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten, and its
-    `moved_durably` where the name must be on the disk -- the ESP's movers
-    (an update's UKI, a boot count given back, the update's ledger), which
-    sync their directories after: what was moved is synced under its new
-    name on FAT, for the reason above. Two names that
+    A move of what exists already -- a file renamed by a person, a laid
+    tree into its name, a folder an operation made under a hidden name --
+    is the same module's `moved`, `Existing::Refused` where nothing may be
+    overwritten, and its `moved_durably` where the name must be on the
+    disk -- the ESP's movers (an update's UKI, a boot count given back, the
+    update's ledger) and the trash's (a file put in a removable disk's
+    trash, and restored), which sync their directories after, the one the
+    name left and then the one it came to: what was moved is synced under
+    its new name on FAT, for the reason above. Two names that
     trade what they hold in one step, a file, a link or a directory at
     either and neither name empty at any moment, are its `exchanged`
     (`RENAME_EXCHANGE`): two names a person exchanges (`mv --exchange`),

@@ -7,8 +7,8 @@
 //! backup's keeping -- daily, weekly, not taken, no backup -- and where
 //! there are none; a copy of a version saved beside the file, named by its
 //! moment, and a version restored to the file's place, the restore undone
-//! in one step; Restore withheld, and why said, where the home trash does
-//! not take the file now, and from a folder's version; a folder's version
+//! in one step; Restore withheld, and why said, where the person's trash
+//! does not take the file now, and from a folder's version; a folder's version
 //! browsed read-only, copies of a deleted file and of one there now saved
 //! where its folder is now; a file's version opened in its app and kept
 //! out of Recent; a restore that stops; the question before deleting for
@@ -39,7 +39,7 @@ use atomos_files::application::{self, Machine};
 use atomos_files::versions_dialog::VersionsDialog;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
-use atomos_files_model::trash::Trash;
+use atomos_files_model::trash;
 use atomos_files_model::versions::SNAPSHOTS;
 
 use super::operations::{VIEWER, answered, apps, ended, undone};
@@ -546,17 +546,17 @@ fn listed() {
         }
     }
     assert_eq!(after.len(), before.len());
-    let trash = Trash::home(&glib::user_data_dir());
+    let trash = super::person_trash();
     let trashed = || {
         trash
             .list(usize::MAX)
-            .unwrap_or_else(|error| panic!("{}", error.text()))
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
             .entries
             .into_iter()
             .find(|entry| entry.original == Some(dataset.at("report.txt")))
     };
     let in_trash = trashed().unwrap_or_else(|| panic!("the file now is not in the trash"));
-    assert_eq!(std::fs::read(&in_trash.file).unwrap_or_default(), b"now\n");
+    assert_eq!(std::fs::read(in_trash.file()).unwrap_or_default(), b"now\n");
     // One undo, asking nothing: the file now back at its place, the
     // version's copy in the trash in its stead -- never deleted for good.
     undone(&window);
@@ -564,7 +564,7 @@ fn listed() {
     assert_eq!(files_of(&dataset.root()), before);
     let in_trash = trashed().unwrap_or_else(|| panic!("the copy is not in the trash"));
     assert_eq!(
-        std::fs::read(&in_trash.file).unwrap_or_default(),
+        std::fs::read(in_trash.file()).unwrap_or_default(),
         b"first draft\n"
     );
     window.destroy();
@@ -590,12 +590,14 @@ fn files_of(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     found
 }
 
-/// Restore is offered only where it can put the file now in the home trash
-/// and a file in its place: not where the file now lies on another file
-/// system than the trash -- a folder of the person's that is a dataset of
-/// its own, where the page says why only a copy can be saved -- nor for a
-/// version that was a folder where the file now is a file, nor for a
-/// file's version where a folder is now; Save a Copy is offered in each.
+/// Restore is offered only where it can put the file now in the person's
+/// trash and a file in its place: not where the file now lies on another
+/// file system than the data directory whose top directory keeps no trash
+/// -- a folder of the person's that is a dataset of its own, mounted
+/// nowhere the window's mount table names, where the page says why only a
+/// copy can be saved -- nor for a version that was a folder where the file
+/// now is a file, nor for a file's version where a folder is now; Save a
+/// Copy is offered in each.
 fn restore_offered() {
     // Under /dev/shm, a file system other than the harness's home's: never
     // the target's directory nor the system's temporary directory, which
@@ -1221,8 +1223,8 @@ fn version_opened() {
 /// and one whose window closes runs to its end without it.
 fn restore_stopped() {
     let dataset = Dataset::laid_out();
-    let trash = Trash::home(&glib::user_data_dir());
-    for folder in [trash.info(), trash.files()] {
+    let trash = super::person_trash();
+    for folder in [trash.home().info(), trash.home().files()] {
         std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     let mode = |path: &Path, bits: u32| {
@@ -1231,12 +1233,12 @@ fn restore_stopped() {
     };
     let window = dataset.window("");
     let now = || std::fs::read_to_string(dataset.at("report.txt")).ok();
-    mode(&trash.info(), 0o500);
+    mode(&trash.home().info(), 0o500);
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
     pressed(&versions_dialog(&window), 1, "Restore");
     ended();
-    mode(&trash.info(), 0o755);
+    mode(&trash.home().info(), 0o755);
     assert_eq!(now().as_deref(), Some("now\n"));
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
@@ -1248,18 +1250,16 @@ fn restore_stopped() {
     assert_eq!(now(), None);
     let entry = trash
         .list(usize::MAX)
-        .unwrap_or_else(|error| panic!("{}", error.text()))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
         .entries
         .into_iter()
         .find(|entry| entry.original == Some(dataset.at("report.txt")))
         .unwrap_or_else(|| panic!("the file now is not in the trash"));
     assert_eq!(
-        std::fs::read_to_string(&entry.file).unwrap_or_default(),
+        std::fs::read_to_string(entry.file()).unwrap_or_default(),
         "now\n"
     );
-    trash
-        .delete(&entry)
-        .unwrap_or_else(|error| panic!("{}", error.text()));
+    trash::delete(&entry).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
     dataset.save("report.txt", "again\n");
     let window = dataset.window("");

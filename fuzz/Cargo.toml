@@ -1039,6 +1039,9 @@ atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
 # The user interface's scene: its serial form read, its bounds counted
 # again and written back (`read_scene`, decision 0393).
 atomos-scene = { path = "../crates/atomos-scene" }
+# A trash's information file, read for every entry a listing finds
+# (`read_trash_info`).
+atomos-trash = { path = "../crates/atomos-trash" }
 
 # The PDF engine's interpreter (decision 0254): a PostScript calculator
 # function read, and evaluated with its bounded stack and fuel

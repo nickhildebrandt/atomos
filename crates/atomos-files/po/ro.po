@@ -425,6 +425,9 @@ msgstr "Dosarul este gol"
 msgid "Trash is Empty"
 msgstr "Coșul de gunoi este gol"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Nu sunt fișiere cu stea"
 

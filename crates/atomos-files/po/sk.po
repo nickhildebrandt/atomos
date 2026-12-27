@@ -425,6 +425,9 @@ msgstr "Priečinok je prázdny"
 msgid "Trash is Empty"
 msgstr "Kôš je prázdny"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Žiadne súbory označené hviezdičkou"
 

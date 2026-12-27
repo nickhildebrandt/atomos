@@ -584,3 +584,42 @@ Tests: a caller whose unit is app X posting as app Y, refused; the host
 posting as the app it names; a `LauncherEntry` update for another app,
 ignored; the same process named as another user's, refused by `app_of`
 (since 2026-12-29 by admission's bound).
+
+## Amended 2026-12-26: the Trash is the desktop's one, on every file system
+
+The archreview-r45 finding F2-3 (row R45-8): Files, the Trash portal and
+the Image Viewer's Save plan each kept a trash writer of its own, with
+three rules for a file on another file system. The trash is now one leaf
+crate, `atomos-trash` (Apache-2.0, without a toolkit), which Files and the
+portal link and the Image Viewer's Save is to call; it builds the
+trash-on-another-file-system half of M22.99.
+
+- **Where a file goes.** The portal still judges the descriptor as above
+  and opens the file's directory as above. The trash is then
+  `atomos-trash`'s choice, as Files makes it: the person's own trash for a
+  file on the data directory's file system, else the trash of the file's
+  own file system at its top directory -- `$topdir/.Trash/$uid` where the
+  administrator made `.Trash` a sticky directory, else
+  `$topdir/.Trash-$uid` -- and none on a file system that is no person's
+  disk (`atomos_trash::mounts::may_keep_trash`, by its type and options),
+  where the file is not trashed. "A file on
+  a removable disk is refused for now" no longer holds.
+- **One name at a time, no `openat2`.** The file's directory is opened
+  from `/` one name at a time, each `O_PATH` and `O_NOFOLLOW`; `Trash`,
+  `.Trash`, `$uid`, `.Trash-$uid`, `files` and `info` each from their
+  parent's descriptor with `O_NOFOLLOW`. `openat2`'s resolution is refused
+  (`ENOSYS`) under the `RestrictSUIDSGID=` of a person's unit, which the
+  portal's will carry (M22.107). The record is synced, with its name in
+  `info`, before the move; it is written, and read in a listing, by the
+  key file's one reader and writer (decision 0342), its path by the one
+  percent-encoding (decision 0366), as the portal wrote it.
+- **The name a file has in the trash** is its own name's bytes, numbered
+  as GIO numbers it; the portal named a file that is no UTF-8 by a lossy
+  text before.
+
+Tests: the specification's cases in `atomos-trash` (the home trash; a top
+directory's trash made with its mode and owner; a `.Trash` passed over
+where it is not sticky or is a link; a name taken; restores that never
+replace; nothing in a trash followed), a property over generated names,
+and `read_trash_info` fuzzing the information reader; the portal's own
+cases as before, their errors the trash's.

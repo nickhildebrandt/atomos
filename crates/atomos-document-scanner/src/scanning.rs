@@ -7,9 +7,12 @@
 //!
 //! A scan moves to a worker for each page and back with what it brought:
 //! the window holds its [`Stopper`] meanwhile, which ends it from the main
-//! thread at once. A worker that panicked panics the main thread with its
-//! payload ([`joined`]): a panic is a fault of the program's, not an
-//! answer.
+//! thread at once. Each call answers three ways (the rulebook, R12.2): its
+//! value, its own error, and the worker's panic as [`Panicked`], said to
+//! the journal once by [`joined`] and to the person by the window as the
+//! failure of what they asked. A panic is never raised again on the main
+//! thread: unwound out of GLib's dispatch, it would end the app and lose
+//! the pages scanned (archreview-r45 P-4).
 
 use std::any::Any;
 use std::fs;
@@ -21,6 +24,8 @@ use atomos_document_scanner_model::export::{self, Kind, Saving};
 use atomos_document_scanner_model::page::Page;
 use atomos_document_scanner_model::pixels::{Colour, Pixels, Undecodable};
 use atomos_document_scanner_model::scanner::{Capabilities, Request, Scanner};
+use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_WORKER_ENDED;
 use atomos_scanner_interface::service::{self, Scan, Scanned, Service, Stopper};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
@@ -42,7 +47,32 @@ pub struct Scanning {
     service: Service,
     /// The draft, where the document is kept in one.
     drafts: Option<Drafts>,
+    /// The call whose worker is made to panic, where a test injects the
+    /// fault ([`Scanning::panicking_in`]).
+    panicking: Option<Call>,
 }
+
+/// A call the window makes on a worker thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Call {
+    /// [`Scanning::scanners`].
+    Scanners,
+    /// [`Scanning::capabilities`].
+    Capabilities,
+    /// [`Scanning::confirm_key`].
+    ConfirmKey,
+    /// [`Scanning::begin`].
+    Begin,
+    /// [`Scanning::next_page`].
+    NextPage,
+    /// [`Scanning::preview`].
+    Preview,
+    /// [`Scanning::save`].
+    Save,
+}
+
+/// What a worker made to panic says ([`Scanning::panicking_in`]).
+pub const INJECTED: &str = "a panic injected into the worker";
 
 impl Default for Scanning {
     /// The scan service at its socket
@@ -60,7 +90,39 @@ impl Scanning {
         Self {
             service: Service::at(socket),
             drafts: None,
+            panicking: None,
         }
+    }
+
+    /// The same, the worker of every `call` made to panic, saying
+    /// [`INJECTED`], before it does its work: a fault injected, by which
+    /// the window's tests prove what the window does with a worker's panic
+    /// (the rulebook, R12.2) -- no input of a scanner's or of the
+    /// service's makes a worker panic. The program never asks it.
+    #[must_use]
+    pub fn panicking_in(self, call: Call) -> Self {
+        Self {
+            panicking: Some(call),
+            ..self
+        }
+    }
+
+    /// `work` done on a worker thread as `call`: its answer, or its panic.
+    async fn worked<T: Send + 'static>(
+        &self,
+        call: Call,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, Panicked> {
+        let injected = self.panicking == Some(call);
+        joined(
+            gio::spawn_blocking(move || {
+                if injected {
+                    std::panic::resume_unwind(Box::new(INJECTED));
+                }
+                work()
+            })
+            .await,
+        )
     }
 
     /// The same, the document kept in a draft in `directory`.
@@ -94,88 +156,145 @@ impl Scanning {
     ///
     /// # Errors
     ///
-    /// The [`service::Error`] the service's answer was.
-    pub async fn scanners(&self) -> Result<Vec<Scanner>, service::Error> {
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`service::Error`] the service's answer was.
+    pub async fn scanners(&self) -> Result<Result<Vec<Scanner>, service::Error>, Panicked> {
         let service = self.service.clone();
-        joined(gio::spawn_blocking(move || service.scanners()).await)
+        self.worked(Call::Scanners, move || service.scanners())
+            .await
     }
 
     /// What the scanner `id` can do.
     ///
     /// # Errors
     ///
-    /// The [`service::Error`] the service's answer was.
-    pub async fn capabilities(&self, id: String) -> Result<Capabilities, service::Error> {
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`service::Error`] the service's answer was.
+    pub async fn capabilities(
+        &self,
+        id: String,
+    ) -> Result<Result<Capabilities, service::Error>, Panicked> {
         let service = self.service.clone();
-        joined(gio::spawn_blocking(move || service.capabilities(&id)).await)
+        self.worked(Call::Capabilities, move || service.capabilities(&id))
+            .await
     }
 
     /// That a person confirmed `fingerprint` as the scanner `id`'s key.
     ///
     /// # Errors
     ///
-    /// The [`service::Error`] the service's answer was.
-    pub async fn confirm_key(&self, id: String, fingerprint: String) -> Result<(), service::Error> {
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`service::Error`] the service's answer was.
+    pub async fn confirm_key(
+        &self,
+        id: String,
+        fingerprint: String,
+    ) -> Result<Result<(), service::Error>, Panicked> {
         let service = self.service.clone();
-        joined(gio::spawn_blocking(move || service.confirm_key(&id, &fingerprint)).await)
+        self.worked(Call::ConfirmKey, move || {
+            service.confirm_key(&id, &fingerprint)
+        })
+        .await
     }
 
     /// The scan `request` asks, begun.
     ///
     /// # Errors
     ///
-    /// The [`service::Error`] the service refused the scan with.
-    pub async fn begin(&self, request: Request) -> Begun {
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`service::Error`] the service refused the scan with.
+    pub async fn begin(&self, request: Request) -> Result<Begun, Panicked> {
         let service = self.service.clone();
-        joined(
-            gio::spawn_blocking(move || {
-                let scan = service.scan(&request)?;
-                let stopper = scan.stopper()?;
-                Ok((scan, stopper))
-            })
-            .await,
-        )
+        self.worked(Call::Begin, move || {
+            let scan = service.scan(&request)?;
+            let stopper = scan.stopper()?;
+            Ok((scan, stopper))
+        })
+        .await
     }
-}
 
-/// `scan`'s next page.
-pub async fn next_page(mut scan: Scan) -> Stepped {
-    joined(
-        gio::spawn_blocking(move || {
+    /// `scan`'s next page.
+    ///
+    /// # Errors
+    ///
+    /// [`Panicked`] where the worker panicked, the scan with it.
+    pub async fn next_page(&self, mut scan: Scan) -> Result<Stepped, Panicked> {
+        self.worked(Call::NextPage, move || {
             let page = scan.next_page();
             (scan, page)
         })
-        .await,
-    )
-}
+        .await
+    }
 
-/// `page`'s picture for the screen: decoded, upright as scanned, reduced
-/// to [`PREVIEW_PIXELS`].
-///
-/// # Errors
-///
-/// The [`Undecodable`] its decoder refused it with.
-pub async fn preview(page: Page) -> Result<Pixels, Undecodable> {
-    joined(
-        gio::spawn_blocking(move || {
+    /// `page`'s picture for the screen: decoded, upright as scanned,
+    /// reduced to [`PREVIEW_PIXELS`].
+    ///
+    /// # Errors
+    ///
+    /// [`Panicked`] where the decoder panicked; within, the
+    /// [`Undecodable`] it refused the page with.
+    pub async fn preview(&self, page: Page) -> Result<Result<Pixels, Undecodable>, Panicked> {
+        self.worked(Call::Preview, move || {
             page.scan()
                 .decoded()
                 .map(|pixels| pixels.reduced(PREVIEW_PIXELS))
         })
-        .await,
-    )
+        .await
+    }
+
+    /// `pages` saved as `kind` at `path` -- one PDF, or a file a page
+    /// named by [`export::indexed`] -- on a worker thread: the files
+    /// saved, or what failed.
+    ///
+    /// # Errors
+    ///
+    /// [`Panicked`] where the page writer panicked, the pages kept in the
+    /// window; within, the [`export::Error`] saving failed with.
+    pub async fn save(
+        &self,
+        pages: Vec<Page>,
+        kind: Kind,
+        path: PathBuf,
+        saving: Saving,
+    ) -> Result<Result<Vec<PathBuf>, export::Error>, Panicked> {
+        self.worked(Call::Save, move || saved(&pages, kind, &path, &saving))
+            .await
+    }
 }
 
-/// What a worker came to: its answer, or its panic raised again here.
+/// A worker of the window that panicked: what its panic said.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("a worker of the window panicked: {said}")]
+pub struct Panicked {
+    /// What the panic said: its message, or that it said none.
+    pub said: String,
+}
+
+/// What a worker came to, as `gio::spawn_blocking` answers it: its
+/// answer, or its panic as [`Panicked`], said to the journal here, once
+/// (R12.2).
 ///
-/// # Panics
+/// # Errors
 ///
-/// With the worker's own payload, where it panicked.
-pub fn joined<T>(worked: Result<T, Box<dyn Any + Send + 'static>>) -> T {
-    match worked {
-        Ok(answer) => answer,
-        Err(panic) => std::panic::resume_unwind(panic),
-    }
+/// [`Panicked`] where the worker panicked.
+pub fn joined<T>(worked: Result<T, Box<dyn Any + Send + 'static>>) -> Result<T, Panicked> {
+    worked.map_err(|panic| {
+        let said = panic
+            .downcast_ref::<&str>()
+            .map(|said| (*said).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "a panic without a message".to_owned());
+        let panicked = Panicked { said };
+        atomos_journal::say(
+            Priority::Error,
+            &DOCUMENT_SCANNER_WORKER_ENDED,
+            format_args!(
+                "a worker of the window ended: {}",
+                atomos_error::said(&panicked)
+            ),
+        );
+        panicked
+    })
 }
 
 /// `pixels` as a texture.
@@ -194,22 +313,6 @@ pub fn texture(pixels: &Pixels) -> gtk::gdk::Texture {
         stride,
     )
     .into()
-}
-
-/// `pages` saved as `kind` at `path` -- one PDF, or a file a page named
-/// by [`export::indexed`] -- on a worker thread: the files saved, or what
-/// failed.
-///
-/// # Errors
-///
-/// The [`export::Error`] saving failed with.
-pub async fn save(
-    pages: Vec<Page>,
-    kind: Kind,
-    path: PathBuf,
-    saving: Saving,
-) -> Result<Vec<PathBuf>, export::Error> {
-    joined(gio::spawn_blocking(move || saved(&pages, kind, &path, &saving)).await)
 }
 
 /// `pages` saved as `kind` at `path`.

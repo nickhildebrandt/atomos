@@ -440,6 +440,9 @@ msgstr "Pasta está vazia"
 msgid "Trash is Empty"
 msgstr "Lixeira está vazia"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Sem arquivos favoritos"
 

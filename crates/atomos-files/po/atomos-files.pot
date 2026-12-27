@@ -373,6 +373,9 @@ msgstr ""
 msgid "Trash is Empty"
 msgstr ""
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr ""
 

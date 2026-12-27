@@ -83,6 +83,8 @@ pub(crate) fn places(home: &Path) -> Places {
         desktops: vec!["atomos".to_owned()],
         data: home.join(".local/share"),
         processes: running_in(home, HOST),
+        // No table there: no file system but the home's keeps a trash.
+        mount_table: home.join("mountinfo"),
     }
 }
 

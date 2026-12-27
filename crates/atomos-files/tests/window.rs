@@ -32,7 +32,7 @@ use atomos_files::item::Item;
 use atomos_files::settings;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
-use atomos_files_model::trash::Trash;
+use atomos_trash::Trash;
 
 #[path = "window/actions.rs"]
 mod actions;
@@ -143,6 +143,13 @@ fn fixture(topic: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(topic)
+}
+
+/// The person's trash as the tests' windows find it: by their mount table,
+/// whose disks are not there, so that no test reaches a trash of the
+/// machine's own disks.
+fn person_trash() -> Trash {
+    Trash::of_this_process(&glib::user_data_dir(), &fixture("mounts").join("mountinfo"))
 }
 
 /// A golden of this target's.
@@ -511,20 +518,21 @@ fn went(window: &Window, place: Location) {
 /// none, so that the trash is there to be read). [`mended_trash`] puts the
 /// folder back.
 fn broken_trash() {
-    let trash = Trash::home(&glib::user_data_dir());
-    std::fs::create_dir_all(trash.files()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    if let Err(error) = std::fs::remove_dir_all(trash.info())
+    let trash = person_trash();
+    std::fs::create_dir_all(trash.home().files())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    if let Err(error) = std::fs::remove_dir_all(trash.home().info())
         && error.kind() != std::io::ErrorKind::NotFound
     {
         panic!("{}", said(&error));
     }
-    std::fs::write(trash.info(), "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(trash.home().info(), "").unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// Mends the trash [`broken_trash`] broke: its information folder an empty
 /// folder again.
 fn mended_trash() {
-    let info = Trash::home(&glib::user_data_dir()).info();
+    let info = person_trash().home().info();
     std::fs::remove_file(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::create_dir(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
 }

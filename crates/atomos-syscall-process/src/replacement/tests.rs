@@ -19,9 +19,9 @@ use proptest::prelude::{any, prop, proptest};
 use super::{
     Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX,
     MSDOS_SUPER_MAGIC, Name, Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging,
-    Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, exchanged_with, moved,
-    moved_across, moved_across_with, moved_durably, moved_durably_with, moved_with, replace,
-    staged_in, without_unnamed_files,
+    Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, exchanged_with, file_system_of,
+    injected, moved, moved_across, moved_across_with, moved_durably, moved_durably_with,
+    moved_with, replace, staged_in, unnamed_refused, without_unnamed_files,
 };
 use crate::Errno;
 use crate::file::renameat2;
@@ -345,6 +345,80 @@ fn a_durable_move_on_fat_syncs_what_it_moved_under_its_new_name() {
     moved_durably(Name::path(&staged), Name::path(&placed), Existing::Refused)
         .expect("moved durably");
     assert_eq!(fs::read(&placed).expect("read"), b"moved");
+}
+
+/// Verifies: REQ-FILE-2. Technique: fault injection -- this thread's
+/// moves made as on FAT (`injected::on_fat`), a file and a directory
+/// moved plainly and durably, the sync of a durable move refused, and
+/// again once the test lets FAT go.
+/// Oracle: FAT's rename (Linux 6.12, `vfat_rename`) -- a power cut keeps
+/// what a durable move gave a name and empties what a plain one gave it,
+/// and one whose sync failed is named and said unflushed; a
+/// replacement meets FAT's lack of unnamed files; nothing of it is left
+/// once it is let go ([`MSDOS_SUPER_MAGIC`]).
+#[test]
+fn on_fat_a_power_cut_keeps_what_a_durable_move_named_and_empties_a_plain_one() {
+    let directory = scratch();
+    let (staged, plainly, durably) = (
+        directory.path().join("a"),
+        directory.path().join("b"),
+        directory.path().join("c"),
+    );
+    let kept = |path: &Path| injected::kept_at_a_power_cut(path).expect("asked");
+    let opened = File::open(directory.path()).expect("opened");
+    let real = file_system_of(opened.as_fd()).expect("asked");
+    assert_ne!(real, MSDOS_SUPER_MAGIC);
+    let fat = injected::on_fat();
+    assert_eq!(
+        file_system_of(opened.as_fd()).expect("asked"),
+        MSDOS_SUPER_MAGIC
+    );
+    assert!(unnamed_refused(), "FAT has no unnamed file");
+    for a_directory in [true, false] {
+        if a_directory {
+            fs::create_dir(&staged).expect("a directory");
+        } else {
+            fs::write(&staged, b"moved").expect("written");
+        }
+        assert!(kept(&staged), "never moved");
+        moved(Name::path(&staged), Name::path(&plainly), Existing::Refused).expect("moved");
+        assert!(!kept(&plainly), "a plain move, a directory: {a_directory}");
+        moved_durably(
+            Name::path(&plainly),
+            Name::path(&durably),
+            Existing::Refused,
+        )
+        .expect("moved durably");
+        assert!(kept(&durably), "a durable move, a directory: {a_directory}");
+        if a_directory {
+            fs::remove_dir(&durably).expect("removed");
+        }
+    }
+    // The sync under the new name refused, as a disk pulled out answers:
+    // named, said unflushed, and not kept.
+    let refused = injected::syncs_on_fat_refused();
+    let said = moved_durably(Name::path(&durably), Name::path(&staged), Existing::Refused)
+        .expect_err("not synced");
+    assert!(Unflushed::is(&said), "{said:?}");
+    assert!(!kept(&staged));
+    drop(refused);
+    moved_durably(Name::path(&staged), Name::path(&durably), Existing::Refused)
+        .expect("moved durably");
+    assert!(kept(&durably), "synced once the refusal is let go");
+    moved(
+        Name::path(&durably),
+        Name::path(&plainly),
+        Existing::Refused,
+    )
+    .expect("moved");
+    assert!(!kept(&plainly));
+    drop(fat);
+    assert!(kept(&plainly), "forgotten once FAT is let go");
+    assert_eq!(file_system_of(opened.as_fd()).expect("asked"), real);
+    assert!(!unnamed_refused());
+    moved(Name::path(&plainly), Name::path(&staged), Existing::Refused).expect("moved");
+    assert!(kept(&staged), "elsewhere a plain move is no FAT's");
+    assert_eq!(fs::read(&staged).expect("read"), b"moved");
 }
 
 /// Verifies: REQ-FILE-1. Technique: error guessing -- a link planted at

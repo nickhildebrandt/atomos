@@ -61,6 +61,7 @@ use atomos_journal::message::portal::{
     PORTAL_TRASH_CALLER_UNKNOWN,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_trash::Trash;
 
 use crate::call::{self, Call, Method, PATH};
 use crate::dconf::{self, Databases};
@@ -134,6 +135,9 @@ pub struct Places {
     pub data: PathBuf,
     /// The processes' files, `/proc`.
     pub processes: PathBuf,
+    /// The kernel's mount table, the portal's own: the file systems whose
+    /// trashes a file handed over may go in.
+    pub mount_table: PathBuf,
 }
 
 /// The portal: where it reads, and the Settings portal's schemas and the
@@ -377,7 +381,10 @@ impl Portal {
                 return Answer::Refusal(ACCESS_DENIED, "the caller could not be told".to_owned());
             }
         };
-        let result = match trash::trashed(file, &app, &self.places.data) {
+        // The person's trash, the other file systems' read from the mount
+        // table.
+        let person = Trash::new(&self.places.data, self.places.uid, &self.places.mount_table);
+        let result = match trash::trashed(file, &app, &person) {
             // The app and the act, never the file's name: no document's
             // name enters the journal (D-20261230-0006-2).
             Ok(_) => {
