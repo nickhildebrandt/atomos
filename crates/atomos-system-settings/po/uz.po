@@ -125,6 +125,15 @@ msgstr "Uskuna tafsilotlari va dasturiy ta'minot versiyalari"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Tashqi koʻrinishi"
+
+msgid "Change your background image or the UI colors"
+msgstr "Fon rasmini yoki UI ranglarini oʻzgartiring"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Fon;Fon rasmi;Ekran;Ish stoli;Uslub;Yengil;Toʻq;Tashqi koʻrinish;"
+
 msgid "Battery Level"
 msgstr "Batareya darajasi"
 
@@ -440,6 +449,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Uslub"
+
+msgid "_Default"
+msgstr "Birlamchi"
+
+msgid "Da_rk"
+msgstr "Qora"
+
+msgid "Background"
+msgstr "Orqa fon"
+
+msgid "_Add Picture…"
+msgstr "Rasm qoʻshish…"
+
+msgid "Select Picture"
+msgstr "Rasmni tanlang"
+
+msgid "Remove Background"
+msgstr "Fonni olib tashlash"
+
+msgid "Background removed"
+msgstr "Fon olib tashlandi"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fon olib tashlandi"
+msgstr[1] "%d ta fon olib tashlandi"
+
+msgid "_Undo"
+msgstr "Oldingi buyruqni bekor qilish"
 
 msgid "This setting is not available yet."
 msgstr ""
