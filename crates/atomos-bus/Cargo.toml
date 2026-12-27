@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240)"
+description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240)"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): the broker, which only its launcher
@@ -38,7 +38,8 @@ atomos-error = { workspace = true }
 # priorities (§5d rule 27).
 atomos-journal = { workspace = true }
 # Who a connection is: the unit its process runs in, judged by the one
-# reader of a process's control group (decision 0216).
+# reader of a process's control group (decision 0216); and the one mapping
+# of a session's activatable name to the person's unit that starts it.
 atomos-peer = { workspace = true }
 # Where an image lays the broker's program, the one table's word
 # (decision 0252's amendment).
@@ -49,6 +50,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The one client of systemd's manager, which the launcher asks to start
+# the person's unit of an activatable name (D-20261223-0653).
+atomos-systemd-client = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }

@@ -156,12 +156,18 @@
 //! set-group-ID bit, which hands its group to what is made in it, raises
 //! nothing.
 //!
-//! **A system-bus service systemd does not start** (decision 0325). D-Bus
-//! starts a service of the system bus by its unit, through systemd, where
-//! its file names one (`SystemdService=`), and otherwise through a
-//! set-user-ID helper -- which no image carries. So every such file names
-//! its unit, but systemd's own: the bus waits for systemd to connect rather
-//! than starting it.
+//! **A bus's service systemd does not start** (decision 0325; decision
+//! 0228, amended 2026-12-26). D-Bus starts a service of the system bus by
+//! its unit, through systemd, where its file names one (`SystemdService=`),
+//! and otherwise through a set-user-ID helper -- which no image carries;
+//! a person's bus, atomos's own broker, starts a name as the person's
+//! instance of the unit its file names, a unit of the system's manager,
+//! and nothing else. So every such file, of either bus, is read by the one
+//! reader the buses read it by (`atomos_dbus::service`) and names its
+//! unit, but systemd's own: the bus waits for systemd to connect rather
+//! than starting it; and a person's bus's file names a unit a person's
+//! instance can be made of (`atomos_peer::unit::person_instance`, for the
+//! longest user ID). One check, for both buses' directories.
 //!
 //! **A part of sshd's configuration atomos did not write** (the
 //! coordinator's ruling, 2026-12-24, on the block rsaout). The `ssh` module
@@ -179,6 +185,7 @@
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
+use atomos_dbus::service::{self, Activation};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
@@ -567,18 +574,31 @@ pub enum Carries {
         raises: String,
     },
 
-    /// A service of the system bus that systemd does not start.
+    /// A bus's service file no bus starts a service by.
     #[error(
-        "{path:?} in the finished image names no unit (`SystemdService=`), so the system bus \
-         could start {name} only through D-Bus's set-user-ID activation helper, which no image \
-         carries (decision 0325). Name the service's unit, as every packaged service of the \
-         bus does"
+        "{path:?} in the finished image is a bus's service file no bus can start its service \
+         by: {why}. Name the service's unit (`SystemdService=<name>.service`), in a file named \
+         for its name, as every packaged service of the system bus does; a person's bus starts \
+         the person's instance of that unit, `<name>@<uid>.service`, a template the image lays \
+         (decisions 0325 and 0228)"
     )]
     Unactivatable {
         /// The service file, as the image keys it.
         path: String,
-        /// The name it would own on the bus.
-        name: String,
+        /// Why no bus starts it.
+        why: String,
+    },
+
+    /// A person's bus's service file past the names the bus starts.
+    #[error(
+        "{path:?} in the finished image is a service file of a person's bus past the {} names \
+         the bus starts (decision 0228, amended 2026-12-26): each a start that may be in flight \
+         between the bus's two processes at once. Carry fewer services on a person's bus",
+        atomos_dbus::service::MOST
+    )]
+    PastActivatable {
+        /// The first service file past them, in the order of their names.
+        path: String,
     },
 }
 
@@ -837,18 +857,34 @@ fn raises_a_privilege(entry: &atomos_modulekit::rootfs::Entry) -> Option<String>
 
 /// Where the system bus reads the services it may start, under any of its
 /// prefixes: `/usr/share`, `/usr/local/share`, `/lib`.
-const BUS_SERVICES: &str = "dbus-1/system-services/";
+const SYSTEM_SERVICES: &str = "dbus-1/system-services/";
 
-/// systemd's own name on the bus, which the bus never starts: it waits for
-/// systemd to connect.
-const SYSTEMD_ON_THE_BUS: &str = "org.freedesktop.systemd1";
+/// Where a person's bus reads the services it may start, under any of its
+/// prefixes.
+const SESSION_SERVICES: &str = "dbus-1/services/";
 
-/// Every service file of the system bus names its systemd unit
-/// (`SystemdService=`), but systemd's own -- read through a link as the bus
-/// reads it; a link to nothing is a file the bus never reads.
+/// The one directory a person's bus reads (`atomos_bus::launcher`'s
+/// `SERVICES`), as the image keys it: its files, no deeper, are the names
+/// the bus starts.
+const PERSON_S_SERVICES: &str = "usr/share/dbus-1/services/";
+
+/// Every service file of either bus is one a bus starts its service by
+/// (`atomos_dbus::service::read`): text, no longer than the reader reads,
+/// named for its name, naming its systemd unit (`SystemdService=`) but
+/// systemd's own; a person's bus's names a unit a person's instance can be
+/// made of, and the directory a person's bus reads holds no more names
+/// than it starts (`atomos_dbus::service::MOST`) -- read through a link as
+/// the bus reads it; a link to nothing is a file the bus never reads. So
+/// the launcher leaves out nothing of a release image's.
+///
+/// Verifies: REQ-SEC-3, class S: the build refuses an image that holds a
+/// service file only D-Bus's set-user-ID activation helper could start
+/// (decision 0325), so no image that ships needs the helper.
 fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
+    let mut person_s = Vec::new();
     for (path, entry) in image.entries() {
-        if !path.contains(BUS_SERVICES) || !path.ends_with(".service") {
+        let session = path.contains(SESSION_SERVICES);
+        if !(session || path.contains(SYSTEM_SERVICES)) || !path.ends_with(".service") {
             continue;
         }
         let contents = match &entry.content {
@@ -862,22 +898,33 @@ fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
         let Some(contents) = contents else {
             continue;
         };
-        let text = String::from_utf8_lossy(contents);
-        let value = |key: &str| {
-            text.lines()
-                .find_map(|line| line.trim().strip_prefix(key))
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
+        let refused = |why: String| Carries::Unactivatable {
+            path: format!("/{path}"),
+            why,
         };
-        let name = value("Name=").unwrap_or_default();
-        if value("SystemdService=").is_none() && name != SYSTEMD_ON_THE_BUS {
-            return Err(Carries::Unactivatable {
-                path: format!("/{path}"),
-                name: name.to_owned(),
-            });
+        let text = std::str::from_utf8(contents)
+            .map_err(|error| refused(format!("it is no text: {}", atomos_error::said(&error))))?;
+        let file_name = path.rsplit('/').next().unwrap_or_default();
+        let read =
+            service::read(file_name, text).map_err(|error| refused(atomos_error::said(&error)))?;
+        if let (true, Activation::Unit(unit)) = (session, &read.activation) {
+            atomos_peer::unit::person_instance(unit, u32::MAX)
+                .map_err(|error| refused(atomos_error::said(&error)))?;
+        }
+        if path
+            .strip_prefix(PERSON_S_SERVICES)
+            .is_some_and(|rest| !rest.contains('/'))
+            && matches!(read.activation, Activation::Unit(_))
+        {
+            person_s.push(path);
         }
     }
-    Ok(())
+    match person_s.get(service::MOST) {
+        Some(past) => Err(Carries::PastActivatable {
+            path: format!("/{past}"),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// The eleventh rule, alone: every state directory a service unit of `image`

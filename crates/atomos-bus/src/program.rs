@@ -33,6 +33,15 @@
 //! the launcher ends once the broker has. A message on the controller
 //! that is none of the set ends the broker too: the two are one program.
 //!
+//! **Its names started by its launcher.** A name the bus may start that
+//! something waits for is handed to the launcher once
+//! ([`Report::ActivationAsked`]), which starts it; its owner, once it
+//! comes, is handed what waited. The launcher answers every start: one
+//! that ran to its end ([`Command::ActivationStarted`]) leaves what waits
+//! to wait on for the owner, and one that failed
+//! ([`Command::ActivationFailed`]) refuses it all; a name is not asked
+//! again before its start is answered.
+//!
 //! **What it says.** Each connection the bus ends, with why, and each
 //! call it refuses for access go to the journal, each naming the
 //! connection's unit as the launcher's verdict named it.
@@ -319,6 +328,10 @@ impl<'a> Controlled<'a> {
                 }
                 broker.identify(peer, Err(Unidentified::Refused(why)));
             }
+            Command::ActivationStarted { name } => broker.activation_started(&name),
+            Command::ActivationFailed { name, error, text } => {
+                broker.activation_failed(&name, &error, &text);
+            }
             Command::Start { .. } => {
                 say(
                     self.journal,
@@ -444,6 +457,9 @@ impl Supervisor for Controlled<'_> {
         if broker.reload_asked() && !self.reloading {
             self.reloading = true;
             self.report(&Report::ReloadAsked);
+        }
+        for name in broker.activations_asked() {
+            self.report(&Report::ActivationAsked { name });
         }
         let late: Vec<PeerId> = self
             .known

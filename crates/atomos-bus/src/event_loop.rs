@@ -645,6 +645,7 @@ mod tests {
                 grants: BTreeMap::new(),
             },
             limits: Limits::default(),
+            activatable: std::collections::BTreeSet::new(),
             own_uid: atomos_syscall::process::getuid().as_raw(),
             own_pid: std::process::id(),
         });

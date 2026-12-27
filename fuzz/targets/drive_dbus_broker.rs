@@ -13,7 +13,11 @@
 //! A record is one byte -- its low two bits the connection, its high bit a
 //! hang-up, and otherwise its bits 2 to 6 how many descriptors go with the
 //! bytes -- and, for bytes sent, their length in two bytes,
-//! little-endian, and the bytes, as many as there are left.
+//! little-endian, and the bytes, as many as there are left. A hang-up's
+//! record with its bit 6 set fails every start of a name asked since; one
+//! with its bit 5 set, and not bit 6, answers each started, so that a
+//! name's queue waits on for its owner and a later queue of it is asked
+//! again.
 //!
 //! **The budgets** (decision 0240) are lowered, so that a few records reach
 //! each of them: `RequestName`, `AddMatch` and calls waiting for replies
@@ -26,7 +30,9 @@
 //! every byte and descriptor a connection reads is one its outbox counted,
 //! and every connection the bus ended is one of the four, replaced by a
 //! new one, as the event loop closes it. One name is the superuser's
-//! alone, which the connections, of another user, ask for and are refused.
+//! alone, which the connections, of another user, ask for and are refused;
+//! one is activatable ([`STARTED`]): what is sent to it waits for a
+//! connection to take it, or for its start to fail or pass its patience.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -54,6 +60,20 @@ const LIMITS: Limits = Limits {
     names: 3,
     stall: Duration::from_secs(8),
 };
+
+/// The name the bus may start: what a record sends it waits, until a
+/// connection takes the name, its start fails ([`FAILS`]) or its patience
+/// is past; a start answered started ([`STARTS`]) leaves it waiting for
+/// the name's owner.
+const STARTED: &str = "de.ts13.atomos.Started";
+
+/// The bit of a hang-up's record -- whose bits 2 to 6 say no descriptors
+/// -- that fails every start asked besides.
+const FAILS: u8 = 0x40;
+
+/// The bit of a hang-up's record that answers every start asked besides
+/// started, where [`FAILS`] is not set.
+const STARTS: u8 = 0x20;
 
 /// The longest message the bus makes of its own: twice its longest answer,
 /// `Introspect`'s, of 3 641 bytes of text and its header.
@@ -145,6 +165,7 @@ fn exercise(data: &[u8]) {
             grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
         },
         limits: LIMITS,
+        activatable: BTreeSet::from([STARTED.to_owned()]),
         own_uid: 0,
         own_pid: 1,
     });
@@ -173,6 +194,7 @@ fn exercise(data: &[u8]) {
     }
     let mut rest = data;
     let mut now = Instant::now();
+    let mut starting: Vec<String> = Vec::new();
     while let Some((&record, after)) = rest.split_first() {
         let which = usize::from(record & 0x3);
         let peer = peers[which];
@@ -193,6 +215,21 @@ fn exercise(data: &[u8]) {
                 .collect();
             let _ = broker.receive(peer, sent, fds);
             rest = left;
+        }
+        // The starts asked, failed or started where the record says so.
+        starting.extend(broker.activations_asked());
+        if record & 0x80 != 0 && record & FAILS != 0 {
+            for name in starting.drain(..) {
+                broker.activation_failed(
+                    &name,
+                    "org.freedesktop.DBus.Error.Spawn.Failed",
+                    "fuzzed",
+                );
+            }
+        } else if record & 0x80 != 0 && record & STARTS != 0 {
+            for name in starting.drain(..) {
+                broker.activation_started(&name);
+            }
         }
         // A second later, the bus looks for stalled readers; the
         // connections it ended, closed and replaced.

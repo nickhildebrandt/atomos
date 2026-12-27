@@ -20,7 +20,15 @@
 //!    `atomos-peer` ([`identity::judged`]), the verdict handed back.
 //! 5. **The policy compiled again** on `SIGHUP` and on a `ReloadConfig`
 //!    ([`Report::ReloadAsked`]), and handed over ([`Command::Configure`]).
-//! 6. **One life.** The launcher ends once the broker has, with
+//! 6. **A person's names started** (decision 0228, amended 2026-12-26):
+//!    a person's bus -- `session <uid>` -- may start the names the
+//!    image's service files make activatable, compiled with its policy,
+//!    each as the person's unit of the system's manager; the broker asks
+//!    each name's start ([`Report::ActivationAsked`]), and the launcher
+//!    starts it by `StartUnit` and says a start that failed
+//!    ([`Command::ActivationFailed`]) -- [`activation`]. The system bus
+//!    starts none until roadmap M22.39's first part (07-busimages1).
+//! 7. **One life.** The launcher ends once the broker has, with
 //!    [`BROKER_ENDED`], for its unit to be started again; `SIGTERM` and
 //!    `SIGINT` end the broker and then the launcher, with nought. The
 //!    broker ends with the launcher: the thread that started it ends it
@@ -38,6 +46,7 @@
 //! its pidfd alone (`PIDFD_GET_INFO`, Linux 6.13) ends the need (roadmap
 //! M22.309).
 
+pub mod activation;
 pub mod listening;
 
 use std::ffi::{OsStr, OsString};
@@ -45,7 +54,7 @@ use std::io::Write;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
@@ -56,6 +65,7 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::{AddressFamily, SocketType, Waiting, socketpair_waiting};
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
@@ -63,6 +73,7 @@ use crate::broker::{Instance, Options, Scope};
 use crate::controller::{Command, Policy, Report};
 use crate::identity;
 use crate::program::{CONTROLLER, PATIENCE, say};
+use activation::{Activatable, Activator, Failure, Outcome};
 
 /// Where an image installs the broker's program: the one table's word, a
 /// helper's place.
@@ -102,7 +113,7 @@ pub const MACHINE_PROCESSES: &str = "it reads the unit of every connection's pro
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It was started with arguments it does not know.
-    #[error("usage: atomos-bus-launch system|session [--monitored]")]
+    #[error("usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]")]
     Usage,
     /// systemd handed no socket as its protocol says.
     #[error("the socket systemd handed could not be read")]
@@ -138,19 +149,44 @@ pub enum Error {
 /// seen to end within [`PATIENCE`].
 const CLOSED: &str = "it closed its controller";
 
-/// What the launcher is started with: the bus's scope, and whether it is
-/// a test image's.
+/// Which bus a launcher serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bus {
+    /// The machine's system bus.
+    System,
+    /// The session bus of the person of user ID `person`, whose names it
+    /// starts as the person's units.
+    Session {
+        /// The person's user ID.
+        person: u32,
+    },
+}
+
+impl Bus {
+    /// Its scope, which its policy is compiled for.
+    #[must_use]
+    pub const fn scope(self) -> Scope {
+        match self {
+            Self::System => Scope::System,
+            Self::Session { .. } => Scope::Session,
+        }
+    }
+}
+
+/// What the launcher is started with: its bus, and whether it is a test
+/// image's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Launch {
     /// Which bus.
-    pub scope: Scope,
+    pub bus: Bus,
     /// Whether anybody may monitor it: a test image's bus (P2).
     pub monitored: bool,
 }
 
 impl Launch {
     /// The launch `arguments` -- after the program's name -- say:
-    /// `system` or `session`, then `--monitored` where it is a test
+    /// `system`, or `session` and the person's user ID in decimal digits
+    /// (its unit's instance, `%i`), then `--monitored` where it is a test
     /// image's bus.
     ///
     /// # Errors
@@ -158,24 +194,75 @@ impl Launch {
     /// [`Error::Usage`] for any other.
     pub fn read(arguments: &[OsString]) -> Result<Self, Error> {
         let words: Vec<Option<&str>> = arguments.iter().map(|argument| argument.to_str()).collect();
-        let (scope, monitored) = match words.as_slice() {
-            [Some(scope)] => (Scope::of(scope), false),
-            [Some(scope), Some("--monitored")] => (Scope::of(scope), true),
-            _ => (None, false),
+        let (bus, monitored) = match words.as_slice() {
+            [Some("system"), rest @ ..] => (Some(Bus::System), rest),
+            [Some("session"), Some(person), rest @ ..] => {
+                (user_id(person).map(|person| Bus::Session { person }), rest)
+            }
+            _ => (None, &[][..]),
         };
-        scope
-            .map(|scope| Self { scope, monitored })
+        let monitored = match monitored {
+            [] => Some(false),
+            [Some("--monitored")] => Some(true),
+            _ => None,
+        };
+        bus.zip(monitored)
+            .map(|(bus, monitored)| Self { bus, monitored })
             .ok_or(Error::Usage)
     }
 
     /// The bus's options for `instance`, compiled.
     #[must_use]
     pub fn compiled(self, instance: Instance) -> Options {
-        let options = Options::of(self.scope, instance);
+        let options = Options::of(self.bus.scope(), instance);
         if self.monitored {
             options.monitored()
         } else {
             options
+        }
+    }
+
+    /// The names the bus may start, compiled from the service files in
+    /// `services`: a person's bus's; none for the system bus, until roadmap
+    /// M22.39's first part.
+    #[must_use]
+    pub fn activatable(self, services: &Path) -> Activatable {
+        match self.bus {
+            Bus::System => Activatable::default(),
+            Bus::Session { person } => activation::compiled(services, person),
+        }
+    }
+}
+
+/// The user ID `word` says: decimal digits alone, as a unit's instance
+/// names it.
+fn user_id(word: &str) -> Option<u32> {
+    word.bytes()
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| word.parse().ok())
+        .flatten()
+}
+
+/// Where the launcher reads and asks what its bus needs of the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Places<'a> {
+    /// Where each connection's process is read.
+    pub processes: &'a Path,
+    /// Where a person's bus's service files are.
+    pub services: &'a Path,
+    /// The system bus's address, where the system's manager is asked to
+    /// start a name's unit.
+    pub system_bus: &'a str,
+}
+
+impl Places<'static> {
+    /// The machine's own.
+    #[must_use]
+    pub fn machine() -> Self {
+        Self {
+            processes: Path::new(PROCESSES),
+            services: Path::new(activation::SERVICES),
+            system_bus: atomos_dbus::address::SYSTEM_BUS,
         }
     }
 }
@@ -195,12 +282,13 @@ pub fn machine_id(text: &str) -> Option<String> {
 
 /// The launcher's program: its arguments and the socket systemd handed it
 /// read from the process, the broker at `broker` started and supervised,
-/// its journal on standard error. The status it ends with.
+/// the machine read and asked at `places` -- [`Places::machine`] but in a
+/// test --, its journal on standard error. The status it ends with.
 #[expect(
     clippy::disallowed_methods,
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
-pub fn main(broker: &Path) -> ExitCode {
+pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
     let mut journal = std::io::stderr();
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let launch = match Launch::read(&arguments) {
@@ -226,13 +314,7 @@ pub fn main(broker: &Path) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(
-            launch,
-            listener,
-            broker,
-            Path::new(PROCESSES),
-            &mut journal,
-        )),
+        Ok(listener) => ExitCode::from(run(launch, listener, broker, places, &mut journal)),
         Err(why) => {
             say(&mut journal, Priority::Error, &atomos_error::said(&why));
             ExitCode::from(USAGE)
@@ -241,19 +323,19 @@ pub fn main(broker: &Path) -> ExitCode {
 }
 
 /// The bus `launch` names, on `listener`, served by the broker at `broker`
-/// until either ends, each connection's process read under `processes`;
-/// what the launcher does said to `journal`. The status the launcher ends
-/// with: at once [`HIDDEN`] where the machine's processes are hidden --
-/// where it cannot read the group of process 1, the service manager,
-/// another user's on every machine but a test's.
+/// until either ends, the machine read and asked at `places`; what the
+/// launcher does said to `journal`. The status the launcher ends with: at
+/// once [`HIDDEN`] where the machine's processes are hidden -- where it
+/// cannot read the group of process 1, the service manager, another user's
+/// on every machine but a test's.
 pub fn run(
     launch: Launch,
     listener: OwnedFd,
     broker: &Path,
-    processes: &Path,
+    places: Places<'_>,
     journal: &mut dyn Write,
 ) -> u8 {
-    if std::fs::File::open(processes.join("1").join("cgroup")).is_err() {
+    if std::fs::File::open(places.processes.join("1").join("cgroup")).is_err() {
         say(
             journal,
             Priority::Error,
@@ -265,8 +347,9 @@ pub fn run(
         );
         return HIDDEN;
     }
+    let activatable = launch.activatable(places.services);
     let (signals, instance, options, mut helper, connection) =
-        match prepared(launch, listener, broker) {
+        match prepared(launch, &activatable, listener, broker) {
             Ok(prepared) => prepared,
             Err(why) => {
                 say(
@@ -282,7 +365,7 @@ pub fn run(
         Priority::Info,
         &format!(
             "the {} bus is served by its broker, monitored by {:?}",
-            launch.scope.word(),
+            launch.bus.scope().word(),
             options.monitoring
         ),
     );
@@ -290,9 +373,12 @@ pub fn run(
         launch,
         instance,
         connection,
-        processes,
+        places,
+        activatable,
+        activator: Activator::new(places.system_bus.to_owned()),
         journal,
     };
+    supervised.say_left_out();
     let status = supervised.supervise(&mut helper, &signals);
     let _ = helper.end();
     status
@@ -302,9 +388,14 @@ pub fn run(
 /// instance and options, and its broker, started and told the bus.
 type Prepared = (OwnedFd, Instance, Options, Helper, PeerConnection);
 
-/// The bus `launch` names on `listener` prepared, its broker the program
-/// at `broker`.
-fn prepared(launch: Launch, listener: OwnedFd, broker: &Path) -> Result<Prepared, Error> {
+/// The bus `launch` names on `listener` prepared, starting the names
+/// `activatable` holds, its broker the program at `broker`.
+fn prepared(
+    launch: Launch,
+    activatable: &Activatable,
+    listener: OwnedFd,
+    broker: &Path,
+) -> Result<Prepared, Error> {
     // The broker accepts on it without blocking, and its filter refuses
     // the `fcntl` that would make it so (decision 0139): the launcher makes
     // it so before it hands it over.
@@ -323,7 +414,10 @@ fn prepared(launch: Launch, listener: OwnedFd, broker: &Path) -> Result<Prepared
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     };
-    let options = launch.compiled(instance.clone());
+    let options = Options {
+        activatable: activatable.units.keys().cloned().collect(),
+        ..launch.compiled(instance.clone())
+    };
     let (helper, mut connection) = started(broker, instance.guid)?;
     let start = Command::Start {
         listener,
@@ -397,13 +491,20 @@ struct Supervised<'a> {
     launch: Launch,
     instance: Instance,
     connection: PeerConnection,
-    /// Where each connection's process is read.
-    processes: &'a Path,
+    /// Where the machine is read and asked.
+    places: Places<'a>,
+    /// The names the bus may start, as last compiled.
+    activatable: Activatable,
+    /// The way to the system's manager.
+    activator: Activator,
     journal: &'a mut dyn Write,
 }
 
 /// What a wait of the launcher's found.
 enum Woken {
+    /// The system's manager answered, or a manager gone from the bus is
+    /// waited for no more.
+    Manager,
     /// The broker said something, or closed the controller.
     Controller,
     /// The broker ended.
@@ -434,29 +535,53 @@ impl Supervised<'_> {
                         return 0;
                     }
                 }
+                Ok(Woken::Manager) if self.outcomes() => {}
                 Ok(Woken::Controller) if self.reports() => {}
                 // The broker ended or closed its controller -- or the wait
                 // failed, leaving nothing to supervise by: the unit starts
                 // the bus again.
-                Ok(Woken::Ended | Woken::Controller) | Err(_) => return self.ended(helper),
+                Ok(Woken::Ended | Woken::Controller | Woken::Manager) | Err(_) => {
+                    return self.ended(helper);
+                }
             }
         }
     }
 
-    /// Waits for the controller, the broker's end or a signal.
+    /// Waits for the controller, the broker's end, a signal or the
+    /// system's manager -- not at all where the manager's answer is here
+    /// already, and no longer than the starts may wait for a manager gone
+    /// from the bus ([`Activator::timeout`]), which the wait's end hands to
+    /// the activator.
     fn wait(&self, pidfd: BorrowedFd<'_>, signals: BorrowedFd<'_>) -> Result<Woken, Errno> {
-        let mut descriptors = [
+        if self.activator.pending() {
+            return Ok(Woken::Manager);
+        }
+        let mut descriptors = vec![
             PollFd::new(&pidfd, PollFlags::IN),
             PollFd::new(&signals, PollFlags::IN),
             PollFd::new(&self.connection, PollFlags::IN),
         ];
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, None))?;
-        Ok(if !descriptors[0].revents().is_empty() {
+        let manager = self.activator.descriptor();
+        descriptors.extend(
+            manager
+                .as_ref()
+                .map(|manager| PollFd::new(manager, PollFlags::IN)),
+        );
+        let timeout = self.activator.timeout(Instant::now()).map(Timespec::from);
+        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, timeout.as_ref()))?;
+        let woken = |index: usize| {
+            descriptors
+                .get(index)
+                .is_some_and(|descriptor| !descriptor.revents().is_empty())
+        };
+        Ok(if woken(0) {
             Woken::Ended
-        } else if !descriptors[1].revents().is_empty() {
+        } else if woken(1) {
             Woken::Signal
-        } else {
+        } else if woken(2) {
             Woken::Controller
+        } else {
+            Woken::Manager
         })
     }
 
@@ -492,7 +617,7 @@ impl Supervised<'_> {
             };
             match Report::read(message) {
                 Ok(Report::Connected { peer, pidfd, .. }) => {
-                    let command = match identity::placed(&pidfd, self.processes) {
+                    let command = match identity::placed(&pidfd, self.places.processes) {
                         Ok(identity) => Command::Identified { peer, identity },
                         Err(refusal) => Command::Unidentified {
                             peer,
@@ -504,6 +629,11 @@ impl Supervised<'_> {
                     }
                 }
                 Ok(Report::ReloadAsked) => self.compile_again("ReloadConfig"),
+                Ok(Report::ActivationAsked { name }) => {
+                    if !self.activate(&name) {
+                        return false;
+                    }
+                }
                 Err(error) => {
                     let why = atomos_error::said(&error);
                     say(
@@ -517,10 +647,87 @@ impl Supervised<'_> {
         }
     }
 
+    /// `name` started, as the broker asked: its unit's start asked of the
+    /// system's manager, what came of it told the broker as it comes
+    /// ([`Supervised::outcomes`]); a name the launcher does not start
+    /// failed at once. Whether the broker is still there.
+    fn activate(&mut self, name: &str) -> bool {
+        let Some(unit) = self.activatable.units.get(name).cloned() else {
+            return self.failed(name, Failure::unknown(name));
+        };
+        say(
+            self.journal,
+            Priority::Info,
+            &format!("the name {name} is started by its unit {unit}"),
+        );
+        self.activator.start(name, &unit);
+        true
+    }
+
+    /// What came of the starts, each told the broker: one whose job ran to
+    /// its end started, one that failed with why. Whether the broker is
+    /// still there.
+    fn outcomes(&mut self) -> bool {
+        for outcome in self.activator.outcomes() {
+            let told = match outcome {
+                Outcome::Started { name, unit } => {
+                    say(
+                        self.journal,
+                        Priority::Info,
+                        &format!("the unit {unit} that owns {name} started"),
+                    );
+                    self.tell(Command::ActivationStarted { name })
+                }
+                Outcome::Failed { name, failure } => self.failed(&name, failure),
+            };
+            if !told {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The start of `name` failed, for `failure`: said, and told the
+    /// broker. Whether the broker was told.
+    fn failed(&mut self, name: &str, failure: Failure) -> bool {
+        say(
+            self.journal,
+            Priority::Warning,
+            &format!(
+                "the name {name} could not be started, {}: {}",
+                failure.error, failure.text
+            ),
+        );
+        self.tell(Command::ActivationFailed {
+            name: name.to_owned(),
+            error: failure.error,
+            text: failure.text,
+        })
+    }
+
+    /// What compiling the names the bus may start left out, each said.
+    fn say_left_out(&mut self) {
+        for line in &self.activatable.left_out {
+            say(self.journal, Priority::Warning, line);
+        }
+    }
+
     /// The policy compiled again, as `asker` asked, and handed to the
-    /// broker.
+    /// broker -- the names the bus may start among it.
     fn compile_again(&mut self, asker: &str) {
-        let options = self.launch.compiled(self.instance.clone());
+        let before = std::mem::replace(
+            &mut self.activatable,
+            self.launch.activatable(self.places.services),
+        );
+        // Said again only where it changed: a caller that asks again and
+        // again does not fill the journal.
+        if self.activatable.left_out != before.left_out {
+            self.say_left_out();
+        }
+        let options = Options {
+            activatable: self.activatable.units.keys().cloned().collect(),
+            ..self.launch.compiled(self.instance.clone())
+        };
         if self.tell(Command::Configure(Policy::of(&options))) {
             say(
                 self.journal,
@@ -557,8 +764,8 @@ mod tests {
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::peer_to_peer::PeerConnection;
 
-    use super::{Launch, Supervised, machine_id};
-    use crate::broker::{Instance, Monitoring, PeerId, Scope};
+    use super::{Activator, Bus, Launch, Places, Supervised, Woken, machine_id};
+    use crate::broker::{Instance, Monitoring, PeerId};
     use crate::controller::{Command, Policy, Report};
     use crate::program::PATIENCE;
 
@@ -576,7 +783,7 @@ mod tests {
             PeerConnection::accept(OwnedFd::from(ours), guid, PATIENCE).expect("accepted");
         let supervised = Supervised {
             launch: Launch {
-                scope: Scope::Session,
+                bus: Bus::Session { person: 1000 },
                 monitored: false,
             },
             instance: Instance {
@@ -586,7 +793,9 @@ mod tests {
                 own_pid: 1,
             },
             connection,
-            processes: std::path::Path::new(super::PROCESSES),
+            places: Places::machine(),
+            activatable: super::Activatable::default(),
+            activator: Activator::new(Places::machine().system_bus.to_owned()),
             journal,
         };
         (supervised, broker.join().expect("the broker's thread"))
@@ -619,8 +828,9 @@ mod tests {
         assert!(!launcher.reports());
         drop(launcher);
         assert!(String::from_utf8_lossy(&journal).contains("the broker sent"));
-        // A connection, and a reload, reported by a broker gone before its
-        // answer: the verdict and the policy cannot be told.
+        // A connection, a reload, and a start of a name the launcher does
+        // not start, reported by a broker gone before its answer: the
+        // verdict, the policy and the failure cannot be told.
         for report in [
             Report::Connected {
                 peer: PeerId::new(1),
@@ -628,6 +838,9 @@ mod tests {
                 pidfd: Rc::new(OwnedFd::from(UnixStream::pair().expect("a pair").0)),
             },
             Report::ReloadAsked,
+            Report::ActivationAsked {
+                name: "org.example.Gone".to_owned(),
+            },
         ] {
             let mut journal = Vec::new();
             let (mut launcher, mut broker) = supervised(&mut journal);
@@ -647,6 +860,44 @@ mod tests {
         }
     }
 
+    /// Requirement: the broker's end wakes the launcher's wait as its end,
+    /// a start's outcome waiting wakes it at once, and an outcome a broker
+    /// gone cannot be told ends the supervision -- its unit starts the bus
+    /// again (roadmap M22.37, one life; decision 0228, amended 2026-12-26).
+    /// Technique: fault injection, the broker's process ended and its
+    /// controller closed. Oracle: the wait's answer, the journal's lines
+    /// and the launcher's answer.
+    #[test]
+    fn a_broker_gone_is_seen_by_the_wait_and_by_a_start_s_outcome() {
+        let mut journal = Vec::new();
+        let (mut launcher, broker) = supervised(&mut journal);
+        // The broker's process ended: its descriptor readable, no signal.
+        let (ended, gone) = UnixStream::pair().expect("a pair");
+        drop(gone);
+        let (signals, _quiet) = UnixStream::pair().expect("a pair");
+        assert!(matches!(
+            launcher.wait(ended.as_fd(), signals.as_fd()),
+            Ok(Woken::Ended)
+        ));
+        // A start that fails at once: its outcome waits, and is told a
+        // broker gone.
+        launcher.activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        launcher.activator.start("org.example.A", "a@1000.service");
+        assert!(matches!(
+            launcher.wait(ended.as_fd(), signals.as_fd()),
+            Ok(Woken::Manager)
+        ));
+        drop(broker);
+        assert!(!launcher.outcomes(), "a broker gone is taken for ended");
+        drop(launcher);
+        let said = String::from_utf8_lossy(&journal);
+        assert!(
+            said.contains("the name org.example.A could not be started"),
+            "{said}"
+        );
+        assert!(said.contains("the broker could not be told"), "{said}");
+    }
+
     fn words(words: &[&str]) -> Vec<OsString> {
         words.iter().map(OsString::from).collect()
     }
@@ -660,27 +911,50 @@ mod tests {
         assert_eq!(
             Launch::read(&words(&["system"])).ok(),
             Some(Launch {
-                scope: Scope::System,
+                bus: Bus::System,
                 monitored: false
             })
         );
         assert_eq!(
-            Launch::read(&words(&["session", "--monitored"])).ok(),
+            Launch::read(&words(&["system", "--monitored"])).ok(),
             Some(Launch {
-                scope: Scope::Session,
+                bus: Bus::System,
+                monitored: true
+            })
+        );
+        assert_eq!(
+            Launch::read(&words(&["session", "1000"])).ok(),
+            Some(Launch {
+                bus: Bus::Session { person: 1000 },
+                monitored: false
+            })
+        );
+        assert_eq!(
+            Launch::read(&words(&["session", "4294967295", "--monitored"])).ok(),
+            Some(Launch {
+                bus: Bus::Session { person: u32::MAX },
                 monitored: true
             })
         );
         for refused in [
             &[][..],
             &["user"][..],
+            &["session"][..],
+            &["session", "--monitored"][..],
+            &["session", "+1000"][..],
+            &["session", "4294967296"][..],
+            &["session", ""][..],
+            &["system", "1000"][..],
             &["--monitored", "system"][..],
             &["system", "--monitored", "x"][..],
             &["system", "-m"][..],
         ] {
             assert_eq!(
                 Launch::read(&words(refused)).map_err(|error| error.to_string()),
-                Err("usage: atomos-bus-launch system|session [--monitored]".to_owned()),
+                Err(
+                    "usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]"
+                        .to_owned()
+                ),
                 "{refused:?}"
             );
         }
@@ -697,17 +971,17 @@ mod tests {
             own_uid: 0,
             own_pid: 1,
         };
-        for (scope, release) in [
-            (Scope::System, Monitoring::Superuser),
-            (Scope::Session, Monitoring::Refused),
+        for (bus, release) in [
+            (Bus::System, Monitoring::Superuser),
+            (Bus::Session { person: 1000 }, Monitoring::Refused),
         ] {
             let plain = Launch {
-                scope,
+                bus,
                 monitored: false,
             };
             assert_eq!(plain.compiled(instance.clone()).monitoring, release);
             let tested = Launch {
-                scope,
+                bus,
                 monitored: true,
             };
             assert_eq!(
