@@ -29,7 +29,9 @@
 //!   its page is drawn by the desktop's own interface library, and its
 //!   panel listed with it;
 //! - [`waiting`]: the page of a panel that waits;
-//! - [`text`] and [`view`]: what a page says and shows.
+//! - [`text`] and [`view`]: what a page says and shows;
+//! - [`command_line`]: what the program is started with -- the panel to
+//!   show, a search, or the panels' words listed.
 //!
 //! [`messages`] lists every message the crate can return, which the
 //! program's translation template is made from.
@@ -38,6 +40,7 @@
 
 pub mod appearance;
 pub mod bluetooth;
+pub mod command_line;
 pub mod datetime;
 pub mod keyboard;
 pub mod network;
