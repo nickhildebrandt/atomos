@@ -87,6 +87,11 @@ const TESTS: &[(&str, Test)] = &[
         "an environment from the store a held lock list does not pin is refused by the package",
         a_lock_list_held,
     ),
+    (
+        "a held lock list that names no state of the archive is refused before anything is \
+         laid",
+        a_lock_list_held_without_a_state,
+    ),
 ];
 
 #[expect(
@@ -694,4 +699,35 @@ fn a_lock_list_held(work: &Path) {
         "{said}"
     );
     assert!(said.contains("atomos-test-boot"), "{said}");
+}
+
+fn a_lock_list_held_without_a_state(work: &Path) {
+    let served = Served::start(&fixtures());
+    let lays = AtomicUsize::new(0);
+    let counted = |build: &mut Build<'_>, variant: Variant, names: &[String]| {
+        lays.fetch_add(1, Ordering::SeqCst);
+        the_test_archive_s(build, variant, names)
+    };
+    let held = Locking {
+        lock: Lock::default(),
+        image: IMAGE.to_owned(),
+        mode: Mode::Held,
+    };
+    let refused = environment_in(
+        &work.join("store"),
+        &served,
+        (Variant::Essential, &held),
+        Breaking::default(),
+        &counted,
+    );
+    let said = came_to(&refused);
+    assert!(
+        matches!(refused, Err(environment::Error::Archive(_))),
+        "{said}"
+    );
+    assert!(
+        said.contains("the lock list names no state of the archive"),
+        "{said}"
+    );
+    assert_eq!(lays.load(Ordering::SeqCst), 0, "nothing laid");
 }
