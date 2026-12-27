@@ -21,13 +21,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_files_model::conflict::Appendix;
 use atomos_files_model::messages::Text;
 use atomos_files_model::operation::{self, Bounds, Placed, Progress};
-use atomos_files_model::trash::{self, Trash};
+use atomos_files_model::trash;
 use atomos_files_model::undo::{
     self, Cause, DEPTH, Error, History, Kept, REDO_COPY, REDO_COPY_ITEMS, REDO_CREATE_FOLDER,
     REDO_DUPLICATE, REDO_DUPLICATE_ITEMS, REDO_MOVE, REDO_MOVE_ITEMS, REDO_RENAME, REDO_TRASH,
     Record, Stopped, UNDO_COPY, UNDO_COPY_ITEMS, UNDO_CREATE_FOLDER, UNDO_DUPLICATE,
     UNDO_DUPLICATE_ITEMS, UNDO_MOVE, UNDO_MOVE_ITEMS, UNDO_RENAME, UNDO_TRASH,
 };
+use atomos_trash::Trash;
+use atomos_trash::directory::{Directory, Trashed};
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
@@ -40,15 +42,21 @@ fn now() -> DateTime {
     DateTime::new(2026, 12, 21, 7, 0, 0, 0).unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
+/// The person's trash with its data folder under `root`, and no other
+/// file system's: the mount table it reads is not there.
+fn person_trash(root: &Path) -> Trash {
+    Trash::of_this_process(&root.join("data"), &root.join("no-mountinfo"))
+}
+
 /// Undoes `record` unasked, never cancelled.
-fn undone(record: &Record, trash: &Trash) -> Result<Record, Stopped> {
-    undo::undo(record, trash, false, &AtomicBool::new(false), &mut |_| {})
+fn undone(record: &Record) -> Result<Record, Stopped> {
+    undo::undo(record, false, &AtomicBool::new(false), &mut |_| {})
 }
 
 /// Undoes `record`, the person having agreed to delete for good what it
 /// deletes, never cancelled.
-fn agreed(record: &Record, trash: &Trash) -> Result<Record, Stopped> {
-    undo::undo(record, trash, true, &AtomicBool::new(false), &mut |_| {})
+fn agreed(record: &Record) -> Result<Record, Stopped> {
+    undo::undo(record, true, &AtomicBool::new(false), &mut |_| {})
 }
 
 /// Redoes `record`, never cancelled.
@@ -123,7 +131,7 @@ fn a_copy_is_undone_by_deleting_its_copies_and_redone_by_copying_again() {
             ("to", Node::Folder(0o755)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let sources = [root.path().join("from/a"), root.path().join("from/d")];
     let before = contents(root.path());
     let outcome = sure(operation::copy(
@@ -138,7 +146,6 @@ fn a_copy_is_undone_by_deleting_its_copies_and_redone_by_copying_again() {
     let mut seen = Vec::new();
     let redo = sure(undo::undo(
         &record,
-        &trash,
         false,
         &AtomicBool::new(false),
         &mut |progress| seen.push(*progress),
@@ -170,12 +177,12 @@ fn a_move_undone_where_something_is_left_at_its_place_keeps_both() {
             ("to/d/x", Node::File(b"x".to_vec(), 0o644)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let record = Record::Moved(vec![placed(
         &root.path().join("one/d"),
         &root.path().join("to/d"),
     )]);
-    let redo = sure(undone(&record, &trash));
+    let redo = sure(undone(&record));
     // Moved back beside it under a free name: nothing merged into the
     // leftover, nothing replaced.
     let beside = root.path().join("one/d (2)");
@@ -210,7 +217,7 @@ fn a_move_is_undone_back_to_each_file_s_own_folder_under_its_own_name() {
             ("to/a.txt", Node::File(b"there".to_vec(), 0o644)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let sources = [root.path().join("one/a.txt"), root.path().join("two/b")];
     let outcome = sure(operation::move_to(
         &sources,
@@ -221,7 +228,7 @@ fn a_move_is_undone_back_to_each_file_s_own_folder_under_its_own_name() {
     ));
     assert_eq!(outcome.placed[0].to, root.path().join("to/a (2).txt"));
     let record = Record::Moved(outcome.placed);
-    let redo = sure(undone(&record, &trash));
+    let redo = sure(undone(&record));
     // Each is back in its own folder (upstream: all in the first's), under
     // its own name (upstream: the one it was given).
     assert_eq!(
@@ -262,7 +269,7 @@ fn a_move_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
             ("to", Node::Folder(0o755)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let sources = [root.path().join("one/a"), root.path().join("two/b")];
     let outcome = sure(operation::move_to(
         &sources,
@@ -274,7 +281,7 @@ fn a_move_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
     let record = Record::Moved(outcome.placed.clone());
     // The second's folder closed: the first goes back, the second stays.
     closed(&root.path().join("two"));
-    let ended = undone(&record, &trash);
+    let ended = undone(&record);
     writable(root.path());
     let Err(stopped) = ended else {
         panic!("closed")
@@ -324,7 +331,7 @@ fn a_copy_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
             ("two/b", Node::File(b"b".to_vec(), 0o644)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let copies = vec![
         placed(&root.path().join("from/a"), &root.path().join("one/a")),
         placed(&root.path().join("from/b"), &root.path().join("two/b")),
@@ -332,7 +339,7 @@ fn a_copy_undone_halfway_can_be_redone_as_far_as_it_went_and_drops_the_rest() {
     let record = Record::Copied(copies.clone());
     // The last copy is deleted first; the first's folder is closed.
     closed(&root.path().join("one"));
-    let ended = undone(&record, &trash);
+    let ended = undone(&record);
     writable(root.path());
     let Err(stopped) = ended else {
         panic!("closed")
@@ -376,7 +383,7 @@ fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_r
                 .map(|source| (source.as_str(), Node::File(b"x".to_vec(), 0o644))),
         );
         lay_out(root.path(), &layout);
-        let trash = Trash::home(&root.path().join("data"));
+        let trash = person_trash(root.path());
         let mut all: Vec<Placed> = names
             .iter()
             .map(|name| {
@@ -425,7 +432,7 @@ fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_r
             }
         );
         // The part done is undone.
-        let _ = sure(undone(&first, &trash));
+        let _ = sure(undone(&first));
         assert_eq!(
             fs::read_dir(root.path().join("one")).map_or(1, Iterator::count),
             0
@@ -438,10 +445,10 @@ fn a_copy_or_move_redone_halfway_can_be_undone_as_far_as_it_went_and_drops_the_r
 fn a_rename_is_undone_and_redone() {
     let root = scratch();
     lay_out(root.path(), &[("a", Node::File(b"a".to_vec(), 0o644))]);
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let to = sure(operation::rename(&root.path().join("a"), "b"));
     let record = Record::Renamed(placed(&root.path().join("a"), &to));
-    let redo = sure(undone(&record, &trash));
+    let redo = sure(undone(&record));
     assert_eq!(redo, record);
     assert!(root.path().join("a").exists() && !to.exists());
     assert_eq!(sure(redone(&redo, &trash)), record);
@@ -455,7 +462,7 @@ fn a_rename_is_undone_and_redone() {
     // Its old name taken meanwhile: nothing replaced, nothing done, and
     // the record dropped.
     lay_out(root.path(), &[("a", Node::File(b"other".to_vec(), 0o644))]);
-    let Err(stopped) = undone(&record, &trash) else {
+    let Err(stopped) = undone(&record) else {
         panic!("taken")
     };
     assert_eq!(stopped.done, None);
@@ -488,13 +495,13 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
             ("home/b", Node::File(b"b".to_vec(), 0o644)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let when = now();
     let record = Record::Trashed(vec![
         sure(trash.put(&root.path().join("home/a"), &when)),
         sure(trash.put(&root.path().join("home/b"), &when)),
     ]);
-    let redo = sure(undone(&record, &trash));
+    let redo = sure(undone(&record));
     assert_eq!(redo, record);
     assert!(root.path().join("home/a").exists() && root.path().join("home/b").exists());
     let again = sure(redone(&redo, &trash));
@@ -509,14 +516,14 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
         root.path(),
         &[("home/a", Node::File(b"new".to_vec(), 0o644))],
     );
-    let Err(stopped) = undone(&again, &trash) else {
+    let Err(stopped) = undone(&again) else {
         panic!("occupied")
     };
     let restored = Record::Trashed(entries[1..].to_vec());
     assert_eq!(stopped.done, Some(restored.clone()));
     assert!(matches!(
         failure(&stopped),
-        Error::Trash { source } if matches!(**source, trash::Error::Occupied { .. })
+        Error::Trash { source } if matches!(**source, atomos_trash::Error::Occupied { .. })
     ));
     assert_eq!(
         failure(&stopped).text(),
@@ -532,7 +539,7 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
         sure(trash.put(&root.path().join("home/b"), &when)),
         sure(trash.put(&root.path().join("home/c"), &when)),
     ]);
-    let _ = sure(undone(&both, &trash));
+    let _ = sure(undone(&both));
     sure(fs::remove_file(root.path().join("home/c")));
     let Err(stopped) = redone(&both, &trash) else {
         panic!("gone")
@@ -544,7 +551,7 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
     assert_eq!(put.len(), 1);
     assert_eq!(put[0].original, root.path().join("home/b"));
     assert!(!root.path().join("home/b").exists());
-    let _ = sure(undone(&Record::Trashed(put.clone()), &trash));
+    let _ = sure(undone(&Record::Trashed(put.clone())));
     assert_eq!(
         fs::read(root.path().join("home/b")).ok(),
         Some(b"b".to_vec())
@@ -560,10 +567,10 @@ fn a_trash_is_undone_by_restoring_its_very_entries_and_redone_by_trashing_again(
 #[test]
 fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
     let root = scratch();
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let made = sure(operation::create_folder(root.path(), "New Folder"));
     let record = Record::CreatedFolder(made.clone());
-    assert_eq!(sure(undone(&record, &trash)), record);
+    assert_eq!(sure(undone(&record)), record);
     assert!(!made.exists());
     assert_eq!(sure(redone(&record, &trash)), record);
     assert!(made.is_dir());
@@ -576,7 +583,7 @@ fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
         Text::with(operation::ERROR_WHILE_CREATING_DIRECTORY, &["New Folder"])
     );
     sure(fs::remove_dir(&made));
-    let Err(stopped) = undone(&record, &trash) else {
+    let Err(stopped) = undone(&record) else {
         panic!("gone")
     };
     assert_eq!(stopped.done, None);
@@ -590,13 +597,12 @@ fn a_new_folder_is_undone_by_deleting_it_and_redone_by_making_it_again() {
 #[test]
 fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
     let root = scratch();
-    let trash = Trash::home(&root.path().join("data"));
     let made = sure(operation::create_folder(root.path(), "New Folder"));
     let record = Record::CreatedFolder(made.clone());
     // A file saved into it after the folder was made: undone unasked, the
     // folder stays with the file, to be undone again.
     sure(fs::write(made.join("saved.txt"), b"saved"));
-    let Err(stopped) = undone(&record, &trash) else {
+    let Err(stopped) = undone(&record) else {
         panic!("not empty")
     };
     assert!(matches!(&stopped.cause, Cause::NotEmpty { folder } if *folder == made));
@@ -613,10 +619,10 @@ fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
         }
     );
     // Agreed, it goes with everything in it.
-    assert_eq!(sure(agreed(&record, &trash)), record);
+    assert_eq!(sure(agreed(&record)), record);
     assert!(!made.exists());
     // Gone, both fail, as does one whose folder is gone too.
-    let Err(stopped) = agreed(&record, &trash) else {
+    let Err(stopped) = agreed(&record) else {
         panic!("gone")
     };
     assert_eq!(
@@ -624,7 +630,7 @@ fn a_new_folder_holding_a_file_saved_since_is_deleted_only_once_agreed() {
         Text::of(operation::ERROR_WHILE_DELETING)
     );
     let lost = Record::CreatedFolder(root.path().join("gone/New Folder"));
-    let Err(stopped) = undone(&lost, &trash) else {
+    let Err(stopped) = undone(&lost) else {
         panic!("its folder gone")
     };
     assert_eq!(stopped.done, None);
@@ -642,7 +648,7 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
             ("to", Node::Folder(0o755)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let cancel = AtomicBool::new(true);
     let sources = [root.path().join("a"), root.path().join("b")];
     let copies = Record::Copied(vec![
@@ -674,7 +680,7 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
     };
     assert_eq!(remaining(&stopped), Some(&moves));
     let trashed = Record::Trashed(vec![sure(trash.put(&sources[0], &now()))]);
-    let Err(stopped) = undo::undo(&trashed, &trash, false, &cancel, &mut |_| {}) else {
+    let Err(stopped) = undo::undo(&trashed, false, &cancel, &mut |_| {}) else {
         panic!("cancelled")
     };
     assert_eq!(remaining(&stopped), Some(&trashed));
@@ -694,15 +700,9 @@ fn a_cancelled_undo_or_redo_hands_back_what_it_did_not_reach() {
     sure(fs::copy(&sources[1], root.path().join("to/b")));
     sure(fs::copy(&sources[1], root.path().join("to/a")));
     let later = AtomicBool::new(false);
-    let Err(stopped) = undo::undo(
-        &copies,
-        &trash,
-        false,
-        &later,
-        &mut |progress: &Progress| {
-            later.store(progress.items >= 1, Ordering::Relaxed);
-        },
-    ) else {
+    let Err(stopped) = undo::undo(&copies, false, &later, &mut |progress: &Progress| {
+        later.store(progress.items >= 1, Ordering::Relaxed);
+    }) else {
         panic!("cancelled")
     };
     let Record::Copied(all) = &copies else {
@@ -736,7 +736,7 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
             ("b", Node::File(b"b".to_vec(), 0o644)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let entries = vec![
         sure(trash.put(&root.path().join("a"), &now())),
         sure(trash.put(&root.path().join("b"), &now())),
@@ -744,15 +744,9 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
     let record = Record::Trashed(entries.clone());
     // Undone, cancelled after the first restored: the last first.
     let cancel = AtomicBool::new(false);
-    let Err(stopped) = undo::undo(
-        &record,
-        &trash,
-        false,
-        &cancel,
-        &mut |progress: &Progress| {
-            cancel.store(progress.items >= 1, Ordering::Relaxed);
-        },
-    ) else {
+    let Err(stopped) = undo::undo(&record, false, &cancel, &mut |progress: &Progress| {
+        cancel.store(progress.items >= 1, Ordering::Relaxed);
+    }) else {
         panic!("cancelled")
     };
     assert_eq!(
@@ -764,7 +758,7 @@ fn a_trash_cancelled_part_way_keeps_both_what_it_did_and_what_it_did_not_reach()
     assert!(root.path().join("b").exists() && !root.path().join("a").exists());
     assert_eq!(said(&stopped.cause), "the person cancelled it");
     // Restore the first too, then redo both, cancelled after the first.
-    let _ = sure(undone(&Record::Trashed(entries[..1].to_vec()), &trash));
+    let _ = sure(undone(&Record::Trashed(entries[..1].to_vec())));
     let cancel = AtomicBool::new(false);
     let Err(stopped) = undo::redo(
         &record,
@@ -874,7 +868,7 @@ fn a_failed_undo_drops_what_it_did_not_reach_and_leaves_the_older_reachable() {
             ("made", Node::Folder(0o755)),
         ],
     );
-    let trash = Trash::home(&root.path().join("data"));
+    let trash = person_trash(root.path());
     let mut history = History::new();
     history.record(Record::CreatedFolder(root.path().join("made")));
     let copy = sure(operation::copy(
@@ -891,7 +885,7 @@ fn a_failed_undo_drops_what_it_did_not_reach_and_leaves_the_older_reachable() {
     let taken = history
         .take_undo()
         .unwrap_or_else(|| panic!("nothing to undo"));
-    let Err(stopped) = undone(&taken, &trash) else {
+    let Err(stopped) = undone(&taken) else {
         panic!("gone")
     };
     assert!(
@@ -912,7 +906,7 @@ fn a_failed_undo_drops_what_it_did_not_reach_and_leaves_the_older_reachable() {
         .take_undo()
         .unwrap_or_else(|| panic!("the older record is out of reach"));
     assert_eq!(older, Record::CreatedFolder(root.path().join("made")));
-    let redo = sure(undone(&older, &trash));
+    let redo = sure(undone(&older));
     history.undone(redo);
     assert!(!root.path().join("made").exists());
     assert_eq!(history.redoable(), Some(&older));
@@ -951,10 +945,10 @@ fn the_history_keeps_its_depth_and_forgets_a_trash_s_undo_once_it_is_emptied() {
         count += 1;
     }
     assert_eq!(count, DEPTH);
-    let trashed = Record::Trashed(vec![trash::Trashed {
+    let trashed = Record::Trashed(vec![Trashed {
+        directory: Directory::home(Path::new("/t"), 1000),
+        name: "a".into(),
         original: "/a".into(),
-        file: "/t/files/a".into(),
-        info: "/t/info/a.trashinfo".into(),
         deleted: now(),
     }]);
     history.record(Record::CreatedFolder("/x".into()));
@@ -977,10 +971,10 @@ fn every_label_is_upstream_s_counted_as_upstream_counts() {
     let moved = Record::Moved(vec![one("/a/x", "/b/x")]);
     let both_moved = Record::Moved(vec![one("/a/x", "/b/x"), one("/a/y", "/b/y")]);
     let renamed = Record::Renamed(one("/a/x", "/a/y"));
-    let entry = trash::Trashed {
+    let entry = Trashed {
+        directory: Directory::home(Path::new("/t"), 1000),
+        name: "a".into(),
         original: "/a".into(),
-        file: "/f/a".into(),
-        info: "/i/a".into(),
         deleted: now(),
     };
     let trashed = Record::Trashed(vec![entry.clone(), entry]);
@@ -1018,7 +1012,7 @@ proptest! {
     fn a_copy_or_move_undone_then_redone_is_as_it_was(tree in small_tree(false), moving in any::<bool>()) {
         let root = scratch();
         laid(root.path(), &tree, &[]);
-        let trash = Trash::home(&root.path().join("data"));
+        let trash = person_trash(root.path());
         let tops = tops(root.path(), &tree);
         let cancel = AtomicBool::new(false);
         let before = contents(root.path());
@@ -1029,7 +1023,7 @@ proptest! {
         };
         let record = if moving { Record::Moved(outcome.placed) } else { Record::Copied(outcome.placed) };
         let after = contents(root.path());
-        let redo = sure(undone(&record, &trash));
+        let redo = sure(undone(&record));
         prop_assert_eq!(contents(root.path()), before);
         let undo_again = sure(redone(&redo, &trash));
         prop_assert_eq!(contents(root.path()), after);
