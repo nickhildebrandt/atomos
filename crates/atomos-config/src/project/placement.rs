@@ -242,7 +242,8 @@ pub fn best(
     best_of(project, files, placement, plane).map(|index| files[index].0.name.value.to_string())
 }
 
-/// [`best`], as the machine's index in `files`.
+/// [`best`], as the machine's index in `files`: among the single machines
+/// the field has -- never one of the test world alone (decision 0277 §5).
 fn best_of(
     project: &Project,
     files: &[(&Entry, &str, &ImageFile)],
@@ -252,7 +253,13 @@ fn best_of(
     files
         .iter()
         .enumerate()
-        .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
+        .filter(|(_, (entry, _, file))| {
+            entry.instances.value == Instances::One
+                && file
+                    .target
+                    .as_ref()
+                    .is_none_or(|target| target.value.delivered())
+        })
         .map(|(index, (entry, _, file))| {
             (
                 index,

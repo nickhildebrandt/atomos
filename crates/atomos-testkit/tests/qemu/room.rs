@@ -66,7 +66,7 @@ fn a_run_s_room_is_held_to_what_its_control_group_lets_it_take() {
             ..described(&at)
         },
     );
-    let console = plain(&machine.finished(Timeout::Boot.duration()));
+    let console = plain(&machine.finished(Timeout::Boot));
     drop(machine);
     let found = |what: &str| {
         console

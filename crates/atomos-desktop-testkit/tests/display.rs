@@ -248,7 +248,7 @@ fn journalled() {
     assert_eq!(failure.text, "the test's file could not be read: gone");
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
-        heard.recv_timeout(Timeout::Answer.duration()).ok()?;
+        atomos_testkit::waited::received(&heard, Timeout::Answer).ok()?;
         let said = "said by a worker";
         let (entry, at) = (Entry::new(Priority::Notice, said), line!());
         atomos_journal::record(&entry.of(&ENTRIES_LEFT_OUT));
@@ -1757,12 +1757,12 @@ fn notifications() {
     assert_eq!(services.notified(), []);
 }
 
-/// Requirement: one palette of libadwaita's accents (decision 0267; the
-/// rulebook's R23.16): the bytes the compositor draws an accent in and the
-/// portal tells apps are the colour libadwaita draws it in. Technique:
-/// differential test, on the harness's thread, where libadwaita is
-/// initialised. Oracle: libadwaita's own `adw_accent_color_to_rgba`, of
-/// the library the desktop links.
+/// Verifies: decision 0267, R23.16. Technique: differential (on the harness's thread, where
+/// libadwaita is initialised). Oracle: reference (libadwaita's own `adw_accent_color_to_rgba`, of
+/// the library the desktop links).
+///
+/// One palette of libadwaita's accents (decision 0267; the rulebook's R23.16): the bytes the
+/// compositor draws an accent in and the portal tells apps are the colour libadwaita draws it in.
 fn accents() {
     for accent in Accent::ALL {
         let drawn = colour::channels(&colour::libadwaita(accent).to_rgba()).map(f64::round);

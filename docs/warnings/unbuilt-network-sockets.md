@@ -27,6 +27,11 @@ configuration is right to leave the socket out -- it is the machine's
 hardware, not its described state -- so the finding is about the build run
 alone, and the record keeps it.
 
+Nor can the switches the network reaches be known until its socket is
+bound: the risk analysis claims no single switch of it, and holds no build
+for it ([`single-switch`](single-switch.md#what-it-says)); the finding
+says so.
+
 ## What to do
 
 Install with `atomos install --settings`, which builds with them; for the

@@ -177,6 +177,7 @@ fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() 
         (Network::Kernel, "AF_NETLINK", false, true),
         (Network::Link, "AF_UNIX AF_INET AF_PACKET", false, false),
         (Network::Ipv4, "AF_UNIX AF_INET", false, false),
+        (Network::KernelAndUnix, "AF_UNIX AF_NETLINK", true, true),
     ];
     for (network, families, private, no_address) in cases {
         let reach = ProgramManifest { network, ..plain() }.walls().reach();
@@ -506,7 +507,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
             "{case:?}"
         );
         assert!(case.shares_processes().is_some());
-        assert!(case.local_sockets());
+        assert_eq!(case.sockets(), Some(Network::Unix));
     }
     for case in [
         Root::Storage,
@@ -525,7 +526,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
             ["invisible"]
         );
         assert_eq!(case.shares_processes(), None);
-        assert!(!case.local_sockets());
+        assert_eq!(case.sockets(), None);
     }
     for case in [
         Root::Storage,

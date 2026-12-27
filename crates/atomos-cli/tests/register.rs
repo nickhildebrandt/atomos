@@ -20,7 +20,6 @@
 )]
 mod common;
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use atomos_ledger::key;
@@ -300,7 +299,7 @@ fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() 
 
     // A name given to --yes is read by a lock alone.
     let (ok, said) = run(&at, &["--yes=gw", "device", "unlock", "gw"], &[PHRASE]);
-    assert!(!ok && said.contains("writes over none"), "{said}");
+    assert!(!ok && said.contains("confirms none of these"), "{said}");
     // An endpoint's lock asks for no name, and reads none given.
     let (ok, said) = run(
         &at,
@@ -476,10 +475,9 @@ fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again(
     // The register cannot be written: the renewal is in the files, and not
     // in the register.
     let root = at.join("atomos.project.register");
-    let mode = |bits| std::fs::Permissions::from_mode(bits);
-    std::fs::set_permissions(&root, mode(0o555)).expect("read-only");
+    atomos_testkit::mode::set(&root, 0o555).expect("read-only");
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
-    std::fs::set_permissions(&root, mode(0o755)).expect("writable");
+    atomos_testkit::mode::set(&root, 0o755).expect("writable");
     assert!(!ok, "{said}");
     let renewed = opened(&file).public().expect("public");
     assert_ne!(renewed, before);
@@ -630,7 +628,7 @@ fn a_renewed_key_is_one_act_granting_the_same_person_the_new_key_in_place_of_the
     std::fs::remove_file(&previous).expect("the key before taken away");
     let mut renewing = file.clone().into_os_string();
     renewing.push(".renewing");
-    std::fs::copy(&file, &renewing).expect("the key in place, as renewing");
+    atomos_testkit::mode::copied(&file, &renewing).expect("the key in place, as renewing");
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
         ok && said.contains("Renewal finished") && !said.contains("holds the renewed key"),
@@ -766,34 +764,20 @@ fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_besid
     let at = administered_project("no-site", "");
     // A project's directory nobody may write: the checkpoint key's seed
     // cannot be kept, and the register is not begun.
-    let mode = |bits| std::fs::Permissions::from_mode(bits);
     identity(&at, "gw");
-    std::fs::set_permissions(&*at, mode(0o555)).expect("read-only");
+    atomos_testkit::mode::set(&*at, 0o555).expect("read-only");
     let (ok, said) = admit_machine(&at, "gw", "infrastructure");
-    std::fs::set_permissions(&*at, mode(0o755)).expect("writable");
+    atomos_testkit::mode::set(&*at, 0o755).expect("writable");
     assert!(
         !ok && said.contains("keeping register_checkpoint in"),
         "{said}"
     );
     assert!(!at.join("atomos.project.register").exists());
 
-    // A vault whose entry is no seed of the key's length makes no key.
-    let vault = at.join("atomos.project.vault");
-    let ada = opened(&common::administrator_key(&at));
-    let mut open = atomos_vault::project::Vault::open(
-        &std::fs::read_to_string(&vault).expect("the vault"),
-        &ada,
-    )
-    .expect("it opens");
-    let short = atomos_secret::SecretBox::new(Box::new(vec![1; 5]));
-    open.put_generated("register_checkpoint", &short)
-        .expect("put");
-    let sealed = std::fs::read(&vault).expect("the vault");
-    std::fs::write(&vault, open.written().expect("sealed")).expect("written");
-    let (ok, said) = admit_machine(&at, "gw", "infrastructure");
-    assert!(!ok && said.contains("is no seed of 32 bytes"), "{said}");
-    std::fs::write(&vault, sealed).expect("written back");
-
+    // Admitted once the directory can be written. A vault whose entry is no
+    // seed of the key's length is the register's own test's
+    // (`register::tests`): no command lays such a vault down, and only the
+    // vault's guard writes one.
     let (ok, said) = admit_machine(&at, "gw", "infrastructure");
     assert!(ok, "{said}");
 
@@ -1094,8 +1078,7 @@ fn log_directories(at: &Path, bits: u32) {
                 .is_some_and(|name| name.to_string_lossy().starts_with('.'));
             if path.is_dir() && !hidden {
                 each(&path, bits);
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits))
-                    .expect("set");
+                atomos_testkit::mode::set(&path, bits).expect("set");
             }
         }
     }

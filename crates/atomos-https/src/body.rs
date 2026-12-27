@@ -303,7 +303,9 @@ mod tests {
         lingering: bool,
     ) -> (String, JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .number();
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());

@@ -396,9 +396,7 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
     let files = registry();
     let served = Registry::of(files.clone());
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
         let log = atomos_testkit::heard::listen();
         let supplied = ecosystem::npm(
             &cache,
@@ -407,8 +405,7 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
             &Admitted::registry_alone(),
             &into,
         );
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(&blobs, 0o700).expect("its own again, to be removed");
         supplied.expect("not kept is no failure");
         let heard = log.heard();
         assert!(
@@ -443,13 +440,11 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
 /// caller's, not swallowed by the threads that fetch.
 #[test]
 fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let into = workspace.path().join("laid");
     let files = registry();
     let read_only = |url: &str, _largest: u64| {
-        std::fs::set_permissions(laying(&into), std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(laying(&into), 0o500).expect("read-only");
         files.get(url).cloned().ok_or_else(|| Unfetched::Unkept {
             url: url.to_owned(),
             why: std::io::Error::from(std::io::ErrorKind::NotFound),
@@ -464,8 +459,7 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
     )
     .expect_err("refused");
     if laying(&into).exists() {
-        std::fs::set_permissions(laying(&into), std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        atomos_testkit::mode::set(laying(&into), 0o700).expect("its own again, to be removed");
     }
     assert!(
         matches!(&error, Error::Unlaid { path, .. } if path.starts_with(laying(&into))),
@@ -498,14 +492,12 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
 /// nothing.
 #[test]
 fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing() {
-    use std::os::unix::fs::PermissionsExt as _;
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let holder = workspace.path().join("holder");
     std::fs::create_dir(&holder).expect("a directory");
     let into = holder.join("laid");
     let unremovable = |url: &str, _largest: u64| {
-        std::fs::set_permissions(&holder, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&holder, 0o500).expect("read-only");
         Err(Unfetched::Unkept {
             url: url.to_owned(),
             why: std::io::Error::from(std::io::ErrorKind::NotFound),
@@ -526,8 +518,7 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
         &Admitted::registry_alone(),
         &into,
     );
-    std::fs::set_permissions(&holder, std::fs::Permissions::from_mode(0o700))
-        .expect("its own again, to be removed");
+    atomos_testkit::mode::set(&holder, 0o700).expect("its own again, to be removed");
     let first = first.expect_err("refused");
     assert!(
         matches!(&first, Error::Unfetched { .. }),
@@ -640,7 +631,8 @@ fn npm_builds_a_real_project_without_a_network_from_what_atomos_laid() {
     let project = workspace.path().join("parity");
     std::fs::create_dir(&project).expect("made");
     for file in ["package.json", "package-lock.json", "build.js"] {
-        std::fs::copy(fixtures().join("parity").join(file), project.join(file)).expect("copied");
+        atomos_testkit::mode::copied(fixtures().join("parity").join(file), project.join(file))
+            .expect("copied");
     }
     // The breaker first: with one package taken out of what atomos laid,
     // npm finds it nowhere -- not in its cache, and with no network not at

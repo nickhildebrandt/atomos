@@ -188,7 +188,9 @@ mod tests {
     fn a_kept_port_refuses_a_connection_and_is_taken_by_no_other_socket() {
         for loopback in loopbacks() {
             let listening = listener(loopback).expect("listening");
-            let at = listening.local_addr().expect("its address");
+            let at = atomos_testkit::port::Port::of_listener(&listening)
+                .expect("its address")
+                .address();
             spoken_to(&listening, at, b'a');
             let kept = Kept::beside(at).expect("kept");
             assert_eq!(kept.address(), at);
@@ -231,7 +233,9 @@ mod tests {
     fn a_kept_port_is_listened_on_again_at_its_address_and_kept_again() {
         for loopback in loopbacks() {
             let listening = listener(loopback).expect("listening");
-            let at = listening.local_addr().expect("its address");
+            let at = atomos_testkit::port::Port::of_listener(&listening)
+                .expect("its address")
+                .address();
             {
                 let _client = TcpStream::connect(at).expect("connected");
                 let (accepted, _) = listening.accept().expect("accepted");
@@ -240,7 +244,12 @@ mod tests {
             let kept = Kept::beside(at).expect("kept");
             drop(listening);
             let again = kept.listener().expect("listening again");
-            assert_eq!(again.local_addr().expect("its address"), at);
+            assert_eq!(
+                atomos_testkit::port::Port::of_listener(&again)
+                    .expect("its address")
+                    .address(),
+                at
+            );
             spoken_to(&again, at, b'c');
             // And kept once more, as it was the first time.
             let kept = Kept::beside(at).expect("kept again");
@@ -264,7 +273,9 @@ mod tests {
     #[test]
     fn a_listener_shut_takes_no_connection_while_a_copy_of_it_is_open() {
         let listening = listener("127.0.0.1:0".parse().expect("an address")).expect("listening");
-        let at = listening.local_addr().expect("its address");
+        let at = atomos_testkit::port::Port::of_listener(&listening)
+            .expect("its address")
+            .address();
         let forked = listening.try_clone().expect("a copy of its descriptor");
         let waiting = listening.try_clone().expect("a copy of its descriptor");
         let (told, ended) = std::sync::mpsc::channel();
@@ -275,7 +286,7 @@ mod tests {
         shut(&listening).expect("shut");
         drop(listening);
         assert_eq!(
-            ended.recv_timeout(crate::PATIENCE),
+            atomos_testkit::waited::received(&ended, atomos_testkit::timeout::Timeout::Answer),
             Ok(Err(ErrorKind::InvalidInput))
         );
         accepting.join().expect("its accept ended");
@@ -315,7 +326,9 @@ mod tests {
     #[test]
     fn a_port_whose_listener_does_not_share_it_is_not_kept() {
         let listening = TcpListener::bind("127.0.0.1:0").expect("listening");
-        let at = listening.local_addr().expect("its address");
+        let at = atomos_testkit::port::Port::of_listener(&listening)
+            .expect("its address")
+            .address();
         let refused = Kept::beside(at);
         assert_eq!(
             refused.map(drop).map_err(|error| error.kind()),
@@ -331,7 +344,9 @@ mod tests {
     #[test]
     fn a_listener_at_a_taken_address_or_one_no_card_has_says_what_the_kernel_said() {
         let taken = TcpListener::bind("127.0.0.1:0").expect("listening");
-        let at = taken.local_addr().expect("its address");
+        let at = atomos_testkit::port::Port::of_listener(&taken)
+            .expect("its address")
+            .address();
         assert_eq!(
             listener(at).map(drop).map_err(|error| error.kind()),
             Err(ErrorKind::AddrInUse)

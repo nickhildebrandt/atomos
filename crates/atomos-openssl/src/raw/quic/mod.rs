@@ -50,7 +50,7 @@ use libc::{c_int, c_uchar, c_void};
 use crate::cipher::{Cipher, CipherRef};
 use crate::cipher_ctx::CipherCtx;
 use crate::cvt;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
@@ -261,26 +261,26 @@ impl QuicContext {
         key: &[u8],
     ) -> Result<QuicContext, ErrorStack> {
         if c_int::try_from(key.len()).ok() != Some(suite.hash_length()) {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::WrongLength(
                 "a pre-shared key not as long as its suite's hash",
-            ));
+            )));
         }
         // RFC 7301 section 3.1: a name of one to 255 bytes, after its length.
         let named = u8::try_from(protocol.len())
             .ok()
             .filter(|length| *length > 0);
         let Some(named) = named else {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::OutOfRange(
                 "an application protocol of no bytes or of more than 255",
-            ));
+            )));
         };
         let mut protocols = Vec::with_capacity(protocol.len() + 1);
         protocols.push(named);
         protocols.extend_from_slice(protocol);
         if identity.is_empty() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Malformed(
                 "a pre-shared key without an identity",
-            ));
+            )));
         }
         let method = match role {
             Role::Client => SslMethod::tls_client(),
@@ -711,9 +711,9 @@ impl QuicTls {
     /// Before the handshake is complete; OpenSSL's, where it exports none.
     pub fn export(&self, label: &str, context: &[u8], out: &mut [u8]) -> Result<(), ErrorStack> {
         if !self.complete {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::Premature(
                 "keying material exported before the handshake is complete",
-            ));
+            )));
         }
         self.ssl.export_keying_material(out, label, Some(context))
     }
@@ -1149,9 +1149,9 @@ impl HeaderProtection {
         sample: &[u8; SAMPLE_LENGTH],
     ) -> Result<[u8; SAMPLE_LENGTH], ErrorStack> {
         if key.len() != self.key_length() {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::WrongLength(
                 "a header protection key not of its cipher's length",
-            ));
+            )));
         }
         let cipher: &CipherRef = &self.cipher;
         let mut context = CipherCtx::new()?;
@@ -1169,7 +1169,11 @@ impl HeaderProtection {
 fn handed_on(out: &[u8], written: usize) -> Result<[u8; SAMPLE_LENGTH], ErrorStack> {
     out.get(..written)
         .and_then(|block| <[u8; SAMPLE_LENGTH]>::try_from(block).ok())
-        .ok_or_else(|| ErrorStack::internal_error("a block cipher that did not hand its block on"))
+        .ok_or_else(|| {
+            ErrorStack::refused(Refusal::Unsupported(
+                "a block cipher that did not hand its block on",
+            ))
+        })
 }
 
 #[cfg(test)]

@@ -327,10 +327,11 @@ mod tests {
         assert_eq!(planes("no display\n"), []);
     }
 
-    /// Requirement: M22.419 -- the ordinary pointer in a plane of 64x64.
-    /// Technique: boundary values of the shown plane's size, 64x64 and
-    /// 128x128 and r7's 256x256. Oracle: held at 64, failed above, the
-    /// largest's pixels measured; the device read once through its minors.
+    /// Verifies: M22.419. Technique: boundary (of the shown plane's size, 64x64 and 128x128 and
+    /// r7's 256x256). Oracle: observation (held at 64, failed above, the largest's pixels measured;
+    /// the device read once through its minors).
+    ///
+    /// M22.419 -- the ordinary pointer in a plane of 64x64.
     #[test]
     fn a_shown_cursor_plane_holds_at_64_and_fails_above() {
         let (_kept, machine) = laptop("64x64, visible=visible");
