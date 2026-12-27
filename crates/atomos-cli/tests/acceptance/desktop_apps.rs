@@ -102,36 +102,36 @@ pub(crate) fn apps_failed_once_none_runs(port: u16, key: &Path) -> Vec<String> {
 /// let the unit go again, as it lets an inactive unit nothing refers to.
 pub(crate) const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
 
-/// What root asks of the compositor that serves now and of every app unit
-/// of the kit: when the compositor's process started, by the system's
-/// service manager, then each start of an app unit `ada`'s manager said
-/// this boot, a `short-monotonic` line each -- on the one monotonic clock
-/// both managers keep.
+/// What root asks of the compositor that serves now and of every unit
+/// started this boot: when the compositor's process started, by the
+/// system's service manager, then each start either manager said this
+/// boot, a `short-monotonic` line each -- on the one monotonic clock both
+/// managers keep -- of which [`started_after`] keeps the apps'.
 fn apps_started() -> String {
-    let units: Vec<String> = app_units()
-        .iter()
-        .map(|unit| format!("USER_UNIT={unit}"))
-        .collect();
     format!(
         "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
-         journalctl --no-pager --quiet -b -o short-monotonic {STARTING} {}",
-        units.join(" ")
+         journalctl --no-pager --quiet -b -o short-monotonic {STARTING}"
     )
 }
 
-/// The app units of the kit whose start `said` -- [`apps_started`]'s
+/// The units of installed apps whose start `said` -- [`apps_started`]'s
 /// answer -- names after `since`, in microseconds of the monotonic clock:
-/// started since, whether they run now or ended again, as an app unit
-/// started by no call ends by itself, its `GApplication` service unused
-/// for GLib's ten seconds. Each once, sorted.
+/// each unit whose name is an app's by systemd's convention, as the image
+/// names every app's unit and every service reads it back
+/// (`atomos_peer::unit::app_named`) -- an app of the kit or any other the
+/// machine installs, one added later with no line here -- started since,
+/// whether it runs now or ended again, as an app unit started by no call
+/// ends by itself, its `GApplication` service unused for GLib's ten
+/// seconds. A name is read without the dots that close the line where the
+/// unit has no description. Each once, sorted.
 fn started_after(said: &str, since: u64) -> Vec<String> {
-    let units = app_units();
     let mut started: Vec<String> = said
         .lines()
         .filter(|line| monotonic(line).is_some_and(|at| at > since))
         .filter_map(|line| {
             line.split_whitespace()
-                .find(|word| units.iter().any(|unit| unit == word))
+                .map(|word| word.trim_end_matches('.'))
+                .find(|word| atomos_peer::unit::app_named(word).is_some())
                 .map(str::to_owned)
         })
         .collect();
@@ -140,26 +140,29 @@ fn started_after(said: &str, since: u64) -> Vec<String> {
     started
 }
 
-/// Waits until `ada`'s session's target, `atomos-desktop.target`, came up
-/// for the compositor that serves now, within an answer's bound
+/// Waits until `ada`'s session's target ([`SESSION_TARGET`]) came up for
+/// the compositor that serves now, within an answer's bound
 /// ([`as_ada_until`]): the compositor starts it once it serves (roadmap
 /// M0.203), and a target comes up only after what it wants has started.
 pub(crate) fn the_session_started(port: u16, key: &Path) {
     as_ada_until(
         port,
         key,
-        "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
-         systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic \
-         atomos-desktop.target",
+        &format!(
+            "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
+             systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic \
+             {SESSION_TARGET}"
+        ),
         "the session's target did not come up for the compositor that serves now",
-        |said| came_up_after_the_compositor(said) == ["atomos-desktop.target"],
+        |said| came_up_after_the_compositor(said) == [SESSION_TARGET],
     );
 }
 
-/// No app of the kit ran since `ada` logged in: the image's claims answered
-/// and she logged in, and her session's target come up for the compositor
-/// that serves ([`the_session_started`]), the journal names no start of an
-/// app unit of the kit this boot, held as the exact set, none. Not what
+/// No app ran since `ada` logged in: the image's claims answered and she
+/// logged in, and her session's target come up for the compositor that
+/// serves ([`the_session_started`]), the journal names no start of an
+/// installed app's unit this boot ([`started_after`]), held as the exact
+/// set, none. Not what
 /// runs now: an app unit started with the session but by no call ends by
 /// itself, its `GApplication` service unused for GLib's ten seconds, long
 /// before the claims are answered, and her manager then lets the unit go
@@ -174,60 +177,88 @@ pub(crate) fn no_app_ran_since_login(machine: &Machine, port: u16, (key, root): 
     assert_eq!(
         started_after(&said, 0),
         Vec::<String>::new(),
-        "app units of the kit ran in the session logged in to, none opened:\n{said}"
+        "apps' units ran in the session logged in to, none opened:\n{said}"
     );
 }
 
-/// The person's units of her session that start with it, and no app's
-/// (rulebook R22.63): her session's target, the graphical session it binds,
-/// and the session's infrastructure -- the Clocks' alarm service and the
-/// Secret Service -- each with whether it ends by itself once idle, as the
-/// alarm service does with no alarm or timer set
-/// (`atomos-clocks-alarms`'s engine).
-const SESSION_UNITS: [(&str, bool); 4] = [
-    ("atomos-desktop.target", false),
-    ("graphical-session.target", false),
-    ("atomos-clocks-alarms.service", true),
-    ("atomos-secret-service.service", false),
-];
+/// The person's session's target, which the compositor is told to start
+/// once it serves (`--session-target`): where the session's own units are
+/// read from ([`the_session_s_own_units_run`]).
+const SESSION_TARGET: &str = "atomos-desktop.target";
+
+/// The units `said` names, `systemctl show --value`'s answer for one
+/// property or more of one unit or more -- a list of names each, separated
+/// by white space, an empty line for one with none -- each once, in the
+/// order said.
+fn names(said: &str) -> Vec<String> {
+    let mut units: Vec<String> = Vec::new();
+    for unit in said.split_whitespace() {
+        if !units.iter().any(|named| named == unit) {
+            units.push(unit.to_owned());
+        }
+    }
+    units
+}
 
 /// The session's own units run once `ada` is logged in, held positively
-/// beside the apps that do not: each of [`SESSION_UNITS`] in her service
-/// manager, and each part of the shell the session's unit upholds in the
-/// system's, `active` -- or, for a unit that ends by itself once idle,
-/// started and ended with success -- within an answer's bound
-/// ([`as_ada_until`]), a unit still starting being no failure yet. The
-/// shell's parts are read from the session's unit, the one list of them, of
-/// which there is at least one.
+/// beside the apps that do not (rulebook R22.63), each read from the
+/// machine's units as the image wrote them -- the one list of them, the
+/// image's, none kept here: in her service manager the session's target
+/// ([`SESSION_TARGET`]), what it binds and wants (`BindsTo=`, `Wants=`:
+/// the graphical session), and what each target of those wants (the
+/// session's infrastructure the image links into its `.wants`, the Clocks'
+/// alarm service and the Secret Service among them); in the system's, each
+/// part of the shell the session's unit upholds (`Upholds=`). Each lists
+/// one unit at least. Each unit `active` -- or, for a bus's service
+/// (`Type=dbus`), started and ended with success, as such a service ends
+/// once idle, the alarm service with no alarm or timer set, and the bus
+/// starts it again by its name -- within an answer's bound
+/// ([`as_ada_until`]), a unit still starting being no failure yet.
 pub(crate) fn the_session_s_own_units_run(port: u16, key: &Path) {
-    let upheld = as_ada(
-        port,
-        key,
+    let listed = |script: &str, what: &str| {
+        let said = as_ada(port, key, script, &format!("{what} could not be read"));
+        let units = names(&said);
+        assert!(!units.is_empty(), "{what} names no unit: {said:?}");
+        units
+    };
+    let bound = listed(
+        &format!("systemctl --user show -p BindsTo -p Wants --value {SESSION_TARGET}"),
+        "what the session's target binds and wants",
+    );
+    let targets: Vec<&str> = bound
+        .iter()
+        .map(String::as_str)
+        .filter(|unit| unit.ends_with(".target"))
+        .collect();
+    let wanted = listed(
+        &format!(
+            "systemctl --user show -p Wants --value {}",
+            targets.join(" ")
+        ),
+        "what the graphical session wants",
+    );
+    let parts = listed(
         "systemctl show -p Upholds --value atomos-desktop.service",
-        "the session's unit could not be read",
+        "the parts of the shell the session's unit upholds",
     );
-    let parts: Vec<&str> = upheld.split_whitespace().collect();
-    assert!(
-        !parts.is_empty(),
-        "the session's unit upholds no part of the shell: {upheld:?}"
-    );
-    let properties = "-p Id -p ActiveState -p Result -p ExecMainStartTimestampMonotonic";
+    let mut person = vec![SESSION_TARGET.to_owned()];
+    for unit in bound.into_iter().chain(wanted) {
+        if !person.contains(&unit) {
+            person.push(unit);
+        }
+    }
+    let properties = "-p Id -p Type -p ActiveState -p Result -p ExecMainStartTimestampMonotonic";
     // A blank line between the two managers' outputs, as between two
     // units: each block is one unit's ([`unit_states`]).
     let script = format!(
         "systemctl --user show {properties} {} && echo && systemctl show {properties} {}",
-        SESSION_UNITS.map(|(unit, _)| unit).join(" "),
+        person.join(" "),
         parts.join(" ")
     );
-    let idle_ends: Vec<&str> = SESSION_UNITS
-        .iter()
-        .filter(|(_, ends)| *ends)
-        .map(|(unit, _)| *unit)
-        .collect();
-    let expected = SESSION_UNITS.len() + parts.len();
+    let expected = person.len() + parts.len();
     let held = |said: &str| {
         let states = unit_states(said);
-        states.len() == expected && not_running(&states, &idle_ends).is_empty()
+        states.len() == expected && not_running(&states).is_empty()
     };
     let said = as_ada_until(
         port,
@@ -240,16 +271,18 @@ pub(crate) fn the_session_s_own_units_run(port: u16, key: &Path) {
     assert!(
         held(&said),
         "the session's own units do not all run: {:?}\n{said}",
-        not_running(&states, &idle_ends)
+        not_running(&states)
     );
 }
 
-/// What a unit's manager said of it: `systemctl show`'s `Id`,
-/// `ActiveState`, `Result` and `ExecMainStartTimestampMonotonic`, the last
-/// two empty where the unit has none (a target).
+/// What a unit's manager said of it: `systemctl show`'s `Id`, `Type`,
+/// `ActiveState`, `Result` and `ExecMainStartTimestampMonotonic`, the type
+/// and the last two empty where the unit has none (a target), or where
+/// they were not asked.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct UnitState<'a> {
     pub(crate) id: &'a str,
+    pub(crate) kind: &'a str,
     pub(crate) state: &'a str,
     pub(crate) result: &'a str,
     pub(crate) started: &'a str,
@@ -266,6 +299,7 @@ pub(crate) fn unit_states(said: &str) -> Vec<UnitState<'_>> {
         .filter_map(|block| {
             Some(UnitState {
                 id: unit_property(block, "Id")?,
+                kind: unit_property(block, "Type").unwrap_or_default(),
                 state: unit_property(block, "ActiveState").unwrap_or_default(),
                 result: unit_property(block, "Result").unwrap_or_default(),
                 started: unit_property(block, "ExecMainStartTimestampMonotonic")
@@ -276,13 +310,14 @@ pub(crate) fn unit_states(said: &str) -> Vec<UnitState<'_>> {
 }
 
 /// The units of `states` that do not run, with their states: neither
-/// `active`, nor -- for one of `idle_ends` -- started once and ended with
-/// success.
-fn not_running<'a>(states: &[UnitState<'a>], idle_ends: &[&str]) -> Vec<(&'a str, &'a str)> {
+/// `active`, nor -- for a bus's service (`Type=dbus`), which ends by itself
+/// once idle and is started again by its name -- started once and ended
+/// with success.
+fn not_running<'a>(states: &[UnitState<'a>]) -> Vec<(&'a str, &'a str)> {
     states
         .iter()
         .filter(|unit| {
-            let ended_idle = idle_ends.contains(&unit.id)
+            let ended_idle = unit.kind == "dbus"
                 && unit.state == "inactive"
                 && unit.result == "success"
                 && unit.started.parse::<u64>().is_ok_and(|at| at > 0);
@@ -292,11 +327,11 @@ fn not_running<'a>(states: &[UnitState<'a>], idle_ends: &[&str]) -> Vec<(&'a str
         .collect()
 }
 
-/// No app of the kit ran for the compositor that serves now: the journal
-/// names no start of an app unit of the kit since the compositor's process
-/// started ([`started_after`]), whether it runs now or ended again, held as
-/// the exact set, none; `what` says the failure. Read as root with
-/// `root`'s key.
+/// No app ran for the compositor that serves now: the journal names no
+/// start of an installed app's unit since the compositor's process started
+/// ([`started_after`]), whether it runs now or ended again, held as the
+/// exact set, none; `what` says the failure. Read as root with `root`'s
+/// key.
 pub(crate) fn no_app_ran_for_the_compositor(port: u16, root: &Path, what: &str) {
     let said = as_root(port, root, &apps_started());
     let compositor = unit_property(&said, "ExecMainStartTimestampMonotonic")
@@ -310,8 +345,8 @@ pub(crate) fn no_app_ran_for_the_compositor(port: u16, root: &Path, what: &str) 
     );
 }
 
-/// No app of the kit ran in `ada`'s session once its target came up for
-/// the compositor that serves now ([`the_session_started`]): held by
+/// No app ran in `ada`'s session once its target came up for the
+/// compositor that serves now ([`the_session_started`]): held by
 /// [`no_app_ran_for_the_compositor`], `what` saying the failure.
 pub(crate) fn no_app_ran_once_the_session_started(
     port: u16,
@@ -446,19 +481,21 @@ fn the_apps_opened_run(port: u16, key: &Path, units: &[String]) {
 #[test]
 fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_is_named() {
     // Verifies: R22.63. Technique: equivalence classes of systemd's
-    // `ActiveState` and `Result`: active; activating; inactive; a unit that
-    // ends once idle, ended with success after its start, ended with a
-    // failure, and never started; two managers' outputs, the blank line
-    // between them; each service's `Result` and start written before its
-    // `Id`, as systemd writes them. Oracle: specification, the units named.
+    // `Type`, `ActiveState` and `Result`: active; activating; inactive; a
+    // bus's service, which ends once idle, ended with success after its
+    // start, ended with a failure, and never started; a service of another
+    // type ended with success; two managers' outputs, the blank line
+    // between them; each service's `Type`, `Result` and start written
+    // before its `Id`, as systemd writes them. Oracle: specification, the
+    // units named.
     let said = "Id=atomos-desktop.target\nActiveState=active\n\n\
-                Result=success\nExecMainStartTimestampMonotonic=14057585\n\
+                Type=dbus\nResult=success\nExecMainStartTimestampMonotonic=14057585\n\
                 Id=atomos-clocks-alarms.service\nActiveState=inactive\n\n\
-                Result=success\nExecMainStartTimestampMonotonic=14000000\n\
+                Type=dbus\nResult=success\nExecMainStartTimestampMonotonic=14000000\n\
                 Id=atomos-secret-service.service\nActiveState=activating\n\n\
-                Result=success\nExecMainStartTimestampMonotonic=9000000\n\
+                Type=notify\nResult=success\nExecMainStartTimestampMonotonic=9000000\n\
                 Id=atomos-shell-panel.service\nActiveState=inactive\n\n\
-                Result=success\nExecMainStartTimestampMonotonic=9100000\n\
+                Type=notify\nResult=success\nExecMainStartTimestampMonotonic=9100000\n\
                 Id=atomos-shell-switcher.service\nActiveState=active\n";
     let states = unit_states(said);
     assert_eq!(states.len(), 5, "{states:?}");
@@ -466,30 +503,31 @@ fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_
         states[0],
         UnitState {
             id: "atomos-desktop.target",
+            kind: "",
             state: "active",
             result: "",
             started: "",
         }
     );
-    let idle_ends = ["atomos-clocks-alarms.service"];
+    assert_eq!(states[1].kind, "dbus");
     assert_eq!(
-        not_running(&states, &idle_ends),
+        not_running(&states),
         [
             ("atomos-secret-service.service", "activating"),
             ("atomos-shell-panel.service", "inactive")
         ]
     );
-    // The idle one, failed or never started, does not run either -- named
-    // by its own block, never by the one after it, which ran.
+    // The bus's service, failed or never started, does not run either --
+    // named by its own block, never by the one after it, which ran.
     for (result, started) in [("exit-code", "14057585"), ("success", "0")] {
         let said = format!(
-            "Result={result}\nExecMainStartTimestampMonotonic={started}\n\
+            "Type=dbus\nResult={result}\nExecMainStartTimestampMonotonic={started}\n\
              Id=atomos-clocks-alarms.service\nActiveState=inactive\n\n\
-             Result=success\nExecMainStartTimestampMonotonic=14000000\n\
+             Type=dbus\nResult=success\nExecMainStartTimestampMonotonic=14000000\n\
              Id=atomos-secret-service.service\nActiveState=active\n"
         );
         assert_eq!(
-            not_running(&unit_states(&said), &idle_ends),
+            not_running(&unit_states(&said)),
             [("atomos-clocks-alarms.service", "inactive")],
             "{said}"
         );
@@ -497,29 +535,62 @@ fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_
 }
 
 #[test]
+fn the_session_s_units_are_read_each_once_in_the_order_said() {
+    // Verifies: R22.63. Technique: equivalence classes of what `systemctl
+    // show --value` says: two properties of one unit, the second empty;
+    // one property of two units, a unit named by both; nothing. Oracle:
+    // systemctl(1)'s `--value`, the names.
+    assert_eq!(
+        names("graphical-session.target\n\n"),
+        ["graphical-session.target"]
+    );
+    assert_eq!(
+        names(
+            "atomos-clocks-alarms.service atomos-secret-service.service\n\
+               atomos-secret-service.service\n"
+        ),
+        [
+            "atomos-clocks-alarms.service",
+            "atomos-secret-service.service"
+        ]
+    );
+    assert_eq!(names("\n"), Vec::<String>::new());
+}
+
+#[test]
 fn an_app_ran_where_the_journal_names_its_unit_s_start_after_the_moment_asked() {
     // Verifies: R22.63. Technique: decision table over what the two
     // managers say: the compositor's process started at 5 s; the
     // Calculator's unit started after it, twice, the Clocks' before it, a
-    // unit of no app after it, and the Files never. Oracle: specification,
-    // the set.
+    // unit of no app after it, an app no table of the kit names -- by its
+    // unit and by a person's instance of the system's, one with no
+    // description -- after it, and the Files never. Oracle: specification
+    // (systemd's convention for an app's unit's name), the set.
     let said = "ExecMainStartTimestampMonotonic=5000000\n\
                 [    4.900000] desktop systemd[812]: Starting app-de.ts13.atomos.Clocks.service - Clocks...\n\
                 [    5.300000] desktop systemd[812]: Starting app-de.ts13.atomos.Calculator.service - Calculator...\n\
                 [    5.400000] desktop systemd[812]: Starting other.service - Other...\n\
+                [    6.200000] desktop systemd[812]: Starting app-org.example.Notes.service - Notes...\n\
+                [    6.300000] desktop systemd[1]: Starting app-org.example.Sketch@1000.service...\n\
                 [    7.100000] desktop systemd[812]: Starting app-de.ts13.atomos.Calculator.service - Calculator...\n";
     // Since the boot: every app unit the journal names, once each, sorted.
     assert_eq!(
         started_after(said, 0),
         [
             "app-de.ts13.atomos.Calculator.service",
-            "app-de.ts13.atomos.Clocks.service"
+            "app-de.ts13.atomos.Clocks.service",
+            "app-org.example.Notes.service",
+            "app-org.example.Sketch@1000.service"
         ]
     );
-    // Since the compositor started: the Calculator alone.
+    // Since the compositor started: all but the Clocks.
     assert_eq!(
         started_after(said, 5_000_000),
-        ["app-de.ts13.atomos.Calculator.service"]
+        [
+            "app-de.ts13.atomos.Calculator.service",
+            "app-org.example.Notes.service",
+            "app-org.example.Sketch@1000.service"
+        ]
     );
     // None ran: the exact set, empty.
     assert_eq!(
