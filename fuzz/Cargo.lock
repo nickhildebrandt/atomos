@@ -483,6 +483,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-composition",
  "atomos-cryptography",
  "atomos-database-terms",
  "atomos-debian",
