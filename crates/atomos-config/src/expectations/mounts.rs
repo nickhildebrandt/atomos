@@ -19,7 +19,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for mount in &config.mounts {
         let path = &mount.path.value;
-        let at = Origin::declared("mounts.path", mount.path.defined.line());
+        let at = Origin::placed("mounts.path", &mount.path);
         out.push(Expectation {
             // Taken away from under whatever holds a file there, and mounted
             // again by its unit -- a filesystem laid over it would be
@@ -41,16 +41,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         });
         let (column, value, origin) = match (mount.found(), &mount.uuid, &mount.label) {
-            (Some(Found::Uuid(uuid)), Some(written), _) => (
-                "UUID",
-                uuid,
-                Origin::declared("mounts.uuid", written.defined.line()),
-            ),
-            (Some(Found::Label(label)), _, Some(written)) => (
-                "LABEL",
-                label,
-                Origin::declared("mounts.label", written.defined.line()),
-            ),
+            (Some(Found::Uuid(uuid)), Some(written), _) => {
+                ("UUID", uuid, Origin::placed("mounts.uuid", written))
+            }
+            (Some(Found::Label(label)), _, Some(written)) => {
+                ("LABEL", label, Origin::placed("mounts.label", written))
+            }
             _ => continue,
         };
         out.push(answered(
@@ -63,7 +59,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         if let Some(subvolume) = &mount.subvolume {
             out.push(answered(
                 format!("mounts:subvolume{path}"),
-                Origin::declared("mounts.subvolume", subvolume.defined.line()),
+                Origin::placed("mounts.subvolume", subvolume),
                 path,
                 "FSROOT",
                 &format!("/{}", subvolume.value),
