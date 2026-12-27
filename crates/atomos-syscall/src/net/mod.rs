@@ -569,6 +569,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_datagram_carries_the_moment_the_kernel_received_it() {
         for (family, receiving, sending) in [
             (
@@ -613,6 +617,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_socket_not_asked_for_the_moment_says_none_and_a_cut_datagram_is_said() {
         let receiver = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         super::bind(&receiver, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
@@ -892,6 +900,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_datagram_is_sent_to_a_bound_socket_and_received_with_its_sender() {
         let receiver = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
         super::bind(&receiver, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
@@ -1077,6 +1089,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+    )]
     fn the_kernel_answers_over_netlink() {
         // NETLINK_ROUTE's request for the links, RTM_GETLINK with a dump:
         // the loopback is among the answers.

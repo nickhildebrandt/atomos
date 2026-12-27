@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | hayro-syntax | crates.io | 0.10.0 | 0.10.0 | Apache-2.0 OR MIT |
 
-This crate, atomos's one JPEG decoder (C-FORMATS-1), holds a little
+This crate, atomos's one JPEG decoder (C-TECHNOLOGIES-1), holds a little
 adopted code: the reading of a JPEG's frame header and its restating at a
 smaller size, and the YCCK conversion, from the DCT filter of **hayro**'s
 syntax (repository <https://github.com/LaurenzV/hayro>, its crate

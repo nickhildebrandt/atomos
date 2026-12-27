@@ -351,6 +351,10 @@ fn read_whole(files: &[(String, String)], context: &Context, times: usize) {
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_pinned_set_is_read_within_its_budget() {
     let since = held::counts();
     let runs = READ_BUDGET.runs(since, set, |(files, context)| {

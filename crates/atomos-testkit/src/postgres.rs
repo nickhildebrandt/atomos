@@ -80,20 +80,16 @@ pub struct Postgres {
 }
 
 impl Drop for Postgres {
-    /// A test that fails says what the server and its namespaces said:
-    /// a connection the server closed reads the same from the client
-    /// whatever ended it. Its server ends with it, as the test never
-    /// reaches its [`Postgres::stop`]; a test that passes without stopping
-    /// its server leaves it running, which the harness that ran it says.
-    #[expect(
-        clippy::print_stderr,
-        reason = "a test's own lines, which cargo's test harness holds and shows with the test, \
-                  are no tool's output (CONTRIBUTING.md §6b)"
-    )]
+    /// A test that fails ends its server with it, as the test never reaches
+    /// its [`Postgres::stop`]; a test that passes without stopping its
+    /// server leaves it running, which the harness that ran it says. What
+    /// the server and its namespaces said -- a connection the server closed
+    /// reads the same from the client whatever ended it -- is in the
+    /// messages of this kit's own failures, and in [`Postgres::logs`] for a
+    /// test's assertion to name.
     fn drop(&mut self) {
         if std::thread::panicking() {
-            let ended = self.child.kill().and_then(|()| self.child.wait());
-            eprintln!("what the server said:\n{}\nits end: {ended:?}", self.logs());
+            drop(self.child.kill().and_then(|()| self.child.wait()));
         }
     }
 }
@@ -212,8 +208,9 @@ impl Postgres {
         let heard = said_lines::first_matching(&lines, |line| line.contains(words), until);
         assert!(
             heard.is_some(),
-            "PostgreSQL did not say {words:?} within {:?}",
-            Timeout::Answer.duration()
+            "PostgreSQL did not say {words:?} within {:?}; what it said:\n{}",
+            Timeout::Answer.duration(),
+            self.logs()
         );
     }
 
@@ -263,10 +260,11 @@ impl Postgres {
         match self.try_log_in(startup) {
             Ok(logged_in) => logged_in,
             Err(refusal) => panic!(
-                "{} could not log in to {}: {}",
+                "{} could not log in to {}: {}; what the server said:\n{}",
                 startup.parameter("user").unwrap_or_default(),
                 startup.parameter("database").unwrap_or_default(),
-                refusal.get(&b'M').map_or("", String::as_str)
+                refusal.get(&b'M').map_or("", String::as_str),
+                self.logs()
             ),
         }
     }
@@ -286,7 +284,13 @@ impl Postgres {
         &self,
         startup: &Startup,
     ) -> Result<(Connection, Reported), BTreeMap<u8, String>> {
-        let stream = UnixStream::connect(self.path()).expect("PostgreSQL's socket answers");
+        let stream = UnixStream::connect(self.path()).unwrap_or_else(|error| {
+            panic!(
+                "PostgreSQL's socket does not answer: {}; what the server said:\n{}",
+                atomos_error::said(&error),
+                self.logs()
+            )
+        });
         let mut connection = Connection::over(stream);
         connection.send(&startup::write(startup));
         // A refused login's error is fatal: the server closes the
@@ -817,7 +821,13 @@ mod tests {
             .expect_err("refused")
             .downcast::<String>()
             .expect("said");
-        assert_eq!(said, "nobody could not log in to app: no such role");
+        assert_eq!(
+            said,
+            format!(
+                "nobody could not log in to app: no such role; what the server said:\n{}",
+                server.logs()
+            )
+        );
         let _sockets = player.join().expect("the server's thread");
         assert!(server.logs().ends_with("\na line"));
         server.stop();

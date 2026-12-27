@@ -11,7 +11,7 @@
 //! [`ImageCodec`] (decision 0254).
 //!
 //! - `DCTDecode`: JPEG, by atomos's one JPEG decoder, `atomos-jpeg`
-//!   (C-FORMATS-1), its Adobe `APP14` marker and `/ColorTransform` read,
+//!   (C-TECHNOLOGIES-1), its Adobe `APP14` marker and `/ColorTransform` read,
 //!   CMYK and YCCK kept as CMYK.
 //! - `JPXDecode`: JPEG 2000, by `atomos-jpeg2000`; its own colour space
 //!   and, with `/SMaskInData`, its opacity.
