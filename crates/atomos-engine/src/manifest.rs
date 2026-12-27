@@ -565,6 +565,11 @@ pub struct Laid {
     /// link none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crates: Option<Vec<Crate>>,
+    /// The version of the release it is laid from, where it is laid from
+    /// one: the firmware's ([`Kind::Firmware`]). None for what atomos built
+    /// itself, which is of the atomos that built the image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// A crate a program atomos laid is built from.

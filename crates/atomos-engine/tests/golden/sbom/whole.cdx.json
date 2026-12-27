@@ -353,6 +353,30 @@
           "value": "/usr/lib/atomos/xdp/ingress.o"
         }
       ]
+    },
+    {
+      "type": "firmware",
+      "bom-ref": "laid-firmware-linux-firmware",
+      "name": "linux-firmware",
+      "version": "20261124",
+      "properties": [
+        {
+          "name": "atomos:commit",
+          "value": "0101010101010101010101010101010101010101-dirty"
+        }
+      ],
+      "components": [
+        {
+          "type": "file",
+          "name": "/usr/lib/firmware/e1000e/a.bin",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
+            }
+          ]
+        }
+      ]
     }
   ],
   "services": [
@@ -546,7 +570,8 @@
         "laid-program-atomos-keyring",
         "laid-tree-atomos-manual",
         "laid-program-atomos-ingress",
-        "laid-object-atomos-ingress"
+        "laid-object-atomos-ingress",
+        "laid-firmware-linux-firmware"
       ]
     },
     {
