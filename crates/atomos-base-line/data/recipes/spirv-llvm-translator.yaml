@@ -25,6 +25,7 @@
 # 0a86eddc08bf94fd7336ec4cb486aa29d27ca54b, whose signature is GitHub's
 # web-flow key, not the project's.
 name: spirv-llvm-translator
+project: spirv-llvm-translator
 version: 23.1.4
 tag: v23.1.4
 released: 2026-11-26T13:39:39Z

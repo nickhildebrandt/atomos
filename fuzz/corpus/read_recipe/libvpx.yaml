@@ -43,6 +43,7 @@
 # No suite of the release's own is run (D-20261225-0414-8): its unit tests
 # are not built (--disable-unit-tests).
 name: libvpx
+project: libvpx
 version: 1.17.0
 tag: v1.17.0
 # The moment the tag's signature was made (its signature packet's creation

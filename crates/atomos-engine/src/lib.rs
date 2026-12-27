@@ -45,6 +45,7 @@ pub mod measured;
 pub mod mirror;
 pub mod miss;
 pub mod moment;
+pub mod needs;
 pub mod openpgp;
 mod order;
 pub mod outputs;
