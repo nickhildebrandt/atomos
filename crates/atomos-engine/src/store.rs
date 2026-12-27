@@ -1046,15 +1046,18 @@ pub enum Retention {
 /// reaches this crate's delivery too -- and the two inputs' SHA-256 and that
 /// of the program standing in for atomos Setup, where one does (`setup`,
 /// decision 0258 as amended 2026-12-23: another image, and a newer stand-in
-/// another again) -- so that a change to that code is a test image made
-/// again, never one of the old code served. An image whose tests place files
-/// is never kept (roadmap M3.151), so no file names one.
+/// another again), and the record of what its copies were copied from that
+/// it carries, where it carries one (`sources`, roadmap M3.227: a copy held
+/// to another source is another image) -- so that a change to that code is
+/// a test image made again, never one of the old code served. An image
+/// whose tests place files is never kept (roadmap M3.151), so no file names
+/// one.
 #[must_use]
 pub fn test_image_name(
     fitted: &[u8; 32],
-    shipped: &[u8],
-    testd: &[u8],
+    (shipped, testd): (&[u8], &[u8]),
     setup: Option<&[u8]>,
+    sources: Option<&str>,
 ) -> String {
     let setup = setup.map(content);
     let name = named(
@@ -1064,6 +1067,8 @@ pub fn test_image_name(
             &content(shipped),
             &content(testd),
             setup.as_ref().map_or(&[][..], |digest| &digest[..]),
+            &[u8::from(sources.is_some())],
+            &content(sources.unwrap_or_default().as_bytes()),
         ],
     );
     format!("{name}{TESTS_ENDING}")
