@@ -30,6 +30,7 @@ pub(crate) mod desktop_rest;
 pub(crate) mod desktop_shell;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
+pub(crate) mod extraction;
 pub(crate) mod frames;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;
