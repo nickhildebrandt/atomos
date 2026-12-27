@@ -15,7 +15,7 @@ retention:
 
 acknowledge:
   - warning: proprietary-left-out
-    digest: cb96ac56219aac7bdeb91c2741ed9a703e9fb44d6795d5c0d39f46ef55a3e5da
+    digest: 82faf7bc6d431e009c8f7f372c3277b40949a26e50d7e9081ac4b491095df414
     because: the foundation's licence policy admits free software alone
 
 machines:

@@ -97,6 +97,13 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
+# The project admits no administrator, so it has no recovery key: a page's
+# machine its TPM opens has its unlock key escrowed nowhere.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: aee1c98040ab0a3e103d10a7e07459289ed9a6584dee48661384f02cc229adb9
+    because: the documentation's machines are examples, never installed
+
 # Each machine a page shows, once: its name is its host name.
 machines:
   - name: gw01
