@@ -885,8 +885,10 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     // Every machine's kernel says what it found of Secure Boot first.
-    let said = "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve 12 ms\n\
-                TESTD summary 1 answered\n";
+    let said: &str = &format!(
+        "{}TESTD ok layers:lower_layers_serve 12 ms\nTESTD summary 1 answered\n",
+        kernel_started("enabled")
+    );
     let machine = running_having_said(temporary.path(), said);
     assert_eq!(machine.claims_told().said(), said);
     let before = std::time::Instant::now();
@@ -905,7 +907,10 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     let ended = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(
         ended.path(),
-        "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve\n",
+        &format!(
+            "{}TESTD ok layers:lower_layers_serve\n",
+            kernel_started("enabled")
+        ),
     );
     let made = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let making = std::sync::Arc::clone(&made);
@@ -928,7 +933,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     // A start measured to a moment of its boot: powered off by its button,
     // its session never made.
     let measured = tempfile::tempdir().expect("a directory of the test's own");
-    let serving = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let serving: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = ended_before_its_line(measured.path(), serving);
     let qemu = answering(&machine.qmp, 1);
     let making = std::sync::Arc::clone(&made);
@@ -962,7 +967,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
 #[test]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let said = "[    0.000000] Secure boot enabled\nserving wayland-1\n";
+    let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = running_having_said(temporary.path(), said);
     let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
     let qemu = std::thread::spawn(move || {
