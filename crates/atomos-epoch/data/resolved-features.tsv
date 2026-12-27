@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	96eaba46ef3723a5
+inputs	ce26a9746bec4b0f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -76,8 +76,8 @@ workspace	atomos-device-plugin 0.1.0	-
 workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-device-simulator 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
-workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-diff 0.1.0	-
+workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
@@ -639,8 +639,8 @@ workspace-tests	atomos-device-plugin 0.1.0	-
 workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-device-simulator 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
-workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-diff 0.1.0	-
+workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
@@ -1257,6 +1257,7 @@ atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
 atomos-cli	clap_mangen 0.3.4	default
 atomos-cli	crc32fast 1.5.2	-
+atomos-cli	downcast-rs 1.2.1	default,std
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
 atomos-cli	heck 0.5.0	-
