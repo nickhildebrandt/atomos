@@ -5,18 +5,14 @@
 //! and each frame of a head attributed, while the attribution is switched
 //! on; off, nothing is counted.
 
-use atomos_wayland::access;
+use atomos_wayland::access::{self, Access};
 use atomos_wayland::compositor::{self, Role, role};
+use atomos_wayland::naming::ClientName;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource as _;
 
 use super::Desktop;
 use crate::attribution::{Attribution, Outcome, Summary, Surface};
-
-/// What a client named by the role of the shell's it was granted is said
-/// with before the role's word, so that no application's id an app chose
-/// can read as a part of the shell's: `shell:panel`, never `panel`.
-const SHELL_ROLE_PREFIX: &str = "shell:";
 
 impl Desktop {
     /// Switches the attribution of frames on -- counting from its next
@@ -107,34 +103,28 @@ impl Desktop {
         self.attribution.as_mut()?.take_due(now_us)
     }
 
-    /// `surface` as the attribution names it: its client by the role of
-    /// the shell's it was granted, after [`SHELL_ROLE_PREFIX`], or the
-    /// application's id of its own window -- the window its tree's root is
-    /// -- or else of another window of its client; the surface by its role
-    /// and its protocol object. Never a title.
+    /// `surface` as the attribution names it: its client by who named it
+    /// ([`ClientName::of`]) -- the role of the shell's it was granted, the
+    /// id its sandbox gave it, or the application's id its own window
+    /// claims (the window its tree's root is), or else another window of
+    /// its client --; the surface by its role and its protocol object.
+    /// Never a title.
     fn attributed(&self, surface: &WlSurface) -> Surface {
         let client = surface.client();
-        let granted = client
-            .as_ref()
-            .and_then(access::role_of)
-            .map(|role| format!("{SHELL_ROLE_PREFIX}{}", role.word()));
-        let id = client.as_ref().map(wayland_server::Client::id);
+        let access = client.as_ref().map_or(Access::Public, access::access_of);
         let mut root = surface.clone();
         while let Some(parent) = compositor::parent(&root) {
             root = parent;
         }
-        let named = granted
+        let claimed = self
+            .window_of(&root)
+            .and_then(|index| self.windows[index].toplevel.app_id().map(String::from))
             .or_else(|| {
-                let index = self.window_of(&root)?;
-                self.windows[index].toplevel.app_id().map(String::from)
-            })
-            .or_else(|| {
-                let window = self.window_of_client(id.as_ref()?)?;
+                let window = self.window_of_client(&client.as_ref()?.id())?;
                 window.toplevel.app_id().map(String::from)
-            })
-            .unwrap_or_else(|| String::from("unnamed"));
+            });
         Surface {
-            client: named,
+            client: ClientName::of(&access, claimed.as_deref()),
             surface: format!(
                 "{} wl_surface@{}",
                 role_word(role(surface)),

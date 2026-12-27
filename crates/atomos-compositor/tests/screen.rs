@@ -835,6 +835,21 @@ fn a_record(line: &str) -> bool {
     line.starts_with('{')
 }
 
+/// What the session says as its debug detail is switched on: the
+/// attribution of frames, which comes with it, and the records.
+fn detail_switched_on() -> [(Priority, String); 2] {
+    [
+        (
+            Priority::Notice,
+            "the attribution of frames to whom they are for is on".to_owned(),
+        ),
+        (
+            Priority::Notice,
+            "each frame's record and each client's end are said at debug priority".to_owned(),
+        ),
+    ]
+}
+
 /// The frame records the session said at debug priority since it was
 /// last asked, read by the fluidity harness's own reader (FL-15): one
 /// list a line said.
@@ -1038,13 +1053,7 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     assert!(!world.session.is_debug_detailed());
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(true);
-    assert_eq!(
-        world.session.take_said(),
-        [(
-            Priority::Notice,
-            "each frame's record and each client's end are said at debug priority".to_owned()
-        )]
-    );
+    assert_eq!(world.session.take_said(), detail_switched_on());
     // Two frames, each drawn at once and flipped: the first as it was
     // drawn, the second twelve refreshes later; the blank's counter past
     // 32 bits, whose low 32 bits DRM's events give.
@@ -1371,13 +1380,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // The frame records on: a frame dropped is not theirs, nothing was
     // drawn or committed of it.
     world.session.set_debug_detail(true);
-    assert_eq!(
-        world.session.take_said(),
-        [(
-            Priority::Notice,
-            "each frame's record and each client's end are said at debug priority".to_owned()
-        )]
-    );
+    assert_eq!(world.session.take_said(), detail_switched_on());
     // logind took DRM's master for another session, and has not said so
     // yet: a client's frame is refused.
     world.session.screen().master = false;

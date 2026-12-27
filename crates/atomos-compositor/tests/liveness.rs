@@ -55,7 +55,8 @@ fn application(world: &mut World) -> Window {
 }
 
 /// [`application`]'s window, titled `title` and no identifier set: named by
-/// its title, quoted, as a title is the app's own words.
+/// its empty claim and its title, quoted (`atomos_wayland::naming`), as
+/// a title is the app's own words.
 fn application_titled(world: &mut World, title: &str) -> Window {
     let window = application(world);
     window.toplevel.set_title(common::wire(title));
@@ -224,7 +225,7 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
         .strip_suffix(" did not answer a ping within 5000 ms: shown as not responding")
         .expect("said as not responding")
         .to_owned();
-    assert_eq!(client, "an app without a name (window 1)");
+    assert_eq!(client, r#"claimed="" (window 1)"#);
     // Told the component, which shows its window: the keyboard is the
     // dialog's, and its component is asked whether it answers.
     let told = told_shell(&mut world, &mut dialog);
@@ -273,6 +274,80 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     assert_eq!(said[0].0, Priority::Notice);
     assert!(
         said[0].1.starts_with(&format!("{client} answers again, "))
+            && said[0].1.ends_with(" ms after its ping"),
+        "{said:?}"
+    );
+}
+
+/// An application's window, its ping out at a press and unanswered past
+/// the bound: the warning said of it, the serial it is to answer, and the
+/// world's `xdg_wm_base` it answers on.
+fn unanswered(world: &mut World) -> (String, u32, xdg_wm_base::XdgWmBase) {
+    world.told.silent = true;
+    let (serial, due) = pressed(world);
+    reached(world, due + 1);
+    let said = liveness_said(world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    (said[0].1.clone(), serial, world.told.pings[0].0.clone())
+}
+
+/// Verifies: REQ-COMPOSITOR-4. Technique: boundary (an application id at
+/// the protocol's quota and one past it, `quota::APP_ID_BYTES`). Oracle:
+/// specification (the bound is the protocol's, held where the id enters:
+/// one at it is named whole, one past it is not kept and claims nothing).
+#[test]
+fn an_app_id_at_the_quota_names_its_window_whole_and_one_past_it_claims_nothing() {
+    let at = "a".repeat(atomos_wayland::quota::APP_ID_BYTES);
+    let past = format!("{at}b");
+    for (app_id, client) in [
+        (at.as_str(), format!("claimed=\"{at}\" (window 1)")),
+        (past.as_str(), r#"claimed="" (window 1)"#.to_owned()),
+    ] {
+        let mut world = World::new(60_000);
+        let window = application(&mut world);
+        window.toplevel.set_app_id(common::wire(app_id));
+        world.pump();
+        let (said, _, _) = unanswered(&mut world);
+        assert_eq!(
+            said,
+            format!("{client} did not answer a ping within 5000 ms: shown as not responding"),
+            "{} bytes",
+            app_id.len()
+        );
+    }
+}
+
+/// Verifies: REQ-COMPOSITOR-4. Technique: state transition (unanswered
+/// with a window; its window closed; its late answer). Oracle:
+/// specification (a client with no window is named by who it is, as any
+/// line names it, never by words of the line's own).
+#[test]
+fn an_app_that_answers_after_its_window_closed_is_named_by_who_it_is() {
+    let mut world = World::new(60_000);
+    let window = application(&mut world);
+    window
+        .toplevel
+        .set_app_id(common::wire("org.example.Closing"));
+    world.pump();
+    let (said, serial, wm_base) = unanswered(&mut world);
+    assert!(
+        said.starts_with(r#"claimed="org.example.Closing" (window 1) did not answer"#),
+        "{said}"
+    );
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.pump();
+    wm_base.pong(serial);
+    world.pump();
+    let said = liveness_said(&mut world);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Notice);
+    assert!(
+        said[0]
+            .1
+            .starts_with(r#"claimed="" (no window) answers again, "#)
             && said[0].1.ends_with(" ms after its ping"),
         "{said:?}"
     );
@@ -328,6 +403,14 @@ fn killed(mut child: std::process::Child) -> bool {
         && child.wait().expect("its status").signal() == Some(9)
 }
 
+/// A window's title that would break a journal line said as it came: a line
+/// break, a control sequence and a bidirectional mark.
+const BREAKING_TITLE: &str = "Notes\n\x1b[2J\u{202e}";
+
+/// Verifies: REQ-COMPOSITOR-4. Technique: state-transition, the app's window
+/// titled with a line break, a control sequence and a bidirectional mark.
+/// Oracle: specification (the window named by its client's empty claim and
+/// its title, quoted, in each line).
 #[test]
 fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names() {
     if held_still() {
@@ -348,7 +431,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         process: Some(Arc::into_inner(pidfd).expect("the one pidfd")),
     });
     let mut app = world.guest_on(near);
-    let _window = world.as_guest(&mut app, |world| application_titled(world, "Notes"));
+    let _window = world.as_guest(&mut app, |world| application_titled(world, BREAKING_TITLE));
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
     let number = world
@@ -383,7 +466,10 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         liveness_said(&mut world),
         [(
             Priority::Info,
-            format!("the person waits for \"Notes\" (window {number}): it is asked again")
+            format!(
+                "the person waits for claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
+                 (window {number}): it is asked again"
+            )
         )]
     );
     // Waited for, it is not ended: the dialog no longer names it.
@@ -418,8 +504,9 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         [(
             Priority::Notice,
             format!(
-                "the person ended \"Notes\" (window {number}): SIGKILL sent through \
-                 the pidfd of its process, and its connection closed"
+                "the person ended claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
+                 (window {number}): SIGKILL sent through the pidfd of its process, and its \
+                 connection closed"
             )
         )]
     );
@@ -754,8 +841,8 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
         said[0].1,
-        "org.example.Kiosk (window 1) did not answer a ping within 5000 ms; a kiosk shows its \
-         program as it is",
+        "claimed=\"org.example.Kiosk\" (window 1) did not answer a ping within 5000 ms; a \
+         kiosk shows its program as it is",
     );
     assert_eq!(kiosk.session.desktop().close_dialog_window(), None);
     let (x, y) = location(&kiosk, &window).expect("placed");
