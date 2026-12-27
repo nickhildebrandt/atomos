@@ -189,7 +189,7 @@ fn opening(config: &Config, pair: &Pair) -> Option<(Announced, Origin)> {
         .filter(|network| network.name.value == pair.announcer)
         .flat_map(|network| &network.neighbours)
         .find(|neighbour| neighbour.address() == Some(host.as_str()))
-        .map(|neighbour| neighbour.entered.line);
+        .map(|neighbour| neighbour.entered);
     Some((
         Announced {
             port,
@@ -229,7 +229,7 @@ fn route_origin(config: &Config, pair: &Pair) -> Origin {
         .find(|route| route.from.value == pair.listener && route.to.value == pair.announcer)
         .map_or_else(
             || Origin::defaulted("firewall.routes"),
-            |route| Origin::declared("firewall.routes.from", route.from.defined.line()),
+            |route| Origin::placed("firewall.routes.from", &route.from),
         )
 }
 
@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(announced.host.as_deref(), Some("10.0.1.20"));
         assert_eq!(announced.port.written(), "tcp/631");
         // The machine is entered nowhere in a configuration of no project.
-        assert_eq!(origin.line, None);
+        assert_eq!(origin.line(), None);
     }
 
     #[test]
