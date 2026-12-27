@@ -2,8 +2,9 @@
 
 //! ML-KEM-1024 (FIPS 203), the post-quantum half of the vault's key
 //! wrapping: the standard's HPKE suite MLKEM1024-P384
-//! ([`crate::policy`]'s key-wrapping row, phase 2, item 3; roadmap M4.18),
-//! which builds its hybrid on these two operations. OpenSSL 3.5's, through
+//! ([`crate::policy`]'s key-wrapping row, phase 2, item 3; roadmap
+//! M4.92, [`crate::hpke`]), which builds its hybrid on these two
+//! operations. OpenSSL 3.5's, through
 //! `EVP_PKEY_encapsulate` and `EVP_PKEY_decapsulate` (decision 0261).
 //!
 //! A decapsulation key is made from its 64-byte seed, `d` and `z` (FIPS
