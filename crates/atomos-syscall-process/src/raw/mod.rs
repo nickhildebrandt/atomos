@@ -457,6 +457,11 @@ mod tests {
         // event loop's signals change is said by (decision 0149's
         // amendment of 2026-12-23).
         "sigismember",
+        // the C library's allocator's threshold of what it maps on its
+        // own, `mallopt(3)`, fixed by the compositor at its start, so that
+        // a window's texture freed goes back to the kernel
+        // (REQ-COMPOSITOR-10, roadmap M22.636).
+        "mallopt",
     ];
 
     #[test]
