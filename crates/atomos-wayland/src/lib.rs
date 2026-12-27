@@ -31,7 +31,10 @@
 //! alone; [`session_lock`] the lock screen, [`activation`] one window
 //! handing another the focus, [`presentation`] when a frame was shown,
 //! [`viewporter`] a surface's crop and scale, [`fractional_scale`] the
-//! scale a surface is asked to draw at, and [`security_context`] the
+//! scale a surface is asked to draw at, [`single_pixel_buffer`] a buffer
+//! of one colour, [`alpha_modifier`] the factor a surface is drawn at,
+//! [`motion`] the desktop's motions an app's layers run in the compositor
+//! (`atomos_motion_v1`, atomos's own), and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
@@ -62,6 +65,7 @@
 
 pub mod access;
 pub mod activation;
+pub mod alpha_modifier;
 pub mod clients;
 pub mod clipboard_history;
 pub mod compositor;
@@ -75,6 +79,7 @@ pub mod harness;
 pub mod input_method;
 pub mod linux_dmabuf;
 mod locking;
+pub mod motion;
 pub mod naming;
 pub mod output;
 pub mod presentation;
@@ -88,6 +93,7 @@ pub mod serial;
 pub mod session_lock;
 pub mod shell;
 pub mod shm;
+pub mod single_pixel_buffer;
 pub mod socket;
 pub mod text_input;
 pub mod viewporter;
