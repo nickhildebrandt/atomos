@@ -343,11 +343,12 @@ pub enum Command {
         locked: bool,
 
         /// Build only the configuration's recipes -- what its steps build
-        /// from source, OpenZFS for the image's kernel and the XDP ingress
-        /// program -- into the cache, and say of each whether it was there
-        /// or built: for a build machine whose cache is to hold them before
-        /// its builds start. No image, record or key is written, and so no
-        /// option of one is taken.
+        /// from source, the firmware releases' manifest, OpenZFS for the
+        /// image's kernel and the XDP ingress program -- into the cache,
+        /// and say of each whether it was there or built: for a build
+        /// machine whose cache is to hold them before its builds start. No
+        /// image, record or key is written, and so no option of one is
+        /// taken.
         #[arg(
             long,
             help_heading = DEVELOPMENT,
