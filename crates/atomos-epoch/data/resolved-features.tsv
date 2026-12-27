@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e87c7c3c532e3a83
+inputs	a35e1ba1a20a1752
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -145,6 +145,7 @@ workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-init-interface 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
@@ -211,11 +212,13 @@ workspace	atomos-paint 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-pam 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
+workspace	atomos-patterns 0.1.0	-
 workspace	atomos-pdf-font 0.1.0	-
 workspace	atomos-pdf-image 0.1.0	-
 workspace	atomos-pdf-interpret 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
+workspace	atomos-pdf-write 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
@@ -808,6 +811,7 @@ workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-init-interface 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
@@ -874,11 +878,13 @@ workspace-tests	atomos-paint 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-pam 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
+workspace-tests	atomos-patterns 0.1.0	-
 workspace-tests	atomos-pdf-font 0.1.0	-
 workspace-tests	atomos-pdf-image 0.1.0	-
 workspace-tests	atomos-pdf-interpret 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
+workspace-tests	atomos-pdf-write 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
@@ -1444,6 +1450,7 @@ release	atomos-image-names 0.1.0	-
 release	atomos-ingress 0.1.0	-
 release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
+release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
@@ -1923,6 +1930,7 @@ atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-init-interface 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
@@ -2177,6 +2185,7 @@ atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-init-interface 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-

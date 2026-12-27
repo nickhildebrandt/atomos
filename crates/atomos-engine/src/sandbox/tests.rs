@@ -246,7 +246,7 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
         .write("/s.o", b"\x7fELF", 0o644)
         .expect("a tree the image can hold");
     assert_eq!(
-        super::recipe_said(&HOLDER, &commands, &Ok(output), took),
+        super::said::recipe_said(&HOLDER, &commands, &Ok(output), took),
         [
             "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
              §15.11): env -C /source clang-19 -c s.c -o /destination/s.o",
@@ -273,7 +273,7 @@ fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
         &heard,
     );
     assert_eq!(
-        super::recipe_said(&HOLDER, &commands, &Err(failed), took),
+        super::said::recipe_said(&HOLDER, &commands, &Err(failed), took),
         [
             "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
              §15.11): env -C /source clang-19 -c s.c -o /destination/s.o",

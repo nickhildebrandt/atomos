@@ -82,6 +82,10 @@ package fonts-noto-mono 20201225-2 all 7636f002caeb4a4082f69e2d9b8eb89da6c50b9c6
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles
+package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles
+package golang-1.24-src 1.24.4-1 all c396bc2c2e94606e0a060cff52b9bbbf1d7cefacb040eb3c40a55604111e66e1 21182488 debian/pool/main/g/golang-1.24/golang-1.24-src_1.24.4-1_all.deb oracles
+package golang-go 2:1.24~2 amd64 884c2158ecd8ed3205bdaf70bbb3a3afe03c48298c6cd527d86a6ddf2c7e8f5a 44336 debian/pool/main/g/golang-defaults/golang-go_1.24~2_amd64.deb oracles
+package golang-src 2:1.24~2 all e1cc08319df53c17b7468d1136bc39154d06734601b144a07dba81181fae8016 5136 debian/pool/main/g/golang-defaults/golang-src_1.24~2_all.deb oracles
 package gpg 2.4.7-21+deb13u1+b5 amd64 3aeedf3d223e5e6aff08f03227af6ce308f4317472609f383350fd2ec20d33ae 636212 debian/pool/main/g/gnupg2/gpg_2.4.7-21+deb13u1+b5_amd64.deb oracles
 package gpg-agent 2.4.7-21+deb13u1+b5 amd64 ebc440c05dd5c5ba35f0b0035d7653866ce26c47c826ffbb5a3440773f28da03 271000 debian/pool/main/g/gnupg2/gpg-agent_2.4.7-21+deb13u1+b5_amd64.deb oracles
 package gpgconf 2.4.7-21+deb13u1+b5 amd64 14668f3f4847d2544bdff03c2ca8dbdd2fe0ad1bc7ded00941db291954c60f1b 128880 debian/pool/main/g/gnupg2/gpgconf_2.4.7-21+deb13u1+b5_amd64.deb oracles

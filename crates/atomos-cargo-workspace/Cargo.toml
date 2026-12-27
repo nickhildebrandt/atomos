@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The workspace as Cargo declares and locks it -- a manifest, the origin it declares, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links"
+description = "The workspace as Cargo declares it -- a manifest, the origin it declares and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links"
 
 [package.metadata.atomos]
 # Read by the CI's driver, the repository's rules and the cache epochs'

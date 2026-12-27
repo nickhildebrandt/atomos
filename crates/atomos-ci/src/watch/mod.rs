@@ -104,7 +104,7 @@ pub enum Error {
         lock: &'static str,
         /// Why.
         #[source]
-        error: atomos_cargo_workspace::Error,
+        error: atomos_cargo::lock::Malformed,
     },
     /// A file the watch keeps is out of its form.
     #[error("{} is out of its form", path.display())]
