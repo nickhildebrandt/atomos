@@ -1,0 +1,43 @@
+# Sound Open Firmware, the audio DSP's firmware of Intel's platforms since
+# Skylake, and its topologies, as the project releases them built
+# (thesofproject/sof-bin; roadmap M24.15, replacing Debian's
+# firmware-sof-signed). The release is neither signed nor listed with
+# checksums, so the pin is atomos's checksum. The licence is the release's
+# own text: the SOF sources' many licences and Intel's patent grant for the
+# software alone, taken as a vendor's terms -- the project's consent decides
+# whether it is laid, as it decided for Debian's package.
+name: sof-bin
+version: 2026.09.2
+tag: v2026.09.2
+# Unsigned: the time is the GitHub release's publication (its record at
+# api.github.com, published_at), which `announced` cites; the release's
+# files are dated by the tagged commit, 15:20:49, and the asset was
+# uploaded at 16:06:08 with GitHub's SHA-256 the pin below.
+released: 2026-10-07T16:10:52Z
+licence:
+  expression: LicenseRef-sof-bin
+  verified_in: [LICENCE.Intel:1-1098, LICENCE.NXP:1-12]
+texts: [LICENCE.Intel, LICENCE.NXP, Notice.NXP]
+source:
+  url: https://github.com/thesofproject/sof-bin/releases/download/v2026.09.2/sof-bin-2026.09.2.tar.gz
+  sha256: 5f7bc30b2b5c1e6b0da55a33fc44e2b7f56ae9b06952edcde614f51ef6b943e1
+  size: 17550180
+  unsigned:
+    reason: "the project publishes its release archive without a signature or a list of checksums"
+    announced: https://github.com/thesofproject/sof-bin/releases/tag/v2026.09.2
+watch:
+  github: thesofproject/sof-bin
+  fixes_in: series
+directory: sof-bin-2026.09.2
+lays:
+  directories:
+    - from: [sof, sof-ace-tplg, sof-ipc4, sof-ipc4-lib, sof-ipc4-tplg, sof-tplg]
+      to: /usr/lib/firmware/intel
+      leaving:
+        - named: community
+          why: "built for the community's key, which only Chromebooks and development boards take: every other machine's DSP loads Intel's signed firmware alone"
+          verified_in: ["README.Intel:1-15,21-30"]
+        - ending: .ldc
+          why: "the logger's dictionary, read by sof-logger on a developer's machine, never by the kernel"
+          verified_in: [install.sh:63-64]
+      verified_in: ["install.sh:13,47,63"]
