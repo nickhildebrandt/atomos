@@ -67,7 +67,8 @@ fn differences(refused: Result<Effective, Refused>) -> Vec<String> {
 /// Requirement: OpenSSL's build took every switch its recipe asks -- what
 /// it leaves out and what it keeps on purpose: TLS 1.0 and 1.1 (decision
 /// 0261), MD4, DES and the legacy provider (D-20261223-0556-2), RC4
-/// (D-20261223-0640) -- and the record says so (brief recipeeffective,
+/// (D-20261223-0640), the thread pool Argon2id's lanes run on (roadmap
+/// M4.245) -- and the record says so (brief recipeeffective,
 /// test 5; archreview-r37 R37-5). Technique: integration over the record
 /// `perl configdata.pm --options` printed after `Configure` ran with the
 /// plan's switches, OpenSSL 3.5.10 on a build VM. Oracle: the upstream
@@ -86,6 +87,8 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
         ("rc2", "disabled"),
         ("ssl3", "disabled"),
         ("ktls", "enabled"),
+        ("thread-pool", "enabled"),
+        ("default-thread-pool", "enabled"),
     ] {
         assert_eq!(
             effective.entries.get(feature).map(String::as_str),

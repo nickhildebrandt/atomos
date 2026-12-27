@@ -317,8 +317,9 @@ pub(crate) fn derive(passphrase: &SecretBox<str>, header: &str) -> Result<Key, E
 
 impl From<password::Error> for Error {
     /// A cost below the floor or above the ceiling as the vault says it; a
-    /// salt too short as a damaged header; a derivation OpenSSL refused as
-    /// OpenSSL said it.
+    /// salt too short as a damaged header; a derivation OpenSSL refused, or
+    /// an OpenSSL without the thread pool its lanes run on, as the
+    /// derivation said it.
     fn from(error: password::Error) -> Self {
         match error {
             password::Error::Unsalted { .. } => Self::Damaged {
@@ -326,7 +327,7 @@ impl From<password::Error> for Error {
             },
             password::Error::Weak { asked } => Self::Weak { asked },
             password::Error::Excessive { asked } => Self::Excessive { asked },
-            password::Error::Underived { .. } => Self::Unusable {
+            password::Error::Underived { .. } | password::Error::Unthreaded => Self::Unusable {
                 what: error.to_string(),
             },
         }
@@ -563,6 +564,10 @@ mod tests {
             (
                 Error::from(password::Error::Underived { why: why() }),
                 "the key could not be derived: ",
+            ),
+            (
+                Error::from(password::Error::Unthreaded),
+                "the key could not be derived: the OpenSSL linked has no thread pool",
             ),
             (
                 Error::from(random::Unavailable { why: why() }),

@@ -1040,6 +1040,7 @@ dependencies = [
  "atomos-error",
  "atomos-openssl",
  "atomos-secret",
+ "atomos-syscall",
  "atomos-testkit",
  "hex",
  "proptest",
