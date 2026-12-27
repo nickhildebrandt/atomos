@@ -13,9 +13,9 @@
 //! whose every failure is a quarantined test's ends
 //! [`crate::run::Outcome::Quarantined`], and the run exits 2, never 0; any
 //! other failure leaves it failed. The judging is a program of the driver's
-//! own, as every job is ([`program`]). It keeps no record of each test: the
-//! record of a test run, with the conditions each ran under, is
-//! 02-testrecord's one record (archreview-r48 R48-6).
+//! own, as every job is ([`program`]). Its classes are the one record's
+//! words for why a red is red ([`Class`], `atomos-test-record`,
+//! archreview-r48 R48-6); it keeps no record of each test of its own.
 //!
 //! The quarantine's own rows are read by the one reader of
 //! `atomos-conformance` ([`atomos_conformance::quarantine`]), which the
@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::Day;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::{self, Entry, Standing};
+use atomos_test_record::Class;
 
 use self::log::{Came, Read};
 use crate::process::Program;
@@ -177,27 +178,7 @@ pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
     starts
 }
 
-/// What a failure was judged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Class {
-    /// It failed every time it ran.
-    Broken,
-    /// It failed and it passed, on the same tree under the same
-    /// conditions.
-    Flaky,
-    /// It is flaky, and `ci/quarantine.tsv` holds it in force for this
-    /// cause.
-    Quarantined,
-    /// It could not be run again: no libtest name, no start recorded, or
-    /// beyond [`REPEATED_AT_MOST`].
-    Unrepeated,
-    /// A program failed and named no test that failed in it.
-    Unnamed,
-}
-
 /// One test of a job, judged: what the judging reads and decides of it.
-/// The record of a test run is 02-testrecord's one record (archreview-r48
-/// R48-6): the judging writes none of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Judged {
     /// Its package, as cargo named it to the program the run recorded the
