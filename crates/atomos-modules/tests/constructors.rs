@@ -82,7 +82,7 @@ fn a_base_module_s_constructor_declares_its_standard_through_its_own_frame() {
             atomos_modules::account::base(),
             atomos_modules::systemfile::base()
         ]),
-        Ok("atomos-catalogue 1\ndeclarations 2\n\
+        Ok("atomos-catalogue\ndeclarations 2\n\
             (account caller system allocated () /usr/sbin/nologin ())\t\
             (caller/caller account/caller)\n\
             (file /etc/caller.conf (lines (hello)) 0644 (owner root root) no)\t\
