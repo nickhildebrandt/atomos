@@ -244,8 +244,7 @@ fn named(mut record: record::Record, name: &str) -> record::Record {
 
 /// The record of the tests' timer, stopped, of `seconds`.
 fn timer_record(seconds: u32) -> record::Record {
-    let mut timer = Timer::new(seconds, "Tea".to_owned());
-    TIMER.clone_into(&mut timer.id);
+    let timer = Timer::new(TIMER.to_owned(), seconds, "Tea".to_owned());
     let now = Moment {
         boot: BOOT.to_owned(),
         since_boot: SINCE_BOOT,
@@ -832,8 +831,11 @@ fn the_bell_goes_on_for_another_alarm_and_one_sound_rings_for_timers_ending_toge
     carried(&engine, Call::StopAlarm(other.id.clone()));
     assert!(!engine.is_ringing());
     // Two timers end a second apart: one sound, not started again.
-    let mut second = Timer::new(91, String::new());
-    "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f".clone_into(&mut second.id);
+    let second = Timer::new(
+        "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f".to_owned(),
+        91,
+        String::new(),
+    );
     let now = Moment {
         boot: BOOT.to_owned(),
         since_boot: Duration::ZERO,
