@@ -436,7 +436,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
     let mut service = holding(program, way).in_layer(Layer::Storage);
     service.after.push(imported.clone());
     service.before = vec![EARLY_KEY_UNIT.to_owned()];
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.requires = vec![imported];
     service
 }
@@ -663,7 +663,7 @@ fn opening() -> Service {
     let mut open = Service::declared(of_the_seal(program, TpmReach::Opener))
         .in_layer(Layer::Trust)
         .wanted_by("sysinit.target");
-    open.early = true;
+    open.ordering = systemd::Ordering::Early;
     open.after = std::iter::once("tpm2.target")
         .chain(systemd::EARLY_TPM_UNITS.iter().copied())
         .map(str::to_owned)

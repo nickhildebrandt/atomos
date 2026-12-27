@@ -223,3 +223,60 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
         atomos_error::said(&error)
     );
 }
+
+/// Requirement: decision 0148, amended 2026-12-27 (the review of block
+/// k3sordered, finding 6) -- a service is ordered for one of two reasons
+/// without systemd's default dependencies, each said by its own name: one
+/// that starts early has its socket listening before `sysinit.target`,
+/// one that no target waits for keeps its socket where every other is.
+/// Technique: equivalence partitioning over [`systemd::Ordering`], the
+/// service's unit and its socket's read for each. Oracle:
+/// systemd.service(5) and systemd.socket(5), "Default Dependencies", and
+/// systemd.special(7) (`sysinit.target`, `sockets.target`).
+#[test]
+fn a_service_s_ordering_says_its_dependencies_and_where_its_socket_listens() {
+    for (ordering, dropped, early) in [
+        (systemd::Ordering::Default, false, false),
+        (systemd::Ordering::Early, true, true),
+        (systemd::Ordering::Unwaited, true, false),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let service = Service {
+            ordering,
+            ..listening_at("/run/thing/socket", 0o666, Framing::Stream)
+        };
+        systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service).expect("installed");
+        let unit = unit_of(&service);
+        assert_eq!(
+            unit.contains("DefaultDependencies=no\n"),
+            dropped,
+            "{ordering:?}: {unit}"
+        );
+        assert_eq!(
+            unit.contains("Conflicts=shutdown.target\n")
+                && unit.contains("Before=shutdown.target\n"),
+            dropped,
+            "{ordering:?}: {unit}"
+        );
+        let Some(Content::File(socket)) = rootfs
+            .entries()
+            .get("etc/systemd/system/thing.socket")
+            .map(|entry| entry.content.clone())
+        else {
+            panic!("no socket unit");
+        };
+        let socket = String::from_utf8(socket).expect("text");
+        assert_eq!(
+            socket.contains("DefaultDependencies=no\nBefore=sysinit.target sockets.target\n"),
+            early,
+            "{ordering:?}: {socket}"
+        );
+        let target = if early { "sysinit" } else { "sockets" };
+        assert!(
+            rootfs.entries().contains_key(&format!(
+                "etc/systemd/system/{target}.target.wants/thing.socket"
+            )),
+            "{ordering:?}"
+        );
+    }
+}

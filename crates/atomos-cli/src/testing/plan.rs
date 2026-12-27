@@ -342,8 +342,13 @@ pub(crate) struct World {
     /// (M3.175).
     pub(crate) wired: bool,
     /// Another member of its cluster is booted beside it, which can be
-    /// taken away a while (decision 0148).
+    /// taken away a while (decision 0148): not the hub that pulls it, whose
+    /// line is asked meanwhile.
     pub(crate) member: bool,
+    /// Every other member of its cluster is booted beside it, none of them
+    /// the hub that pulls it: all can be stopped at once, and the machine
+    /// started alone (decision 0148, amended 2026-12-27).
+    pub(crate) alone: bool,
 }
 
 impl super::Carried {
@@ -358,9 +363,12 @@ impl super::Carried {
         &self,
         neighbours: &[super::Neighbour],
     ) -> Result<World, anyhow::Error> {
-        let member = neighbours
-            .iter()
-            .any(|neighbour| self.cluster.contains(&neighbour.name));
+        let hub = self.hub.as_ref().map(|pulling| pulling.name.as_str());
+        let beside = |name: &String| {
+            Some(name.as_str()) != hub && neighbours.iter().any(|it| it.name == *name)
+        };
+        let member = self.cluster.iter().any(beside);
+        let alone = !self.cluster.is_empty() && self.cluster.iter().all(beside);
         let theirs = super::booting::run_beside(neighbours)?;
         let mut networks = String::new();
         for network in Network::all(&self.networks)
@@ -379,7 +387,11 @@ impl super::Carried {
             !self.providers.is_empty(),
             !self.radios.is_empty(),
         )?;
-        Ok(World { member, ..world })
+        Ok(World {
+            member,
+            alone,
+            ..world
+        })
     }
 }
 
@@ -855,6 +867,7 @@ mod tests {
                 ways_out: false,
                 wired: true,
                 member: false,
+                alone: false,
             })
         );
         let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
@@ -868,6 +881,7 @@ mod tests {
                 ways_out: false,
                 wired: true,
                 member: false,
+                alone: false,
             })
         );
         // The DHCP network on no wire is nobody's to take away.

@@ -977,41 +977,42 @@ impl Boot<'_> {
     /// `during` run while the hub that pulls the machine, of its neighbours
     /// `running` (Q-454), pulls it as the test goes on ([`pulling`]), asked
     /// on `line` -- its stop or halt said with what `during` came to; the
-    /// neighbours stopped once it ran. `during` is handed another member of
-    /// the machine's cluster among them, where one is
-    /// ([`booting::member_of`]), which a disturbance stops a while (decision
+    /// neighbours stopped once it ran. `during` is handed the other members
+    /// of the machine's cluster among them, none where there are none
+    /// ([`booting::members_of`]), which a disturbance stops a while (decision
     /// 0148): set apart from the hub's line, which is asked meanwhile.
     fn pulled_meanwhile<L: Send, T>(
         &self,
-        mut running: Vec<L>,
+        running: Vec<L>,
         line: pulling::Line<L>,
-        during: impl FnOnce(Option<&L>) -> Result<T, Error>,
+        during: impl FnOnce(&[L]) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let hub = self.carried.hub.as_ref();
-        let mut names: Vec<&str> = self
+        let names: Vec<&str> = self
             .neighbours
             .iter()
             .map(|beside| beside.name.as_str())
             .take(running.len())
             .collect();
-        let member = booting::member_of(
+        let members = booting::members_of(
             names.iter().copied(),
             &self.carried.cluster,
             hub.map(|pulling| pulling.name.as_str()),
         );
-        // The member, where there is one, moved last: the hub found among
-        // the others before it, by their names.
-        let others = match member {
-            Some(index) => {
-                names.remove(index);
-                running[index..].rotate_left(1);
-                running.len().saturating_sub(1)
+        // The members moved last, in their order: the hub found among the
+        // others before them, by their names.
+        let (mut others, mut set_apart) = (Vec::new(), Vec::new());
+        let mut kept = Vec::new();
+        for (index, machine) in running.into_iter().enumerate() {
+            if members.contains(&index) {
+                set_apart.push(machine);
+            } else {
+                kept.push(names.get(index).copied().unwrap_or_default());
+                others.push(machine);
             }
-            None => running.len(),
-        };
-        let (beside, member) = running.split_at_mut(others);
-        let hub = pulling::hub(hub, names, beside);
-        pulling::pulled(hub, line, || during(member.first()))
+        }
+        let hub = pulling::hub(hub, kept, &mut others);
+        pulling::pulled(hub, line, || during(&set_apart))
     }
 }
 
@@ -1403,7 +1404,8 @@ mod tests {
         // neighbour a member of its cluster, then named outside it. Oracle:
         // the world alone (the test above) leases and resolves on wan; here
         // nothing of wan is the world's, and a member is said only while
-        // the neighbour is one.
+        // the neighbour is one and not the hub; alone, only while every
+        // other member is beside it so (decision 0148, amended 2026-12-27).
         let directory = a_project_s_directory(&["db2"]);
         let at = directory.path();
         let mut neighbour = a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
@@ -1416,13 +1418,32 @@ mod tests {
         let world = image
             .world_beside(std::slice::from_ref(&neighbour))
             .expect("networks");
-        assert!(world.member, "{world:?}");
+        assert!(world.member && world.alone, "{world:?}");
         assert!(!world.leases && !world.resolves, "{world:?}");
+        // Another member not booted beside it: one is taken away, but the
+        // start is never alone.
+        image.cluster.push("node3".to_owned());
+        let world = image
+            .world_beside(std::slice::from_ref(&neighbour))
+            .expect("networks");
+        assert!(world.member && !world.alone, "{world:?}");
+        // The member beside it the hub that pulls it, whose line is asked
+        // meanwhile: neither.
+        image.cluster.pop();
+        image.hub = Some(atomos_config::expectations::wire::Pulling {
+            name: "db2".to_owned(),
+            pulled: "files".to_owned(),
+        });
+        let world = image
+            .world_beside(std::slice::from_ref(&neighbour))
+            .expect("networks");
+        assert!(!world.member && !world.alone, "{world:?}");
+        image.hub = None;
         neighbour.name = "files".to_owned();
         let world = image
             .world_beside(std::slice::from_ref(&neighbour))
             .expect("networks");
-        assert!(!world.member, "{world:?}");
+        assert!(!world.member && !world.alone, "{world:?}");
         assert!(!world.leases && !world.resolves, "{world:?}");
     }
 
@@ -1451,19 +1472,21 @@ mod tests {
     );
 
     #[test]
-    fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_asked() {
-        // Requirement: decision 0148 -- the member of the machine's cluster
-        // booted beside it is handed to the test, which a disturbance stops
-        // a while -- and Q-454, the hub that pulls the machine asked on its
-        // own line meanwhile, a member too but never the one set apart.
-        // Technique: partition -- the member started before the hub, so
-        // that setting it apart moves the hub's place; and no member in
-        // the cluster. Oracle: the member's name handed to the test, and
-        // every ask told on the hub's line alone.
-        let directory = a_project_s_directory(&["db2", "keeper"]);
+    fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone_is_asked() {
+        // Requirement: decision 0148 -- the other members of the machine's
+        // cluster booted beside it are handed to the test, which a
+        // disturbance stops a while, the first alone or every one (amended
+        // 2026-12-27) -- and Q-454, the hub that pulls the machine asked on
+        // its own line meanwhile, a member too but never one set apart.
+        // Technique: partition -- two members started before the hub, so
+        // that setting them apart moves the hub's place; and no member in
+        // the cluster. Oracle: the members' names handed to the test, in
+        // their order, and every ask told on the hub's line alone.
+        let directory = a_project_s_directory(&["db2", "node3", "keeper"]);
         let at = directory.path();
         let neighbours = [
             a_machine_beside(&at.join("db2"), &at.join("keys"), "db2"),
+            a_machine_beside(&at.join("node3"), &at.join("keys"), "node3"),
             a_machine_beside(&at.join("keeper"), &at.join("keys"), "keeper"),
         ];
         let hub = || atomos_config::expectations::wire::Pulling {
@@ -1472,7 +1495,7 @@ mod tests {
         };
         let mut image = wired("", "", Vec::new());
         image.hub = Some(hub());
-        image.cluster = vec!["keeper".to_owned(), "db2".to_owned()];
+        image.cluster = vec!["keeper".to_owned(), "db2".to_owned(), "node3".to_owned()];
         let own =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
         let path = at.join("image.efi");
@@ -1506,19 +1529,19 @@ mod tests {
                 name,
                 told: std::sync::Arc::clone(&told),
             };
-            let running = vec![started("db2"), started("keeper")];
-            boot.pulled_meanwhile(running, TOLD_BESIDE, |member| {
+            let running = vec![started("db2"), started("node3"), started("keeper")];
+            boot.pulled_meanwhile(running, TOLD_BESIDE, |members| {
                 let until =
                     std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
                 while told.lock().expect("not poisoned").is_empty() {
                     assert!(std::time::Instant::now() < until, "the hub was never asked");
                     std::thread::yield_now();
                 }
-                Ok(member.map(|member| member.name))
+                Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
             })
             .expect("the test and the asking ended well")
         };
-        assert_eq!(pulled(&boot), Some("db2"));
+        assert_eq!(pulled(&boot), ["db2", "node3"]);
         let asked = told.lock().expect("not poisoned").clone();
         assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
         // No other member: nothing set apart, the hub asked all the same.
@@ -1529,7 +1552,8 @@ mod tests {
             carried: &alone,
             ..boot
         };
-        assert_eq!(pulled(&boot), None);
+        let none: [&str; 0] = [];
+        assert_eq!(pulled(&boot), none);
         let asked = told.lock().expect("not poisoned").clone();
         assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
     }

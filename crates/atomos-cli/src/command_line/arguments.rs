@@ -2143,6 +2143,9 @@ pub enum LeftOut {
     Reboot,
     /// Another member of its cluster gone a while (decision 0148).
     Member,
+    /// Started again with every other member of its cluster gone, and
+    /// each back again (decision 0148, amended 2026-12-27).
+    Alone,
     /// Claims: the one of this id, or -- ending in `:` or `/` -- every one
     /// whose id begins so, a kind (`time:`) or a family (`time:nts_audited/`).
     Claims(String),
@@ -2150,7 +2153,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 15] = [
+const DISTURBANCES: [(&str, LeftOut); 16] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
@@ -2166,6 +2169,7 @@ const DISTURBANCES: [(&str, LeftOut); 15] = [
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
     ("member", LeftOut::Member),
+    ("alone", LeftOut::Alone),
 ];
 
 impl LeftOut {

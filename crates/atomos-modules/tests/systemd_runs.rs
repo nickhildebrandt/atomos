@@ -908,7 +908,7 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     }
     let unit = unit_of(&Service {
         requires: vec!["r.service".to_owned()],
-        early: true,
+        ordering: atomos_modules::systemd::Ordering::Early,
         bound_to: vec!["x.service".to_owned()],
         ..Service::declared(plain())
     });

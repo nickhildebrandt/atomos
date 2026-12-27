@@ -231,7 +231,6 @@ spec:
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Lay the cluster's authorities down where k3s finds them
-StartLimitIntervalSec=0
 After=atomos-keyring.service
 RequiresMountsFor=/var/lib/rancher/k3s
 
@@ -240,10 +239,7 @@ Type=oneshot
 Slice=workload.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-node cluster-authorities
-Restart=on-failure
-RestartSec=5s
-RestartSteps=4
-RestartMaxDelaySec=1min
+Restart=no
 # As root (§12b): this unit lays the cluster's authorities down, which k3s reads and nobody else may: root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
@@ -286,10 +282,13 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Run k3s, a server of the site's cluster
+DefaultDependencies=no
 StartLimitIntervalSec=0
-PartOf=atomos-k3s-authorities.service
-Wants=atomos-k3s-authorities.service network-online.target
+Requires=atomos-k3s-authorities.service
+Conflicts=shutdown.target
+Wants=network-online.target
 After=atomos-k3s-authorities.service network-online.target nftables.service
+Before=shutdown.target
 RequiresMountsFor=/var/lib/rancher/k3s
 
 [Service]

@@ -6,7 +6,7 @@
 //! writes), or sockets on the network ([`Service::serving`], whose unit
 //! [`super::serving`] writes).
 
-use super::Service;
+use super::{Ordering, Service};
 
 /// A socket systemd listens on for a service ([`Service::listening`]),
 /// bound to a path, each connection the client's: how it frames what it
@@ -75,13 +75,13 @@ impl Service {
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
 /// one socket, framed as `listening` says, its directory everyone's to
 /// enter, the socket handed whole to the one process it starts. A service
-/// [`Service::early`] has its socket listening before `sysinit.target`,
+/// [`Ordering::Early`] has its socket listening before `sysinit.target`,
 /// without systemd's default dependencies, which would order it after.
 fn socket_unit(service: &Service, listening: &Listening) -> String {
     let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
         format!("SocketUser={owner}\nSocketGroup={owner}\n")
     });
-    let early = if service.early {
+    let early = if service.ordering == Ordering::Early {
         "DefaultDependencies=no\nBefore=sysinit.target sockets.target\n"
     } else {
         ""

@@ -892,7 +892,10 @@ mend networks:up/private
 ask ssh:reachable/private
 beyond tests:the-clock-lasts-a-day
 reboot
+alone
 quorum
+state k3s.service
+ready k3s.service
 at external 203.0.113.3
 gone dhcp
 back dhcp
@@ -983,6 +986,36 @@ waited a minute of every round.
 after saying `TESTD rebooting`; the daemon answers on the way up as at the
 first boot. It is how [a disturbance](../cli.md#disturbing-it) restarts a
 machine that a person would restart.
+
+**`alone`**, to a server of a cluster, starts the machine again as
+`reboot` does, after marking the next start as one whose cluster's other
+members are all gone: a property of the dataset k3s keeps the cluster's
+data on, `atomos:alone`, the one place of a member that outlives a start.
+That start takes the mark away before it asks anything, says first what
+it reached alone -- `TESTD state <unit><TAB><state>`, as `state` below
+says it, for `multi-user.target`, `boot-complete.target` and
+`atomos-k3s-authorities.service`, each once systemd said it started
+(within a minute, or `unread:` and why), and then for `k3s.service`,
+whose own start is the one that waits -- and then says each
+claim of its cluster's -- k3s's own, and each attack that takes its
+voter -- asked elsewhere, `its cluster's, whose other members were gone at
+this start: asked once one is back`, rather than asking it against no
+quorum, each waiting out its own patience. A mark that cannot be set says
+`TESTD alone failed` and why, and nothing is started again. It is how [the
+disturbance](../cli.md#disturbing-it) that starts a member alone does it
+(decision 0148, amended 2026-12-27).
+
+**`state <unit>`** says the unit's state as systemd has it, its
+`ActiveState`: `TESTD state k3s.service<TAB>activating`, or after the tab
+`unread:` and why. It is how that disturbance reads k3s waiting while the
+other members are gone, and started once one is back.
+
+**`ready <unit>`** waits for the unit's start in this boot -- systemd's
+word that it started, its journal entry of the unit's start (message
+`39f53479d3a045ac8e11786248231fbf`) -- as long as a claim that takes the
+voter waits for the quorum, and says `TESTD ready k3s.service`, or after
+the tab why not. It is how that disturbance waits for k3s once a member is
+back.
 
 **`quorum`**, to a server of a cluster, asks whether the other voters of
 its etcd keep the cluster's quorum without this one, as a claim that

@@ -8,7 +8,9 @@
 //! provider hanging up on a line gone dead, the access points of its WLANs
 //! off the air, DHCP and the world's resolvers gone for a while, its
 //! writable layer and each pool filled until a write is refused and emptied
-//! again (Q-265), its reset button pressed, a clean reboot -- each
+//! again (Q-265), another member of its cluster gone a while, its start
+//! with every other member gone (decision 0148), its reset button
+//! pressed, a clean reboot -- each
 //! followed by a round of every claim on both machines, which has to hold
 //! again as it held before. Every disturbance by default where the machine
 //! depends on what it disturbs; an option leaves out one, or all of them.
@@ -19,7 +21,7 @@ use std::time::Duration;
 use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
-use atomos_test_world::answer::Speaker;
+use atomos_test_world::answer::{ALONE_STATES, Speaker};
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -76,13 +78,21 @@ pub(crate) enum Disturbance {
     /// asked while it is, and back (decision 0148): a cluster of three
     /// keeps its quorum with two.
     Member,
+    /// Started again with every other member of its cluster booted beside
+    /// it gone -- each stopped where it is -- so that its start finds no
+    /// quorum (decision 0148, amended 2026-12-27): the start reaches its
+    /// targets and serves the base, every claim that is not the cluster's
+    /// held, while k3s waits; one member back, k3s is ready within
+    /// [`JOINED`]; every member back, the quorum whole and every claim held
+    /// again.
+    Alone,
 }
 
 impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Time,
         Self::Degraded(Impairment::DELAY),
         Self::Degraded(Impairment::LOSS),
@@ -94,6 +104,7 @@ impl Disturbance {
         Self::Dns,
         Self::Disk,
         Self::Member,
+        Self::Alone,
         Self::Reset,
         Self::Reboot,
     ];
@@ -127,7 +138,7 @@ impl Disturbance {
 
     /// Whether it starts the machine again.
     const fn restarts(self) -> bool {
-        matches!(self, Self::Reset | Self::Reboot)
+        matches!(self, Self::Reset | Self::Reboot | Self::Alone)
     }
 
     /// The word `--leave-out` names it by.
@@ -152,6 +163,9 @@ impl Disturbance {
             Self::Dhcp => world.leases,
             Self::Dns => world.resolves,
             Self::Member => world.member,
+            // Only where every other member can be stopped: one left
+            // running keeps a quorum, and the start is not alone.
+            Self::Alone => world.alone,
         }
     }
 
@@ -171,6 +185,7 @@ impl Disturbance {
             Self::Reset => LeftOut::Reset,
             Self::Reboot => LeftOut::Reboot,
             Self::Member => LeftOut::Member,
+            Self::Alone => LeftOut::Alone,
         }
     }
 
@@ -206,6 +221,10 @@ impl Disturbance {
                 "Stop another member of its cluster where it is for a minute, and ask every claim \
                  again"
             }
+            Self::Alone => {
+                "Start it again with every other member of its cluster gone, see k3s wait and join \
+                 as one comes back, and ask every claim again"
+            }
         }
     }
 
@@ -224,6 +243,7 @@ impl Disturbance {
             Self::Reset => "its reset button pressed".to_owned(),
             Self::Reboot => "rebooted".to_owned(),
             Self::Member => "a member of its cluster gone".to_owned(),
+            Self::Alone => "started with its cluster's other members gone".to_owned(),
         }
     }
 }
@@ -351,6 +371,9 @@ pub(crate) struct Held {
     /// The attacks among the image's claims, by their ids: what a round on
     /// the daemon's line does not ask (decision 0152).
     attacks: BTreeSet<String>,
+    /// The prober's claims that held, by their ids: what it asks from a
+    /// network, never the image's daemon.
+    probed: BTreeSet<String>,
 }
 
 impl Held {
@@ -359,11 +382,14 @@ impl Held {
     /// `claims`.
     pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
         let mut every = report::held(image, Speaker::Machine);
-        every.extend(report::held(probed, Speaker::Prober));
+        let by_the_prober = report::held(probed, Speaker::Prober);
+        let probed = by_the_prober.keys().cloned().collect();
+        every.extend(by_the_prober);
         Self {
             every,
             tests: report::left_to_the_prober(image),
             attacks: report::attacks(claims),
+            probed,
         }
     }
 
@@ -425,9 +451,9 @@ pub(crate) struct Machines<'a> {
     pub(crate) cards: usize,
     pub(crate) prober: Option<&'a mut Running>,
     pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
-    /// A member of its cluster booted beside it, where one is, which is
-    /// taken away a while.
-    pub(crate) member: Option<&'a Running>,
+    /// The other members of its cluster booted beside it, where it is one:
+    /// the first taken away a while, every one gone at its start alone.
+    pub(crate) members: &'a [Running],
     /// What is failed of several ways out, where it has them (Q-272).
     pub(crate) failover: Option<super::plan::Failover>,
     /// The links of every wired segment the image is on, which a delay or a loss
@@ -531,7 +557,6 @@ fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
     }
 }
 
-/// One disturbance, and the rounds after it.
 /// One disturbance, and the rounds after it -- what both machines said in
 /// them, a degraded link's rounds first, which the run's record reads.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
@@ -559,6 +584,9 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             )
             .map(|came| came.of(what));
         }
+        // Its start with every other member gone: rounds of its own, while
+        // they are and once they are back.
+        Disturbance::Alone => return alone(machines, held),
         Disturbance::Time => lived(image)?,
         Disturbance::Uplink => {
             took = Some(failing_over::failed_over(
@@ -599,7 +627,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             image.tell("reboot")?;
         }
         Disturbance::Member => {
-            member_stopped(machines.member)?;
+            member_stopped(machines.members.first())?;
             image.tell("ask")?;
         }
     }
@@ -619,7 +647,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
-    member_back(what, machines.member, image)?;
+    member_back(what, machines.members.first(), image)?;
     let round = said.get(from..).unwrap_or_default();
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
     Ok(Disturbed {
@@ -629,6 +657,238 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         took,
         said: again,
     })
+}
+
+/// How long the image's daemon is given to say k3s started once a member
+/// of its cluster is back and the start's round is answered ([`alone`]):
+/// as long as it waits for it ([`atomos_test_world::answer::VOTER_WAITED`],
+/// as a claim that takes the voter waits for the quorum), and half a
+/// minute for its line -- k3s's start from etcd's data took 8 to 54 s in
+/// the cluster's QEMU runs of block k3sordered. The round, up to
+/// [`RECOVERING`], runs beside k3s's start: k3s is held to have started by
+/// its end or within this after it, and the summary says how long after
+/// the member was back it had, at most.
+const JOINED: Duration = WHOLE_AGAIN;
+
+/// The image started again with every other member of its cluster booted
+/// beside it gone -- each stopped where it is -- and the rounds of that:
+/// before any claim, its own targets reached and k3s waiting, as its daemon
+/// says it first ([`ALONE_STATES`]); one member back, the start's round
+/// answered to its end, the prober's too -- every claim that held before
+/// holding but its cluster's ([`alone_judged`]), a claim that waits for the
+/// cluster (an update's writer, after the turn's rejoin, after k3s)
+/// answered once k3s is -- and k3s started by then or within [`JOINED`]
+/// after; every member back, the
+/// quorum whole again ([`whole_again`]) and every claim held again. Every
+/// member goes on whatever came of it, so that none is left stopped for
+/// what is done next.
+fn alone(machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
+    let members = machines.members;
+    let stopped = members_stopped(members);
+    let came = stopped.and_then(|()| alone_and_joined(machines, held));
+    let going_on = members.iter().try_for_each(|member| member.paused(false));
+    let came = came?;
+    going_on?;
+    Ok(came)
+}
+
+/// Every one of `members` stopped where it is: none where there is none.
+fn members_stopped(members: &[Running]) -> Result<(), Error> {
+    if members.is_empty() {
+        anyhow::bail!("no member of its cluster is booted beside it");
+    }
+    members.iter().try_for_each(|member| member.paused(true))
+}
+
+/// The rounds of [`alone`], its members stopped: the start, the first
+/// member back, and every one.
+fn alone_and_joined(machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
+    let image = &mut *machines.image;
+    let from = image.said()?.len();
+    let before: Vec<_> = machines
+        .dialled
+        .iter()
+        .map(|(_, provider)| provider.machine_at())
+        .collect();
+    image.reboots_in_place(true)?;
+    let told = image.told(atomos_test_world::answer::ALONE, A_TEST, |line| {
+        line.contains("TESTD rebooting") || line.contains("TESTD alone failed")
+    })?;
+    if let Some((_, why)) = told.split_once("TESTD alone failed") {
+        anyhow::bail!(
+            "its next start could not be marked as alone: {}",
+            why.trim()
+        );
+    }
+    told_early(
+        Disturbance::Alone,
+        image,
+        machines.prober.as_deref_mut(),
+        machines.dialled,
+        &before,
+    )?;
+    said_alone(&mut *image, from)?;
+    // One member back: k3s's start waited for, a quorum of two again, and
+    // the start's round answered to its end.
+    let (first, others) = machines
+        .members
+        .split_first()
+        .ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
+    first.paused(false)?;
+    let back = std::time::Instant::now();
+    let said = image.until(
+        "every claim answered at its start alone",
+        RECOVERING,
+        |said| {
+            said.get(from..)
+                .is_some_and(|since| report::summed_up(since, "TESTD "))
+        },
+    )?;
+    image.reboots_in_place(false)?;
+    let round = asked_again(
+        said.get(from..).unwrap_or_default(),
+        probing(&mut machines.prober),
+        machines.dialled,
+    )?;
+    let (lost_alone, left) = alone_judged(held, &round);
+    let k3s = atomos_config::project::K3S_UNIT;
+    let answer = image.told(
+        &format!("{} {k3s}", atomos_test_world::answer::READY),
+        JOINED,
+        |line| report::done(line, atomos_test_world::answer::READY, k3s).is_some(),
+    )?;
+    if let Some(Err(why)) = report::done(&answer, atomos_test_world::answer::READY, k3s) {
+        anyhow::bail!("{k3s} did not start once a member of its cluster was back: {why}");
+    }
+    let joined = back.elapsed();
+    let state = state(&mut *image, k3s)?;
+    if state != "active" {
+        anyhow::bail!("{k3s} was {state} once it started, not active");
+    }
+    // Every member back: the quorum whole, and every claim asked again.
+    others.iter().try_for_each(|member| member.paused(false))?;
+    whole_again(&mut *image)?;
+    let again = asked_beside(
+        &mut *image,
+        probing(&mut machines.prober),
+        (machines.dialled, &held.tests),
+        "again",
+    )?;
+    // Each claim lost once, whether alone, again, or both.
+    let mut either: BTreeMap<String, String> = lost_alone.into_iter().collect();
+    either.extend(lost(held, &again));
+    Ok(Disturbed {
+        what: Disturbance::Alone,
+        lost: either.into_iter().collect(),
+        meanwhile: None,
+        took: Some(format!(
+            "{left} of its cluster's claims left while alone; {k3s} waited, and had started {} s \
+             after a member was back, by the end of the start's round or after it",
+            joined.as_secs()
+        )),
+        said: again,
+    })
+}
+
+/// What the image's daemon said at its start alone, from `from` of all it
+/// said: before any claim, its own targets reached and k3s waiting
+/// ([`ALONE_STATES`]) -- said first, as its round may wait for the cluster
+/// (an update's writer waits for the turn's rejoin, which waits for k3s),
+/// and its line is served only after the round.
+///
+/// # Errors
+///
+/// Where it did not say so within [`RECOVERING`], said it was not alone,
+/// or a unit was not in its state.
+fn said_alone(image: &mut Running, from: usize) -> Result<(), Error> {
+    let started = image.until(
+        "its start alone said its targets and k3s",
+        RECOVERING,
+        |said| {
+            said.get(from..).is_some_and(|since| {
+                ALONE_STATES
+                    .iter()
+                    .all(|(unit, _)| stated_in(since, unit).is_some())
+            })
+        },
+    )?;
+    let start = started.get(from..).unwrap_or_default().to_owned();
+    if !report::started_alone(&start) {
+        anyhow::bail!(
+            "its start did not say it was alone: {}",
+            report::could_not(&start, "TESTD alone unread")
+                .unwrap_or_else(|| "the daemon said nothing of it".to_owned())
+        );
+    }
+    for (unit, expected) in ALONE_STATES {
+        match stated_in(&start, unit) {
+            Some(Ok(state)) if state == expected => {}
+            Some(Ok(state)) => {
+                anyhow::bail!("at its start alone {unit} was {state}, not {expected}")
+            }
+            Some(Err(why)) => {
+                anyhow::bail!("at its start alone {unit}'s state was not read: {why}")
+            }
+            None => anyhow::bail!("at its start alone its daemon said no state of {unit}"),
+        }
+    }
+    Ok(())
+}
+
+/// The claims of `held` -- each that held in the first round -- that did
+/// not hold at a start alone, `said`, each with where it was written; and
+/// how many of its cluster's were left, which are not lost: those the
+/// daemon said it leaves ([`report::left_to_the_cluster`]), and those no
+/// start alone can hold, k3s's own (`k3s:`) and each the prober asks of
+/// the cluster's declaration ([`of_the_cluster`]), from a network. The
+/// daemon's other claims of that declaration -- the kernel's settings for
+/// the kubelet, its forwarding -- need no other member, and are held.
+fn alone_judged(held: &Held, said: &str) -> (Vec<(String, String)>, usize) {
+    let left = report::left_to_the_cluster(said);
+    let (clusters, lost): (Vec<_>, Vec<_>) =
+        lost(held, said).into_iter().partition(|(id, origin)| {
+            left.contains(id)
+                || id.starts_with("k3s:")
+                || (held.probed.contains(id) && of_the_cluster(origin))
+        });
+    (lost, clusters.len())
+}
+
+/// Whether a claim written at `origin` -- in the project's file, which is
+/// said before the field -- is of the cluster's declaration,
+/// `sites.cluster` or a field within it.
+fn of_the_cluster(origin: &str) -> bool {
+    let field = origin
+        .strip_prefix(atomos_config::project::FILE)
+        .and_then(|after| after.strip_prefix(": "))
+        .unwrap_or(origin);
+    field
+        .strip_prefix("sites.cluster")
+        .is_some_and(|rest| rest.starts_with(['.', ':']))
+}
+
+/// What `unit`'s state is as `said` -- what the image's daemon said -- says
+/// it on a line of its own, the first: none where it says none.
+fn stated_in<'s>(said: &'s str, unit: &str) -> Option<Result<&'s str, &'s str>> {
+    said.lines().find_map(|line| report::state_of(line, unit))
+}
+
+/// What `unit`'s state is, as `image`'s daemon says it on its line.
+///
+/// # Errors
+///
+/// Where the daemon said nothing in time, or could not read it.
+fn state(image: &mut dyn Asked, unit: &str) -> Result<String, Error> {
+    let answer = image.told(
+        &format!("{} {unit}", atomos_test_world::answer::STATE),
+        A_TEST,
+        &|line| report::state_of(line, unit).is_some(),
+    )?;
+    match report::state_of(&answer, unit) {
+        Some(Ok(state)) => Ok(state.to_owned()),
+        Some(Err(why)) => anyhow::bail!("{unit}'s state was not read: {why}"),
+        None => anyhow::bail!("its daemon said no state of {unit}"),
+    }
 }
 
 /// What both machines said of a round: the image's `round` -- what it said
@@ -983,7 +1243,7 @@ fn told_early(
     };
     let redials = matches!(
         what,
-        Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot
+        Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot | Disturbance::Alone
     );
     let up_again = |_: &str| {
         dialled
@@ -1190,8 +1450,13 @@ mod tests {
         // finding 2: the reset button and a reboot left out of a coverage
         // run, each said by the word that leaves it out, and nothing else.
         let every = Disturbance::ALL.to_vec();
+        // A start alone starts it again as much (decision 0148, amended
+        // 2026-12-27).
         let (done, left) = Disturbance::measurable(every.clone(), true);
-        assert_eq!(left, [Disturbance::Reset, Disturbance::Reboot]);
+        assert_eq!(
+            left,
+            [Disturbance::Alone, Disturbance::Reset, Disturbance::Reboot]
+        );
         assert_eq!(
             done,
             every
@@ -1204,7 +1469,7 @@ mod tests {
             left.iter()
                 .map(|disturbance| disturbance.word())
                 .collect::<Vec<_>>(),
-            ["reset", "reboot"]
+            ["alone", "reset", "reboot"]
         );
         assert_eq!(
             Disturbance::measurable(every.clone(), false),
@@ -1309,6 +1574,7 @@ mod tests {
             ),
             tests: Vec::new(),
             attacks: std::collections::BTreeSet::new(),
+            probed: std::collections::BTreeSet::new(),
         };
         let said = "TESTD ok a:inside [a:inside:1]\n\
                     TESTD probed ok a:outside [a:outside:1]\n\
@@ -1456,6 +1722,7 @@ mod tests {
         // taken away -- and left in, by its word.
         let clustered = World {
             member: true,
+            alone: true,
             ..World::default()
         };
         let done = [
@@ -1464,10 +1731,30 @@ mod tests {
             LeftOut::Reset,
             LeftOut::Reboot,
         ];
-        assert_eq!(Disturbance::chosen(&done, clustered), [Disturbance::Member]);
+        assert_eq!(
+            Disturbance::chosen(&done, clustered),
+            [Disturbance::Member, Disturbance::Alone]
+        );
         let mut and_member = done.to_vec();
         and_member.push(LeftOut::Member);
+        assert_eq!(
+            Disturbance::chosen(&and_member, clustered),
+            [Disturbance::Alone]
+        );
+        and_member.push(LeftOut::Alone);
         assert_eq!(Disturbance::chosen(&and_member, clustered), []);
+        // A member left running beside it -- one not booted, or the hub --
+        // keeps a quorum: it is taken away, but the start is never alone.
+        let one_beside = World {
+            alone: false,
+            ..clustered
+        };
+        assert_eq!(
+            Disturbance::chosen(&done, one_beside),
+            [Disturbance::Member]
+        );
+        // A machine of no cluster has neither.
+        assert_eq!(Disturbance::chosen(&done, World::default()), []);
         assert_eq!(Disturbance::Member.done(), "a member of its cluster gone");
         assert!(
             Disturbance::Member
@@ -1488,6 +1775,7 @@ mod tests {
             ways_out: true,
             wired: true,
             member: true,
+            alone: true,
         };
         assert_eq!(
             Disturbance::chosen(&[], everything),
@@ -1502,6 +1790,7 @@ mod tests {
                 Disturbance::Dns,
                 Disturbance::Disk,
                 Disturbance::Member,
+                Disturbance::Alone,
                 Disturbance::Reset,
                 Disturbance::Reboot
             ]
@@ -1524,6 +1813,7 @@ mod tests {
                 Disturbance::Dns,
                 Disturbance::Disk,
                 Disturbance::Member,
+                Disturbance::Alone,
                 Disturbance::Reboot
             ]
         );
@@ -1531,6 +1821,12 @@ mod tests {
             Disturbance::chosen(&[LeftOut::Disturbing, LeftOut::Reset], everything),
             []
         );
+    }
+
+    #[test]
+    fn a_machine_is_disturbed_only_by_what_its_world_holds() {
+        // Technique: partition of the world, one part each. Oracle:
+        // `docs/cli.md`'s table of disturbances, its column "Where".
         // A machine that depends on nothing of the world's has only what is
         // done to it; one that dials and is told nothing else, the provider.
         assert_eq!(
@@ -1836,6 +2132,165 @@ mod tests {
             "quorum: not answered"
         );
         assert!(super::WHOLE_AGAIN > atomos_test_world::answer::VOTER_WAITED);
+    }
+
+    #[test]
+    fn a_member_started_alone_is_said_so_in_the_order_of_what_is_done_to_it() {
+        // Requirement: decision 0148, amended 2026-12-27 (the review of
+        // block k3sordered, finding 3) -- a member started again with its
+        // cluster's other members gone, after one gone a while and before
+        // it is reset or rebooted, left out by its own word. Technique:
+        // partition of the world, a member or not. Oracle: the decision and
+        // `docs/cli.md`'s table of disturbances.
+        let order = Disturbance::ALL;
+        let at = |what| order.iter().position(|of| *of == what).expect("one");
+        assert_eq!(at(Disturbance::Alone), at(Disturbance::Member) + 1);
+        assert_eq!(at(Disturbance::Reset), at(Disturbance::Alone) + 1);
+        assert!(Disturbance::Alone.restarts());
+        assert_eq!(Disturbance::Alone.left_out_by(), LeftOut::Alone);
+        assert_eq!(Disturbance::Alone.word(), "alone");
+        assert_eq!(
+            Disturbance::Alone.step(),
+            "Start it again with every other member of its cluster gone, see k3s wait and join \
+             as one comes back, and ask every claim again"
+        );
+        assert_eq!(
+            Disturbance::Alone.done(),
+            "started with its cluster's other members gone"
+        );
+        // Its targets reached, k3s's authorities laid down, k3s waiting;
+        // and k3s ready within as long as a claim that takes the voter
+        // waits for the quorum.
+        assert_eq!(
+            super::ALONE_STATES,
+            [
+                ("multi-user.target", "active"),
+                ("boot-complete.target", "active"),
+                ("atomos-k3s-authorities.service", "active"),
+                ("k3s.service", "activating"),
+            ]
+        );
+        assert!(super::JOINED > atomos_test_world::answer::VOTER_WAITED);
+        // Each state read from its own line of what the daemon said, the
+        // first, never from a line after it.
+        let said = "[ 6.8] TESTD alone\tits cluster's\r\n\
+                    [ 6.9] TESTD state multi-user.target\tactive\r\n\
+                    [ 7.0] TESTD state k3s.service\tactivating\r\n\
+                    [ 7.1] TESTD ok identity:named [x:1]\r\n";
+        assert_eq!(
+            super::stated_in(said, "k3s.service"),
+            Some(Ok("activating"))
+        );
+        assert_eq!(
+            super::stated_in(said, "multi-user.target"),
+            Some(Ok("active"))
+        );
+        assert_eq!(super::stated_in(said, "boot-complete.target"), None);
+        // None to stop where none is beside it.
+        let refused = super::members_stopped(&[]).expect_err("none beside it");
+        assert_eq!(
+            refused.to_string(),
+            "no member of its cluster is booted beside it"
+        );
+    }
+
+    #[test]
+    fn a_unit_s_state_at_a_start_alone_is_read_on_the_daemon_s_line() {
+        // Requirement: k3s waits at a start alone, read as its daemon says
+        // it (docs/boot/testd.md, `state <unit>`). Technique: partition of
+        // the daemon's answer -- a state, one unread, none. Oracle: the
+        // daemon's own line.
+        let mut waiting = Scripted::saying(&["TESTD state k3s.service\tactivating\n"]);
+        assert_eq!(
+            super::state(&mut waiting, "k3s.service").expect("read"),
+            "activating"
+        );
+        assert_eq!(waiting.told, ["state k3s.service"]);
+        let mut unread = Scripted::saying(&["TESTD state k3s.service\tunread: no bus\n"]);
+        assert_eq!(
+            super::state(&mut unread, "k3s.service")
+                .expect_err("unread")
+                .to_string(),
+            "k3s.service's state was not read: no bus"
+        );
+        let mut silent = Scripted::saying(&["TESTD state multi-user.target\tactive\n"]);
+        assert_eq!(
+            super::state(&mut silent, "k3s.service")
+                .expect_err("unanswered")
+                .to_string(),
+            "state k3s.service: not answered"
+        );
+    }
+
+    #[test]
+    fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not_hold() {
+        // Requirement: decision 0148, amended 2026-12-27 -- at a start alone
+        // every claim that held before holds but its cluster's, which are
+        // left, said, and counted. Technique: partition of the claims --
+        // the base's held, the base's failed, k3s's left by the daemon, an
+        // attack left so, the prober's of the cluster's declaration, the
+        // daemon's of it, which needs no other member. Oracle: the daemon's
+        // reason, THE_CLUSTER_AWAY, and the decision.
+        use atomos_test_world::answer::THE_CLUSTER_AWAY;
+        let held = Held {
+            every: BTreeMap::from([
+                ("system:hostname".to_owned(), "hostname:2".to_owned()),
+                ("system:locale".to_owned(), "locale:4".to_owned()),
+                (
+                    "hardening:vm.overcommit_memory".to_owned(),
+                    "atomos.project.yaml: sites.cluster:3".to_owned(),
+                ),
+                (
+                    "k3s:ready".to_owned(),
+                    "atomos.project.yaml: sites.cluster:3".to_owned(),
+                ),
+                ("layers:lower".to_owned(), "layers:-".to_owned()),
+                (
+                    "ports:api".to_owned(),
+                    "atomos.project.yaml: sites.cluster.network:9".to_owned(),
+                ),
+                (
+                    "ports:clusters".to_owned(),
+                    "atomos.project.yaml: sites.clusters:4".to_owned(),
+                ),
+            ]),
+            tests: Vec::new(),
+            attacks: std::collections::BTreeSet::from(["layers:lower".to_owned()]),
+            probed: std::collections::BTreeSet::from(
+                ["ports:api", "ports:clusters"].map(str::to_owned),
+            ),
+        };
+        let said = format!(
+            "TESTD alone\t{THE_CLUSTER_AWAY}\n\
+             TESTD ok system:hostname [hostname:2]\n\
+             TESTD failed system:locale [locale:4]\tC\n\
+             TESTD failed hardening:vm.overcommit_memory [atomos.project.yaml: sites.cluster:3]\t0\n\
+             TESTD elsewhere k3s:ready [atomos.project.yaml: sites.cluster:3]\t{THE_CLUSTER_AWAY}\n\
+             TESTD elsewhere layers:lower [layers:-]\t{THE_CLUSTER_AWAY}\n\
+             TESTD probed failed ports:api [atomos.project.yaml: sites.cluster.network:9]\tclosed\n\
+             TESTD probed failed ports:clusters [atomos.project.yaml: sites.clusters:4]\tclosed\n"
+        );
+        // A field that only begins as the cluster's is another's; the
+        // daemon's claim of the cluster's declaration is lost.
+        assert_eq!(
+            super::alone_judged(&held, &said),
+            (
+                vec![
+                    (
+                        "hardening:vm.overcommit_memory".to_owned(),
+                        "atomos.project.yaml: sites.cluster:3".to_owned()
+                    ),
+                    (
+                        "ports:clusters".to_owned(),
+                        "atomos.project.yaml: sites.clusters:4".to_owned()
+                    ),
+                    ("system:locale".to_owned(), "locale:4".to_owned())
+                ],
+                3
+            )
+        );
+        assert!(super::of_the_cluster("sites.cluster.machines:5"));
+        assert!(!super::of_the_cluster("hostname:2"));
     }
 
     /// A daemon on its line that says, at each line it is told, the next of

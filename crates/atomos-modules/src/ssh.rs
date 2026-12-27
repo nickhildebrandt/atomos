@@ -947,7 +947,7 @@ fn opening(name: &str) -> Service {
     let mut open = Service::declared(of_the_sealed_key(program, true))
         .in_layer(Layer::Trust)
         .wanted_by("sysinit.target");
-    open.early = true;
+    open.ordering = systemd::Ordering::Early;
     // Before the moment the signed policy is signed for ends, which
     // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
     // before Debian's unit asks whether there is a key.

@@ -1057,7 +1057,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
         .wanted_by("local-fs.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
     service.before = vec![key_unit(pool)];

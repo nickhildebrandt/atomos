@@ -17,11 +17,11 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
+use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, Takes, Why};
 use crate::project::{
-    API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
-    K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
-    PODS_RESOLVER, PODS_SET, PODS_SLICE, POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
+    API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT,
+    ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT,
+    PODS_FILE, PODS_RESOLVER, PODS_SET, PODS_SLICE, POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -303,6 +303,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     ]
     .into_iter()
+    // The claim of the start before the layer's: each attack on k3s leaves
+    // it freshly ready, and the layers' kill claim, asked next, freezes the
+    // workload k3s runs in -- as on every member before 2026-12-27, it
+    // follows the layer's attack, never the start's (the review of block
+    // k3sordered, finding 2).
+    .chain(ordered(origin("sites.cluster")))
     .chain(started_below_the_base(origin("sites.cluster")))
     .chain(
         LISTENERS
@@ -699,6 +705,179 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
 /// start takes.
 const BELOW_THE_BASE_WITHIN: &str = "420";
 
+/// k3s's authorities laid down -- `$0`, the unit that lays them, active and
+/// its run a success, never started again by itself -- started once the
+/// keyring, `$2`, said it is ready, and k3s, `$1`, requiring them and begun
+/// after they were laid, as the running manager holds the two units
+/// (decision 0148, amended 2026-12-27): the vault opened as late as a
+/// person types its passphrase, and nothing tried before it could be
+/// given.
+const WITH_ITS_AUTHORITIES: &str = "\
+show() { systemctl show -P \"$2\" \"$1\"; }
+laid=$(show \"$0\" ActiveState)/$(show \"$0\" Result)
+[ \"$laid\" = active/success ] || { echo \"$0 is $laid: the authorities are not laid down\"; exit 1; }
+restart=$(show \"$0\" Restart)
+[ \"$restart\" = no ] || { echo \"$0 is started again on $restart\"; exit 1; }
+case \" $(show \"$1\" Requires) \" in *\" $0 \"*) ;; *) echo \"$1 does not require $0\"; exit 1 ;; esac
+ready=$(show \"$2\" ActiveEnterTimestampMonotonic)
+asked=$(show \"$0\" ExecMainStartTimestampMonotonic)
+[ \"$ready\" -gt 0 ] && [ \"$asked\" -ge \"$ready\" ] || { echo \"$0 started at $asked, $2 ready at $ready\"; exit 1; }
+done=$(show \"$0\" ActiveEnterTimestampMonotonic)
+began=$(show \"$1\" InactiveExitTimestampMonotonic)
+[ \"$began\" -ge \"$done\" ] || { echo \"$1 began at $began, before $0 had laid them at $done\"; exit 1; }";
+
+/// The machine's start, as a target stands in for it: one that wants k3s
+/// as `multi-user.target` does, in memory, made and taken away by the
+/// claim of the start.
+const START: &str = "atomos-claim-start.target";
+
+/// The start of a target that wants k3s, `$1` -- `$0`, standing in for
+/// `multi-user.target` -- reached while k3s starts, before it answers
+/// ready (decision 0148, amended 2026-12-27; Q-623): k3s ready first, then
+/// stopped, the target made and started, which starts k3s, and k3s waited
+/// for until it says it is ready (`Type=notify`, systemd's own wait). A
+/// target is ordered after what it wants unless that has no default
+/// dependencies (systemd.target(5)): the order the boot's own target meets.
+/// The target taken away however the claim ends. And first, the boot's own
+/// targets, `$2` and `$3` -- `multi-user.target` and
+/// `boot-complete.target`, the version's mark of good -- read as the
+/// running manager orders them: k3s in neither's closure of what it is
+/// ordered after, every unit's followed (`--all`; without it only targets
+/// are), so that no unit ordered after k3s -- or k3s ordered before them --
+/// makes the machine's start wait for the cluster again (the review of
+/// block k3sordered, finding 5).
+const APART_FROM_THE_START: &str = "\
+for start in \"$2\" \"$3\"; do
+systemctl list-dependencies --after --all --plain \"$start\" | awk '{ print $1 }' | grep -qx \"$1\" \
+&& { echo \"$start waits for $1\"; exit 1; }
+done
+t=/run/systemd/system/$0
+timeout 240 systemctl start \"$1\" || { echo \"$1 did not start before the claim\"; exit 1; }
+gone() { systemctl stop \"$0\"; rm -f \"$t\"; systemctl daemon-reload; }
+trap gone EXIT
+trap 'exit 1' TERM
+timeout 90 systemctl stop \"$1\" || { echo \"$1 did not stop\"; exit 1; }
+printf '[Unit]\\nDescription=A start that wants k3s, as multi-user.target does\\nWants=%s\\n' \"$1\" > \"$t\" \
+&& systemctl daemon-reload || exit 1
+timeout 60 systemctl start \"$0\" || { echo \"the start that wants $1 did not end within a minute\"; exit 1; }
+timeout 240 systemctl start \"$1\" || { echo \"$1 did not answer ready again\"; exit 1; }
+target=$(systemctl show -P ActiveEnterTimestampMonotonic \"$0\")
+k3s=$(systemctl show -P ActiveEnterTimestampMonotonic \"$1\")
+[ \"$target\" -lt \"$k3s\" ] || { echo \"the start that wants $1 ended at $target, once $1 was ready at $k3s\"; \
+exit 1; }";
+
+/// How long the claim of the start is given, in seconds: k3s's start
+/// before it, four minutes at most, as a start takes; its stop, systemd's
+/// own 90 s; the target's start, a minute -- what waits for k3s's
+/// readiness outlasts it -- and k3s's start again, four minutes; and the
+/// target taken away. Killed [`KILLED_AFTER`] seconds after.
+const APART_WITHIN: u32 = 660;
+
+/// How long a claim's script is given past its own time before it is
+/// killed: a `TERM` reaches a shell only once the program it waits for
+/// ends.
+const KILLED_AFTER: u32 = 20;
+
+/// How long the breaker of [`WITH_ITS_AUTHORITIES`] gives k3s's start to
+/// fail, in seconds: the authorities' unit asks the keyring and ends at
+/// once (a dependency that failed ended its dependant's start in 72 ms,
+/// measured on systemd 257.13, atomos-build10, 2026-12-27) -- with
+/// [`NAMED_WITHIN`], within the half minute the daemon gives a breaker.
+const REFUSED_WITHIN: u32 = 20;
+
+/// How long the breaker of [`WITH_ITS_AUTHORITIES`] gives the journal to
+/// hold the failed start's naming of its credential, in seconds: written
+/// before the unit failed, it is there when the start is refused.
+const NAMED_WITHIN: u32 = 5;
+
+/// k3s started with its authorities or not at all, and the machine's start
+/// apart from it (decision 0148, amended 2026-12-27). Each breaker a
+/// drop-in laid and taken away as every breaker's is ([`DropIn`]).
+///
+/// - **With its authorities**, laid once the keyring was ready: broken by a
+///   credential the keyring has no entry for -- the authorities' unit asks
+///   for `ungiven` instead of `cluster`, which the keyring answers with
+///   nothing -- and k3s started, which has to fail at once, the
+///   authorities' run failed and k3s inactive, and that run's own journal
+///   naming the credential it was not handed (`atomos-node`'s "the
+///   credential `cluster` was not handed over"): a start that waited or
+///   started k3s all the same, a k3s tried again, or a failure that says
+///   nothing of what is missing, is the breaker's own failure
+///   (D-20261226-1701; the review of block k3sordered, finding 4), beside
+///   the claim's own reading of the relation. Mended by the drop-in taken
+///   away and k3s started again, which starts its authorities.
+/// - **Apart from the start**: broken by k3s's default dependencies given
+///   back, which order a target that wants it after it -- the form before
+///   2026-12-27, in which `multi-user.target` waited for the cluster's
+///   quorum; mended by taking them away again. A plain breaker, as the
+///   layers' attack's is: the drop-in alone takes nothing, the claim's own
+///   attack takes the voter ([`Takes::Voter`]).
+///
+/// The first's breaker takes this server's voter (k3s stopped and started
+/// again), the second's check does.
+fn ordered(origin: Origin) -> [Expectation; 2] {
+    let keyring = crate::schema::vault::KEYRING_UNIT;
+    let ungiven = DropIn::new(AUTHORITIES_UNIT, super::BROKEN_DROP_IN);
+    let ungiving = format!(
+        "LoadCredential=\nLoadCredential=ungiven:{}\n",
+        crate::schema::vault::GIVE
+    );
+    [
+        Expectation {
+            breaker: Breaker::TakesAVoter {
+                breaks: format!(
+                    "systemctl stop {K3S_UNIT} {AUTHORITIES_UNIT} && {} || exit 1; \
+                     timeout {REFUSED_WITHIN} systemctl start {K3S_UNIT} && {{ echo 'k3s started \
+                     without its authorities' >&2; exit 1; }}; \
+                     k3s=$(systemctl show -P ActiveState {K3S_UNIT}); laid=$(systemctl show -P \
+                     Result {AUTHORITIES_UNIT}); \
+                     [ \"$k3s/$laid\" = inactive/exit-code ] || {{ echo \"k3s is $k3s, its \
+                     authorities' run $laid\" >&2; exit 1; }}; \
+                     run=$(systemctl show -P InvocationID {AUTHORITIES_UNIT}); \
+                     [ -n \"$run\" ] || {{ echo 'the authorities ran no start' >&2; exit 1; }}; \
+                     {} || {{ echo \"the authorities' failed start did not name its credential \
+                     {AUTHORITIES_CREDENTIAL}\" >&2; exit 1; }}",
+                    ungiven.laid(&[(Section::Service, &ungiving)]),
+                    super::reading::says(
+                        "_SYSTEMD_INVOCATION_ID=\"$run\" -o cat",
+                        &[&super::quoted(&format!(
+                            "the credential `{AUTHORITIES_CREDENTIAL}` was not handed over"
+                        ))],
+                        NAMED_WITHIN,
+                    ),
+                ),
+                mends: format!("{} && systemctl start {K3S_UNIT}", ungiven.taken()),
+            },
+            id: "k3s:with_its_authorities".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: shell(WITH_ITS_AUTHORITIES, &[AUTHORITIES_UNIT, K3S_UNIT, keyring]),
+            },
+        },
+        Expectation {
+            breaker: super::dropped_in(K3S_UNIT, Section::Unit, "DefaultDependencies=yes\n"),
+            id: "k3s:apart_from_the_start".to_owned(),
+            level: Level::Three,
+            origin,
+            check: Check::Attack {
+                takes: Takes::Voter,
+                argv: [
+                    "timeout".to_owned(),
+                    format!("--kill-after={KILLED_AFTER}"),
+                    APART_WITHIN.to_string(),
+                ]
+                .into_iter()
+                .chain(shell(
+                    APART_FROM_THE_START,
+                    &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
+                ))
+                .collect(),
+            },
+        },
+    ]
+}
+
 /// Every member of the site's block a voter of the cluster's etcd.
 fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
     let members: Vec<&str> = cluster
@@ -791,6 +970,8 @@ mod tests {
                 "k3s:node",
                 "k3s:voters",
                 "k3s:memory",
+                "k3s:with_its_authorities",
+                "k3s:apart_from_the_start",
                 "k3s:started",
                 "k3s:below_the_base",
                 "k3s:tls/api",
@@ -862,8 +1043,11 @@ mod tests {
             assert!(layer[4].contains(step), "{step}");
         }
         assert!(matches!(
-            &claims[6].check,
-            Check::CommandOutputContains { needle, .. } if needle == "k3s starts: "
+            claims
+                .iter()
+                .find(|claim| claim.id == "k3s:started")
+                .map(|claim| &claim.check),
+            Some(Check::CommandOutputContains { needle, .. }) if needle == "k3s starts: "
         ));
     }
 
@@ -918,6 +1102,8 @@ mod tests {
             ("k3s:running", true),
             ("k3s:pods_resolver", true),
             ("k3s:pod_sources", false),
+            ("k3s:with_its_authorities", true),
+            ("k3s:apart_from_the_start", false),
         ] {
             assert_eq!(taking.contains(&id), takes, "{id}");
         }
@@ -1120,6 +1306,145 @@ mod tests {
         assert!(
             mends.starts_with(&format!("rm -f {skip} && ")) && mends.contains("[\"Deny\"]"),
             "{mends}"
+        );
+    }
+
+    /// The breaker of the claim `id` among `claims`.
+    fn breaker_of(claims: &[crate::expectations::Expectation], id: &str) -> Breaker {
+        let Some(claim) = claims.iter().find(|claim| claim.id == id) else {
+            panic!("{id} claimed");
+        };
+        claim.breaker.clone()
+    }
+
+    /// Requirement: decision 0148 as amended 2026-12-27 (D-20261226-1701,
+    /// Q-623; the review of block k3sordered, finding 4) -- k3s starts with
+    /// its authorities, laid once the keyring was ready, or not at all, and
+    /// a failed start of theirs names the credential it was not handed.
+    /// Technique: the claim's script and its breaker, each by the steps it
+    /// takes, read in order. Oracle: systemd.unit(5) (`Requires=`),
+    /// systemd.exec(5) (`LoadCredential=`, an empty assignment resetting
+    /// the list) and systemctl(1)'s properties -- each measured on systemd
+    /// 257.13 (atomos-build10 and -build3, 2026-12-27).
+    #[test]
+    fn k3s_is_claimed_started_with_its_authorities_or_not_at_all() {
+        let claims = one_member();
+        let breaker = |id: &str| breaker_of(&claims, id);
+        // With its authorities: laid down, after the keyring's readiness,
+        // and k3s begun after them.
+        let laid = argv(&claims, "k3s:with_its_authorities");
+        assert_eq!(
+            laid[3..],
+            [
+                "atomos-k3s-authorities.service".to_owned(),
+                "k3s.service".to_owned(),
+                "atomos-keyring.service".to_owned()
+            ]
+        );
+        for step in [
+            "[ \"$laid\" = active/success ]",
+            "[ \"$restart\" = no ]",
+            "case \" $(show \"$1\" Requires) \" in *\" $0 \"*) ;;",
+            "ready=$(show \"$2\" ActiveEnterTimestampMonotonic)",
+            "[ \"$asked\" -ge \"$ready\" ]",
+            "began=$(show \"$1\" InactiveExitTimestampMonotonic)",
+            "[ \"$began\" -ge \"$done\" ]",
+        ] {
+            assert!(laid[2].contains(step), "{step}");
+        }
+        // Broken by a credential the keyring gives nothing for, laid as
+        // every breaker's drop-in is: k3s's start fails at once, and nothing
+        // starts it again.
+        let ungiven = super::DropIn::new(
+            "atomos-k3s-authorities.service",
+            crate::expectations::BROKEN_DROP_IN,
+        );
+        let Breaker::TakesAVoter { breaks, mends } = breaker("k3s:with_its_authorities") else {
+            panic!("the authorities' breaker takes the voter");
+        };
+        assert_eq!(
+            breaks,
+            format!(
+                "systemctl stop k3s.service atomos-k3s-authorities.service && {} || exit 1; \
+                 timeout 20 systemctl start k3s.service && {{ echo 'k3s started without its \
+                 authorities' >&2; exit 1; }}; k3s=$(systemctl show -P ActiveState k3s.service); \
+                 laid=$(systemctl show -P Result atomos-k3s-authorities.service); [ \
+                 \"$k3s/$laid\" = inactive/exit-code ] || {{ echo \"k3s is $k3s, its \
+                 authorities' run $laid\" >&2; exit 1; }}; \
+                 run=$(systemctl show -P InvocationID atomos-k3s-authorities.service); \
+                 [ -n \"$run\" ] || {{ echo 'the authorities ran no start' >&2; exit 1; }}; \
+                 {} journal-says --within 5 --contains 'the credential `cluster` was not handed \
+                 over' -- _SYSTEMD_INVOCATION_ID=\"$run\" -o cat || {{ echo \"the authorities' \
+                 failed start did not name its credential cluster\" >&2; exit 1; }}",
+                ungiven.laid(&[(
+                    super::Section::Service,
+                    "LoadCredential=\nLoadCredential=ungiven:/run/atomos-keyring/give\n"
+                )]),
+                crate::expectations::reading::TESTD,
+            )
+        );
+        assert_eq!(
+            mends,
+            format!("{} && systemctl start k3s.service", ungiven.taken())
+        );
+    }
+
+    /// Requirement: decision 0148 as amended 2026-12-27 (Q-623; the review
+    /// of block k3sordered, finding 5) -- the boot's own targets are
+    /// ordered after no k3s, and a start that wants k3s ends before k3s
+    /// answers. Technique: the claim's script and its breaker, each by the
+    /// steps it takes, read in order. Oracle: systemd.target(5) ("Default
+    /// Dependencies") and systemctl(1)'s `list-dependencies --after --all`.
+    #[test]
+    fn k3s_is_claimed_apart_from_the_start() {
+        let claims = one_member();
+        let breaker = |id: &str| breaker_of(&claims, id);
+        // Apart from the start: an attack on k3s that takes its voter, its
+        // target made in memory, reached before k3s answered, the script
+        // killed 20 s past its own time.
+        let Some(Check::Attack { takes, argv }) = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:apart_from_the_start")
+            .map(|claim| &claim.check)
+        else {
+            panic!("an attack");
+        };
+        assert_eq!(*takes, super::Takes::Voter);
+        assert_eq!(
+            [&argv[..3], &argv[6..]].concat(),
+            [
+                "timeout",
+                "--kill-after=20",
+                "660",
+                "atomos-claim-start.target",
+                "k3s.service",
+                "multi-user.target",
+                "boot-complete.target"
+            ]
+        );
+        for step in [
+            "for start in \"$2\" \"$3\"; do\nsystemctl list-dependencies --after --all --plain \
+             \"$start\" | awk '{ print $1 }' | grep -qx \"$1\" && { echo \"$start waits for \
+             $1\"; exit 1; }\ndone\n",
+            "t=/run/systemd/system/$0",
+            "timeout 90 systemctl stop \"$1\" || {",
+            "Wants=%s\\n' \"$1\" > \"$t\" && systemctl daemon-reload",
+            "gone() { systemctl stop \"$0\"; rm -f \"$t\"; systemctl daemon-reload; }\ntrap gone EXIT",
+            "timeout 60 systemctl start \"$0\" || {",
+            "timeout 240 systemctl start \"$1\" || {",
+            "[ \"$target\" -lt \"$k3s\" ]",
+        ] {
+            assert!(argv[5].contains(step), "{step}");
+        }
+        // Broken by k3s's default dependencies given back, a plain breaker:
+        // the drop-in takes nothing, the attack takes the voter.
+        let defaulted = super::DropIn::new("k3s.service", crate::expectations::BROKEN_DROP_IN);
+        assert_eq!(
+            breaker("k3s:apart_from_the_start"),
+            Breaker::Commands {
+                breaks: defaulted.laid(&[(super::Section::Unit, "DefaultDependencies=yes\n")]),
+                mends: defaulted.taken(),
+            }
         );
     }
 

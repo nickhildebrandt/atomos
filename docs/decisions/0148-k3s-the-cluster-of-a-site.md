@@ -10,7 +10,11 @@ on 2026-12-21 under [Q-550](../QUESTIONS.md) (a) (CONTRIBUTING §15.17),
 [below](#departures-from-the-brief) open to the owner as Q-550 (b) to (d);
 amended 2026-12-25 by the block `podconfine1` (roadmap M5.88): a second
 policy of the API server's, which keeps every object written by hand out
-of a workload's namespace ([below](#a-workloads-objects-amended-2026-12-25)) · **Built on:** `feat/k3s-cluster`
+of a workload's namespace ([below](#a-workloads-objects-amended-2026-12-25));
+amended 2026-12-27 (block k3sordered, D-20261226-1701, Q-623): k3s
+requires its authorities, laid once when the keyring is ready, no restart
+waits for anything, and no start of the machine waits for k3s
+([below](#how-a-member-starts)) · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
 [0136](../measurements/0136-a-k3s-server-s-memory.md),
@@ -223,11 +227,96 @@ starts and writes it as a drop-in of k3s's configuration, in memory
 (`/run/atomos-k3s/config.yaml.d/50-joined.yaml`, linked from
 `/etc/rancher/k3s/config.yaml.d`), beside what the kubelet keeps of the
 machine for its base ([below](#the-workloads-layer-below-the-base)). It
-fails while the token is not there: k3s's unit wants the authorities' unit
-rather than requiring it, and both are started again by their own
-recovery (5 s, growing to a minute, never given up), so that one failed
-laying down -- a keyring not ready yet -- is tried again rather than
-leaving k3s down until the next boot:
+fails while the token is not there.
+
+*Amended 2026-12-27 (block k3sordered; the owner's "no stopgaps",
+D-20261226-1701; detect and warn, never repair, D-20261223-0423-2;
+Q-623, Q-499; measurement
+[0454](../measurements/0454-what-holds-a-cluster-member-s-start.md)):*
+**k3s requires its authorities, they are laid once when the keyring is
+ready, nothing is started again to wait for anything, and no start of
+the machine waits for k3s.** The form before -- k3s wanting the
+authorities' unit rather than requiring it, both started again by their
+own recovery "so that one failed laying down -- a keyring not ready yet --
+is tried again" -- made a restart stand in for an order systemd keeps
+itself, and made a fault that lasts look like a slow start for ever:
+
+- **The authorities' unit is ordered after the keyring, and that is the
+  whole wait.** The keyring says it is ready (`sd_notify`) only once the
+  vault is open, its tables read and its socket answering, and the build
+  puts every entry a table names into the machine's vault; systemd asks
+  the socket once, as the unit starts. A keyring that is not there, or
+  that gives nothing, fails the start, said by systemd and by `atomos-node`
+  -- and nothing starts it again (`Restart=no`).
+- **k3s requires the authorities** (`Requires=`, `After=`): it starts with
+  its token or not at all; where they could not be laid down its start
+  fails as a dependency's, said, and k3s stays down until a person acts
+  (measured: the start refused in 72 ms, the unit inactive, no restart).
+  The authorities' unit stays failed: a failed unit holds a version on
+  trial back from its mark of good (`systemd-boot-check-no-failures`), as
+  every failed unit does -- where the keyring is up and gives nothing; a
+  vault that does not open fails the keyring's own unit first (decision
+  0152 §7).
+  A stop or a start again of the authorities is one of k3s's as well,
+  which `Requires=` says and `PartOf=` no longer needs to.
+- **k3s alone is started again, for what is its own:** a crash, and a
+  start that found no member to join yet (point 3 below) -- the network's
+  way, as a member that answers may come at any time.
+- **Claimed:** `k3s:with_its_authorities` reads the relation as the
+  running manager holds it and the order of this boot; its breaker carries
+  the refusal -- a start of k3s over a credential the keyring gives nothing
+  for has to fail at once, leave k3s inactive, and name in that start's
+  own journal the credential it was not handed (`cluster`), or the breaker
+  fails. `k3s:apart_from_the_start` holds the order a start meets: the
+  boot's own `multi-user.target` and `boot-complete.target` ordered after
+  no k3s, every unit of their closure followed, and a target that wants
+  k3s reached before k3s answers ([the claims](#the-claims)). Asked
+  before the layer's attack, `k3s:below_the_base`, so that the layers'
+  claim that freezes the workload follows that attack as it always did.
+- **Not built: a vault that opens late.** The brief asked a member whose
+  vault opens late to start k3s once; the cluster's test opens every vault
+  at once, and nothing of `atomos test` opens one late. By the order above
+  the authorities' unit starts only once the keyring is ready, so a late
+  vault holds k3s's start back rather than failing it; that is read from
+  the units, not booted.
+- **No start of the machine waits for k3s.** k3s is wanted by
+  `multi-user.target` with none of systemd's default dependencies, which
+  would order the target after it (systemd.target(5)), but those that end
+  it at a shutdown. Before, `multi-user.target` -- and after it
+  `systemd-boot-check-no-failures` and `boot-complete.target`, a version's
+  mark of good -- waited for k3s's readiness: a member with etcd's data
+  whose other voters were down held its own boot without a bound
+  (`TimeoutStartSec=infinity`), and a version on trial there would fall
+  back once its fifteen minutes ran out, for a peer's absence -- read from
+  the units, not booted (Q-623: what a lower layer provides never depends
+  on what runs above it). A start that fails
+  into a restart does not hold the target (measured); a k3s that runs and
+  is not ready does. What needs the cluster waits for k3s by its own
+  order -- and is itself waited for by nothing of the start: the updater's
+  renewal of the cluster's turn, after k3s, keeps none of systemd's
+  default dependencies either (as its rejoin already did), or
+  `multi-user.target` would wait for the quorum through it. Booted, not
+  only read: `atomos test`'s disturbance `alone` (docs/cli.md) starts a
+  member with every other member of its cluster stopped, and holds its
+  targets reached, its authorities laid down and k3s `activating` before
+  any claim, and k3s started once one member is back.
+- **A publication still waits for each voter, not for the mark of good.**
+  With the mark of good earlier, `atomos publish`'s rule (M5.244) does not
+  move, because it never rested on it: after a server runs the version
+  marked good, the command goes on to the next server only once that
+  server's rejoin says it is back in its cluster with the quorum whole --
+  its rejoin, after k3s, unasked until k3s is ready, which the command
+  reads as "k3s starts" and waits for, a quarter of an hour at most --
+  and the next server's restart is admitted only where its own etcd says
+  the other voters keep the quorum without it, the cluster's one turn
+  given back by that rejoin alone. What is lost with the earlier mark is
+  the fallback of a version whose k3s never becomes ready: it is marked
+  good, and the publication stops at it with the counts, the cluster
+  keeping its quorum; the trial's check of k3s (47-trialstate1 item 6)
+  would put the quorum back before the mark, against Q-623, and is the
+  coordinator's to rule.
+
+The steps `cluster-join` takes:
 
 1. **With etcd's data of its own**, it starts from them -- a restart, a
    reboot, an update.
@@ -298,8 +387,10 @@ member but for its name and address:
 
 ### The unit, and the container host's exception
 
-k3s runs as `k3s.service`, `Type=notify`, after the authorities' unit,
-the network and the firewall, started again on failure. It is root, keeps
+k3s runs as `k3s.service`, `Type=notify`, requiring the authorities'
+unit and after it, the network and the firewall, started again on failure
+-- a crash, or no member to join yet -- and waited for by no start of the
+machine (amended 2026-12-27, [above](#how-a-member-starts)). It is root, keeps
 running and reaches the network: a container runtime creates namespaces,
 cgroups, mounts and network devices for its containers, and loads none of
 that through anything narrower than the capabilities of root. The unit
@@ -525,7 +616,15 @@ its certificate, and TLS 1.2 refused -- to etcd's, a client that shows its
 certificate, so that the refusal is the version's), `k3s:below_the_base`
 ([above](#the-workloads-layer-below-the-base)), `k3s:started` (how k3s
 started at this boot, read back from the journal: the authorities laid
-down and how it joined), `k3s:pod_security_labels`
+down and how it joined), `k3s:with_its_authorities` (the authorities laid
+down, started once the keyring was ready, and k3s begun after them;
+broken by a credential the keyring gives nothing for, where k3s's start
+has to fail at once and stay down, the failed start naming the credential
+-- amended 2026-12-27), `k3s:apart_from_the_start` (an attack that takes
+the voter: `multi-user.target` and `boot-complete.target` ordered after
+no k3s, and a target that wants k3s, as `multi-user.target` does, reached
+before k3s answers; broken by giving k3s its default dependencies back --
+amended 2026-12-27), `k3s:pod_security_labels`
 ([above](#professional-operation-kubevirt-on-the-container-host)),
 `k3s:workload_objects` ([below](#a-workloads-objects-amended-2026-12-25)),
 `k3s:pod_sources` (the firewall's set `pods_own` holds this member's

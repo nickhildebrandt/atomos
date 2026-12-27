@@ -97,7 +97,7 @@ pub fn service() -> Service {
         // A request and its answer each one record.
         framing: Framing::Records,
     });
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     // After the TPM's device, which udev makes the TPM group's (tpm-udev's
     // rule): before it, as the kernel made it, it is root's alone, and
     // `tpm2.target` does not wait for it where the driver was loaded before

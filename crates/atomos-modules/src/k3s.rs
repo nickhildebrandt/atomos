@@ -57,10 +57,12 @@
 //!   load.
 //! - **Two units** through the unit module: the cluster's authorities laid
 //!   down from the vault by `atomos-node cluster-authorities`, as root with
-//!   no network, given the cluster's entry by the keyring; and k3s itself,
-//!   after it, whose start asks `atomos-node cluster-join` how it joins --
-//!   the one unit of root that keeps running and reaches the network, the
-//!   container host's exception (Q-550).
+//!   no network, given the cluster's entry by the keyring once it is ready;
+//!   and k3s itself, which requires it, whose start asks `atomos-node
+//!   cluster-join` how it joins -- the one unit of root that keeps running
+//!   and reaches the network, the container host's exception (Q-550) --
+//!   and which no start of the machine waits for: what the base provides
+//!   never waits on the cluster's quorum (Q-623).
 //! - **The keyring's table** for it: the authorities' unit is given the
 //!   cluster's entry of the project's vault, `k3s_<site>`, and nothing else.
 //!
@@ -176,9 +178,9 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
 /// k3s's unit.
 pub const UNIT: &str = "k3s";
 
-/// How k3s and the authorities' unit are started again after they failed:
-/// soon, as a member that could not join yet waits for one that answers and
-/// the authorities wait for the keyring, and never given up.
+/// How k3s is started again after it failed: a crash, or a start that
+/// found no member to join yet -- the network's way, as a member that
+/// answers may come at any time -- soon, and never given up.
 const RECOVERY: Recovery = Recovery {
     first: "5s",
     steps: 4,
@@ -423,12 +425,21 @@ fn files(
 /// reads them as, with no network, given the cluster's entry by the keyring
 /// -- and holding the directory the token and how k3s joins are in, for as
 /// long as it is active.
+///
+/// Started once the keyring is ready, and once: the keyring says it is
+/// ready only once the vault is open, its tables read and its socket
+/// answering (`atomos-keyring`'s `answer`), and the cluster's entry is in
+/// the machine's vault as the build puts every entry a table names there
+/// (`Config::references`), so that `After=` the keyring is the whole wait
+/// -- bounded by the keyring's own `TimeoutStartSec=`. systemd asks the
+/// keyring for the entry once, at the start; a keyring that is not there,
+/// or that gives nothing, fails the start, said by systemd and by
+/// `atomos-node`, and nothing starts it again: a retry would only hide a
+/// fault that lasts (D-20261226-1701, D-20261223-0423-2).
 fn authorities() -> systemd::Service {
     let mut service = systemd::Service::declared(ProgramManifest {
         kind: Kind::Standing,
-        // Tried again until the keyring gives the entry, never given up: k3s
-        // waits on it, started again by its own recovery.
-        restart: Restart::Recovering(RECOVERY),
+        restart: Restart::Never,
         user: User::Root(Root::ClusterAuthorities),
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
         directories: Directories {
@@ -448,16 +459,26 @@ fn authorities() -> systemd::Service {
     service
 }
 
-/// k3s's unit: a server of the cluster, after the authorities are laid
-/// down, stopped and started again with them, asking at every start how it
-/// joins -- as the `founder`, or not, the other members at `others`. It
-/// wants them rather than requiring them: where laying them down failed,
-/// its start fails on the missing token and is tried again by its own
-/// recovery, until the authorities' unit, started again, has laid them --
-/// a start that required them would fail once and never be queued again.
-/// Once started, the addresses its pods send from -- the member's subnet,
-/// as flannel says it -- are written and loaded into the firewall's set
+/// k3s's unit: a server of the cluster, asking at every start how it joins
+/// -- as the `founder`, or not, the other members at `others`. It requires
+/// the authorities and starts after them: with its token, or not at all --
+/// where they could not be laid down, its start fails as a dependency's,
+/// said, and nothing starts it again by itself; and a stop or a start again
+/// of theirs is one of k3s's as well (systemd.unit(5), `Requires=`). Once
+/// started, the addresses its pods send from -- the member's subnet, as
+/// flannel says it -- are written and loaded into the firewall's set
 /// ([`atomos_node::pods`]); a start that cannot is a failed one.
+///
+/// Wanted by `multi-user.target` and waited for by nothing of the
+/// machine's start: its start ends once its cluster answers, which takes as
+/// long as too few members are there, and the machine's own services --
+/// and its boot's assessment after them, `boot-complete.target` -- never
+/// wait on another member (Q-623, Q-499). So none of systemd's default
+/// dependencies, which would order `multi-user.target` after it
+/// (systemd.target(5), "Default Dependencies") -- but the two that end it
+/// at a shutdown ([`systemd::Ordering::Unwaited`]); after `basic.target`
+/// through the authorities' unit, which has them. What needs the cluster
+/// waits for k3s by its own order.
 fn server(founder: bool, others: &[&str]) -> systemd::Service {
     let mut joining = vec![
         PROGRAM.to_owned(),
@@ -498,14 +519,15 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
             .excepted(Exception::ContainerHost)
     })
     .wanted_by("multi-user.target");
+    service.ordering = systemd::Ordering::Unwaited;
     service.mounts = vec![CLUSTER_DATA.to_owned()];
-    service.part_of = vec![authorities.clone()];
+    service.requires = vec![authorities.clone()];
     service.after = vec![
-        authorities.clone(),
+        authorities,
         "network-online.target".to_owned(),
         "nftables.service".to_owned(),
     ];
-    service.wants = vec![authorities, "network-online.target".to_owned()];
+    service.wants = vec!["network-online.target".to_owned()];
     service
 }
 
@@ -883,9 +905,40 @@ fn requesters_excepted(out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::{
-        AUTHORITIES_UNIT, BINARY, Exception, SETTINGS, SHA256, SIZE, VERSION, pods_resolver,
-        server, settings,
+        AUTHORITIES_UNIT, BINARY, Exception, RECOVERY, Restart, SETTINGS, SHA256, SIZE, VERSION,
+        authorities, pods_resolver, server, settings,
     };
+
+    /// Requirement: decision 0148 as amended 2026-12-27 (D-20261226-1701,
+    /// Q-623) -- k3s starts with its authorities laid down or not at all,
+    /// they are laid down once the keyring is ready and once, k3s alone is
+    /// started again (its crash, a member not answering yet), and nothing
+    /// of the machine's start waits for it. Technique: the declared units,
+    /// founder and member alike, each relation by itself. Oracle:
+    /// systemd.unit(5) (`Requires=`, `After=`), systemd.target(5)
+    /// ("Default Dependencies": a target is ordered after what it wants
+    /// unless that has `DefaultDependencies=no`) and systemd.service(5)
+    /// (`Restart=`).
+    #[test]
+    fn k3s_requires_its_authorities_laid_once_the_keyring_is_ready_and_no_start_waits_for_it() {
+        let laid = authorities();
+        assert_eq!(laid.program.restart, Restart::Never);
+        assert_eq!(laid.after, ["atomos-keyring.service"]);
+        assert!(laid.wanted_by.is_empty(), "{:?}", laid.wanted_by);
+        let unit = format!("{AUTHORITIES_UNIT}.service");
+        for (founder, others) in [(true, &["10.9.1.12"][..]), (false, &[])] {
+            let k3s = server(founder, others);
+            assert_eq!(k3s.requires, [unit.as_str()]);
+            assert_eq!(
+                k3s.after,
+                [unit.as_str(), "network-online.target", "nftables.service"]
+            );
+            assert_eq!(k3s.wants, ["network-online.target"]);
+            assert_eq!(k3s.program.restart, Restart::Recovering(RECOVERY));
+            assert_eq!(k3s.wanted_by, ["multi-user.target"]);
+            assert_eq!(k3s.ordering, crate::systemd::Ordering::Unwaited);
+        }
+    }
 
     /// Verifies: STD-SEC-32 (CONTRIBUTING §15.17). Requirement: the one unit
     /// the unit builder writes with the container host's exception, which

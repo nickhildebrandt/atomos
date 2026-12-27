@@ -148,6 +148,12 @@ pub const K3S_UNIT: &str = "k3s.service";
 /// The unit that lays the cluster's authorities down before k3s starts.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 
+/// The credential [`AUTHORITIES_UNIT`] is handed the cluster's entry as,
+/// which `atomos-node cluster-authorities` reads (`atomos_node::cluster::
+/// CREDENTIAL`, held equal by atomos-modules' `tests/k3s.rs`): what its
+/// failed start names where the keyring gave it nothing.
+pub const AUTHORITIES_CREDENTIAL: &str = "cluster";
+
 /// Where k3s keeps the cluster's state on a member: etcd's data under
 /// `server/db`, what k3s unpacks of itself under `data`, and containerd's
 /// images under `agent` -- k3s's own place, which a member keeps on its

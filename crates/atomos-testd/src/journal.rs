@@ -64,7 +64,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 const AGAIN: Duration = PAUSE;
 
 /// The program read.
-const JOURNALCTL: &str = "journalctl";
+pub(crate) const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";

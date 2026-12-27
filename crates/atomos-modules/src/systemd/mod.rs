@@ -204,16 +204,51 @@ pub struct Service {
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
-    /// Whether it runs before the local filesystems are mounted, as what they
-    /// are mounted from has to be -- a pool imported: none of systemd's
-    /// default dependencies, which would order it after them, so that it is
-    /// ordered by [`Service::after`] and [`Service::before`] -- but the two
-    /// of them that end it at a shutdown (`Conflicts=` and
-    /// `Before=shutdown.target`), which it keeps. The same for a service no
-    /// target it is wanted by may wait for, which those dependencies would
-    /// order after it: the waiter that provides `time-sync.target`, as
-    /// systemd's own `systemd-time-wait-sync`.
-    pub early: bool,
+    /// How it is ordered at the machine's start beside what it names itself
+    /// ([`Service::after`], [`Service::before`]): systemd's default
+    /// dependencies, or none of them but the two that end it at a shutdown,
+    /// for what starts early or what no target that wants it waits for.
+    pub ordering: Ordering,
+}
+
+/// How a service is ordered at the machine's start beside what it names
+/// itself ([`Service::after`], [`Service::before`]): systemd's default
+/// dependencies kept (`systemd.service(5)`, "Default Dependencies"), or
+/// none of them but the two that end it at a shutdown (`Conflicts=` and
+/// `Before=shutdown.target`) -- for one of two reasons, each said by its
+/// variant, which differ in where the service's socket listens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Ordering {
+    /// systemd's default dependencies: after `sysinit.target` and
+    /// `basic.target`, and before every target that wants it, which waits
+    /// for its start to end.
+    #[default]
+    Default,
+    /// Started before the local filesystems are mounted, as what they are
+    /// mounted from has to be -- a pool imported, the key it is opened
+    /// with -- or where the boot's own units failed, as emergency mode's
+    /// consoles: none of the default dependencies, which would order it
+    /// after them; its socket listens before `sysinit.target`.
+    Early,
+    /// Waited for by no target that wants it: none of the default
+    /// dependencies, which would order every such target after it -- after
+    /// `basic.target` through what it names itself. A start that ends once
+    /// something outside the machine answers -- the waiter that provides
+    /// `time-sync.target`, as systemd's own `systemd-time-wait-sync`, and
+    /// k3s, whose start ends once its cluster answers, which the machine's
+    /// own start never waits for (decision 0148, Q-623) -- or one ordered
+    /// after `boot-complete.target`, which the boot's check of failed units,
+    /// after the default target, would otherwise close a cycle with.
+    Unwaited,
+}
+
+impl Ordering {
+    /// Whether systemd's default dependencies are dropped: both but
+    /// [`Ordering::Default`].
+    #[must_use]
+    pub fn drops_the_defaults(self) -> bool {
+        self != Self::Default
+    }
 }
 
 /// A program's manifest as a service declared it ([`Service::program`]):
@@ -275,7 +310,7 @@ impl Service {
             starts: Starts::Limited,
             then_starts: None,
             wanted_by: Vec::new(),
-            early: false,
+            ordering: Ordering::Default,
         }
     }
 
@@ -294,7 +329,8 @@ impl Service {
     }
 }
 
-/// The target an [`Service::early`] service conflicts with and is ordered
+/// The target a service that drops the default dependencies ([`Ordering`])
+/// conflicts with and is ordered
 /// before, as systemd's default dependencies would say it
 /// (`systemd.special(7)`, `shutdown.target`): a shutdown ends it if it runs
 /// and cancels it if it is still to start, so that none starts while the
@@ -327,7 +363,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         "Description={}",
         service.program.description.replace('%', "%%")
     );
-    if service.early {
+    if service.ordering.drops_the_defaults() {
         let _ = writeln!(out, "DefaultDependencies=no");
     }
     match service.program.failing {
@@ -359,7 +395,7 @@ fn what_it_is(out: &mut String, service: &Service) {
     if let Some(then) = &service.then_starts {
         let _ = writeln!(out, "OnSuccess={then}.service");
     }
-    let shutdown: Vec<String> = if service.early {
+    let shutdown: Vec<String> = if service.ordering.drops_the_defaults() {
         vec![SHUTDOWN.to_owned()]
     } else {
         Vec::new()
@@ -1146,10 +1182,10 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 }
 
 /// The target a service's socket is enabled for: `sockets.target`, or
-/// `sysinit.target` for a service [`Service::early`], whose socket listens
+/// `sysinit.target` for a service [`Ordering::Early`], whose socket listens
 /// before anything with systemd's default dependencies starts.
 pub(super) fn socket_target(service: &Service) -> &'static str {
-    if service.early {
+    if service.ordering == Ordering::Early {
         "sysinit.target"
     } else {
         "sockets.target"

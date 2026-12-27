@@ -2094,7 +2094,7 @@ const ONCE: [&str; 4] = [
 /// or that waits for a network's bond's cards before it is attached and is
 /// done as well (REQ-FIREWALL-214); or the journal's retention, which its
 /// timer starts every hour; or the unit that lays a cluster's authorities
-/// down before k3s starts, which k3s is part of: stopped, it would stop k3s
+/// down before k3s starts, which k3s requires: stopped, it would stop k3s
 /// with it.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)

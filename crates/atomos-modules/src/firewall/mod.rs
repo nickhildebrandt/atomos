@@ -559,7 +559,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     let mut service = systemd::Service::declared(program)
         .in_layer(Layer::Network)
         .wanted_by("sysinit.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
     systemd::install(build.image, ID, &service)
 }

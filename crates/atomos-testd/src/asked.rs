@@ -41,6 +41,19 @@ pub(crate) enum Command {
     /// `reboot`: the machine started again, cleanly -- what a disturbance
     /// asks of it before a round (Q-187).
     Reboot,
+    /// `alone`: the machine started again as [`Command::Reboot`] does, its
+    /// next start marked as one whose cluster's other members are gone, so
+    /// that it asks none of the cluster's claims (decision 0148, amended
+    /// 2026-12-27; `crate::alone`).
+    Alone,
+    /// `state <unit>`: the unit's state as systemd says it, `ActiveState` --
+    /// what the harness reads of k3s while its cluster's other members are
+    /// gone, and once one is back.
+    State(String),
+    /// `ready <unit>`: the unit's start waited for, systemd's word that it
+    /// started, as long as a claim that takes the voter waits -- what the
+    /// harness waits for of k3s once a member of its cluster is back.
+    Ready(String),
     /// `quorum`: whether the other voters of this server's etcd keep the
     /// cluster's quorum without it, waited for as long as a claim that takes
     /// the voter waits, and whole whatever a wait before it came to
@@ -130,6 +143,9 @@ pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>
         | Command::Ask(_)
         | Command::Beyond(_)
         | Command::Reboot
+        | Command::Alone
+        | Command::State(_)
+        | Command::Ready(_)
         | Command::Quorum
         | Command::At(..)
         | Command::Gone(_)
@@ -149,6 +165,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "ask" => Some(Command::Round),
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
+            atomos_test_world::answer::ALONE => Some(Command::Alone),
             "quorum" => Some(Command::Quorum),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
@@ -187,6 +204,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "mend" => Some(Command::Mend(id)),
                 "ask" => Some(Command::Ask(id)),
                 "beyond" => Some(Command::Beyond(id)),
+                atomos_test_world::answer::STATE => Some(Command::State(id)),
+                atomos_test_world::answer::READY => Some(Command::Ready(id)),
                 _ => None,
             }
         }
@@ -279,7 +298,10 @@ mod tests {
                 Some(Command::Ask("ssh:reachable/private".to_owned())),
                 Some(Command::Beyond("tests:the-clock-lasts-a-day".to_owned())),
                 Some(Command::Reboot),
+                Some(Command::Alone),
                 Some(Command::Quorum),
+                Some(Command::State("k3s.service".to_owned())),
+                Some(Command::Ready("k3s.service".to_owned())),
                 Some(Command::At(
                     "external".to_owned(),
                     std::net::Ipv4Addr::new(203, 0, 113, 3)
@@ -362,6 +384,11 @@ mod tests {
             "mend\ta",
             "touch a",
             "reboot now",
+            "alone now",
+            "state",
+            "state a.service b.service",
+            "ready",
+            "ready a.service b.service",
             "tracked now",
             "coverage",
             "coverage a.service now",

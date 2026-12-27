@@ -2487,10 +2487,14 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // no object written by hand into a workload's namespace (M5.88), its
     // pods held to its own subnet, its kubelet telling them of atomos's
     // resolver file -- naming nobody, as the member asks nobody -- never one
-    // k3s's agent writes (roadmap M5.245), and how it started, read back
-    // from its journal. Then the
+    // k3s's agent writes (roadmap M5.245), how it started, read back from
+    // its journal, its authorities laid once the keyring was ready and k3s
+    // after them, and a start that wants k3s reached before k3s answers --
+    // no start of the machine waits for the cluster. Then the
     // founder is stopped where it is a minute, and every claim is asked
-    // again while it is gone: two of three keep the quorum. Each claim is
+    // again while it is gone: two of three keep the quorum. Then it starts
+    // again with both other members stopped, k3s waiting until one is
+    // back, and every claim is asked again once both are. Each claim is
     // broken and mended, k3s stopped and started again from its data each
     // time, and the machine rebooted: a member that joined starts again
     // from etcd's data, its authorities as the vault holds them.
@@ -2564,6 +2568,8 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:memory",
         "k3s:started",
         "k3s:below_the_base",
+        "k3s:with_its_authorities",
+        "k3s:apart_from_the_start",
         "k3s:tls/api",
         "k3s:tls/kubelet",
         "k3s:tls/etcd",
@@ -2582,10 +2588,13 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
     // or the workload objects' policy bound to warn alone, the pods' set
-    // emptied, or the kubelet started without atomos's resolver file --
-    // asked failing, and mended: k3s started again, from etcd's data, the
-    // policy bound to refuse, the set loaded again, or the configuration
-    // put back.
+    // emptied, the kubelet started without atomos's resolver file, the
+    // authorities' credential one the keyring gives nothing for (k3s's
+    // start refused at once and never tried again), or k3s's default
+    // dependencies given back (a target that wants it waiting for its
+    // readiness) -- asked failing, and mended: k3s started again, from
+    // etcd's data, the policy bound to refuse, the set loaded again, the
+    // configuration put back, or the drop-in taken away.
     broken_and_mended(
         &said,
         &[
@@ -2594,6 +2603,8 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:node",
             "k3s:voters",
             "k3s:below_the_base",
+            "k3s:with_its_authorities",
+            "k3s:apart_from_the_start",
             "k3s:tls/api",
             "k3s:tls/etcd",
             "k3s:pod_security_labels",
@@ -2602,6 +2613,12 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:pods_resolver",
         ],
     );
+    // Started again with both other members stopped (decision 0148,
+    // amended 2026-12-27): its start reaches its own targets and holds
+    // every claim but its cluster's, left and said, while k3s waits; k3s
+    // starts once one is back, and every claim holds again once both are.
+    let alone = "started with its cluster's other members gone";
+    assert!(said.contains(alone), "{said}");
     // And rebooted: the member that joined starts again from etcd's data,
     // and every claim holds after.
     assert!(said.contains("rebooted"), "{said}");

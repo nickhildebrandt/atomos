@@ -103,6 +103,8 @@ mod tests {
         assert_eq!("uplink".parse(), Ok(LeftOut::Uplink));
         assert_eq!("delay".parse(), Ok(LeftOut::Delay));
         assert_eq!("loss".parse(), Ok(LeftOut::Loss));
+        assert_eq!("member".parse(), Ok(LeftOut::Member));
+        assert_eq!("alone".parse(), Ok(LeftOut::Alone));
         assert_eq!(
             "time:nts_audited/".parse(),
             Ok(LeftOut::Claims("time:nts_audited/".to_owned()))

@@ -17,7 +17,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
-use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::answer::{
+    ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Verdict,
+};
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -289,6 +291,36 @@ pub(crate) fn left_to_the_attack_round(said: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The claims the image's daemon said in `said` it does not ask, for being
+/// its cluster's at a start whose cluster's other members are all gone
+/// ([`THE_CLUSTER_AWAY`]), by their ids.
+pub(crate) fn left_to_the_cluster(said: &str) -> BTreeSet<String> {
+    said.lines()
+        .filter_map(|line| one(line, Speaker::Machine))
+        .filter(|line| line.verdict == Verdict::Elsewhere && line.reason == THE_CLUSTER_AWAY)
+        .map(|line| line.id)
+        .collect()
+}
+
+/// Whether the image's daemon said in `said` that its start was one whose
+/// cluster's other members are all gone: `TESTD alone`, and after a tab
+/// why it asks none of its cluster's claims.
+pub(crate) fn started_alone(said: &str) -> bool {
+    said.lines().any(|line| {
+        line.split_once("TESTD alone\t")
+            .is_some_and(|(_, why)| why.trim_end_matches('\r') == THE_CLUSTER_AWAY)
+    })
+}
+
+/// The state of `unit` one line of the image's daemon says, where it is its
+/// answer to `state <unit>`: `TESTD state <unit>`, and after a tab the
+/// unit's state -- or `unread:` and why, which is no state.
+pub(crate) fn state_of<'l>(line: &'l str, unit: &str) -> Option<Result<&'l str, &'l str>> {
+    let prefix = format!("TESTD state {unit}\t");
+    let state = line[line.find(&prefix)? + prefix.len()..].trim_end_matches('\r');
+    Some(state.strip_prefix("unread: ").map_or(Ok(state), Err))
+}
+
 /// The claims `speaker` said held: each once, by its id, with its origin.
 pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
@@ -391,7 +423,8 @@ mod tests {
 
     use super::{
         Answer, Broken, BrokenClaim, Given, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, left_to_the_prober, summed_up, tests_in,
+        done, every_broken, held, left_to_the_cluster, left_to_the_prober, started_alone, state_of,
+        summed_up, tests_in,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
@@ -858,5 +891,47 @@ mod tests {
                 "{line}"
             );
         }
+    }
+
+    #[test]
+    fn a_start_alone_is_read_as_the_daemon_says_it_with_the_cluster_s_claims_left() {
+        // Requirement: decision 0148, amended 2026-12-27 -- a start whose
+        // cluster's other members are gone says so, and leaves its cluster's
+        // claims, each said, and the harness reads k3s's state on the line.
+        // Technique: partition of the lines -- the start's word, a claim
+        // left for the cluster, one left for the attack round, an answer, a
+        // state, a state unread, another unit's state. Oracle:
+        // docs/boot/testd.md's lines.
+        let away = atomos_test_world::answer::THE_CLUSTER_AWAY;
+        let said = format!(
+            "[ 4.2] atomos-testd[1]: TESTD alone\t{away}\r\n\
+             TESTD elsewhere k3s:ready [sites.cluster:3]\t{away}\n\
+             TESTD elsewhere layers:lower [layers:1]\t{}\n\
+             TESTD ok system:hostname/live [hostname:4]\n",
+            atomos_test_world::answer::THE_ATTACK_ROUND
+        );
+        assert!(started_alone(&said));
+        assert!(!started_alone("TESTD alone unread\tzfs: no pool\n"));
+        assert!(!started_alone(IMAGE));
+        assert_eq!(
+            left_to_the_cluster(&said).into_iter().collect::<Vec<_>>(),
+            ["k3s:ready"]
+        );
+        assert!(left_to_the_cluster(IMAGE).is_empty());
+        assert_eq!(
+            state_of(
+                "[ 9.1] TESTD state k3s.service\tactivating\r",
+                "k3s.service"
+            ),
+            Some(Ok("activating"))
+        );
+        assert_eq!(
+            state_of("TESTD state k3s.service\tunread: no bus", "k3s.service"),
+            Some(Err("no bus"))
+        );
+        assert_eq!(
+            state_of("TESTD state multi-user.target\tactive", "k3s.service"),
+            None
+        );
     }
 }

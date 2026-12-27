@@ -289,7 +289,7 @@ fn an_early_service_keeps_the_shutdown_s_default_dependencies_and_its_own_order(
         ),
     ] {
         let unit = unit_of(&Service {
-            early: true,
+            ordering: atomos_modules::systemd::Ordering::Early,
             before,
             ..Service::declared(plain())
         });
@@ -1264,7 +1264,7 @@ fn root_shapes() -> Vec<Service> {
         .into_iter()
         .enumerate()
         .map(|(n, case)| Service {
-            early: true,
+            ordering: atomos_modules::systemd::Ordering::Early,
             ..Service::declared(ProgramManifest {
                 user: User::Root(case),
                 capabilities: vec![Capability::Administer],

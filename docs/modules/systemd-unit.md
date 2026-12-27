@@ -89,7 +89,7 @@ activates it: `after`, `before`, `wants`, `requires`, `bound_to`, `part_of`,
 a socket of records, the connections it accepts, or sockets on the network
 systemd binds for it, whose networks it says on the service's unit too,
 `IPAddressAllow=`), `starts` (its start limit), `then_starts` (`OnSuccess=`),
-`early` and `wanted_by`. Every other field is the program's: what it may
+`ordering` and `wanted_by`. Every other field is the program's: what it may
 reach of the clock (`clock`) among them.
 
 A program of atomos's own is named by its entry in the one table of its
@@ -139,7 +139,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, for a service whose memory holds a secret a swapped page or a core dump would leave on a device root reads -- the same agent's key, the keyring's vault |
 | `after`, `wants`, `requires`, `wanted_by` (the unit's) | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
-| `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
+| `ordering` | `Default`: systemd's default dependencies. `Early`: `DefaultDependencies=no` for a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — or where the boot's own units failed, its socket listening before `sysinit.target`. `Unwaited`: `DefaultDependencies=no` for a unit no target that wants it waits for — one whose start ends once something outside the machine answers (the time's sync, [k3s](k3s.md)'s cluster), or one ordered after `boot-complete.target`. Either is ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
 | `conditions` | What systemd asks before it starts it, each a condition's directive and the value it checks, said as it is, a `%` doubled so that no specifier is read. A directive that is no condition, or a value systemd would read otherwise, is refused |
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
 | `exception` | The one named case that cannot run under the baseline — see below |

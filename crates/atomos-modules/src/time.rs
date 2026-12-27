@@ -600,7 +600,7 @@ fn waiter() -> Service {
     })
     .in_layer(Layer::Network)
     .wanted_by("multi-user.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Unwaited;
     service.after = vec![SYNCHRONISER_UNIT.to_owned()];
     service.before = vec!["time-sync.target".to_owned()];
     service.wants = vec!["time-sync.target".to_owned()];

@@ -43,7 +43,9 @@ What the build writes for a member:
   that network, the network's own file binds the address and answers the
   member), and the firewall lets the pods' questions in from their bridge.
 - **Two units** through [`systemd-unit`](systemd-unit.md):
-  `atomos-k3s-authorities.service` and `k3s.service`.
+  `atomos-k3s-authorities.service`, after the keyring and run once, and
+  `k3s.service`, which requires it and which no start of the machine
+  waits for (decision 0148, amended 2026-12-27).
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
 - **The workloads' objects**, `/etc/rancher/k3s/workloads.yaml`: a
@@ -192,7 +194,8 @@ Debian ships no k3s and no server-side Kubernetes.
 | Security | No registry, no bundled component | Their images are pulled by tag; decision 0047 asks for digests, signed, in the SBOM |
 | Stability | etcd on every member, even one; one, or three to seven | The owner's decisions; a quorum that survives one loss from three on, two from five; seven the most etcd recommends until agents |
 | Stability | A member joins whichever member answers, the founder founds only where none does | Members boot in any order; one that lost its data is removed from the cluster first, then joins |
-| Stability | Restarted from 5 s to a minute, never given up | A member waiting for a quorum comes up as soon as there is one |
+| Stability | k3s requires its authorities, laid once when the keyring is ready; k3s alone restarted, from 5 s to a minute, never given up -- a crash, or no member to join yet | A member waiting for a member that answers comes up as soon as one does; a fault that lasts is a failed start, said, never a slow one (D-20261226-1701) |
+| Stability | No start of the machine waits for k3s (none of systemd's default dependencies) | The machine's own services and its boot's mark of good never wait for the cluster's quorum (Q-623) |
 | Speed | Nothing pulled at the first start | A member is up within the time k3s takes to start, with no network beyond the site |
 
 The memory a server takes, measured:
@@ -217,6 +220,8 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
+| `k3s:with_its_authorities` | 3 | The authorities laid down, started once the keyring was ready, and k3s begun after them. Broken by a credential the keyring gives nothing for: k3s's start has to fail at once, k3s stay down, and the failed start name the credential `cluster` in its journal |
+| `k3s:apart_from_the_start` | 3 | An attack that takes the voter: `multi-user.target` and `boot-complete.target` ordered after no k3s (every unit of their closure followed), and a target that wants k3s, as `multi-user.target` does, reached before k3s answers ready. Broken by giving k3s its default dependencies back |
 | `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
 | `hardening:<key>` | 3 | Each kernel setting the kubelet requires |
 

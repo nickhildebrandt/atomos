@@ -196,11 +196,12 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         authorities.get("ExecStart").map(String::as_str),
         Some(&*format!("{PROGRAM} cluster-authorities"))
     );
-    // Tried again until the keyring gives the entry, and never given up.
+    // Laid down once the keyring is ready, and once: what the keyring could
+    // not give is a failed start, said, never tried again.
     for (directive, value) in [
-        ("Restart", "on-failure"),
-        ("RestartSec", "5s"),
-        ("StartLimitIntervalSec", "0"),
+        ("Type", "oneshot"),
+        ("Restart", "no"),
+        ("After", "atomos-keyring.service"),
     ] {
         assert_eq!(
             authorities.get(directive).map(String::as_str),
@@ -216,11 +217,21 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         ("Delegate", "yes"),
         ("KillMode", "process"),
         ("TimeoutStartSec", "infinity"),
-        ("PartOf", "atomos-k3s-authorities.service"),
+        // Its authorities required: started with its token, or not at all.
+        ("Requires", "atomos-k3s-authorities.service"),
+        ("Wants", "network-online.target"),
         (
-            "Wants",
-            "atomos-k3s-authorities.service network-online.target",
+            "After",
+            "atomos-k3s-authorities.service network-online.target nftables.service",
         ),
+        // Started again after a crash or a start no member answered yet.
+        ("Restart", "on-failure"),
+        // Waited for by nothing of the machine's start: none of the default
+        // dependencies that order multi-user.target after it, but those
+        // that end it at a shutdown.
+        ("DefaultDependencies", "no"),
+        ("Conflicts", "shutdown.target"),
+        ("Before", "shutdown.target"),
         ("LimitNOFILE", "1048576"),
         ("LimitNPROC", "infinity"),
         (
@@ -234,9 +245,6 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
             "{directive}:\n{server}"
         );
     }
-    // A failed laying down of the authorities does not fail k3s's start
-    // once and for all: it is not required, only wanted.
-    assert!(!k3s.contains_key("Requires"), "{server}");
     // The exception it is run under is written where it is, granted, and
     // what it lifts is not there: `NoNewPrivileges` among it, which every
     // container would inherit and KubeVirt's components cannot run under.
@@ -966,4 +974,18 @@ fn a_member_that_serves_the_cluster_s_network_answers_its_pods_there_too() {
     assert!(served.contains("interface: 10.9.1.12\n"), "{served}");
     let told = built.text(atomos_config::project::PODS_RESOLVER);
     assert!(told.contains("\nnameserver 10.9.1.12\n"), "{told}");
+}
+
+/// Requirement: decision 0148, amended 2026-12-27 (the review of block
+/// k3sordered, finding 4) -- the claim `k3s:with_its_authorities` holds a
+/// failed start of the authorities' unit to naming the credential it was
+/// not handed, by the name `atomos-node cluster-authorities` reads it
+/// under. Technique: the one name, as the configuration's claims write it
+/// and as the program reads it. Oracle: atomos-node's own constant.
+#[test]
+fn the_credential_a_failed_start_names_is_the_one_the_authorities_read() {
+    assert_eq!(
+        atomos_config::project::AUTHORITIES_CREDENTIAL,
+        atomos_node::cluster::CREDENTIAL
+    );
 }

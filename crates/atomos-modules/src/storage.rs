@@ -1110,7 +1110,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
         .wanted_by("local-fs.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.after = vec!["systemd-modules-load.service".to_owned()];
     service.before = pools
         .iter()
@@ -1134,7 +1134,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
 /// -- the next start keeps it, as this machine's.
 ///
 /// A shutdown that comes while it runs ends it, as it ends every early
-/// service ([`systemd::Service::early`]), and the ESP is unmounted only once
+/// service ([`systemd::Ordering::Early`]), and the ESP is unmounted only once
 /// it has ended: whatever step it was cut at, the next start finds the pool
 /// as a power cut would leave it -- labels of a creation that never
 /// committed, which `atomos-pools` clears and creates again, or a pool of
@@ -1169,7 +1169,7 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
         .wanted_by("local-fs.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     // And unmounted only once the unit has ended, at a shutdown that comes
     // while it runs: the GUID it keeps is written whole or not at all.
     service.mounts = vec![recorded_in().to_owned()];
@@ -1274,7 +1274,7 @@ fn imported(
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
         .wanted_by("local-fs.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
     // The GUID it imports by is read off the ESP.
@@ -1394,7 +1394,7 @@ fn reserving(
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
         .wanted_by("local-fs.target");
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
@@ -1511,7 +1511,11 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     service.requires = vec![import.clone(), giver.to_owned()];
     service.after = vec![import, giver.to_owned()];
-    service.early = loading.early;
+    service.ordering = if loading.early {
+        systemd::Ordering::Early
+    } else {
+        systemd::Ordering::Default
+    };
     systemd::install(image, ID, &service)
 }
 

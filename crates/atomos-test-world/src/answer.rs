@@ -97,6 +97,48 @@ impl Takes {
 pub const THE_ATTACK_ROUND: &str =
     "the attack round's, which this start does not ask (decision 0152)";
 
+/// Why the daemon says a claim of its cluster's is asked elsewhere at a
+/// start whose cluster's other members are all gone (`alone` on its line;
+/// decision 0148, amended 2026-12-27): asked on the line once a member is
+/// back, which the harness holds it to -- never against no quorum at all,
+/// and never left unsaid.
+pub const THE_CLUSTER_AWAY: &str =
+    "its cluster's, whose other members were gone at this start: asked once one is back";
+
+/// What the daemon is told on its line to start the machine again with
+/// every other member of its cluster gone (decision 0148, amended
+/// 2026-12-27): the start marked so first, which then asks none of the
+/// cluster's claims ([`THE_CLUSTER_AWAY`]).
+pub const ALONE: &str = "alone";
+
+/// The word the daemon is asked a unit's state on its line with, `state
+/// <unit>`, and answers `TESTD state <unit>\t<ActiveState>` -- what the
+/// harness reads of k3s while its cluster's other members are gone.
+pub const STATE: &str = "state";
+
+/// The word the daemon is asked on its line to wait for a unit's start
+/// with, `ready <unit>`: systemd's word that the unit started, waited for
+/// as long as a claim that takes the voter waits ([`VOTER_WAITED`]), and
+/// answered `TESTD ready <unit>` -- or after a tab why not -- what the
+/// harness waits for of k3s once a member of its cluster is back.
+pub const READY: &str = "ready";
+
+/// What a start alone says of the machine before it asks any claim, each
+/// unit with the state it has to have (decision 0148, amended 2026-12-27):
+/// the machine's own targets reached -- its login and services up, its
+/// boot's assessment done -- k3s's authorities laid down, which need no
+/// other member, and k3s waiting for a quorum, neither failed nor given up.
+/// The daemon says each as it says `state <unit>` ([`STATE`]), each that
+/// has to be `active` once systemd said it started -- so that k3s is read
+/// once its own start runs, its authorities' done -- and the harness holds
+/// each to its state.
+pub const ALONE_STATES: [(&str, &str); 4] = [
+    ("multi-user.target", "active"),
+    ("boot-complete.target", "active"),
+    ("atomos-k3s-authorities.service", "active"),
+    ("k3s.service", "activating"),
+];
+
 /// Who answered: the daemon inside the machine, of what can be asked from
 /// there, or the prober, of what is asked from a network.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
