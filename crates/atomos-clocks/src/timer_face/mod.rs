@@ -281,13 +281,13 @@ impl TimerFace {
     /// before the face is attached to a clock.
     #[must_use]
     pub fn activate_new(&self) -> Option<TimerSetupDialog> {
-        self.imp().clock.get()?;
+        let clock = self.imp().clock.get()?.clone();
         let dialog = TimerSetupDialog::new(None);
         dialog.connect_done(glib::clone!(
             #[weak(rename_to = face)]
             self,
             move |dialog| {
-                face.start(&dialog.timer());
+                face.start(&dialog.timer(clock.new_id()));
                 dialog.close();
             }
         ));
