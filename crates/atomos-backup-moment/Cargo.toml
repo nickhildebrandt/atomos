@@ -16,8 +16,8 @@ kind = "own"
 
 [dependencies]
 # The one calendar (decision 0107): whether a moment's date is a day of the
-# Gregorian calendar is jiff's civil calendar's to say, not a month table of
-# this crate's.
+# Gregorian calendar, and how many days it is after 1970, is jiff's civil
+# calendar's to say, not a month table or a count of this crate's.
 jiff = { workspace = true }
 thiserror = { workspace = true }
 

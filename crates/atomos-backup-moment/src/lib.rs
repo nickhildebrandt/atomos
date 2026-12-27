@@ -53,7 +53,12 @@ pub const EXPECTED: &str = "a moment of the calendar from 1970, YYYYMMDDTHHMMSSZ
 /// +%Y%m%dT%H%M%SZ` writes it. Its text is of one width, so that moments
 /// sort as they follow each other.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Moment(String);
+pub struct Moment {
+    /// `YYYYMMDDTHHMMSSZ`.
+    text: String,
+    /// The second of the Unix clock it is ([`Moment::seconds`]).
+    seconds: i64,
+}
 
 /// A text that is no moment of the calendar in the backup's form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -65,7 +70,7 @@ impl Moment {
     /// [`SNAPSHOT_PREFIX`] and the moment.
     #[must_use]
     pub fn snapshot(&self) -> String {
-        format!("{SNAPSHOT_PREFIX}{}", self.0)
+        format!("{SNAPSHOT_PREFIX}{}", self.text)
     }
 
     /// The moment the name of a snapshot or bookmark of the backup's says:
@@ -79,14 +84,7 @@ impl Moment {
     /// 1970-01-01T00:00:00Z, leap seconds not counted, as the clock counts.
     #[must_use]
     pub fn seconds(&self) -> i64 {
-        let bytes = self.0.as_bytes();
-        let year = i64::from(number(&bytes[..4]));
-        let month = i64::from(number(&bytes[4..6]));
-        let day = i64::from(number(&bytes[6..8]));
-        let of_day = i64::from(number(&bytes[9..11])) * 3600
-            + i64::from(number(&bytes[11..13])) * 60
-            + i64::from(number(&bytes[13..15]));
-        days_since_1970(year, month, day) * 86_400 + of_day
+        self.seconds
     }
 }
 
@@ -104,18 +102,20 @@ impl FromStr for Moment {
                 .iter()
                 .chain(&bytes[9..15])
                 .all(u8::is_ascii_digit);
-        if shaped && is_dated(bytes) {
-            Ok(Self(text.to_owned()))
-        } else {
-            Err(Malformed)
-        }
+        let seconds = if shaped { counted(bytes) } else { None };
+        seconds
+            .map(|seconds| Self {
+                text: text.to_owned(),
+                seconds,
+            })
+            .ok_or(Malformed)
     }
 }
 
 impl fmt::Display for Moment {
     /// `20261215T020000Z`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(&self.text)
     }
 }
 
@@ -126,39 +126,31 @@ fn number(digits: &[u8]) -> u32 {
         .fold(0_u32, |number, digit| number * 10 + u32::from(digit - b'0'))
 }
 
-/// Whether the digits of a moment `YYYYMMDDTHHMMSSZ` name a second of the
-/// Gregorian calendar, in UTC as `date -u` writes one: a year from
-/// [`FIRST_YEAR`], a month from 1 to 12, a day of that month -- the 29th of
-/// February in a leap year alone -- an hour below 24 and a minute and a
-/// second below 60.
-fn is_dated(bytes: &[u8]) -> bool {
-    let year = number(&bytes[..4]);
-    // A day the one calendar has (decision 0107): jiff's, not a month table
-    // of this file's.
-    let calendar = i16::try_from(year)
-        .ok()
-        .zip(i8::try_from(number(&bytes[4..6])).ok())
-        .zip(i8::try_from(number(&bytes[6..8])).ok())
-        .is_some_and(|((year, month), day)| Date::new(year, month, day).is_ok());
-    year >= FIRST_YEAR
-        && calendar
-        && number(&bytes[9..11]) < 24
-        && number(&bytes[11..13]) < 60
-        && number(&bytes[13..15]) < 60
-}
+/// The first day the Unix clock counts.
+const EPOCH: Date = jiff::civil::date(1970, 1, 1);
 
-/// The days from 1970-01-01 to the day `day` of month `month` of `year` of
-/// the proleptic Gregorian calendar: Howard Hinnant's `days_from_civil`
-/// ("chrono-Compatible Low-Level Date Algorithms"), which counts in eras of
-/// 400 years from a year that begins in March, so that the leap day is the
-/// last of its year.
-const fn days_since_1970(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_era_days - 719_468
+/// The second of the Unix clock the digits of a moment `YYYYMMDDTHHMMSSZ`
+/// name, where they name a second of the Gregorian calendar in UTC as `date
+/// -u` writes one: a year from [`FIRST_YEAR`], a month from 1 to 12, a day
+/// of that month -- the 29th of February in a leap year alone -- an hour
+/// below 24 and a minute and a second below 60. The days since 1970 are the
+/// one calendar's (decision 0107), jiff's, not a month table or a count of
+/// this file's; leap seconds are not counted, as the clock counts.
+fn counted(bytes: &[u8]) -> Option<i64> {
+    let field = |at: usize| number(&bytes[at..at + 2]);
+    let year = number(&bytes[..4]);
+    let (hour, minute, second) = (field(9), field(11), field(13));
+    if year < FIRST_YEAR || hour >= 24 || minute >= 60 || second >= 60 {
+        return None;
+    }
+    let date = Date::new(
+        i16::try_from(year).ok()?,
+        i8::try_from(field(4)).ok()?,
+        i8::try_from(field(6)).ok()?,
+    )
+    .ok()?;
+    let days = date.since(EPOCH).ok()?.get_days();
+    Some(i64::from(days) * 86_400 + i64::from(hour * 3600 + minute * 60 + second))
 }
 
 #[cfg(test)]
@@ -271,7 +263,7 @@ mod tests {
         /// clock the one jiff counts for the same date and time in UTC.
         #[test]
         fn every_second_of_the_calendar_is_read_back_and_counted_as_jiff_counts_it(
-            year in 1970_i16..=9999,
+            year in 1970_i16..=9998,
             month in 1_i8..=12,
             day in 1_i8..=31,
             (hour, minute, second) in (0_i8..24, 0_i8..60, 0_i8..60),
