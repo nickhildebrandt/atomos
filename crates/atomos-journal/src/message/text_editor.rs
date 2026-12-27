@@ -86,6 +86,26 @@ messages! {
         finding: None,
     };
 
+    /// A directory of the Text Editor's own was found open to others.
+    TEXT_EDITOR_DIRECTORY_EXPOSED = {
+        id: "text-editor-directory-exposed",
+        message_id: 0xb425_1c5c_8462_4b92_a750_9275_0914_911f,
+        kind: Operational,
+        category: Security,
+        title: "A directory of the Text Editor is open to others",
+        explanation: "The Text Editor makes its data directory, its drafts \
+                      directory and its print settings' directory readable \
+                      by their owner alone as it makes them. It found one \
+                      there already with a mode that lets others reach it; \
+                      the mode is never set back -- a state is set once, \
+                      where it arises -- and every file the Text Editor \
+                      keeps there is still written readable by its owner \
+                      alone. Said once a run and directory.",
+        remedy: "See who changed the directory's mode; where nothing should \
+                 have, make it the person's alone (chmod 700).",
+        finding: None,
+    };
+
     /// A draft no longer needed could not be deleted.
     TEXT_EDITOR_DRAFT_NOT_DELETED = {
         id: "text-editor-draft-not-deleted",

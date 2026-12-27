@@ -346,6 +346,10 @@ fn a_chain_of_links_each_inside_by_its_words_that_leads_out_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn where_a_link_leads_that_cannot_be_read_is_said_by_its_path() {
     // Technique: fault injection -- a link copied in a tree whose target
     // lies below a directory nobody may enter; oracle: §6, a refusal names
@@ -575,6 +579,10 @@ fn the_order_files_were_written_in_changes_no_name() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_mode_changed_changes_its_entry_and_the_trees_above_it_alone() {
     // Technique: metamorphic -- one file made executable; oracle: a
     // Merkle tree -- exactly its entry and every tree above it change, and

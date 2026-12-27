@@ -374,6 +374,10 @@ mod tests {
     /// nothing, and says the system's word for it. Inputs: fault injection.
     /// Judged by: the error the system gives.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_that_cannot_be_written_stages_or_swaps_nothing() {
         let missing = tempfile::tempdir().expect("a directory");
         let gone = missing.path().join("absent");

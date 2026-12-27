@@ -475,6 +475,10 @@ fn a_part_or_index_that_is_no_regular_file_is_refused_at_once() {
 /// ended draft is neither read nor listed; one that could not be taken
 /// away is said and kept.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_draft_ended_is_gone_and_one_that_cannot_go_is_kept() {
     let (_directory, store) = store();
     let name = draft("document");
@@ -507,6 +511,10 @@ fn a_draft_ended_is_gone_and_one_that_cannot_go_is_kept() {
 /// specification -- the version is refused as unwritten, and the version
 /// before it reads whole.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_naming_refused_leaves_the_version_before_whole() {
     let (_directory, store) = store();
     let name = draft("document");
@@ -544,6 +552,10 @@ fn a_naming_refused_leaves_the_version_before_whole() {
 /// passed over and takes it away once it can, and nothing a draft holds
 /// is removed.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_sweep_that_cannot_list_or_remove_says_so() {
     let (_directory, store) = store();
     let name = draft("document");
@@ -645,6 +657,10 @@ fn a_draft_superseded_by_nothing_named_is_kept() {
 
 /// Whether the test runs without the right to write past a directory's
 /// mode, as a person's process does: a test run as root writes anyway.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn rootless(directory: &Path) -> bool {
     let probe = directory.join("probe");
     fs::set_permissions(directory, fs::Permissions::from_mode(0o500)).expect("set");
@@ -773,6 +789,10 @@ fn the_sweep_takes_away_the_locks_of_drafts_no_longer_held() {
 /// that names the listing it could not make and each lock it could not
 /// take away, and still sweeps the rest.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_lock_the_sweep_cannot_list_or_take_away_is_said() {
     let (_directory, store) = store();
     let name = draft("document");
@@ -818,6 +838,10 @@ fn a_lock_the_sweep_cannot_list_or_take_away_is_said() {
 /// draft never begun after it; once it can be, the next sweep takes it
 /// away.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn an_ending_set_aside_that_cannot_go_is_said_and_the_rest_swept() {
     let (_directory, store) = store();
     let name = draft("document");

@@ -228,6 +228,10 @@ fn emptying_leaves_the_information_of_a_put_under_way() {
 /// read-only. Oracle: the error's kind and step; nothing gone that was
 /// not deleted whole.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_trash_that_cannot_be_emptied_says_so() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))], &[]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));

@@ -1008,6 +1008,10 @@ fn recorded_in(
 /// Oracle: §7 -- each is the job's failure, said with its cause; none
 /// passes.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn what_the_job_cannot_set_up_fails_it_saying_why() {
     let checkout = tempfile::tempdir().expect("a directory");
     let root = checkout.path();
@@ -1261,6 +1265,10 @@ fn a_commit_whose_run_came_to_nothing_fails_and_one_asked_to_end_is_cancelled() 
 /// verdict counts only where the runner wrote it with the tool's version
 /// and the run's id; anything else runs the unit again.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
     let (_checkout, programs, home, asked, changed) = one_commit_block();
     // Every mutant caught, the record not there yet: written, its key
@@ -1486,6 +1494,10 @@ fn a_survivor_fails_the_gate_named_by_its_place_and_its_change() {
 /// mkdir(2)'s exclusivity and mode, and the directory gone whole
 /// without following the link.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_run_s_directory_is_its_own_and_goes_with_what_the_tests_left() {
     use std::os::unix::fs::PermissionsExt as _;
     let parent = tempfile::tempdir().expect("a directory");

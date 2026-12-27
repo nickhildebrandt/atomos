@@ -1718,6 +1718,10 @@ mod tests {
     /// A trial that could not be written, or whose line could not be read,
     /// is invalid: to be armed again.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_trial_that_cannot_be_written_is_invalid() {
         // What a guard reads, there and unreadable, refuses the trial.
         let laptop = a_laptop();

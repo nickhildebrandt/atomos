@@ -1,0 +1,1552 @@
+== /etc/apparmor.d/atomos-device-errors-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-errors-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-errors-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-errors-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-errors-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/hostid r,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zpool mrix,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
+}
+== /etc/apparmor.d/atomos-pool-create-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-create-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-create-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-create-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/efi/EFI/ATOMOS
+  /efi/EFI/ATOMOS rwkl,
+  /efi/EFI/ATOMOS/ rwkl,
+  /efi/EFI/ATOMOS/** rwkl,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  /dev/sd[a-z]* rw,
+  /dev/vd[a-z]* rw,
+  /dev/nvme[0-9]*n[0-9]* rw,
+  /dev/mmcblk[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-create-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/hostid r,
+  /etc/ssl/openssl.cnf r,
+  /sys/class/block/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/dev r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/physical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/start r,
+  /usr/lib/atomos/atomos-pools mrix,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zpool mrix,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
+}
+== /etc/apparmor.d/atomos-pool-import-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-import-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-import-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-import-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # RuntimeDirectory=atomos-pools/held
+  /run/atomos-pools/held/ rwkl,
+  /run/atomos-pools/held/** rwkl,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  /dev/sd[a-z]* rw,
+  /dev/vd[a-z]* rw,
+  /dev/nvme[0-9]*n[0-9]* rw,
+  /dev/mmcblk[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-import-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /efi/EFI/ATOMOS/members.id r,
+  /efi/EFI/ATOMOS/pools.id r,
+  /etc/hostid r,
+  /etc/ssl/openssl.cnf r,
+  /sys/class/block/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/ r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/size r,
+  /sys/devices/virtual/block/dm-0/ r,
+  /sys/devices/virtual/block/dm-0/size r,
+  /sys/devices/virtual/block/zram0/ r,
+  /sys/devices/virtual/block/zram0/size r,
+  /usr/lib/atomos/atomos-pools mrix,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zfs mrix,
+  /usr/sbin/zpool mrix,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
+}
+== /etc/apparmor.d/atomos-pool-lost-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-lost-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-lost-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-lost-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-lost-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /run/atomos-pools/held/ r,
+}
+== /etc/apparmor.d/atomos-pool-reserve-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-reserve-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-reserve-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-reserve-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/var/log/journal
+  /var/log/journal rwkl,
+  /var/log/journal/ rwkl,
+  /var/log/journal/** rwkl,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-reserve-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zfs mrix,
+  /usr/sbin/zpool mrix,
+}
+== /etc/apparmor.d/atomos-pool-room-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-room-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-room-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-room-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-room-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zpool mrix,
+}
+== /etc/apparmor.d/atomos-scrub-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-scrub-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-scrub-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-scrub-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-scrub-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+}
+== /etc/apparmor.d/atomos-session-places-ada  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-session-places-ada service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-session-places-ada service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-session-places-ada" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/systemd-tmpfiles mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-session-places-ada",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/session-places.conf r,
+  /etc/group r,
+  /etc/nsswitch.conf r,
+  /etc/passwd r,
+}
+== /etc/apparmor.d/atomos-trim-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-trim-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-trim-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-trim-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-trim-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zpool mrix,
+}
+== /etc/apparmor.d/atomos-zfs-arc  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-zfs-arc service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-zfs-arc service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-zfs-arc" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/sys/module/zfs/parameters/zfs_arc_max
+  /sys/module/zfs/parameters/zfs_arc_max rwkl,
+  /sys/module/zfs/parameters/zfs_arc_max/ rwkl,
+  /sys/module/zfs/parameters/zfs_arc_max/** rwkl,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-zfs-arc",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/zfs-arc-share r,
+}
+== /etc/atomos/session-places.conf  file, 0644, 0:0
+# Written by atomos: the places of each person's home the desktop's session sees, the person's (desktop.users).
+# Changes here are replaced on the next build; change the configuration instead.
+d /home/ada/.config :0700 - - -
+d /home/ada/.config/dconf :0700 - - -
+d /home/ada/.local :0700 - - -
+d /home/ada/.local/state :0700 - - -
+d /home/ada/.local/state/atomos-compositor :0700 - - -
+d /home/ada/.local/state/wireplumber :0700 - - -
+== /etc/atomos/zfs-arc-share  file, 0644, 0:0
+# Written by atomos: the ARC's share of the memory, 50 %.
+# Changes here are replaced on the next build; change the configuration instead.
+# Generated by atomos. Do not edit.
+# The share of the memory, in per cent, the ZFS ARC holds at most: atomos
+# derives it from what else the machine runs (decision 0054), and
+# atomos-zfs-arc.service gives the module its most of it at every start.
+50
+== /etc/modprobe.d/atomos-zfs.conf  file, 0644, 0:0
+# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24), its Direct I/O off until one mends its issue 20459 (D-20261230-0913), and no set-ID file honoured in a snapshot it mounts itself (decision 0325, as amended on 2026-12-30).
+# Changes here are replaced on the next build; change the configuration instead.
+options zfs zfs_bclone_enabled=0 zfs_dio_enabled=0 zfs_snapshot_no_setuid=1
+== /etc/modules-load.d/atomos-zfs.conf  file, 0644, 0:0
+# Written by atomos: ZFS, loaded as the machine starts, before any pool is imported (decision 0054), its block cloning off until an OpenZFS release atomos ships mends its issue 19739 (Q-510, as amended on 2026-12-24), its Direct I/O off until one mends its issue 20459 (D-20261230-0913), and no set-ID file honoured in a snapshot it mounts itself (decision 0325, as amended on 2026-12-30).
+# Changes here are replaced on the next build; change the configuration instead.
+zfs
+== /etc/systemd/system/atomos-device-errors-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-errors-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the health of the pool data's devices
+After=atomos-pool-import-data.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools health data
+Restart=no
+KillSignal=SIGKILL
+TimeoutStopSec=5s
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-device-errors-data.timer  file, 0644, 0:0
+# Written by atomos: when atomos-device-errors-data runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the health of the pool data's devices, now and then
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-device-errors-data.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-pool-create-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-create-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Create the pool data at the machine's first start
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=systemd-modules-load.service systemd-udev-trigger.service
+Before=shutdown.target
+RequiresMountsFor=/efi/EFI/ATOMOS
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-pools create data 1 0 internal cachefile=none compatibility=openzfs-2.4 failmode=wait
+Restart=no
+X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it once its act may end
+# As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/efi/EFI/ATOMOS
+TimeoutStartSec=3min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the pool is created at the first start, before its import, and never again
+== /etc/systemd/system/atomos-pool-import-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-import-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Import the pool data
+DefaultDependencies=no
+Requires=atomos-pool-create-data.service
+Conflicts=shutdown.target
+After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-data.service
+Before=shutdown.target
+RequiresMountsFor=/efi/EFI/ATOMOS
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-pools import data internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off +data/ada data/atomos-timers data/atomos-timesync data/atomos-journal
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+RuntimeDirectory=atomos-pools/held
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=3min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the pool is imported before its datasets are mounted
+== /etc/systemd/system/atomos-pool-lost-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-lost-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say which datasets the pool data lost
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools lost data
+Restart=no
+DynamicUser=yes
+X-AtomosLeavesNothing=it reads the facts its pool's acts laid
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.8
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=what the pool lost is said at every start
+== /etc/systemd/system/atomos-pool-reserve-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-reserve-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep room on the pool data for what atomos keeps on it
+DefaultDependencies=no
+Requires=atomos-pool-import-data.service
+Conflicts=shutdown.target
+After=atomos-pool-import-data.service
+Before=shutdown.target
+RequiresMountsFor=/var/log/journal
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools reserve data 4 no-record data/atomos-journal journal data/atomos-timesync 67108864 data/atomos-timers 67108864
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/var/log/journal
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=each kept dataset's room is set once its pool is imported
+== /etc/systemd/system/atomos-pool-room-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-room-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check how full the pool data is
+After=atomos-pool-import-data.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools room data 90
+Restart=no
+KillSignal=SIGKILL
+TimeoutStopSec=5s
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+== /etc/systemd/system/atomos-pool-room-data.timer  file, 0644, 0:0
+# Written by atomos: when atomos-pool-room-data runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check how full the pool data is, now and then
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-pool-room-data.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-scrub-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-scrub-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scrub the pool data
+After=atomos-pool-import-data.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools scrub data
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+== /etc/systemd/system/atomos-scrub-data.timer  file, 0644, 0:0
+# Written by atomos: when atomos-scrub-data runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scrub the pool data, now and then
+
+[Timer]
+OnCalendar=monthly
+RandomizedDelaySec=1d
+Persistent=yes
+Unit=atomos-scrub-data.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-session-places-ada.service  file, 0644, 0:0
+# Written by atomos: the atomos-session-places-ada service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Make the places of ada's home their session sees, as ada
+RequiresMountsFor=/home/ada
+
+[Service]
+Type=oneshot
+Slice=workload.slice
+OOMScoreAdjust=500
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-tmpfiles --create --prefix=/home/ada /etc/atomos/session-places.conf
+Restart=no
+User=ada
+Group=ada
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+BindPaths=/home/ada
+
+# Excepted from the baseline (§12, §5a): this unit makes the places of the home of the account it runs as, as that account, holding no right (D-20261226-1659), and therefore has ProtectHome narrowed to tmpfs, every home hidden, and that one home bound in over it (BindPaths=), the one place of /home it sees and writes.
+X-AtomosExposure=0.8
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the places the session's parts bind are made, as their person, before the parts start
+== /etc/systemd/system/atomos-trim-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-trim-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Trim the pool data's disks
+After=atomos-pool-import-data.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools trim data
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+== /etc/systemd/system/atomos-trim-data.timer  file, 0644, 0:0
+# Written by atomos: when atomos-trim-data runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Trim the pool data's disks, now and then
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00
+RandomizedDelaySec=1d
+Persistent=yes
+Unit=atomos-trim-data.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-zfs-arc.service  file, 0644, 0:0
+# Written by atomos: the atomos-zfs-arc service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold ZFS's ARC to its share of the machine's memory
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=systemd-modules-load.service
+Before=atomos-pool-create-data.service atomos-pool-import-data.service shutdown.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=oneshot
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-pools arc
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=-/sys/module/zfs/parameters/zfs_arc_max
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+AppArmorProfile=atomos-zfs-arc
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.1
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the ARC is held to its share before any pool is read
+== /etc/systemd/system/home-ada.mount  file, 0644, 0:0
+# Written by atomos: the mount at /home/ada.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The dataset ada of the pool data
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+ada
+
+[Mount]
+What=data/ada
+Where=/home/ada
+Type=zfs
+Options=nodev,nosuid
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/local-fs.target.wants/atomos-pool-create-data.service  link to ../atomos-pool-create-data.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/atomos-pool-import-data.service  link to ../atomos-pool-import-data.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-data.service  link to ../atomos-pool-reserve-data.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/atomos-zfs-arc.service  link to ../atomos-zfs-arc.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/home-ada.mount  link to ../home-ada.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-pool-lost-data.service  link to ../atomos-pool-lost-data.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-session-places-ada.service  link to ../atomos-session-places-ada.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/zfs.target  link to /usr/lib/systemd/system/zfs.target, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-device-errors-data.timer  link to ../atomos-device-errors-data.timer, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-pool-room-data.timer  link to ../atomos-pool-room-data.timer, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-scrub-data.timer  link to ../atomos-scrub-data.timer, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-trim-data.timer  link to ../atomos-trim-data.timer, 0777, 0:0
+== /etc/systemd/system/var-lib-systemd-timers.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/systemd/timers.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=the timers' records, in a dataset of its own on the pool data (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-timers
+
+[Mount]
+What=data/atomos-timers
+Where=/var/lib/systemd/timers
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-systemd-timesync.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/systemd/timesync.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=the last time the clock was known synchronised, in a dataset of its own on the pool data (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-timesync
+
+[Mount]
+What=data/atomos-timesync
+Where=/var/lib/systemd/timesync
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-log-journal.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/log/journal.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The journal, in a dataset of its own on the pool data
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-journal
+
+[Mount]
+What=data/atomos-journal
+Where=/var/log/journal
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
+== /etc/systemd/system/zfs-zed.service.d/20-atomos.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of zfs-zed.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# zed reads the pools' events from the module this image loads: it starts
+# once the module is loaded, or its unit's condition finds no ZFS.
+[Unit]
+After=systemd-modules-load.service
+== /etc/systemd/system/zfs-zed.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of zfs-zed.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# zed reads the events of the pools from ZFS and runs a script for each, which
+# says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;
+# it opens /dev/zfs and the disks, which a script that replaces one acts on,
+# and listens on netlink to udev for a disk that comes or goes.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-storage.slice
+OOMScoreAdjust=-999
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_ADMIN
+# As root (§12b): this daemon is zed, which reads the pools' events from /dev/zfs, root's, until an account of its own is measured to do the same.
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=/dev/zfs rw
+DeviceAllow=block-sd rw
+DeviceAllow=block-virtblk rw
+DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
+RuntimeDirectory=zfs-zed
+RuntimeDirectoryPreserve=yes
+X-AtomosExposure=2.0
+== /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
+== /etc/tmpfiles.d/atomos-homes.conf  file, 0644, 0:0
+# Written by atomos: each person's home below a dataset's top made the person's where it is not there yet, and each dataset at a home given to its person (users, pools.datasets).
+# Changes here are replaced on the next build; change the configuration instead.
+d /home/ada 0700 ada ada -
+== /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
+# Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
+# Changes here are replaced on the next build; change the configuration instead.
+d /var/lib/systemd/timers 0755 root root -
+d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
+== /etc/udev/rules.d/91-atomos-zfs.rules  file, 0644, 0:0
+# Written by atomos: ZFS's device root's alone (storage, attack-r35-1).
+# Changes here are replaced on the next build; change the configuration instead.
+# ZFS's device, root's alone (attack-r35-1): no account but root opens it,
+# so no delegation stored on a dataset -- which lies outside its encryption
+# and is set without its key -- is any other account's to use.
+KERNEL=="zfs", SUBSYSTEM=="misc", MODE:="0600", OWNER:="root", GROUP:="root", OPTIONS+="static_node=zfs"
+== /home/ada  directory, 0755, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the desktop module runs:
+enable atomos-desktop.service
+enable atomos-search-feed.socket
+enable atomos-session-manager.service
+enable atomos-wake.socket
+
+# The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the media module runs:
+enable pipewire-pulse@.service 36398
+enable pipewire@.service 36398
+enable wireplumber@.service 36398
+
+# The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the storage module runs:
+enable atomos-device-errors-data.timer
+enable atomos-pool-create-data.service
+enable atomos-pool-import-data.service
+enable atomos-pool-lost-data.service
+enable atomos-pool-reserve-data.service
+enable atomos-pool-room-data.timer
+enable atomos-scrub-data.timer
+enable atomos-session-places-ada.service
+enable atomos-trim-data.timer
+enable atomos-zfs-arc.service
+enable home-ada.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+# zfs-zed.service starts because it says in the journal what the pools go through, as ZFS finds it
+enable zfs-zed.service
+# zfs.target starts because the pools' units and zed are wanted by it, and it by every start
+enable zfs.target
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

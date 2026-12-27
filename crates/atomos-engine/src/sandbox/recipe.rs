@@ -159,6 +159,10 @@ fn sources_laid(directory: &Path, sources: &[Source<'_>]) -> Result<(), std::io:
         }
         let path = directory.join(name);
         std::fs::write(&path, source.contents)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the image's tree: a recipe's source gets mode 0644 as it is laid"
+        )]
         std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
     }
     Ok(())
@@ -281,6 +285,10 @@ fn mount(place: &Path) -> Result<(PathBuf, super::room::Own), Error> {
     for (inside, mode) in super::hermetic::PLACES {
         let directory = written.join(inside.trim_start_matches('/'));
         std::fs::create_dir(&directory).map_err(at(&directory))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: a place of the build's just made in memory, given its mode"
+        )]
         std::fs::set_permissions(
             &directory,
             std::os::unix::fs::PermissionsExt::from_mode(mode),
@@ -294,6 +302,10 @@ fn mount(place: &Path) -> Result<(PathBuf, super::room::Own), Error> {
     }
     let home = merged.join(super::hermetic::HOME.trim_start_matches('/'));
     std::fs::create_dir(&home).map_err(at(&home))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the build's home just made, the build's alone"
+    )]
     std::fs::set_permissions(&home, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .map_err(at(&home))?;
     sources_copied(
@@ -357,6 +369,10 @@ fn sources_copied(sources: &Path, build: &Path) -> Result<(), Error> {
     for (name, from) in names {
         let to = build.join(name);
         std::fs::copy(&from, &to).map_err(at(&to))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: a source just copied into the build, given its mode"
+        )]
         std::fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(0o644))
             .map_err(at(&to))?;
         std::fs::File::options()

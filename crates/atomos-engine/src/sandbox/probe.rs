@@ -331,6 +331,10 @@ pub(super) fn granularity_of(work: &Path) -> Result<Option<Duration>, std::io::E
     let sampled = (0..SAMPLES)
         .map(|index| {
             let mode = if index % 2 == 0 { 0o600 } else { 0o640 };
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the probe's own file, made just above, its mode changed to read the filesystem's times"
+            )]
             file.set_permissions(std::fs::Permissions::from_mode(mode))?;
             let changed = file.metadata()?.ctime_nsec();
             Ok(u32::try_from(changed).unwrap_or(0))

@@ -1413,6 +1413,10 @@ mod tests {
         esp.keep_prefix(&prefix).expect("noted");
         let atomos = directory.path().join("EFI/ATOMOS");
         let mode = |mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, closed to provoke"
+            )]
             std::fs::set_permissions(&atomos, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("its mode");
         };
@@ -1493,6 +1497,10 @@ mod tests {
 
     /// `directory`'s mode set to `mode`.
     fn mode(directory: &Path, mode: u32) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, closed to provoke"
+        )]
         std::fs::set_permissions(
             directory,
             std::os::unix::fs::PermissionsExt::from_mode(mode),

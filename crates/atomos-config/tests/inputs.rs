@@ -244,6 +244,10 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     let ws = Workspace::new("tree-dot");
     let closed = ws.path().join("stuff/.closed");
     fs::create_dir_all(&closed).expect("create dirs");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to provoke a refusal"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
 
     let body = "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
@@ -253,6 +257,10 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
 
     // Put it back before anything can fail, or the workspace cannot be
     // removed afterwards.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
 
     without.unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)));
@@ -268,6 +276,10 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
 fn an_ordinary_mode_on_an_ordinary_source_passes() {
     let ws = Workspace::new("ordinary");
     let file = ws.write("app.conf", "key = value\n");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the file it just wrote an ordinary mode"
+    )]
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("chmod");
     let config =
         ws.config("files:\n  - from: ./app.conf\n    to: /etc/app.conf\n    mode: \"0600\"\n");
@@ -312,6 +324,10 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     let closed = ws.path().join("stuff/closed");
     fs::create_dir_all(&closed).expect("create dirs");
     fs::write(closed.join("inside"), "x").expect("write");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to provoke a refusal"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
@@ -320,6 +336,10 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
 
     assert_eq!(invalid.problem, "something inside the tree cannot be read");
@@ -339,6 +359,10 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     let listed = ws.path().join("stuff/listed");
     fs::create_dir_all(&listed).expect("create dirs");
     fs::write(listed.join("inside"), "x").expect("write");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to provoke a refusal"
+    )]
     fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
@@ -347,6 +371,10 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     fs::set_permissions(&listed, fs::Permissions::from_mode(0o755)).expect("chmod back");
 
     assert_eq!(invalid.problem, "something inside the tree cannot be read");
@@ -355,6 +383,10 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
 
 /// Set a path's permission bits, without following a link.
 fn chmod(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test sets the modes of its own workspace's fixtures"
+    )]
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
@@ -546,10 +578,18 @@ fn a_path_is_inside_its_directory_through_relative_links_alone() {
 
     let closed = ws.path().join("closed");
     fs::create_dir(&closed).expect("mkdir");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, closed to provoke"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
     let unread = walked("closed/motd", true);
     // Put it back before anything can fail, or the workspace cannot be
     // removed afterwards.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, opened again"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
     let said = atomos_error::said(&unread.expect_err("a directory that cannot be read"));
     assert!(said.starts_with("closed/motd cannot be read: "), "{said}");
@@ -882,6 +922,10 @@ fn a_test_s_file_is_one_file_and_says_its_mode_where_it_is_private() {
     }
     ws.passes(&importing("table.csv", ""));
     let private = ws.write("token", "secret-free\n");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the file it just wrote a private mode"
+    )]
     fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).expect("private");
     let invalid = expect_invalid_inputs(&ws.config(&importing("token", "")));
     assert_eq!(invalid.field, "tests.files.mode");
