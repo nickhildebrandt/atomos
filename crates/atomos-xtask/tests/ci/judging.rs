@@ -308,3 +308,52 @@ fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
         "{second:?}"
     );
 }
+
+/// Verifies: REQ-CI-780. Technique: a replay end to end of a stage whose
+/// work is counted -- runs of one commit and of forty at one time a commit,
+/// a run of forty a little more than twice as long on one tree twice, a
+/// run of twice as many commits as any before at twice the time, and one
+/// beyond its line's reach. Oracle: roadmap M0.440 -- a stage is held to
+/// what its runs took for that much work, decision 0358's rule for the same
+/// work, more work than its runs did held to the line of its levels up to
+/// `judge::REACH` spans of their counts above the most (1 to 80 reaching
+/// 475), beyond that kept and said.
+#[test]
+fn a_replay_holds_a_stage_to_its_level_for_the_work_it_did() {
+    let fixture = Fixture::new(TOOLS);
+    let history = fixture.directory.path().join("stages.tsv");
+    let mut rows = String::new();
+    for when in 0..10 {
+        let (seconds, work) = if when % 2 == 0 { (0.2, 1) } else { (4.1, 40) };
+        let _ = writeln!(
+            rows,
+            "{when}\tcommit\tc{when}\t{seconds:.1}\tok\tcommit\t{seconds:.1}\t{work}"
+        );
+    }
+    rows.push_str(
+        "10\tcommit\tc10\t8.3\tok\tcommit\t8.3\t40\n\
+         11\tcommit\tc10\t8.4\tok\tcommit\t8.4\t40\n\
+         12\tcommit\tc12\t8.2\tok\tcommit\t8.2\t80\n\
+         13\tcommit\tc13\t8.2\tok\tcommit\t8.2\t500\n",
+    );
+    std::fs::write(&history, rows).expect("written");
+    let path = history.display().to_string();
+    let said = fixture.xtask(&["judge", "--replay", &path, "commit"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let lines: Vec<&str> = said.output.lines().collect();
+    assert_eq!(lines.len(), 3, "{said:?}");
+    assert!(
+        lines[0].starts_with("slow\tc10\tcommit\t8 s\tits level 4.1 s of 10 for 40 commits, +"),
+        "{said:?}"
+    );
+    assert!(
+        lines[1].starts_with("slow-again\tc10\tcommit\t8 s\tits level 4.1 s of 10 for 40 commits"),
+        "{said:?}"
+    );
+    assert_eq!(
+        lines[2],
+        "judged 14: {'new': 6, 'ok': 6, 'slow': 1, 'slow-again': 1}; 1 of 14 runs would have \
+         failed",
+        "{said:?}"
+    );
+}

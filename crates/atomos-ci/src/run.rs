@@ -193,6 +193,10 @@ pub struct Done {
     /// of it that was waited for ([`crate::process::Started::processor`]);
     /// none where it never started.
     pub processor: Option<Duration>,
+    /// How many units of work it did, where its stage counts them
+    /// ([`crate::model::Stage::counted`]) and its program said it in its
+    /// slot ([`crate::inputs::WORK`]); none otherwise.
+    pub work: Option<u64>,
 }
 
 /// What a run did.
@@ -277,6 +281,7 @@ struct Unjudged {
 struct Slot {
     log: PathBuf,
     skips: PathBuf,
+    work: PathBuf,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
@@ -396,6 +401,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                     outcome: Outcome::NotRun,
                     ran: None,
                     processor: None,
+                    work: None,
                 })
             })
             .collect(),
@@ -459,6 +465,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
             Slot {
                 log: named(setting.directory, &id, "log"),
                 skips: named(setting.directory, &id, "skips"),
+                work: named(setting.directory, &id, "work"),
                 running: None,
                 done: None,
                 relayed: 0,
@@ -470,7 +477,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
 }
 
 /// The file of the job `id` in the run's `directory` with `extension`: its
-/// log, its skips, its verdict.
+/// log, its skips, its work, its verdict.
 pub(crate) fn named(directory: &Path, id: &str, extension: &str) -> PathBuf {
     directory.join(format!("{}.{extension}", id.replace('/', "-")))
 }
@@ -528,7 +535,8 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 
 /// A job started: its program, in a group of its own -- the driver's own
 /// work its own program's job (`cargo xtask job <id>`), told where to say
-/// what it skipped, as a stage of the shell script is.
+/// what it skipped, as a stage of the shell script is, and how much work it
+/// did.
 fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
     let program = match &job.work {
@@ -547,7 +555,8 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(crate::task::JOB)
             .arg(job.id())
             .args(own.handed())
-            .env(crate::inputs::SKIPS, &slot.skips),
+            .env(crate::inputs::SKIPS, &slot.skips)
+            .env(crate::inputs::WORK, &slot.work),
     };
     setting
         .environment
@@ -643,7 +652,17 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         outcome,
         ran: Some((at, ran)),
         processor,
+        work: work.is_own().then(|| worked(&slot.work)).flatten(),
     }))
+}
+
+/// How many units of work a job of the driver's own said it did, in its
+/// slot's `file` ([`crate::inputs::WORK`]): a whole number and a line end.
+/// None where it said nothing -- a job whose stage counts no work -- or
+/// what is no count, which judges its time by nothing
+/// ([`crate::judge::judged_work`]).
+fn worked(file: &Path) -> Option<u64> {
+    std::fs::read_to_string(file).ok()?.trim_end().parse().ok()
 }
 
 /// The outcome of a test job whose program came out `unjudged`, once the
@@ -1050,6 +1069,29 @@ mod tests {
         }
     }
 
+    // Requirement: the work a job of the driver's own said in its slot is
+    // read as it ends (roadmap M0.440), and what is no count is none, which
+    // judges its time by nothing. Technique: partition of the slot's file
+    // (a count as the job writes it, nought, none there, empty, a word, a
+    // negative). Oracle: the form the job writes (crate::task's
+    // `work_said`): a whole number and a line end.
+    #[test]
+    fn a_job_s_work_is_read_from_its_slot() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let file = directory.path().join("commit-messages.work");
+        assert_eq!(super::worked(&file), None);
+        for (said, read) in [
+            ("40\n", Some(40)),
+            ("0\n", Some(0)),
+            ("", None),
+            ("many\n", None),
+            ("-1\n", None),
+        ] {
+            std::fs::write(&file, said).expect("written");
+            assert_eq!(super::worked(&file), read, "{said:?}");
+        }
+    }
+
     // Requirement: a failed job of the driver's own is named in the summary
     // by what it said of why, as a thread of the driver's was (decision
     // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
@@ -1113,6 +1155,7 @@ mod tests {
             .expect("started");
         let mut slot = Slot {
             skips: log.with_extension("skips"),
+            work: log.with_extension("work"),
             log,
             running: Some(Supervised {
                 started,
@@ -1229,11 +1272,13 @@ mod tests {
         Slot {
             log: log.to_owned(),
             skips: log.with_extension("skips"),
+            work: log.with_extension("work"),
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),
                 ran: None,
                 processor: None,
+                work: None,
             }),
             relayed: 0,
             judging: None,

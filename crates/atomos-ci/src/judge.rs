@@ -77,6 +77,7 @@
 use std::fmt::Write as _;
 
 use crate::history::Row;
+use crate::model::{Stage, Unit};
 
 /// Which of a run's times the judge holds to its level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +178,9 @@ pub struct Run<'a> {
     pub result: &'a str,
     /// The tree it ran on.
     pub tree: &'a str,
+    /// How many units of its work it did, where its stage counts them
+    /// ([`counted`]).
+    pub work: Option<u64>,
 }
 
 /// The median of `values`, as Python's `statistics.median` takes it: the
@@ -200,13 +204,21 @@ fn robust(values: &[f64]) -> (f64, f64) {
 }
 
 /// This machine's own spread in the tier, in the logarithm: of every
-/// passing run of every test from its test's median, in the `time` judged.
+/// passing run of every test from its test's median, in the `time` judged
+/// -- but a stage whose work is the change's size ([`counted`]), whose
+/// spread about one median is its work's, never the machine's.
 #[must_use]
 pub fn pooled(history: &[Row], tier: &str, time: Time) -> f64 {
+    let counted: Vec<&str> = Stage::ALL
+        .into_iter()
+        .filter(|stage| stage.counted().is_some())
+        .map(Stage::word)
+        .collect();
     let mut by_test: Vec<(&str, Vec<f64>)> = Vec::new();
     for row in history {
         if row.tier == tier
             && passing(&row.result)
+            && !counted.contains(&row.name.as_str())
             && let Some(seconds) = time.of(row)
         {
             let log = logarithm(seconds);
@@ -231,7 +243,8 @@ pub fn pooled(history: &[Row], tier: &str, time: Time) -> f64 {
 }
 
 /// The test's runs in the tier, in order: its seconds of the `time`
-/// judged, its result and its tree; a row that says no such time is none.
+/// judged, its result, its tree and its work; a row that says no such time
+/// is none.
 #[must_use]
 pub fn runs_of<'a>(history: &'a [Row], tier: &str, test: &str, time: Time) -> Vec<Run<'a>> {
     history
@@ -242,6 +255,7 @@ pub fn runs_of<'a>(history: &'a [Row], tier: &str, test: &str, time: Time) -> Ve
                 seconds: time.of(row)?,
                 result: row.result.as_str(),
                 tree: row.tree.as_str(),
+                work: row.work,
             })
         })
         .collect()
@@ -249,8 +263,8 @@ pub fn runs_of<'a>(history: &'a [Row], tier: &str, test: &str, time: Time) -> Ve
 
 /// The runs a test is held to: its passing ones since its level last moved
 /// -- the run that moved it and the two passing before it -- the last
-/// [`LEVEL`] of them, in the logarithm.
-fn level_of(runs: &[Run<'_>]) -> Vec<f64> {
+/// [`LEVEL`] of them, by their places in `runs`.
+fn held(runs: &[Run<'_>]) -> Vec<usize> {
     let passing_or_slow: Vec<usize> = runs
         .iter()
         .enumerate()
@@ -263,12 +277,18 @@ fn level_of(runs: &[Run<'_>]) -> Vec<f64> {
             start = passing_or_slow[position.saturating_sub(2)];
         }
     }
-    let logs: Vec<f64> = runs[start..]
-        .iter()
-        .filter(|run| passing(run.result))
-        .map(|run| logarithm(run.seconds))
+    let places: Vec<usize> = (start..runs.len())
+        .filter(|index| passing(runs[*index].result))
         .collect();
-    logs[logs.len().saturating_sub(LEVEL)..].to_vec()
+    places[places.len().saturating_sub(LEVEL)..].to_vec()
+}
+
+/// The runs a test is held to ([`held`]), in the logarithm.
+fn level_of(runs: &[Run<'_>]) -> Vec<f64> {
+    held(runs)
+        .into_iter()
+        .map(|index| logarithm(runs[index].seconds))
+        .collect()
 }
 
 /// How far above its level, in seconds, a run of a test held to the runs
@@ -305,20 +325,33 @@ impl Verdict {
 /// machine's spread `floor`.
 #[must_use]
 pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict {
+    judged_for(runs, seconds, floor, tree, "")
+}
+
+/// A run kept and judged by nothing, `words` saying why: its level holds
+/// nothing to judge it by.
+fn unjudged(words: String) -> Verdict {
+    Verdict {
+        verdict: NEW,
+        kept: "ok",
+        words,
+    }
+}
+
+/// The verdict on a run of `seconds` on the tree `tree` after `runs`, this
+/// machine's spread `floor`, its level said `held_for` what it is a level
+/// of, where that is not the test's whole: the work of a [`counted`] run.
+fn judged_for(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str, held_for: &str) -> Verdict {
     let logs = level_of(runs);
     if logs.len() < FEWEST {
-        return Verdict {
-            verdict: NEW,
-            kept: "ok",
-            words: format!("{} runs before, too few to judge by", logs.len()),
-        };
+        return unjudged(format!("{} runs before, too few to judge by", logs.len()));
     }
     let (middle, spread) = robust(&logs);
     let spread = spread.max(floor);
     let level = middle.exp();
     let away = (logarithm(seconds) - middle) / spread;
     let words = format!(
-        "its level {level:.1} s of {}, {away:+.1} spreads",
+        "its level {level:.1} s of {}{held_for}, {away:+.1} spreads",
         logs.len()
     );
     // More than twice its level, and more than its margin above it, which
@@ -382,6 +415,246 @@ pub fn judged(runs: &[Run<'_>], seconds: f64, floor: f64, tree: &str) -> Verdict
     Verdict::of("high", words)
 }
 
+/// The level of a stage whose work has a count ([`counted`]) at each count
+/// its held runs did: the times those runs took, made never to fall as the
+/// work grows -- more work never takes less time -- by the fewest moves
+/// that keep each count's time the median of the runs it pools with, the
+/// pool-adjacent-violators algorithm in its median's form (Robertson,
+/// Wright and Dykstra, *Order Restricted Statistical Inference*, 1988, the
+/// isotonic regression under absolute deviations). Between two of its
+/// counts its level lies on the line through them: a fixed start and a time
+/// per unit, of the work its runs did on either side. Below the fewest it
+/// is the fewest's level -- less work never takes more time -- and above
+/// the most it lies on the line through its lowest and its highest level,
+/// never below the highest: the medians of the pools at either end, its
+/// two ends as far apart as the held counts go, so that one run's noise at
+/// either moves its slope the least -- of the lines measurement 0437
+/// compared beyond the held counts the one with the fewest slow verdicts
+/// and the most runs five times as slow caught. A pool at the top is often
+/// one run's; ends held to pools of three runs or more made the line
+/// flatter and said more runs slow (0437).
+#[derive(Debug, Clone, PartialEq)]
+struct Levels {
+    /// Each count held, the fewest first, and its time held.
+    at: Vec<(u64, f64)>,
+    /// The time a unit more takes above the most held: the slope of the
+    /// line through the lowest and the highest level, never falling.
+    rate: f64,
+}
+
+/// How far a stage's line reaches beyond its held counts, in spans of them
+/// (the most less the fewest): a run more than five spans above the most
+/// is kept and said extrapolated, judged by nothing -- the error of a
+/// slope grows with the distance over the span it was read from, so that a
+/// level of counts close together reaches as little. Within five spans its
+/// line caught a run five times as slow in 414 of 417 runs, beyond them in
+/// 19 of 31 (measurement 0437).
+pub const REACH: u64 = 5;
+
+impl Levels {
+    /// The levels of `runs`, each its work and its seconds; none of no run.
+    fn of(runs: &[(u64, f64)]) -> Option<Self> {
+        let mut sorted = runs.to_vec();
+        sorted.sort_by_key(|(work, _)| *work);
+        // Each count's runs together, then pooled with the count before
+        // while that one's median is the higher.
+        let mut pools: Vec<(Vec<u64>, Vec<f64>)> = Vec::new();
+        for (work, seconds) in sorted {
+            match pools.last_mut() {
+                Some((counts, times)) if counts.last() == Some(&work) => times.push(seconds),
+                _ => pools.push((vec![work], vec![seconds])),
+            }
+        }
+        let mut monotone: Vec<(Vec<u64>, Vec<f64>)> = Vec::new();
+        for mut pool in pools {
+            while let Some((mut counts, mut times)) =
+                monotone.pop_if(|before| median(&before.1) > median(&pool.1))
+            {
+                counts.extend(pool.0);
+                times.extend(pool.1);
+                pool = (counts, times);
+            }
+            monotone.push(pool);
+        }
+        let at: Vec<(u64, f64)> = monotone
+            .iter()
+            .flat_map(|(counts, times)| {
+                let level = median(times);
+                counts.iter().map(move |count| (*count, level))
+            })
+            .collect();
+        let (&(fewest, low), &(most, high)) = (at.first()?, at.last()?);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count of units of a stage's work, far below 2^52"
+        )]
+        let rate = if most > fewest {
+            ((high - low) / (most - fewest) as f64).max(0.0)
+        } else {
+            0.0
+        };
+        Some(Self { at, rate })
+    }
+
+    /// Where `work` lies among the counts held.
+    fn place(&self, work: u64) -> Place {
+        let (fewest, most) = self.range();
+        if work < fewest.0 {
+            return Place::Below(fewest);
+        }
+        if work > most.0 {
+            return Place::Above(most);
+        }
+        let after = self.at.partition_point(|(count, _)| *count < work);
+        let next = self.at[after];
+        if next.0 == work {
+            Place::Held(next)
+        } else {
+            Place::Between(self.at[after - 1], next)
+        }
+    }
+
+    /// The fewest and the most units its runs did, each with its level.
+    fn range(&self) -> ((u64, f64), (u64, f64)) {
+        (self.at[0], self.at[self.at.len() - 1])
+    }
+
+    /// The level at `work`: on the line through the counts held on either
+    /// side of it, the fewest's below them, and on the line of its levels
+    /// above them.
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a count of units of a stage's work, far below 2^52"
+    )]
+    fn at(&self, work: u64) -> f64 {
+        match self.place(work) {
+            Place::Below((_, level)) | Place::Held((_, level)) => level,
+            Place::Between((fewer, low), (more, high)) => {
+                low + (high - low) * ((work - fewer) as f64 / (more - fewer) as f64)
+            }
+            Place::Above((most, high)) => high + self.rate * (work - most) as f64,
+        }
+    }
+
+    /// What the level at `work` is, of `unit`: the count it is held at, the
+    /// two it lies between, or the end of the held counts it lies beyond.
+    fn said(&self, work: u64, unit: Unit) -> String {
+        let work_said = unit.of(work);
+        match self.place(work) {
+            Place::Held(_) => format!(" for {work_said}"),
+            Place::Between((fewer, low), (more, high)) => format!(
+                " for {work_said}, between {low:.1} s for {fewer} and {high:.1} s for {}",
+                unit.of(more)
+            ),
+            Place::Below((fewest, low)) => format!(
+                " for {work_said}, below the fewest held, {low:.1} s for {}",
+                unit.of(fewest)
+            ),
+            Place::Above((most, high)) => format!(
+                " for {work_said}, above the most held, {high:.1} s for {} and {:.3} s a {} more",
+                unit.of(most),
+                self.rate,
+                unit.one
+            ),
+        }
+    }
+}
+
+/// Where a count of units lies among the counts a stage's level holds
+/// ([`Levels`]), each count with its level.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Place {
+    /// Below the fewest.
+    Below((u64, f64)),
+    /// One of them.
+    Held((u64, f64)),
+    /// Between two of them.
+    Between((u64, f64), (u64, f64)),
+    /// Above the most.
+    Above((u64, f64)),
+}
+
+/// The verdict on a run of a stage whose work has a count, in `unit`
+/// ([`crate::model::Stage::counted`]; roadmap M0.440): `seconds` that did
+/// `work` units, on the tree `tree`, after `runs`, this machine's spread
+/// `floor`. Its level is what its runs held (`held`) took for that much
+/// work (`Levels`), so that a train of a hundred commits is held to a
+/// hundred commits' time and a lane's one commit to one's: each run before
+/// is taken as it would have been at `work`, its seconds and the level's
+/// difference between its work and this run's, and then judged as any run
+/// is ([`judged`]) -- the owner's rule, more than twice its level in two
+/// runs of one tree, is the same rule for the same work. A run before that
+/// says no work is none of it. A run of less work than its held runs did is
+/// held to the fewest's level, and one of more to the line of its levels,
+/// up to [`REACH`] spans of the held counts above the most; beyond that the
+/// line is extrapolated too far to judge by, and the run is kept and judged
+/// by nothing, said `new`, the run kept giving the next one a level there
+/// (the coordinator's ruling of 2026-12-26 on the review of commitperunit,
+/// finding 1; measurement 0437).
+#[must_use]
+pub fn counted(
+    runs: &[Run<'_>],
+    (seconds, work): (f64, u64),
+    unit: Unit,
+    floor: f64,
+    tree: &str,
+) -> Verdict {
+    let counted: Vec<(Run<'_>, u64)> = runs
+        .iter()
+        .filter_map(|run| Some((*run, run.work?)))
+        .collect();
+    let plain: Vec<Run<'_>> = counted.iter().map(|(run, _)| *run).collect();
+    let places = held(&plain);
+    let pairs: Vec<(u64, f64)> = places
+        .iter()
+        .map(|index| (counted[*index].1, counted[*index].0.seconds))
+        .collect();
+    let levels = match Levels::of(&pairs) {
+        Some(levels) if pairs.len() >= FEWEST => levels,
+        _ => return unjudged(format!("{} runs before, too few to judge by", pairs.len())),
+    };
+    let ((fewest, _), (most, _)) = levels.range();
+    if work.saturating_sub(most) > (most - fewest).saturating_mul(REACH) {
+        return unjudged(format!(
+            "{}, more than {REACH} times the span of its level's runs, {fewest} to {most}, above \
+             the most, so its line extrapolated that far judges nothing",
+            unit.of(work)
+        ));
+    }
+    let level = levels.at(work);
+    let taken: Vec<Run<'_>> = counted
+        .iter()
+        .map(|(run, did)| Run {
+            seconds: (level + (run.seconds - levels.at(*did))).max(0.0),
+            ..*run
+        })
+        .collect();
+    judged_for(&taken, seconds, floor, tree, &levels.said(work, unit))
+}
+
+/// The verdict on a run of a stage, or of a test, `unit` what its work is
+/// counted in where it is counted, and `work` how much it did, where its
+/// job said it: [`counted`] where both are, [`judged`] where it is not
+/// counted, and kept and judged by nothing where its work was not said --
+/// as the driver judges a stage's time, and the replay each row.
+#[must_use]
+pub fn judged_work(
+    runs: &[Run<'_>],
+    (seconds, work): (f64, Option<u64>),
+    unit: Option<Unit>,
+    floor: f64,
+    tree: &str,
+) -> Verdict {
+    match (unit, work) {
+        (None, _) => judged(runs, seconds, floor, tree),
+        (Some(unit), Some(work)) => counted(runs, (seconds, work), unit, floor, tree),
+        (Some(unit), None) => unjudged(format!(
+            "its {} were not counted, so none to judge by",
+            unit.many
+        )),
+    }
+}
+
 /// Each test's phases in a run, by its record, and the history of phases
 /// the runs before it kept.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -435,6 +708,7 @@ impl Phases {
                     tree: tree.to_owned(),
                     seconds: *seconds,
                     processor: None,
+                    work: None,
                     result: kept.to_owned(),
                     name: phase_named(test, phase),
                 })
@@ -604,9 +878,10 @@ pub fn replay(history: &[Row], tier: &str, time: Time) -> String {
             seen.push(entry.clone());
             continue;
         }
-        let verdict = judged(
+        let verdict = judged_work(
             &runs_of(&seen, tier, &entry.name, time),
-            seconds,
+            (seconds, entry.work),
+            entry.name.parse::<Stage>().ok().and_then(Stage::counted),
             pooled(&seen, tier, time),
             &entry.tree,
         );
@@ -650,11 +925,12 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FEWEST, MARGIN_MOST, Malformed, Phases, Recorded, Run, SLOW, SLOW_AGAIN, Time,
-        UNKNOWN_TREE, UNRECORDED, grown, judge, judged, level_of, median, phase_named, phases_of,
-        pooled, replay, runs_of,
+        FEWEST, Levels, MARGIN_MOST, Malformed, NEW, Phases, REACH, Recorded, Run, SLOW,
+        SLOW_AGAIN, Time, UNKNOWN_TREE, UNRECORDED, counted, grown, judge, judged, judged_work,
+        level_of, median, phase_named, phases_of, pooled, replay, runs_of,
     };
     use crate::history::Row;
+    use crate::model::{Stage, Unit};
 
     fn row(when: u64, test: &str, seconds: f64, result: &str) -> Row {
         Row {
@@ -665,6 +941,7 @@ mod tests {
             result: result.to_owned(),
             name: test.to_owned(),
             processor: None,
+            work: None,
         }
     }
 
@@ -676,6 +953,7 @@ mod tests {
                 seconds: *seconds,
                 result: "ok",
                 tree: "elsewhere",
+                work: None,
             })
             .collect()
     }
@@ -705,11 +983,13 @@ mod tests {
                 seconds: 10.0,
                 result: "ok",
                 tree: "a",
+                work: None,
             },
             Run {
                 seconds: 11.0,
                 result: "failed",
                 tree: "a",
+                work: None,
             },
         ];
         let verdict = judged(&runs, 100.0, 0.1, "a");
@@ -767,6 +1047,7 @@ mod tests {
             seconds: 201.0,
             result: SLOW,
             tree: "a",
+            work: None,
         });
         // A second run of the same tree, more than twice: it fails.
         let second = judged(&runs, 230.0, 0.1, "a");
@@ -789,6 +1070,7 @@ mod tests {
             seconds: 300.0,
             result: SLOW,
             tree: UNKNOWN_TREE,
+            work: None,
         });
         assert_eq!(judged(&unknown, 300.0, 0.1, UNKNOWN_TREE).verdict, SLOW);
         assert_eq!(judged(&unknown, 300.0, 0.1, "").verdict, SLOW);
@@ -799,6 +1081,7 @@ mod tests {
             seconds: 300.0,
             result: "failed",
             tree: "a",
+            work: None,
         });
         assert_eq!(judged(&failed, 300.0, 0.1, "a").verdict, SLOW);
     }
@@ -811,6 +1094,7 @@ mod tests {
             seconds: slow,
             result: SLOW,
             tree,
+            work: None,
         });
         runs
     }
@@ -946,6 +1230,7 @@ mod tests {
                 seconds: first,
                 result: found.kept,
                 tree: "broken",
+                work: None,
             });
             let failed = judged(&kept, second, 0.1, "broken");
             assert_eq!(
@@ -969,11 +1254,13 @@ mod tests {
             seconds: 200.0,
             result: SLOW,
             tree: "a",
+            work: None,
         });
         runs.push(Run {
             seconds: 201.0,
             result: "high",
             tree: "b",
+            work: None,
         });
         let moved = judged(&runs, 202.0, 0.1, "c");
         assert_eq!(moved.verdict, "moved");
@@ -1007,11 +1294,13 @@ mod tests {
             seconds: 300.0,
             result: SLOW,
             tree: "a",
+            work: None,
         });
         again.push(Run {
             seconds: 300.0,
             result: SLOW_AGAIN,
             tree: "a",
+            work: None,
         });
         // Of the same tree, a third: failed, never taken for the level.
         assert_eq!(judged(&again, 300.0, 0.1, "a").verdict, SLOW_AGAIN);
@@ -1024,6 +1313,7 @@ mod tests {
                 seconds: 400.0,
                 result: SLOW,
                 tree,
+                work: None,
             });
         }
         assert_eq!(judged(&agreeing, 400.0, 0.1, "b").verdict, SLOW_AGAIN);
@@ -1400,6 +1690,510 @@ mod tests {
         assert_eq!(Time::Processor.of(&history[6]), None);
     }
 
+    /// Verifies: REQ-CI-780. Technique: partition of a history's rows (a
+    /// stage that counts its work, one that does not). Oracle: roadmap
+    /// M0.440 -- the machine's own spread is pooled without the stages
+    /// whose spread about one median is their work's.
+    #[test]
+    fn the_machine_s_spread_leaves_out_a_stage_whose_work_is_counted() {
+        let steady: Vec<Row> = (0..40)
+            .zip([10.0, 11.0, 9.0, 10.5].iter().cycle())
+            .map(|(when, seconds)| row(when, "lint", *seconds, "ok"))
+            .collect();
+        let mut both = steady.clone();
+        for (when, seconds) in (40..80).zip([0.1, 2.0, 0.4, 1.6].iter().cycle()) {
+            both.push(row(when, "commit", *seconds, "ok"));
+            both.push(row(when, "secrets", seconds * 10.0, "ok"));
+        }
+        let alone = pooled(&steady, "release", Time::Wall);
+        assert!(alone > super::UNSAID_SPREAD / 2.0, "{alone}");
+        assert!((pooled(&both, "release", Time::Wall) - alone).abs() < f64::EPSILON);
+        // The same rows under a name no stage counts widen it.
+        let named: Vec<Row> = both
+            .iter()
+            .map(|row| Row {
+                name: format!("{}s", row.name),
+                ..row.clone()
+            })
+            .collect();
+        assert!(pooled(&named, "release", Time::Wall) > alone);
+    }
+
+    /// What the commit stage's work is counted in.
+    fn commits() -> Unit {
+        Stage::Commit
+            .counted()
+            .expect("the commit stage counts its commits")
+    }
+
+    /// Runs of a stage whose work is counted, each `(work, seconds)` kept
+    /// `ok` on a tree of its own.
+    fn worked(runs: &[(u64, f64)]) -> Vec<Run<'static>> {
+        runs.iter()
+            .map(|(work, seconds)| Run {
+                seconds: *seconds,
+                result: "ok",
+                tree: "elsewhere",
+                work: Some(*work),
+            })
+            .collect()
+    }
+
+    /// Ten runs, five of one commit and five of forty, at a fixed start of
+    /// 0.1 s and 0.1 s a commit, in turn.
+    fn one_and_forty() -> Vec<Run<'static>> {
+        worked(&[(1, 0.2), (40, 4.1)].repeat(5))
+    }
+
+    /// Verifies: REQ-CI-780. Technique: equivalence partitions of a run's
+    /// work against its level's -- at one count held, at the other, between
+    /// them -- with the same history judged by one level as before roadmap
+    /// M0.440. Oracle: the brief commitperunit (roadmap M0.440): a history
+    /// of one and of forty commits at the same time a commit, neither
+    /// slow; one level for both says the forty slow.
+    #[test]
+    fn a_run_of_one_commit_and_one_of_forty_at_the_same_time_a_commit_are_not_slow() {
+        let runs = one_and_forty();
+        let one = counted(&runs, (0.2, 1), commits(), 0.1, "a");
+        assert_eq!(
+            (one.verdict, one.words.as_str()),
+            ("ok", "its level 0.2 s of 10 for 1 commit, +0.0 spreads")
+        );
+        let forty = counted(&runs, (4.1, 40), commits(), 0.1, "a");
+        assert_eq!(
+            (forty.verdict, forty.words.as_str()),
+            ("ok", "its level 4.1 s of 10 for 40 commits, +0.0 spreads")
+        );
+        // Between two counts held: on the line through them.
+        let twenty = counted(&runs, (2.1, 20), commits(), 0.1, "a");
+        assert_eq!(
+            (twenty.verdict, twenty.words.as_str()),
+            (
+                "ok",
+                "its level 2.1 s of 10 for 20 commits, between 0.2 s for 1 and 4.1 s for 40 \
+                 commits, +0.0 spreads"
+            )
+        );
+        // One level for both, as the commit stage was judged before: the
+        // forty commits more than twice it.
+        assert_eq!(judged(&runs, 4.1, 0.1, "a").verdict, SLOW);
+    }
+
+    /// Verifies: REQ-CI-780. Technique: boundary values at twice the
+    /// level for the work -- exactly twice the time a commit, and a little
+    /// more -- of a stage with no fixed start, between counts too, each
+    /// judged twice on one tree. Oracle: decision 0358's rule for the same
+    /// work: more than twice its level in two runs of one tree fails.
+    #[test]
+    fn more_than_twice_the_time_a_commit_is_slow_and_again_fails() {
+        let runs = worked(&[(1, 0.1), (40, 4.0)].repeat(5));
+        assert_eq!(
+            counted(&runs, (8.0, 40), commits(), 0.1, "a").verdict,
+            "high"
+        );
+        let first = counted(&runs, (8.2, 40), commits(), 0.1, "a");
+        assert_eq!(first.verdict, SLOW, "{}", first.words);
+        assert!(
+            first
+                .words
+                .starts_with("its level 4.0 s of 10 for 40 commits, +"),
+            "{}",
+            first.words
+        );
+        let mut again = runs.clone();
+        again.push(Run {
+            seconds: 8.2,
+            result: SLOW,
+            tree: "a",
+            work: Some(40),
+        });
+        assert_eq!(
+            counted(&again, (8.3, 40), commits(), 0.1, "a").verdict,
+            SLOW_AGAIN
+        );
+        // Between the counts held: twenty commits held to 2.0 s.
+        assert_eq!(
+            counted(&runs, (4.0, 20), commits(), 0.1, "a").verdict,
+            "high"
+        );
+        assert_eq!(counted(&runs, (4.2, 20), commits(), 0.1, "a").verdict, SLOW);
+    }
+
+    /// Verifies: REQ-CI-780. Technique: equivalence partitions of where a
+    /// run's work lies against what its level holds -- below the fewest,
+    /// above the most within [`REACH`] and beyond it -- and of what a level
+    /// holds: runs of one count only, runs that say no work, fewer than
+    /// five, a run whose work was not said, a stage that counts none.
+    /// Oracle: the coordinator's ruling of 2026-12-26 on the review of
+    /// commitperunit (finding 1): less work held to the fewest's level,
+    /// more to the line of its levels, beyond its reach said extrapolated
+    /// and kept, failing nothing.
+    #[test]
+    fn work_beyond_the_held_counts_is_judged_up_to_the_reach_and_said() {
+        // Runs of one commit and of two: a span of one, reaching to seven.
+        let ones = worked(&[(1, 0.2), (2, 0.2)].repeat(3));
+        let four = counted(&ones, (0.2, 4), commits(), 0.1, "a");
+        assert_eq!(
+            (four.verdict, four.words.as_str()),
+            (
+                "ok",
+                "its level 0.2 s of 6 for 4 commits, above the most held, 0.2 s for 2 commits and \
+                 0.000 s a commit more, +0.0 spreads"
+            )
+        );
+        let forty = counted(&ones, (4.1, 40), commits(), 0.1, "a");
+        assert_eq!(
+            (forty.verdict, forty.kept, forty.words.as_str()),
+            (
+                NEW,
+                "ok",
+                "40 commits, more than 5 times the span of its level's runs, 1 to 2, above the \
+                 most, so its line extrapolated that far judges nothing"
+            )
+        );
+        // At the reach, judged; a unit beyond it, not.
+        assert_eq!(counted(&ones, (0.2, 7), commits(), 0.1, "a").verdict, "ok");
+        assert_eq!(counted(&ones, (0.2, 8), commits(), 0.1, "a").verdict, NEW);
+        // One level judged the forty slow.
+        assert_eq!(judged(&ones, 4.1, 0.1, "a").verdict, SLOW);
+        // Runs of one count only span nothing: no count above it is judged,
+        // the next run kept there giving the level its span.
+        let one_count = worked(&[(1, 0.2); 6]);
+        assert_eq!(
+            counted(&one_count, (0.2, 1), commits(), 0.1, "a").verdict,
+            "ok"
+        );
+        assert_eq!(
+            counted(&one_count, (0.2, 2), commits(), 0.1, "a").verdict,
+            NEW
+        );
+        let none = counted(&ones, (0.1, 0), commits(), 0.1, "a");
+        assert_eq!(
+            (none.verdict, none.words.as_str()),
+            (
+                "ok",
+                "its level 0.2 s of 6 for 0 commits, below the fewest held, 0.2 s for 1 commit, \
+                 -6.9 spreads"
+            )
+        );
+        // Runs that say no work are no runs of it.
+        let mut unsaid = passed(&[0.2; 6]);
+        unsaid.extend(worked(&[(1, 0.2); 3]));
+        assert_eq!(
+            counted(&unsaid, (0.2, 1), commits(), 0.1, "a").words,
+            "3 runs before, too few to judge by"
+        );
+        let not_counted = judged_work(&ones, (0.2, None), Some(commits()), 0.1, "a");
+        assert_eq!(
+            (
+                not_counted.verdict,
+                not_counted.kept,
+                not_counted.words.as_str()
+            ),
+            (
+                NEW,
+                "ok",
+                "its commits were not counted, so none to judge by"
+            )
+        );
+        // A stage that counts nothing is judged as any test is.
+        assert_eq!(
+            judged_work(&passed(&[100.0; 6]), (300.0, Some(3)), None, 0.1, "a"),
+            judged(&passed(&[100.0; 6]), 300.0, 0.1, "a")
+        );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: breakers -- a stage five times
+    /// slower than its line says, at work below its held counts and above
+    /// them up to [`REACH`] spans, judged twice on one tree; the same work
+    /// at its line's time beside it; and the bound below the held counts,
+    /// which is the fewest's level, not the line's. Oracle: the
+    /// coordinator's ruling of 2026-12-26 on the review of commitperunit
+    /// (finding 1): "a stage five times slower above the range and below
+    /// it is red", below it judged against the lowest level.
+    #[test]
+    fn a_stage_five_times_slower_below_or_above_its_held_counts_fails() {
+        // A fixed start of a second and a tenth a commit, ten to forty: a
+        // span of thirty, reaching to 190.
+        let runs = worked(&[(10, 2.0), (20, 3.0), (30, 4.0), (40, 5.0)].repeat(2));
+        for (work, line) in [(2, 1.2), (100, 11.0), (190, 20.0)] {
+            assert_eq!(
+                counted(&runs, (line, work), commits(), 0.1, "a").verdict,
+                "ok",
+                "{work} commits at its line's time"
+            );
+            let slower = line * 5.0;
+            let first = counted(&runs, (slower, work), commits(), 0.1, "a");
+            assert_eq!(first.verdict, SLOW, "{}", first.words);
+            let mut again = runs.clone();
+            again.push(Run {
+                seconds: slower,
+                result: SLOW,
+                tree: "a",
+                work: Some(work),
+            });
+            let failed = counted(&again, (slower, work), commits(), 0.1, "a");
+            assert_eq!(failed.verdict, SLOW_AGAIN, "{}", failed.words);
+        }
+        // Below: held to the fewest's level, not the line's 1.2 s.
+        assert!(
+            counted(&runs, (6.0, 2), commits(), 0.1, "a")
+                .words
+                .starts_with("its level 2.0 s of 8 for 2 commits, below the fewest held"),
+        );
+        // Above: on the line of its levels.
+        assert!(
+            counted(&runs, (55.0, 100), commits(), 0.1, "a")
+                .words
+                .starts_with(
+                    "its level 11.0 s of 8 for 100 commits, above the most held, 5.0 s for 40 \
+                     commits and 0.100 s a commit more"
+                ),
+        );
+        // Below, five times what the line would say is slow only where it
+        // is more than twice the fewest's level: held from thirty commits
+        // on, two commits at five times 1.2 s are under twice 4.0 s.
+        let from_thirty = worked(&[(30, 4.0), (40, 5.0)].repeat(3));
+        assert_eq!(
+            counted(&from_thirty, (6.0, 2), commits(), 0.1, "a").verdict,
+            "high"
+        );
+        assert_eq!(
+            counted(&from_thirty, (8.2, 2), commits(), 0.1, "a").verdict,
+            SLOW
+        );
+    }
+
+    /// Verifies: REQ-CI-780. Technique: example of each move of the
+    /// pool-adjacent-violators algorithm -- a count quicker than the one
+    /// before pooled with it, a count's runs taken together, a pool that
+    /// takes the next -- and boundary values of a count: below the fewest,
+    /// at one, between two, beyond the most; a level of one count, whose
+    /// line is flat. Oracle: the isotonic regression under absolute
+    /// deviations (Robertson, Wright and Dykstra 1988), and the line
+    /// through its lowest and highest level, worked by hand.
+    #[test]
+    fn a_level_never_falls_as_the_work_grows_and_lies_on_a_line_between_counts() {
+        let levels = Levels::of(&[
+            (20, 0.9),
+            (1, 0.5),
+            (10, 1.0),
+            (2, 0.3),
+            (3, 0.4),
+            (10, 1.2),
+        ])
+        .expect("of runs");
+        assert_eq!(
+            levels.at,
+            [(1, 0.4), (2, 0.4), (3, 0.4), (10, 1.0), (20, 1.0)]
+        );
+        assert_eq!(levels.range(), ((1, 0.4), (20, 1.0)));
+        assert!((levels.rate - 0.6 / 19.0).abs() < 1e-12);
+        assert!((levels.at(0) - 0.4).abs() < 1e-12);
+        assert!((levels.at(2) - 0.4).abs() < 1e-12);
+        assert!((levels.at(5) - (0.4 + 0.6 * 2.0 / 7.0)).abs() < 1e-12);
+        assert!((levels.at(15) - 1.0).abs() < 1e-12);
+        assert!((levels.at(20) - 1.0).abs() < 1e-12);
+        assert!((levels.at(39) - 1.6).abs() < 1e-12);
+        assert_eq!(levels.said(10, commits()), " for 10 commits");
+        assert_eq!(
+            levels.said(5, commits()),
+            " for 5 commits, between 0.4 s for 3 and 1.0 s for 10 commits"
+        );
+        assert_eq!(
+            levels.said(0, commits()),
+            " for 0 commits, below the fewest held, 0.4 s for 1 commit"
+        );
+        assert_eq!(
+            levels.said(39, commits()),
+            " for 39 commits, above the most held, 1.0 s for 20 commits and 0.032 s a commit more"
+        );
+        // One count held: its line is flat, never falling.
+        let flat = Levels::of(&[(7, 3.0), (7, 2.0), (7, 4.0)]).expect("of runs");
+        assert!(flat.rate.abs() < 1e-12 && (flat.at(70) - 3.0).abs() < 1e-12);
+        assert_eq!(Levels::of(&[]), None);
+    }
+
+    /// Measurement 0437's histories: the commit and the secrets stages'
+    /// runs on each build VM, 2026-12-22 to 2026-12-26, read from the
+    /// gates' logs, one a machine.
+    const MEASURED: [&str; 17] = [
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build2.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build3.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build5.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build7.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build8.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build10.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build11.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build12.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build13.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build14.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build15.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build16.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build18.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build19.tsv"
+        ),
+        BUILD20,
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build21.tsv"
+        ),
+        include_str!(
+            "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build24.tsv"
+        ),
+    ];
+
+    /// Verifies: REQ-CI-780. Technique: replay of real histories, every
+    /// run of measurement 0437 judged by its processor time, as the driver
+    /// judges a stage ([`crate::times`]), in each tier of each machine.
+    /// Oracle: a characterization of the measured replay -- the figures
+    /// measurement 0437 states, which a replica of the judge in Python gave
+    /// over the same rows.
+    #[test]
+    fn the_runs_of_measurement_0437_replayed_say_its_figures() {
+        let mut verdicts: Vec<(String, usize)> = Vec::new();
+        let mut rows = 0;
+        for history in MEASURED {
+            let history = crate::history::rows(history);
+            rows += history.len();
+            for tier in ["commit", "feature"] {
+                let replayed = replay(&history, tier, Time::Processor);
+                let counts = replayed
+                    .lines()
+                    .last()
+                    .and_then(|line| line.split_once('{'))
+                    .and_then(|(_, counts)| counts.split_once('}'))
+                    .map_or("", |(counts, _)| counts);
+                for count in counts.split(", ").filter(|count| !count.is_empty()) {
+                    let (word, many) = count.split_once(": ").expect("a verdict and its count");
+                    let many: usize = many.parse().expect("a count");
+                    let word = word.trim_matches('\'').to_owned();
+                    match verdicts.iter_mut().find(|(said, _)| *said == word) {
+                        Some((_, total)) => *total += many,
+                        None => verdicts.push((word, many)),
+                    }
+                }
+            }
+        }
+        verdicts.sort();
+        assert_eq!(rows, 6_663);
+        assert_eq!(
+            verdicts,
+            [
+                ("high".to_owned(), 492),
+                ("moved".to_owned(), 3),
+                ("new".to_owned(), 360),
+                ("ok".to_owned(), 5_703),
+                ("slow".to_owned(), 105),
+            ]
+        );
+    }
+
+    /// Measurement 0437's history of atomos-build20: its commit stage's
+    /// runs that judged commits and its secrets stage's, 2026-12-22 to
+    /// 2026-12-26.
+    const BUILD20: &str = include_str!(
+        "../../../docs/measurements/0437-a-stage-s-time-for-its-work/atomos-build20.tsv"
+    );
+
+    /// Verifies: REQ-CI-780. Technique: replay of a real history, the
+    /// commit stage's 90 runs of 1 to 237 commits on one build VM, judged
+    /// per commit and by one level -- as the judge held them before roadmap
+    /// M0.440, the machine's spread pooled over them too. Oracle: a
+    /// characterization of the measured replay -- measurement 0437 replays
+    /// these rows among the 1,475 such runs on sixteen build VMs, with a
+    /// replica of the judge in Python the record describes, which gave
+    /// these figures for them: one level says 8 and 4 of them slow in the
+    /// commit and the feature tier, the level for their work 3 and none.
+    /// Each `slow` is a run the gate runs again at once; its trees are
+    /// unknown (`-`), so no run here is failed.
+    #[test]
+    fn the_commit_stage_s_runs_on_a_build_vm_replayed_are_held_to_their_commits() {
+        let history: Vec<Row> = crate::history::rows(BUILD20)
+            .into_iter()
+            .filter(|row| row.name == "commit")
+            .collect();
+        assert_eq!(history.len(), 90);
+        let summary = |history: &[Row], tier: &str| -> (String, usize) {
+            let replayed = replay(history, tier, Time::Processor);
+            let slow = replayed
+                .lines()
+                .filter(|line| line.starts_with("slow\t"))
+                .count();
+            (replayed.lines().last().unwrap_or_default().to_owned(), slow)
+        };
+        // As one level: kept under a name no stage counts, its work unsaid.
+        let one_level: Vec<Row> = history
+            .iter()
+            .map(|row| Row {
+                name: "messages".to_owned(),
+                work: None,
+                ..row.clone()
+            })
+            .collect();
+        assert_eq!(
+            summary(&history, "commit"),
+            (
+                "judged 69: {'new': 5, 'ok': 50, 'slow': 3, 'high': 11}; 0 of 69 runs would have \
+                 failed"
+                    .to_owned(),
+                3
+            )
+        );
+        assert_eq!(
+            summary(&one_level, "commit"),
+            (
+                "judged 69: {'new': 9, 'ok': 50, 'slow': 8, 'high': 1, 'moved': 1}; 0 of 69 runs \
+                 would have failed"
+                    .to_owned(),
+                8
+            )
+        );
+        assert_eq!(
+            summary(&history, "feature"),
+            (
+                "judged 21: {'new': 5, 'ok': 13, 'high': 3}; 0 of 21 runs would have failed"
+                    .to_owned(),
+                0
+            )
+        );
+        assert_eq!(
+            summary(&one_level, "feature"),
+            (
+                "judged 21: {'new': 9, 'high': 4, 'slow': 4, 'ok': 3, 'moved': 1}; 0 of 21 runs \
+                 would have failed"
+                    .to_owned(),
+                4
+            )
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -1409,7 +2203,7 @@ mod tests {
         ) {
             let runs: Vec<Run<'_>> = times
                 .iter()
-                .map(|seconds| Run { seconds: *seconds, result: "ok", tree: "a" })
+                .map(|seconds| Run { seconds: *seconds, result: "ok", tree: "a", work: None })
                 .collect();
             let lowest = times.iter().copied().fold(f64::INFINITY, f64::min);
             let verdict = judged(&runs, lowest * quicker, 0.1, "a");
@@ -1464,11 +2258,53 @@ mod tests {
         ) {
             let runs: Vec<Run<'_>> = times
                 .iter()
-                .map(|seconds| Run { seconds: *seconds, result: SLOW, tree: "before" })
-                .chain(times.iter().map(|seconds| Run { seconds: *seconds, result: "ok", tree: "before" }))
+                .map(|seconds| Run { seconds: *seconds, result: SLOW, tree: "before", work: None })
+                .chain(times.iter().map(|seconds| Run { seconds: *seconds, result: "ok", tree: "before", work: None }))
                 .collect();
             let verdict = judged(&runs, seconds, 0.1, "new");
             prop_assert_ne!(verdict.verdict, SLOW_AGAIN);
+        }
+
+        // Requirement: a stage whose work is counted is held to what its
+        // runs took for that much work (roadmap M0.440): at its level for
+        // its work, or quicker, never slow; more than twice it and more
+        // than a second above, on a tree slow before, failed. Technique:
+        // property over histories of a fixed start and a time a unit, of
+        // any counts, a run of any count from none to REACH spans of them
+        // above the most -- below them held to the fewest's time, above
+        // them to the line.
+        // Oracle: decision 0358's rule for the same work, and the
+        // coordinator's ruling of 2026-12-26 on where a level reaches.
+        #[test]
+        fn a_counted_run_is_held_to_its_level_for_its_work(
+            start in 0u32..50,
+            per_unit in 0u32..20,
+            counts in proptest::collection::vec(0u64..300, FEWEST..20),
+            pick in any::<proptest::sample::Index>(),
+            share in floats::within(0.0f64..=1.0),
+        ) {
+            let line = |work: u64| {
+                #[expect(clippy::cast_precision_loss, reason = "below 300")]
+                let units = work as f64;
+                f64::from(start) / 10.0 + f64::from(per_unit) / 100.0 * units
+            };
+            let runs: Vec<Run<'_>> = counts
+                .iter()
+                .map(|work| Run { seconds: line(*work), result: "ok", tree: "a", work: Some(*work) })
+                .collect();
+            let fewest = counts.iter().copied().min().expect("five counts at least");
+            let most = counts.iter().copied().max().expect("five counts at least");
+            let reached = usize::try_from(most + (most - fewest) * REACH + 1).expect("below 1,800");
+            let work = u64::try_from(pick.index(reached)).expect("below 1,800");
+            let level = line(work.max(fewest));
+            let unit = commits();
+            let held = counted(&runs, (level * share, work), unit, 0.1, "b");
+            prop_assert_eq!(held.verdict, "ok", "{}", held.words);
+            let slower = 2.0 * level + 1.1;
+            let mut slow_before = runs.clone();
+            slow_before.push(Run { seconds: slower, result: SLOW, tree: "b", work: Some(work) });
+            let failed = counted(&slow_before, (slower, work), unit, 0.1, "b");
+            prop_assert_eq!(failed.verdict, SLOW_AGAIN, "{}", failed.words);
         }
     }
 }
