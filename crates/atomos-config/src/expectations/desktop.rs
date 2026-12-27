@@ -200,6 +200,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
     }));
     out.push(session_runs(origin()));
+    out.push(compositor_as_shipped(
+        &format!("{SESSION}.service"),
+        "desktop",
+        origin(),
+    ));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -281,6 +286,49 @@ fn app_openable(
             needle: "LoadState=loaded".to_owned(),
         },
     })
+}
+
+/// What starts the compositor with the debug detail a test asks for --
+/// each frame's record, the diagnosis of ends and frames, the attribution
+/// of frames: its argument `--frame-records`, one of the words a test
+/// gives it first.
+const DETAIL: &str = "--frame-records";
+
+/// `unit`, which starts the compositor, starts it as it ships: with no
+/// `--frame-records` -- the compositor's debug detail, the attribution of
+/// frames among it, which only a test image's drop-in asks for, so that a
+/// machine in use says none of it (the
+/// coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a
+/// test's, changes what a shipped program does). The image's own units are
+/// held to none of a test's words at its build
+/// (`atomos-modules`' desktop tests).
+/// Claimed as `<module>:compositor/as-shipped`, from `origin`. Broken by a
+/// drop-in that asks for the detail, which systemd reads as it is laid
+/// ([`super::dropped_in`]): what systemd starts next changes, the running
+/// compositor does not.
+pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            unit,
+            Section::Service,
+            &format!(
+                "ExecStart=\nExecStart={} {DETAIL}",
+                atomos_programs::COMPOSITOR.path
+            ),
+        ),
+        id: format!("{module}:compositor/as-shipped"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=ExecStart".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: DETAIL.to_owned(),
+        },
+    }
 }
 
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding
