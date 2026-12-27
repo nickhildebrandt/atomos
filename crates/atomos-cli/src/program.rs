@@ -609,7 +609,7 @@ fn tested_as_asked(
     // tests it, with the others booted beside it -- what it is to reach of
     // them is there to be reached.
     if let [reading::Place::Machine { project, name, .. }] = places {
-        let every = reading::places(Some(project))?;
+        let every = project.places();
         if every.len() > 1 {
             derived::for_the_project(&every, asking, output)?;
             return testing::project(&every, Some(name), asked, output);
