@@ -44,7 +44,16 @@
 //!   kept in `consoles/<n>` of the workspace, where every program is told
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
-//!   the workspace, `/` written `-`.
+//!   the workspace, `/` written `-`. A machine the harness started again on
+//!   the same console, which QEMU then writes anew, keeps each of its
+//!   starts' consoles, each numbered in its turn and named
+//!   `<n>-<name>-start-<k>.gz`, `k` the start it began with: the console as
+//!   it was is moved aside in the workspace the moment the machine is
+//!   started again, `<console>.start-<k>`, and read from there as the
+//!   record ends; one that cannot be moved is said in `left-out`. The
+//!   timeline says of each console a metadata event, [`CONSOLE`]: its file
+//!   in the record, its path in the workspace, and the machine and start
+//!   it is of, or the program that kept it.
 //! - `daemon/<n>-<name>.gz`: each speaker's own line, gzip -- beside each
 //!   console in their order, the test daemon's line QEMU logged beside it
 //!   ([`DAEMON_LOG`]: `testd.log` beside `serial.log`, `<machine>.testd.log`
@@ -90,6 +99,22 @@
 //!   an empty file where nothing answered -- kept and refused where a
 //!   daemon's line holds its summary, and where a speaker's line holds an
 //!   answer its writer tore.
+//!
+//! The timeline says, besides, where the test ran -- a metadata event,
+//! [`RECORD`]: the host's name, the package whose test it is (the
+//! directory its program runs in), the processors the test could run on and
+//! the workspace's path -- and the load it met all along
+//! ([`crate::contention::Sampled`]), read every [`SAMPLED_EVERY`] and once
+//! more as the test ends: counter events, each how long some task waited
+//! for a processor, the disks and memory since the reading before, in
+//! microseconds, the host's ([`HOST_WAITED`]) and, in a run, the test's
+//! and its machines' ([`TEST_WAITED`]), and the run's other tests and
+//! their builds beside it ([`BESIDE`]).
+//!
+//! A test that tells its run the case it ran ([`crate::case::ran`]) keeps
+//! its record under its name and its case's, `<test>[<case>]`, as its run
+//! keeps its time: each case's record its own, never another's taken
+//! away.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, a line where it found no console at all, one for
 //!   each console no daemon's line stands beside, and one for each stretch
@@ -165,15 +190,16 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use atomos_output::timeline::{Outcome, Timed, Timeline};
+use atomos_output::timeline::{Described, Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
 use atomos_test_world::record;
 
 use crate::claims;
+use crate::contention::{Between, Contention, Sampled, Waited};
 
 /// What the CI's driver names the directory of its run's records in, where
 /// a test's record is kept as the run's evidence: the one place the driver,
@@ -255,6 +281,44 @@ const JOURNAL_SUFFIX: &[u8] = b"journal.export";
 /// shorter line is an answer such as `y`, which withheld wherever it
 /// stands would leave nothing readable.
 pub const TYPED_SECRET: usize = 8;
+
+/// The metadata event that says where the test ran: `host`, `processors`
+/// and `workspace` (atomos-ci's records hold their own name of it equal to
+/// this one).
+pub const RECORD: &str = "record";
+
+/// The metadata event that says a console the record keeps: `file`,
+/// `inside`, and `machine` and `start`, or `program` (atomos-ci's records
+/// hold their own name of it equal to this one).
+pub const CONSOLE: &str = "console";
+
+/// The counter of how long the host's tasks waited since the reading
+/// before, in microseconds: `processors`, `disks` and `memory`, each where
+/// it was read.
+pub const HOST_WAITED: &str = "the host's tasks waited";
+
+/// The counter of how long the test and its machines waited, in a run.
+pub const TEST_WAITED: &str = "the test's tasks waited";
+
+/// The counter of the run's other tests and their builds beside the test:
+/// `tests` and `builds`.
+pub const BESIDE: &str = "beside the test";
+
+/// How often the load a test meets is read: every ten seconds, the span the
+/// kernel's own shortest average covers, so that a minute's test has six
+/// readings and a twenty minutes' one hundred and twenty, a few kilobytes.
+pub const SAMPLED_EVERY: Duration = Duration::from_secs(10);
+
+/// Where the kernel says this host's name.
+const HOST_NAME: &str = "/proc/sys/kernel/hostname";
+
+/// What a console of a machine started again is named after its start.
+const STARTED_AGAIN: &str = "-start-";
+
+/// What a console as it was before its machine started again is moved to,
+/// beside it in the workspace, after its own name: `<console>.start-<k>`,
+/// no console's name ([`consoles_in`]).
+const ASIDE: &str = ".start-";
 
 /// Where records outside a run are kept, in the test program's profile.
 const ALONE: &str = "qemu-records";
@@ -407,6 +471,9 @@ pub enum Unkept {
         /// The test recorded.
         test: String,
     },
+    /// The thread that reads the load the test meets could not be started.
+    #[error("the load the test meets cannot be read beside it")]
+    Unsampled(#[source] std::io::Error),
     /// The test program names no directory a record outside a run can be
     /// kept in.
     #[error("the test program {} names no profile's directory", program.display())]
@@ -453,6 +520,14 @@ pub(crate) fn at(path: &Path) -> impl FnOnce(std::io::Error) -> Unkept + '_ {
 /// What tells a record the time.
 type Clock = fn() -> Instant;
 
+/// What reads the load a record's test meets: [`Contention::now`], or a
+/// test's own.
+type Load = fn() -> Contention;
+
+/// The first counter of the load that could not be written, kept by the
+/// thread that reads it until the record ends.
+type LoadUnwritten = Arc<Mutex<Option<atomos_output::timeline::Error>>>;
+
 /// The records this process began, each with whether its test failed: the
 /// next record of the same test sets a failed one aside rather than taking
 /// it away, and the first of a process takes away what an earlier process
@@ -465,6 +540,9 @@ const FAILED_ASIDE: &str = ".failed";
 std::thread_local! {
     /// The test being recorded on this thread, where one is.
     static RECORDING: RefCell<Option<Recording>> = const { RefCell::new(None) };
+    /// The case this thread's test told before its record began, which
+    /// the record takes when it begins.
+    static CASE: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// A test being recorded.
@@ -477,8 +555,14 @@ struct Recording {
     record: PathBuf,
     /// How large its record may grow.
     bounds: Bounds,
-    /// Its timeline, and its track on it.
-    timeline: (Timeline, u64),
+    /// Its timeline, and its track on it: shared with the thread that reads
+    /// the load it meets.
+    timeline: (Arc<Timeline>, u64),
+    /// The load it meets, read beside it until it ends, and the first of
+    /// its counters that could not be written.
+    sampled: (Sampled, LoadUnwritten),
+    /// The case it told, which names its record with its own.
+    case: Option<String>,
     /// When it began.
     began: Instant,
     /// What tells it the time: the monotonic clock, or a test's own.
@@ -506,6 +590,12 @@ struct Watched {
     label: String,
     /// Its starts so far, this one counted.
     starts: usize,
+    /// The start its console began with: the first, or the one it was
+    /// started again with.
+    began: usize,
+    /// Each console it was started again after: the start it began with,
+    /// where it was moved aside, and why it was not, where it was not.
+    earlier: Vec<(usize, PathBuf, Option<String>)>,
     /// How much of its console was read, in bytes: up to the end of a whole
     /// line.
     seen: u64,
@@ -591,6 +681,46 @@ impl Watched {
     }
 }
 
+/// The load `between` two readings, the later at `moment`, written on
+/// `timeline` as its counters: each wait in whole microseconds, where it
+/// was read.
+///
+/// # Errors
+///
+/// The first counter that could not be written: the writer tries nothing
+/// after it.
+fn counted(
+    timeline: &Timeline,
+    moment: Instant,
+    between: &Between,
+) -> Result<(), atomos_output::timeline::Error> {
+    let waited = |waited: &Waited| -> Vec<(&'static str, u64)> {
+        [
+            ("processors", waited.processors),
+            ("disks", waited.disks),
+            ("memory", waited.memory),
+        ]
+        .into_iter()
+        .filter_map(|(name, waited)| {
+            Some((name, u64::try_from(waited?.as_micros()).unwrap_or(u64::MAX)))
+        })
+        .collect()
+    };
+    timeline.counter(HOST_WAITED, moment, &waited(&between.host))?;
+    if let Some(own) = &between.own {
+        timeline.counter(TEST_WAITED, moment, &waited(own))?;
+    }
+    if let Some((tests, builds)) = between.beside {
+        let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+        timeline.counter(
+            BESIDE,
+            moment,
+            &[("tests", count(tests)), ("builds", count(builds))],
+        )?;
+    }
+    Ok(())
+}
+
 /// What the console at `console` holds from the byte `seen` on, and where
 /// that is: from its beginning where it is shorter than `seen`, written
 /// anew. None where it cannot be read.
@@ -612,27 +742,60 @@ impl Recording {
         test: &str,
         workspace: &Path,
         record: &Path,
-        (bounds, clock): (Bounds, Clock),
+        (bounds, clock, load): (Bounds, Clock, Load),
     ) -> Result<Self, Unkept> {
         let programs = record.join(PROGRAMS);
         std::fs::create_dir_all(&programs).map_err(at(&programs))?;
         let path = record.join(TIMELINE);
         let began = clock();
-        let timeline = Timeline::create(&path, began).map_err(at(&path))?;
+        let timeline = Arc::new(Timeline::create(&path, began).map_err(at(&path))?);
         let (track, named) = timeline.track(test);
+        let host = std::fs::read_to_string(HOST_NAME).unwrap_or_default();
+        let processors = std::thread::available_parallelism().map_or(0, |processors| {
+            u64::try_from(processors.get()).unwrap_or(u64::MAX)
+        });
+        let package = package();
+        let described = timeline.described(
+            RECORD,
+            &[
+                ("host", Described::Text(host.trim())),
+                ("package", Described::Text(&package)),
+                ("processors", Described::Count(processors)),
+                (
+                    "workspace",
+                    Described::Text(&workspace.display().to_string()),
+                ),
+            ],
+        );
+        let load_unwritten = Arc::new(Mutex::new(None));
+        let sampled = Sampled::start(SAMPLED_EVERY, load, clock, {
+            let (timeline, load_unwritten) = (Arc::clone(&timeline), Arc::clone(&load_unwritten));
+            move |moment, between: &Between| {
+                let written = counted(&timeline, moment, between);
+                // The first failure is kept: the writer tries nothing after
+                // it, the test's own events neither.
+                let mut first = load_unwritten
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                *first = first.take().or(written.err());
+            }
+        })
+        .map_err(Unkept::Unsampled)?;
         Ok(Self {
             test: test.to_owned(),
             workspace: workspace.to_owned(),
             record: record.to_owned(),
             bounds,
             timeline: (timeline, track),
+            sampled: (sampled, load_unwritten),
+            case: CASE.with(|told| told.borrow_mut().take()),
             began,
             clock,
             now: (Phase::Other, OWN_WORK.to_owned(), began),
             outer: Vec::new(),
             programs: 0,
             machines: Vec::new(),
-            unwritten: named.err(),
+            unwritten: named.err().or(described.err()),
             typed: Vec::new(),
         })
     }
@@ -674,9 +837,31 @@ impl Recording {
     fn watched(&mut self, serial: &Path, directory: &Path) -> &mut Watched {
         let index = if let Some(index) = self.machines.iter().position(|(known, _)| known == serial)
         {
-            // Started again on the same console, which QEMU writes anew.
+            // Started again on the same console, which QEMU writes anew: the
+            // console as it is moved aside first, in the workspace, kept as
+            // its start's as the record ends. One that cannot be moved --
+            // never written -- is named in `left-out` then, and why.
             let watched = &mut self.machines[index].1;
+            let mut aside = serial.as_os_str().to_owned();
+            aside.push(format!("{ASIDE}{}", watched.began));
+            let aside = PathBuf::from(aside);
+            let unkept = match replacement::moved(
+                replacement::Name::path(serial),
+                replacement::Name::path(&aside),
+                replacement::Existing::Replaced,
+            ) {
+                Ok(()) => None,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    Some("no console was there to keep as it was started again".to_owned())
+                }
+                Err(error) => Some(format!(
+                    "its console could not be moved aside as it was started again: {}",
+                    atomos_error::said(&error)
+                )),
+            };
+            watched.earlier.push((watched.began, aside, unkept));
             watched.starts += 1;
+            watched.began = watched.starts;
             watched.seen = 0;
             watched.state = State::Starting;
             index
@@ -691,6 +876,8 @@ impl Recording {
                 Watched {
                     label,
                     starts: 1,
+                    began: 1,
+                    earlier: Vec::new(),
                     seen: 0,
                     state: State::Starting,
                 },
@@ -706,6 +893,42 @@ impl Recording {
             .iter_mut()
             .find(|(known, _)| known == serial)
             .map(|(_, watched)| watched)
+    }
+
+    /// Each console of `kept` within `room`, into `consoles` -- or, for a
+    /// start of a machine whose console was not kept, why, said in what
+    /// was left out.
+    fn consoles_kept(&self, kept: &[Kept], consoles: &Path, room: &mut Room) -> Result<(), Unkept> {
+        for console in kept {
+            match (&console.of, &console.unkept) {
+                (Of::Machine { label, start }, Some(why)) => {
+                    room.left_out.push(format!(
+                        "{}, start {start} of {label}: {why}\n",
+                        console.inside
+                    ));
+                }
+                _ => room.console(&console.from, &consoles.join(&console.name), self.bounds)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The record, where it is a case's, kept under its case's name, an
+    /// earlier record of that case taken away.
+    fn kept_as_its_case(&self) -> Result<(), Unkept> {
+        let Some(case) = &self.case else {
+            return Ok(());
+        };
+        let mut cased = self.record.clone().into_os_string();
+        cased.push(format!("[{case}]"));
+        let cased = PathBuf::from(cased);
+        removed(&cased)?;
+        replacement::moved(
+            replacement::Name::path(&self.record),
+            replacement::Name::path(&cased),
+            replacement::Existing::Replaced,
+        )
+        .map_err(at(&cased))
     }
 
     /// The breaking runs the workspace holds, kept beside the record, each
@@ -770,6 +993,17 @@ impl Recording {
         };
         let end = (self.clock)();
         self.switch(end, (Phase::Other, OWN_WORK.to_owned()), outcome);
+        // The load's last reading, at the end, before the test whole.
+        self.sampled.0.end();
+        let load = self
+            .sampled
+            .1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        self.unwritten = self.unwritten.take().or(load);
+        let kept = self.consoles();
+        self.described(&kept);
         let (timeline, track) = &self.timeline;
         let whole = timeline.step(
             (&self.test, *track),
@@ -794,23 +1028,22 @@ impl Recording {
         }
         let consoles = self.record.join(KEPT_CONSOLES);
         std::fs::create_dir_all(&consoles).map_err(at(&consoles))?;
-        let mut found: Vec<PathBuf> = self
-            .machines
-            .iter()
-            .map(|(serial, _)| serial.clone())
-            .collect();
-        for console in consoles_in(&self.workspace) {
-            if !found.contains(&console) {
-                found.push(console);
-            }
-        }
-        if found.is_empty() {
+        if kept.is_empty() {
             // Said, never silent: a record without a console is one whose
             // machines left none where the harness looks.
             room.left_out.push(NO_CONSOLE.to_owned());
         }
         // The speakers' own lines, which the claims are read from: the
-        // kernel's messages tear the answers on a console, never on these.
+        // kernel's messages tear the answers on a console, never on these --
+        // beside each console where it is now, a machine started again
+        // having one beside its console, whatever starts it had.
+        let mut found: Vec<PathBuf> = Vec::new();
+        for console in &kept {
+            let at = self.workspace.join(&console.inside);
+            if !found.contains(&at) {
+                found.push(at);
+            }
+        }
         let (lines, silent) = spoken_in(&self.workspace, &found);
         for console in silent {
             // Said, never silent: a machine with no daemon's line beside its
@@ -838,19 +1071,15 @@ impl Recording {
         room.left = room.left.saturating_sub(answered.bytes);
         room.left_out.extend(answered.left_out);
         if !spoken.is_empty() {
-            let kept = self.record.join(KEPT_DAEMON);
-            std::fs::create_dir_all(&kept).map_err(at(&kept))?;
+            let daemons = self.record.join(KEPT_DAEMON);
+            std::fs::create_dir_all(&daemons).map_err(at(&daemons))?;
             for (number, (line, said)) in spoken.iter().enumerate() {
                 let inside = line.strip_prefix(&self.workspace).unwrap_or(line);
                 let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
-                room.daemon(line, said, &kept.join(name), self.bounds)?;
+                room.daemon(line, said, &daemons.join(name), self.bounds)?;
             }
         }
-        for (number, console) in found.iter().enumerate() {
-            let inside = console.strip_prefix(&self.workspace).unwrap_or(console);
-            let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
-            room.console(console, &consoles.join(name), self.bounds)?;
-        }
+        self.consoles_kept(&kept, &consoles, &mut room)?;
         self.breakers_kept(&mut room)?;
         if !passed {
             self.journals_kept(&mut room)?;
@@ -859,6 +1088,7 @@ impl Recording {
             let path = self.record.join(LEFT_OUT);
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
         }
+        self.kept_as_its_case()?;
         // Refused only once kept whole: the lines that show why are in it.
         if let Some((daemon, line)) = answered.torn {
             return Err(Unkept::Torn { daemon, line });
@@ -867,6 +1097,123 @@ impl Recording {
             .unanswered
             .map_or(Ok(()), |daemon| Err(Unkept::Unanswered { daemon }))
     }
+
+    /// Each console the record keeps described in its timeline: the file
+    /// it is kept as, where it was, and the machine's start or the program
+    /// it is of -- a failure to write one held for the record's end.
+    fn described(&mut self, kept: &[Kept]) {
+        let (timeline, _) = &self.timeline;
+        for console in kept {
+            let file = format!("{KEPT_CONSOLES}/{}", console.name);
+            let mut values = vec![
+                ("file", Described::Text(&file)),
+                ("inside", Described::Text(&console.inside)),
+            ];
+            let count = |count: usize| Described::Count(u64::try_from(count).unwrap_or(u64::MAX));
+            match &console.of {
+                Of::Machine { label, start } => {
+                    values.push(("machine", Described::Text(label)));
+                    values.push(("start", count(*start)));
+                }
+                Of::Program(number) => values.push(("program", count(*number))),
+                Of::Workspace => {}
+            }
+            let written = timeline.described(CONSOLE, &values);
+            self.unwritten = self.unwritten.take().or(written.err());
+        }
+    }
+
+    /// The consoles the record keeps, in the order it numbers them: each
+    /// machine the harness started, in the order they started, each start
+    /// it was started again after first, as they were moved aside; then
+    /// every other console in the workspace ([`consoles_in`]).
+    fn consoles(&self) -> Vec<Kept> {
+        let mut kept: Vec<Kept> = Vec::new();
+        let inside = |console: &Path| {
+            console
+                .strip_prefix(&self.workspace)
+                .unwrap_or(console)
+                .display()
+                .to_string()
+        };
+        for (serial, watched) in &self.machines {
+            let starts = watched
+                .earlier
+                .iter()
+                .map(|(start, aside, unkept)| (*start, aside.clone(), unkept.clone()))
+                .chain([(watched.began, serial.clone(), None)]);
+            let again = !watched.earlier.is_empty();
+            for (start, from, unkept) in starts {
+                let suffix = if again {
+                    format!("{STARTED_AGAIN}{start}")
+                } else {
+                    String::new()
+                };
+                kept.push(Kept {
+                    name: format!("{}-{}{suffix}.gz", kept.len() + 1, inside(serial))
+                        .replace('/', "-"),
+                    inside: inside(serial),
+                    from,
+                    unkept,
+                    of: Of::Machine {
+                        label: watched.label.clone(),
+                        start,
+                    },
+                });
+            }
+        }
+        for console in consoles_in(&self.workspace) {
+            if self.machines.iter().any(|(serial, _)| *serial == console) {
+                continue;
+            }
+            let inside = inside(&console);
+            // A console a program kept in `consoles/<n>` of the workspace.
+            let program = inside
+                .strip_prefix(KEPT_CONSOLES)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|rest| rest.split_once('/'))
+                .and_then(|(number, _)| number.parse::<usize>().ok());
+            kept.push(Kept {
+                name: format!("{}-{inside}.gz", kept.len() + 1).replace('/', "-"),
+                inside,
+                from: console,
+                unkept: None,
+                of: program.map_or(Of::Workspace, Of::Program),
+            });
+        }
+        kept
+    }
+}
+
+/// A console a record keeps.
+struct Kept {
+    /// Where it is read from, in the workspace: where it is, or where it
+    /// was moved aside.
+    from: PathBuf,
+    /// Why it could not be moved aside, where it could not: nothing to keep.
+    unkept: Option<String>,
+    /// Its file's name in the record's consoles.
+    name: String,
+    /// Its path in the workspace.
+    inside: String,
+    /// What it is the console of.
+    of: Of,
+}
+
+/// What a console is of.
+enum Of {
+    /// A machine the harness started -- what its events call it -- from its
+    /// start `start` on.
+    Machine {
+        /// What its events call it.
+        label: String,
+        /// The start its console began with.
+        start: usize,
+    },
+    /// A program the test ran, its number among them, that kept it.
+    Program(usize),
+    /// Neither: a file of the workspace's.
+    Workspace,
 }
 
 /// The room a record has left, and what it could not keep.
@@ -1629,18 +1976,25 @@ pub(crate) fn begin_in(
     record: &Path,
     bounds: Bounds,
 ) -> Result<(), Unkept> {
-    begin_timed(test, workspace, record, (bounds, Instant::now))
+    begin_timed(
+        test,
+        workspace,
+        record,
+        (bounds, Instant::now, Contention::now),
+    )
 }
 
 /// [`begin_in`], timed by `clock`: the monotonic clock, or a test's own,
-/// which says exactly how long each phase took. An earlier record of this
+/// which says exactly how long each phase took; the load it meets read by
+/// `load`, [`Contention::now`] or a test's own. An earlier record of this
 /// process that failed -- a property test's case, run again with the next
-/// -- is kept beside it, `<record>.failed`, the last such one alone.
+/// -- is kept beside it, `<record>.failed`, the last such one alone, where
+/// it was kept under the test's name alone.
 fn begin_timed(
     test: &str,
     workspace: &Path,
     record: &Path,
-    (bounds, clock): (Bounds, Clock),
+    (bounds, clock, load): (Bounds, Clock, Load),
 ) -> Result<(), Unkept> {
     if let Some(test) = with(|recording| recording.test.clone()) {
         return Err(Unkept::Begun { test });
@@ -1658,8 +2012,9 @@ fn begin_timed(
         before
     };
     match before {
-        // Its last case failed: kept beside this one.
-        Some(true) => {
+        // Its last case failed: kept beside this one. One kept under its
+        // case's name is its case's already.
+        Some(true) if record.exists() => {
             claims::given_back(&aside, claims::run_of(&aside).as_deref())?;
             removed(&aside)?;
             replacement::moved(
@@ -1669,7 +2024,7 @@ fn begin_timed(
             )
             .map_err(at(record))?;
         }
-        Some(false) => {}
+        Some(_) => {}
         // The first of this process: what an earlier one set aside goes.
         None => {
             claims::given_back(&aside, claims::run_of(&aside).as_deref())?;
@@ -1679,7 +2034,7 @@ fn begin_timed(
     // What the record taken away kept of its run's room is the run's again.
     claims::given_back(record, claims::run_of(record).as_deref())?;
     removed(record)?;
-    let recording = Recording::begun(test, workspace, record, (bounds, clock))?;
+    let recording = Recording::begun(test, workspace, record, (bounds, clock, load))?;
     RECORDING.with(|open| *open.borrow_mut() = Some(recording));
     Ok(())
 }
@@ -1702,6 +2057,32 @@ pub(crate) fn end(passed: bool) -> Result<(), Unkept> {
         this.for_each(|(_, failed)| *failed = true);
     }
     Ok(())
+}
+
+/// The case `case` this thread's test told it ran ([`crate::case::ran`]):
+/// its record is kept under its name and the case's, `<test>[<case>]`.
+/// The package whose test program runs: the name of the directory it runs
+/// in, which cargo and the CI's driver both make its package's (cargo runs
+/// a test program in its package's root, and the effect stage in its
+/// crate's directory) -- so that two packages' programs of one name, each
+/// crate's `tests/qemu.rs`, are kept apart. Empty where it cannot be read.
+fn package() -> String {
+    std::env::current_dir()
+        .ok()
+        .and_then(|directory| {
+            directory
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_default()
+}
+
+/// Told before its record began, the record takes it when it begins.
+pub(crate) fn cased(case: &str) {
+    let told = with(|recording| recording.case = Some(case.to_owned()));
+    if told.is_none() {
+        CASE.with(|pending| *pending.borrow_mut() = Some(case.to_owned()));
+    }
 }
 
 /// What is at `path` taken away, where anything is.
