@@ -193,8 +193,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // (1 interface, 2 messages), alpha-modifier (2, 4) and atomos-motion
     // (2, 4), by the same `grep -c` over their XML. The keys resolved
     // once, `atomos_keys_v1` (M22.488), add one protocol of 2 interfaces
-    // and 5 messages.
-    assert_eq!((sources.len(), interfaces, messages), (19, 66, 342));
+    // and 5 messages. text_input generated at version 2 (block
+    // uitextinput2) holds the six its cap at version 1 left out: three
+    // requests and three events (`grep -c` of `<request|<event` in its XML:
+    // 22, every one generated now).
+    assert_eq!((sources.len(), interfaces, messages), (19, 66, 348));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -244,6 +247,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // `atomos_motion_manager_v1.run` names, by the same grep.
     // `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of those
     // fields and 3 of those parameters: its key event's modifiers,
-    // consumed modifiers and handling.
-    assert_eq!((files, typed), (104, 103));
+    // consumed modifiers and handling. text_input at version 2 (block
+    // uitextinput2) adds the `action` and `preedit_hint` events'
+    // enumerations: 4 of those fields and 2 of those parameters.
+    assert_eq!((files, typed), (104, 109));
 }
