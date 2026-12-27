@@ -96,6 +96,7 @@ fn the_toggle_holds_the_screen_on_and_the_machine_awake_while_it_is_on() {
         menu.laid(),
         [
             vec![Item::System],
+            vec![Item::Output],
             vec![Item::Brightness],
             vec![Item::DoNotDisturb, Item::KeepAwake]
         ]
