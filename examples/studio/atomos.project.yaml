@@ -28,6 +28,12 @@
 name: studio
 description: An architecture studio of twelve in Hamburg
 
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Studio
+title: The studio's network, machines and services
+language: de
+
 # One name, inside and out: the networks' names are below it.
 domain: studio.example.com
 
@@ -71,23 +77,13 @@ networks:
     wireguard:
       peers:
         - name: laptop-drafting
-          tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.20.0.11
           key: generate
-        - name: laptop-site-visits
           tunnel: split  # only the project's networks through the tunnel; full sends everything
+        - name: laptop-site-visits
           address: 10.20.0.12
           key: generate
-
-# What this file's lines raise, acknowledged here.
-acknowledge:
-  - warning: unbuilt-workloads
-    digest: d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640
-    because: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
-
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+          tunnel: split  # only the project's networks through the tunnel; full sends everything
 
 # Each machine once; its name is its host name. The desks are a class: any
 # number of PCs alike, given this image and told apart when they are
@@ -101,28 +97,16 @@ machines:
     instances: one
   - name: desk
     instances: many
-plane: intranet  # where the atomos Management Plane runs, whole
-
-# Tests between machines. A desk reaches the intranet's page, by its name,
-# through the router -- asked on a desk, as any desk asks.
-tests:
-  - name: desks-reach-the-intranet
-    on: intranet
-    port: tcp/80
-    by: desk
-  # And what no configuration says, which only the studio can: how quickly
-  # the intranet's page answers -- the middle of five connections within
-  # 200 ms. What the router keeps from the guests its claims ask already.
-  - name: intranet-answers-in-time
-    on: intranet
-    latency: tcp/80
-    within: 200ms
-    from: servers
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: intranet  # where the atomos Management Plane runs, whole
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
@@ -148,11 +132,28 @@ workloads:
     replicas: 2  # one serves while the other restarts
     memory: 512MiB  # one copy's
     database: wiki
-    migrations: { command: [/app/bin/migrate] }
+    migrations:
+      command: [/app/bin/migrate]
     buckets: [wiki-attachments]
 
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
-organisation: Example Studio
-title: The studio's network, machines and services
-language: de
+# Tests between machines. A desk reaches the intranet's page, by its name,
+# through the router -- asked on a desk, as any desk asks.
+tests:
+  - name: desks-reach-the-intranet
+    on: intranet
+    port: tcp/80
+    by: desk
+  # And what no configuration says, which only the studio can: how quickly
+  # the intranet's page answers -- the middle of five connections within
+  # 200 ms. What the router keeps from the guests its claims ask already.
+  - name: intranet-answers-in-time
+    on: intranet
+    latency: tcp/80
+    within: 200ms
+    from: servers
+
+# What this file's lines raise, acknowledged here.
+acknowledge:
+  - warning: unbuilt-workloads
+    digest: d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640
+    because: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
