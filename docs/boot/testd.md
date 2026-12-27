@@ -163,7 +163,13 @@ unescaped is part of the field it is in.
 the machine the ids of the claims `--leave-out` left out, a line each, as the
 system credential `atomos.left-out`, which systemd keeps in
 `/run/credentials/@system`: the daemon drops each before it asks anything,
-and says nothing of it. The run reports it as left out. An acceptance test
+and says nothing of it. The run reports it as left out. Leaving a claim out
+changes what is asked, never how another claim is: the prober still stands
+ready for every claim handed -- it listens on each port a route is let
+through on, and crosses a route narrowed to ports on one of them, however
+many of the route's `forwards-port` claims are left out (the gateway's
+breaking test of 2026-12-27 left them out, and the route was crossed on the
+echo port it drops). An acceptance test
 hands a machine the same credential for the claims it cannot hold where the
 test boots it, each with why (`left_out_of` in the acceptance tests), and
 judges every other; or, judging some claims alone, every other claim its
