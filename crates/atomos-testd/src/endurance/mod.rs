@@ -725,7 +725,7 @@ mod tests {
         Places, Room, Sampling, Series, all_tasks, groups, journals, number, of_room,
         open_file_limit, rooms, shares, unreclaimable,
     };
-    use crate::asked::Command;
+    use crate::asked::{Command, ReadOut};
 
     /// A file at `path` below `root`, its directories made.
     fn laid(root: &Path, path: &str, contents: &str) {
@@ -1244,9 +1244,9 @@ mod tests {
             serve(Command::Sample);
             serve(Command::Round);
             serve(Command::Endured);
-            serve(Command::Tracked);
+            serve(Command::ReadOut(ReadOut::Tracked));
         }
-        assert_eq!(handed, [Command::Round, Command::Tracked]);
+        assert_eq!(handed, [Command::Round, Command::ReadOut(ReadOut::Tracked)]);
         assert_eq!(
             said.first().map(String::as_str),
             Some("TESTD sampling every 600 s")
