@@ -98,7 +98,7 @@
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...` and `compliance ...` -- handed to
+//!   `wayland ...`, `pdf-lab ...`, `compliance ...` and `icons ...` -- handed to
 //!   `atomos-manual-build`, which links the product the driver does not.
 
 use std::ffi::OsString;
@@ -206,7 +206,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "restructure" => crate::restructure::main(rest),
         "parts" => crate::partition::main(rest),
         "binding" => crate::binding::task(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance" => {
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
+        | "icons" => {
             manual(&arguments)
         }
         "help" | "--help" | "-h" => {
@@ -329,10 +330,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    what cargo resolves, the features each build root turns on,\n\
     \x20                    written down for the cache epochs, or held to the file\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ...\n\
+    \x20 compliance ..., icons ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus and\n\
-    \x20                    the Grundschutz++ catalogue's pin (atomos-manual-build)\n\
+    \x20                    packages, the Wayland protocols' code, the PDF corpus, the\n\
+    \x20                    Grundschutz++ catalogue's pin and the icon theme the icon pack\n\
+    \x20                    is drawn from (atomos-manual-build)\n\
     \x20 generate [--check] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
@@ -2248,9 +2250,9 @@ fn setup(arguments: &[String]) -> ExitCode {
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...` and `compliance ...`, handed to their program in the
-/// product's own debug
-/// profile, beside the crates it links.
+/// `wayland ...`, `pdf-lab ...`, `compliance ...` and `icons ...`, handed to
+/// their program in the product's own debug profile, beside the crates it
+/// links.
 fn manual(arguments: &[String]) -> ExitCode {
     let ran = Program::cargo()
         .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])

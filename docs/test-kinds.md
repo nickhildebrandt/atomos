@@ -33,7 +33,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-decoder | yes | yes | yes | yes |
 | atomos-archive-read | yes | yes | yes | yes |
-| atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held decoded by its unit test, and every archive the engine writes in each compression by the Archive Manager's integration tests | no -- the streams it writes are its libraries', whose round trips the Archive Manager's property tests hold | no -- it reads nothing |
+| atomos-archive-encoder | yes | yes | yes | no -- it reads nothing |
 | atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive-read's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-archive-manager-model |
 | atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-archive-reader | yes | yes | yes | yes |
@@ -55,6 +55,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tsv | yes | no -- one reader over a text, held by its unit and property tests and by its callers' integration tests: the rules' over the repository's lists, the driver's over its tables, the product's over theirs | yes | yes |
 | atomos-oscal | no -- one reader of one document, every refusal and every control's place held through its public function by its integration tests | yes | yes | yes |
 | atomos-compliance | yes | yes | no -- its rows are constants, each property held over every row exhaustively; the pin's reader is held over arbitrary bytes by its fuzz target | yes |
+| atomos-icon-pack | yes | yes | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-kubernetes | yes | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
+description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, raw DEFLATE, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
 
 [package.metadata.atomos]
 # The Archive Manager's encoders, its model's alone.
@@ -17,7 +17,7 @@ kind = "own"
 
 [dependencies]
 # The compressions encoded, Debian's libraries each (decision 0039):
-# bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard by
+# bzip2 by libbz2, gzip and raw DEFLATE by zlib, xz and lzma by liblzma, Zstandard by
 # libzstd. Each crate holds a decoder beside its encoder; this crate hands
 # on an encoder of its own alone, so that a crate that writes compressed
 # streams and must decode none -- the Archive Manager's engine (decision
@@ -26,6 +26,15 @@ bzip2 = { workspace = true }
 flate2 = { workspace = true }
 liblzma = { workspace = true }
 zstd = { workspace = true }
+
+[dev-dependencies]
+# What the encoder writes, read back by the one bounded decoder: a raw
+# DEFLATE stream at every level, by property.
+atomos-archive-decoder = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

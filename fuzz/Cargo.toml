@@ -782,6 +782,9 @@ atomos-scene = { path = "../crates/atomos-scene" }
 # read as the pin admits one (`pin_grundschutz_catalogue`).
 atomos-compliance = { path = "../crates/atomos-compliance" }
 atomos-oscal = { path = "../crates/atomos-oscal" }
+# The icon pack (decision 0393): a pack read, its outlines walked and its
+# pictures inflated, and written again (`read_icon_pack`).
+atomos-icon-pack = { path = "../crates/atomos-icon-pack" }
 
 [[bin]]
 name = "check_machine"
@@ -2795,3 +2798,7 @@ path = "targets/read_app_profile.rs"
 [[bin]]
 name = "read_scene"
 path = "targets/read_scene.rs"
+
+[[bin]]
+name = "read_icon_pack"
+path = "targets/read_icon_pack.rs"
