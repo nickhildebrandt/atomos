@@ -10,15 +10,22 @@
 //! segment or in a refusal. Fuzzed as `read_tcp_segment` (§7).
 //!
 //! Both headers are RFC 791's and RFC 9293's; both checksums are RFC 1071's.
-//! A SYN carries the options Linux's own client offers, in its order, and of
-//! an answer's options the window scale alone is read (RFC 7323): the SYN
-//! proxy announces one of its own, which a listening socket's has to equal.
+//! A SYN carries the options Linux's own client offers, in its order -- or
+//! the maximum segment size alone, as the least client RFC 1122 allows
+//! offers it -- and of an answer's options the window scale alone is read
+//! (RFC 7323): the SYN proxy announces one of its own, which a listening
+//! socket's has to equal. What a client sends once answered, an
+//! acknowledgement with a byte or none, is made too.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 /// The length of a SYN as [`syn`] makes it: an IPv4 header of 20 bytes, and
 /// a TCP header of 40, the 20 of its options among them.
 pub const SYN_LENGTH: usize = 60;
+
+/// The length of a SYN as [`syn_offering_mss`] makes it: an IPv4 header of
+/// 20 bytes, and a TCP header of 24, the 4 of its one option among them.
+pub const MSS_SYN_LENGTH: usize = 44;
 
 /// The maximum segment size a SYN offers: Ethernet's 1500 bytes less the
 /// IPv4 header and the TCP header, as a client on Ethernet offers it.
@@ -39,17 +46,42 @@ pub const SCALE: u8 = 7;
 /// in the timestamp it echoes.
 const TIMESTAMP: u32 = 1;
 
+/// The options a SYN of [`syn`] offers, Linux's own client's in its order:
+/// the maximum segment size [`MSS`] (kind 2, four bytes long), selective
+/// acknowledgements permitted (kind 4, two bytes long), the timestamp
+/// [`TIMESTAMP`] echoing none (kind 8, ten bytes long), a no-operation that
+/// aligns what follows, and the window scale [`SCALE`] (kind 3, three bytes
+/// long).
+const LINUX_OPTIONS: [u8; 20] = {
+    let [mss_high, mss_low] = MSS.to_be_bytes();
+    let [t0, t1, t2, t3] = TIMESTAMP.to_be_bytes();
+    [
+        2, 4, mss_high, mss_low, 4, 2, 8, 10, t0, t1, t2, t3, 0, 0, 0, 0, 1, 3, 3, SCALE,
+    ]
+};
+
+/// The one option a SYN of [`syn_offering_mss`] offers: the maximum segment
+/// size [`MSS`], kind 2, four bytes long.
+const MSS_OPTION: [u8; 4] = {
+    let [high, low] = MSS.to_be_bytes();
+    [2, 4, high, low]
+};
+
 /// The flag a segment is a SYN by, and a SYN-ACK by with [`ACK`].
 pub const SYN: u8 = 0x02;
 
 /// The flag a segment is a reset by.
 pub const RST: u8 = 0x04;
 
+/// The flag that asks the receiver to hand what a segment carries on at
+/// once, as a sender sets it on the last segment of what it wrote.
+pub const PSH: u8 = 0x08;
+
 /// The flag a segment acknowledges by.
 pub const ACK: u8 = 0x10;
 
 /// The IPv4 header's protocol of TCP.
-const TCP: u8 = 6;
+pub const TCP: u8 = 6;
 
 /// The least an IPv4 header and a TCP header are, without options.
 const LEAST_HEADER: usize = 20;
@@ -86,14 +118,20 @@ pub enum Error {
     Fragment,
 }
 
-/// A TCP segment as it arrived: from whom, to whom, its flags, the window
-/// it offers and the scale it announces for it.
+/// A TCP segment as it arrived: from whom, to whom, its sequence and
+/// acknowledgement numbers, its flags, the window it offers and the scale it
+/// announces for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment {
     /// Its sender: the packet's source and the segment's port.
     pub source: SocketAddrV4,
     /// Whom it is for: the packet's destination and the segment's port.
     pub destination: SocketAddrV4,
+    /// Its sequence number: of its first byte, or of the SYN it is.
+    pub sequence: u32,
+    /// Its acknowledgement number: the next sequence number its sender
+    /// expects, where it acknowledges.
+    pub acknowledgment: u32,
     /// Its flags, [`SYN`], [`RST`] and [`ACK`] among them.
     pub flags: u8,
     /// The window it offers.
@@ -126,6 +164,7 @@ impl std::fmt::Display for Segment {
             flags,
             window,
             scale,
+            ..
         } = self;
         let scaled = scale.map(|scale| format!(", scale {scale}"));
         let scaled = scaled.as_deref().unwrap_or_default();
@@ -155,12 +194,72 @@ impl std::fmt::Display for Segment {
 /// raw socket sends it whole.
 #[must_use]
 pub fn syn(source: SocketAddrV4, destination: SocketAddrV4, sequence: u32) -> [u8; SYN_LENGTH] {
-    let mut packet = [0_u8; SYN_LENGTH];
+    made(
+        (source, destination),
+        (sequence, 0),
+        SYN,
+        (&LINUX_OPTIONS, &[]),
+    )
+}
+
+/// A SYN from `source` to `destination` that begins at `sequence`, as
+/// [`syn`] makes one, offering the maximum segment size [`MSS`] alone: no
+/// timestamp, so the SYN proxy keeps nothing in one that a later segment
+/// would have to echo, and neither a window scale nor selective
+/// acknowledgements -- the least a client offers (RFC 1122, 4.2.2.6).
+#[must_use]
+pub fn syn_offering_mss(
+    source: SocketAddrV4,
+    destination: SocketAddrV4,
+    sequence: u32,
+) -> [u8; MSS_SYN_LENGTH] {
+    made(
+        (source, destination),
+        (sequence, 0),
+        SYN,
+        (&MSS_OPTION, &[]),
+    )
+}
+
+/// An acknowledgement of `acknowledgment` from `source` to `destination`
+/// at `sequence`, inside its IPv4 packet, without options: carrying `byte`
+/// and pushed, as a client sends the first byte it wrote -- or carrying
+/// nothing, as a client probes a window of none (RFC 9293, 3.8.6.1) or
+/// acknowledges. Its window is [`WINDOW`]; both checksums are made.
+#[must_use]
+pub fn acknowledgment(
+    (source, destination): (SocketAddrV4, SocketAddrV4),
+    (sequence, acknowledgment): (u32, u32),
+    byte: Option<u8>,
+) -> Vec<u8> {
+    let ends = (source, destination);
+    let numbers = (sequence, acknowledgment);
+    match byte {
+        Some(byte) => made::<41>(ends, numbers, ACK | PSH, (&[], &[byte])).to_vec(),
+        None => made::<40>(ends, numbers, ACK, (&[], &[])).to_vec(),
+    }
+}
+
+/// A TCP segment from `source` to `destination` inside its IPv4 packet,
+/// `LENGTH` bytes long: at `sequence`, acknowledging `acknowledgment`, of
+/// `flags`, offering [`WINDOW`], with `options` -- whole words of them --
+/// and carrying `data`, which fill what the two headers leave of `LENGTH`.
+/// Version 4, not to be fragmented, 64 hops; both checksums made, as a raw
+/// socket sends it whole.
+fn made<const LENGTH: usize>(
+    (source, destination): (SocketAddrV4, SocketAddrV4),
+    (sequence, acknowledgment): (u32, u32),
+    flags: u8,
+    (options, data): (&[u8], &[u8]),
+) -> [u8; LENGTH] {
+    const { assert!(LENGTH >= 2 * LEAST_HEADER && LENGTH <= 0xffff) };
+    let mut packet = [0_u8; LENGTH];
     let (header, segment) = packet.split_at_mut(LEAST_HEADER);
     // Version 4, five words of header; the whole length; not to be
     // fragmented; a hop limit of 64; TCP.
+    let [.., high, low] = LENGTH.to_be_bytes();
     header[0] = 0x45;
-    header[2..4].copy_from_slice(&[0, 60]);
+    header[2..4].copy_from_slice(&[high, low]);
     header[6] = 0x40;
     header[8] = 64;
     header[9] = TCP;
@@ -172,27 +271,22 @@ pub fn syn(source: SocketAddrV4, destination: SocketAddrV4, sequence: u32) -> [u
     segment[0..2].copy_from_slice(&source.port().to_be_bytes());
     segment[2..4].copy_from_slice(&destination.port().to_be_bytes());
     segment[4..8].copy_from_slice(&sequence.to_be_bytes());
-    // Ten words of header, the options' five among them; SYN alone.
-    segment[12] = 10 << 4;
-    segment[13] = SYN;
+    segment[8..12].copy_from_slice(&acknowledgment.to_be_bytes());
+    // The header's length in words, its options' among them.
+    let [.., words] = ((LEAST_HEADER + options.len()) / 4).to_be_bytes();
+    segment[12] = words << 4;
+    segment[13] = flags;
     segment[14..16].copy_from_slice(&WINDOW.to_be_bytes());
-    // The maximum segment size: kind 2, four bytes long.
-    segment[20..22].copy_from_slice(&[2, 4]);
-    segment[22..24].copy_from_slice(&MSS.to_be_bytes());
-    // Selective acknowledgements permitted: kind 4, two bytes long.
-    segment[24..26].copy_from_slice(&[4, 2]);
-    // The timestamp: kind 8, ten bytes long, its own value and none echoed.
-    segment[26..28].copy_from_slice(&[8, 10]);
-    segment[28..32].copy_from_slice(&TIMESTAMP.to_be_bytes());
-    // A no-operation, and the window scale: kind 3, three bytes long.
-    segment[36] = 1;
-    segment[37..40].copy_from_slice(&[3, 3, SCALE]);
+    let (options_at, data_at) = segment[LEAST_HEADER..].split_at_mut(options.len());
+    options_at.copy_from_slice(options);
+    data_at.copy_from_slice(data);
     // RFC 9293, 3.1: over a pseudo-header of the two addresses, the
     // protocol and the segment's length, then the segment.
+    let [.., high, low] = (LENGTH - LEAST_HEADER).to_be_bytes();
     let mut pseudo = [0_u8; 12];
     pseudo[0..8].copy_from_slice(&header[12..20]);
     pseudo[9] = TCP;
-    pseudo[11] = 40;
+    pseudo[10..12].copy_from_slice(&[high, low]);
     let sum = checksum(&[&pseudo, segment]);
     segment[16..18].copy_from_slice(&sum.to_be_bytes());
     packet
@@ -218,12 +312,12 @@ fn checksum(parts: &[&[u8]]) -> u16 {
 }
 
 /// The TCP segment inside an IPv4 packet as a packet socket hands it over:
-/// its addresses and ports, its flags, its window and the window scale its
-/// options announce. Nothing after the headers is read, and neither
-/// checksum is checked -- a card may leave that to the kernel -- and what
-/// follows the packet's own length, the padding of a short Ethernet frame,
-/// is not the packet's. Options that cannot be read are no refusal: the
-/// segment is read without a scale.
+/// its addresses and ports, its sequence and acknowledgement numbers, its
+/// flags, its window and the window scale its options announce. Nothing
+/// after the headers is read, and neither checksum is checked -- a card may
+/// leave that to the kernel -- and what follows the packet's own length,
+/// the padding of a short Ethernet frame, is not the packet's. Options that
+/// cannot be read are no refusal: the segment is read without a scale.
 ///
 /// # Errors
 ///
@@ -274,9 +368,19 @@ pub fn read(packet: &[u8]) -> Result<Segment, Error> {
     let address =
         |at: usize| Ipv4Addr::new(packet[at], packet[at + 1], packet[at + 2], packet[at + 3]);
     let word = |at: usize| u16::from_be_bytes([segment[at], segment[at + 1]]);
+    let long = |at: usize| {
+        u32::from_be_bytes([
+            segment[at],
+            segment[at + 1],
+            segment[at + 2],
+            segment[at + 3],
+        ])
+    };
     Ok(Segment {
         source: SocketAddrV4::new(address(12), word(0)),
         destination: SocketAddrV4::new(address(16), word(2)),
+        sequence: long(4),
+        acknowledgment: long(8),
         flags: segment[13],
         window: word(14),
         scale: window_scale(&segment[LEAST_HEADER..offset]),
@@ -314,7 +418,10 @@ fn window_scale(options: &[u8]) -> Option<u8> {
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
 
-    use super::{ACK, Error, RST, SYN, Segment, checksum, read, syn, window_scale};
+    use super::{
+        ACK, Error, MSS_SYN_LENGTH, PSH, RST, SYN, Segment, acknowledgment, checksum, read, syn,
+        syn_offering_mss, window_scale,
+    };
 
     /// The client's and the server's ends of a handshake.
     fn ends() -> (SocketAddrV4, SocketAddrV4) {
@@ -369,12 +476,7 @@ mod tests {
                 made[37], 0, 0, 2, 4, 0x05, 0xb4, 4, 2, 8, 10, 0, 0, 0, 1, 0, 0, 0, 0, 1, 3, 3, 7
             ]
         );
-        // Both checksums hold: summed again with themselves, they come to
-        // nothing -- the IPv4 header's alone, the segment's with the
-        // pseudo-header of RFC 9293.
-        assert_eq!(checksum(&[&made[..20]]), 0);
-        let pseudo = [198, 18, 0, 1, 198, 18, 0, 10, 0, 6, 0, 40];
-        assert_eq!(checksum(&[&pseudo, &made[20..]]), 0);
+        both_checksums_hold(&made, 40);
         assert_ne!(u16::from_be_bytes([made[10], made[11]]), 0);
         // And it reads back as the SYN it is, its scale among it.
         assert_eq!(
@@ -382,10 +484,96 @@ mod tests {
             Ok(Segment {
                 source: client,
                 destination: server,
+                sequence: 0x0102_0304,
+                acknowledgment: 0,
                 flags: SYN,
                 window: 64_240,
                 scale: Some(7),
             })
+        );
+    }
+
+    /// That both of `made`'s checksums hold, its segment `length` bytes
+    /// long from [`ends`]'s client to its server: summed again with
+    /// themselves, they come to nothing -- the IPv4 header's alone, the
+    /// segment's with the pseudo-header of RFC 9293.
+    fn both_checksums_hold(made: &[u8], length: u8) {
+        assert_eq!(checksum(&[&made[..20]]), 0);
+        let pseudo = [198, 18, 0, 1, 198, 18, 0, 10, 0, 6, 0, length];
+        assert_eq!(checksum(&[&pseudo, &made[20..]]), 0);
+    }
+
+    #[test]
+    fn a_syn_offering_the_mss_alone_is_made_with_that_option_and_both_checksums() {
+        let (client, server) = ends();
+        let made = syn_offering_mss(client, server, 0x0102_0304);
+        assert_eq!(made.len(), MSS_SYN_LENGTH);
+        // 44 bytes long; then six words of TCP header, a SYN alone, Linux's
+        // window, and the one option: an MSS of 1460.
+        assert_eq!(made[2..4], [0, 44]);
+        assert_eq!(
+            made[20..],
+            [
+                0x75, 0xab, 1, 0xbb, 1, 2, 3, 4, 0, 0, 0, 0, 0x60, SYN, 0xfa, 0xf0, made[36],
+                made[37], 0, 0, 2, 4, 0x05, 0xb4
+            ]
+        );
+        both_checksums_hold(&made, 24);
+        // No timestamp and no scale: nothing for the proxy to keep in one.
+        assert_eq!(
+            read(&made),
+            Ok(Segment {
+                source: client,
+                destination: server,
+                sequence: 0x0102_0304,
+                acknowledgment: 0,
+                flags: SYN,
+                window: 64_240,
+                scale: None,
+            })
+        );
+    }
+
+    #[test]
+    fn an_acknowledgement_carries_its_byte_pushed_or_nothing() {
+        let (client, server) = ends();
+        let numbers = (0x0102_0305, 0xa0b0_c0d1);
+        // The first byte a client wrote: 41 bytes, five words of header,
+        // acknowledging and pushed, and the byte after it.
+        let spoken = acknowledgment((client, server), numbers, Some(0x16));
+        let pushed = ACK | PSH;
+        assert_eq!(spoken.len(), 41);
+        assert_eq!(spoken[2..4], [0, 41]);
+        assert_eq!(
+            spoken[20..],
+            [
+                0x75, 0xab, 1, 0xbb, 1, 2, 3, 5, 0xa0, 0xb0, 0xc0, 0xd1, 0x50, pushed, 0xfa, 0xf0,
+                spoken[36], spoken[37], 0, 0, 0x16
+            ]
+        );
+        both_checksums_hold(&spoken, 21);
+        assert_eq!(
+            read(&spoken),
+            Ok(Segment {
+                source: client,
+                destination: server,
+                sequence: 0x0102_0305,
+                acknowledgment: 0xa0b0_c0d1,
+                flags: ACK | PSH,
+                window: 64_240,
+                scale: None,
+            })
+        );
+        // A probe of a window of none, or a bare acknowledgement: 40 bytes,
+        // nothing carried, nothing pushed.
+        let probe = acknowledgment((client, server), numbers, None);
+        assert_eq!(probe.len(), 40);
+        assert_eq!(probe[2..4], [0, 40]);
+        assert_eq!(probe[32..34], [0x50, ACK]);
+        both_checksums_hold(&probe, 20);
+        assert_eq!(
+            read(&probe).map(|segment| (segment.flags, segment.acknowledgment)),
+            Ok((ACK, 0xa0b0_c0d1))
         );
     }
 
@@ -412,6 +600,8 @@ mod tests {
             Segment {
                 source: server,
                 destination: client,
+                sequence: 0,
+                acknowledgment: 0,
                 flags: SYN | ACK,
                 window: 0,
                 scale: None,
