@@ -581,8 +581,8 @@ pub enum Band {
     Shared,
     /// Above one a core: threads waiting for a core.
     Crowded,
-    /// A row that keeps no load: one kept before the history said it, or
-    /// one whose load is no finite number.
+    /// A row that keeps no load: its load unsaid, where it could not be
+    /// read, or no finite number.
     Unsaid,
 }
 
@@ -1345,7 +1345,9 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         super::kept_stages(&named, &stages, directory.path(), "t").expect("kept");
-        let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
+        let rows = crate::history::read_file(&directory.path().join(super::STAGES))
+            .expect("read")
+            .kept;
         assert_eq!(
             rows.iter()
                 .map(|row| (row.name.as_str(), row.work))
@@ -1615,6 +1617,7 @@ mod tests {
         assert_eq!(
             kept_rows
                 .lines()
+                .skip(1)
                 .map(|line| line.split('\t').nth(5).unwrap_or_default())
                 .collect::<Vec<_>>(),
             ["effect 1/2"]
@@ -1625,10 +1628,12 @@ mod tests {
     fn a_stage_is_kept_once_its_jobs_ended_and_a_whole_tier_once_it_passed() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let whole = planned(&Asked::default());
+        // Its rows, the header passed over.
         let read = || {
             std::fs::read_to_string(directory.path().join(super::STAGES))
                 .unwrap_or_default()
                 .lines()
+                .filter(|line| *line != crate::history::HEADER)
                 .map(|line| line.split('\t').map(str::to_owned).collect::<Vec<_>>())
                 .collect::<Vec<_>>()
         };
@@ -1662,7 +1667,7 @@ mod tests {
         assert_eq!(
             rows[0],
             [
-                "180", "commit", "abc1234", "180.0", "failed", "commit", "2.0"
+                "180", "commit", "abc1234", "180.0", "failed", "commit", "2.0", "-", "-", "-"
             ]
         );
         assert!(rows.iter().all(|row| row[5] != "lint"));
@@ -1690,12 +1695,15 @@ mod tests {
             last[6..],
             [
                 format!("{:.1}", 2.0 * jobs),
+                "-".to_owned(),
                 "0.50".to_owned(),
                 "1.25".to_owned()
             ]
         );
+        // Every row of the one form; the load the whole run's alone.
+        assert!(rows.iter().all(|row| row.len() == 10), "{rows:?}");
         assert_eq!(
-            rows.iter().filter(|row| row.len() != 7).count(),
+            rows.iter().filter(|row| row[8] != "-").count(),
             1,
             "{rows:?}"
         );
@@ -1721,10 +1729,10 @@ mod tests {
     }
 
     // Requirement: a stage is kept with what it took, and its processor time
-    // only where every job of it was accounted (the history's format of six
-    // fields or seven). Technique: partition (jobs that never ran; a
-    // history that cannot be written). Oracle: the format the history
-    // module states.
+    // only where every job of it was accounted (the history's one form, a
+    // processor time unmeasured unsaid). Technique: partition (jobs that
+    // never ran; a history that cannot be written). Oracle: the format the
+    // history module states.
     #[test]
     fn a_job_that_never_ran_keeps_no_time_and_an_unwritable_history_fails() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1752,12 +1760,14 @@ mod tests {
         )
         .expect("kept");
         let other = std::fs::read_to_string(other.join(super::STAGES)).expect("read");
+        let (header, other) = other.split_once('\n').expect("a header");
+        assert_eq!(header, crate::history::HEADER);
         assert!(
             other.lines().all(|line| line.contains("\t0.0\tfailed\t")),
             "{other}"
         );
         assert!(
-            other.lines().all(|line| line.split('\t').count() == 6),
+            other.lines().all(|line| line.ends_with("\t-\t-\t-\t-")),
             "{other}"
         );
         // A history that cannot be written fails: its directory a file.
@@ -1834,7 +1844,9 @@ mod tests {
             (Duration::ZERO, &super::Said::default(), None),
         )
         .expect("kept");
-        let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
+        let rows = crate::history::read_file(&directory.path().join(super::STAGES))
+            .expect("read")
+            .kept;
         assert!(
             rows.iter()
                 .all(|row| row.name == "docs" || row.result == "ok")

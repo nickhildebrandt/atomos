@@ -948,7 +948,7 @@ mod tests {
         UNKNOWN_TREE, UNRECORDED, Unjudged, at_least, counted, grown, judge, judged, judged_work,
         level_of, phase_named, phases_of, pooled, replay, runs_of,
     };
-    use crate::history::Row;
+    use crate::history::{Row, UNSAID};
     use crate::model::{Stage, Unit};
 
     fn row(when: u64, test: &str, seconds: f64, result: &str) -> Row {
@@ -2073,6 +2073,17 @@ mod tests {
         assert_eq!(Levels::of(&[]), None);
     }
 
+    /// The rows of a record of measurement 0437, `record`, whose eight
+    /// columns are the first eight of a history's, as the record states
+    /// them: read as a history's rows of the one form, the load unsaid.
+    fn recorded(record: &str) -> Vec<Row> {
+        let lines: String = record
+            .lines()
+            .flat_map(|line| [line, "\t", UNSAID, "\t", UNSAID, "\n"])
+            .collect();
+        crate::history::rows(&lines)
+    }
+
     /// Measurement 0437's histories: the commit and the secrets stages'
     /// runs on each build VM, 2026-12-22 to 2026-12-26, read from the
     /// gates' logs, one a machine.
@@ -2139,7 +2150,7 @@ mod tests {
         let mut verdicts: Vec<(String, usize)> = Vec::new();
         let mut rows = 0;
         for history in MEASURED {
-            let history = crate::history::rows(history);
+            let history = recorded(history);
             rows += history.len();
             for tier in ["commit", "feature"] {
                 let replayed = replay(&history, tier, Time::Processor);
@@ -2194,7 +2205,7 @@ mod tests {
     /// unknown (`-`), so no run here is failed.
     #[test]
     fn the_commit_stage_s_runs_on_a_build_vm_replayed_are_held_to_their_commits() {
-        let history: Vec<Row> = crate::history::rows(BUILD20)
+        let history: Vec<Row> = recorded(BUILD20)
             .into_iter()
             .filter(|row| row.name == "commit")
             .collect();

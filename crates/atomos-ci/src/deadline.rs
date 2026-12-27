@@ -16,8 +16,8 @@
 //!
 //! **Who holds it.** One function, [`drawn`], over the runs counted of
 //! anything timed, in the order they ran -- whatever history they come
-//! from -- and [`deadline`] over a history of six fields
-//! ([`crate::history`]): each job the driver starts, by its stage's
+//! from -- and [`deadline`] over a history's rows ([`crate::history`]),
+//! the first six of their fields: each job the driver starts, by its stage's
 //! history and its stage's own bounds ([`of_job`]); and, through `cargo
 //! xtask deadlines`, the shell script's test steps and acceptance tests,
 //! whose `deadlines_of` asks the driver rather than keep a rule of its own.
@@ -1260,7 +1260,8 @@ mod tests {
         assert_eq!(answered("ok", b"\n"), b"1800\t\n");
         assert_eq!(answered("ok", b"c\n\n"), b"1800\tc\n1800\t\n");
         assert_eq!(answered("ok", b""), b"");
-        let bytes = b"1\tfeature\ta\t200.0\tok\tt\xff\n2\tfeature\ta\t400.0\tok\tt\xfe\n";
+        let bytes = b"1\tfeature\ta\t200.0\tok\tt\xff\t-\t-\t-\t-\n\
+                      2\tfeature\ta\t400.0\tok\tt\xfe\t-\t-\t-\t-\n";
         let raw = fields(bytes);
         assert_eq!(
             said(&raw, "feature", "ok", b"t\xff\nt\xfe\n", STEP),
