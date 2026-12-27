@@ -101,18 +101,6 @@ msgstr "Nepavyko groti kameros srauto"
 msgid "Viewfinder"
 msgstr "Vaizdo ieškiklis"
 
-msgid "Code Detected"
-msgstr "Aptiktas kodas"
-
-msgid "Contents"
-msgstr "Turinys"
-
-msgid "Copy to Clipboard"
-msgstr "Kopijuoti į iškarpinę"
-
-msgid "Open Link"
-msgstr "Atverti saitą"
-
 msgid "Picture Mode"
 msgstr "Paveikslėlio veiksena"
 
@@ -138,6 +126,18 @@ msgstr "Keisti kamerą"
 
 msgid "Select Camera"
 msgstr "Pasirinkti kamerą"
+
+msgid "Code Detected"
+msgstr "Aptiktas kodas"
+
+msgid "Contents"
+msgstr "Turinys"
+
+msgid "Copy to Clipboard"
+msgstr "Kopijuoti į iškarpinę"
+
+msgid "Open Link"
+msgstr "Atverti saitą"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
