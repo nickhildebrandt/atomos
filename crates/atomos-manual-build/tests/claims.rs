@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims a run's machine tests judged, read back from their records
-//! by the driver's program as the effect stage asks it (`cargo xtask
-//! claims counted`, `atomos_ci::claims`, roadmap M0.268), end to end over
-//! records of the test's own. Technique: scenario tests over the
-//! requirement, one cause each; the oracle is the job's rule.
-
-mod common;
+//! by the program the driver hands the job to as the effect stage asks it
+//! (`cargo xtask claims counted`, roadmap M0.268), end to end over records
+//! of the test's own. Technique: scenario tests over the requirement, one
+//! cause each; the oracle is the job's rule.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -16,21 +14,38 @@ use atomos_test_world::record::encoded;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::Said;
+/// The program, as cargo built it for these tests.
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-manual-build");
 
-/// The driver's program, as cargo built it for these tests.
-const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
+/// What the program said: its exit code, none where a signal ended it,
+/// and what it wrote to its output and to its errors.
+#[derive(Debug)]
+struct Said {
+    code: Option<i32>,
+    output: String,
+    errors: String,
+}
 
-/// The driver's claims job run with `arguments`.
+impl Said {
+    /// Everything it said, both streams.
+    fn all(&self) -> String {
+        format!("{}{}", self.output, self.errors)
+    }
+}
+
+/// The program's claims task run with `arguments`.
 fn claims(arguments: &[&str]) -> Said {
-    Said::from(
-        Run::new(PROGRAM)
-            .args(["claims"])
-            .args(arguments)
-            .timeout(Timeout::Start)
-            .output()
-            .expect("the driver ran"),
-    )
+    let ran = Run::new(PROGRAM)
+        .args(["claims"])
+        .args(arguments)
+        .timeout(Timeout::Start)
+        .output()
+        .expect("the program ran");
+    Said {
+        code: ran.status.code(),
+        output: String::from_utf8_lossy(&ran.stdout).into_owned(),
+        errors: String::from_utf8_lossy(&ran.stderr).into_owned(),
+    }
 }
 
 /// `octets` kept at `at`, gzip-compressed, as the test kit keeps a
@@ -49,7 +64,7 @@ fn gzipped(at: &Path, octets: &[u8]) {
 // machine's daemon's line kept beside its console as the test kit keeps it
 // -- one that passed, one whose record lost its claims (the breaker), one
 // whose console was cut in the middle of an answer, and one whose tests
-// kept no record at all. Oracle: the rule of `atomos_ci::claims`: the
+// kept no record at all. Oracle: the rule of the program's `claims`: the
 // table last, exit 0; the test named, exit 1; the answers are the
 // daemon's line's, never a console's, whose cut changes nothing; a stage
 // that ran targets and kept no record fails.
@@ -133,13 +148,15 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     assert_eq!(said.code, Some(0), "{said:?}");
 }
 
-// Requirement: the driver's misused command line ends in three, its use
-// said (decision 0200), for the claims job too.
+// Requirement: a misused command line of the program ends in two, its use
+// said, as every task of the program's ends, the claims job's too.
 // Technique: equivalence partitioning of a misused command line -- no
 // verb, no records, no count, an empty directory's name, a count that is
-// no number. Oracle: the driver's rule: exit 3 and its usage.
+// no number. Oracle: the program's grammar, as clap says a misuse: exit
+// 2, and the usage or where the help is read (a value refused says no
+// usage).
 #[test]
-fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
+fn a_misused_claims_command_line_ends_in_two_saying_its_use() {
     for arguments in [
         &[][..],
         &["counted"],
@@ -148,10 +165,10 @@ fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
         &["counted", "records", "some"],
     ] {
         let said = claims(arguments);
-        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+        assert_eq!(said.code, Some(2), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("usage: cargo xtask <task>"),
-            "{said:?}"
+            said.errors.contains("Usage: ") || said.errors.contains("'--help'"),
+            "{arguments:?}: {said:?}"
         );
     }
 }
