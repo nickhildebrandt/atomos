@@ -26,8 +26,6 @@
 //! - [`shortcuts`]: the rows every app has, the app's key table after
 //!   them, and the keyboard shortcuts dialog, which libadwaita 1.7 does not
 //!   have and GTK 4.18 deprecated;
-//! - [`layout`]: the smallest size and the three widths every window
-//!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
 //! - [`tabs`]: the tabs a window closed, kept to open again, by one
 //!   policy and bound for every tabbed app;
@@ -107,7 +105,6 @@ pub mod help;
 pub mod inhibit;
 pub mod journal;
 pub mod label;
-pub mod layout;
 pub mod location;
 pub mod menu;
 pub mod motion;

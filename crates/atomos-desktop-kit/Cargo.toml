@@ -88,6 +88,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # What a failure is said as, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The desktop's widths (R23.7), at which the utility pane changes where it
+# is shown.
+atomos-layout = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
 atomos-motion = { workspace = true }
