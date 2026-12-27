@@ -2329,11 +2329,125 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
          console said them:\n{}",
         order.join("\n")
     );
+    // Whichever came first, the session or the check: no instance of the
+    // feed failed, and each the console says was started -- once the
+    // version is marked good, the person's session's first among them --
+    // serves its connection still or ended successfully, as the machine
+    // says ([`fed`]).
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("atomos-search-feed@") && line.contains("Failed with result"))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "an instance of the search feed failed, which a peer's fault never does: {failed:?}\n{}",
+        order.join("\n")
+    );
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),
         "the desktop's start offline",
     );
+    // The person's search service, started with her graphical session,
+    // asks the feed for the changes of her home: its instance may start
+    // after the marking, and is waited for, so that every start judges one.
+    let since = plain(&machine.waiting_for(
+        "an instance of the search feed started for the person's session",
+        Timeout::Answer.duration(),
+        |said| !the_feed_s_instances(&plain(said)).is_empty(),
+    ));
+    let instances = the_feed_s_instances(&since);
+    let asked = as_root(port, &root, &the_feed_asked(&instances));
+    let judged: Vec<Result<Fed, String>> = asked.lines().map(fed).collect();
+    let unended: Vec<&String> = judged.iter().filter_map(|fed| fed.as_ref().err()).collect();
+    let serving = judged
+        .iter()
+        .filter(|fed| matches!(fed, Ok(Fed::Serving)))
+        .count();
+    let ended = judged
+        .iter()
+        .filter(|fed| matches!(fed, Ok(Fed::Ended)))
+        .count();
+    eprintln!(
+        "the feed's instances the console said started by the person's session's first: {}, \
+         after the marking {serving} serving and {ended} ended successfully:\n{asked}",
+        instances.len()
+    );
+    assert_eq!(
+        judged.len(),
+        instances.len(),
+        "the machine said of {} of the feed's {} instances:\n{asked}",
+        judged.len(),
+        instances.len()
+    );
+    assert!(
+        unended.is_empty(),
+        "an instance of the search feed neither serves nor ended successfully, which a peer's \
+         fault never leaves it: {unended:?}\n{}",
+        order.join("\n")
+    );
+}
+
+/// What systemd says as it starts a unit, on the console.
+const STARTED: &str = "systemd[1]: Started ";
+
+/// The instances of the search feed the console in `said` says systemd
+/// started, each once.
+fn the_feed_s_instances(said: &str) -> Vec<&str> {
+    let mut instances: Vec<&str> = said
+        .lines()
+        .filter_map(|line| {
+            let at = line.find(&format!("{STARTED}atomos-search-feed@"))?;
+            let rest = &line[at + STARTED.len()..];
+            let end = rest.find(".service")?;
+            Some(&rest[..end + ".service".len()])
+        })
+        .collect();
+    instances.sort_unstable();
+    instances.dedup();
+    instances
+}
+
+/// What an instance of the search feed is, as the machine says it once the
+/// version is marked good ([`fed`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Fed {
+    /// Still serving its connection, which the person's search service
+    /// holds for the whole session -- or in its end, past what this test
+    /// reads.
+    Serving,
+    /// Ended successfully.
+    Ended,
+}
+
+/// The one ask, as root, of what each of `instances` is: a line each of
+/// its name, systemd's `LoadState`, `ActiveState` and `Result`, and how
+/// many times the boot's journal says it was deactivated successfully --
+/// which alone tells of one already collected.
+fn the_feed_asked(instances: &[&str]) -> String {
+    format!(
+        "for unit in {}; do echo \"$unit $(systemctl show -P LoadState $unit) \
+         $(systemctl show -P ActiveState $unit) $(systemctl show -P Result $unit) \
+         $(journalctl -b -q -o cat -u $unit | grep -c 'Deactivated successfully')\"; done",
+        instances.join(" ")
+    )
+}
+
+/// Judges one line of [`the_feed_asked`]: serving, or ended successfully
+/// -- by its unit's result while loaded, by its journal once collected --,
+/// or the line itself when it is neither, a failed instance's among them.
+fn fed(line: &str) -> Result<Fed, String> {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    match words.as_slice() {
+        [_, "loaded", "active" | "deactivating", "success", _] => Ok(Fed::Serving),
+        [_, "loaded", "inactive", "success", _] => Ok(Fed::Ended),
+        [_, "not-found", "inactive", _, deactivated]
+            if deactivated.parse::<u32>().is_ok_and(|times| times > 0) =>
+        {
+            Ok(Fed::Ended)
+        }
+        _ => Err(line.to_owned()),
+    }
 }
 
 /// The machine whose clock the world's time servers alone set: on one
@@ -2592,7 +2706,7 @@ mod tests {
 
     use std::cell::Cell;
 
-    use super::{SETTLED, Watched, drift_held, slewed, slewed_away, slewed_over};
+    use super::{Fed, SETTLED, Watched, drift_held, fed, slewed, slewed_away, slewed_over};
 
     /// The first window, read while the 15 ms a claim left were slewed
     /// away: 89.3 parts per million, within 0.23.
@@ -2692,5 +2806,53 @@ mod tests {
     #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
     fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
         slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
+    }
+
+    /// An instance of the feed, as [`super::the_feed_asked`] has the
+    /// machine say it: `load`, `active` and `result` as systemd says them,
+    /// `deactivated` the journal's count of its successful ends.
+    fn asked(load: &str, active: &str, result: &str, deactivated: u32) -> String {
+        format!("atomos-search-feed@0-992-36398.service {load} {active} {result} {deactivated}")
+    }
+
+    #[test]
+    fn an_instance_serving_or_ended_successfully_holds() {
+        // Verifies: M22.627. Technique: partition, systemd's states of a
+        // unit an instance of the feed can be in after the marking.
+        // Oracle: specification, `systemd.service(5)` and
+        // `org.freedesktop.systemd1(5)` (`Result=success` until a run
+        // fails; a unit collected is `not-found`).
+        assert_eq!(
+            fed(&asked("loaded", "active", "success", 0)),
+            Ok(Fed::Serving)
+        );
+        assert_eq!(
+            fed(&asked("loaded", "deactivating", "success", 0)),
+            Ok(Fed::Serving)
+        );
+        assert_eq!(
+            fed(&asked("loaded", "inactive", "success", 1)),
+            Ok(Fed::Ended)
+        );
+        assert_eq!(
+            fed(&asked("not-found", "inactive", "success", 1)),
+            Ok(Fed::Ended)
+        );
+    }
+
+    #[test]
+    fn an_instance_whose_program_ended_with_1_is_red() {
+        // The breaker: the instance whose program ended with 1, as systemd
+        // keeps it, failed and loaded; one collected that the journal never
+        // says ended successfully; and a word the ask never meant to say.
+        for line in [
+            asked("loaded", "failed", "exit-code", 0),
+            asked("loaded", "inactive", "exit-code", 0),
+            asked("loaded", "active", "exit-code", 0),
+            asked("not-found", "inactive", "success", 0),
+            "atomos-search-feed@0-992-36398.service".to_owned(),
+        ] {
+            assert_eq!(fed(&line), Err(line.clone()));
+        }
     }
 }
