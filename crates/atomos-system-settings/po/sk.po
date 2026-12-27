@@ -42,17 +42,8 @@ msgstr "Sieť"
 msgid "Control how you connect to the Internet"
 msgstr "Ovláda spôsob pripojenia k internetu"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "sieť;IP;LAN;proxy;proxy;WAN;širokopásmové;modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Zapnúť či vypnúť rozhranie Bluetooth a pripojiť sa k zariadeniam"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "spoločné používanie;spoločne používať;zdieľať;zdieľanie;sprístupniť;sprístupnenie;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "sieť;IP;LAN;proxy;proxy;WAN;širokopásmové;modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Displeje"
@@ -69,8 +60,8 @@ msgstr "Zvuk"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Mení hlasitosť zvuku, vstupy, výstupy a zvukové varovania"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "karta;mikrofón;hlasitosť;rovnováha;vyváženie;bluetooth;slúchadlo;náhlavná;súprava;zvuk;audio;výstup;vstup;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "karta;mikrofón;hlasitosť;rovnováha;vyváženie;slúchadlo;náhlavná;súprava;zvuk;audio;výstup;vstup;"
 
 msgid "Power"
 msgstr "Napájanie"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_Názov"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Nenašli sa žiadne Bluetooth zariadenia"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Pre použitie rozhrania Bluetooth pripojte adaptér"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth je vypnutý"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Zariadenia"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

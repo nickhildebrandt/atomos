@@ -43,17 +43,8 @@ msgstr "Δίκτυο"
 msgid "Control how you connect to the Internet"
 msgstr "Ελέγξτε τον τρόπο σύνδεσης στο διαδίκτυο"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Δίκτυο;Διακομιστής μεσολάβησης;Ευρυζωνική σύνδεση;Μόντεμ;Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "(Απ)ενεργοποιήστε το Bluetooth και συνδεθείτε με τις συσκευές σας"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "διαμοιρασμός;κοινή;χρήση;κοινοποίηση;κοινόχρηστο;share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Δίκτυο;Διακομιστής μεσολάβησης;Ευρυζωνική σύνδεση;Μόντεμ;Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Οθόνες"
@@ -72,8 +63,8 @@ msgstr "Ήχος"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Αλλάξτε τα επίπεδα έντασης, τις εισόδους, τις εξόδους και τις ηχητικές ειδοποιήσεις"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Κάρτα;Μικρόφωνο;Ένταση;Εξασθένηση;Ισοστάθμιση;Ακουστικά;Είσοδος;Έξοδο;Ήχος;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Κάρτα;Μικρόφωνο;Ένταση;Εξασθένηση;Ισοστάθμιση;Ακουστικά;Είσοδος;Έξοδο;Ήχος;Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 
 msgid "Power"
 msgstr "Ενέργεια"
@@ -423,36 +414,6 @@ msgstr "Ό_νομα"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Ορίζεται από τη διαμόρφωση του συστήματος ή την υπηρεσία ταυτότητας του οργανισμού"
-
-msgid "No Bluetooth Found"
-msgstr "Δεν βρέθηκε Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Συνδέστε έναν προσαρμογέα για να χρησιμοποιήσετε το Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Το Bluetooth είναι ανενεργό"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Ενεργοποιήστε για να συνδέσετε συσκευές"
-
-msgid "Devices"
-msgstr "Συσκευές"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Αναζήτηση για συσκευές…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Αποσυνδεδεμένη"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Δεν έχει ρυθμιστεί"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
