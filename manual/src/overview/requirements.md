@@ -33,7 +33,7 @@ the hardware:
 | --- | --- |
 | Memory | The memory to start and to run, in quarters of a gibibyte |
 | Processors | The logical processors online |
-| Capabilities | x86-64-v3, AES-NI, VT-x or AMD-V, an IOMMU, TPM 2.0, UEFI and Secure Boot, each where the image needs it |
+| Capabilities | x86-64-v3, AES-NI, VT-x or AMD-V, an IOMMU, TPM 2.0, UEFI and Secure Boot, and, for a desktop or a kiosk on a screen, a graphics card other than NVIDIA's or none at all, each where the image needs it |
 | Disks | How many, and how large each is |
 | Network ports | The wired ports the configuration names |
 
