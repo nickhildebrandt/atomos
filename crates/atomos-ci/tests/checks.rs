@@ -849,4 +849,3 @@ fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
         assert!(words.ends_with(" CPUWeight t 300 0"), "{words}");
     }
 }
-
