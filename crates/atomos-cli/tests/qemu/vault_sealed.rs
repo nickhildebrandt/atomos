@@ -20,8 +20,9 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{powered_off_at_once, tail};
 use crate::acceptance::slots::{
-    Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
-    the_firmware, writes_said,
+    Started, after_the_last, held_with_the_updater,
+    sealed::{Sealed, sealed_by_its_tpm, the_firmware},
+    starting, writes_said,
 };
 
 /// What `atomos-init` says of a full seal it hands on.
