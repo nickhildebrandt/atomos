@@ -22,19 +22,23 @@
 //! - **Laid out** (`cargo xtask oracles lay`): each package of the lock list
 //!   fetched from the archive, or from snapshot.debian.org at the state the
 //!   list names once the archive has moved on, held to its size and SHA-256,
-//!   and unpacked into a directory named by the list's own digest -- a
-//!   changed list is a new directory, an unchanged one is laid out once --
-//!   whose path is said on standard output. Nothing runs a maintainer
-//!   script: what the tests ask needs none, but for the one alternative a
-//!   claim runs by its name, `awk`, made as mawk's own script makes it
-//!   ([`ALTERNATIVES`]).
+//!   and unpacked into a directory named by the digest of the list and of
+//!   the tables its accounts are made by -- a changed list is a new
+//!   directory, an unchanged one is laid out once -- whose path is said on
+//!   standard output. Nothing runs a maintainer script: what the tests ask
+//!   needs none, but for the one alternative a claim runs by its name,
+//!   `awk`, made as mawk's own script makes it ([`ALTERNATIVES`]), and the
+//!   accounts and groups the packages make, which a ruleset or a
+//!   configuration names, made from the product's own table of them
+//!   ([`accounts`]).
 //!
 //! The tests lay that directory's `usr` and `etc` over the machine's in a
-//! user namespace of their own and run the programs there
-//! (`atomos_testkit::oracle`).
+//! user namespace of their own, and its accounts after the machine's, and
+//! run the programs there (`atomos_testkit::oracle`).
 //!
 //! [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -68,6 +72,18 @@ pub(crate) const LAID: &str = "oracles";
 /// a claim's `awk` is the image's mawk, as mawk's postinst makes it.
 pub(crate) const ALTERNATIVES: &[(&str, &str, &str)] =
     &[("/usr/bin/awk", "/etc/alternatives/awk", "/usr/bin/mawk")];
+
+/// Where, in the environment, the accounts and the groups its packages make
+/// are written ([`accounts`]): beside its `usr` and `etc` rather than in
+/// them, for an overlay lays a file over the machine's whole -- an
+/// `/etc/passwd` of the environment's would take the person who runs the
+/// tests out of it -- and the tests add them to the machine's instead
+/// (`atomos_testkit::oracle::ACCOUNTS`).
+pub(crate) const ACCOUNTS: &str = "/accounts";
+
+/// The group of a package's account that has none of its own:
+/// base-passwd's `nogroup`, as `adduser --system` gives it.
+const NOGROUP: u32 = 65_534;
 
 /// The most an archive's release file, index or list of imports may be.
 const LISTED_AT_MOST: u64 = 64 << 20;
@@ -134,6 +150,9 @@ pub(crate) enum Error {
     /// An alternative could not be made.
     #[error("an alternative could not be made")]
     Alternative(#[source] atomos_modulekit::rootfs::Error),
+    /// The accounts the packages make could not be written.
+    #[error("the accounts the packages make could not be written")]
+    Accounts(#[source] atomos_modulekit::rootfs::Error),
 }
 
 /// A file's path, and what failing to do something to it is.
@@ -240,7 +259,9 @@ pub(crate) fn pin(
 }
 
 /// Lay the packages `lock` pins out beneath `into`, in a directory named by
-/// the list's digest, fetching each with `download` -- and answer that
+/// the digest of the list and of the accounts' tables ([`named`]), fetching
+/// each with `download`, and the accounts and groups they make written
+/// beside them ([`accounts`]) -- and answer that
 /// directory. One laid out already is answered as it is; every other
 /// beneath `into` is removed, as a list laid out before this one.
 ///
@@ -252,9 +273,7 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     let text = std::fs::read_to_string(lock).map_err(file("reading", lock))?;
     let pinned =
         atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
-    let laid = into.join(hex::encode(
-        &atomos_cryptography::digest::sha256(text.as_bytes())[..8],
-    ));
+    let laid = into.join(named(&text));
     if laid.is_dir() {
         return Ok(laid);
     }
@@ -268,6 +287,12 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     atomos_engine::bootstrap::extract(&mut tree, &packages).map_err(Error::Unpacked)?;
     drop(packages);
     alternatives(&mut tree)?;
+    let names: Vec<&str> = pinned
+        .packages()
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    accounts(&mut tree, &names)?;
     if into.is_dir() {
         removed_aside(into)?;
     }
@@ -295,6 +320,80 @@ fn alternatives(tree: &mut Rootfs) -> Result<(), Error> {
             tree.link(alternative, program)
                 .map_err(Error::Alternative)?;
         }
+    }
+    Ok(())
+}
+
+/// The name of the directory the list `text` is laid out in: the digest of
+/// the list and of decision 0026's tables, which the accounts written
+/// beside its packages are made by ([`accounts`]) -- a changed table is a
+/// new directory, as a changed list is.
+fn named(text: &str) -> String {
+    let tables = [
+        text,
+        atomos_config::accounts::PASSWD,
+        atomos_config::accounts::GROUP,
+        atomos_config::accounts::PACKAGED,
+    ];
+    hex::encode(&atomos_cryptography::digest::sha256(tables.concat().as_bytes())[..8])
+}
+
+/// The accounts and the groups the packages named `pinned` make, by
+/// decision 0026's second table ([`atomos_config::accounts::packaged`]):
+/// what an image that installs them has besides base-passwd's, which every
+/// Debian machine has already -- Unbound's account, which the router's
+/// ruleset names, among them. Their maintainer scripts would make them, and
+/// none runs here; so they are written beneath [`ACCOUNTS`] as lines of
+/// `/etc/passwd` and `/etc/group`, for the tests to add to the machine's.
+///
+/// Their ids are given as `adduser --system` gives a package's: each the
+/// first free from 100 on, past base-passwd's, an account's own group the
+/// same, and `nogroup` an account's that has none. They are given in the
+/// order of the names, where an image gives them in the order it installs:
+/// the names are the image's, the ids the environment's own.
+///
+/// # Errors
+///
+/// [`Error::Accounts`]: a file cannot be written where the tree holds
+/// something else.
+fn accounts(tree: &mut Rootfs, pinned: &[&str]) -> Result<(), Error> {
+    use atomos_config::accounts::{Kind, SERVICES, fixed, packaged};
+    let made = |kind| -> BTreeSet<&'static str> {
+        packaged(kind)
+            .filter(|(_, makers)| makers.split(',').any(|maker| pinned.contains(&maker)))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    let (users, groups) = (made(Kind::User), made(Kind::Group));
+    let mut taken: BTreeSet<u32> = fixed(Kind::User)
+        .chain(fixed(Kind::Group))
+        .map(|(_, id)| id)
+        .collect();
+    let mut next = SERVICES.start;
+    let (mut passwd, mut group) = (Vec::new(), Vec::new());
+    for name in users.union(&groups) {
+        while taken.contains(&next) {
+            next += 1;
+        }
+        taken.insert(next);
+        let own = groups.contains(name);
+        if own {
+            group.push(format!("{name}:x:{next}:\n"));
+        }
+        if users.contains(name) {
+            let of = if own { next } else { NOGROUP };
+            passwd.push(format!(
+                "{name}:x:{next}:{of}::/nonexistent:/usr/sbin/nologin\n"
+            ));
+        }
+    }
+    for (file, lines) in [("passwd", passwd), ("group", group)] {
+        tree.write(
+            &format!("{ACCOUNTS}/{file}"),
+            lines.concat().as_bytes(),
+            0o644,
+        )
+        .map_err(Error::Accounts)?;
     }
     Ok(())
 }
@@ -437,7 +536,10 @@ pub(crate) mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
-    use super::{Error, IMAGE, LOCK, PACKAGES, alternatives, fetched, lay, names, pin, written};
+    use super::{
+        ACCOUNTS, Error, IMAGE, LOCK, NOGROUP, PACKAGES, accounts, alternatives, fetched, lay,
+        names, pin, written,
+    };
 
     /// The test archive of these tests, signed by a key of its own (made
     /// by its `make-fixtures.sh`).
@@ -695,12 +797,31 @@ pub(crate) mod tests {
         let listed = workspace.path().join(LOCK);
         let laid = lay(&listed, into.path(), &counted).expect("laid out");
         let text = std::fs::read(&listed).expect("read");
+        // Named by the list and the tables the accounts are made by: a
+        // changed table, or a lay step that newly writes them, is a new
+        // directory, never the one laid out without them.
+        let tables = [
+            text.as_slice(),
+            atomos_config::accounts::PASSWD.as_bytes(),
+            atomos_config::accounts::GROUP.as_bytes(),
+            atomos_config::accounts::PACKAGED.as_bytes(),
+        ]
+        .concat();
         assert_eq!(
             laid,
             into.path().join(hex::encode(
-                &atomos_cryptography::digest::sha256(&text)[..8]
+                &atomos_cryptography::digest::sha256(&tables)[..8]
             ))
         );
+        // The test archive's packages make no account: the files are there,
+        // and empty.
+        for file in ["passwd", "group"] {
+            assert_eq!(
+                std::fs::read(laid.join(ACCOUNTS.trim_start_matches('/')).join(file))
+                    .expect("written"),
+                b""
+            );
+        }
         assert_eq!(
             asked.lock().expect("held by nobody").len(),
             lock.packages().len(),
@@ -999,6 +1120,73 @@ pub(crate) mod tests {
         assert!(matches!(
             alternatives(&mut occupied),
             Err(Error::Alternative(_))
+        ));
+    }
+
+    /// Verifies: decision 0077, amended 2026-12-27 (the accounts the
+    /// packages make). Technique: partition -- an account with a group of
+    /// its own, an account without one, a group without an account, a
+    /// package that makes none, and a maker the list does not pin. Oracle: specification (decision 0026's
+    /// table, and the ids `adduser --system` gives).
+    #[test]
+    fn the_accounts_the_pinned_packages_make_are_written_beside_them_with_ids_of_their_own() {
+        let mut tree = Rootfs::new();
+        accounts(
+            &mut tree,
+            &["unbound", "openssh-server", "openssh-client", "coreutils"],
+        )
+        .expect("written");
+        let read = |file: &str| {
+            String::from_utf8(
+                tree.read(&format!("{ACCOUNTS}/{file}"))
+                    .expect("written")
+                    .to_vec(),
+            )
+            .expect("text")
+        };
+        // The names in order, each the first id from 100 on that neither
+        // base-passwd's accounts nor its groups hold (`users` is 100):
+        // openssh-client's group `_ssh`, which has no account, then
+        // openssh-server's account `sshd`, which has no group.
+        assert_eq!(
+            read("passwd"),
+            format!(
+                "sshd:x:102:{NOGROUP}::/nonexistent:/usr/sbin/nologin\n\
+                 unbound:x:103:103::/nonexistent:/usr/sbin/nologin\n"
+            )
+        );
+        assert_eq!(read("group"), "_ssh:x:101:\nunbound:x:103:\n");
+        // The router's resolver account, by the name its ruleset says.
+        assert!(read("passwd").contains(&format!(
+            "\n{}:x:103:103:",
+            atomos_config::filtering::RESOLVER_ACCOUNT
+        )));
+        assert_eq!(
+            atomos_config::accounts::fixed(atomos_config::accounts::Kind::Group)
+                .find(|(name, _)| *name == "nogroup"),
+            Some(("nogroup", NOGROUP))
+        );
+
+        // No package that makes one: both files, empty.
+        let mut none = Rootfs::new();
+        accounts(&mut none, &["coreutils"]).expect("written");
+        assert_eq!(none.read(&format!("{ACCOUNTS}/passwd")), Some(&b""[..]));
+        assert_eq!(none.read(&format!("{ACCOUNTS}/group")), Some(&b""[..]));
+
+        // Where the tests add them from.
+        assert_eq!(
+            ACCOUNTS.trim_start_matches('/'),
+            atomos_testkit::oracle::ACCOUNTS
+        );
+
+        // Where the tree holds a directory at the file's name: refused.
+        let mut occupied = Rootfs::new();
+        occupied
+            .directory(&format!("{ACCOUNTS}/passwd"), 0o755, Owner::ROOT)
+            .expect("made");
+        assert!(matches!(
+            accounts(&mut occupied, &["unbound"]),
+            Err(Error::Accounts(_))
         ));
     }
 
