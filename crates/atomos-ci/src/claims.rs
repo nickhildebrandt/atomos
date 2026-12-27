@@ -48,26 +48,18 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_output::Output;
+use atomos_test_record::qemu::{CONSOLE_CUT, LEFT_OUT};
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
 pub const CLAIMS: &str = "claims";
 
-/// What a record says it left out, and how a cut `claims` is said there
-/// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
-pub const LEFT_OUT: &str = "left-out";
-
 /// A record's consoles.
 const CONSOLES: &str = "consoles";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
-
-/// How the line a record puts where it cut a console begins
-/// (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test): what
-/// stands before it is the console's head, what after its tail.
-pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
 /// What a test daemon's summary of a round begins with, wherever a console
 /// puts it (atomos-testkit's `claims::SUMMARY`, held equal by a test).
@@ -568,13 +560,11 @@ mod tests {
 
     #[test]
     fn the_names_and_the_cut_line_are_the_test_kit_s() {
-        // Oracle: the test kit's own names of the files it keeps and its
-        // own opening of the line it cuts a console at: a change to either
-        // that is not made here too fails this test, rather than every
-        // long console reading its tail as its head.
+        // Oracle: the test kit's own names of the files it keeps: a change
+        // to either that is not made here too fails this test. What is
+        // left out and the cut line are the record's own names, one
+        // definition for both (`atomos_test_record::qemu`).
         assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
-        assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
-        assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
     }
 

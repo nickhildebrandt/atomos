@@ -53,7 +53,9 @@ use std::path::{Path, PathBuf};
 use atomos_syscall_process::locked::{Locked, opened};
 use atomos_test_world::answer::{Answer, PREFIX};
 
-use crate::evidence::{RECORDS, Unkept, at, redacted};
+use atomos_test_record::qemu::RECORDS;
+
+use crate::evidence::{Unkept, at, redacted};
 
 /// The claims, in a test's record.
 pub const CLAIMS: &str = "claims";
@@ -275,7 +277,8 @@ pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
 mod tests {
     use std::path::Path;
 
-    use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
+    use atomos_test_record::Said;
+    use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
     use super::{CLAIMS, given_back, kept, ledger, left_out, numbered, run_within};
 
