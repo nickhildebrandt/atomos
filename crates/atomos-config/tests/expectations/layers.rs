@@ -998,6 +998,107 @@ fn every_claim_cleans_up_however_it_ends() {
     }
 }
 
+/// Verifies: REQ-BOOT-224. Technique: partition, fault-injection. Oracle:
+/// systemd's transient units, a name taken until the unit is unloaded.
+#[test]
+fn a_claim_s_own_unit_the_claim_before_left_is_gone_before_it_starts_its_own() {
+    // Measurement 0456, on develop 4d6b2d724d: exhaustion:fork_bomb asked
+    // again after its mend failed "the workload's stand-in did not start",
+    // systemd saying the stand-in's unit "was already loaded": after the
+    // broken ask's fork bomb in the base, PID 1 took nineteen seconds to
+    // stop the sentinel, the cleanup's five-second stop ended before the
+    // stand-in's stop was asked, and nothing waited for it. Requirement: a
+    // claim's sentinel, stand-in and start are ended as its attack's units
+    // are -- stopped and waited for, `ENDING` seconds at most, and a claim
+    // whose own units are not gone fails, naming them. Partitions: a
+    // stand-in left running whose stop by name never reached the manager,
+    // as the capture showed; one still stopping past the bound. Technique:
+    // the prelude's own words and a claim's first steps, with systemd stood
+    // in for by a state of its own (`managed`). Oracle: systemd's transient
+    // units, a name taken until the unit is unloaded, as the machine said
+    // it ("was already loaded").
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    let prelude = floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    // The bound `gone` gives the stop of the attack's units and the claim's
+    // own, as the prelude says it.
+    let ending = prelude
+        .split_once(" systemctl stop 'atomos-attack-*' 'atomos-layers-*'")
+        .and_then(|(before, _)| before.split_whitespace().last())
+        .expect("the stop of the attack's units and the claim's own, under its bound");
+    for (partition, marker, held) in [
+        (
+            "a stand-in its stop by name never reached",
+            ".unreached",
+            true,
+        ),
+        ("a stand-in still stopping past the bound", ".slow", false),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let state = at.join("state");
+        let groups = at.join("cgroup");
+        for made in [&state, &groups] {
+            std::fs::create_dir_all(made).expect("a directory of the stand-in");
+        }
+        // Left running by the claim before.
+        std::fs::write(
+            state.join("atomos-layers-upper.service"),
+            "active running\n",
+        )
+        .expect("the stand-in's state");
+        std::fs::write(state.join(marker), "").expect("the stand-in's state");
+        let path = managed(at);
+        // What the claim takes away of an attack's files, looked for here.
+        let prelude = prelude
+            .replace("/sys/fs/cgroup/", &format!("{}/", groups.display()))
+            .replace("/run/", &format!("{}/", at.display()))
+            .replace("/tmp/", &format!("{}/", at.display()))
+            .replace("/dev/shm/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("timeout")
+            .args([
+                "30",
+                "bash",
+                "-c",
+                &format!(
+                    "{prelude}cleanup; sentinel || fail the sentinel did not start; stand_in || \
+                     fail the stand-in did not start; echo started"
+                ),
+            ])
+            .env("PATH", path)
+            .env("STATE", &state)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("bash runs");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        if held {
+            assert!(
+                ran.status.success() && said.lines().last() == Some("started"),
+                "{partition}: {ran:?}"
+            );
+        } else {
+            // Failed at its first cleanup, before its sentinel, by what is
+            // left and the bound it was given.
+            assert_eq!(ran.status.code(), Some(1), "{partition}: {ran:?}");
+            assert_eq!(
+                said.lines().next(),
+                Some(
+                    format!(
+                        "the attack's units and the claim's own were left after their stop, \
+                         given {ending} seconds: atomos-layers-upper.service \
+                         (deactivating/stop-sigterm)"
+                    )
+                    .as_str()
+                ),
+                "{partition}: named: {said}"
+            );
+        }
+    }
+}
+
 /// What `argv` -- `timeout`, its kill after, its seconds, and bash given
 /// `script` -- did with systemd stood in for in `at` by programs that say
 /// what they were asked, a line each, and of which the one `hanging` names
@@ -1086,9 +1187,9 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .expect("the prelude's words");
     // The cleanup's asks of systemd, each under its bound, and the kill
     // after the TERM longer than all of them -- but the wait for an attack's
-    // units to be gone, which the claim's own time holds and a claim out of
-    // its time leaves to the next claim's first cleanup, and the freeze
-    // only a claim asks, never its cleanup.
+    // units and the claim's own to be gone, which an attack's claim's own
+    // time holds and a claim out of its time leaves to the next claim's
+    // first cleanup, and the freeze only a claim asks, never its cleanup.
     let freeze = prelude.find("freeze_unit() {").expect("freeze_unit");
     let frozen = freeze + prelude[freeze..].find("return 1; }; ").expect("its end");
     let cleaned = format!("{}{}", &prelude[..freeze], &prelude[frozen..]);
@@ -2102,40 +2203,46 @@ fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
     }
 }
 
-/// The programs of systemd an attack's start and end ask, stood in for in
-/// `at` by a state of their own: each unit a file in `$STATE` holding its
-/// state, started by `systemd-run` where its name is free, stopped by
-/// `systemctl stop` -- at once, to a failed run, or, where `$STATE/.slow`
-/// is, left stopping past its bound, as a unit whose killed processes have
-/// not yet exited -- forgotten by `reset-failed` once failed, and listed by
-/// `list-units`; and a `PATH` with them first.
+/// The programs of systemd a claim's start and end ask, stood in for in
+/// `at` by a state of their own: each unit of an attack's or of the claim's
+/// own a file in `$STATE` holding its state, started by `systemd-run` where
+/// its name is free, and stopped by `systemctl stop` -- at once, to a failed
+/// run, or, where `$STATE/.slow` is, left stopping past its bound, as a unit
+/// whose killed processes have not yet exited; where `$STATE/.unreached`
+/// is, a stop by the unit's name never reaches the manager, as one whose
+/// `systemctl` was ended before it asked, and only a stop by a pattern does
+/// -- forgotten by `reset-failed` once failed, and listed by `list-units`,
+/// each by the names and patterns it is given; and a `PATH` with them first.
 fn managed(at: &std::path::Path) -> String {
     atomos_testkit::executable::write(
         at.join("systemctl"),
         indoc! {r#"
             #!/bin/sh
-            case "$1" in
-            stop)
-                for unit in "$STATE"/atomos-attack-*; do
+            verb=$1
+            shift
+            for word; do
+                case "$word" in
+                -*) continue ;;
+                *"*"*) ;;
+                *) [ "$verb" != stop ] || [ ! -e "$STATE/.unreached" ] || continue ;;
+                esac
+                for unit in "$STATE"/${word%.service}.service; do
                     [ -e "$unit" ] || continue
-                    if [ -e "$STATE/.slow" ]; then
-                        echo "deactivating stop-sigterm" > "$unit"
-                    else
-                        echo "failed failed" > "$unit"
-                    fi
+                    case "$verb" in
+                    stop)
+                        if [ -e "$STATE/.slow" ]; then
+                            echo "deactivating stop-sigterm" > "$unit"
+                        else
+                            echo "failed failed" > "$unit"
+                        fi ;;
+                    reset-failed)
+                        case "$(cat "$unit")" in failed*) rm -f "$unit" ;; esac ;;
+                    list-units)
+                        echo "${unit##*/} loaded $(cat "$unit") stood in" ;;
+                    esac
                 done
-                [ ! -e "$STATE/.slow" ] || exit 124 ;;
-            reset-failed)
-                for unit in "$STATE"/atomos-attack-*; do
-                    [ -e "$unit" ] || continue
-                    case "$(cat "$unit")" in failed*) rm -f "$unit" ;; esac
-                done ;;
-            list-units)
-                for unit in "$STATE"/atomos-attack-*; do
-                    [ -e "$unit" ] || continue
-                    echo "${unit##*/} loaded $(cat "$unit") stood in"
-                done ;;
-            esac
+            done
+            [ "$verb" != stop ] || [ ! -e "$STATE/.slow" ] || exit 124
             exit 0
         "#},
         0o755,
@@ -2146,7 +2253,9 @@ fn managed(at: &std::path::Path) -> String {
             #!/bin/sh
             unit=
             for word; do
-                case "$word" in --unit=atomos-attack-*) unit="${word#--unit=}.service" ;; esac
+                case "$word" in
+                --unit=atomos-attack-* | --unit=atomos-layers-*) unit="${word#--unit=}.service" ;;
+                esac
             done
             [ -n "$unit" ] || exit 0
             if [ -e "$STATE/$unit" ]; then
@@ -2225,8 +2334,8 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
             assert!(
                 !ran.status.success()
                     && printed.contains(
-                        "the attack's units were not gone 60 seconds after their stop: \
-                         atomos-attack-1.service (deactivating/stop-sigterm)"
+                        "the attack's units and the claim's own were left after their stop, \
+                         given 60 seconds: atomos-attack-1.service (deactivating/stop-sigterm)"
                     )
                     && !printed.contains("first over"),
                 "{partition}: {printed}"
@@ -2387,9 +2496,9 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
     assert!(
         !ran.status.success()
             && printed.contains(
-                "the attack's units were not gone 60 seconds after their stop: \
-                 atomos-attack-1.service's group (1 processes), atomos-attack-4.service's group \
-                 (2 processes)"
+                "the attack's units and the claim's own were left after their stop, given 60 \
+                 seconds: atomos-attack-1.service's group (1 processes), \
+                 atomos-attack-4.service's group (2 processes)"
             )
             && !printed.contains("over"),
         "{printed}"
