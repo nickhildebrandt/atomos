@@ -1080,6 +1080,7 @@ impl Site {
     /// one before -- the pool and the units' lines said on the test's
     /// output too, which a run that passed keeps where its workspace goes.
     #[expect(
+        clippy::disallowed_macros,
         clippy::print_stderr,
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
     )]

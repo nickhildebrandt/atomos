@@ -128,6 +128,10 @@ impl Kernel {
 
     /// `message` sent with `flags`, and its answer read to its end, each of
     /// its messages handed to `each`: the answer, read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test daemon asks the kernel's WireGuard family over generic netlink for a card's state, a netlink request (ci/raw-datagram-senders.tsv)"
+    )]
     fn asked<T: NetlinkDeserializable>(
         &mut self,
         message: impl NetlinkSerializable,
