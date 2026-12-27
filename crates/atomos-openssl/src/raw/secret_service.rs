@@ -202,23 +202,24 @@ pub fn encrypt(key: &[u8; KEY], iv: &[u8; IV], plain: &[u8]) -> Result<Vec<u8>, 
 }
 
 /// What `sealed` was, decrypted with AES-128-CBC under `key` and `iv` and
-/// its PKCS #7 padding taken off, written after what `out` holds: the
-/// caller's buffer, room made first, so that no grown vector leaves a copy
-/// of the secret behind.
+/// its PKCS #7 padding taken off, written at the start of `out` -- the
+/// caller's memory, at least `sealed`'s length and a block, so that the
+/// secret is written nowhere else -- and the count of its bytes.
 ///
 /// # Errors
 ///
-/// Where `sealed` is no ciphertext of the key: its padding is none.
+/// Where `sealed` is no ciphertext of the key: its padding is none; or
+/// `out` is shorter than `sealed` and a block.
 pub fn decrypt(
     key: &[u8; KEY],
     iv: &[u8; IV],
     sealed: &[u8],
-    out: &mut Vec<u8>,
-) -> Result<(), ErrorStack> {
+    out: &mut [u8],
+) -> Result<usize, ErrorStack> {
     let mut context = context(Cipher::aes_128_cbc(), Direction::Decrypt, key, Some(iv))?;
-    context.cipher_update_vec(sealed, out)?;
-    context.cipher_final_vec(out)?;
-    Ok(())
+    let updated = context.cipher_update(sealed, Some(out))?;
+    let finished = context.cipher_final(&mut out[updated..])?;
+    Ok(updated + finished)
 }
 
 #[cfg(test)]
@@ -304,11 +305,16 @@ mod tests {
             hex::encode(&sealed),
             "c87febc949ae3d3c36911673115b22c6d93c1962b6a7fe0d725197dedae615fd"
         );
-        let mut plain = Vec::with_capacity(sealed.len());
-        decrypt(&key, &iv, &sealed, &mut plain).expect("decrypted");
-        assert_eq!(plain, b"correct horse battery staple");
+        let mut plain = vec![0; sealed.len() + IV];
+        let length = decrypt(&key, &iv, &sealed, &mut plain).expect("decrypted");
+        assert_eq!(&plain[..length], b"correct horse battery staple");
         // The zero block decrypts under the key to bytes whose last, 0xff,
         // is no padding.
-        assert!(decrypt(&key, &iv, &[0; IV], &mut Vec::new()).is_err());
+        assert!(decrypt(&key, &iv, &[0; IV], &mut [0; 2 * IV]).is_err());
+        // Room for the input alone, and not a block more: refused before
+        // anything is written (boundary value of the output's length).
+        let mut short = vec![0; sealed.len() + IV - 1];
+        assert!(decrypt(&key, &iv, &sealed, &mut short).is_err());
+        assert!(short.iter().all(|byte| *byte == 0));
     }
 }

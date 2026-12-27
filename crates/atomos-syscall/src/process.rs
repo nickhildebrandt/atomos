@@ -98,6 +98,10 @@ pub enum Resource {
     /// `RLIMIT_CPU`: the seconds of processor time it may use; the soft
     /// limit reached sends `SIGXCPU`, the hard one [`Signal::KILL`].
     ProcessorTime,
+    /// `RLIMIT_MEMLOCK`: the bytes of memory it may lock, which the secret
+    /// memory it holds counts against (decision 0156's amendment of
+    /// 2026-12-27).
+    MemoryLock,
 }
 
 impl Resource {
@@ -109,6 +113,7 @@ impl Resource {
             Self::FileSize => libc::RLIMIT_FSIZE,
             Self::Core => libc::RLIMIT_CORE,
             Self::ProcessorTime => libc::RLIMIT_CPU,
+            Self::MemoryLock => libc::RLIMIT_MEMLOCK,
         }
     }
 }
@@ -876,6 +881,7 @@ mod tests {
             (Resource::Core, kernel::RLIMIT_CORE),
             (Resource::Nofile, kernel::RLIMIT_NOFILE),
             (Resource::ProcessorTime, kernel::RLIMIT_CPU),
+            (Resource::MemoryLock, kernel::RLIMIT_MEMLOCK),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");
         }

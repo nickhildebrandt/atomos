@@ -120,7 +120,7 @@ addresses alone (Q-330).
 
 The unit is atomos's own, written through [`systemd-unit`](systemd-unit.md),
 so the whole baseline is in it -- `NoNewPrivileges`, `ProtectSystem=strict`,
-`ProtectHome`, `PrivateTmp`, `SystemCallFilter=@system-service`,
+`ProtectHome`, `PrivateTmp`, `SystemCallFilter=@system-service memfd_secret`,
 `MemoryDenyWriteExecute`, `DevicePolicy=closed` among it -- and nothing a
 service says takes any of it away. What a service is granted beyond it, and
 why:
@@ -203,7 +203,7 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077

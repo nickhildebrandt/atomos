@@ -44,13 +44,13 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::random;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
-use atomos_secret::{Bytes, SecretBox};
+use atomos_secret::{Bytes, Key, SecretBox};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::time::Timespec;
 
 use crate::service::{Caller, Outcome, Refusal};
-use crate::store::{APP_SECRET, MOST_APPS, Store, app_id};
+use crate::store::{APP_SECRET, MOST_APPS, Sealed, Store, app_id};
 
 /// The interface.
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.Secret";
@@ -84,7 +84,7 @@ const FAILED: u32 = 2;
 #[derive(Debug)]
 pub struct Retrieved {
     app: String,
-    secret: SecretBox<Vec<u8>>,
+    secret: Bytes,
     descriptor: OwnedFd,
 }
 
@@ -102,6 +102,7 @@ pub struct Retrieved {
 /// the most apps it may.
 pub fn retrieve(
     store: &mut Store,
+    key: &Key,
     call: &mut Message,
     caller: &Caller,
     outcome: &mut Outcome,
@@ -135,7 +136,7 @@ pub fn retrieve(
             "the call carries no descriptor".to_owned(),
         ))?;
     let secret = if let Some(secret) = store.apps.get(&app) {
-        secret.expose_secret().to_vec()
+        secret.opened(key).map_err(Refusal::failed)?
     } else {
         if store.apps.len() >= MOST_APPS {
             return Err(Refusal::LimitsExceeded(format!(
@@ -144,17 +145,17 @@ pub fn retrieve(
         }
         let mut secret = SecretBox::new(Box::new([0_u8; APP_SECRET]));
         random::private(secret.expose_secret_mut()).map_err(Refusal::failed)?;
-        let kept: Bytes = SecretBox::new(Box::from(&secret.expose_secret()[..]));
+        let kept = Sealed::new(key, secret.expose_secret()).map_err(Refusal::failed)?;
         store.apps.insert(app.clone(), kept);
         outcome.changed = true;
         outcome
             .said
             .push(format!("made the Secret portal's secret of {app}"));
-        secret.expose_secret().to_vec()
+        atomos_secret::bytes(secret.expose_secret())
     };
     Ok(Retrieved {
         app,
-        secret: SecretBox::new(Box::new(secret)),
+        secret,
         descriptor,
     })
 }

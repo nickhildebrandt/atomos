@@ -32,7 +32,7 @@ pub mod store;
 
 use atomos_cryptography::secret;
 use atomos_network_plan::{InterfaceName, Peer, Plan, Prefix};
-use atomos_secret::{SecretBox, SecretString};
+use atomos_secret::{Buffer, SecretString};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::supplicant::elements::LONGEST_SSID;
@@ -234,17 +234,16 @@ impl Wlan {
 
 impl Profile {
     /// The profile as its file holds it: JSON, indented, the fields in
-    /// their declared order, in a box wiped when it goes, as it may hold a
-    /// secret. The box holds room for the longest file at once, so that it
-    /// never grows and leaves a copy behind.
+    /// their declared order, in secret memory, as it may hold a secret,
+    /// wiped when it goes.
     #[must_use]
-    pub fn json(&self) -> SecretBox<Vec<u8>> {
-        let mut json = buffer();
+    pub fn json(&self) -> Buffer {
+        let mut json = Buffer::new();
         // Every value of a profile is written by serde's derived or string
         // forms, and JSON takes each, into memory; there is no failure to
         // say.
-        serde_json::to_writer_pretty(json.expose_secret_mut(), self).unwrap_or_default();
-        json.expose_secret_mut().push(b'\n');
+        serde_json::to_writer_pretty(&mut json, self).unwrap_or_default();
+        json.push(b'\n');
         json
     }
 
@@ -418,17 +417,6 @@ fn overlaps(one: Prefix, other: Prefix) -> bool {
         (other, one)
     };
     wider.contains(narrower.network().address())
-}
-
-/// A box for a profile's file, with room for the longest: wiped when it
-/// goes.
-#[must_use]
-pub fn buffer() -> SecretBox<Vec<u8>> {
-    SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
-        bytes.reserve_exact(
-            usize::try_from(LONGEST_FILE).map_or(usize::MAX, |longest| longest.saturating_add(1)),
-        );
-    })
 }
 
 /// A `WireGuard` private key, held in the one secret type (decision 0156):

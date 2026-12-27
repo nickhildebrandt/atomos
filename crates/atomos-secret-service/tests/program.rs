@@ -366,7 +366,7 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     let read = key
         .decrypt(&iv, &byte_array(&handed[2]).expect("its value"))
         .expect("decrypted");
-    assert_eq!(read.expose_secret().as_slice(), SECRET);
+    assert_eq!(read.expose_secret(), SECRET);
 
     // Everything the bus carried, until the answer to GetSecrets.
     let unique = client.unique_name().to_string();

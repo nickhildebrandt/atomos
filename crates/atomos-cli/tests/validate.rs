@@ -771,6 +771,40 @@ fn a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_wor
     );
 }
 
+/// Verifies: REQ-ENGINE-1. Technique: boundary (a memory-lock limit of
+/// 64 KiB, which a check of one page of secret memory let pass, and below
+/// the 8 MiB a build runs under). Oracle: specification (decision 0156's
+/// amendment of 2026-12-27: a host that cannot keep a build's secrets is
+/// refused by name before the build's first step, with what to change; its
+/// failure's status, 1).
+fn a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first_step() {
+    let out = Run::new("prlimit")
+        .args(["--memlock=65536:65536"])
+        .args([common::released::alone()])
+        .args(["build", "../../examples/ci/runner.atomos.yaml"])
+        .env(atomos_testkit::run::STATE_HOME, common::state())
+        .timeout(Timeout::Start)
+        .output()
+        .expect("run");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    // Below systemd's default the limit is said with its bytes; where the
+    // person's other processes already hold the 64 KiB -- the kernel counts
+    // a person's secret memory over all of them since Linux 6.12.113 --
+    // the first page is refused, and said so. Either says what to raise.
+    let last = stderr.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with("error: this host's memory-lock limit ")
+            && last.contains("raise RLIMIT_MEMLOCK"),
+        "{stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        !stdout.contains("Build ") && !stderr.contains("Build "),
+        "no step began: {stdout}{stderr}"
+    );
+}
+
 fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
@@ -1665,6 +1699,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words",
         body: a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words,
+    },
+    Test {
+        name: "a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first_step",
+        body: a_memory_lock_limit_too_low_for_a_build_s_secrets_is_refused_before_its_first_step,
     },
     Test {
         name: "a_configuration_named_without_a_directory_runs_its_commands_where_it_is",

@@ -111,7 +111,7 @@ fn it_holds_no_capability_and_speaks_over_unix_and_netlink_sockets_alone() {
         ("LockPersonality", "yes"),
         ("MemoryDenyWriteExecute", "yes"),
         ("SystemCallArchitectures", "native"),
-        ("SystemCallFilter", "@system-service"),
+        ("SystemCallFilter", "@system-service memfd_secret"),
         ("SystemCallErrorNumber", "EPERM"),
         ("UMask", "0077"),
     ] {

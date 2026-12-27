@@ -73,12 +73,11 @@ pub(super) struct Handed<C> {
     pub(super) commands: C,
 }
 
-impl atomos_secret::Zeroize for Handed<Vec<Vec<String>>> {
-    /// The commands wiped, which may carry a secret; the shape carries none.
-    fn zeroize(&mut self) {
-        self.commands.zeroize();
-    }
-}
+/// The commands a part was handed, as [`decoded`] reads them: each word a
+/// secret text of atomos-secret's, in secret memory, wiped when it goes and
+/// never printed -- the one secret type (decision 0156). Their bytes as
+/// they came, before, are secret memory's too ([`handed`]).
+pub(super) type Commands = Vec<Vec<atomos_secret::SecretString>>;
 
 /// The most bytes of commands a part of the inside reads from its standard
 /// input: far past any build's -- a step's commands are a few kilobytes --
@@ -88,32 +87,14 @@ const LONGEST_COMMANDS: usize = 16 << 20;
 /// The shape and the commands as they go to the inside on its standard
 /// input, and from each part of it to the next: JSON, the shape's name and
 /// a list of commands, each a list of its words. A secret, as it may carry
-/// one: written into a buffer made as long as JSON can make them -- each
-/// byte of a word escaped as at most six, with its quotes, commas and
-/// brackets -- which so never grows.
+/// one: written into secret memory, which grows as it is written and wipes
+/// the room it leaves.
 pub(super) fn encoded(shape: Shape, commands: &[Vec<String>]) -> atomos_secret::Bytes {
-    let mut written =
-        atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
+    let mut written = atomos_secret::Buffer::new();
     // A shape and a list of lists of strings: nothing in it can fail to
     // serialise.
-    let _ = serde_json::to_writer(written.expose_secret_mut(), &Handed { shape, commands });
+    let _ = serde_json::to_writer(&mut written, &Handed { shape, commands });
     atomos_secret::bytes(written.expose_secret())
-}
-
-/// What JSON writes around the commands at most: the longest shape's name,
-/// and the two keys.
-const ENVELOPE: &str = r#"{"shape":"packages","commands":}"#;
-
-/// The most bytes JSON writes `commands` as: each byte of a word escaped as
-/// at most six (`\u0001`), its two quotes and a comma; each command's
-/// brackets and comma; the list's brackets; the [`ENVELOPE`].
-fn longest_encoding(commands: &[Vec<String>]) -> usize {
-    ENVELOPE.len()
-        + 2
-        + commands
-            .iter()
-            .map(|command| 3 + command.iter().map(|word| 6 * word.len() + 3).sum::<usize>())
-            .sum::<usize>()
 }
 
 /// `commands` written to the next part of the inside, `to`, as [`handed`]
@@ -183,16 +164,25 @@ pub(super) fn handed(
     Ok(bytes)
 }
 
-/// The shape and commands `bytes` hold, as [`encoded`] writes them.
-pub(super) fn decoded(
-    bytes: &[u8],
-) -> Result<atomos_secret::SecretBox<Handed<Vec<Vec<String>>>>, Error> {
-    serde_json::from_slice(bytes)
-        .map(|handed| atomos_secret::SecretBox::new(Box::new(handed)))
+/// The shape and commands `bytes` hold, as [`encoded`] writes them: JSON's
+/// reader makes each word a string of the heap, which goes into secret
+/// memory at once and is wiped as it goes (`SecretString::from`).
+pub(super) fn decoded(bytes: &[u8]) -> Result<Handed<Commands>, Error> {
+    let Handed { shape, commands } = serde_json::from_slice::<Handed<Vec<Vec<String>>>>(bytes)
         .map_err(|error| Error::Io {
             path: "the commands on standard input".to_owned(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+        })?;
+    let commands = commands
+        .into_iter()
+        .map(|command| {
+            command
+                .into_iter()
+                .map(atomos_secret::SecretString::from)
+                .collect()
         })
+        .collect();
+    Ok(Handed { shape, commands })
 }
 
 /// Start the next part of the inside -- `start` laid out with the pipe its
@@ -233,15 +223,56 @@ mod tests {
         ] {
             let handed = super::decoded(super::encoded(shape, &commands).expose_secret())
                 .expect("read back");
-            assert_eq!(handed.expose_secret().shape, shape);
-            assert_eq!(handed.expose_secret().commands, commands);
+            assert_eq!(handed.shape, shape);
+            let words: Vec<Vec<&str>> = handed
+                .commands
+                .iter()
+                .map(|command| {
+                    command
+                        .iter()
+                        .map(atomos_secret::SecretBox::expose_secret)
+                        .collect()
+                })
+                .collect();
+            assert_eq!(words, commands);
         }
-        let refused = super::decoded(b"[[1]]").expect_err("no words");
+        let refused = super::decoded(b"[[1]]").err().expect("no words");
         assert!(
             atomos_error::said(&refused).contains("the commands on standard input"),
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    /// Requirement: the commands a part was handed are kept in the one
+    /// secret type, in secret memory, once decoded (decision 0156; the
+    /// review of 2026-12-27, finding 5). Technique: every word of a
+    /// handed list. Oracle: the kernel's own name of the mapping each word
+    /// lies in, `secretmem`.
+    #[test]
+    fn decoded_commands_lie_in_secret_memory() {
+        let commands = vec![vec!["/usr/bin/true".to_owned(), "a token".to_owned()]];
+        let handed =
+            super::decoded(super::encoded(super::Shape::Recipe, &commands).expose_secret())
+                .expect("read back");
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("the map");
+        for word in handed.commands.iter().flatten() {
+            let address = word.expose_secret().as_ptr().addr();
+            let mapping = maps
+                .lines()
+                .find(|line| {
+                    let (start, end) = line
+                        .split(' ')
+                        .next()
+                        .and_then(|range| range.split_once('-'))
+                        .expect("a range");
+                    let start = usize::from_str_radix(start, 16).expect("hexadecimal");
+                    let end = usize::from_str_radix(end, 16).expect("hexadecimal");
+                    (start..end).contains(&address)
+                })
+                .expect("mapped");
+            assert!(mapping.contains("secretmem"), "{mapping}");
+        }
     }
 
     #[test]
@@ -311,13 +342,12 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// The buffer the commands are written into is never grown: JSON's
-        /// own writing of any commands with either shape -- words of any
-        /// character, control characters escaped as six bytes among them --
-        /// is never longer than [`super::longest_encoding`] says (a property
-        /// test; the oracle is `serde_json`'s output).
+        /// Any commands with either shape -- words of any character,
+        /// control characters escaped as six bytes among them -- are
+        /// written as JSON writes them, however far the secret memory
+        /// grows (a property test; the oracle is `serde_json`'s output).
         #[test]
-        fn any_commands_fit_the_buffer_made_for_them(
+        fn any_commands_are_written_as_json_writes_them(
             commands in proptest::collection::vec(
                 proptest::collection::vec("[\\PC\\x00-\\x1f\"\\\\]{0,12}", 0..4),
                 0..4,
@@ -327,7 +357,6 @@ mod tests {
             let shape = if recipe { super::Shape::Recipe } else { super::Shape::Packages };
             let written = serde_json::to_vec(&super::Handed { shape, commands: &commands })
                 .expect("written");
-            proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
             let encoded = super::encoded(shape, &commands);
             proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }

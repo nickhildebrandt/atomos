@@ -5,12 +5,16 @@ owner's standing "always get every optimisation out", 2026-12-20; E1 the
 owner's, by voice, 2026-12-20: dropped) · **Paragraphs:** §3, §4, §5, §6b,
 §7 · roadmap M0.90 to M0.94 · **Amends:** [0012](0012-the-vault-format.md)
 (`secrecy`), [0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
-[Q-054](../QUESTIONS.md#settled) (the installer's crate) · the
+[Q-054](../QUESTIONS.md#settled) (the installer's crate), and since
+2026-12-27 [0242](0242-atomos-s-own-secret-service.md) (each secret of the
+store sealed on its own) · the
 simplification audit of 2026-12-20
 (`atomos-coordination/research/simplification-audit.md`, findings E1, E8
 D3/D8, X10/I5 and C9) · **Amended by:** archreview-r1 (2026-12-22, the
 coordinator's call: the box moved to the leaf crate `atomos-secret`, with
-the one credential reader)
+the one credential reader); the secretmemory block (2026-12-27, the
+owner's D-20261224-1434-23: the box's bytes in secret memory, the leaf on
+`atomos-syscall-process`)
 
 ## Context
 
@@ -215,6 +219,127 @@ leaves OpenSSL out: Cargo unifies features across a build, so a crate
 built beside one that asks for OpenSSL would link it anyway (0074's own
 argument). A `zeroize`-only rule with `Zeroizing` allowed in public types:
 two secret types again.
+
+## Amendment of 2026-12-27: the box's bytes in secret memory
+
+*The owner's decision D-20261224-1434-23 (nick-bericht Q9, X9 (3)): secrets
+lie in memory the kernel itself cannot read, put in one place every plan
+uses; the architecture review's round 56 (archreview-r56) and the
+coordinator's answers of 2026-12-26 on how.* Item 1 of the amendment of
+2026-12-22 made `atomos-secret` a leaf "on nothing of this project". It is
+one now on `atomos-syscall-process` alone, whose `memory` module is the one
+place a secret's memory is made:
+
+1. **Secret memory.** Every form of `SecretBox` -- `Key`, `Bytes`,
+   `SecretString` and an array -- and `atomos_secret::Buffer`, the growing
+   buffer a secret is read or built into, keeps its bytes in memory made by
+   `memfd_secret(2)`: pages the kernel takes out of its own map of all
+   memory, which no other process reads -- not root's tools, and not the
+   kernel's own ways into a process's memory (`/proc/<pid>/mem`, `ptrace`,
+   `process_vm_readv`) -- never swapped and never in a core dump.
+   `atomos-secret` stays `#![forbid(unsafe_code)]`; the call, the mapping
+   and the slices of it are `atomos-syscall-process`'s, under its SC-21 and
+   SC-22 and the one census of the two syscall crates (CONTRIBUTING §3).
+2. **Why `atomos-syscall-process` and not `atomos-syscall`.** The brief
+   named the syscall crate. `atomos-syscall` depends on `atomos-secret`
+   (PAM's answer is a `SecretString`), so the call there would be a cycle;
+   and `atomos-syscall` beneath `atomos-secret` would put it, and libpam
+   with it, under every crate that holds a secret -- 22 of them by `cargo
+   tree`. `atomos-syscall-process` is the one crate beneath both, the one
+   that already holds the calls `atomos-syscall`'s own functions hand on
+   (decision 0200's amendment of 2026-12-24), a leaf on `libc`, `bitflags`
+   and `thiserror` alone. Through `atomos-secret` 18 crates now reach it
+   that did not before; 16 of them reached its three dependencies already,
+   and `atomos-polkit-agent-model` and `atomos-pooler` gain `libc` and
+   `bitflags` with it. None reaches `atomos-syscall` or libpam through it
+   (`cargo metadata`, the graph's normal and build edges with and without
+   the new one, 2026-12-27).
+3. **Shared, guarded regions; no fall back.** Short secrets share a region
+   of one page, cut by a count that only rises, so that no two share a
+   byte, and cut again from its start once no secret cut of it lives (the
+   block's review, measurement 0446: a long-lived program's short-lived
+   secrets lay no region each); a secret longer than a quarter of a page has a region of its own,
+   in whole pages. Each region lies between two pages nothing may touch,
+   is withheld from a forked child, and its pages are made when it is
+   laid, so that the memory-lock limit is met there, as a named error
+   (`atomos_syscall_process::memory::Error::Unlocked`), never as a signal
+   at a later touch. From Linux 6.12.113 (mainline 97d34aa65c29, "mm/
+   secretmem: properly account locked pages", with a929921d18a3) the
+   kernel counts a page as it is first touched and answers one past the
+   limit with `VM_FAULT_SIGBUS`: from the program's own write that is
+   `SIGBUS`, the process killed. So each page is made by the kernel
+   writing its first byte -- `getrandom(2)` through `syscall(2)`, as
+   glibc 2.41's `getrandom` writes from the vDSO, in the program --, and a
+   fault in the kernel's own write to a program's memory is fixed up to
+   `EFAULT` with no signal (arch/x86/mm/fault.c, `do_sigbus` through
+   `kernelmode_fixup_or_oops`). `MADV_POPULATE_WRITE` cannot do it: it
+   reaches pages through the kernel's page pinning, which refuses secret
+   memory (mm/gup.c), and answers `EINVAL`. A test runs a program under a
+   memory-lock limit of nought and sees `Unlocked`, never a signal. A
+   program the kernel offers no secret memory -- a kernel before 5.14,
+   one started with `secretmem.enable=0`, a filter that refuses the call
+   -- ends saying so (`Unoffered`), as one refused its memory-lock limit
+   does: a secret is never kept in ordinary memory instead. Every unit
+   atomos writes allows the call (`SystemCallFilter=@system-service
+   memfd_secret`), which systemd puts in no set.
+4. **Secret memory for a key and the secret in use, never a whole
+   store.** The Secret Service's store keeps each secret sealed on its own
+   under the store's key, in ordinary memory and in the file alike, its
+   key in secret memory, and opens one into secret memory for as long as
+   an answer takes; the file's seal holds them together, so none is
+   dropped, swapped or brought back from another file. A store at its
+   bounds -- 10,000 items -- takes a few pages of secret memory, and no
+   app that fills it locks the person out (the coordinator's ruling of
+   2026-12-27).
+5. **Item 3 now by construction.** `Buffer` grows into new secret memory,
+   the old wiped as it is left, so a secret read or built into it leaves no
+   copy behind whatever its length; it becomes a `Bytes` without a copy.
+6. **The call in every unit's baseline.** archreview-r56 had each
+   program that holds a secret add `memfd_secret` to its own filter. It is
+   in the baseline instead (the coordinator's ruling of 2026-12-27, on the
+   block's review): the call gives a program memory of its own alone,
+   bounded by its memory-lock limit, and reaches nothing of another's;
+   nearly every program links the secret type through a shared crate --
+   `atomos-syscall`'s PAM answer among them -- and a refused call would end
+   it. A program that holds no secret makes no such call, as the memory is
+   made at its first secret (`atomos-secret`'s test
+   `a_program_that_holds_no_secret_makes_no_secret_memory`).
+
+*What it costs.* A program that holds a secret holds one page of secret
+memory, 4 KiB, and a page more for each secret longer than a kilobyte,
+counted against `RLIMIT_MEMLOCK` -- 8 MiB under systemd's default, 2,048
+regions. From Linux 6.12.113 (mainline 97d34aa65c29) the count is the
+user's, over every process of theirs, as each page is made, with no
+exception for `CAP_IPC_LOCK`; before it, the process's, when the region
+is mapped. A kernel with secret memory in use offers no hibernation
+(`hibernation_available`); atomos's kernels are locked down
+(`lockdown=integrity`), which offers none already, so no atomos machine
+loses one, and the person sees what they saw before: no hibernation
+offered anywhere -- `/sys/power/state` names no `disk`, logind answers
+`CanHibernate` with `na`, and the desktop shows no such choice (the
+roadmap's "Hibernation | not possible"). A build needs secret memory on
+its host -- the CLI and every sandbox part of a build, whose commands are
+read into it: secret memory is on by default from Linux 6.5, and from
+5.14 only with `secretmem.enable=1` (Debian 12's 6.1, RHEL 9's 5.14 and
+Ubuntu 22.04's 5.15 have it off), and a container's system call filter
+may refuse the call. The build host's floor, Linux 6.6 (Q-308), lies
+above 6.5; `atomos_engine::host::checked` refuses a host below the floor,
+one that offers no secret memory, and one whose memory-lock limit is below
+systemd's default of 8 MiB, by name and with what to change, before a
+build's first step (the coordinator's ruling of 2026-12-27). Measurement
+[0446](../measurements/0446-what-secret-memory-costs-a-program.md) put a
+region at about 50 µs laid and given back, 3.4 regions to a program that
+opens a vault, and no change a whole run of 148 such programs could see;
+each region newly laid splits a large page of the kernel's own map of all
+memory, for as long as the machine runs, which is why secrets share
+one.
+
+*Alternatives.* The call in `atomos-syscall`, as the brief said: the cycle
+and the 22 crates above. `mlock(2)` on ordinary memory: it keeps a page
+from swap, not from the kernel's own map, root's reads or a hibernation
+image. A page per secret: a waste the shared region avoids. A fall back
+to ordinary memory where the kernel offers none: a secret kept where the
+decision says it is not, unseen.
 
 ## What is left
 

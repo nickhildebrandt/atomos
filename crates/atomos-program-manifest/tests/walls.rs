@@ -69,7 +69,7 @@ fn the_baseline_closes_what_section_12_names_and_allows_the_service_set() {
     for (directive, value) in [
         ("NoNewPrivileges", "yes"),
         ("ProtectSystem", "strict"),
-        ("SystemCallFilter", "@system-service"),
+        ("SystemCallFilter", "@system-service memfd_secret"),
         ("SystemCallErrorNumber", "EPERM"),
         ("MemoryDenyWriteExecute", "yes"),
         ("DevicePolicy", "closed"),
@@ -93,11 +93,14 @@ fn a_program_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
     let filters = values(&decided, "SystemCallFilter");
     // Added to the allow list the baseline begins, and before what is
     // refused: systemd reads the lines in order (systemd.exec(5)).
-    assert_eq!(filters, ["@system-service", "@sandbox", "~@privileged"]);
+    assert_eq!(
+        filters,
+        ["@system-service memfd_secret", "@sandbox", "~@privileged"]
+    );
     assert_eq!(Helpers::SANDBOX, "@sandbox");
     assert_eq!(
         values(&plain().walls().decided(), "SystemCallFilter"),
-        ["@system-service"]
+        ["@system-service memfd_secret"]
     );
 }
 
@@ -407,7 +410,7 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
             "MemoryDenyWriteExecute" | "ProcSubset" => Vec::new(),
             "RestrictNamespaces" => kept(directive, "user pid net"),
             "SystemCallFilter" => vec![
-                "SystemCallFilter=@system-service".to_owned(),
+                "SystemCallFilter=@system-service memfd_secret".to_owned(),
                 "SystemCallFilter=chroot".to_owned(),
             ],
             _ => kept(directive, value),
@@ -425,7 +428,7 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
             decided,
             baseline_as(|directive, value| match directive {
                 "SystemCallFilter" => vec![
-                    "SystemCallFilter=@system-service".to_owned(),
+                    "SystemCallFilter=@system-service memfd_secret".to_owned(),
                     "SystemCallFilter=bpf".to_owned(),
                 ],
                 _ => kept(directive, value),
@@ -549,7 +552,7 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
             },
             "setting the clock is what this unit is for; the real-time clock's device stays \
              closed to it.",
-            &["@system-service", "@clock"][..],
+            &["@system-service memfd_secret", "@clock"][..],
         ),
         (
             ProgramManifest {
@@ -558,7 +561,7 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
             },
             "it would take CAP_WAKE_ALARM away again; the clock's calls and device stay closed \
              to it.",
-            &["@system-service"][..],
+            &["@system-service memfd_secret"][..],
         ),
         (
             ProgramManifest {
@@ -567,7 +570,7 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
             },
             "it reads the kernel's discipline of the clock, which ProtectClock= refuses; \
              without CAP_SYS_TIME the kernel refuses every change.",
-            &["@system-service", "@clock"][..],
+            &["@system-service memfd_secret", "@clock"][..],
         ),
     ] {
         let decided = program.walls().decided();
@@ -577,7 +580,10 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
     }
     let closed = plain().walls().decided();
     assert_eq!(values(&closed, "ProtectClock"), ["yes"]);
-    assert_eq!(values(&closed, "SystemCallFilter"), ["@system-service"]);
+    assert_eq!(
+        values(&closed, "SystemCallFilter"),
+        ["@system-service memfd_secret"]
+    );
 }
 
 #[test]
@@ -589,7 +595,7 @@ fn a_program_that_mounts_is_given_its_calls_and_a_namespace_of_its_own() {
     let decided = mounting.walls().decided();
     assert_eq!(
         values(&decided, "SystemCallFilter"),
-        ["@system-service", "@mount"]
+        ["@system-service memfd_secret", "@mount"]
     );
     assert_eq!(values(&decided, "PrivateMounts"), ["yes"]);
     assert_eq!(SystemCalls::Mount.group(), "@mount");

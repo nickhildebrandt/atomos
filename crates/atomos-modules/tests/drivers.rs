@@ -710,7 +710,7 @@ fn bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confin
     );
     for line in [
         "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "RestrictAddressFamilies=AF_UNIX AF_BLUETOOTH AF_ALG\n",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN\n",
         "DeviceAllow=/dev/rfkill rw\n",

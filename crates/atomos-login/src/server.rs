@@ -30,7 +30,7 @@ use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
 use atomos_password_policy::throttle::{Place, Throttle};
 use atomos_peer::Roots;
-use atomos_secret::{Bytes, SecretBox, SecretString};
+use atomos_secret::{Buffer, Bytes, SecretString};
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
@@ -222,15 +222,14 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
     }
 }
 
-/// A connection's frames, read into a buffer that is wiped when it goes:
-/// it is made large enough at the start never to move -- a buffer that
-/// grows leaves its old bytes behind, unwiped -- and holds what came after
-/// a frame's NUL for the next.
+/// A connection's frames, read into secret memory that is wiped when it
+/// goes: made large enough at the start never to move, and holding what
+/// came after a frame's NUL for the next.
 struct Frames<'stream> {
     /// The connection.
     stream: Uninterrupted<&'stream UnixStream>,
     /// What came and is not yet a frame.
-    pending: SecretBox<Vec<u8>>,
+    pending: Buffer,
 }
 
 impl<'stream> Frames<'stream> {
@@ -238,7 +237,7 @@ impl<'stream> Frames<'stream> {
     fn of(stream: Uninterrupted<&'stream UnixStream>) -> Self {
         Self {
             stream,
-            pending: SecretBox::new(Box::new(Vec::with_capacity(protocol::LONGEST + CHUNK))),
+            pending: Buffer::with_capacity(protocol::LONGEST + CHUNK),
         }
     }
 
@@ -247,26 +246,33 @@ impl<'stream> Frames<'stream> {
     /// its timeout, or where no NUL comes within [`protocol::LONGEST`]
     /// bytes.
     fn next(&mut self) -> Option<Bytes> {
-        let pending = self.pending.expose_secret_mut();
+        let pending = &mut self.pending;
         loop {
-            if let Some(end) = pending.iter().position(|&byte| byte == 0) {
+            if let Some(end) = pending.expose_secret().iter().position(|&byte| byte == 0) {
                 // A NUL that came in the same read as the bytes past the
                 // longest still ends a frame too long.
                 if end >= protocol::LONGEST {
                     return None;
                 }
-                let frame = atomos_secret::bytes(&pending[..end]);
-                pending.drain(..=end);
+                let frame = atomos_secret::bytes(&pending.expose_secret()[..end]);
+                // The frame and its NUL taken away: what came after moved
+                // to the front, and the bytes it moved from wiped.
+                let length = pending.len();
+                pending.expose_secret_mut().rotate_left(end + 1);
+                pending.truncate(length - (end + 1));
                 return Some(frame);
             }
             if pending.len() >= protocol::LONGEST {
                 return None;
             }
             let filled = pending.len();
-            pending.resize(filled + CHUNK, 0);
+            pending.resize(filled + CHUNK);
             // An end, a silence past the timeout and an error all end the
             // connection.
-            let count = self.stream.read(&mut pending[filled..]).unwrap_or(0);
+            let count = self
+                .stream
+                .read(&mut pending.expose_secret_mut()[filled..])
+                .unwrap_or(0);
             pending.truncate(filled + count);
             if count == 0 {
                 return None;
@@ -753,10 +759,7 @@ mod tests {
         let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
             &daemon, within,
         ));
-        frames
-            .pending
-            .expose_secret_mut()
-            .extend_from_slice(&vec![b' '; short]);
+        frames.pending.extend_from_slice(&vec![b' '; short]);
         assert!(frames.next().is_none());
         // One byte shorter, the same call is a frame.
         let (mut client, daemon) = UnixStream::pair().expect("a pair");
@@ -765,10 +768,7 @@ mod tests {
         let mut frames = Frames::of(atomos_cryptography::tls::Uninterrupted::new(
             &daemon, within,
         ));
-        frames
-            .pending
-            .expose_secret_mut()
-            .extend_from_slice(&vec![b' '; short]);
+        frames.pending.extend_from_slice(&vec![b' '; short]);
         let frame = frames.next().expect("a frame");
         assert_eq!(frame.expose_secret().len(), crate::protocol::LONGEST - 1);
     }

@@ -40,7 +40,7 @@ use std::time::SystemTime;
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
-use atomos_secret::{SecretBox, SecretString};
+use atomos_secret::{Buffer, SecretBox, SecretString};
 
 /// The vault entry the root is: its domain, its certificate and its key.
 pub const ENTRY: &str = "ca_root";
@@ -380,12 +380,13 @@ impl Root {
     /// # Errors
     ///
     /// [`Error`] where OpenSSL cannot write either.
-    pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
-        let mut out = format!("domain {}\n", self.domain).into_bytes();
-        out.extend(self.certificate()?.into_bytes());
+    pub fn entry(&self) -> Result<Buffer, Error> {
+        let mut out = Buffer::new();
+        out.extend_from_slice(format!("domain {}\n", self.domain).as_bytes());
+        out.extend_from_slice(self.certificate()?.as_bytes());
         let key = self.key.pem().map_err(failed("writing the root's key"))?;
         out.extend_from_slice(key.expose_secret().as_bytes());
-        Ok(SecretBox::new(Box::new(out)))
+        Ok(out)
     }
 
     /// The domain it vouches for names under.
@@ -791,13 +792,18 @@ impl Cluster {
     /// What the vault keeps of them: a line `token <token>`, then for each
     /// file a line `file <word>` and its PEM.
     #[must_use]
-    pub fn entry(&self) -> SecretBox<Vec<u8>> {
-        let mut out = format!("{TOKEN_LINE}{}\n", self.token.expose_secret()).into_bytes();
+    pub fn entry(&self) -> Buffer {
+        // Written into secret memory a piece at a time: the token is never
+        // formatted into a text of the heap.
+        let mut out = Buffer::new();
+        out.extend_from_slice(TOKEN_LINE.as_bytes());
+        out.extend_from_slice(self.token.expose_secret().as_bytes());
+        out.push(b'\n');
         for (file, contents) in &self.files {
             out.extend_from_slice(format!("{FILE_LINE}{}\n", file.word()).as_bytes());
             out.extend_from_slice(contents.expose_secret().as_bytes());
         }
-        SecretBox::new(Box::new(out))
+        out
     }
 
     /// The token its members join with, in k3s's secure form

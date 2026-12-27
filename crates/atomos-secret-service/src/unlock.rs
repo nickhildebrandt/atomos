@@ -119,8 +119,8 @@ fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Er
 /// The key `file`, at `path`, read: a key's length, the person's alone.
 fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
     // One byte more than a key, to see a longer file for what it is; read
-    // into a box that wipes it.
-    let mut read = SecretBox::new(Box::new(vec![0_u8; KEY + 1]));
+    // into secret memory that wipes it.
+    let mut read = SecretBox::<[u8; KEY + 1]>::default();
     let length = file
         .read(read.expose_secret_mut())
         .map_err(failed("read", &path))?;

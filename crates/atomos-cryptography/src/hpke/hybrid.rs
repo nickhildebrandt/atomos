@@ -310,18 +310,25 @@ pub(super) fn p384_pair(
 pub(super) fn agreed(
     own: &PKey<Private>,
     theirs: &PKey<Public>,
-) -> Result<SecretBox<Vec<u8>>, Refused> {
+) -> Result<SecretBox<[u8; P384_SECRET]>, Refused> {
     let mut deriver = Deriver::new(own)?;
     deriver.set_peer(theirs)?;
-    Ok(SecretBox::new(Box::new(deriver.derive_to_vec()?)))
+    let mut agreed = SecretBox::<[u8; P384_SECRET]>::default();
+    // Written whole, as the field's length: OpenSSL pads the x coordinate,
+    // and refuses a shorter room.
+    deriver.derive(agreed.expose_secret_mut())?;
+    Ok(agreed)
 }
+
+/// How long P-384's shared secret is: the field's 48 bytes.
+const P384_SECRET: usize = 48;
 
 /// The C2PRI combiner (draft-irtf-cfrg-hybrid-kems-12 section 5.1.3) over
 /// SHA3-256: the two shared secrets, the sender's ephemeral point and the
 /// recipient's point, then the label.
 fn combined(
     ml_kem: &SecretBox<[u8; kem::SHARED_SECRET]>,
-    p384: &SecretBox<Vec<u8>>,
+    p384: &SecretBox<[u8; P384_SECRET]>,
     ephemeral: &[u8],
     recipient: &[u8],
 ) -> Result<SecretBox<[u8; SHARED_SECRET]>, Refused> {

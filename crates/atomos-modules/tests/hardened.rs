@@ -66,7 +66,7 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
         ("NoNewPrivileges", "yes"),
         ("ProtectSystem", "strict"),
         ("MemoryDenyWriteExecute", "yes"),
-        ("SystemCallFilter", "@system-service"),
+        ("SystemCallFilter", "@system-service memfd_secret"),
         ("PrivateDevices", "yes"),
         ("RestrictAddressFamilies", "AF_UNIX AF_INET AF_NETLINK"),
         ("CapabilityBoundingSet", "CAP_NET_BIND_SERVICE"),
@@ -435,7 +435,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "RestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX\n",
         // The first filter systemd reads decides allow or deny: a package's
         // deny list must not be what this one is merged into.
-        "SystemCallFilter=\nSystemCallFilter=@system-service\n",
+        "SystemCallFilter=\nSystemCallFilter=@system-service memfd_secret\n",
         "SystemCallArchitectures=\nSystemCallArchitectures=native\n",
         "CapabilityBoundingSet=\nCapabilityBoundingSet=\n",
         "ReadWritePaths=\n",

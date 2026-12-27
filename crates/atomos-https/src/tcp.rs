@@ -531,7 +531,7 @@ impl Transport for TcpTransport {
                     .map_err(unforwarded)?;
                 forwarding.beginning = false;
                 forwarding.answering = true;
-                forwarded.expose_secret().as_slice()
+                forwarded.expose_secret()
             }
             // The rest of a request's head goes as `ureq` wrote it.
             _ => output,

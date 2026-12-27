@@ -359,10 +359,13 @@ fn serving(
         .map_err(Error::Unmatched)?;
     let listener = listening(&places.runtime)?;
     let data = places.data.clone();
+    // The key twice: the service seals each secret under it, and keeping
+    // seals the whole.
+    let sealing = atomos_secret::SecretBox::copied(key.expose_secret());
     let keep = move |bytes: &[u8]| store::keep(bytes, &data, &key);
     let mut serving = Serving {
         processes,
-        service: Service::new(store, keep),
+        service: Service::new(store, sealing, keep),
         bus,
         changes,
         known: BTreeMap::new(),

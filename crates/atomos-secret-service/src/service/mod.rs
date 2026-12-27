@@ -44,12 +44,12 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_peer::unit::Placement;
-use atomos_secret::{Bytes, SecretBox};
+use atomos_secret::Key;
 
 use crate::objects::{NOTHING, Object};
 use crate::store::{
     self, Collection, Item, LONGEST_SECRET, LONGEST_TEXT, MOST_ATTRIBUTES, MOST_COLLECTIONS,
-    MOST_ITEMS, Store,
+    MOST_ITEMS, Sealed, Store,
 };
 use crate::transfer::{Carried, Peer, Session, byte_array};
 use crate::{portal, transfer};
@@ -261,9 +261,11 @@ pub struct Service {
     sessions: BTreeMap<u32, Session>,
     next_session: u32,
     keep: Keep,
+    /// The key each secret of the store is sealed under on its own.
+    key: Key,
     /// The bytes last kept: what a change that cannot be kept is undone
-    /// to. A box that wipes them.
-    kept: SecretBox<Vec<u8>>,
+    /// to. Ordinary memory: each secret in them is sealed.
+    kept: Vec<u8>,
     /// Whether the call answered now had its change kept already, within
     /// it: the Secret portal's, before it hands a secret out.
     kept_within: bool,
@@ -318,11 +320,13 @@ impl Request {
 }
 
 impl Service {
-    /// The service over `store` -- as it is kept already -- no session
-    /// open, each change handed to `keep` before it is answered.
+    /// The service over `store` -- as it is kept already, each secret
+    /// sealed under `key` -- no session open, each change handed to `keep`
+    /// before it is answered.
     #[must_use]
     pub fn new(
         store: Store,
+        key: Key,
         keep: impl FnMut(&[u8]) -> Result<(), store::Error> + 'static,
     ) -> Self {
         let kept = store.bytes();
@@ -331,6 +335,7 @@ impl Service {
             sessions: BTreeMap::new(),
             next_session: 1,
             keep: Box::new(keep),
+            key,
             kept,
             kept_within: false,
         }
@@ -386,7 +391,7 @@ impl Service {
             return Ok(());
         }
         let bytes = self.store.bytes();
-        match (self.keep)(bytes.expose_secret()) {
+        match (self.keep)(&bytes) {
             Ok(()) => {
                 self.kept = bytes;
                 self.kept_within = true;
@@ -404,7 +409,7 @@ impl Service {
                 // What was kept reads: the bytes are the store's own, and
                 // the fuzz target `drive_secret_service` holds the store in
                 // memory to them after every call.
-                self.store = Store::read(self.kept.expose_secret()).map_err(Refusal::failed)?;
+                self.store = Store::read(&self.kept).map_err(Refusal::failed)?;
                 Err(Refusal::Failed(format!(
                     "the change could not be kept on disk, and was undone: {}",
                     said(&error)
@@ -469,7 +474,8 @@ impl Service {
             }
             Resolved::Portal if request.member == portal::RETRIEVE => {
                 request.arguments::<4>("osha{sv}")?;
-                let retrieved = portal::retrieve(&mut self.store, call, caller, outcome)?;
+                let retrieved =
+                    portal::retrieve(&mut self.store, &self.key, call, caller, outcome)?;
                 // A secret made is on disk before the app holds it: the app
                 // keeps its own secrets under it, which one made again
                 // would never open.
@@ -835,10 +841,7 @@ impl Service {
             if given.contains(&(id.clone(), number)) {
                 continue;
             }
-            handed_out += self.store.collections[&id].items[&number]
-                .secret
-                .expose_secret()
-                .len();
+            handed_out += self.store.collections[&id].items[&number].secret.length();
             if handed_out > MOST_HANDED_OUT {
                 return Err(Refusal::LimitsExceeded(format!(
                     "the secrets asked for are more than the {MOST_HANDED_OUT} bytes one answer \
@@ -871,9 +874,11 @@ impl Service {
         (opened, session): (u32, &Session),
     ) -> Result<Value, Refusal> {
         let item = &self.store.collections[id].items[&number];
+        // Opened into secret memory for as long as it is carried.
+        let secret = item.secret.opened(&self.key).map_err(Refusal::failed)?;
         Ok(session.carry(
             &Object::Session(opened).path(),
-            item.secret.expose_secret(),
+            secret.expose_secret(),
             &item.content_type,
         )?)
     }
@@ -920,7 +925,7 @@ impl Service {
 
     /// The secret a call carries, through one of `caller`'s sessions, held
     /// to the store's bounds.
-    fn secret_of(&self, secret: &Value, caller: &Caller) -> Result<(Bytes, String), Refusal> {
+    fn secret_of(&self, secret: &Value, caller: &Caller) -> Result<(Sealed, String), Refusal> {
         // Of the shape (oayays): the signature was checked.
         let fields = secret.fields().unwrap_or_default();
         let field = |at: usize| fields.get(at).unwrap_or(ABSENT);
@@ -940,7 +945,9 @@ impl Service {
             )));
         }
         bounded_text("a content type", content_type)?;
-        Ok((taken, content_type.to_owned()))
+        // Sealed on its own at once: the store holds no secret in the clear.
+        let sealed = Sealed::new(&self.key, taken.expose_secret()).map_err(Refusal::failed)?;
+        Ok((sealed, content_type.to_owned()))
     }
 
     /// An item made in the collection `id`, or the one with the same
@@ -1535,7 +1542,11 @@ mod tests {
 
     #[test]
     fn a_session_s_number_is_one_no_open_session_holds_once_the_numbers_wrapped() {
-        let mut service = Service::new(Store::first(1), |_| Ok(()));
+        let mut service = Service::new(
+            Store::first(1),
+            atomos_secret::SecretBox::new(Box::new([1; 32])),
+            |_| Ok(()),
+        );
         let (ada, grace) = (Peer::Direct(1), Peer::Direct(2));
         assert_eq!(opened(&mut service, &ada), 1);
         service.next_session = u32::MAX;

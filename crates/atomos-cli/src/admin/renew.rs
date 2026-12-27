@@ -654,7 +654,7 @@ fn said(
 mod tests {
     use std::path::Path;
 
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project::Vault;
 
@@ -682,7 +682,7 @@ mod tests {
         let with = |entries: &[(&str, &[u8], bool)]| {
             let mut vault = Vault::create(&public).expect("made");
             for (name, value, generated) in entries {
-                let value = SecretBox::new(Box::new(value.to_vec()));
+                let value = Buffer::from(*value);
                 if *generated {
                     vault.put_generated(name, &value).expect("put");
                 } else {

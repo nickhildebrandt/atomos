@@ -23,7 +23,7 @@ use std::fmt::Write as _;
 use std::time::SystemTime;
 
 use atomos_journal::Priority;
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
@@ -34,7 +34,7 @@ use crate::runtime::Kept;
 /// valid.
 #[derive(Debug, Default)]
 pub struct Issued {
-    given: BTreeMap<String, SecretBox<Vec<u8>>>,
+    given: BTreeMap<String, Buffer>,
     validity: Option<Validity>,
     /// Whether a pair member's certificate is the one kept from before, as
     /// another could not be issued.
@@ -58,7 +58,7 @@ pub struct Validity {
 impl Issued {
     /// What was issued under `name`, if anything was.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&SecretBox<Vec<u8>>> {
+    pub fn get(&self, name: &str) -> Option<&Buffer> {
         self.given.get(name)
     }
 
@@ -258,7 +258,7 @@ pub fn keep_members(
     issued: &Issued,
     kept: &mut Kept,
 ) -> Result<(), crate::runtime::Failure> {
-    let members: Vec<(String, &SecretBox<Vec<u8>>)> = table
+    let members: Vec<(String, &Buffer)> = table
         .peers()
         .flat_map(|peer| member_entries(&peer, issued))
         .collect();
@@ -309,10 +309,7 @@ fn keep_member(
 }
 
 /// `peer`'s credentials in `issued`, each by the name it is kept as.
-fn member_entries<'a>(
-    peer: &Peer<'_>,
-    issued: &'a Issued,
-) -> Vec<(String, &'a SecretBox<Vec<u8>>)> {
+fn member_entries<'a>(peer: &Peer<'_>, issued: &'a Issued) -> Vec<(String, &'a Buffer)> {
     let entries = entries(peer);
     issued
         .given
@@ -325,7 +322,7 @@ fn member_entries<'a>(
 /// `peer`'s credentials, which could not be issued for `why`, given from
 /// `kept` where it holds them all: what is said of it, as critical.
 fn given_kept(peer: &Peer<'_>, unit: &str, kept: &Kept, issued: &mut Issued, why: &str) -> String {
-    let found: Option<Vec<(String, SecretBox<Vec<u8>>)>> = entries(peer)
+    let found: Option<Vec<(String, Buffer)>> = entries(peer)
         .into_iter()
         .map(|entry| {
             let name = kept_as(&entry);
@@ -362,7 +359,7 @@ fn rooted(
     issued: &mut Issued,
 ) -> Result<(), Error> {
     let unissued = |why| Error::Unissued { why };
-    let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
+    let bytes = |text: &str| Buffer::from(text.as_bytes());
     // The internal CA's, where a unit is given one of its names or a
     // server's certificate.
     let rooted =
@@ -416,7 +413,7 @@ fn member(
     issued: &mut Issued,
 ) -> Result<(), Error> {
     let unissued = |why| Error::Unissued { why };
-    let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
+    let bytes = |text: &str| Buffer::from(text.as_bytes());
     let entry = vault.get(peer.authority).map_err(|why| Error::Rootless {
         entry: peer.authority.to_owned(),
         why,

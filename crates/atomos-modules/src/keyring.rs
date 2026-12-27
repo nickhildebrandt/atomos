@@ -843,7 +843,7 @@ mod tests {
                 "RestrictAddressFamilies=AF_UNIX".to_owned(),
                 // None of the calls that need a capability or change what the
                 // kernel grants, each group refused on its own line.
-                "SystemCallFilter=@system-service".to_owned(),
+                "SystemCallFilter=@system-service memfd_secret".to_owned(),
                 "SystemCallFilter=~@privileged".to_owned(),
                 "SystemCallFilter=~@resources".to_owned(),
                 // Nothing of the open vault swapped out or dumped.

@@ -68,7 +68,7 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
             ("PrivateTmp", "disconnected"),
             ("TemporaryFileSystem", "/dev/shm:mode=1777"),
             ("RestrictSUIDSGID", "yes"),
-            ("SystemCallFilter", "@system-service"),
+            ("SystemCallFilter", "@system-service memfd_secret"),
             ("LockPersonality", "yes"),
             ("UMask", "0077"),
         ] {
@@ -792,7 +792,9 @@ fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_
         ..common::units::plain()
     }));
     assert!(
-        reading.contains("\nSystemCallFilter=@system-service\nSystemCallFilter=~@mount\n"),
+        reading.contains(
+            "\nSystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@mount\n"
+        ),
         "{reading}"
     );
     assert_eq!(reading.matches("SystemCallFilter=~@mount").count(), 1);

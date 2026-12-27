@@ -18,7 +18,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_vault::administrator::{
     Administrator, Appointment, Commit, Day, PrivateKey, PublicKey, RecoveryKey,
@@ -177,7 +177,7 @@ fn vault_for(at: &Path, keys: &[&PrivateKey]) {
     let mut vault = Vault::create(&public).expect("made");
     vault.anchored(&anchor_of(at)).expect("anchored");
     vault
-        .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
+        .put("isp", &Buffer::from(&b"hunter2"[..]))
         .expect("put");
     std::fs::write(
         at.join("atomos.project.vault"),
@@ -1464,7 +1464,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let isp = Vault::open(&written, &bert_key)
         .and_then(|vault| vault.get("isp"))
         .expect("bert reads it");
-    assert_eq!(isp.expose_secret().as_slice(), b"hunter2");
+    assert_eq!(isp.expose_secret(), b"hunter2");
     assert_eq!(
         admitted_in(&at)
             .iter()
@@ -1840,7 +1840,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
     let isp = Vault::open(&written, &ada)
         .and_then(|vault| vault.get("isp"))
         .expect("ada reads it");
-    assert_eq!(isp.expose_secret().as_slice(), b"hunter2");
+    assert_eq!(isp.expose_secret(), b"hunter2");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(
         project.contains(&format!(
@@ -2597,7 +2597,7 @@ fn a_vault_that_keeps_no_anchor_is_refused_where_it_is_opened() {
     let key = opened(&ada);
     let mut unanchored = Vault::create(&[key.public().expect("public")]).expect("a vault");
     unanchored
-        .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
+        .put("isp", &Buffer::from(&b"hunter2"[..]))
         .expect("put");
     let written = unanchored.written().expect("written");
     assert!(!written.contains("\nanchor "));

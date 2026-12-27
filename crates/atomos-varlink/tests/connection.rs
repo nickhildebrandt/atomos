@@ -139,6 +139,33 @@ fn a_message_s_descriptors_come_with_it_and_with_no_other() {
     ));
 }
 
+/// A call that carries a secret, queued from the secret memory it was
+/// written into, goes out on the wire as any message does -- its frame and
+/// its NUL -- between two plain ones, and is read back whole, in order.
+#[test]
+fn a_secret_call_is_sent_from_its_own_frame_between_plain_ones() {
+    let (sending, receiving) = UnixStream::pair().expect("a socket pair");
+    let mut sending = Connection::new(sending, 1024, Descriptors::Refused);
+    let mut receiving = Connection::new(receiving, 1024, Descriptors::Refused);
+    sending.send(&call("a.b.Before"), Vec::new());
+    let frame = atomos_varlink::message::secret_call("a.b.Answer", "answer", "a secret");
+    let length = frame.len();
+    sending.send_secret(frame, Vec::new());
+    sending.send(&call("a.b.After"), Vec::new());
+    assert_eq!(
+        sending.queued(),
+        call("a.b.Before").len() + 1 + length + 1 + call("a.b.After").len() + 1
+    );
+    assert!(sending.flush().expect("sent"));
+    let methods: Vec<String> = (0..3)
+        .map(|_| match received(&mut receiving).message {
+            Message::Call(call) => call.method,
+            other @ Message::Reply(_) => panic!("no call: {other:?}"),
+        })
+        .collect();
+    assert_eq!(methods, ["a.b.Before", "a.b.Answer", "a.b.After"]);
+}
+
 #[test]
 fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");

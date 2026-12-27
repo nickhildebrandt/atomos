@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use atomos_cryptography::password::Cost;
 use atomos_keyring::runtime::{self, Kept, Place};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets, UnshareFlags};
 use atomos_syscall_process::Errno;
@@ -110,7 +110,7 @@ fn a_full_pool_leaves_the_held_state_and_the_file_as_they_were(pool: &Path) {
     // kept.
     let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
     let vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
-    let secret = |text: &[u8]| SecretBox::new(Box::new(text.to_vec()));
+    let secret = |text: &[u8]| Buffer::from(text);
     let file = pool.join(runtime::FILE);
     let open = || {
         Kept::open(

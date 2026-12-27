@@ -51,7 +51,7 @@ fn the_service_runs_on_an_allow_list_of_system_calls() {
     let settings = settings();
     for required in [
         "NoNewPrivileges=yes",
-        "SystemCallFilter=@system-service",
+        "SystemCallFilter=@system-service memfd_secret",
         "SystemCallFilter=~@privileged @resources",
         "SystemCallErrorNumber=EPERM",
         "SystemCallArchitectures=native",

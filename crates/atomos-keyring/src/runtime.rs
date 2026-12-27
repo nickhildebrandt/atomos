@@ -21,7 +21,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_journal::Priority;
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use atomos_syscall_process::replacement::{Attributes, Existing, Unflushed, replace};
 use atomos_vault::{Runtime, RuntimeKey, Vault};
 
@@ -242,7 +242,7 @@ impl Kept {
     /// # Errors
     ///
     /// As [`Runtime::get`].
-    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, atomos_vault::Error> {
+    pub fn get(&self, name: &str) -> Result<Buffer, atomos_vault::Error> {
         self.runtime.get(name)
     }
 
@@ -258,10 +258,7 @@ impl Kept {
     /// [`Failure::Unflushed`] and [`Failure::Unmarked`] alone come after the
     /// file is replaced ([`Failure::is_kept`]): they are kept, written and
     /// held then, and only the directory's sync or a mark is left undone.
-    pub fn keep<N: AsRef<str>>(
-        &mut self,
-        entries: &[(N, &SecretBox<Vec<u8>>)],
-    ) -> Result<(), Failure> {
+    pub fn keep<N: AsRef<str>>(&mut self, entries: &[(N, &Buffer)]) -> Result<(), Failure> {
         let next = self
             .runtime
             .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))

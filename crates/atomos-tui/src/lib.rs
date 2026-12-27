@@ -29,7 +29,7 @@
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
 
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 
@@ -191,12 +191,11 @@ fn prompt(text: &str) -> Result<(), Error> {
 }
 
 /// One line of `input` as text, without what ended it: read from its
-/// descriptor a byte at a time, into a buffer wiped when it goes.
+/// descriptor a byte at a time, into secret memory wiped when it goes.
 fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
-    // Made once at its bound, so that it never grows and leaves a copy.
-    let mut kept = SecretBox::new(Box::new(Vec::with_capacity(LONGEST)));
-    let line = kept.expose_secret_mut();
-    let mut kept_byte = SecretBox::new(Box::new([0u8; 1]));
+    // Made once at its bound, so that it never grows.
+    let mut line = Buffer::with_capacity(LONGEST);
+    let mut kept_byte = SecretBox::<[u8; 1]>::default();
     let byte = kept_byte.expose_secret_mut();
     loop {
         match atomos_syscall::io::read(input, byte) {
@@ -217,7 +216,8 @@ fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
             }
         }
     }
-    let text = std::str::from_utf8(line).map_err(|_| Error::NotText(what.to_owned()))?;
+    let text =
+        std::str::from_utf8(line.expose_secret()).map_err(|_| Error::NotText(what.to_owned()))?;
     Ok(SecretBox::from(one_line(text)))
 }
 

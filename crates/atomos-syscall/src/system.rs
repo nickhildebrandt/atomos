@@ -93,16 +93,6 @@ pub fn finit_module(module: impl AsFd, parameters: &CStr, flags: ModuleFlags) ->
     raw::system::finit_module(module.as_fd(), parameters, flags.bits().cast_signed())
 }
 
-/// `sysconf(_SC_PAGESIZE)`: the size of a page of memory, in bytes.
-///
-/// # Errors
-///
-/// [`Errno::INVAL`] where the C library says none, which Linux's never
-/// does.
-pub fn page_size() -> Result<usize, Errno> {
-    raw::system::page_size()
-}
-
 /// `sync(2)`: everything written to any file system written out.
 pub fn sync() {
     raw::system::sync();
@@ -123,23 +113,6 @@ pub fn reboot(command: RebootCommand) -> Errno {
 #[cfg(test)]
 mod tests {
     use super::ModuleFlags;
-
-    #[test]
-    fn the_page_size_is_the_one_getconf_says() {
-        let said = atomos_testkit::run::command("getconf")
-            .arg("PAGESIZE")
-            .output()
-            .expect("getconf ran");
-        assert!(said.status.success(), "{said:?}");
-        let said: usize = String::from_utf8(said.stdout)
-            .expect("text")
-            .trim()
-            .parse()
-            .expect("a number");
-        let size = super::page_size().expect("a size");
-        assert_eq!(size, said);
-        assert!(size.is_power_of_two());
-    }
 
     /// The node name, read from the `struct utsname` that starts all zero once
     /// the kernel wrote it, is the host name the kernel keeps.

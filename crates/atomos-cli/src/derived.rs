@@ -31,7 +31,7 @@ use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 
 use crate::reading::Place;
 
@@ -243,7 +243,7 @@ impl Key {
         &self,
         project: &Path,
         vault: &atomos_vault::project::Vault,
-    ) -> Result<(SecretBox<Vec<u8>>, String), Error> {
+    ) -> Result<(Buffer, String), Error> {
         match self.form {
             Form::Root => {
                 let (instance, domain) = instance(project)?;
@@ -276,24 +276,21 @@ impl Key {
                 let pair =
                     atomos_engine::material::WireGuardPair::made().context("making the key")?;
                 Ok((
-                    SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
+                    Buffer::from(pair.private().as_bytes()),
                     format!("{}\n", pair.public()),
                 ))
             }
             Form::Ssh => {
                 let pair = atomos_engine::material::made(&self.entry).context("making the key")?;
                 Ok((
-                    SecretBox::new(Box::new(pair.private().as_bytes().to_vec())),
+                    Buffer::from(pair.private().as_bytes()),
                     format!("{}\n", pair.public()),
                 ))
             }
             Form::Tls => {
                 let (private, public) =
                     atomos_cryptography::tls::Identity::generated().context("making the key")?;
-                Ok((
-                    SecretBox::new(Box::new(private.expose_secret().as_bytes().to_vec())),
-                    public,
-                ))
+                Ok((Buffer::from(private.expose_secret().as_bytes()), public))
             }
             Form::SshHostAuthority => {
                 let authority = atomos_vault::ssh::HostAuthority::made()?;
@@ -311,12 +308,9 @@ impl Key {
                 let now = std::time::SystemTime::now();
                 let clients = root.clients(now)?;
                 let client = clients.client(&format!("{machine}.{}", root.domain()), now)?;
-                let mut secret = client.certificate().as_bytes().to_vec();
+                let mut secret = Buffer::from(client.certificate().as_bytes());
                 secret.extend_from_slice(client.key().expose_secret().as_bytes());
-                Ok((
-                    SecretBox::new(Box::new(secret)),
-                    client.certificate().to_owned(),
-                ))
+                Ok((secret, client.certificate().to_owned()))
             }
         }
     }
@@ -1207,7 +1201,7 @@ mod tests {
                 .get("telemetry_gw")
                 .expect("held")
                 .expose_secret()
-                .clone(),
+                .to_vec(),
         )
         .expect("text");
         let private = held.strip_prefix(&chain).expect("the chain first");

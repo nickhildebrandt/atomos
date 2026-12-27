@@ -169,7 +169,13 @@ Changed throughout:
   digest of its own (OpenSSL's are static). `ErrorStack::put` and
   `Error::put` are gone, and an error's data is always copied off
   OpenSSL's queue. The `unsafe` `cipher_update_unchecked` and
-  `cipher_final_unchecked` are folded into the checked calls.
+  `cipher_final_unchecked` are folded into the checked calls. Since
+  2026-12-27 (decision 0156's amendment, secret memory) what is opened is
+  written into a slice the caller holds -- `decrypt_aead`, the Secret
+  Service's `decrypt` and `cipher_final`, which `cipher_final_vec` calls --
+  so that a secret is opened straight into secret memory, and
+  `Deriver::derive_to_vec` is gone: a shared secret is derived into the
+  caller's room by `derive`.
 - **A soundness fix.** `CipherCtxRef::cipher_update` with no output, which
   rust-openssl documents as additional authenticated data, handed OpenSSL
   a null output for any cipher; a cipher that is no AEAD one writes

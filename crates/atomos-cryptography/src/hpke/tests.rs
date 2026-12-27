@@ -253,7 +253,7 @@ fn an_agreed_x_with_a_leading_zero_byte_is_written_in_all_48_bytes() {
         .expect("a multiple");
     let theirs = EcKey::from_public_key(&group, &point).expect("a key");
     let agreed = hybrid::agreed(&own, &PKey::from_ec_key(theirs).expect("a key")).expect("agreed");
-    assert_eq!(*agreed.expose_secret(), x);
+    assert_eq!(agreed.expose_secret().as_slice(), x.as_slice());
     assert_eq!(x.len(), 48);
 }
 
@@ -359,7 +359,7 @@ fn a_context_s_messages_are_spent_before_its_count_wraps() {
     assert!(said.contains("no sequence number is left"), "{said}");
     assert_eq!(sender.0.sequence, u64::MAX);
     let opened = receiver.open(b"aad", &sealed).expect("opened");
-    assert_eq!(opened.expose_secret().as_slice(), b"the last");
+    assert_eq!(opened.expose_secret(), b"the last");
     assert_eq!(receiver.open(b"aad", &sealed).err(), Some(Unopened));
     assert_eq!(receiver.0.sequence, u64::MAX);
 }
@@ -382,15 +382,15 @@ fn a_message_that_does_not_open_leaves_the_sequence_where_it_was() {
     }
     assert_eq!(Unopened.to_string(), "an HPKE message did not open");
     let opened = receiver.open(b"", &first).expect("opened");
-    assert_eq!(opened.expose_secret().as_slice(), b"first");
+    assert_eq!(opened.expose_secret(), b"first");
     let opened = receiver.open(b"", &second).expect("opened");
-    assert_eq!(opened.expose_secret().as_slice(), b"second");
+    assert_eq!(opened.expose_secret(), b"second");
     assert_eq!(receiver.0.sequence, 2);
     // A message of nothing but its tag opens as nothing.
     let empty = sender.seal(b"", b"").expect("sealed");
     assert_eq!(empty.len(), TAG);
     let opened = receiver.open(b"", &empty).expect("opened");
-    assert_eq!(opened.expose_secret().as_slice(), b"");
+    assert_eq!(opened.expose_secret(), b"");
 }
 
 /// Technique: boundary value. Oracle: RFC 5869 (at most 255 blocks of

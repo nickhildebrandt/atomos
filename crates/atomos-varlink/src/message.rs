@@ -12,7 +12,7 @@
 //! `continues` and `error`. A message with a `method` is a call; one
 //! without, a reply.
 
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use serde_json::{Map, Value};
 
 /// A call: the method called, its parameters, and how it is to be
@@ -245,23 +245,27 @@ impl Call {
 /// secret -- a password a person typed -- as the wire carries it, without
 /// its NUL.
 ///
-/// It is written straight into memory that is wiped when it goes, and that
-/// is large enough from the start never to move (a vector that grows
-/// leaves its old bytes behind, unwiped): JSON writes a byte of a string as
-/// six at most (`\u001f`). [`Call::json`] would hold the secret in a
-/// `serde_json` value and in a string of its own, neither ever wiped.
+/// It is written straight into secret memory, wiped when it goes, made
+/// from the start exactly as large as it and the NUL a connection ends it
+/// with ([`crate::connection::Connection::send_secret`]), so that it never
+/// moves and holds no more secret memory than it needs: each string as
+/// JSON escapes it (`escaped`). Room for the longest escape of every byte
+/// (`\u001f`, six) held a 4 MiB answer in 24 MiB, three times the
+/// memory-lock limit (coverage of 2026-12-27). [`Call::json`] would hold
+/// the secret in a `serde_json` value and in a string of its own, neither
+/// ever wiped.
 #[must_use]
-pub fn secret_call(method: &str, name: &str, secret: &str) -> SecretBox<Vec<u8>> {
-    let longest = [method, name, secret]
+pub fn secret_call(method: &str, name: &str, secret: &str) -> Buffer {
+    let exact = [method, name, secret]
         .iter()
-        .fold(SECRET_CALL_FRAME, |sum, text| {
-            sum.saturating_add(text.len().saturating_mul(6))
+        .fold(SECRET_CALL_FRAME + 1, |sum, text| {
+            sum.saturating_add(escaped(text))
         });
-    let mut kept = SecretBox::new(Box::new(Vec::with_capacity(longest)));
-    let frame = kept.expose_secret_mut();
+    let mut kept = Buffer::with_capacity(exact);
+    let frame = &mut kept;
     frame.extend_from_slice(b"{\"method\":");
     // A string is always written: serde_json fails only for a map key that
-    // is no string, and a vector takes every write.
+    // is no string, and secret memory takes every write.
     drop(serde_json::to_writer(&mut *frame, method));
     frame.extend_from_slice(b",\"parameters\":{");
     drop(serde_json::to_writer(&mut *frame, name));
@@ -272,11 +276,24 @@ pub fn secret_call(method: &str, name: &str, secret: &str) -> SecretBox<Vec<u8>>
 }
 
 /// The bytes of a [`secret_call`] around its three strings:
-/// `{"method":,"parameters":{:}}` and the strings' quotes, 34, with room to
-/// spare. The NUL that ends a message on the stream is not the frame's: a
-/// connection writes the frame into a buffer of its own that holds it
-/// (`connection::Connection::send`).
-const SECRET_CALL_FRAME: usize = 64;
+/// `{"method":,"parameters":{:}}`, 28; the strings' quotes are
+/// [`escaped`]'s.
+const SECRET_CALL_FRAME: usize = 28;
+
+/// How many bytes `text` is as a JSON string, as `serde_json` writes it:
+/// its two quotes, and each byte as itself but for the quote and the
+/// backslash and the control characters below 0x20 -- two bytes for `\"`,
+/// `\\` and the five with a short escape (`\b`, `\t`, `\n`, `\f`, `\r`),
+/// six for the rest (`\u001f`).
+fn escaped(text: &str) -> usize {
+    text.bytes().fold(2, |sum, byte| {
+        sum.saturating_add(match byte {
+            b'"' | b'\\' | 0x08 | 0x09 | 0x0a | 0x0c | 0x0d => 2,
+            0x00..=0x1f => 6,
+            _ => 1,
+        })
+    })
+}
 
 impl Reply {
     /// A reply with `parameters`, the last to its call.
@@ -466,14 +483,25 @@ mod tests {
         }
     }
 
+    /// Requirement: a secret call's frame is made at its length and the
+    /// NUL's, and never moves. Technique: partition -- bytes written as
+    /// themselves, the two-byte escapes, the six-byte ones, and every byte
+    /// below 0x80. Oracle: `serde_json`'s own writing of the same string.
     #[test]
-    fn a_secret_call_never_outgrows_the_memory_it_was_given() {
-        // Every byte escaped to its longest, `\u0001`: the frame still fits
-        // the room it was made with, so it was never moved.
-        let secret = "\u{1}".repeat(1000);
-        let frame = secret_call("io.example.Login.Answer", "answer", &secret);
-        let written = frame.expose_secret();
-        assert_eq!(written.len(), 63 + 6000);
-        assert!(written.len() < written.capacity());
+    fn a_secret_call_is_made_exactly_as_long_as_it_and_its_nul() {
+        let every: String = (0_u8..0x80).map(char::from).collect();
+        for secret in [
+            "right".to_owned(),
+            "\u{1}".repeat(1000),
+            "\"\\\u{8}\t\n\u{c}\r".to_owned(),
+            "\u{e9}\u{10ffff}".to_owned(),
+            every,
+        ] {
+            let frame = secret_call("io.example.Login.Answer", "answer", &secret);
+            let json = serde_json::to_string(&secret).expect("a string");
+            assert_eq!(super::escaped(&secret), json.len(), "{secret:?}");
+            assert_eq!(frame.len(), 63 + json.len() - 2, "{secret:?}");
+            assert_eq!(frame.capacity(), frame.len() + 1, "{secret:?}");
+        }
     }
 }

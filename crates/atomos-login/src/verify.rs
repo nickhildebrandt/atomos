@@ -23,7 +23,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_secret::{Bytes, SecretBox, SecretString};
+use atomos_secret::{Buffer, Bytes, SecretString};
 use atomos_varlink::message::{self, Message};
 use serde_json::{Map, Value};
 
@@ -96,13 +96,16 @@ impl Asking {
     fn call(&mut self, frame: &[u8]) -> Option<Answered> {
         self.stream.write_all(frame).ok()?;
         self.stream.write_all(&[0]).ok()?;
-        let mut kept = SecretBox::<Vec<u8>>::default();
-        let reply = kept.expose_secret_mut();
-        self.reader.read_until(0, reply).ok()?;
+        // Read up to the NUL, which is not kept; an end before it is no
+        // reply. The reply carries no secret -- the answer went out in the
+        // frame -- so it is read into ordinary memory, as the reader's own
+        // buffer holds it already.
+        let mut reply = Vec::new();
+        self.reader.read_until(0, &mut reply).ok()?;
         if reply.pop() != Some(0) {
             return None;
         }
-        match message::read(reply).ok()? {
+        match message::read(&reply).ok()? {
             Message::Reply(reply) => Some(match reply.error {
                 None => Ok(reply.parameters),
                 Some(error) => Err((error, reply.parameters)),
@@ -119,7 +122,7 @@ fn frame(method: &str, parameters: Map<String, Value>) -> Vec<u8> {
 
 /// The frame of `Answer` with `answer`, written into memory that is wiped
 /// when it goes (`atomos_varlink`'s one writer of a call with a secret).
-fn answer_frame(answer: &str) -> SecretBox<Vec<u8>> {
+fn answer_frame(answer: &str) -> Buffer {
     message::secret_call(&format!("{}.Answer", protocol::INTERFACE), "answer", answer)
 }
 
@@ -262,7 +265,6 @@ mod tests {
         let frame = answer_frame("a \"quoted\" \u{E9} password");
         // Never moved: the capacity it was made with holds it.
         let control = answer_frame("\u{1}\u{1}\u{1}");
-        let control = control.expose_secret();
         assert!(
             control.len() <= control.capacity() && control.capacity() >= 6 * 3,
             "{} of {}",

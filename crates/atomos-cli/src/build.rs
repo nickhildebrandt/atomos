@@ -729,6 +729,10 @@ pub(crate) fn build(
     // A version asked of the build is the person's to have written right:
     // refused before anything is read, fetched or made.
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
+    // A host that cannot build is said so before the build's first step,
+    // with what to change: its kernel's floor, and the secret memory every
+    // secret of the build is kept in.
+    atomos_engine::host::checked()?;
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,

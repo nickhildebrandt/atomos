@@ -193,15 +193,17 @@ impl Login {
 
     /// Calls `method` with `parameters`.
     pub fn call(&self, method: &str, parameters: Map<String, Value>) {
+        let frame = message::Call::new(method, parameters).json();
         self.inner
-            .sent(&message::Call::new(method, parameters).json());
+            .sent(|connection| connection.send(&frame, Vec::new()));
     }
 
     /// Calls `method` with the one parameter `name`, a secret: `answer`,
     /// what the person typed.
     pub fn call_with_secret(&self, method: &str, name: &str, answer: &str) {
         let frame = message::secret_call(method, name, answer);
-        self.inner.sent(frame.expose_secret());
+        self.inner
+            .sent(|connection| connection.send_secret(frame, Vec::new()));
     }
 
     /// Whether the connection is lost.
@@ -221,10 +223,10 @@ impl Drop for Inner {
 }
 
 impl Inner {
-    /// `frame` queued, sent as far as the socket takes it, and its reply
-    /// awaited.
-    fn sent(self: &Rc<Self>, frame: &[u8]) {
-        self.connection.borrow_mut().send(frame, Vec::new());
+    /// A frame queued by `queue`, sent as far as the socket takes it, and
+    /// its reply awaited.
+    fn sent(self: &Rc<Self>, queue: impl FnOnce(&mut Connection)) {
+        queue(&mut self.connection.borrow_mut());
         self.flushed();
         removed(&self.late);
         let weak = Rc::downgrade(self);

@@ -46,7 +46,7 @@ fn a_service_runs_its_program_as_a_user_of_its_own_with_no_device_and_nothing_to
         "RuntimeDirectory=releases\n",
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6\n",
         "ProtectSystem=strict\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "WantedBy=multi-user.target\n",
     ] {
         assert!(unit.contains(line), "{line}in\n{unit}");

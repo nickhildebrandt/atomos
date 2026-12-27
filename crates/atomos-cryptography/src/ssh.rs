@@ -15,7 +15,7 @@
 //! OpenSSH's wire form -- is the caller's; checking one is the caller's too,
 //! by the public half's own code.
 
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 
 use crate::Refused;
 use crate::key::{Kind, PrivateKey};
@@ -79,11 +79,9 @@ impl SigningKey {
     /// # Errors
     ///
     /// [`Refused`], where OpenSSL cannot write it.
-    pub fn kept(&self) -> Result<SecretBox<Vec<u8>>, Refused> {
+    pub fn kept(&self) -> Result<Buffer, Refused> {
         let pem = self.key.pem()?;
-        Ok(SecretBox::new(Box::new(
-            pem.expose_secret().as_bytes().to_vec(),
-        )))
+        Ok(Buffer::from(pem.expose_secret().as_bytes()))
     }
 
     /// Its public half, the 32 bytes of RFC 8032's encoding.

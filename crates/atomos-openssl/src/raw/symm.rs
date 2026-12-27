@@ -191,13 +191,15 @@ pub fn encrypt_aead(
 }
 
 /// `data` decrypted under an AEAD `cipher`, `key` and `iv`, checked
-/// against `aad` and `tag`.
+/// against `aad` and `tag`, written at the start of `out` -- the caller's
+/// memory, at least `data`'s length and the cipher's block, so that what
+/// is opened is written nowhere else -- and the count of its bytes.
 ///
 /// # Errors
 ///
 /// Where the data, the bound data or the tag were changed or are another
 /// key's, the tag is not 16 bytes long, the key or the IV is not of a
-/// length the cipher takes, or OpenSSL refuses.
+/// length the cipher takes, `out` is too short, or OpenSSL refuses.
 pub fn decrypt_aead(
     cipher: Cipher,
     key: &[u8],
@@ -205,20 +207,57 @@ pub fn decrypt_aead(
     aad: &[u8],
     data: &[u8],
     tag: &[u8],
-) -> Result<Vec<u8>, ErrorStack> {
+    out: &mut [u8],
+) -> Result<usize, ErrorStack> {
     whole(tag.len())?;
     let mut context = context(cipher, Direction::Decrypt, key, iv)?;
-    let mut out = Vec::with_capacity(data.len() + cipher.block_size());
     context.cipher_update(aad, None)?;
-    context.cipher_update_vec(data, &mut out)?;
+    // The data is written into `out` before the tag is checked: where the
+    // tag refuses it -- or anything fails after the first byte is written
+    // -- what was written is no plaintext anyone vouched for, and `out` is
+    // wiped, so that a caller that tries again with `out` holds none of it
+    // (the review of 2026-12-27, finding 6).
+    let opened = opened_into(&mut context, data, tag, out);
+    if opened.is_err() {
+        out.fill(0);
+    }
+    opened
+}
+
+/// `data` decrypted into `out` and `tag` checked: how many bytes were
+/// written, or why not.
+fn opened_into(
+    context: &mut CipherCtx,
+    data: &[u8],
+    tag: &[u8],
+    out: &mut [u8],
+) -> Result<usize, ErrorStack> {
+    let updated = context.cipher_update(data, Some(&mut *out))?;
     context.set_tag(tag)?;
-    context.cipher_final_vec(&mut out)?;
-    Ok(out)
+    let finished = context.cipher_final(&mut out[updated..])?;
+    Ok(updated + finished)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Cipher, decrypt_aead, encrypt_aead, encrypt_pbes2};
+    use super::{Cipher, encrypt_aead, encrypt_pbes2};
+    use crate::error::ErrorStack;
+
+    /// What `data` opens to, as [`super::decrypt_aead`] writes it into room
+    /// of `data`'s length and a block.
+    fn decrypt_aead(
+        cipher: Cipher,
+        key: &[u8],
+        iv: Option<&[u8]>,
+        aad: &[u8],
+        data: &[u8],
+        tag: &[u8],
+    ) -> Result<Vec<u8>, ErrorStack> {
+        let mut out = vec![0; data.len() + cipher.block_size()];
+        let length = super::decrypt_aead(cipher, key, iv, aad, data, tag, &mut out)?;
+        out.truncate(length);
+        Ok(out)
+    }
 
     fn bytes(text: &str) -> Vec<u8> {
         hex::decode(text).expect("hexadecimal")
@@ -262,6 +301,24 @@ mod tests {
         assert!(decrypt_aead(cipher, &key, Some(&nonce), &aad, &changed, &tag).is_err());
         assert!(decrypt_aead(cipher, &key, Some(&nonce), b"other", &sealed, &tag).is_err());
         assert!(decrypt_aead(cipher, &[0; 32], Some(&nonce), &aad, &sealed, &tag).is_err());
+    }
+
+    /// Requirement: a refused tag leaves nothing of the data's plaintext in
+    /// the room it was opened into (the review of 2026-12-27, finding 6).
+    /// Technique: error guessing -- the true data under a changed tag, which
+    /// the cipher decrypts before the tag is checked. Oracle: the room all
+    /// zero, and RFC 8439's plaintext nowhere in it.
+    #[test]
+    fn a_refused_tag_leaves_no_plaintext_in_the_room_it_was_opened_into() {
+        let [key, nonce, aad, plain, sealed, mut tag] = RFC_8439.map(bytes);
+        tag[0] ^= 1;
+        let cipher = Cipher::chacha20_poly1305();
+        let mut out = vec![0; sealed.len() + cipher.block_size()];
+        assert!(
+            super::decrypt_aead(cipher, &key, Some(&nonce), &aad, &sealed, &tag, &mut out).is_err()
+        );
+        assert!(out.iter().all(|byte| *byte == 0));
+        assert!(!out.windows(16).any(|window| plain.starts_with(window)));
     }
 
     /// A tag cut short is refused, though its bytes are the true tag's:

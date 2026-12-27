@@ -23,7 +23,7 @@ use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::watch::Watch;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
@@ -74,7 +74,7 @@ fn vault_with_root(made: SystemTime) -> (Arc<Vault>, Root) {
         .put(ENTRY, &root.entry().expect("written"))
         .expect("put");
     vault
-        .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
+        .put("token", &Buffer::from(&b"a token"[..]))
         .expect("put");
     (Arc::new(vault), root)
 }
@@ -155,7 +155,7 @@ fn given(issued: &RwLock<Issued>) -> (Certificate, Vec<u8>) {
     let key = issued.get(SERVERS_KEY).expect("given");
     (
         Certificate::read_pem(certificate.expose_secret()).expect("a certificate"),
-        key.expose_secret().clone(),
+        key.expose_secret().to_vec(),
     )
 }
 
@@ -539,12 +539,12 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         .get(&issue::kept_as(&certificate))
         .expect("kept")
         .expose_secret()
-        .clone();
+        .to_vec();
 
     // Started without the authority: the kept one given.
     let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     without
-        .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
+        .put("token", &Buffer::from(&b"a token"[..]))
         .expect("put");
     let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
     assert!(given.holds_a_kept_one());
@@ -602,7 +602,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         .get(&certificate)
         .expect("given")
         .expose_secret()
-        .clone();
+        .to_vec();
     assert_ne!(now_given, first);
     assert_eq!(
         kept.lock()
@@ -610,7 +610,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
             .get(&issue::kept_as(&certificate))
             .expect("kept")
             .expose_secret()
-            .clone(),
+            .to_vec(),
         now_given
     );
     drop(again);
@@ -651,7 +651,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     assert!(said.is_empty(), "{said:?}");
     let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     without
-        .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
+        .put("token", &Buffer::from(&b"a token"[..]))
         .expect("put");
     let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
     assert!(given.holds_a_kept_one() && given.watched());

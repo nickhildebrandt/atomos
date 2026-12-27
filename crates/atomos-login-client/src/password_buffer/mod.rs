@@ -13,8 +13,9 @@
 //! entry's buffer instead:
 //!
 //! - **Kept.** What the person types is written into an
-//!   [`atomos_secret::SecretBox`] of [`LONGEST`] bytes, sized once so that
-//!   it never moves, wiped where text is taken away and when it goes.
+//!   [`atomos_secret::Buffer`] of [`LONGEST`] bytes of secret memory, sized
+//!   once so that it never moves, wiped where text is taken away and when it
+//!   goes.
 //! - **Masked.** GTK's own storage of the buffer holds a mask of as many
 //!   characters while the text is hidden (GTK draws a hidden text by its
 //!   length alone), and every listener of an insertion is told the mask:

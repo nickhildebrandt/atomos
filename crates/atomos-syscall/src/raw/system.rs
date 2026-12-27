@@ -59,14 +59,6 @@ pub(crate) fn finit_module(
     .map(drop)
 }
 
-/// `sysconf(_SC_PAGESIZE)`: the size of a page of memory.
-pub(crate) fn page_size() -> Result<usize, Errno> {
-    // SAFETY: SC-16 -- an integer naming what is asked; the call reads no
-    // memory.
-    let size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-    usize::try_from(size).map_err(|_| Errno::INVAL)
-}
-
 /// `sync(2)`.
 pub(crate) fn sync() {
     // SAFETY: SC-16 -- no argument; it only writes out the kernel's

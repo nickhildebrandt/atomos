@@ -604,7 +604,7 @@ mod tests {
 
     fn entry() -> (Cluster, Vec<u8>) {
         let cluster = Cluster::made("office", SystemTime::now()).expect("made");
-        let entry = cluster.entry().expose_secret().clone();
+        let entry = cluster.entry().expose_secret().to_vec();
         (cluster, entry)
     }
 

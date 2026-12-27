@@ -28,8 +28,8 @@ atomos-mounts = { workspace = true }
 # the process's directory, a file system's usage, and a signal sent through
 # a pidfd, so that a process ID reused meanwhile is never signalled.
 atomos-syscall = { workspace = true }
-# The error number a call fails with, and a process's id and signals
-# (decision 0200).
+# The error number a call fails with, a process's id and signals (decision
+# 0200), and the size of a page, which the kernel counts memory in.
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 

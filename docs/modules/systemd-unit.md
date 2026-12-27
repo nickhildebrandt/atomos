@@ -244,7 +244,7 @@ Every unit gets these, whatever the caller asked for:
 | `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out |
 | `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
 | `SystemCallArchitectures` | `native` | |
-| `SystemCallFilter` | `@system-service` | The set a well-behaved service uses, and nothing beyond it |
+| `SystemCallFilter` | `@system-service memfd_secret` | The set a well-behaved service uses, and nothing beyond it but `memfd_secret(2)`, which systemd puts in no set: every secret atomos-secret's types hold is kept in the memory it makes, which the kernel itself does not map ([atomos-secret](../../crates/atomos-secret/src/lib.rs)), and a program refused it ends saying so rather than keep a secret in ordinary memory. It gives the program memory of its own alone, counted against its memory-lock limit |
 | `SystemCallErrorNumber` | `EPERM` | |
 | `MemoryDenyWriteExecute` | `yes` | No page is both writable and executable, so nothing the service was talked into downloading becomes something it runs |
 | `UMask` | `0077` | What it creates is readable by nobody else |

@@ -267,7 +267,7 @@ impl Agent {
         // Text, as NetworkManager takes every secret. It passes through the
         // message's buffers on its way, which nothing here wipes -- and is in
         // NetworkManager's memory afterwards anyway.
-        let text = String::from_utf8(held.expose_secret().clone()).map_err(|_| {
+        let text = String::from_utf8(held.expose_secret().to_vec()).map_err(|_| {
             Refusal::Failed(format!("the vault entry {} is not text", secret.entry))
         })?;
         say!(

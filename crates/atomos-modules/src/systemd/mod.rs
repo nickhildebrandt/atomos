@@ -858,6 +858,12 @@ fn own_runtime(service: &Service) -> Option<String> {
         .map(|name| format!("/run/{name}"))
 }
 
+/// What a unit whose memory holds a secret says, of the system's manager
+/// and of a person's alike ([`atomos_program_manifest::Limits::unswapped`]):
+/// none of its memory to a swap device or the kernel's compressed cache of
+/// one, and no core dump.
+pub(crate) const UNSWAPPED: &str = "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0";
+
 /// How much of the machine a service of `kind` may use, as its unit says it.
 fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     for (directive, value) in [
@@ -885,7 +891,7 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         let _ = writeln!(out, "LimitNOFILE={files}");
     }
     if limits.unswapped {
-        let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
+        let _ = writeln!(out, "{UNSWAPPED}");
     }
     if limits.io_counted {
         let _ = writeln!(out, "IOAccounting=yes");

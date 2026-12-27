@@ -326,7 +326,8 @@ atomos-secret-service = { path = "../crates/atomos-secret-service" }
 # (`read_cyclonedx_document`, `read_osv_record`, decision 0281).
 atomos-security-documents = { path = "../crates/atomos-security-documents" }
 # The secret a target hands what it reads, as the programs hold one
-# (`dial_pppoe`, `read_dns_answer`).
+# (`dial_pppoe`, `read_dns_answer`), and the key the Secret Service's store
+# seals each secret under (`drive_secret_service`).
 atomos-secret = { path = "../crates/atomos-secret" }
 # A file as the secrets stage reads it, and the list of findings a test
 # holds on purpose (`scan_secrets`, decision 0059).

@@ -24,7 +24,7 @@ fn made() -> Root {
 fn the_root_is_kept_whole_and_read_back_as_it_was() {
     let root = made();
     let entry = root.entry().expect("written");
-    let text = String::from_utf8(entry.expose_secret().clone()).expect("text");
+    let text = String::from_utf8(entry.expose_secret().to_vec()).expect("text");
     assert!(text.starts_with(&format!("domain {DOMAIN}\n-----BEGIN CERTIFICATE-----\n")));
     assert!(text.contains("-----BEGIN PRIVATE KEY-----\n"), "PKCS #8");
     let read = Root::read(entry.expose_secret()).expect("read");
@@ -46,8 +46,8 @@ fn the_root_is_kept_whole_and_read_back_as_it_was() {
 fn what_is_not_a_root_is_refused_with_what_is_wrong() {
     let (one, other) = (made(), made());
     let entry =
-        String::from_utf8(one.entry().expect("written").expose_secret().clone()).expect("text");
-    let other_key = String::from_utf8(other.entry().expect("written").expose_secret().clone())
+        String::from_utf8(one.entry().expect("written").expose_secret().to_vec()).expect("text");
+    let other_key = String::from_utf8(other.entry().expect("written").expose_secret().to_vec())
         .expect("text")
         .split_once("-----BEGIN PRIVATE KEY-----")
         .map(|(_, key)| format!("-----BEGIN PRIVATE KEY-----{key}"))
@@ -254,7 +254,7 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
         (
             "root",
             root.certificate().expect("its certificate"),
-            String::from_utf8(root.entry().expect("written").expose_secret().clone())
+            String::from_utf8(root.entry().expect("written").expose_secret().to_vec())
                 .expect("text"),
         ),
         (
@@ -813,7 +813,7 @@ fn cluster() -> Cluster {
 
 /// The entry, as text.
 fn entry_of(cluster: &Cluster) -> String {
-    String::from_utf8(cluster.entry().expose_secret().clone()).expect("text")
+    String::from_utf8(cluster.entry().expose_secret().to_vec()).expect("text")
 }
 
 /// The entry with the contents of `file` replaced by `contents`.

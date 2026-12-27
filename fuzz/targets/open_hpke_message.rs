@@ -54,7 +54,7 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(plain) = context.open(AAD, sealed) {
         assert_eq!(hex::encode(sha256(data)), OPENS, "a forgery opened");
-        assert_eq!(plain.expose_secret().as_slice(), PLAIN);
+        assert_eq!(plain.expose_secret(), PLAIN);
     }
 }
 

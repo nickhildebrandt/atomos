@@ -295,7 +295,7 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
 /// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
 /// `ssh-keygen` in the tests.
 mod openssh {
-    use atomos_secret::{SecretBox, SecretString};
+    use atomos_secret::{Buffer, SecretString};
 
     /// Why a private key file does not read.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -339,18 +339,26 @@ mod openssh {
     const BEGIN: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
     const END: &str = "-----END OPENSSH PRIVATE KEY-----";
 
+    /// The length SSH writes before a string: four bytes, big-endian.
+    fn length(bytes: &[u8]) -> [u8; 4] {
+        u32::try_from(bytes.len()).unwrap_or(0).to_be_bytes()
+    }
+
     /// A string as SSH writes one: its length, then it.
-    fn string(out: &mut Vec<u8>, bytes: &[u8]) {
-        out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_be_bytes());
+    fn string(out: &mut Buffer, bytes: &[u8]) {
+        out.extend_from_slice(&length(bytes));
         out.extend_from_slice(bytes);
     }
 
-    /// The public key's blob: its type, then its point.
+    /// The public key's blob: its type, then its point, each a string.
     fn blob(public: &[u8; 32]) -> Vec<u8> {
-        let mut out = Vec::new();
-        string(&mut out, TYPE.as_bytes());
-        string(&mut out, public);
-        out
+        [
+            &length(TYPE.as_bytes())[..],
+            TYPE.as_bytes(),
+            &length(public)[..],
+            public,
+        ]
+        .concat()
     }
 
     /// The line `authorized_keys` takes.
@@ -365,9 +373,9 @@ mod openssh {
 
     /// The private key file, unencrypted: the public blob, then the private
     /// section -- two copies of one check number, the key, its comment, and
-    /// padding to a block of eight. Every buffer that holds the key is made
-    /// as long as all it will hold, so that none grows and leaves a copy
-    /// behind unwiped.
+    /// padding to a block of eight. Every buffer that holds the key is
+    /// secret memory, made as long as all it will hold, so that nothing is
+    /// copied as it is written.
     pub(super) fn private(
         seed: &[u8; 32],
         public: &[u8; 32],
@@ -378,15 +386,15 @@ mod openssh {
         // point, the comment, each string after its length, and at most
         // seven bytes of padding.
         let section_length = 8 + (4 + TYPE.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
-        let mut section_kept = SecretBox::new(Box::new(Vec::with_capacity(section_length)));
-        let section = section_kept.expose_secret_mut();
+        let mut section_kept = Buffer::with_capacity(section_length);
+        let section = &mut section_kept;
         section.extend_from_slice(&check);
         section.extend_from_slice(&check);
         string(section, TYPE.as_bytes());
         string(section, public);
-        let mut both = SecretBox::new(Box::new(Vec::with_capacity(64)));
-        both.expose_secret_mut().extend_from_slice(seed);
-        both.expose_secret_mut().extend_from_slice(public);
+        let mut both = Buffer::with_capacity(64);
+        both.extend_from_slice(seed);
+        both.extend_from_slice(public);
         string(section, both.expose_secret());
         string(section, comment.as_bytes());
         let mut pad = 1u8;
@@ -400,31 +408,33 @@ mod openssh {
         let blob_length = (4 + TYPE.len()) + (4 + 32);
         let file_length =
             MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob_length) + (4 + section_length);
-        let mut file_kept = SecretBox::new(Box::new(Vec::with_capacity(file_length)));
-        let file = file_kept.expose_secret_mut();
+        let mut file_kept = Buffer::with_capacity(file_length);
+        let file = &mut file_kept;
         file.extend_from_slice(MAGIC);
         string(file, b"none");
         string(file, b"none");
         string(file, b"");
         file.extend_from_slice(&1u32.to_be_bytes());
         string(file, &blob(public));
-        string(file, section);
+        string(file, section.expose_secret());
 
-        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(file));
+        let encoded_kept =
+            SecretString::from(atomos_cryptography::base64::encode(file.expose_secret()));
         let encoded = encoded_kept.expose_secret();
         // The armour's lines, and a line break after each of 70 characters.
         let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
-        let mut out_kept = SecretBox::new(Box::new(String::with_capacity(out_length)));
-        let out = out_kept.expose_secret_mut();
-        out.push_str(BEGIN);
-        out.push('\n');
+        let mut out = Buffer::with_capacity(out_length);
+        out.extend_from_slice(BEGIN.as_bytes());
+        out.push(b'\n');
         for line in encoded.as_bytes().chunks(70) {
-            out.push_str(&String::from_utf8_lossy(line));
-            out.push('\n');
+            out.extend_from_slice(line);
+            out.push(b'\n');
         }
-        out.push_str(END);
-        out.push('\n');
-        SecretString::from(std::mem::take(out))
+        out.extend_from_slice(END.as_bytes());
+        out.push(b'\n');
+        // ASCII throughout, so the text is borrowed from the buffer, never
+        // copied out of secret memory but into the text's own.
+        SecretString::from(String::from_utf8_lossy(out.expose_secret()).as_ref())
     }
 
     /// The `authorized_keys` line of the private key file `text`, an
@@ -438,9 +448,9 @@ mod openssh {
             .and_then(|rest| rest.strip_suffix(END))
             .ok_or(Error::NotAKeyFile)?;
         let joined: String = body.split_whitespace().collect();
-        let file = SecretBox::new(Box::new(
+        let file = Buffer::from(
             atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
-        ));
+        );
         let mut at = file
             .expose_secret()
             .strip_prefix(MAGIC)

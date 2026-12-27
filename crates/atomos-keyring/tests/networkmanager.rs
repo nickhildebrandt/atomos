@@ -41,7 +41,7 @@ use atomos_keyring::runtime::{Kept, Place};
 use atomos_keyring::secrets::{self, Table};
 use atomos_keyring::state::Cause;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
@@ -246,9 +246,7 @@ fn vault_of_secrets() -> Arc<Vault> {
         ("office-wlan", b"a wireless passphrase".to_vec()),
         ("binary", vec![0xff, 0xfe]),
     ] {
-        vault
-            .put(name, &SecretBox::new(Box::new(secret)))
-            .expect("an entry");
+        vault.put(name, &Buffer::from(secret)).expect("an entry");
     }
     Arc::new(vault)
 }

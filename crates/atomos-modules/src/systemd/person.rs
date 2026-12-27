@@ -162,6 +162,12 @@ pub enum Unit {
         /// The case it is of what cannot live with the whole unprivileged
         /// baseline, if it is one.
         excepted: Option<Exception>,
+        /// Whether none of its memory leaves it, for a swap device, the
+        /// kernel's compressed cache of one or a core dump -- a unit that
+        /// holds the person's secrets: the one rule a system unit that
+        /// holds a key follows too, by the same name
+        /// ([`atomos_program_manifest::Limits::unswapped`]).
+        unswapped: bool,
         /// Why it is part of the session's infrastructure: a comment line
         /// each, above its slice.
         because: Vec<String>,
@@ -232,6 +238,7 @@ impl Unit {
                 arguments,
                 local_sockets_only,
                 excepted,
+                unswapped,
                 because,
                 ..
             } => {
@@ -261,6 +268,13 @@ impl Unit {
                     // which no new privileges lets an unprivileged manager
                     // lay: a socket of any other family refused.
                     let _ = writeln!(out, "RestrictAddressFamilies=AF_UNIX");
+                }
+                if *unswapped {
+                    // Limits an unprivileged manager sets as well: the
+                    // memory controller is the person's manager's to use
+                    // (`Delegate=` of `user@.service`), and a resource limit
+                    // only falls.
+                    let _ = writeln!(out, "{}", super::UNSWAPPED);
                 }
                 if let Some(case) = excepted {
                     let _ = writeln!(
@@ -388,6 +402,7 @@ mod tests {
             arguments: Vec::new(),
             local_sockets_only: false,
             excepted: None,
+            unswapped: false,
             because: vec!["Where the broker looks.".to_owned()],
         };
         assert_eq!(infrastructure.file(), "alarms.service");
@@ -429,11 +444,17 @@ mod tests {
     /// Requirement: a service of the session's infrastructure started with
     /// words, opening local sockets alone, and of a named case of the
     /// unprivileged baseline's, has exactly the case's directive lifted and
-    /// says why in its unit (decision 0205; §5a). Technique: one unit with
-    /// words that need escaping, read back whole. Oracle: systemd.service(5)
-    /// -- `ExecStart=`'s quoted words, `$$` for a dollar -- systemd.unit(5)'s
-    /// `%%`, and systemd.exec(5)'s `RestrictAddressFamilies=` and
-    /// `RestrictSUIDSGID=`, whose filter answers `openat2(2)` `ENOSYS`.
+    /// says why in its unit (decision 0205; §5a); and one that holds
+    /// secrets gives none of its memory to a swap device, the compressed
+    /// cache or a core dump (the secretmemory block). Technique: one unit
+    /// with words that need escaping, read back whole; the unit before it
+    /// holds no secrets and says none of the three. Oracle:
+    /// systemd.service(5) -- `ExecStart=`'s quoted words, `$$` for a dollar
+    /// -- systemd.unit(5)'s `%%`, systemd.exec(5)'s
+    /// `RestrictAddressFamilies=`, `LimitCORE=` and `RestrictSUIDSGID=`,
+    /// whose filter answers `openat2(2)` `ENOSYS`, and
+    /// systemd.resource-control(5)'s `MemorySwapMax=` and
+    /// `MemoryZSwapMax=`.
     #[test]
     fn a_service_of_a_named_case_lifts_its_directive_alone_and_says_why() {
         // One started with words after its program, each as systemd hands
@@ -447,6 +468,7 @@ mod tests {
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
             excepted: Some(Exception::NamesIndex),
+            unswapped: true,
             because: Vec::new(),
         };
         assert_eq!(
@@ -459,7 +481,8 @@ mod tests {
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              SystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
-             RestrictAddressFamilies=AF_UNIX\n\n\
+             RestrictAddressFamilies=AF_UNIX\n\
+             MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n\n\
              # Excepted from the unprivileged baseline (§5a): this unit indexes the names of \
              the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, \
              because its seccomp rule answers openat2(2), which it walks the home with beneath \

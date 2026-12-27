@@ -1170,6 +1170,7 @@ pub fn alarms_unit() -> Unit {
         arguments: Vec::new(),
         local_sockets_only: false,
         excepted: None,
+        unswapped: false,
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -1242,6 +1243,10 @@ pub fn secrets_unit() -> Unit {
         arguments: Vec::new(),
         local_sockets_only: false,
         excepted: None,
+        // Its secrets are in secret memory, which is never swapped; what
+        // passes through its other memory on the way -- a message on the
+        // bus, a secret being sealed -- stays there too.
+        unswapped: true,
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1373,6 +1378,7 @@ pub fn search_unit() -> Unit {
         arguments: vec!["serve".to_owned()],
         local_sockets_only: true,
         excepted: Some(person::Exception::NamesIndex),
+        unswapped: false,
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
             "shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
@@ -2144,7 +2150,7 @@ mod tests {
                 "CapabilityBoundingSet=\n".to_owned(),
                 "PrivateDevices=yes\n".to_owned(),
                 "NoNewPrivileges=yes\n".to_owned(),
-                "SystemCallFilter=@system-service\n".to_owned(),
+                "SystemCallFilter=@system-service memfd_secret\n".to_owned(),
             ] {
                 assert!(unit.contains(&line), "{line:?} in {unit}");
             }

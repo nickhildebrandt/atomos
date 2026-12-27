@@ -31,6 +31,7 @@ use std::rc::Rc;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_peer::unit::Placement;
+use atomos_secret::{KEY, SecretBox};
 use atomos_secret_service::portal::FRONT_END;
 use atomos_secret_service::service::{Caller, MOST_SESSIONS, Program, Service};
 use atomos_secret_service::store::{self, Store};
@@ -55,9 +56,12 @@ fn peer(record: u8) -> Peer {
 /// `message` written, read back, and its body held to its signature.
 fn held(message: &Message) {
     let serial = NonZeroU32::new(1).expect("one is no zero");
-    let bytes = message.encode(serial).expect("the service's messages are written");
+    let bytes = message
+        .encode(serial)
+        .expect("the service's messages are written");
     let read = Message::read(&bytes).expect("what the service writes reads");
-    read.check_body().expect("the service's bodies hold to their signatures");
+    read.check_body()
+        .expect("the service's bodies hold to their signatures");
 }
 
 /// The program a record's bit 2 names: the portal's front end, or a
@@ -75,7 +79,7 @@ fn program(record: u8) -> Program {
 /// One run: the records, one after another, against one service.
 fn exercise(data: &[u8]) {
     let first = Store::first(NOW);
-    let disk = Rc::new(RefCell::new(first.bytes().expose_secret().clone()));
+    let disk = Rc::new(RefCell::new(first.bytes()));
     let failing = Rc::new(Cell::new(false));
     let keep = {
         let (disk, failing) = (Rc::clone(&disk), Rc::clone(&failing));
@@ -91,7 +95,7 @@ fn exercise(data: &[u8]) {
             Ok(())
         }
     };
-    let mut service = Service::new(first, keep);
+    let mut service = Service::new(first, SecretBox::new(Box::new([1; KEY])), keep);
     let mut rest = data;
     while let Some((&record, after)) = rest.split_first() {
         let peer = peer(record);
@@ -138,10 +142,10 @@ fn exercise(data: &[u8]) {
         // What the service holds is what it last kept, whether the keeping
         // failed or not.
         let holds = service.store().bytes();
-        assert_eq!(holds.expose_secret(), &*disk.borrow());
+        assert_eq!(holds, *disk.borrow());
         if outcome.changed {
-            let again = Store::read(holds.expose_secret()).expect("the store the service makes reads");
-            assert_eq!(again.bytes().expose_secret(), holds.expose_secret());
+            let again = Store::read(&holds).expect("the store the service makes reads");
+            assert_eq!(again.bytes(), holds);
         }
         assert!(!(outcome.changed && outcome.failed.is_some()));
         // A change undone sends nothing out but its refusal.

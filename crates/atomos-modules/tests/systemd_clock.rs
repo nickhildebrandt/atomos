@@ -48,7 +48,7 @@ fn a_unit_granted_the_clock_keeps_its_calls_and_no_other_unit_does() {
         "CapabilityBoundingSet=CAP_SYS_TIME\nAmbientCapabilities=CAP_SYS_TIME\n",
         "# ProtectClock= left out: setting the clock is what this unit is for; the real-time \
          clock's device stays closed to it.\n",
-        "SystemCallFilter=@system-service\nSystemCallFilter=@clock\n",
+        "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=@clock\n",
         "\nDevicePolicy=closed\n",
     ] {
         assert!(setting.contains(line), "{line:?} in {setting}");
@@ -64,7 +64,7 @@ fn a_unit_granted_the_clock_keeps_its_calls_and_no_other_unit_does() {
         "\nCapabilityBoundingSet=\n",
         "# ProtectClock= left out: it reads the kernel's discipline of the clock, which \
          ProtectClock= refuses; without CAP_SYS_TIME the kernel refuses every change.\n",
-        "SystemCallFilter=@system-service\nSystemCallFilter=@clock\n",
+        "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=@clock\n",
     ] {
         assert!(reading.contains(line), "{line:?} in {reading}");
     }

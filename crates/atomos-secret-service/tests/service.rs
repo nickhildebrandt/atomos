@@ -19,7 +19,6 @@ use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Placement;
-use atomos_secret::bytes;
 use atomos_secret_service::service::{
     Caller, MOST_HANDED_OUT, MOST_SESSIONS, MOST_SESSIONS_PER_PEER, Program, Refusal, Service,
 };
@@ -31,7 +30,7 @@ use atomos_secret_service::transfer::{Peer, byte_array, bytes_value};
 
 use common::{
     Client, DEFAULT, DH, LOGIN, SERVICE, answer_line, attributes, call, in_memory, item_properties,
-    members, object_paths, path, paths_of, secret,
+    key, members, object_paths, path, paths_of, sealed, secret,
 };
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
@@ -625,7 +624,13 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
     );
     // The secret is kept as it came, and in the store alone.
     let kept = &client.service.store().collections["login"].items[&1];
-    assert_eq!(kept.secret.expose_secret(), b"hunter2");
+    assert_eq!(
+        kept.secret
+            .opened(&common::key())
+            .expect("opened")
+            .expose_secret(),
+        b"hunter2"
+    );
 }
 
 #[test]
@@ -1193,7 +1198,7 @@ fn the_store_holds_at_most_so_many_items_and_a_collection_numbers_at_most_so_man
             Item {
                 label: String::new(),
                 attributes: BTreeMap::from([("n".to_owned(), number.to_string())]),
-                secret: bytes(b""),
+                secret: sealed(b""),
                 content_type: String::new(),
                 created: 0,
                 modified: 0,
@@ -1260,7 +1265,7 @@ fn one_answer_hands_out_a_bounded_number_of_secret_bytes() {
             Item {
                 label: String::new(),
                 attributes: BTreeMap::new(),
-                secret: bytes(&vec![1; LONGEST_SECRET]),
+                secret: sealed(&vec![1; LONGEST_SECRET]),
                 content_type: String::new(),
                 created: 0,
                 modified: 0,
@@ -1549,12 +1554,9 @@ struct Disk {
 impl Disk {
     /// A service over `store`, kept here.
     fn service(&self, store: Store) -> Service {
-        store
-            .bytes()
-            .expose_secret()
-            .clone_into(&mut self.kept.borrow_mut());
+        store.bytes().clone_into(&mut self.kept.borrow_mut());
         let disk = self.clone();
-        Service::new(store, move |bytes| {
+        Service::new(store, key(), move |bytes| {
             disk.times.set(disk.times.get() + 1);
             if disk.full.get() {
                 return Err(store::Error::File {
@@ -1623,10 +1625,7 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
         )
     );
     assert_eq!(client.service.store().items(), 1);
-    assert_eq!(
-        client.service.store().bytes().expose_secret(),
-        &*disk.kept.borrow()
-    );
+    assert_eq!(client.service.store().bytes(), *disk.kept.borrow());
     // A secret replaced and not kept is the old one still.
     let item = "/org/freedesktop/secrets/collection/login/1";
     let refused = client.outcome(
@@ -1688,7 +1687,10 @@ fn the_portal_keeps_an_app_s_secret_before_the_app_holds_it() {
     );
     reader.read_to_end(&mut handed).expect("read");
     assert_eq!(
-        disk.store().apps["org.example.App"].expose_secret()[..],
+        disk.store().apps["org.example.App"]
+            .opened(&key())
+            .expect("opened")
+            .expose_secret()[..],
         handed[..]
     );
     // Asked again with the disk full: nothing to keep, the same secret.
@@ -1796,7 +1798,7 @@ fn the_portal_hands_an_app_its_secret_through_its_descriptor_or_says_why_not() {
     for number in 0..MOST_APPS {
         store
             .apps
-            .insert(format!("org.example.App{number}"), bytes(&[1; APP_SECRET]));
+            .insert(format!("org.example.App{number}"), sealed(&[1; APP_SECRET]));
     }
     let mut service = in_memory(store);
     let (_reader, writer) = std::io::pipe().expect("a pipe");
@@ -1945,6 +1947,6 @@ fn the_store_holds_at_most_so_many_aliases_and_reads_again_when_full() {
     );
     // What is kept reads again at the next start.
     let kept = client.service.store().bytes();
-    let read = Store::read(kept.expose_secret()).expect("the full store reads");
+    let read = Store::read(&kept).expect("the full store reads");
     assert_eq!(read.aliases.len(), MOST_COLLECTIONS);
 }

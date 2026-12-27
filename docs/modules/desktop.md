@@ -771,7 +771,13 @@ its socket starts it.
 
 **The Secret Service** runs as the person under the same baseline, and
 makes itself undumpable at its start: no core of its memory is written,
-and no other process of the person's may trace it. What it protects, and
+and no other process of the person's may trace it. It holds the person's
+secrets, so none of its memory leaves it (`MemorySwapMax=0`,
+`MemoryZSwapMax=0`, `LimitCORE=0`, as a system unit that holds a key);
+each secret is kept sealed on its own and opened into secret memory, which
+the kernel itself does not map (`memfd_secret(2)`, through atomos-secret),
+only while it is answered with, so that its secret memory is a few pages
+whatever the store holds, within the person's memory-lock limit. What it protects, and
 what not yet -- the stand-in key beside the store until the login daemon
 hands the session's key over -- is decision 0242's.
 

@@ -1551,7 +1551,7 @@ const BEFORE_0057: &str = "the passphrase of a vault sealed before decision 0057
 /// decision 0057, at the floor's cost: its entries `pppoe-isp` and
 /// `wlan_office`.
 fn under_a_passphrase() -> String {
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
     let mut vault = atomos_vault::Vault::create(
         &SecretBox::new(Box::from(BEFORE_0057)),
         atomos_cryptography::password::Cost::FLOOR,
@@ -1562,7 +1562,7 @@ fn under_a_passphrase() -> String {
         ("wlan_office", "the wireless passphrase"),
     ] {
         vault
-            .put(name, &SecretBox::new(Box::new(secret.as_bytes().to_vec())))
+            .put(name, &Buffer::from(secret.as_bytes()))
             .expect("put");
     }
     vault.written().expect("written")

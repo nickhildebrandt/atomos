@@ -602,7 +602,7 @@ mod tests {
         "RestrictNamespaces=yes",
         "LockPersonality=yes",
         "SystemCallArchitectures=native",
-        "SystemCallFilter=@system-service",
+        "SystemCallFilter=@system-service memfd_secret",
         "SystemCallErrorNumber=EPERM",
         "MemoryDenyWriteExecute=yes",
         "UMask=0077",

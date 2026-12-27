@@ -50,6 +50,10 @@ impl Errno {
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
+    /// `EFAULT`: an address was not the process's to use -- or, where the
+    /// kernel writes a page of secret memory first, a page it refused to
+    /// make.
+    pub const FAULT: Self = Self(libc::EFAULT);
     /// `EINPROGRESS`: an operation is under way already.
     pub const INPROGRESS: Self = Self(libc::EINPROGRESS);
     /// `EINTR`: a signal interrupted the call.
@@ -419,6 +423,7 @@ mod tests {
             (Errno::CONNRESET, kernel::ECONNRESET),
             (Errno::IO, kernel::EIO),
             (Errno::EXIST, kernel::EEXIST),
+            (Errno::FAULT, kernel::EFAULT),
             (Errno::INTR, kernel::EINTR),
             (Errno::INVAL, kernel::EINVAL),
             (Errno::ISDIR, kernel::EISDIR),

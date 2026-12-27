@@ -17,8 +17,9 @@ use atomos_cryptography::secret_service::{Exchange, TransferKey};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_secret::{KEY, Key, SecretBox};
 use atomos_secret_service::service::{Caller, Outcome, Program, Service};
-use atomos_secret_service::store::Store;
+use atomos_secret_service::store::{Sealed, Store};
 use atomos_secret_service::transfer::{Peer, byte_array, bytes_value};
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
@@ -43,7 +44,17 @@ pub(crate) fn connected(bus: &Bus) -> Connection {
 
 /// The service over `store`, kept nowhere but in memory.
 pub(crate) fn in_memory(store: Store) -> Service {
-    Service::new(store, |_| Ok(()))
+    Service::new(store, key(), |_| Ok(()))
+}
+
+/// The key a test's store seals each secret under.
+pub(crate) fn key() -> Key {
+    SecretBox::new(Box::new([1; KEY]))
+}
+
+/// `secret` sealed as a test's store holds it.
+pub(crate) fn sealed(secret: &[u8]) -> Sealed {
+    Sealed::new(&key(), secret).expect("sealed")
 }
 
 /// The service's path.
