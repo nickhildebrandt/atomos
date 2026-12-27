@@ -11,6 +11,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
 | [`archive-manager-partial-removed`](#archive-manager-partial-removed) | `atomos-archive-manager` | A partial file an ended Archive Manager left was removed |
 | [`archive-manager-leftovers-not-removed`](#archive-manager-leftovers-not-removed) | `atomos-archive-manager` | What an ended Archive Manager left could not be removed |
+| [`authority-bus-ended`](#authority-bus-ended) | `atomos-authority` | The authority ended with the system bus |
+| [`authority-not-served`](#authority-not-served) | `atomos-authority` | The authority could not serve |
 | [`bus-started-wrongly`](#bus-started-wrongly) | `atomos-bus-launch` | The bus's launcher or broker was started wrongly |
 | [`bus-processes-hidden`](#bus-processes-hidden) | `atomos-bus-launch` | The machine's processes are hidden from the bus's launcher |
 | [`bus-not-started`](#bus-not-started) | `atomos-bus-launch` | The bus could not be started |
@@ -826,6 +828,30 @@ As it starts, the Archive Manager removes the partial files and the folders of o
 ### What to do
 
 See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
+
+## authority-bus-ended
+
+**The authority ended with the system bus.** · Said by `atomos-authority` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2130397406424afeb01d5245f596f11f`
+
+### What it says
+
+The system bus the authority answers on ended, as it does when the machine stops, and the authority ended with it: nobody asks it any more.
+
+### What to do
+
+Nothing, where the machine is stopping. Otherwise read why the bus ended in the entries before this one.
+
+## authority-not-served
+
+**The authority could not serve.** · Said by `atomos-authority` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c5a6677f6104a92bd54db290cdd7dd6`
+
+### What it says
+
+atomos-authority could not read how it was started, reach the system bus or keep its name there, and ended; the entry says why. Until it is started again, what asks it whether a process may act -- logind among them -- is refused.
+
+### What to do
+
+Mend what the entry names; systemd starts the authority again when it is asked next.
 
 ## bus-started-wrongly
 
