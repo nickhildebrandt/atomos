@@ -500,7 +500,12 @@ fn wireless(build: &mut Build<'_>, country: &str) -> Result<(), Error> {
     // the bus -- `dbus-fi.w1.wpa_supplicant1.service`, its unit's `Alias=`,
     // which NetworkManager asks for -- decided here: a service runs only
     // through a module (Q-398).
-    systemd::presets::enable(build.image, ID, SUPPLICANT.unit)?;
+    systemd::presets::enable(
+        build.image,
+        ID,
+        SUPPLICANT.unit,
+        "a wireless network is joined through it, which NetworkManager asks for as it starts",
+    )?;
     systemd::harden(build.image, &SUPPLICANT)?;
     // Its own user, given the name on the bus and the two capabilities its
     // hardening keeps; its group stays Debian's `netdev`, its control
@@ -552,7 +557,12 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
     // `bluetooth.target`, which udev pulls in when a controller appears
     // (`99-systemd.rules`), and as `dbus-org.bluez.service`, the name its
     // bus activation file's `SystemdService=` starts it by.
-    systemd::presets::enable(build.image, ID, BLUEZ.unit)?;
+    systemd::presets::enable(
+        build.image,
+        ID,
+        BLUEZ.unit,
+        "a Bluetooth controller found starts it, so that its devices can be paired and used",
+    )?;
     systemd::harden(build.image, &BLUEZ)?;
     // Its own user (roadmap M22.104), as ChromeOS runs BlueZ: given the
     // two capabilities its hardening keeps, BlueZ's name on the bus, and

@@ -474,11 +474,13 @@ mod tests {
             },
             ..at_a_port()
         });
-        let wanted = accepting(at_a_port()).wanted_by("multi-user.target");
+        let at_boot = accepting(at_a_port()).at_boot(super::super::Stage::MultiUser, "a reason");
+        let with = accepting(at_a_port()).with("other.service", "a part");
         for (service, named) in [
             (both, "one socket, one way"),
             (nowhere, "port 0"),
-            (wanted, "no target can want it"),
+            (at_boot, "no other unit can want it"),
+            (with, "no other unit can want it"),
         ] {
             let mut rootfs = Rootfs::new();
             let said = install(&mut rootfs, crate::systemd::ID, &service)

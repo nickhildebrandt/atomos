@@ -261,7 +261,13 @@ const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 /// replaced, and leave the image with the package tooling (Q-402); and
 /// e2fsprogs' `e2scrub_all.timer` and `e2scrub_reap.service`, which scrub
 /// and reap LVM snapshots no atomos machine has.
-pub const ROOT_UNITS: &[&str] = &["fstrim.timer"];
+pub const ROOT_UNITS: [crate::systemd::presets::Shipped; 1] = [crate::systemd::presets::Shipped {
+    unit: "fstrim.timer",
+    because: "the blocks freed on the data partition are told to its disk once a week",
+}];
+
+/// The units of [`ROOT_UNITS`].
+const ROOT_UNIT_NAMES: [&str; 1] = crate::systemd::presets::units_of(&ROOT_UNITS);
 
 /// Where this project says how `dpkg` installs a package.
 const DPKG_CONFIGURATION: &str = "/etc/dpkg/dpkg.cfg.d/99-atomos";
@@ -919,11 +925,11 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // they are installed, so that it is what their units are applied
     // against: systemd's own, and the root's (Q-398).
     if matches!(doing, Doing::Laying(_)) {
-        for unit in crate::systemd::OWN {
-            crate::systemd::presets::decide(build.image, crate::systemd::ID, unit)?;
+        for shipped in &crate::systemd::OWN {
+            crate::systemd::presets::decide_shipped(build.image, crate::systemd::ID, shipped)?;
         }
-        for unit in ROOT_UNITS {
-            crate::systemd::presets::decide(build.image, ID, unit)?;
+        for shipped in &ROOT_UNITS {
+            crate::systemd::presets::decide_shipped(build.image, ID, shipped)?;
         }
     }
     // No service starts while dpkg runs, and nothing of it stays (M15.30).
@@ -1451,7 +1457,7 @@ impl Module for Apt {
     /// What the root keeps running of what its own packages enable:
     /// [`ROOT_UNITS`].
     fn package_units(&self) -> &'static [&'static str] {
-        ROOT_UNITS
+        &ROOT_UNIT_NAMES
     }
 
     /// Debian's archive, as this module installs from it: the release files

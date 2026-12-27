@@ -171,8 +171,20 @@ impl Module for Keyboard {
         // What applies it at every boot, enabled here as console-setup's
         // script enables it: a service runs only through a module, and the
         // package facility took back what the script enabled (Q-398).
-        systemd::presets::enable(build.image, ID, KEYMAP_EARLY)?;
-        systemd::presets::enable(build.image, ID, CONSOLE)?;
+        systemd::presets::enable(
+            build.image,
+            ID,
+            KEYMAP_EARLY,
+            "a password asked on the console early in the start is typed in the layout of the \
+             machine's keyboard",
+        )?;
+        systemd::presets::enable(
+            build.image,
+            ID,
+            CONSOLE,
+            "every console shows the machine's font and takes its keyboard's layout once the \
+             system is up",
+        )?;
         compiled_once(build.image)
     }
 }

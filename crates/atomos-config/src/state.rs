@@ -764,6 +764,105 @@ pub const OPERATORS: Unkept = Unkept {
               pool (M3.22's next slice)",
 };
 
+/// Where a start of the machine writes beside the image, the root's
+/// writable layer being what it writes into (STD-STRUCT-27: a start writes
+/// nothing else, a first start no more than any): everything below `/var`
+/// -- this model's places, kept or in memory, and what the running machine
+/// makes again -- and the paths of [`BESIDE_VAR`]. The claim
+/// `state:written_where_declared` holds every path a start wrote to them.
+pub const WRITTEN: &str = "/var";
+
+/// A path a start of the machine writes outside [`WRITTEN`]: who writes it,
+/// and why it cannot be written anywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Written {
+    /// The path, absolute: a file, or a directory and everything below it.
+    pub path: &'static str,
+    /// What writes it.
+    pub by: &'static str,
+    /// Why there, at every start.
+    pub because: &'static str,
+}
+
+/// What a start writes outside [`WRITTEN`]: the machine's identity, which
+/// the programs that read it read from `/etc` alone, laid there by
+/// `atomos-init` before systemd starts, from where the machine keeps it --
+/// its ESP; the account databases' lock, whose place the C library and
+/// systemd fix; and four files of three programs that write in place in
+/// `/etc` at every start, each a write to move to `/run` (STD-STRUCT-27;
+/// roadmap M15.125, measured 2026-12-27): until then declared with what
+/// writes them, so that the claim holds every other path to the model.
+pub const BESIDE_VAR: [Written; 10] = [
+    Written {
+        path: "/etc/machine-id",
+        by: "atomos-init",
+        because: "the machine's identifier, kept on its ESP and laid where systemd and every \
+                  program reads it, machine-id(5), before systemd starts",
+    },
+    Written {
+        path: "/etc/hostid",
+        by: "atomos-init",
+        because: "the host identifier ZFS marks its pools with, derived from the machine's \
+                  identifier before a pool is imported (decision 0054)",
+    },
+    Written {
+        path: "/etc/hostname",
+        by: "atomos-init",
+        because: "a class's device named from its identifier, the class's name filled with its \
+                  digits, before systemd reads it (Q-273)",
+    },
+    Written {
+        path: "/etc/hosts",
+        by: "atomos-init",
+        because: "the same name of a class's device, on the hosts file's line of its own \
+                  (Q-273)",
+    },
+    Written {
+        path: "/etc/.pwd.lock",
+        by: "systemd (PID 1)",
+        because: "the account databases' lock, lckpwdf(3)'s place, which PID 1 takes as it makes \
+                  the account of a unit with DynamicUser= -- the image's own empty file opened \
+                  for writing, so copied into the writable layer, and nothing written into it \
+                  (measured 2026-12-27, standardsartefacts2)",
+    },
+    Written {
+        path: "/etc/ssh/ssh_host_ed25519_key",
+        by: "sshd-keygen.service",
+        because: "the SSH host key a start makes where OpenSSH's own unit makes it, before the \
+                  keyring or the TPM keeps it and the host key agent holds it; to be made under \
+                  /run, which nothing but the agent's hand-over reads (measured on the desktop, \
+                  2026-12-27)",
+    },
+    Written {
+        path: "/etc/ssh/ssh_host_ed25519_key.pub",
+        by: "sshd-keygen.service",
+        because: "its public half, beside it, made with it and taken away by the TPM's seal",
+    },
+    Written {
+        path: "/etc/sysctl.d/81-atomos-connection-table.conf",
+        by: "atomos-connection-table.service",
+        because: "the connection table sized for the machine's memory, written over the build's \
+                  least size before systemd-sysctl applies it; to be written to /run/sysctl.d, \
+                  the build's least size in /usr/lib/sysctl.d (measured on the router, \
+                  2026-12-27)",
+    },
+    Written {
+        path: "/etc/atomos/handshakes.nft",
+        by: "atomos-connection-table.service",
+        because: "the SYN proxy's thresholds of the table it sized, written over the build's \
+                  before the ruleset includes them, where the image proxies a port; to be \
+                  written under /run with the sizing's own",
+    },
+    Written {
+        path: "/etc/rancher/k3s/k3s.yaml",
+        by: "k3s (a cluster's member)",
+        because: "the administrator's kubeconfig a server writes at every start, where `k3s \
+                  kubectl` and the claims read it; to be written under /run \
+                  (`write-kubeconfig`), read there by name (measured on a cluster's member, \
+                  2026-12-27)",
+    },
+];
+
 /// The class of the state directory `directory` that the unit `unit` --
 /// its file's name -- names, `marked` what the unit says as
 /// [`OPERATOR_SERVICE`]: as [`class`] has it, or a gap of the operator's

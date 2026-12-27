@@ -83,6 +83,7 @@ mod threads;
 mod tls;
 mod tracked;
 mod way;
+mod written;
 
 use std::process::ExitCode;
 
@@ -157,6 +158,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
+    // What the start wrote beside the image, before anything is asked
+    // (STD-STRUCT-27): what a claim does after is the test's.
+    written::record_the_start();
     let (mut claims, unreadable) = claim::read(&contents);
     claim::leave_out(
         &mut claims,

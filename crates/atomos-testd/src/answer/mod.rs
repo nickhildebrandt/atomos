@@ -204,6 +204,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::disc::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::written::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -1711,6 +1714,19 @@ mod tests {
             panic!("written nowhere");
         };
         assert!(why.contains("disc.iso could not be written"), "{why}");
+    }
+
+    /// Requirement: STD-STRUCT-27 -- what a start wrote is asked as every
+    /// claim is, by its own answer, never a kind this daemon does not know.
+    /// Technique: one representative, held to the kind's own answer of
+    /// the same host. Oracle: docs/boot/testd.md (`writes-declared`).
+    #[test]
+    fn what_a_start_wrote_is_answered_by_its_own_kind() {
+        // Whatever this host holds at the record's place: the same answer.
+        assert_eq!(
+            about(&claim(crate::written::KIND, &["/etc/machine-id"])),
+            crate::written::about(crate::written::KIND, &["/etc/machine-id"]).expect("its kind")
+        );
     }
 
     /// Requirement M3.150 (`journal`): a journal's claim is asked as every

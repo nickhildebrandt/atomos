@@ -362,6 +362,15 @@ const THE_WORLD_S_KEY: (&str, u32, Fitting) = (
     Fitting::WorldTrust,
 );
 
+/// The index of every part the test lays over the root, which the claim on
+/// what the start wrote reads (STD-STRUCT-27): the daemon's, laid after
+/// every other part.
+const TEST_PARTS_SAID: (&str, u32, Fitting) = (
+    "atomos/test/usr/lib/atomos/test-parts",
+    0o100_644,
+    Fitting::Daemon,
+);
+
 /// The layer of the fitting every test image has, of an image whose world
 /// asks nothing over TLS: written down from the decisions.
 fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
@@ -375,6 +384,9 @@ fn specified_alone() -> Vec<(&'static str, u32, Fitting)> {
                 0o040_700,
                 Fitting::Fixtures,
             ),
+            // Every part, said for the claim on what the start wrote
+            // (STD-STRUCT-27).
+            TEST_PARTS_SAID,
             // Last, where atomos-init reads it (decision 0102).
             ("atomos/cmdline", 0o100_644, Fitting::CommandLine),
         ])
@@ -462,9 +474,47 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
                 0o100_644,
                 Fitting::Measured,
             ),
+            TEST_PARTS_SAID,
             ("atomos/cmdline", 0o100_644, Fitting::CommandLine),
         ])
         .collect()
+}
+
+/// Requirement: STD-STRUCT-27 -- a test image says every part it lays over
+/// the root, so that what its start wrote is told from the test's own.
+/// Technique: the fitting every test image has, read back from its
+/// archive. Oracle: the archive itself (`cpio(5)`): every file and link
+/// below `atomos/test`, and the one directory laid for itself, the
+/// fixtures', each as the root's path.
+#[test]
+fn a_test_image_says_every_part_it_lays_over_the_root() {
+    let shipped = uki_of(&bootable(CAPABLE), b"the root", false, "the world\n").expect("an image");
+    let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
+        .expect("a test image");
+    let entries = moded_entries_of(&layer_of(&shipped, &tested));
+    let bytes_at = |path: &str| {
+        entries.iter().find(|(at, _, _)| at == path).map_or_else(
+            || panic!("{path} is not laid"),
+            |(_, _, bytes)| bytes.as_slice(),
+        )
+    };
+    // Every file and link laid over the root, and the one directory laid
+    // for itself, the fixtures', each as the root's path, in order.
+    let mut parts: Vec<&str> = entries
+        .iter()
+        .filter(|(path, mode, _)| {
+            *mode & 0o170_000 != 0o040_000 || path == "atomos/test/usr/lib/atomos/fixtures"
+        })
+        .filter_map(|(path, _, _)| path.strip_prefix("atomos/test"))
+        .collect();
+    parts.sort_unstable();
+    assert_eq!(
+        String::from_utf8_lossy(bytes_at("atomos/test/usr/lib/atomos/test-parts")),
+        parts
+            .iter()
+            .flat_map(|part| [*part, "\n"])
+            .collect::<String>()
+    );
 }
 
 /// Verifies: REQ-TESTIMAGE-1, REQ-TESTIMAGE-2, REQ-TESTIMAGE-3, REQ-TESTIMAGE-10. Technique: partition. Oracle: specification.
@@ -579,6 +629,7 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
                 "atomos/test/etc/unbound/atomos.d/90-atomos-test-world.conf",
                 0o100_644
             ),
+            ("atomos/test/usr/lib/atomos/test-parts", 0o100_644),
             ("atomos/cmdline", 0o100_644),
         ])
     );

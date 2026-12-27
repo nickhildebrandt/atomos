@@ -28,7 +28,10 @@
 //!   pod held to Kubernetes's restricted standard ([`ADMISSION`]) and no
 //!   namespace labelled with less ([`POLICY`], which `atomos-node cluster-join` lays among the manifests
 //!   k3s applies at its start), the
-//!   kubelet held to the kernel's settings the hardening module writes, and
+//!   kubelet held to the kernel's settings the hardening module writes, the
+//!   kubelet's and the controller manager's `FlexVolume` directory below
+//!   `/var` (`/var/lib/kubelet/volumeplugins`), where a start writes
+//!   (STD-STRUCT-27), and
 //!   none of k3s's bundled components -- Traefik, its load balancer, its
 //!   local storage, its metrics, `CoreDNS`, the Helm controller and the
 //!   Gateway API's definitions, a chart of the Helm controller's -- whose
@@ -69,7 +72,7 @@ use atomos_program_manifest::{
     Root, User,
 };
 
-use crate::systemd;
+use crate::systemd::{self, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -124,6 +127,14 @@ pub const REGISTRIES: &str = "/etc/rancher/k3s/registries.yaml";
 
 /// What the API server audits.
 pub const AUDIT: &str = "/etc/rancher/k3s/audit-policy.yaml";
+
+/// Where the kubelet and the controller manager look for `FlexVolume`
+/// drivers, of which a member has none: below `/var`, beside the kubelet's
+/// own directory, where a start writes (STD-STRUCT-27) -- Kubernetes makes
+/// the directory it looks in at every start where it is not, and its
+/// default is the image's `/usr/libexec/kubernetes/kubelet-plugins/volume/exec`,
+/// measured made 42 s into a member's start (2026-12-27).
+const VOLUME_PLUGINS: &str = "/var/lib/kubelet/volumeplugins";
 
 /// What every pod is held to as it is admitted.
 pub const ADMISSION: &str = "/etc/rancher/k3s/admission.yaml";
@@ -390,7 +401,10 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
             .reaching(Network::Internet)
             .excepted(Exception::ContainerHost)
     })
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "a server of the site's cluster, which its members and workloads reach at any time",
+    );
     service.mounts = vec![CLUSTER_DATA.to_owned()];
     service.part_of = vec![authorities.clone()];
     service.after = vec![
@@ -449,6 +463,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - admission-control-config-file={ADMISSION}\n\
          kube-controller-manager-arg:\n\
          \x20 - profiling=false\n\
+         \x20 - flex-volume-plugin-dir={VOLUME_PLUGINS}\n\
          kube-scheduler-arg:\n\
          \x20 - profiling=false\n\
          etcd-arg:\n\
@@ -457,6 +472,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - tls-min-version=VersionTLS13\n\
          \x20 - streaming-connection-idle-timeout=5m\n\
          \x20 - cgroup-root={PODS_ROOT}\n\
+         \x20 - volume-plugin-dir={VOLUME_PLUGINS}\n\
          \x20 - kube-reserved=memory={kube_reserved}\n"
     );
     out

@@ -559,7 +559,9 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             description: "Fetch the threat feeds every quarter of an hour",
             calendar: EVERY,
             spread: SPREAD,
-            first: systemd::First::WithTheTimers,
+            first: systemd::First::WithTheTimers(
+                "the feeds fetched since the last start are taken as soon as the clock is known",
+            ),
         },
     )?;
     Ok(())
@@ -665,7 +667,10 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             .reaching(Network::Kernel)
     })
     .in_layer(Layer::Network)
-    .wanted_by(NFTABLES);
+    .with(
+        NFTABLES,
+        "the firewall's ruleset declares the feeds' sets empty, to be filled as it loads",
+    );
     service.after = vec![NFTABLES.to_owned()];
     systemd::install(build.image, ID, &service)?;
     systemd::watch(

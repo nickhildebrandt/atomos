@@ -1029,6 +1029,11 @@ $B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "
 $B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
 $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
 $B grep -q ' /efi vfat ' /proc/mounts && echo "PROBE efi mounted" || echo "PROBE efi unmounted"
+$B grep ' /run/systemd/overlay-sysroot tmpfs ' /proc/mounts | $B grep -q ' ro,nosuid,nodev,noexec' && echo "PROBE layer_flags inert"
+echo "PROBE layer_mode $($B stat -c %a /run/systemd/overlay-sysroot)"
+$B test -e /run/systemd/overlay-sysroot || echo "PROBE layer unshown"
+$B test -f /run/systemd/overlay-sysroot/upper/etc/from-the-overlay && echo "PROBE layer_holds written"
+echo "PROBE laid $($B cat /etc/a-test-s-part)"
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
@@ -1112,9 +1117,19 @@ fn root_of(shell: &[u8], hostname: &[u8], modules: &[(String, Vec<u8>)]) -> Vec<
 }
 
 /// A disk whose slot A holds a root filesystem with a shell for an init,
-/// and the UKI that starts it ([`the_shipped_init_s_system`]).
+/// and the UKI that starts it ([`the_shipped_init_starting`]), fitted for a
+/// test: a test's part in its initramfs, which the init lays over the root,
+/// and for which it shows the writable layer (STD-STRUCT-27).
 fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
-    let (image, system, written) = the_shipped_init_s_system(parts);
+    let (mut fs, line, system, written) =
+        the_shipped_init_starting(parts, &root_named(&parts.busybox, PROBE));
+    fs.add(
+        &format!("{}/etc/a-test-s-part", atomos_image_names::TEST_LAYER),
+        0o644,
+        Entry::File(b"laid\n".to_vec()),
+    )
+    .unwrap();
+    let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     slot_disk(parts, at, &image, (&system, &written), &[])
 }
 
@@ -1233,7 +1248,28 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
         probe.contains_key("dev"),
         "/dev did not come across:\n{said}"
     );
+    // The writable layer shown to whoever judges what a start wrote
+    // (STD-STRUCT-27): read-only, root's alone, holding what was written.
+    assert_eq!(
+        probe.get("layer_mode").copied(),
+        Some("700"),
+        "the writable layer is not root's alone:\n{said}"
+    );
+    assert_eq!(
+        probe.get("layer_holds").copied(),
+        Some("written"),
+        "the writable layer does not show what the root wrote:\n{said}"
+    );
+    assert_eq!(
+        probe.get("laid").copied(),
+        Some("laid"),
+        "the test's part was not laid over the root:\n{said}"
+    );
     for (flags, what) in [
+        (
+            "layer_flags",
+            "the writable layer without ro, nosuid, nodev and noexec",
+        ),
         ("proc_flags", "/proc without nosuid, nodev and noexec"),
         ("sys_flags", "/sys without nosuid, nodev and noexec"),
         ("dev_flags", "/dev without nosuid"),
@@ -1421,13 +1457,21 @@ fn the_shipped_init_s_disk(parts: &Parts, at: &Path) -> (PathBuf, String) {
 }
 
 /// That the machine that said `said` handed over with the kernel's command
-/// line the image's own, `line`: every word that hardens it in effect.
+/// line the image's own, `line`: every word that hardens it in effect --
+/// and, an image fitted for no test, with the root's writable layer shown
+/// nowhere, so that no process reads through it what another wrote past
+/// its sandbox (STD-STRUCT-27).
 fn handed_over_with(said: &str, line: &str) {
     let probe = reported(said);
     assert_eq!(
         probe.get("handover").copied(),
         Some("1"),
         "the real init is not PID 1:\n{said}"
+    );
+    assert_eq!(
+        probe.get("layer").copied(),
+        Some("unshown"),
+        "an image fitted for no test shows the writable layer:\n{said}"
     );
     let given = probe
         .get("cmdline")

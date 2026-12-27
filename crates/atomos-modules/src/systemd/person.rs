@@ -162,8 +162,12 @@ pub enum Unit {
         /// The case it is of what cannot live with the whole unprivileged
         /// baseline, if it is one.
         excepted: Option<Exception>,
-        /// Why it is part of the session's infrastructure: a comment line
-        /// each, above its slice.
+        /// Why it is part of the session's infrastructure, and so started
+        /// with every graphical session of the person's rather than when it
+        /// is asked (STD-PERF-13): a comment line each, above its slice, and
+        /// the whole beside the target that starts it, as
+        /// `X-AtomosStartedBecause=` ([`super::STARTED_BECAUSE`]). Never
+        /// none ([`install`]).
         because: Vec<String>,
     },
     /// A desktop's session target: `wants`, and the graphical session bound
@@ -286,8 +290,48 @@ impl Unit {
         if let Some(target) = self.started_with() {
             let _ = writeln!(out, "\n[Install]\nWantedBy={target}");
         }
+        if let Some(because) = self.started_because() {
+            let _ = writeln!(out, "{}={because}", super::STARTED_BECAUSE);
+        }
         out
     }
+
+    /// Why it starts with the session, in one line, where it does and says
+    /// why: an [`Unit::Infrastructure`]'s reason, its lines joined.
+    fn started_because(&self) -> Option<String> {
+        match self {
+            Self::Infrastructure { because, .. } if !because.is_empty() => Some(
+                because
+                    .iter()
+                    .map(|line| line.trim())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            Self::Infrastructure { .. } | Self::App { .. } | Self::Session { .. } => None,
+        }
+    }
+}
+
+/// What a unit started with the session cannot say of why, if anything
+/// (STD-PERF-13): no reason at all, or one that is no line a unit says as
+/// it stands.
+fn unit_unstarted(unit: &Unit) -> Option<String> {
+    let Unit::Infrastructure { .. } = unit else {
+        return None;
+    };
+    let Some(because) = unit.started_because() else {
+        return Some(
+            "it starts with every graphical session of the person's and says no reason why: a \
+             service of the session's infrastructure says why it is one (STD-PERF-13)"
+                .to_owned(),
+        );
+    };
+    (!super::is_reason(&because)).then(|| {
+        format!(
+            "it starts with every graphical session for {because:?}, which is no reason one \
+                 line of a unit says as it stands (STD-PERF-13)"
+        )
+    })
 }
 
 /// Where the link is that starts `unit` with `target`.
@@ -316,6 +360,12 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
 /// Where the file or the link cannot be written in the image.
 pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
     let file = unit.file();
+    if let Some(problem) = unit_unstarted(unit) {
+        return Err(Error::Unsupported {
+            module: super::ID,
+            problem: format!("{file}: {problem}"),
+        });
+    }
     if let Unit::App { program, .. } | Unit::Infrastructure { program, .. } = unit {
         // Named by its path, and written escaped as a service's command is
         // ([`super::command_line`]): one word, whatever it holds.
@@ -348,8 +398,9 @@ mod tests {
     //! is the desktop module's tests'.
 
     use atomos_modulekit::effects::Place;
+    use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Exception, Unit, written_by};
+    use super::{Exception, Unit, install, written_by};
 
     /// Requirement: each unit of a person's says what it is for and nothing
     /// else (decisions 0138, 0205, 0239). Technique: one case per kind, a
@@ -396,7 +447,8 @@ mod tests {
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\n\
-             [Install]\nWantedBy=graphical-session.target\n"
+             [Install]\nWantedBy=graphical-session.target\n\
+             X-AtomosStartedBecause=Where the broker looks.\n"
         );
         assert_eq!(
             written_by(&infrastructure),
@@ -443,7 +495,10 @@ mod tests {
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
             excepted: Some(Exception::NamesIndex),
-            because: Vec::new(),
+            because: vec![
+                "The person's index of names,".to_owned(),
+                "  kept up.".to_owned(),
+            ],
         };
         assert_eq!(
             confined.render("ada"),
@@ -451,6 +506,7 @@ mod tests {
              PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Search\n\
              ExecStart=/usr/lib/atomos/search serve \"a b\" 100%%$$\n\
+             # The person's index of names,\n#   kept up.\n\
              Slice=session.slice\nRestart=on-failure\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              SystemCallArchitectures=native\n\
@@ -461,8 +517,59 @@ mod tests {
              because its seccomp rule answers openat2(2), which it walks the home with beneath \
              a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID \
              file of the person's grants their own rights alone, and NoNewPrivileges=yes.\n\n\
-             [Install]\nWantedBy=graphical-session.target\n"
+             [Install]\nWantedBy=graphical-session.target\n\
+             X-AtomosStartedBecause=The person's index of names, kept up.\n"
         );
+    }
+
+    /// Requirement: STD-PERF-13 -- a service started with every graphical
+    /// session says why, and one that says no reason, or none a unit says
+    /// as it stands, is never written. Technique: equivalence partitioning
+    /// -- no lines, lines of blanks alone, a control character, a `%` and a
+    /// backslash in a line, an empty line before one -- and an app,
+    /// started by its name alone, which says none. Oracle: the definition
+    /// of [`Unit::Infrastructure`]'s reason.
+    #[test]
+    fn a_service_started_with_the_session_without_a_reason_is_never_written() {
+        let unit = |because: &[&str]| Unit::Infrastructure {
+            name: "alarms".to_owned(),
+            description: "Alarms".to_owned(),
+            bus_name: "de.ts13.Alarms".to_owned(),
+            program: "/usr/lib/atomos/alarms".to_owned(),
+            arguments: Vec::new(),
+            local_sockets_only: false,
+            excepted: None,
+            because: because.iter().map(|line| (*line).to_owned()).collect(),
+        };
+        for (because, said) in [
+            (&[][..], "says no reason why"),
+            (&["  ", " "][..], "which is no reason one line"),
+            (&["a\tb"][..], "which is no reason one line"),
+            (&["100%"][..], "which is no reason one line"),
+            (&["a\\"][..], "which is no reason one line"),
+            (&["", "x"][..], "which is no reason one line"),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let why = atomos_error::said(
+                &install(&mut rootfs, "ada", &unit(because)).expect_err("refused"),
+            );
+            assert!(why.contains(said), "{because:?}: {why}");
+            assert!(
+                rootfs
+                    .read("/usr/lib/systemd/user/alarms.service")
+                    .is_none()
+            );
+        }
+        let mut rootfs = Rootfs::new();
+        install(&mut rootfs, "ada", &unit(&["The broker's", "place."])).expect("written");
+        let app = Unit::App {
+            identifier: "de.ts13.atomos.Clocks".to_owned(),
+            description: "Clocks".to_owned(),
+            program: "/usr/bin/atomos-clocks".to_owned(),
+            restarted_after: "2s".to_owned(),
+        };
+        assert_eq!(app.started_because(), None);
+        install(&mut rootfs, "ada", &app).expect("written");
     }
 
     /// Technique: equivalence partitioning of the program's word: a name

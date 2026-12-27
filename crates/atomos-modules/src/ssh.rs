@@ -132,7 +132,7 @@ use atomos_program_manifest::{
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Changed, Conditions, Daemon, Service};
+use crate::systemd::{self, Changed, Conditions, Daemon, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -593,14 +593,24 @@ const ROOT: &str = "root";
 fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<(), Error> {
     apt::install(build, &Request::declared(step)?)?;
     make_the_key(build.image, kept)?;
-    systemd::presets::enable(build.image, ID, KEYGEN)?;
+    systemd::presets::enable(
+        build.image,
+        ID,
+        KEYGEN,
+        "the machine's own host key is made at its first start, before the server starts",
+    )?;
     hold_the_key(build.image, kept)?;
     if kept {
         keep_the_key(build.image)?;
     } else {
         seal_the_key(build.image, step)?;
     }
-    systemd::presets::enable(build.image, ID, UNIT)?;
+    systemd::presets::enable(
+        build.image,
+        ID,
+        UNIT,
+        "an administrator reaches the machine over the network through it, at every start",
+    )?;
     // The agent's way in, which stands in the base (decision 0152).
     systemd::place(build.image, UNIT, Layer::Agent)?;
     // The way its administrators reach the machine: a version without it is
@@ -939,7 +949,10 @@ fn opening(name: &str) -> Service {
     program.writable = vec!["/etc/ssh".to_owned()];
     let mut open = Service::declared(of_the_sealed_key(program, true))
         .in_layer(Layer::Trust)
-        .wanted_by("sysinit.target");
+        .at_boot(
+            Stage::SystemInitialisation,
+            "the host key PID 1 handed on is opened before the SSH server starts",
+        );
     open.early = true;
     // Before the moment the signed policy is signed for ends, which
     // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
@@ -1016,7 +1029,11 @@ fn sealing(name: &str) -> Service {
     program.writable = vec!["/etc/ssh".to_owned(), SSH_HOST_KEY_DIRECTORY.to_owned()];
     let mut seal = Service::declared(of_the_sealed_key(program, true))
         .in_layer(Layer::Trust)
-        .wanted_by(UNIT);
+        .with(
+            UNIT,
+            "a host key made at this start is sealed as the server starts, so that every later \
+             start opens the same key",
+        );
     seal.after = vec![
         KEYGEN.to_owned(),
         "tpm2.target".to_owned(),

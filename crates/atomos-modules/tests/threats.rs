@@ -270,7 +270,10 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
     assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-feeds.timer"));
     assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-feeds.service"));
     assert!(
-        fetcher.ends_with("\n[Install]\nWantedBy=timers.target\n"),
+        fetcher.ends_with(
+            "\n[Install]\nWantedBy=timers.target\nX-AtomosStartedBecause=the feeds fetched \
+             since the last start are taken as soon as the clock is known\n"
+        ),
         "{fetcher}"
     );
     assert!(text(&image, "/etc/passwd").contains("\natomos-feeds:x:"));

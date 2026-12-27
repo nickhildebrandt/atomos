@@ -151,6 +151,20 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::mount::mount_move(from, to)?)
 }
 
+/// Make the mount at `target` read-only, with nothing set-ID, no devices
+/// and nothing to execute, its file system unchanged: a view of what is
+/// mounted there, never a way to write it.
+///
+/// # Errors
+///
+/// Whatever the kernel said.
+pub(crate) fn remount_readonly(target: &Path) -> Result<(), io::Error> {
+    Ok(atomos_syscall::mount::mount_remount_bind(
+        target,
+        MountFlags::RDONLY | MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
+    )?)
+}
+
 /// Load a kernel module.
 ///
 /// The compressed flag is set from the file's name, because that is the only

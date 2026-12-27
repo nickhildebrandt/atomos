@@ -1448,6 +1448,25 @@ fn a_log_claim_is_its_directory_and_then_what_it_excuses() {
     );
 }
 
+/// Requirement: STD-STRUCT-27 -- the claim on what a start wrote carries
+/// each path declared beside `/var`. Technique: equivalence partitioning
+/// -- paths declared and none. Oracle: docs/boot/testd.md's line of the
+/// kind.
+#[test]
+fn a_claim_on_what_the_start_wrote_is_each_path_declared() {
+    let written = write(&[claim(Check::WritesDeclared {
+        declared: vec!["/etc/machine-id".to_owned(), "/etc/hosts".to_owned()],
+    })]);
+    assert!(
+        written.ends_with("\twrites-declared\t/etc/machine-id\t/etc/hosts\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::WritesDeclared {
+        declared: Vec::new(),
+    })]);
+    assert!(written.ends_with("\twrites-declared\n"), "{written}");
+}
+
 #[test]
 fn the_three_characters_that_would_break_a_line_are_escaped() {
     let written = write(&[claim(Check::FileEquals {
@@ -1532,6 +1551,9 @@ fn of_the_machine() -> Vec<Check> {
         Check::NoLogFiles {
             root: String::new(),
             excused: Vec::new(),
+        },
+        Check::WritesDeclared {
+            declared: Vec::new(),
         },
         Check::MachineIdKept,
         Check::UdfMountedReadOnly {

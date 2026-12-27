@@ -106,7 +106,7 @@ use atomos_program_manifest::{
     AddressFamily, Capability, Device, Failing, Kind, ProgramManifest, Restart, Root, User,
 };
 
-use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Timer};
+use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -460,6 +460,9 @@ fn pools(config: &Config) -> Option<Step> {
         step = step
             .writes(unit(&mount))
             .writes(unit(&format!("local-fs.target.wants/{mount}")));
+        if let Some(place) = systemd::laid_place(one.path) {
+            step = step.writes(Place::path(place));
+        }
     }
     // A machine with a pool keeps its state on one of them, and every
     // machine keeps at least its clock's place and the timers' records; a
@@ -651,17 +654,20 @@ fn found(config: &Config) -> Option<Step> {
                 "{}/{}.device.d/10-atomos-patience.conf",
                 systemd::DIRECTORY,
                 escaped_path(&device)
-            )))
-            .with(
-                format!("{FOUND}{}", mount.path.value),
-                format!(
-                    "{device}\n{}",
-                    mount
-                        .subvolume
-                        .as_ref()
-                        .map_or("", |subvolume| subvolume.value.as_str())
-                ),
-            );
+            )));
+        if let Some(place) = systemd::laid_place(&mount.path.value) {
+            step = step.writes(Place::path(place));
+        }
+        step = step.with(
+            format!("{FOUND}{}", mount.path.value),
+            format!(
+                "{device}\n{}",
+                mount
+                    .subvolume
+                    .as_ref()
+                    .map_or("", |subvolume| subvolume.value.as_str())
+            ),
+        );
     }
     // A person's home a mount holds is theirs at every start.
     let homes = config.mounted_homes();
@@ -1050,9 +1056,10 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     // than the unit failing before it as it sets up what it may write.
     program.writable = vec![format!("-{ARC_PARAMETER}")];
     program.limits.time = Some(ARC_LIMIT.to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("local-fs.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the ARC is held to its share before any pool is read",
+    );
     service.early = true;
     service.after = vec!["systemd-modules-load.service".to_owned()];
     service.before = pools
@@ -1109,9 +1116,10 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     // the unit, and `atomos-pools` says why it creates nothing.
     program.writable = vec![format!("-{}", recorded_in())];
     program.limits.time = Some(CREATE_LIMIT.to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("local-fs.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the pool is created at the first start, before its import, and never again",
+    );
     service.early = true;
     // And unmounted only once the unit has ended, at a shutdown that comes
     // while it runs: the GUID it keeps is written whole or not at all.
@@ -1214,9 +1222,10 @@ fn imported(
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs, Device::Disks];
     program.limits.time = Some(IMPORT_LIMIT.to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("local-fs.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the pool is imported before its datasets are mounted",
+    );
     service.early = true;
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
@@ -1334,9 +1343,10 @@ fn reserving(
     program.devices = vec![Device::Zfs];
     program.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
     program.limits.time = Some(RESERVE_LIMIT.to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("local-fs.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "each kept dataset's room is set once its pool is imported",
+    );
     service.early = true;
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
@@ -1676,8 +1686,18 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
     // As OpenZFS's units say: zed wanted by `zfs.target`, and the target by
     // `multi-user.target` -- the two decided here and nothing else of
     // OpenZFS's (Q-398).
-    systemd::presets::enable(image, ID, ZFS_TARGET)?;
-    systemd::presets::enable(image, ID, ZED)
+    systemd::presets::enable(
+        image,
+        ID,
+        ZFS_TARGET,
+        "the pools' units and zed are wanted by it, and it by every start",
+    )?;
+    systemd::presets::enable(
+        image,
+        ID,
+        ZED,
+        "it says in the journal what the pools go through, as ZFS finds it",
+    )
 }
 
 #[cfg(test)]

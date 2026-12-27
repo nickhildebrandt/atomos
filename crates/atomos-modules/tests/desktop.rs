@@ -1138,7 +1138,9 @@ ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their 
 alone, and NoNewPrivileges=yes.\n\
 \n\
 [Install]\n\
-WantedBy=graphical-session.target\n";
+WantedBy=graphical-session.target\n\
+X-AtomosStartedBecause=The session's infrastructure: the person's index of names, and the shell's \
+provider of file names (decision 0205, roadmap M22.48).\n";
 
 /// The feed's socket, as the image carries it.
 const FEED_SOCKET: &str = "# Written by atomos: the socket of the atomos-search-feed service.\n\

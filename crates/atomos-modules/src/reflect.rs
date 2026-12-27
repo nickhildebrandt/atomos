@@ -62,7 +62,7 @@ use atomos_program_manifest::{
 };
 use atomos_reflect::table::{self, Table};
 
-use crate::systemd::{self, Service};
+use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -138,7 +138,10 @@ fn unit(word: &str, unit: &str, description: &str) -> Service {
             .program(&atomos_programs::REFLECT, &[word, TABLE])
             .reaching(Network::Ipv4)
     })
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "what it reflects between the networks comes at any time, which nothing asks for",
+    );
     // Once the networks it provides are up with their addresses, which
     // it binds and joins by: a card not there yet is left out, and its
     // arrival starts the instance again.

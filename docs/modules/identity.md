@@ -33,6 +33,7 @@ What it decides without a field:
 | `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
+| `/efi` | A directory, mode `0755` | Where `atomos-init` mounts the ESP the machine's ID is kept on, before systemd starts: the image's own mount point, so that no start makes it beside `/var` ([decision 0094](../decisions/0094-one-state-model.md) as amended 2026-12-27, STD-STRUCT-27) |
 
 **Two versions, said apart.** `VERSION_ID` is the release of atomos that
 built the image: an input of the build, like every program of that release.

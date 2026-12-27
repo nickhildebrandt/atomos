@@ -38,7 +38,7 @@ use atomos_program_manifest::{Kind, Network, ProgramManifest};
 use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Service};
+use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -256,7 +256,10 @@ fn unit(netlink: bool) -> Service {
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
-    service.wanted_by("multi-user.target")
+    service.at_boot(
+        Stage::MultiUser,
+        "the provider is told the machine's address as it changes, which nothing asks for",
+    )
 }
 
 /// atomos-dyndns, as the build knows it (decision 0323): a user of the

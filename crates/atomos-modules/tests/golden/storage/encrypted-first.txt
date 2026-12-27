@@ -201,6 +201,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+X-AtomosStartedBecause=the pool is created at the first start, before its import, and never again
 == /etc/systemd/system/atomos-pool-import-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-import-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -262,6 +263,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+X-AtomosStartedBecause=the pool is imported before its datasets are mounted
 == /etc/systemd/system/atomos-pool-key-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-key-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -367,6 +369,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+X-AtomosStartedBecause=each kept dataset's room is set once its pool is imported
 == /etc/systemd/system/atomos-pool-room-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-room-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -601,6 +604,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+X-AtomosStartedBecause=the ARC is held to its share before any pool is read
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-create-system.service  link to ../atomos-pool-create-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service  link to ../atomos-pool-import-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-system.service  link to ../atomos-pool-reserve-system.service, 0777, 0:0
@@ -767,6 +771,7 @@ RuntimeDirectoryPreserve=yes
 # Changes here are replaced on the next build; change the configuration instead.
 d /var/lib/systemd/timers 0755 root root -
 d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
+== /srv  directory, 0755, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -776,21 +781,26 @@ d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
 # ships.
 
 # The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
 enable fstrim.timer
 
 # The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
 # The units the journal module runs:
 enable atomos-time-retain-journal.timer
 
 # The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
 enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
 enable keyboard-setup.service
 
 # The units the keyring module runs:
@@ -811,12 +821,17 @@ enable var-lib-atomos\x2dkeyring-vault.mount
 enable var-lib-systemd-timers.mount
 enable var-lib-systemd-timesync.mount
 enable var-log-journal.mount
+# zfs-zed.service starts because it says in the journal what the pools go through, as ZFS finds it
 enable zfs-zed.service
+# zfs.target starts because the pools' units and zed are wanted by it, and it by every start
 enable zfs.target
 
 # The units the systemd-unit module runs:
+# getty@tty1.service starts because a person at the machine logs in on its first console
 enable getty@.service tty1
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
 enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
 enable systemd-pstore.service
 
 # The units the time module runs:
@@ -824,6 +839,7 @@ enable atomos-time-steer.socket
 enable atomos-time.service
 
 # The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 
 disable *

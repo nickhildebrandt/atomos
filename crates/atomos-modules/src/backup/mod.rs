@@ -99,7 +99,7 @@ use self::programs::{
 };
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, First, Service, Timer};
+use crate::systemd::{self, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -787,9 +787,10 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     // What a remote asks reaches it: it can never mount anything.
     program.refused_calls = vec![SystemCalls::Mount];
     program.credentials = vec![(HOST.to_owned(), GIVE.to_owned())];
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the hub, or a machine fetching its backups back, connects when its own schedule says",
+    );
     service.after = vec![
         "network-online.target".to_owned(),
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
@@ -817,9 +818,11 @@ fn delegation(build: &mut Build<'_>, arguments: &[String], pools: &[&str]) -> Re
     program.user = User::Root(Root::Storage);
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the datasets the backup needs and its accounts' powers over each pool stand once the \
+             pool is imported",
+    );
     service.requires = pools.iter().map(|pool| import_unit(pool)).collect();
     service.after.clone_from(&service.requires);
     // A machine's: after its datasets are there, which the units that load
@@ -941,6 +944,62 @@ fn checking(name: &str, description: String, argv: &[&str]) -> ProgramManifest {
     program
 }
 
+/// The units that carry out the pool `pool`'s restore order as the machine
+/// starts, after `release` took away what a fetch cut short left: the
+/// fetch of what it asks for, its check, and the start of the machine
+/// again that puts it in place.
+fn ordered(build: &mut Build<'_>, pool: &str, release: String) -> Result<(), Error> {
+    let ordered = order_fetch_unit(pool);
+    let mut service = fetching(
+        ordered.trim_end_matches(".service"),
+        format!("Fetch what the pool {pool}'s restore order asks for from the hub"),
+        &[FETCH_PROGRAM, pool, "ordered"],
+    )
+    .at_boot(
+        Stage::MultiUser,
+        "the image carries the pool's restore order, carried out as the machine starts",
+    );
+    service.after.push(release);
+    systemd::install(build.image, ID, &service)?;
+
+    let checked = order_check_unit(pool);
+    let mut program = checking(
+        checked.trim_end_matches(".service"),
+        format!("Check what the pool {pool}'s restore order fetched, and mark it for it"),
+        &[CHECK_PROGRAM, pool, "ordered"],
+    );
+    // Standing, so that its word to the restart lasts while it does.
+    program.kind = Kind::Standing;
+    program.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::MultiUser,
+        "the image carries the pool's restore order, carried out as the machine starts",
+    );
+    service.requires = vec![ordered.clone()];
+    service.after = vec![
+        ordered,
+        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
+    ];
+    systemd::install(build.image, ID, &service)?;
+
+    let restart = order_restart_unit(pool);
+    let mut program = ProgramManifest::new(
+        restart.trim_end_matches(".service"),
+        format!("Start the machine again to put the pool {pool}'s checked backups in place"),
+    );
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.succeeding = Succeeding::Restarts;
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::MultiUser,
+        "the image carries the pool's restore order, which takes a start of its own once checked",
+    );
+    service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
+    service.after = vec![checked];
+    systemd::install(build.image, ID, &service)?;
+    Ok(())
+}
+
 /// The units that restore one pool (Q-300, Q-454): the fetch of its newest
 /// backups, the check of them, and the release of what both leave, which a
 /// person or a claim starts; and where the image carries the pool's restore
@@ -959,9 +1018,10 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     program.restart = Restart::Never;
     program.user = User::Fixed(RESTORE_ACCOUNT.to_owned());
     program.devices = vec![Device::Zfs];
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::MultiUser,
+        "what a fetch a stop of the machine cut short left is taken away at the next start",
+    );
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![DELEGATION_UNIT.to_owned()];
     systemd::install(build.image, ID, &service)?;
@@ -990,49 +1050,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         return Ok(());
     };
     if matches!(order, Order::Restore { .. }) {
-        let ordered = order_fetch_unit(pool);
-        let mut service = fetching(
-            ordered.trim_end_matches(".service"),
-            format!("Fetch what the pool {pool}'s restore order asks for from the hub"),
-            &[FETCH_PROGRAM, pool, "ordered"],
-        )
-        .wanted_by("multi-user.target");
-        service.after.push(release);
-        systemd::install(build.image, ID, &service)?;
-
-        let checked = order_check_unit(pool);
-        let mut program = checking(
-            checked.trim_end_matches(".service"),
-            format!("Check what the pool {pool}'s restore order fetched, and mark it for it"),
-            &[CHECK_PROGRAM, pool, "ordered"],
-        );
-        // Standing, so that its word to the restart lasts while it does.
-        program.kind = Kind::Standing;
-        program.directories.runtime = vec![MARKED.trim_start_matches("/run/").to_owned()];
-        let mut service = Service::declared(program)
-            .in_layer(Layer::Storage)
-            .wanted_by("multi-user.target");
-        service.requires = vec![ordered.clone()];
-        service.after = vec![
-            ordered,
-            atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-        ];
-        systemd::install(build.image, ID, &service)?;
-
-        let restart = order_restart_unit(pool);
-        let mut program = ProgramManifest::new(
-            restart.trim_end_matches(".service"),
-            format!("Start the machine again to put the pool {pool}'s checked backups in place"),
-        );
-        program.kind = Kind::Oneshot;
-        program.restart = Restart::Never;
-        program.succeeding = Succeeding::Restarts;
-        let mut service = Service::declared(program)
-            .in_layer(Layer::Storage)
-            .wanted_by("multi-user.target");
-        service.conditions = vec![("ConditionPathExists".to_owned(), format!("{MARKED}/{pool}"))];
-        service.after = vec![checked];
-        systemd::install(build.image, ID, &service)?;
+        ordered(build, pool, release)?;
     }
 
     let restore = restore_unit(pool);
@@ -1048,9 +1066,10 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
     program.user = User::Root(Root::Storage);
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Storage)
-        .wanted_by("local-fs.target");
+    let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
+        Stage::LocalFileSystems,
+        "the restore order is carried out before the pool's datasets are mounted",
+    );
     service.early = true;
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];

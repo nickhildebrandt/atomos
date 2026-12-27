@@ -1112,6 +1112,21 @@ pub enum Check {
         claim: Box<Check>,
     },
 
+    /// What this start wrote beside the image lies where the state model
+    /// says a start writes: every path the root's writable layer held when
+    /// the test's daemon started in this boot, before it asked anything --
+    /// a file, a link, a
+    /// directory with nothing in it, a removal -- below `/var`
+    /// ([`crate::state::WRITTEN`]), at or below one of `declared`
+    /// ([`crate::state::BESIDE_VAR`]), or one of a test image's own parts.
+    ///
+    /// Verifies: STD-STRUCT-27
+    /// Class: P.
+    WritesDeclared {
+        /// Absolute paths, each declared with everything below it.
+        declared: Vec<String>,
+    },
+
     /// No regular file under this directory but the excused ones: nothing
     /// keeps a log of its own beside the journal.
     NoLogFiles {

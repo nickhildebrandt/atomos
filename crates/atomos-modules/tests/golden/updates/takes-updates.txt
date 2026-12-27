@@ -203,6 +203,7 @@ Unit=atomos-update-fallback.service
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=a version on trial whose boot never completes runs out of tries (decision 0067)
 == /etc/systemd/system/atomos-update-floor.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-floor service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -264,6 +265,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=the version that runs is held to the minimum the TPM keeps at every start
 == /etc/systemd/system/atomos-update-floor.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: atomos-update-floor.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -324,6 +326,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=a reader's fault or Secure Boot turned off is said at every start, on every machine
 == /etc/systemd/system/atomos-update-push-a.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-a service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -555,6 +558,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=each start raises the minimum version to the version marked good, after the start is complete, so that no trial waits for it
 == /etc/systemd/system/atomos-update-reboot.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-reboot service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -799,15 +803,18 @@ RuntimeMaxSec=15min
 # ships.
 
 # The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
 enable fstrim.timer
 
 # The units the firewall module runs:
 enable atomos-connection-table.service
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
 # The units the ingress module runs:
@@ -819,7 +826,9 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
 enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
 enable keyboard-setup.service
 
 # The units the keyring module runs:
@@ -827,14 +836,20 @@ enable atomos-ask-password-serial.service
 enable atomos-keyring.service
 
 # The units the networks module runs:
+# NetworkManager-dispatcher.service starts because NetworkManager starts it by its name on the bus as a network goes up or down, to run the scripts packages put in its directory
 enable NetworkManager-dispatcher.service
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
 enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
 enable NetworkManager.service
 enable unbound.service
 
 # The units the systemd-unit module runs:
+# getty@tty1.service starts because a person at the machine logs in on its first console
 enable getty@.service tty1
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
 enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
 enable systemd-pstore.service
 
 # The units the time module runs:
@@ -852,6 +867,7 @@ enable atomos-update-push-b.socket
 enable atomos-update-raise.service
 enable atomos-update-receive.socket
 enable atomos-update-report.socket
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 
 disable *

@@ -66,7 +66,7 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::{AddressFamily, Capability, Kind, ProgramManifest, Restart};
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Daemon, First, Service, Timer};
+use crate::systemd::{self, Daemon, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -239,7 +239,12 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             lifted: &[],
         },
     )?;
-    systemd::presets::enable(build.image, ID, UNIT)?;
+    systemd::presets::enable(
+        build.image,
+        ID,
+        UNIT,
+        "every disk's health is watched from the start, and a disk about to fail is said",
+    )?;
     systemfile::install(
         build.image,
         &SystemFile {
@@ -272,7 +277,10 @@ fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
         .running(&["/bin/sh", "-c", SENSORS_WATCHED]),
     )
     .in_layer(Layer::Agent)
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "a temperature or a fan past its limit is said as it happens, which nothing asks for",
+    );
     systemd::install(build.image, ID, &service)
 }
 

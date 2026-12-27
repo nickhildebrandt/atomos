@@ -223,12 +223,29 @@ pub fn own_the_interfaces(
     // Decided here, as the package's script would enable them: a service
     // runs only through a module (Q-398). Its unit's `Also=` enables the
     // dispatcher and the wait for the network with it.
-    systemd::presets::enable(build.image, crate::networks::ID, UNIT)?;
+    systemd::presets::enable(
+        build.image,
+        crate::networks::ID,
+        UNIT,
+        "every network the machine is on is brought up by it, and an update reaches the \
+         machine through one (Q-383)",
+    )?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
-    systemd::presets::enable(build.image, crate::networks::ID, ONLINE)?;
-    systemd::presets::enable(build.image, crate::networks::ID, DISPATCHER)?;
+    systemd::presets::enable(
+        build.image,
+        crate::networks::ID,
+        ONLINE,
+        "what waits for the network to be online waits for NetworkManager to say it is",
+    )?;
+    systemd::presets::enable(
+        build.image,
+        crate::networks::ID,
+        DISPATCHER,
+        "NetworkManager starts it by its name on the bus as a network goes up or down, to run \
+         the scripts packages put in its directory",
+    )?;
     // The two the package runs beside its daemon stand where it does: the
     // wait for the network, and what is run as a link comes and goes
     // (decision 0152).

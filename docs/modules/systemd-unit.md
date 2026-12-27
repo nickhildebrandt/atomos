@@ -24,8 +24,10 @@ of the machine's own -- a service's, its socket's, a timer's, a mount's, a
 boot's check's -- writes the unit's line under the module that asked for
 it, so that one declaration says what starts and `systemctl preset-all`
 changes nothing; a step that makes such a link declares the preset among
-what it writes. A module that runs a package's unit calls `systemd::presets::enable` with its name, which writes the line
-and links the unit as its own `[Install]` section says; after every install
+what it writes. A module that runs a package's unit calls `systemd::presets::enable` with its name and why it starts
+without being asked (STD-PERF-13), which the package's unit cannot say: it writes the line, the reason
+on a comment line above it -- `# zed.service starts because ...` --, and links the unit as its own
+`[Install]` section says; after every install
 [`apt`](apt.md#a-plain-package-brings-programs) applies the preset to the
 units the packages ship (Q-398). The preset is a registry every such module
 adds to, so this module declares it replaceable, as the account files are.
@@ -34,7 +36,8 @@ It contributes no build step of its own.
 systemd's own units, which no module installs and every image keeps as
 systemd's script enables them -- `getty@tty1.service`, `remote-fs.target`
 and `systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
-written by the root's step before systemd's script runs; this module
+each with its reason, written by the root's step before systemd's script runs
+(`systemd::presets::decide_shipped`, as `apt`'s `fstrim.timer`); this module
 declares them its own (`package_units`).
 
 ## Parameters
@@ -48,7 +51,7 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 
 | Function | What it does |
 | --- | --- |
-| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md)'s `install_unit`, in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into each target in `wanted_by`; for a service that accepts connections, the template `<name>@.service` and its `.socket` unit, linked into `sockets.target.wants` |
+| `install(rootfs, &Service)` | Writes the unit through [system-file](system-file.md)'s `install_unit`, in a fixed order so the same description is the same bytes ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)), and links it into the unit its `activation` names ([below](#how-each-service-starts)); for a service that accepts connections, the template `<name>@.service` and its `.socket` unit, linked into `sockets.target.wants` |
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `boot_critical(rootfs, unit, failed)` | Links a unit -- one of this project's, where `install` wrote it, or else one a package shipped -- into `boot-complete.target.requires`, as `systemctl add-requires` does, and orders it before the target by a drop-in of its own, `10-atomos-boot-check.conf` -- which a unit of `DefaultDependencies=no`, `nftables.service`, needs: a check of the boot's assessment (Q-383, [decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) -- a version on trial whose such unit does not start is never marked good, and falls back. The same drop-in sets `RestartMode=direct`: a unit that restarts goes straight into its next start, so a failure a restart mends fails neither it nor the target, and it fails only once it restarts no more. What then follows is `failed`, a `Failed`: `Said`, the unit failed and nothing more, or `FallsBack`, `OnFailure=atomos-update-fallback.service` in the same drop-in -- a version on trial started again at once, a try counted off. `Failed::of(config)` is `FallsBack` where an administrator signs versions for the machine; a step that makes a check carries it as the input `a check that fails for good` (`Failed::carried`), and its run reads it back (`Failed::declared`), so that a check from the cache is the check the configuration asks for. Where the package's unit does not restart by itself, the drop-in gives it `Restart=on-failure`, `RestartSec=5s` and three starts a minute (`CHECK_RESTARTS`); one that does keeps its own. Called by the module that runs a unit that something the configuration names cannot do without, where it enables it: [updates](updates.md#the-boot-assessment-by-what-the-machine-runs) lists them |
 | `boot_verdict(rootfs, unit, failed)` | `boot_critical` for a check whose first verdict stands: the same link and drop-in, and no restarts whatever its unit says -- for a check no restart mends and whose run outlasts any start limit, the minimum's read ([updates](updates.md)). A unit of this project's own is required by a relative link (`../<unit>`), as `install` links what it enables; a package's by its absolute path, as `systemctl add-requires` links it -- for either function |
@@ -67,7 +70,7 @@ module that needs it -- [dyndns](dyndns.md), [services](services.md), the
 | `made_a_boot_check(unit)` | The places `boot_critical` writes for `unit` -- the link and the drop-in -- for a step to declare |
 | `carried(rootfs, &Carried)` | A drop-in the image carries **outside** the units' directories, for a generator of atomos's own, or for a slice `atomos-init`, to lay over units at boot where it decides to ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)): the reasons a line each, `SuccessAction=reboot` and `FailureAction=reboot` where asked, and `RuntimeMaxSec=` where a span is given -- or, for a slice, `bounds`: the settings of its memory and its tasks under `[Slice]`, each with no value, which `atomos-init` fills in from the machine's memory at every start ([decision 0152](../decisions/0152-layer-isolation.md)), and nothing else beside them. A path that is not absolute or lies in the units' directories, a line that is not one, a setting that is no slice's bound, refused. The [updates](updates.md) module's `on-trial.conf` and `rescued-on-trial.conf`, and the layers' `base-memory.conf` and `workload-memory.conf` |
 | `generator(rootfs, program)` | A generator of atomos's own (`systemd.generator(7)`), the program the image carries at the absolute path `program`, linked into `/etc/systemd/system-generators` under its file's name, so that systemd runs it at every start and reload before it loads a unit; noted as the builder's. A path that is not absolute or names no file refused. The [updates](updates.md) module's `atomos-trial-generator`, which lays `on-trial.conf` and `rescued-on-trial.conf` on a counted boot |
-| `deadline(rootfs, &Deadline)` | A `.timer` of the service's name that starts it once, a span after the timer started (`OnActiveSec=`, `AccuracySec=1min`), after the units given and `sysinit.target`, with no default dependencies, stopped at `shutdown.target` (`Conflicts=`, `Before=`), enabled for `multi-user.target` -- a deadline a boot has to meet, which holds the boot back for nothing; `written_by_deadline` names its places. A part that is empty, not one line or holds a `%`, and a unit waited for that is no unit's name, refused. The updater's fallback, fifteen minutes after the keyring |
+| `deadline(rootfs, &Deadline)` | A `.timer` of the service's name that starts it once, a span after the timer started (`OnActiveSec=`, `AccuracySec=1min`), after the units given and `sysinit.target`, with no default dependencies, stopped at `shutdown.target` (`Conflicts=`, `Before=`), enabled for `multi-user.target` -- a deadline a boot has to meet, which holds the boot back for nothing; `written_by_deadline` names its places. A part that is empty, not one line or holds a `%`, a unit waited for that is no unit's name, and a reason that is no line a unit says as it stands, refused; the reason is said as `X-AtomosStartedBecause=`, beside `WantedBy=`. The updater's fallback, fifteen minutes after the keyring |
 
 A unit is a `Service`: the program it runs, as its manifest describes it
 ([decision 0323](../decisions/0323-one-description-per-program-on-systemd.md)),
@@ -90,7 +93,7 @@ activates it: `after`, `before`, `wants`, `requires`, `bound_to`, `part_of`,
 a socket of records, the connections it accepts, or sockets on the network
 systemd binds for it, whose networks it says on the service's unit too,
 `IPAddressAllow=`), `starts` (its start limit), `then_starts` (`OnSuccess=`),
-`early` and `wanted_by`. Every other field is the program's: what it may
+`early` and `activation`. Every other field is the program's: what it may
 reach of the clock (`clock`) among them.
 
 A program of atomos's own is named by its entry in the one table of its
@@ -139,7 +142,8 @@ other units move to theirs by domain (roadmap M4.143).
 | `hidden` | Paths it may not reach at all (`InaccessiblePaths=`, each prefixed `-`: one not there yet, as another service's runtime directory before its start, is nothing to hide, where systemd would refuse to start the unit), though the baseline would let it read them: another service's configuration and runtime it has no business with |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
 | `limits` | `MemoryMax=`, `TasksMax=`, `CPUQuota=`, and `TimeoutStartSec=` — a number not nought and `s`, `min`, `h` or `d`, for a oneshot, which systemd otherwise waits for without end; `files`, `LimitNOFILE=` soft and hard alike, refused at or below systemd's own 1024, which it would raise nothing above -- the [ssh](ssh.md) host key agent's, a connection for each of `sshd`'s; and `unswapped`, `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, for a service whose memory holds a secret a swapped page or a core dump would leave on a device root reads -- the same agent's key, the keyring's vault |
-| `after`, `wants`, `requires`, `wanted_by` (the unit's) | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
+| `after`, `wants`, `requires` (the unit's) | Ordering, and what it pulls in |
+| `activation` (the unit's) | How it comes to run ([below](#how-each-service-starts)): on demand, the default, when something asks for it; `with`, whenever one of those services or targets of atomos's own starts, each for its reason; `at_boot: Some(AtBoot { stage, because })`, at every boot as the stage's target is reached, for its reason -- or both of the last two |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
 | `conditions` | What systemd asks before it starts it, each a condition's directive and the value it checks, said as it is, a `%` doubled so that no specifier is read. A directive that is no condition, or a value systemd would read otherwise, is refused |
 | `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
@@ -208,6 +212,179 @@ its path and its reason, and a share of memory of none or more than all of
 it. `bound` refuses what `change`
 refuses of names and reasons, a unit that is neither a slice nor a scope, and
 a share of memory of none or more than all of it.
+
+### How each service starts
+
+A service of atomos's own starts in one of three ways, or the last two at
+once, and says which by its `activation` (`systemd::Activation`;
+STD-PERF-13, nothing resident without need):
+
+- **on demand** (the default, what `Service::declared` gives): when
+  something asks for it -- its socket's first connection (`listening`,
+  `accepting`, `serving`), its timer (`timer`, `deadline`), its path unit
+  (`watch`), another unit that requires, wants, upholds or follows it, or a
+  program through the manager. Its unit has no `[Install]` section;
+- **with units of atomos's own** (`with: Vec<With { unit, because }>`,
+  `Service::with(unit, because)`): whenever one of them starts, as a part
+  of it (`WantedBy=<unit>`), each for its reason: a service's unit name, or
+  a target of atomos's own (`atomos-*.target`), which its units reach when
+  something has happened -- never a target of the boot, nor of anybody
+  else's. A service started with one the boot starts is started at every
+  boot too, which is why this way says its reason as well;
+- **at every boot** (`at_boot: Some(AtBoot { stage, because })`,
+  `Service::at_boot`): as `stage`'s target is reached -- `sysinit.target`,
+  `local-fs.target`, `timers.target` or `multi-user.target` -- for its
+  reason, one line, said beside the targets in the unit as
+  `X-AtomosStartedBecause=`, which systemd reads past -- one line for each
+  unit in `WantedBy=`, in its order. No way writes `WantedBy=` for a
+  service without a reason, so a service started at every boot, or with
+  another unit, without one cannot be written; an empty reason, one with
+  blanks around it, one that is not one line or holds a `%` or a backslash
+  (`systemd::is_reason`), and a unit started with that is neither a service
+  nor a target of atomos's own, are refused, naming the unit, before
+  anything is written. A service started at the boot and with a unit
+  besides names the boot's target first; the boot starts it, and the
+  unit's start starts it again only if it is not running then
+  (`WantedBy=` of a running unit starts nothing).
+
+A timed service is on demand, or started with the timers for its reason as
+well (`First::WithTheTimers(because)`). A deadline (`Deadline`) runs its
+service a span into every boot, and so says its reason too, in its timer's
+`X-AtomosStartedBecause=`. A service of a person's session's
+infrastructure (`person::Unit::Infrastructure`) starts with every graphical
+session of theirs and says why the same way, from its `because`; an app
+starts by its name on the session bus alone.
+
+The table below is generated from what the modules write -- every service
+unit in a case of their golden copies (`crates/atomos-modules/tests/golden/`)
+-- by `cargo xtask bless atomos-modules activation`, and held to them by that
+test, which also holds that every service started without being asked says
+why. It reads each unit as systemd reads its start: the unit that wants it,
+its socket, its timer, its path unit, its name on the session bus. A
+package's own units (Debian's NetworkManager, OpenSSH's server and the like),
+which a module runs through the image's preset (`presets::enable`) as their
+`[Install]` says, are in it with the reason their line in the preset says.
+
+<!-- @generated by `cargo xtask bless atomos-modules activation` from crates/atomos-modules/tests/golden/, from here to the next section; never edited by hand. -->
+
+| Unit | Manager | Module | How it starts | Why it starts without being asked |
+| --- | --- | --- | --- | --- |
+| `NetworkManager-dispatcher.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | NetworkManager starts it by its name on the bus as a network goes up or down, to run the scripts packages put in its directory |
+| `NetworkManager-wait-online.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | what waits for the network to be online waits for NetworkManager to say it is |
+| `NetworkManager.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383) |
+| `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service` | the keyring may ask for the vault's password, on the serial line too |
+| `atomos-backup-delegation.service` | the machine's | backup | at every boot, `multi-user.target` | the datasets the backup needs and its accounts' powers over each pool stand once the pool is imported |
+| `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
+| `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
+| `atomos-backup-pull-files.service` | the machine's | backup | by its timer |  |
+| `atomos-backup-snapshot-data.service` | the machine's | backup | by its timer |  |
+| `atomos-backup-thin.service` | the machine's | backup | by its timer |  |
+| `atomos-connection-table.service` | the machine's | firewall | at every boot, `sysinit.target` | the connection table is sized for this machine's memory before the kernel's settings and the ruleset load |
+| `atomos-consoles.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
+| `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
+| `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
+| `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-dyndns.service` | the machine's | dyndns | at every boot, `multi-user.target` | the provider is told the machine's address as it changes, which nothing asks for |
+| `atomos-early-key.service` | the machine's | storage | when another unit or a program asks for it |  |
+| `atomos-early-unlock.service` | the machine's | keyring | when another unit or a program asks for it |  |
+| `atomos-feeds-load.service` | the machine's | threats | by its path unit |  |
+| `atomos-feeds-sets.service` | the machine's | threats | with `nftables.service`; by its path unit | the firewall's ruleset declares the feeds' sets empty, to be filled as it loads |
+| `atomos-feeds.service` | the machine's | threats | at every boot, `timers.target`; by its timer | the feeds fetched since the last start are taken as soon as the clock is known |
+| `atomos-ingress-assessment.service` | the machine's | ingress | at every boot, `multi-user.target` | a network the program does not protect is said at every start, which a version on trial waits for |
+| `atomos-ingress-clients.service` | the machine's | ingress | when another unit or a program asks for it |  |
+| `atomos-ingress.service` | the machine's | ingress | at every boot, `multi-user.target` | the XDP program stands in front of the network stack from the start |
+| `atomos-ingress@admin.service` | the machine's | ingress | when another unit or a program asks for it |  |
+| `atomos-ingress@lab.service` | the machine's | ingress | when another unit or a program asks for it |  |
+| `atomos-ingress@private.service` | the machine's | ingress | when another unit or a program asks for it |  |
+| `atomos-k3s-authorities.service` | the machine's | k3s | when another unit or a program asks for it |  |
+| `atomos-kea@lan.service` | the machine's | networks | with `atomos-ingress@lan.service` | it hands out the addresses of the network its ingress protects, while it does |
+| `atomos-kea@private.service` | the machine's | networks | with `atomos-ingress@private.service` | it hands out the addresses of the network its ingress protects, while it does |
+| `atomos-keyring.service` | the machine's | keyring | at every boot, `multi-user.target` | the vault is opened as the machine starts, and its secrets are asked of it at any time |
+| `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
+| `atomos-kiosk.service` | the machine's | kiosk | at every boot, `multi-user.target` | the kiosk's screen is shown from the start |
+| `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
+| `atomos-memory-errors.service` | the machine's | health | by its timer |  |
+| `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
+| `atomos-pool-create-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
+| `atomos-pool-create-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is created at the first start, before its import, and never again |
+| `atomos-pool-import-data.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
+| `atomos-pool-import-system.service` | the machine's | storage | at every boot, `local-fs.target` | the pool is imported before its datasets are mounted |
+| `atomos-pool-key-system.service` | the machine's | storage | when another unit or a program asks for it |  |
+| `atomos-pool-reserve-data.service` | the machine's | storage | at every boot, `local-fs.target` | each kept dataset's room is set once its pool is imported |
+| `atomos-pool-reserve-system.service` | the machine's | storage | at every boot, `local-fs.target` | each kept dataset's room is set once its pool is imported |
+| `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |
+| `atomos-pool-room-system.service` | the machine's | storage | by its timer |  |
+| `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
+| `atomos-reflect@ssdp.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
+| `atomos-restore-check-data.service` | the machine's | backup | when another unit or a program asks for it |  |
+| `atomos-restore-fetch-data.service` | the machine's | backup | when another unit or a program asks for it |  |
+| `atomos-restore-release-data.service` | the machine's | backup | at every boot, `multi-user.target` | what a fetch a stop of the machine cut short left is taken away at the next start |
+| `atomos-scrub-data.service` | the machine's | storage | by its timer |  |
+| `atomos-scrub-system.service` | the machine's | storage | by its timer |  |
+| `atomos-search-feed@.service` | the machine's | desktop | by its socket, an instance for each connection |  |
+| `atomos-sensors.service` | the machine's | health | at every boot, `multi-user.target` | a temperature or a fan past its limit is said as it happens, which nothing asks for |
+| `atomos-session-manager.service` | the machine's | desktop | with `atomos-desktop.service` | the session's apps ask for its name as they start up |
+| `atomos-shell-close-dialog.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-shell-overview.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-shell-panel.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-shell-switcher.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-ssh-host-key-agent.service` | the machine's | ssh | when another unit or a program asks for it |  |
+| `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
+| `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
+| `atomos-time-steer.service` | the machine's | time | by its socket |  |
+| `atomos-time-wait.service` | the machine's | time | at every boot, `multi-user.target` | time-sync.target is reached once the clock is set, which the boot's timers wait for |
+| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target` | the clock is kept for as long as the machine runs |
+| `atomos-trim-data.service` | the machine's | storage | by its timer |  |
+| `atomos-trim-system.service` | the machine's | storage | by its timer |  |
+| `atomos-update-brake-clock.service` | the machine's | updates | when another unit or a program asks for it |  |
+| `atomos-update-fallback.service` | the machine's | updates | by its timer, 15min into every boot | a version on trial whose boot never completes runs out of tries (decision 0067) |
+| `atomos-update-floor.service` | the machine's | updates | at every boot, `multi-user.target` | the version that runs is held to the minimum the TPM keeps at every start |
+| `atomos-update-hardware.service` | the machine's | updates | at every boot, `multi-user.target` | a reader's fault or Secure Boot turned off is said at every start, on every machine |
+| `atomos-update-push-a@.service` | the machine's | updates | by its socket, an instance for each connection |  |
+| `atomos-update-push-b@.service` | the machine's | updates | by its socket, an instance for each connection |  |
+| `atomos-update-raise.service` | the machine's | updates | at every boot, `multi-user.target` | each start raises the minimum version to the version marked good, after the start is complete, so that no trial waits for it |
+| `atomos-update-reboot.service` | the machine's | updates | when another unit or a program asks for it |  |
+| `atomos-update-receive@.service` | the machine's | updates | by its socket, an instance for each connection |  |
+| `atomos-update-report@.service` | the machine's | updates | by its socket, an instance for each connection |  |
+| `atomos-vault-directory.service` | the machine's | keyring | when another unit or a program asks for it |  |
+| `atomos-vault-mark.service` | the machine's | keyring | at every boot, `multi-user.target` | the TPM's mark is retried at every start until it holds |
+| `atomos-vault-open.service` | the machine's | keyring | at every boot, `sysinit.target` | the vault's passphrase atomos-init handed on is opened before the keyring starts |
+| `atomos-vault-seal.service` | the machine's | keyring | at every boot, `multi-user.target` | a passphrase the keyring left to seal is sealed at the start it was made |
+| `atomos-wake.service` | the machine's | desktop | by its socket |  |
+| `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |
+| `console-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | every console shows the machine's font and takes its keyboard's layout once the system is up |
+| `echo.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
+| `fstrim.timer` | the machine's | apt | as its package's `[Install]` says, enabled by the image's preset | the blocks freed on the data partition are told to its disk once a week |
+| `getty@tty1.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | a person at the machine logs in on its first console |
+| `k3s.service` | the machine's | k3s | at every boot, `multi-user.target` | a server of the site's cluster, which its members and workloads reach at any time |
+| `keyboard-setup.service` | the machine's | keyboard | as its package's `[Install]` says, enabled by the image's preset | a password asked on the console early in the start is typed in the layout of the machine's keyboard |
+| `nftables.service` | the machine's | firewall | as its package's `[Install]` says, enabled by the image's preset | the ruleset stands in front of every network, loaded before the first comes up |
+| `releases.service` | the machine's | services | at every boot, `multi-user.target` | a service the configuration declares runs from the start, as it declares |
+| `remote-fs.target` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what waits for the network's file systems waits for it, at every start |
+| `smartmontools.service` | the machine's | health | as its package's `[Install]` says, enabled by the image's preset | every disk's health is watched from the start, and a disk about to fail is said |
+| `ssh.service` | the machine's | ssh | as its package's `[Install]` says, enabled by the image's preset | an administrator reaches the machine over the network through it, at every start |
+| `sshd-keygen.service` | the machine's | ssh | as its package's `[Install]` says, enabled by the image's preset | the machine's own host key is made at its first start, before the server starts |
+| `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
+| `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
+| `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
+| `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |
+| `zfs-zed.service` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | it says in the journal what the pools go through, as ZFS finds it |
+| `zfs.target` | the machine's | storage | as its package's `[Install]` says, enabled by the image's preset | the pools' units and zed are wanted by it, and it by every start |
+| `app-de.ts13.atomos.ArchiveManager.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.ArchiveManager` |  |
+| `app-de.ts13.atomos.Calculator.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Calculator` |  |
+| `app-de.ts13.atomos.Camera.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Camera` |  |
+| `app-de.ts13.atomos.Clocks.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Clocks` |  |
+| `app-de.ts13.atomos.Console.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Console` |  |
+| `app-de.ts13.atomos.Files.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.Files` |  |
+| `app-de.ts13.atomos.SoundRecorder.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.SoundRecorder` |  |
+| `app-de.ts13.atomos.SystemMonitor.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.SystemMonitor` |  |
+| `app-de.ts13.atomos.SystemSettings.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.SystemSettings` |  |
+| `app-de.ts13.atomos.TextEditor.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.TextEditor` |  |
+| `atomos-clocks-alarms.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Clocks.Alarms` | The session's infrastructure, where the broker that wakes the machine looks for it (decision 0138). |
+| `atomos-search.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Search` | The session's infrastructure: the person's index of names, and the shell's provider of file names (decision 0205, roadmap M22.48). |
+| `atomos-secret-service.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `org.freedesktop.secrets` | The session's infrastructure, beside the Secret portal's front end it answers (decision 0242). |
 
 ## Prerequisites
 

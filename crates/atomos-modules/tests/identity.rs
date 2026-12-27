@@ -8,7 +8,7 @@ use atomos_config::{expectations, os_release};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
@@ -400,6 +400,14 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         "empty, not absent: an absent one is a machine that may decide the identity is transient"
     );
     assert_eq!(entry.mode, 0o444, "the mode systemd ships");
+    // Where the identity is kept, the ESP, mounted before systemd starts
+    // where `atomos-init` mounts it: a directory of the image's, which no
+    // start makes (STD-STRUCT-27).
+    let esp = image
+        .entry(atomos_init::esp::RUNNING_AT)
+        .expect("the ESP's mount point");
+    assert!(matches!(esp.content, Content::Directory), "{esp:?}");
+    assert_eq!(esp.mode, 0o755);
 }
 
 #[test]

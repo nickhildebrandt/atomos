@@ -755,6 +755,7 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::NoLogFiles { root, excused } => listed("no-log-files", Some(root), excused),
+        Check::WritesDeclared { declared } => listed("writes-declared", None, declared),
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],

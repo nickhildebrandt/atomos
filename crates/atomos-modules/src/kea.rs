@@ -335,11 +335,14 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
         )
         .reaching(atomos_program_manifest::Network::Link)
     })
-    .in_layer(Layer::Network);
+    .in_layer(Layer::Network)
+    .with(
+        &protected,
+        "it hands out the addresses of the network its ingress protects, while it does",
+    );
     service.wants = keyring;
-    service.bound_to = vec![protected.clone()];
+    service.bound_to = vec![protected];
     service.after = after;
-    service.wanted_by = vec![protected];
     service
 }
 
@@ -376,11 +379,14 @@ fn naming() -> systemd::Service {
             "Tell the resolver the names of the addresses DHCP hands out",
         )
     })
-    .in_layer(Layer::Network);
+    .in_layer(Layer::Network)
+    .with(
+        unbound::UNIT,
+        "the resolver forgets every name it was told when it stops, and is told them again",
+    );
     service.reloaded_with = vec![unbound::UNIT.to_owned()];
     service.after = vec![unbound::UNIT.to_owned()];
     service.bound_to = vec![unbound::UNIT.to_owned()];
-    service.wanted_by = vec![unbound::UNIT.to_owned()];
     service
 }
 

@@ -64,7 +64,7 @@ use atomos_program_manifest::{
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Service, TpmRole};
+use crate::systemd::{self, Service, Stage, TpmRole};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("keyring");
@@ -337,7 +337,11 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 fn keyring(way: Unlock, runtime: bool, failed: systemd::Failed) -> Service {
     let mut service = holding(manifest(way, runtime, failed), way)
         .in_layer(Layer::Trust)
-        .wanted_by("multi-user.target");
+        .at_boot(
+            Stage::MultiUser,
+            "the vault is opened as the machine starts, and its secrets are asked of it at any \
+             time",
+        );
     service.after.push(crate::bus::UNIT.to_owned());
     if way == Unlock::Passphrase {
         service.wants = vec![CONSOLE_LOGINS.to_owned()];
@@ -455,9 +459,10 @@ fn serial_agent() -> Service {
     program.restart = Restart::Never;
     program.network = Network::Unix;
     program.devices = vec![Device::SerialLine];
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Trust)
-        .wanted_by(KEYRING_UNIT);
+    let mut service = Service::declared(program).in_layer(Layer::Trust).with(
+        KEYRING_UNIT,
+        "the keyring may ask for the vault's password, on the serial line too",
+    );
     service.conditions = vec![
         (
             "ConditionKernelCommandLine".to_owned(),
@@ -656,7 +661,10 @@ fn opening() -> Service {
     ]];
     let mut open = Service::declared(of_the_seal(program, TpmReach::Opener))
         .in_layer(Layer::Trust)
-        .wanted_by("sysinit.target");
+        .at_boot(
+            Stage::SystemInitialisation,
+            "the vault's passphrase atomos-init handed on is opened before the keyring starts",
+        );
     open.early = true;
     open.after = std::iter::once("tpm2.target")
         .chain(systemd::EARLY_TPM_UNITS.iter().copied())
@@ -741,7 +749,10 @@ fn sealing() -> Service {
     ];
     let mut seal = Service::declared(of_the_seal(program, TpmReach::Creds))
         .in_layer(Layer::Trust)
-        .wanted_by("multi-user.target");
+        .at_boot(
+            Stage::MultiUser,
+            "a passphrase the keyring left to seal is sealed at the start it was made",
+        );
     seal.after = vec![
         KEYRING_UNIT.to_owned(),
         "tpm2.target".to_owned(),
@@ -769,7 +780,10 @@ fn marking() -> Service {
         TpmReach::Tools,
     ))
     .in_layer(Layer::Trust)
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "the TPM's mark is retried at every start until it holds",
+    );
     // Only after the opening held: a seal that did not open proves nothing.
     mark.requires = vec![OPEN_UNIT.to_owned()];
     mark.after = vec![

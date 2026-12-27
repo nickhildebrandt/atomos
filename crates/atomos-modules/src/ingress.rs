@@ -109,7 +109,7 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt;
-use crate::systemd::{self, Service};
+use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The drop-ins that leave a VLAN tag in the frame: one beside each link
@@ -452,7 +452,10 @@ fn loader(wanted: Vec<String>) -> Service {
         )
     });
     service.wants = wanted;
-    service.wanted_by("multi-user.target")
+    service.at_boot(
+        Stage::MultiUser,
+        "the XDP program stands in front of the network stack from the start",
+    )
 }
 
 /// The unit that attaches the program for the network of `attachment`, in
@@ -538,7 +541,11 @@ fn assessing(attachments: &[Attachment]) -> Service {
     service.wants = wants;
     service.after = after;
     service.before = vec!["boot-complete.target".to_owned()];
-    service.wanted_by("multi-user.target")
+    service.at_boot(
+        Stage::MultiUser,
+        "a network the program does not protect is said at every start, which a version on trial \
+         waits for",
+    )
 }
 
 /// The unit that tells the program the clients that hold a lease on the

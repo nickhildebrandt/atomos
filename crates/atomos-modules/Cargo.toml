@@ -114,6 +114,9 @@ atomos-hardware = { workspace = true }
 # link the slots by (decisions 0078, 0097): one description between the
 # units and the program.
 atomos-image = { workspace = true }
+# Where the running machine's ESP is mounted, which the identity module
+# lays in the image and atomos-init mounts it at: one path (STD-STRUCT-27).
+atomos-image-names = { workspace = true }
 # The XDP program's sources, compiled by the ingress module, and the
 # names its units and its program share (decision 0086).
 atomos-ingress = { workspace = true }

@@ -998,6 +998,7 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
             description: "Run the steps by now",
             after: &["port-thing.socket"],
             span: "15min",
+            because: "the steps are due by then",
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

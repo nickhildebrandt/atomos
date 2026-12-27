@@ -128,7 +128,11 @@ roadmap M5.157.
   with their operators in M11, bound to their installer's identity): a `ValidatingAdmissionPolicy`
   bound to refuse, shipped at `/etc/rancher/k3s/pod-security-labels.yaml`
   and laid among k3s's manifests by `atomos-node cluster-join` at every
-  start (decision 0148); the kubelet at TLS 1.3; secrets encrypted in etcd
+  start (decision 0148); the kubelet at TLS 1.3, and its and the controller
+  manager's `FlexVolume` directory below `/var`
+  (`/var/lib/kubelet/volumeplugins`), which Kubernetes makes at every start
+  where it is not -- by default in the image's `/usr/libexec`
+  (STD-STRUCT-27); secrets encrypted in etcd
   with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
   TLS 1.3 for its clients and its peers.
 

@@ -10,7 +10,7 @@
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Owner, Rootfs};
 
 use super::{DIRECTORY, ID};
 use crate::systemfile::SystemFile;
@@ -60,13 +60,14 @@ const MOUNT_PATIENCE: &str = "10s";
 /// pools' imports wait after it the same way (`storage`).
 const DEVICES_TOLD: &str = "systemd-udev-trigger.service";
 
-/// Write a mount unit and enable it for the local filesystems.
+/// Write a mount unit and enable it for the local filesystems, and lay its
+/// place ([`laid_place`]).
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a path that is not absolute, something mounted
 /// that is not a device, a line that is not one, or an option a mount unit
-/// cannot list as given; [`Error::Tree`], naming the unit.
+/// cannot list as given; [`Error::Tree`], naming the unit or the place.
 pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
@@ -109,6 +110,7 @@ pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(),
             because: format!("how long {} is waited for", mount.what),
         },
     )?;
+    lay_place(rootfs, &mount.path)?;
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(mount.options.iter().map(String::as_str));
     mount_unit(
@@ -173,14 +175,15 @@ pub struct Dataset {
 const DATASET_PATIENCE: &str = "10s";
 
 /// Write a mount unit for a ZFS dataset, `Type=zfs` and the dataset as what
-/// is mounted, and enable it for the local filesystems.
+/// is mounted, and enable it for the local filesystems, and lay its place
+/// ([`laid_place`]).
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a path that is not absolute, a name that is no
 /// dataset of a pool, a unit it needs that is no unit's name, a line that is
 /// not one, or an option a mount unit cannot list as given; [`Error::Tree`],
-/// naming the unit.
+/// naming the unit or the place.
 pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
@@ -215,6 +218,7 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     {
         return Err(refused(format!("{option:?} is not one mount option")));
     }
+    lay_place(rootfs, &dataset.path)?;
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(dataset.options.iter().map(String::as_str));
     let needs = dataset.needs.join(" ");
@@ -536,6 +540,31 @@ fn mount_named(path: &str) -> (String, String) {
     );
     let name = format!("{}.mount", escaped_path(&canonical));
     (canonical, name)
+}
+
+/// The place a configured mount at `path` covers, where it lies beside
+/// `/var`: laid in the image, so that the first start makes no directory
+/// there, and a mount that failed leaves the image's empty directory, not
+/// the overlay's writable layer, to what is written into it. `None` below
+/// `/var`, which every start writes (decision 0094).
+#[must_use]
+pub fn laid_place(path: &str) -> Option<String> {
+    let (canonical, _) = mount_named(path);
+    let below_var = canonical
+        .strip_prefix(atomos_config::state::WRITTEN)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    (!below_var).then_some(canonical)
+}
+
+/// Lay [`laid_place`] of a mount at `path` in the image, an empty directory
+/// root's, open to read -- or the directory a module laid there already, as
+/// it is.
+fn lay_place(rootfs: &mut Rootfs, path: &str) -> Result<(), Error> {
+    let Some(place) = laid_place(path) else {
+        return Ok(());
+    };
+    let laid = rootfs.directory(&place, 0o755, Owner::ROOT);
+    laid.map_err(|source| Error::tree(ID, format!("laying the mount's place {place}"), source))
 }
 
 /// What [`in_memory`] and [`bpf`] write for a mount at `path`: its unit,

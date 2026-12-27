@@ -30,6 +30,17 @@ finds this, and runs it. What it does is short and in one order:
    with its mode less the set-user-ID and set-group-ID bits: a test's file
    raises no privilege, as no image's does
    ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)).
+   Where a test's parts were laid, and only there, the writable layer
+   itself -- its `upper` and `work` directories, root's alone -- is shown
+   read-only, never executed from, at `/run/systemd/overlay-sysroot`, where
+   systemd's own volatile root shows its layer, before the root is entered:
+   what the start wrote beside the image is there to read, and the claim
+   `state:written_where_declared` reads it ([testd](testd.md),
+   STD-STRUCT-27). An image that ships shows it nowhere: through it, any
+   process of root's would read what another wrote past its own sandbox --
+   a file below `/root` past `ProtectHome=`, one below `/etc/kea` past
+   `InaccessiblePaths=`. A layer that cannot be shown is said as a warning
+   and stops no boot.
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name

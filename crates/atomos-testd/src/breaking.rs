@@ -293,6 +293,12 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        // What the start wrote, as recorded when the daemon started,
+        // given a path no model declares.
+        (crate::written::KIND, _) => ByItsKind::Replaced(
+            PathBuf::from(crate::written::RECORD),
+            b"/etc/atomos-broken\n",
+        ),
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",

@@ -104,7 +104,7 @@ use atomos_time::program::Context;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Framing, Listening, Service, Serving};
+use crate::systemd::{self, Framing, Listening, Service, Serving, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -521,7 +521,10 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
         .reaching(Network::Internet)
     })
     .in_layer(Layer::Network)
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "the clock is kept for as long as the machine runs",
+    );
     service.after = after;
     service.wants = wants;
     service
@@ -562,7 +565,10 @@ fn waiter() -> Service {
         .program(&atomos_programs::TIME, &["wait", WAITED])
     })
     .in_layer(Layer::Network)
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "time-sync.target is reached once the clock is set, which the boot's timers wait for",
+    );
     service.early = true;
     service.after = vec![SYNCHRONISER_UNIT.to_owned()];
     service.before = vec!["time-sync.target".to_owned()];
@@ -633,7 +639,10 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
         .reaching(Network::Unix)
     })
     .in_layer(Layer::Network)
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "the clock is served to the networks from the start",
+    );
     service.serving = Some(Serving {
         addresses,
         datagrams: vec![NTP],

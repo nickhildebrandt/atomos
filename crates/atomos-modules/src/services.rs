@@ -53,7 +53,7 @@ use atomos_program_manifest::{
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, DIRECTORY, PACKAGED, Service};
+use crate::systemd::{self, DIRECTORY, PACKAGED, Service, Stage};
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
@@ -65,9 +65,6 @@ const INSTALLS: &str = "installs";
 /// What separates the words of a command, and the paths a service reads, in a
 /// step's inputs: neither can hold one, which the check step refuses.
 const SEPARATOR: char = '\n';
-
-/// What pulls a service in: the machine up, with its networks.
-const TARGET: &str = "multi-user.target";
 
 /// The module.
 #[derive(Debug)]
@@ -166,7 +163,10 @@ fn step(service: &Declared) -> Step {
     .reads(Place::path(format!("{PACKAGED}/{unit}")))
     .reads(Place::path(state_of(name)))
     .writes(Place::path(format!("{DIRECTORY}/{unit}")))
-    .writes(Place::path(format!("{DIRECTORY}/{TARGET}.wants/{unit}")))
+    .writes(Place::path(format!(
+        "{DIRECTORY}/{}.wants/{unit}",
+        Stage::MultiUser.target()
+    )))
     .declared("services.name", at(&service.name))
     .with("name", name.as_str())
     .with(
@@ -244,7 +244,10 @@ fn unit(name: &str, command: Vec<String>, privileged: bool, reads: Vec<String>) 
         )
     });
     service.mounts = reads;
-    service.wanted_by(TARGET)
+    service.at_boot(
+        Stage::MultiUser,
+        "a service the configuration declares runs from the start, as it declares",
+    )
 }
 
 /// A service's unit and its state directory are its own: refused where a

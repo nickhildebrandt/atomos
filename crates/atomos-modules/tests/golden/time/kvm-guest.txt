@@ -162,6 +162,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=time-sync.target is reached once the clock is set, which the boot's timers wait for
 == /etc/systemd/system/atomos-time.service  file, 0644, 0:0
 # Written by atomos: the atomos-time service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -214,6 +215,7 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+X-AtomosStartedBecause=the clock is kept for as long as the machine runs
 == /etc/systemd/system/atomos-time.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: atomos-time.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -243,26 +245,34 @@ SUBSYSTEM=="ptp", ATTR{clock_name}=="KVM virtual PTP", GROUP="atomos-time", MODE
 # ships.
 
 # The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
 enable fstrim.timer
 
 # The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
 
 # The units the journal module runs:
 enable atomos-time-retain-journal.timer
 
 # The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
 enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
 enable keyboard-setup.service
 
 # The units the systemd-unit module runs:
+# getty@tty1.service starts because a person at the machine logs in on its first console
 enable getty@.service tty1
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
 enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
 enable systemd-pstore.service
 
 # The units the time module runs:
@@ -271,6 +281,7 @@ enable atomos-time-wait.service
 enable atomos-time.service
 
 # The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
 enable systemd-boot-check-no-failures.service
 
 disable *

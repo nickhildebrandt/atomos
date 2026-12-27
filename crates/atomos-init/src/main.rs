@@ -45,7 +45,7 @@ use std::fmt::Display;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_image_names::{COMMAND_LINE, TEST_LAYER};
+use atomos_image_names::{COMMAND_LINE, TEST_LAYER, WRITABLE_LAYER};
 use atomos_init::boot;
 use atomos_init::slot::Error as Untold;
 use atomos_journal::Priority;
@@ -442,7 +442,7 @@ fn run() -> Result<(), Failure> {
 
     load_drivers()?;
     let slot = mount_root(&image, options.upper_size)?;
-    lay_over_a_test()?;
+    let tested = lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
     // where the tmpfs systemd mounts would hide it.
@@ -454,6 +454,23 @@ fn run() -> Result<(), Failure> {
                 "atomos-init: /run is not mounted in the new root, so systemd is told neither \
                  the disk the root was laid over, the image's signed PCR policy nor the layers' \
                  bounds of memory: {why}\n"
+            ),
+        );
+    }
+    // On `/run`, before systemd, and on a machine fitted for a test alone:
+    // the writable layer shown, read-only, to the test that judges what a
+    // start wrote beside the image (STD-STRUCT-27). An image that ships
+    // shows it nowhere, so that no process of a running machine reads what
+    // another wrote past its sandbox through it.
+    if run.is_ok()
+        && tested
+        && let Err(why) = writable_layer_shown()
+    {
+        say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the writable layer is not shown at {WRITABLE_LAYER}, so what this \
+                 start writes beside the image cannot be read: {why}\n"
             ),
         );
     }
@@ -775,6 +792,72 @@ fn sealed_alike(booted: &machine_id::Booted, id: &str, kept: &atomos_init::seale
     }
 }
 
+/// The writable layer, the file system in memory [`mount_root`] stacked
+/// over the image, shown at [`WRITABLE_LAYER`] on `/run` in the new root,
+/// where systemd's volatile root keeps its own
+/// (`systemd-volatile-root.service(8)`): moved there whole -- its `upper`
+/// directory what a start wrote beside the image, `work` the overlay's --
+/// root's alone, and read-only. The overlay writes through a mount of its
+/// own, which it took as it was stacked, so that nothing here changes what
+/// it may write; and nothing may write the layer but through the overlay,
+/// which overlayfs leaves undefined -- so a move that cannot be made
+/// read-only is taken out of the tree again.
+fn writable_layer_shown() -> Result<(), Unshown> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let at = Path::new(MERGED).join(WRITABLE_LAYER.trim_start_matches('/'));
+    std::fs::set_permissions(UPPER, std::fs::Permissions::from_mode(0o700))
+        .map_err(|why| Unshown::Unguarded { why })?;
+    std::fs::create_dir_all(&at).map_err(|why| Unshown::Unplaced { why })?;
+    sys::move_mount(Path::new(UPPER), &at).map_err(|why| Unshown::Unmoved { why })?;
+    sys::remount_readonly(&at).map_err(|why| match sys::unmount(&at) {
+        Ok(()) => Unshown::Writable { why },
+        Err(left) => Unshown::LeftWritable { why, left },
+    })
+}
+
+/// Why the writable layer is not shown ([`writable_layer_shown`]): never a
+/// reason to stop the boot, and said as a warning.
+#[derive(Debug, thiserror::Error)]
+enum Unshown {
+    /// Its file system's top, which could not be made root's alone.
+    #[error("it could not be made root's alone: {why}")]
+    Unguarded {
+        /// What the kernel said.
+        why: std::io::Error,
+    },
+    /// Its place on `/run`, which could not be made.
+    #[error("its place could not be made: {why}")]
+    Unplaced {
+        /// What the kernel said.
+        why: std::io::Error,
+    },
+    /// The mount, which could not be moved onto `/run`.
+    #[error("it could not be moved onto /run: {why}")]
+    Unmoved {
+        /// What the kernel said.
+        why: std::io::Error,
+    },
+    /// The mount, which could not be made read-only, and was taken out of
+    /// the tree again.
+    #[error("it could not be made read-only, and is shown nowhere: {why}")]
+    Writable {
+        /// What the kernel said.
+        why: std::io::Error,
+    },
+    /// The mount, which could neither be made read-only nor be taken out
+    /// of the tree again: writable at its place.
+    #[error(
+        "it could not be made read-only ({why}), and stays writable, as unmounting it \
+         failed: {left}"
+    )]
+    LeftWritable {
+        /// What the kernel said of the remount.
+        why: std::io::Error,
+        /// What it said of the unmount.
+        left: std::io::Error,
+    },
+}
+
 /// `/run` in the new root, mounted as systemd mounts it -- which it then
 /// mounts nothing over -- for what is handed to systemd there.
 fn run_mounted() -> Result<(), Untold> {
@@ -876,11 +959,12 @@ fn mapped(name: &str) -> Option<PathBuf> {
 /// A test's parts over the root, where the image is fitted for a test: each
 /// written through the stack of the two, so that it lands in the writable
 /// layer and the image beneath stays as it ships (Q-184). An image without
-/// them -- every image that ships -- has nothing here.
-fn lay_over_a_test() -> Result<(), Failure> {
+/// them -- every image that ships -- has nothing here. Whether a test was
+/// laid.
+fn lay_over_a_test() -> Result<bool, Failure> {
     let layer = Path::new(TEST_LAYER);
     if !layer.is_dir() {
-        return Ok(());
+        return Ok(false);
     }
     let laid = lay(layer, Path::new(MERGED))
         .map_err(|error| Failure::new("laying a test's parts over the root", error))?;
@@ -888,7 +972,7 @@ fn lay_over_a_test() -> Result<(), Failure> {
         Priority::Info,
         &format!("atomos-init: a test's parts are laid over the root: {laid} of them\n"),
     );
-    Ok(())
+    Ok(true)
 }
 
 /// The bits of a file's mode that raise the privilege of whoever runs it --

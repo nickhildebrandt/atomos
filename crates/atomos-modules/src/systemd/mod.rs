@@ -34,6 +34,7 @@
 //! [§12]: ../../../../CONTRIBUTING.md
 
 mod accepting;
+mod activation;
 mod commands;
 mod container_host;
 mod drop_ins;
@@ -81,6 +82,7 @@ use escaping::{command_line, listed, quoted};
 use sayable::{left_behind, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
+pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
@@ -88,7 +90,7 @@ pub use drop_ins::{
     place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
-pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub use record::placed_by_the_builder;
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
@@ -196,9 +198,9 @@ pub struct Service {
     /// one cannot reach -- the machine started again, on a reason this one
     /// left ([`Succeeding::Restarts`]).
     pub then_starts: Option<String>,
-    /// What pulls it in. Empty means nothing starts it, which is right for a
-    /// service a timer or a socket activates.
-    pub wanted_by: Vec<String>,
+    /// How it comes to run: when asked, with other units of atomos's own,
+    /// at every boot for its reason, or both ([`Activation`], STD-PERF-13).
+    pub activation: Activation,
     /// Whether it runs before the local filesystems are mounted, as what they
     /// are mounted from has to be -- a pool imported: none of systemd's
     /// default dependencies, which would order it after them, so that it is
@@ -268,7 +270,7 @@ impl Service {
             serving: None,
             starts: Starts::Limited,
             then_starts: None,
-            wanted_by: Vec::new(),
+            activation: Activation::default(),
             early: false,
         }
     }
@@ -280,10 +282,23 @@ impl Service {
         self
     }
 
-    /// What pulls it in.
+    /// Started at every boot, as `stage` is reached, for `because`
+    /// ([`AtBoot`]).
     #[must_use]
-    pub fn wanted_by(mut self, target: &str) -> Self {
-        self.wanted_by.push(target.to_owned());
+    pub fn at_boot(mut self, stage: Stage, because: &'static str) -> Self {
+        self.activation.at_boot = Some(AtBoot { stage, because });
+        self
+    }
+
+    /// Started whenever `unit` -- a service, or a target of atomos's own --
+    /// starts, as a part of it ([`Activation::with`]), for the reason
+    /// `because`, beside whatever else starts it.
+    #[must_use]
+    pub fn with(mut self, unit: &str, because: &'static str) -> Self {
+        self.activation.with.push(With {
+            unit: unit.to_owned(),
+            because,
+        });
         self
     }
 }
@@ -305,11 +320,7 @@ fn render(service: &Service) -> String {
     what_it_is(&mut out, service);
     what_it_does(&mut out, service);
     what_was_decided(&mut out, service);
-
-    if !service.wanted_by.is_empty() {
-        let _ = writeln!(out, "\n[Install]");
-        let _ = writeln!(out, "WantedBy={}", service.wanted_by.join(" "));
-    }
+    out.push_str(&service.activation.install_section());
     out
 }
 
@@ -864,18 +875,18 @@ fn excepted(out: &mut String, exception: Exception) {
 /// runs no program says it writes (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
-    let enabled =
-        !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
+    let socket = service.socket_unit();
+    let enabled = !service.activation.is_on_demand() || socket.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
         .chain(
             service
-                .wanted_by
-                .iter()
+                .activation
+                .wanted_by()
+                .into_iter()
                 .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
         )
         .chain(
-            service
-                .socket_unit()
+            socket
                 .map(|_| {
                     let socket = format!("{}.socket", service.program.name);
                     [
@@ -912,12 +923,25 @@ pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 /// what a crash left in the firmware's store. No module installs systemd --
 /// it arrives with what needs it -- and every image has it, so the root's
 /// step writes these into the preset as this module's, before systemd's
-/// script runs ([`presets`]).
-pub const OWN: &[&str] = &[
-    "getty@tty1.service",
-    "remote-fs.target",
-    "systemd-pstore.service",
+/// script runs ([`presets`]), each with why it starts.
+pub const OWN: [presets::Shipped; 3] = [
+    presets::Shipped {
+        unit: "getty@tty1.service",
+        because: "a person at the machine logs in on its first console",
+    },
+    presets::Shipped {
+        unit: "remote-fs.target",
+        because: "what waits for the network's file systems waits for it, at every start",
+    },
+    presets::Shipped {
+        unit: "systemd-pstore.service",
+        because: "what a crash left in the firmware's store is kept, and the store emptied for \
+                  the next",
+    },
 ];
+
+/// The units of [`OWN`].
+const OWN_UNITS: [&str; 3] = presets::units_of(&OWN);
 
 /// [`presets::PRESET`] as the image keys it, for [`Module::replaceable`].
 const PRESET_IN_THE_IMAGE: &str = presets::PRESET.split_at(1).1;
@@ -1052,7 +1076,7 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         },
     )?;
 
-    for target in &service.wanted_by {
+    for target in service.activation.wanted_by() {
         // A relative link, so it still points at the unit when the tree is
         // mounted somewhere other than `/`, which during a build it always is.
         let link = format!("{DIRECTORY}/{target}.wants/{file}");
@@ -1145,7 +1169,7 @@ impl Module for SystemdUnit {
     /// systemd's own, which every image keeps as systemd's script enables
     /// them: [`OWN`].
     fn package_units(&self) -> &'static [&'static str] {
-        OWN
+        &OWN_UNITS
     }
 
     /// The preset is a registry, not a configuration file: every module

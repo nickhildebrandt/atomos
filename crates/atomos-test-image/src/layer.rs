@@ -27,6 +27,7 @@
 use atomos_config::accounts::MACHINE_PIDS;
 use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image::initramfs::Content;
+use atomos_image_names::TEST_PARTS;
 use atomos_test_world::TEST_SLICE;
 
 use crate::fitting::{Aired, Fitting, TestFitting};
@@ -298,6 +299,7 @@ pub fn entries(
             Content::File(text.into_bytes()),
         );
     }
+    out.push(parts_said(&out));
     // The test's line over the image's own, where `atomos-init` reads it:
     // the test image's kernel is given the test's line, and held to it.
     out.push(Entry {
@@ -307,6 +309,31 @@ pub fn entries(
         content: Content::File(line.as_bytes().to_vec()),
     });
     Ok(out)
+}
+
+/// The index of every part of `laid` laid over the root, said where the
+/// claim on what the start wrote reads them (STD-STRUCT-27): the layer
+/// holds them as the start's own writes, and they are the test's. Each as
+/// the root's path, the index's own among them, in order.
+fn parts_said(laid: &[Entry]) -> Entry {
+    let mut parts: Vec<&str> = laid
+        .iter()
+        .filter_map(|entry| entry.path.strip_prefix(TEST_LAYER))
+        .chain([TEST_PARTS])
+        .collect();
+    parts.sort_unstable();
+    Entry {
+        fitting: Fitting::Daemon,
+        path: format!("{TEST_LAYER}{TEST_PARTS}"),
+        mode: 0o644,
+        content: Content::File(
+            parts
+                .iter()
+                .flat_map(|part| [*part, "\n"])
+                .collect::<String>()
+                .into_bytes(),
+        ),
+    }
 }
 
 /// The drop-in of a coverage run's over the unit of the machine's own

@@ -5,7 +5,7 @@
 //! outliving a reboot, and -- without a pool -- each place in memory, as
 //! the build says.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Breaker, Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -45,6 +45,63 @@ const POOL: &str = indoc! {"
           - name: srv
             path: /srv
 "};
+
+/// Requirement: STD-STRUCT-27 -- every machine claims that its start wrote
+/// beside `/var` only the paths the state model declares and the places
+/// the configuration mounts a filesystem at, once the machine settled,
+/// broken by its kind. Technique: equivalence partitioning -- no pool and
+/// no mount, a pool's dataset beside `/var`, a filesystem of `mounts`
+/// beside `/var` and one below it, which `/var` already covers, and a
+/// person, whose home their session writes. Oracle:
+/// the state model's `BESIDE_VAR`, written down -- `atomos-init`'s own
+/// files (decision 0054, Q-273), the account databases' lock PID 1 takes
+/// for a dynamic user (`lckpwdf(3)`) and the four files three programs
+/// write in place, as measured -- and the configuration's paths.
+#[test]
+fn every_machine_claims_its_start_wrote_only_where_the_model_declares() {
+    let identity = [
+        "/etc/machine-id",
+        "/etc/hostid",
+        "/etc/hostname",
+        "/etc/hosts",
+        "/etc/.pwd.lock",
+        "/etc/ssh/ssh_host_ed25519_key",
+        "/etc/ssh/ssh_host_ed25519_key.pub",
+        "/etc/sysctl.d/81-atomos-connection-table.conf",
+        "/etc/atomos/handshakes.nft",
+        "/etc/rancher/k3s/k3s.yaml",
+    ];
+    let mounts = "mounts:\n  - path: /srv/work\n    label: work\n  - path: /var/lib/scratch\n    \
+                  label: scratch\n";
+    for (host, beside) in [
+        (ROUTER.to_owned(), &[][..]),
+        // Where a filesystem is mounted, the image lays its place: no
+        // start writes it, and what is written into it unmounted breaks.
+        (format!("{ROUTER}{POOL}"), &[][..]),
+        (format!("{ROUTER}{mounts}"), &[][..]),
+        (
+            format!("{ROUTER}users:\n  - name: ada\n    service: false\n"),
+            &["/home/ada"][..],
+        ),
+    ] {
+        let asked = claims_on(LEASED, &host);
+        let written = claim(&asked, "state:written_where_declared");
+        assert_eq!(written.level, Level::Three);
+        assert_eq!(written.breaker, Breaker::OfItsKind);
+        assert_eq!(written.origin.field, "(always)");
+        assert_eq!(
+            written.check,
+            Check::WritesDeclared {
+                declared: identity
+                    .iter()
+                    .chain(beside)
+                    .map(|path| (*path).to_owned())
+                    .collect(),
+            },
+            "{host}"
+        );
+    }
+}
 
 #[test]
 fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
@@ -126,6 +183,7 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
     assert_eq!(
         ids,
         [
+            "state:written_where_declared",
             "state:in_memory/var/lib/kea",
             "state:in_memory/var/lib/atomos-feeds",
             "state:in_memory/var/lib/systemd/timesync",
@@ -176,6 +234,7 @@ fn a_machine_that_serves_nothing_keeps_its_clock_s_saved_time_and_the_timers_rec
     assert_eq!(
         ids,
         [
+            "state:written_where_declared",
             "state:outlived/var/lib/systemd/timesync",
             "state:outlived/var/lib/systemd/timers"
         ]
@@ -214,6 +273,7 @@ fn a_machine_that_serves_nothing_keeps_its_clock_s_saved_time_and_the_timers_rec
     assert_eq!(
         ids,
         [
+            "state:written_where_declared",
             "state:in_memory/var/lib/systemd/timesync",
             "state:in_memory/var/lib/systemd/timers"
         ]

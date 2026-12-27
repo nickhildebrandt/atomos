@@ -52,7 +52,7 @@ use atomos_program_manifest::{
 };
 
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::systemd::{self, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -204,7 +204,10 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
         wants: vec!["nss-lookup.target".to_owned()],
         ..systemd::Service::declared(program)
             .in_layer(Layer::Network)
-            .wanted_by("multi-user.target")
+            .at_boot(
+                Stage::MultiUser,
+                "names are answered for this machine and its networks from the start",
+            )
     }
 }
 

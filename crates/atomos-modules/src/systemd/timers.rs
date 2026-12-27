@@ -7,7 +7,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{DIRECTORY, ID, Service};
+use super::{Activation, AtBoot, DIRECTORY, ID, Service, Stage};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
@@ -15,8 +15,8 @@ use crate::systemfile::SystemFile;
 /// written with it ([`timer`]).
 #[derive(Debug, Clone)]
 pub struct Timer<'a> {
-    /// The service it starts; the timer has its name. Wanted by no target
-    /// ([`Service::wanted_by`] empty) and ordered before none
+    /// The service it starts; the timer has its name. Started on demand
+    /// ([`Activation::default`]) and ordered before no target
     /// ([`Service::before`]): systemd orders a timer before the
     /// service it starts, and a calendar timer after `time-sync.target`
     /// (systemd.timer(5)), so a target that wanted the service would wait
@@ -40,7 +40,8 @@ pub struct Timer<'a> {
 pub enum First {
     /// At its date alone, as the calendar says.
     AtItsDate,
-    /// Also as the timers start: the service wanted by `timers.target`,
+    /// Also as the timers start, for the reason it holds
+    /// ([`AtBoot`]): the service wanted by `timers.target`,
     /// which is reached once every calendar timer is, after
     /// `time-sync.target` -- the clock set, the waiter's bound passed, the
     /// waiter ended at once where nothing the machine reaches can set the
@@ -49,11 +50,11 @@ pub enum First {
     /// it and is not ordered after it, systemd.special(7)). A start that
     /// needs a clock -- a fetch over TLS, whose certificates are judged by
     /// it -- comes once the clock is known, and the boot goes on without it.
-    WithTheTimers,
+    WithTheTimers(&'static str),
 }
 
-/// The target [`First::WithTheTimers`] has a service wanted by.
-const TIMERS: &str = "timers.target";
+/// The target a timer is enabled for.
+const TIMERS: &str = Stage::Timers.target();
 
 /// Write a timed service ([`Timer::service`]) and its timer, and enable the
 /// timer for `timers.target`, and the service too where it starts with the
@@ -92,18 +93,19 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
             ),
         });
     }
-    // A target that wants it, or that it is ordered before, would wait for
-    // it -- and so for its timer and the clock.
+    // A unit that wants it, or a target it is ordered before, would wait
+    // for it -- and so for its timer and the clock.
     let held: Vec<&str> = service
-        .wanted_by
-        .iter()
+        .activation
+        .wanted_by()
+        .into_iter()
         .chain(
             service
                 .before
                 .iter()
-                .filter(|unit| unit.ends_with(".target")),
+                .filter(|unit| unit.ends_with(".target"))
+                .map(String::as_str),
         )
-        .map(String::as_str)
         .collect();
     if !held.is_empty() {
         return Err(Error::Unsupported {
@@ -120,11 +122,17 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
     }
     match timer.first {
         First::AtItsDate => super::install(rootfs, module, service)?,
-        First::WithTheTimers => super::install(
+        First::WithTheTimers(because) => super::install(
             rootfs,
             module,
             &Service {
-                wanted_by: vec![TIMERS.to_owned()],
+                activation: Activation {
+                    at_boot: Some(AtBoot {
+                        stage: Stage::Timers,
+                        because,
+                    }),
+                    with: Vec::new(),
+                },
                 ..service.clone()
             },
         )?,
@@ -258,6 +266,10 @@ pub struct Deadline<'a> {
     /// The span, as systemd says one: `15min` (`OnActiveSec=`), met within
     /// a minute (`AccuracySec=1min`).
     pub span: &'a str,
+    /// Why every boot starts it, so that the service runs a span into
+    /// every start (STD-PERF-13): one line, in the timer as
+    /// [`super::STARTED_BECAUSE`].
+    pub because: &'a str,
 }
 
 /// Write a [`Deadline`], and enable it for `multi-user.target`: the boot's
@@ -268,8 +280,9 @@ pub struct Deadline<'a> {
 ///
 /// [`Error::Unsupported`] for a part that is not one line, or nothing; a
 /// unit it waits for, or the service it starts, that is no unit's name; a
-/// span systemd does not read as it is written; [`Error::Tree`], naming the
-/// unit.
+/// span systemd does not read as it is written; a reason that is no line
+/// a unit says as it stands ([`super::is_reason`]); [`Error::Tree`], naming
+/// the unit.
 pub fn deadline(
     rootfs: &mut Rootfs,
     module: ModuleId,
@@ -290,6 +303,7 @@ pub fn deadline(
         })
         .or_else(|| (!super::sayable::is_unit_name(deadline.service)).then_some(deadline.service))
         .or_else(|| (!super::sayable::is_span(deadline.span)).then_some(deadline.span))
+        .or_else(|| (!super::is_reason(deadline.because)).then_some(deadline.because))
     {
         return Err(Error::Unsupported {
             module: ID,
@@ -320,8 +334,13 @@ pub fn deadline(
                  Unit={}.service\n\
                  \n\
                  [Install]\n\
-                 WantedBy=multi-user.target\n",
-                deadline.description, deadline.span, deadline.service
+                 WantedBy=multi-user.target\n\
+                 {}={}\n",
+                deadline.description,
+                deadline.span,
+                deadline.service,
+                super::STARTED_BECAUSE,
+                deadline.because
             ),
             because: format!("by when {} runs", deadline.service),
         },
@@ -367,6 +386,7 @@ mod tests {
             description: "Do the thing by now",
             after: &["atomos-keyring.service", "local-fs.target"],
             span: "15min",
+            because: "the thing is due by then",
         }
     }
 
@@ -400,7 +420,8 @@ mod tests {
                  After=sysinit.target atomos-keyring.service local-fs.target\n\
                  Conflicts=shutdown.target\nBefore=shutdown.target\n\n\
                  [Timer]\nOnActiveSec=15min\nAccuracySec=1min\nUnit=atomos-thing.service\n\n\
-                 [Install]\nWantedBy=multi-user.target\n"
+                 [Install]\nWantedBy=multi-user.target\n\
+                 X-AtomosStartedBecause=the thing is due by then\n"
             )
         );
         assert_eq!(
@@ -543,6 +564,33 @@ mod tests {
             assert!(
                 said.contains("the deadline of ") && said.contains(named),
                 "{named}: {said}"
+            );
+            assert!(rootfs.changes().is_empty(), "{said}");
+        }
+    }
+
+    /// Requirement: STD-PERF-13 -- a deadline runs its service a span into
+    /// every boot, and so says why as a unit says it, or is not written.
+    /// Technique: equivalence partitioning of the reason -- none, blanks
+    /// around it, an escape. Oracle: the definition of a reason
+    /// (`super::super::is_reason`) and systemd.unit(5).
+    #[test]
+    fn a_deadline_without_a_reason_a_unit_says_is_refused_with_nothing_written() {
+        for because in ["", " due", "a\\b"] {
+            let mut rootfs = Rootfs::new();
+            let said = deadline(
+                &mut rootfs,
+                super::ID,
+                &Deadline {
+                    because,
+                    ..after_the_keyring()
+                },
+            )
+            .expect_err("refused")
+            .to_string();
+            assert!(
+                said.contains("the deadline of ") && said.contains(&format!("{because:?}")),
+                "{because:?}: {said}"
             );
             assert!(rootfs.changes().is_empty(), "{said}");
         }

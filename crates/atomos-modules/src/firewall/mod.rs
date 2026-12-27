@@ -123,7 +123,7 @@ use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
 use crate::networkmanager;
-use crate::systemd::{self, Changed};
+use crate::systemd::{self, Changed, Stage};
 use crate::systemfile::{self, SystemFile};
 
 mod proof;
@@ -557,7 +557,11 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
     program.limits.time = Some(TABLE_LIMIT.to_owned());
     let mut service = systemd::Service::declared(program)
         .in_layer(Layer::Network)
-        .wanted_by("sysinit.target");
+        .at_boot(
+            Stage::SystemInitialisation,
+            "the connection table is sized for this machine's memory before the kernel's settings \
+             and the ruleset load",
+        );
     service.early = true;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
     systemd::install(build.image, ID, &service)
@@ -888,7 +892,12 @@ impl Module for Firewall {
         // The unit is the package's; whether it starts is ours. A version
         // whose ruleset does not load is one with nothing in front of it
         // (Q-383).
-        systemd::presets::enable(build.image, ID, UNIT)?;
+        systemd::presets::enable(
+            build.image,
+            ID,
+            UNIT,
+            "the ruleset stands in front of every network, loaded before the first comes up",
+        )?;
         systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)?;
         // The ruleset stands in the network's layer (decision 0152).
         systemd::place(build.image, UNIT, Layer::Network)?;
