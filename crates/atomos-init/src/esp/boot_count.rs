@@ -14,7 +14,7 @@
 //!
 //! | Transition | Who | From | To |
 //! | --- | --- | --- | --- |
-//! | written | an update puts a version in place ([`Count::new_version`]), or ranks the running one below it ([`Count::fallback`]) | uncounted | `+3-0`, `+1` |
+//! | written | an update puts a version in place ([`Count::new_version`]) | uncounted | `+3-0` |
 //! | [`Count::started`], [`Named::started`] | systemd-boot, as it starts any entry of the file -- either profile | `+L-D` | `+(L-1)-(D+1)`, `L` no lower than nought |
 //! | blessed | `systemd-bless-boot good`, once `boot-complete.target` is reached | `+L-D` | uncounted |
 //! | [`Count::failed`] | `systemd-bless-boot bad`, which atomos never runs | `+L-D` | `+0-D`, `+0` where `D` is nought |
@@ -32,18 +32,17 @@
 //!
 //! - with tries left after the start, `+L-D` was `+(L+1)-(D-1)`;
 //! - with none left, the start took the version's last try or found it with
-//!   none: `+0-D` is the last try's start where `D` is a number of tries
-//!   atomos gives a version ([`TRIES`], [`FALLBACK_TRIES`]) -- a version
-//!   given `B` tries reaches `+0-B` at its last -- and otherwise a version
-//!   that had none, whose done count alone is taken back.
+//!   none: `+0-D` is the last try's start where `D` is the number of tries
+//!   atomos gives a version ([`TRIES`]) -- a new version reaches `+0-3` at
+//!   its last -- and otherwise a version that had none, whose done count
+//!   alone is taken back.
 //!
-//! The one name two states share is `+0-3`: the last try of a new version,
-//! or the version a new one fell back to, out of its one try and started
-//! twice more. It is read as the first, so the second is given one try --
-//! the version that ran well before the update, whose one start then decides
-//! as its fallback boot did. A name systemd-boot's start leaves of no state
-//! atomos writes is given back by the same rule, never with more tries than
-//! a version had before, or one.
+//! A name systemd-boot's start leaves of no state atomos writes is given
+//! back by the same rule, never with more tries than a version had before,
+//! or one. The version a new one falls back to counts no boots: an update
+//! leaves its name as it is, as systemd-boot starts the newer version by
+//! the version its `.osrel` says (decision 0067 as amended 2026-12-24,
+//! roadmap M9.84).
 //!
 //! systemd-boot reads a counter only as the last `+` of the name, decimal
 //! numbers no greater than `INT_MAX` and nothing between them and the
@@ -54,14 +53,6 @@ use std::fmt;
 /// How many tries a new version starts with: three, as systemd-boot's boot
 /// counting is set up for every version (decision 0061).
 pub const TRIES: u32 = 3;
-
-/// How many tries the version that runs is given when a new one is put in
-/// place, ranked below it: one -- its fallback boot (decision 0067). Where
-/// that completes, it is marked good again; where it does not either, no
-/// version keeps a try, and the machine stays where it is rather than start
-/// again (`atomos-update trial`), never spending minutes of tries on a
-/// version that ran well for a fault that is the machine's.
-pub const FALLBACK_TRIES: u32 = 1;
 
 /// The most either number of a count is, as systemd-boot reads one:
 /// C's `INT_MAX`, where it keeps them.
@@ -103,24 +94,12 @@ impl Count {
         Self::untried(TRIES)
     }
 
-    /// The count of the version a new one falls back to, as an update ranks
-    /// it below the new one: [`FALLBACK_TRIES`], `+1`.
-    #[must_use]
-    pub const fn fallback() -> Self {
-        Self::untried(FALLBACK_TRIES)
-    }
-
-    /// `left` tries and none done, spelled as atomos writes such a count: the
-    /// fallback's one try with nothing done written, `+1`, and any other
-    /// with its nought, `+3-0`.
+    /// `left` tries and none done, spelled as atomos writes such a count,
+    /// its nought written: `+3-0`.
     const fn untried(left: u32) -> Self {
         Self {
             left,
-            done: if left == FALLBACK_TRIES {
-                None
-            } else {
-                Some(0)
-            },
+            done: Some(0),
         }
     }
 
@@ -193,7 +172,7 @@ impl Count {
         }
         let left = if self.left > 0 {
             self.left + 1
-        } else if done == TRIES || done == FALLBACK_TRIES {
+        } else if done == TRIES {
             1
         } else {
             0
@@ -211,7 +190,7 @@ impl Count {
 }
 
 impl fmt::Display for Count {
-    /// The count as a file name carries it: `+3-0`, `+1`.
+    /// The count as a file name carries it: `+3-0`, `+1-2`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.done {
             Some(done) => write!(formatter, "+{}-{done}", self.left),
@@ -312,21 +291,10 @@ pub enum Error {
 ///
 /// [`Error::NotAUki`] for a name that does not end in `.efi`.
 pub fn read(name: &str) -> Result<Named, Error> {
-    let at = name
-        .len()
-        .checked_sub(ENDING.len())
-        .filter(|at| {
-            name.get(*at..)
-                .is_some_and(|ending| ending.eq_ignore_ascii_case(ENDING))
-        })
-        .ok_or_else(|| Error::NotAUki {
-            name: name.to_owned(),
-        })?;
-    let (before, ending) = name.split_at(at);
-    let counted = before
-        .rsplit_once('+')
-        .and_then(|(stem, counter)| Some((stem, counter_of(counter)?)));
-    let (stem, count) = match counted {
+    let (before, ending) = ended(name, ENDING).ok_or_else(|| Error::NotAUki {
+        name: name.to_owned(),
+    })?;
+    let (stem, count) = match counter_in(before) {
         Some((stem, count)) => (stem, Some(count)),
         None => (before, None),
     };
@@ -335,6 +303,36 @@ pub fn read(name: &str) -> Result<Named, Error> {
         count,
         ending: ending.to_owned(),
     })
+}
+
+/// The count of a boot loader entry's file named `name` -- a UKI's, ending
+/// in `.efi`, or a Type #1 entry's, ending in `.conf`, `ending` -- read as
+/// [`read`] reads a UKI's, and the name before its counter, its case kept:
+/// what systemd-boot writes the entry's ID anew from
+/// (`boot_entry_parse_tries`). Nothing for a name that counts nothing, or
+/// does not end in `ending` in any case.
+#[must_use]
+pub fn counted(name: &str, ending: &str) -> Option<(String, Count)> {
+    let (before, _) = ended(name, ending)?;
+    counter_in(before).map(|(stem, count)| (stem.to_owned(), count))
+}
+
+/// `name` apart before `ending` and from it, where it ends in `ending` in
+/// any case.
+fn ended<'a>(name: &'a str, ending: &str) -> Option<(&'a str, &'a str)> {
+    let at = name.len().checked_sub(ending.len()).filter(|at| {
+        name.get(*at..)
+            .is_some_and(|ended| ended.eq_ignore_ascii_case(ending))
+    })?;
+    Some(name.split_at(at))
+}
+
+/// The count after the last `+` of `before`, a name without its ending, and
+/// what precedes it: nothing where what follows the last `+` is no count.
+fn counter_in(before: &str) -> Option<(&str, Count)> {
+    before
+        .rsplit_once('+')
+        .and_then(|(stem, counter)| Some((stem, counter_of(counter)?)))
 }
 
 /// The count `counter` writes, `<left>` or `<left>-<done>` and nothing
@@ -365,7 +363,7 @@ fn number(digits: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Count, Error, FALLBACK_TRIES, MOST, Named, TRIES, read};
+    use super::{Count, Error, MOST, Named, TRIES, read};
 
     /// The count of `name`, which counts one.
     fn count_of(name: &str) -> Count {
@@ -414,6 +412,35 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-112. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_entry_s_count_is_read_before_its_own_ending_with_the_name_before_it_as_written() {
+        // systemd-boot 257's `boot_entry_parse_tries`, called
+        // with `.efi` for a UKI and `.conf` for a Type #1 entry, writes the
+        // entry's ID anew from the name before the counter, its case kept.
+        // Technique: equivalence partition, both endings, either case, and a
+        // name that counts nothing. Oracle: the function's own reading.
+        let counted = |name, ending| {
+            super::counted(name, ending).map(|(stem, count)| (stem, count.left(), count.done()))
+        };
+        assert_eq!(
+            counted("atomos_20261209T0130Z+3-0.efi", ".efi"),
+            Some(("atomos_20261209T0130Z".to_owned(), 3, 0))
+        );
+        assert_eq!(
+            counted("trial+1.CONF", ".conf"),
+            Some(("trial".to_owned(), 1, 0))
+        );
+        for (name, ending) in [
+            ("atomos_1.efi", ".efi"),
+            ("trial+1.conf", ".efi"),
+            ("trial+x.conf", ".conf"),
+            ("onf", ".conf"),
+        ] {
+            assert_eq!(counted(name, ending), None, "{name} {ending}");
+        }
+    }
+
     #[test]
     fn a_name_that_does_not_end_in_efi_is_no_uki_s() {
         for name in [
@@ -456,13 +483,10 @@ mod tests {
     }
 
     #[test]
-    fn atomos_writes_a_new_version_s_three_tries_and_a_fallback_s_one() {
+    fn atomos_writes_a_new_version_s_three_tries() {
         assert_eq!(Count::new_version().to_string(), "+3-0");
-        assert_eq!(Count::fallback().to_string(), "+1");
         assert_eq!(Count::new_version().left(), TRIES);
-        assert_eq!(Count::fallback().left(), FALLBACK_TRIES);
         assert!(!Count::new_version().on_trial());
-        assert!(!Count::fallback().on_trial());
     }
 
     #[test]
@@ -500,8 +524,7 @@ mod tests {
             ("+3-0", "+2-1"),
             ("+2-1", "+1-2"),
             ("+1-2", "+0-3"),
-            // The fallback's one try, and the fallback with none.
-            ("+1", "+0-1"),
+            // A version out of tries in a count atomos does not write.
             ("+0-1", "+0-2"),
             // A new version out of tries.
             ("+0-3", "+0-4"),
@@ -518,13 +541,17 @@ mod tests {
     }
 
     #[test]
-    fn the_one_name_two_states_share_gives_the_fallback_one_try_never_more() {
-        // The fallback, out of its one try and started once more, then as
-        // Setup: `+0-3`, which the last try of a new version leaves too.
-        let fallback = count_of("x+0-2.efi");
-        let back = fallback.started().given_back().expect("given back");
+    fn a_count_atomos_never_writes_is_given_back_one_try_at_most() {
+        // Out of tries and started once more, then as Setup: `+0-3`, which
+        // the last try of a new version leaves too, and which is given back
+        // as that last try.
+        let spent = count_of("x+0-2.efi");
+        let back = spent.started().given_back().expect("given back");
         assert_eq!(back.to_string(), "+1-2");
         assert_eq!(back.left(), 1);
+        // And one that started with a single try: given back none.
+        let once = count_of("x+0-1.efi").given_back().expect("given back");
+        assert_eq!(once.to_string(), "+0-0");
     }
 
     #[test]
