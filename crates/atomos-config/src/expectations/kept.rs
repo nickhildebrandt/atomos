@@ -60,7 +60,9 @@ fn origin(config: &Config, held: &Held) -> Option<Origin> {
     config
         .networks
         .iter()
-        .find(|network| atomos_ingress_definition::units::instance(&network.name.value) == held.unit)
+        .find(|network| {
+            atomos_ingress_definition::units::instance(&network.name.value) == held.unit
+        })
         .map(|network| Origin::placed("networks.name", &network.name))
         .or_else(|| {
             let first = config.networks.first()?;
