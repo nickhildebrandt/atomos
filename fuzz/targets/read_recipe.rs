@@ -12,6 +12,8 @@
 //! - given an artefact for each input it declares, it is keyed, and its
 //!   build is laid with exactly those inputs, a `link` input where nothing
 //!   runs; an artefact it does not declare is refused;
+//! - a kernel is keyed only given the certificate its modules are signed
+//!   for, and no other recipe's key reads one;
 //! - its compile line, where it has one, begins with the line's baseline,
 //!   which no recipe can name;
 //! - every switch it holds is one its build system spells;
@@ -23,10 +25,11 @@
 use std::collections::BTreeMap;
 
 use atomos_recipe::input::Use;
-use atomos_recipe::key::{Compilers, Digests, Environment, Given};
+use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::read;
+use atomos_recipe::system::Build;
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -63,16 +66,35 @@ fn exercise(data: &[u8]) {
             (input.recipe.to_string(), digests)
         })
         .collect();
-    let given = |inputs| Given {
+    let certificate = ModuleCertificate {
+        issued: Issued::Test,
+        sha256: [10; 32],
+    };
+    let given = |inputs, module_certificate| Given {
         protocol: &[0; 32],
         environment: &environment,
         compilers: &compilers,
         inputs,
+        module_certificate,
     };
     let keyed = recipe
-        .keyed(&BASE, &given(&inputs))
+        .keyed(&BASE, &given(&inputs, Some(&certificate)))
         .expect("every input given");
-    assert_eq!(Ok(&keyed), recipe.keyed(&BASE, &given(&inputs)).as_ref());
+    assert_eq!(
+        Ok(&keyed),
+        recipe
+            .keyed(&BASE, &given(&inputs, Some(&certificate)))
+            .as_ref()
+    );
+    let uncertified = recipe.keyed(&BASE, &given(&inputs, None));
+    if matches!(recipe.build, Build::Kernel(_)) {
+        assert!(
+            uncertified.is_err(),
+            "a kernel keyed without its certificate"
+        );
+    } else {
+        assert_eq!(Ok(&keyed), uncertified.as_ref(), "a certificate read");
+    }
     assert_eq!(keyed.places().len(), recipe.inputs.iter().count());
     for (place, input) in keyed.places().iter().zip(&recipe.inputs) {
         assert_eq!(place.recipe, input.recipe);
@@ -87,7 +109,11 @@ fn exercise(data: &[u8]) {
         },
     );
     if recipe.inputs.of("undeclared-by-any").is_none() {
-        assert!(recipe.keyed(&BASE, &given(&more)).is_err());
+        assert!(
+            recipe
+                .keyed(&BASE, &given(&more, Some(&certificate)))
+                .is_err()
+        );
     }
     if let Some((_, flags)) = planned
         .environment

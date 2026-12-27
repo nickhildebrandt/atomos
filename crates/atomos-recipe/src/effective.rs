@@ -1142,7 +1142,7 @@ mod tests {
     /// A build of `kind` with `switches`, each `toggle: name`, its
     /// citation and reason, and `extra` lines (an autotools symbol).
     fn switched(kind: &str, switches: &[(&str, &str)], extra: &str) -> Build {
-        let mut text = format!("{kind}:\n  switches:\n");
+        let mut text = format!("{}  switches:\n", header(kind));
         for (toggle, name) in switches {
             let _ = write!(
                 text,
@@ -1150,6 +1150,19 @@ mod tests {
             );
         }
         build(&text)
+    }
+
+    /// The first lines of a build of `kind`, without its switches: a
+    /// kernel's names the configuration it starts from.
+    fn header(kind: &str) -> String {
+        if kind == "kernel" {
+            format!(
+                "kernel:\n  configuration:\n    file: a.config\n    sha256: {}\n    from: a\n",
+                "0".repeat(64)
+            )
+        } else {
+            format!("{kind}:\n")
+        }
     }
 
     fn entries(pairs: &[(&str, &str)]) -> Effective {
@@ -1297,13 +1310,14 @@ mod tests {
         );
         let valued = |kind: &str| {
             build(&format!(
-                "{kind}:\n  switches:\n    - set: c\n      value: v\n      verified_in: [a:1]\n      \
-                 reason: {{row: M24.2}}\n"
+                "{}  switches:\n    - set: c\n      value: v\n      verified_in: [a:1]\n      \
+                 reason: {{row: M24.2}}\n",
+                header(kind)
             ))
         };
         assert_eq!(said(&valued("meson")), ["auto_features disabled", "c v"]);
         assert_eq!(said(&valued("cmake")), ["c v"]);
-        assert_eq!(said(&valued("kernel")), ["CONFIG_c=v"]);
+        assert_eq!(said(&valued("kernel")), ["CONFIG_c=\"v\""]);
         let cargo = build(
             "cargo:\n  directory: x\n  switches:\n    - enable: gz\n      verified_in: [a:1]\n      \
              reason: {row: M24.2}\n    - disable: default\n      verified_in: [a:1]\n      reason: \
