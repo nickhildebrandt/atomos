@@ -19,6 +19,7 @@ mod common;
 use std::ffi::OsStr;
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::program::{
@@ -27,13 +28,13 @@ use atomos_confinement::program::{
 use atomos_syscall::fs::{CWD, FileType, Mode};
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::machine_code::{
     EXIT_OF_32_BITS, EXIT_OF_64_BITS, GETPID_OF_X32, UNSUPPORTED, calling, pausing,
     program_of_32_bits, program_of_64_bits,
 };
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::this_binary;
 
@@ -102,7 +103,7 @@ const CHECKS: [(&str, Check); 9] = [
     ),
 ];
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         std::process::exit(act(&arguments[2..]));
@@ -111,7 +112,7 @@ fn main() {
         .into_iter()
         .map(|(name, check)| Trial::test(name, check))
         .collect();
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------
