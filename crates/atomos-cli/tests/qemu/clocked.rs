@@ -56,7 +56,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, wire as wired};
+use atomos_config::expectations::{derive, fresh_run, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_config::schema::time::{
     SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT,
@@ -109,6 +109,13 @@ const REFUSED_A_STEP: &str = "refused a step of ";
 const BOOT_ORDER: &str = "echo \"waiter $(systemctl show -P Result atomos-time-wait.service)\"; \
                         echo \"target $(systemctl show -P ActiveState time-sync.target)\"; \
                         /usr/lib/atomos/atomos-time status";
+
+/// The seconds within which the retention's unit comes to rest and runs
+/// once to its end, the one deadline of `service-manager run`: a run
+/// under way waited out, and the test's own -- each a reading of a
+/// journal of some megabytes, in under a second -- with a loaded host's
+/// minute, as testd gives a claim's script.
+const RUN_WITHIN: u32 = 60;
 
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
@@ -367,22 +374,38 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
            \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
-    as_root(
+    // Started for a run of its own, begun after the drop-in -- a run its
+    // timer began before the timer was stopped is waited out, never
+    // joined (`service-manager run`, [`fresh_run`]) -- and that run's
+    // invocation kept: named also where the run failed.
+    let started = fresh_run::started(&unit, RUN_WITHIN);
+    // The run said on a line of its own: what root's script says is its
+    // output and then its errors, the command lines among them. The
+    // invocation is cut from what the step said whether or not the step
+    // ended well: a run that failed is named as well.
+    let said = as_root(
         port,
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-           '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+             '^ExecStart=' >&2; {started}; run=${{run##*InvocationID=}}; journalctl --sync; \
+             printf 'run=%s\\n' \"$run\""
         ),
+    );
+    let run = said
+        .lines()
+        .find_map(|line| line.strip_prefix("run="))
+        .unwrap_or_default();
+    assert_eq!(
+        run.len(),
+        32,
+        "the retention's unit was not started for a run of its own:\n{said}"
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
     let lines = as_root(
         port,
         root,
-        &format!(
-            "journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P \
-           InvocationID {unit})"
-        ),
+        &format!("journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID={run}"),
     );
     (result.trim().to_owned(), lines)
 }
@@ -2870,114 +2893,9 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     crate::never_said_outstanding(&said);
 }
 
+// The drift's control and the wait for the time service, judged on the
+// capture's figures: a module of its own beside this one so that neither
+// file is longer than the rule's bound (C-LENGTH-1).
 #[cfg(test)]
-mod tests {
-    //! The drift's control and the wait for the time service, judged on
-    //! the figures of the capture they were made for (atomos-build22,
-    //! 2026-12-26, setupinstall2's effect stage) and on statuses that never
-    //! settle -- the samples held back.
-
-    use std::cell::Cell;
-
-    use super::{SETTLED, Watched, drift_held, slewed, slewed_away, slewed_over};
-
-    /// The first window, read while the 15 ms a claim left were slewed
-    /// away: 89.3 parts per million, within 0.23.
-    const KEPT: Watched = Watched {
-        moved: 5_395_556,
-        logged: 60_400_000_000,
-        within: 13_999,
-    };
-
-    /// The second window, the control, after that slew ended: -7.5 parts
-    /// per million, the drift.
-    const CONTROL: Watched = Watched {
-        moved: -452_290,
-        logged: 60_400_000_000,
-        within: 16_998,
-    };
-
-    /// The window after the pause: 91.6 parts per million.
-    const AFTER_THE_PAUSE: Watched = Watched {
-        moved: 5_534_000,
-        logged: 60_438_031_000,
-        within: 13_500,
-    };
-
-    /// A status of the time service's, the hypervisor `offset` from the
-    /// machine's clock, in nanoseconds.
-    fn status(offset: i64) -> String {
-        format!("synchronised yes\noffset {offset}\nsource hypervisor kvm agreeing {offset} 261\n")
-    }
-
-    #[test]
-    fn a_drift_read_while_a_slew_ran_fails_its_control_either_way() {
-        // The capture's own figures: the control moved -5.85 ms past the
-        // drift, within 31 us.
-        let (moved, within) = slewed_over(&KEPT, &CONTROL);
-        assert_eq!((moved, within), (-5_847_846, 30_997));
-        assert!(!drift_held(moved, within, &CONTROL));
-        // The same share the other way fails it as well.
-        assert!(!drift_held(-moved, within, &CONTROL));
-        // A control 9.9 parts per million off the drift, either way, within
-        // its readings and the least a slew is taken for, holds.
-        for off in [600_000, -600_000] {
-            let near = Watched {
-                moved: KEPT.moved + off,
-                ..KEPT
-            };
-            let (moved, within) = slewed_over(&KEPT, &near);
-            assert_eq!(moved, off);
-            assert!(
-                drift_held(moved, within, &near),
-                "{moved} ns within {within}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_slew_after_the_pause_is_judged_against_the_drift_read_where_none_ran() {
-        // Against the drift the control read, the slew after the pause
-        // moved the clock some 6 ms in the minute, 99 parts per million.
-        let (fell, within) = slewed_over(&CONTROL, &AFTER_THE_PAUSE);
-        assert!(
-            slewed(fell, within, &AFTER_THE_PAUSE),
-            "{fell} ns within {within}"
-        );
-        assert!((5_900_000..6_100_000).contains(&fell), "{fell}");
-        // Against the first window's, which held a slew, it is the
-        // capture's verdict: 135 us, no slew.
-        let (fell, within) = slewed_over(&KEPT, &AFTER_THE_PAUSE);
-        assert_eq!((fell, within), (135_047, 27_507));
-        assert!(!slewed(fell, within, &AFTER_THE_PAUSE));
-    }
-
-    #[test]
-    fn the_wait_ends_at_the_first_status_within_its_bound() {
-        let statuses = [15_212_129, 6_000_000, -SETTLED - 1, SETTLED, 4_211];
-        let asked = Cell::new(0);
-        let paused = Cell::new(0);
-        let said = slewed_away(
-            || {
-                let said = status(statuses[asked.get()]);
-                asked.set(asked.get() + 1);
-                said
-            },
-            5,
-            || paused.set(paused.get() + 1),
-        );
-        assert_eq!((asked.get(), paused.get(), said), (4, 3, status(SETTLED)));
-    }
-
-    #[test]
-    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
-    fn the_wait_fails_at_its_bound_where_the_offset_is_never_slewed_away() {
-        slewed_away(|| status(15_212_129), 3, || ());
-    }
-
-    #[test]
-    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
-    fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
-        slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
-    }
-}
+#[path = "clocked/tests.rs"]
+mod tests;
