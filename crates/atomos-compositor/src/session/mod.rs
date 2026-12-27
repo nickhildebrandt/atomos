@@ -72,7 +72,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_graphics::{Readbacks, Rect, Ticket};
+use atomos_graphics::{Readbacks, Ticket};
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
@@ -93,7 +93,7 @@ use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
 use crate::attribution::{Outcome, Summary};
-use crate::capture::{Delivery, Flash};
+use crate::capture::Flash;
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
@@ -443,9 +443,8 @@ pub struct Session<S> {
     /// The renderer's read backs: every capture's pixels come through
     /// them.
     readbacks: Readbacks,
-    /// The captures whose pixels the GPU has still to finish: the area
-    /// each is of, and where its picture goes.
-    capturing: BTreeMap<Ticket, (Rect, Delivery)>,
+    /// The captures whose pixels the GPU has still to finish.
+    capturing: BTreeMap<Ticket, captures::Pending>,
     /// A kiosk's blanking of the screen, where it blanks.
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
