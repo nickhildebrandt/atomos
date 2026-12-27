@@ -218,7 +218,7 @@ For a single file:
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
-| `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
+| `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace. For a copy that replaces a file atomos writes, also that the file is the copy's rather than atomos's: the claim names the `replaces_atomos` line beside `from`'s |
 | `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
 | `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
