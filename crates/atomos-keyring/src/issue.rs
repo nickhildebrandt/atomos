@@ -24,9 +24,9 @@ use std::time::SystemTime;
 
 use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
-    KEYRING_INTERMEDIATE_ISSUED, KEYRING_INTERMEDIATE_NOT_ISSUED,
-    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
-    KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
+    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED, KEYRING_INTERMEDIATE_ISSUED,
+    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
+    KEYRING_PAIR_CERTIFICATE_NONE, KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
 use atomos_journal::{Priority, Said};
 use atomos_secret::SecretBox;
@@ -209,16 +209,11 @@ pub fn issued_or_kept(
         match member(&peer, vault, now, lasts, &mut issued) {
             Ok(()) => {
                 if let Err(failure) = keep_member(&peer, &issued, kept) {
-                    said.push((
-                        Priority::Warning,
-                        &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
-                        format!(
-                            "{unit}'s certificate for its router pair was issued and could not \
-                             be kept, and an older one is given where a later one cannot be \
-                             issued: {}",
-                            atomos_error::said(&failure)
-                        ),
-                    ));
+                    let (message, line) = unkept(
+                        &format!("{unit}'s certificate for its router pair was issued"),
+                        &failure,
+                    );
+                    said.push((Priority::Warning, message, line));
                 }
             }
             Err(error) => {
@@ -231,20 +226,54 @@ pub fn issued_or_kept(
     (issued, said)
 }
 
-/// Each pair member's certificate in `issued` kept in `kept`, in place of
-/// the one before: what the watch does with what it issued again.
+/// What is said, as a warning, where a pair member's certificate was
+/// `issued` -- the clause that says so -- and keeping it failed: kept all
+/// the same, and what was left undone
+/// ([`crate::device_vault::Failure::is_kept`]); or not kept, and an older one
+/// given where a later one cannot be issued -- with the message each is said
+/// as.
+#[must_use]
+pub fn unkept(
+    issued: &str,
+    failure: &crate::device_vault::Failure,
+) -> (&'static Message, String) {
+    let why = atomos_error::said(failure);
+    if failure.is_kept() {
+        (
+            &KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
+            format!("{issued} and kept: {why}"),
+        )
+    } else {
+        (
+            &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
+            format!(
+                "{issued} and could not be kept, and an older one is given where a later one \
+                 cannot be issued: {why}"
+            ),
+        )
+    }
+}
+
+/// Every pair member's certificate in `issued` kept in `kept`, in place of
+/// the ones before, in one write: what the watch does with what it issued
+/// again. All are kept or none, so that what is said of it -- kept, or not
+/// ([`unkept`]) -- is true of every member.
 ///
 /// # Errors
 ///
-/// What the device vault said of the first that could not be kept.
+/// What the device vault said: nothing kept then, or, where
+/// [`crate::device_vault::Failure::is_kept`], everything kept and only the
+/// directory's flush or a mark left undone.
 pub fn keep_members(
     table: &Table,
     issued: &Issued,
     kept: &mut Kept,
 ) -> Result<(), crate::device_vault::Failure> {
-    table
+    let members: Vec<(String, &SecretBox<Vec<u8>>)> = table
         .peers()
-        .try_for_each(|peer| keep_member(&peer, issued, kept))
+        .flat_map(|peer| member_entries(&peer, issued))
+        .collect();
+    kept.keep(&members)
 }
 
 /// The name a pair member's credential `entry` -- an entry the keyring
@@ -279,18 +308,29 @@ fn entries(peer: &Peer<'_>) -> [String; 3] {
     ]
 }
 
-/// `peer`'s credentials in `issued`, kept in `kept`.
+/// `peer`'s credentials in `issued`, kept in `kept` in one write: the
+/// certificate, its key and its authority replaced together or not at all,
+/// so that what is kept is always one member's matching set.
 fn keep_member(
     peer: &Peer<'_>,
     issued: &Issued,
     kept: &mut Kept,
 ) -> Result<(), crate::device_vault::Failure> {
+    kept.keep(&member_entries(peer, issued))
+}
+
+/// `peer`'s credentials in `issued`, each by the name it is kept as.
+fn member_entries<'a>(
+    peer: &Peer<'_>,
+    issued: &'a Issued,
+) -> Vec<(String, &'a SecretBox<Vec<u8>>)> {
     let entries = entries(peer);
     issued
         .given
         .iter()
         .filter(|(entry, _)| entries.contains(entry))
-        .try_for_each(|(entry, secret)| kept.keep(&kept_as(entry), secret))
+        .map(|(entry, secret)| (kept_as(entry), secret))
+        .collect()
 }
 
 /// `peer`'s credentials, which could not be issued for `why`, given from
