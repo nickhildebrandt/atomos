@@ -19,6 +19,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::desktop_apps::opened;
 use super::desktop::{
     APPS_GROUP, NOT_RESPONDING, as_ada, counted_saying, every_app_stopped, freeze_apps,
     lines_saying, settled,
@@ -27,6 +28,9 @@ use super::desktop::{
 /// How many processes the Calculator's unit is given beside its own
 /// before the person's Force Quit ([`force_quit_ends_a_frozen_app_s_whole_unit`]).
 const STORM: usize = 1000;
+
+/// The Calculator's ID, by which a launcher opens it.
+const CALCULATOR_ID: &str = "de.ts13.atomos.Calculator";
 
 /// The Calculator's unit.
 const CALCULATOR: &str = "app-de.ts13.atomos.Calculator.service";
@@ -133,12 +137,10 @@ pub(crate) fn force_quit_ends_a_frozen_app_s_whole_unit(
 /// unit, by their numbers.
 fn the_calculator_with_a_storm(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
     let empty = every_app_stopped(machine, port, key);
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {CALCULATOR}"),
-        "the Calculator could not be started",
-    );
+    // Opened as a launcher opens it: its unit runs it as the session
+    // bus's service, which shows a window for the call it was started for
+    // and for none started by its manager alone (apps on first use).
+    opened(port, key, &[CALCULATOR_ID]);
     let deadline = Instant::now() + Timeout::Boot.duration();
     while settled(machine, "the Calculator") == empty {
         assert!(
