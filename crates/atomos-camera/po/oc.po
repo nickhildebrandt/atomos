@@ -90,18 +90,6 @@ msgstr "Lectura impossibla del flux de la camèra"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Còdi detectat"
-
-msgid "Contents"
-msgstr "Contengut"
-
-msgid "Copy to Clipboard"
-msgstr "Copiar al quichapapièrs"
-
-msgid "Open Link"
-msgstr "Dobrir lo ligam"
-
 msgid "Picture Mode"
 msgstr "Mòde fòto"
 
@@ -126,6 +114,18 @@ msgstr "Cambiar de camèra"
 
 msgid "Select Camera"
 msgstr "Seleccionar una camèra"
+
+msgid "Code Detected"
+msgstr "Còdi detectat"
+
+msgid "Contents"
+msgstr "Contengut"
+
+msgid "Copy to Clipboard"
+msgstr "Copiar al quichapapièrs"
+
+msgid "Open Link"
+msgstr "Dobrir lo ligam"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

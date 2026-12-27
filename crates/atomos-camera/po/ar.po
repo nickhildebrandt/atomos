@@ -90,18 +90,6 @@ msgstr "تعذَّر تشغيل دفق المصوِّرة"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "اكتُشف رمز"
-
-msgid "Contents"
-msgstr "المحتويات"
-
-msgid "Copy to Clipboard"
-msgstr "انسخ إلى الحافظة"
-
-msgid "Open Link"
-msgstr "افتح الوصلة"
-
 msgid "Picture Mode"
 msgstr "وضع الصور"
 
@@ -126,6 +114,18 @@ msgstr "بدِّل المصوِّرة"
 
 msgid "Select Camera"
 msgstr "اختر مصوِّرة"
+
+msgid "Code Detected"
+msgstr "اكتُشف رمز"
+
+msgid "Contents"
+msgstr "المحتويات"
+
+msgid "Copy to Clipboard"
+msgstr "انسخ إلى الحافظة"
+
+msgid "Open Link"
+msgstr "افتح الوصلة"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

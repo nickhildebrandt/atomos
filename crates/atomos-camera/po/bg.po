@@ -91,18 +91,6 @@ msgstr "Камерата не може да се пусне"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Открит е код"
-
-msgid "Contents"
-msgstr "Съдържание"
-
-msgid "Copy to Clipboard"
-msgstr "Копирано в буфера за обмен"
-
-msgid "Open Link"
-msgstr "Отваряне на връзката"
-
 msgid "Picture Mode"
 msgstr "Режим на снимане"
 
@@ -127,6 +115,18 @@ msgstr "Превключване на камерата"
 
 msgid "Select Camera"
 msgstr "Избор на камера"
+
+msgid "Code Detected"
+msgstr "Открит е код"
+
+msgid "Contents"
+msgstr "Съдържание"
+
+msgid "Copy to Clipboard"
+msgstr "Копирано в буфера за обмен"
+
+msgid "Open Link"
+msgstr "Отваряне на връзката"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

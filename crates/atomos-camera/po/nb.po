@@ -91,18 +91,6 @@ msgstr "Kunne ikke spille kamerasending"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kode oppdaget"
-
-msgid "Contents"
-msgstr "Innhold"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiert til utklippstavlen"
-
-msgid "Open Link"
-msgstr "Åpne lenke"
-
 msgid "Picture Mode"
 msgstr "Bildemodus"
 
@@ -127,6 +115,18 @@ msgstr "Bytt kamera"
 
 msgid "Select Camera"
 msgstr "Velg kamera"
+
+msgid "Code Detected"
+msgstr "Kode oppdaget"
+
+msgid "Contents"
+msgstr "Innhold"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiert til utklippstavlen"
+
+msgid "Open Link"
+msgstr "Åpne lenke"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

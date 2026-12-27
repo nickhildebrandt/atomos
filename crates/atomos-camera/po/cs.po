@@ -91,18 +91,6 @@ msgstr "Nepodařilo se přehrát stream z fotoaparátu"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Zjištěn kód"
-
-msgid "Contents"
-msgstr "Obsah"
-
-msgid "Copy to Clipboard"
-msgstr "Kopírovat do schránky"
-
-msgid "Open Link"
-msgstr "Otevřít odkaz"
-
 msgid "Picture Mode"
 msgstr "Režim obrázků"
 
@@ -127,6 +115,18 @@ msgstr "Přepnout fotoaparát"
 
 msgid "Select Camera"
 msgstr "Vybrat fotoaparát"
+
+msgid "Code Detected"
+msgstr "Zjištěn kód"
+
+msgid "Contents"
+msgstr "Obsah"
+
+msgid "Copy to Clipboard"
+msgstr "Kopírovat do schránky"
+
+msgid "Open Link"
+msgstr "Otevřít odkaz"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

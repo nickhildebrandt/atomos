@@ -91,18 +91,6 @@ msgstr "无法播放摄像头视频流"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "检测到代码"
-
-msgid "Contents"
-msgstr "内容"
-
-msgid "Copy to Clipboard"
-msgstr "复制到剪贴板"
-
-msgid "Open Link"
-msgstr "打开链接"
-
 msgid "Picture Mode"
 msgstr "照片模式"
 
@@ -127,6 +115,18 @@ msgstr "切换摄像头"
 
 msgid "Select Camera"
 msgstr "选择摄像头"
+
+msgid "Code Detected"
+msgstr "检测到代码"
+
+msgid "Contents"
+msgstr "内容"
+
+msgid "Copy to Clipboard"
+msgstr "复制到剪贴板"
+
+msgid "Open Link"
+msgstr "打开链接"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

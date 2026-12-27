@@ -91,18 +91,6 @@ msgstr "Δεν ήταν δυνατή η αναπαραγωγή της ροής �
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Ανιχνεύθηκε κώδικας"
-
-msgid "Contents"
-msgstr "Περιεχόμενα"
-
-msgid "Copy to Clipboard"
-msgstr "Αντιγραφή στο πρόχειρο"
-
-msgid "Open Link"
-msgstr "Άνοιγμα συνδεσμού"
-
 msgid "Picture Mode"
 msgstr "Λειτουργία εικόνας"
 
@@ -127,6 +115,18 @@ msgstr "Εναλλαγή κάμερας"
 
 msgid "Select Camera"
 msgstr "Επιλογή κάμερας"
+
+msgid "Code Detected"
+msgstr "Ανιχνεύθηκε κώδικας"
+
+msgid "Contents"
+msgstr "Περιεχόμενα"
+
+msgid "Copy to Clipboard"
+msgstr "Αντιγραφή στο πρόχειρο"
+
+msgid "Open Link"
+msgstr "Άνοιγμα συνδεσμού"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

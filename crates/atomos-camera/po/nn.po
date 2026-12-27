@@ -90,18 +90,6 @@ msgstr "Klarte ikkje spele av kamerastraumen"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Fann kode"
-
-msgid "Contents"
-msgstr "Innhald"
-
-msgid "Copy to Clipboard"
-msgstr "Kopier til utklippstavla"
-
-msgid "Open Link"
-msgstr "Opne lenkje"
-
 msgid "Picture Mode"
 msgstr "Biletmodus"
 
@@ -126,6 +114,18 @@ msgstr "Byt kamera"
 
 msgid "Select Camera"
 msgstr "Vel kamera"
+
+msgid "Code Detected"
+msgstr "Fann kode"
+
+msgid "Contents"
+msgstr "Innhald"
+
+msgid "Copy to Clipboard"
+msgstr "Kopier til utklippstavla"
+
+msgid "Open Link"
+msgstr "Opne lenkje"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

@@ -91,18 +91,6 @@ msgstr "Neizdevās saņemt kameras straumi"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "Bildes režīms"
 
@@ -127,6 +115,18 @@ msgstr "Pārslēgt kameru"
 
 msgid "Select Camera"
 msgstr "Izvēlēties kameru"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

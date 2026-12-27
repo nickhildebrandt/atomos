@@ -90,18 +90,6 @@ msgstr "نتوانست جریان دوربین را پخش کند"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "کد تشخیص داده شد"
-
-msgid "Contents"
-msgstr "محتوا"
-
-msgid "Copy to Clipboard"
-msgstr "رونوشت در تخته‌گیره"
-
-msgid "Open Link"
-msgstr "گشودن پیوند"
-
 msgid "Picture Mode"
 msgstr "حالت نگاره"
 
@@ -126,6 +114,18 @@ msgstr "تعویض دوربین"
 
 msgid "Select Camera"
 msgstr "گزینش دوربین"
+
+msgid "Code Detected"
+msgstr "کد تشخیص داده شد"
+
+msgid "Contents"
+msgstr "محتوا"
+
+msgid "Copy to Clipboard"
+msgstr "رونوشت در تخته‌گیره"
+
+msgid "Open Link"
+msgstr "گشودن پیوند"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

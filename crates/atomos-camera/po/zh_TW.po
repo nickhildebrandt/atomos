@@ -90,18 +90,6 @@ msgstr "無法擷取相機串流訊號"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "偵測到 QR 碼"
-
-msgid "Contents"
-msgstr "內容"
-
-msgid "Copy to Clipboard"
-msgstr "複製到剪貼簿"
-
-msgid "Open Link"
-msgstr "開啟連結"
-
 msgid "Picture Mode"
 msgstr "拍照模式"
 
@@ -126,6 +114,18 @@ msgstr "切換相機"
 
 msgid "Select Camera"
 msgstr "選擇相機"
+
+msgid "Code Detected"
+msgstr "偵測到 QR 碼"
+
+msgid "Contents"
+msgstr "內容"
+
+msgid "Copy to Clipboard"
+msgstr "複製到剪貼簿"
+
+msgid "Open Link"
+msgstr "開啟連結"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

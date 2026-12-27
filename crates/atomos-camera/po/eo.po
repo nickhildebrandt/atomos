@@ -91,18 +91,6 @@ msgstr "Ne povis ludi la kameran fluon"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kodo detektita"
-
-msgid "Contents"
-msgstr "Enhavo"
-
-msgid "Copy to Clipboard"
-msgstr "Kopii al tondujo"
-
-msgid "Open Link"
-msgstr "Malfermi ligilon"
-
 msgid "Picture Mode"
 msgstr "Bilda reĝimo"
 
@@ -127,6 +115,18 @@ msgstr "Ŝanĝi kameraon"
 
 msgid "Select Camera"
 msgstr "Elekti kameraon"
+
+msgid "Code Detected"
+msgstr "Kodo detektita"
+
+msgid "Contents"
+msgstr "Enhavo"
+
+msgid "Copy to Clipboard"
+msgstr "Kopii al tondujo"
+
+msgid "Open Link"
+msgstr "Malfermi ligilon"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
