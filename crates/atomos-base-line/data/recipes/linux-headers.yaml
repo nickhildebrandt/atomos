@@ -6,6 +6,7 @@
 # image is the kernel recipe's (M24.13), from the same release. Installed
 # by the official Clang (LLVM=1), which compiles the Makefile's helpers.
 name: linux-headers
+project: linux
 version: 7.3.10
 tag: v7.3.10
 released: 2026-12-19T12:52:41Z
