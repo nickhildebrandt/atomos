@@ -911,7 +911,8 @@ mod tests {
 
     use super::{ArgType, Kwargs, Rest, StringInput, from_args};
     use crate::error::ErrorKind;
-    use crate::value::Value;
+    use crate::value::{Enumerator, Object, Value};
+    use crate::vm::fuel::{self, FuelTracker};
 
     #[test]
     fn an_integer_or_a_float_converts_to_an_f64() {
@@ -1016,5 +1017,71 @@ mod tests {
         assert!(one.is_none());
         let undefined = from_args::<(Option<i32>,)>(&[Value::UNDEFINED]).unwrap_err();
         assert_eq!(undefined.kind(), ErrorKind::UndefinedError);
+    }
+
+    /// One value given where a slice of them is taken is a slice of that one.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn one_value_taken_as_a_slice_is_a_slice_of_one() {
+        let one = Value::from(7);
+        let taken = <&[Value]>::from_value(Some(&one)).expect("one is given");
+        assert_eq!(taken, [Value::from(7)]);
+    }
+
+    /// The names of keyword arguments are copied out a fuel each, and the
+    /// fuel must outlast them: with one fuel more than the names they come
+    /// in their order and fuel is left, with as many fuel as names there are
+    /// none and the render has run out.
+    ///
+    /// Technique: boundary. Oracle: specification (decision 0030: the work
+    /// bounded always).
+    #[test]
+    fn keyword_names_are_copied_out_a_fuel_each() {
+        let kwargs = Kwargs::from_iter([("b", Value::from(2)), ("a", Value::from(1))]);
+        {
+            let _fuel = FuelTracker::new(3);
+            let Enumerator::Values(names) = Object::enumerate(&kwargs.values) else {
+                panic!("names are given as values");
+            };
+            assert_eq!(names, [Value::from("a"), Value::from("b")]);
+            assert!(!fuel::ran_out());
+        }
+        let _fuel = FuelTracker::new(2);
+        assert!(matches!(
+            Object::enumerate(&kwargs.values),
+            Enumerator::Empty
+        ));
+        assert!(fuel::ran_out());
+    }
+
+    /// A keyword argument there but of the wrong kind is refused with the
+    /// conversion's own words: only one that is missing is named missing.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn a_keyword_argument_of_the_wrong_kind_keeps_the_conversion_s_words() {
+        let kwargs = Kwargs::from_iter([("indent", Value::from("x"))]);
+        let refused = kwargs
+            .peek::<i64>("indent")
+            .expect_err("text is no integer");
+        assert_eq!(refused.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(refused.detail(), Some("cannot convert string to i64"));
+    }
+
+    /// Text as an argument with the render's state: given, it is taken;
+    /// undefined, it is refused as undefined; not given, it is missing.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn text_with_the_state_is_taken_refused_as_undefined_or_missing() {
+        let given = Value::from("x");
+        let (text, used) = String::from_state_and_value(None, Some(&given)).expect("given");
+        assert_eq!((text.as_str(), used), ("x", 1));
+        let undefined = String::from_state_and_value(None, Some(&Value::UNDEFINED))
+            .expect_err("undefined is refused");
+        assert_eq!(undefined.kind(), ErrorKind::UndefinedError);
+        let missing = String::from_state_and_value(None, None).expect_err("not given");
+        assert_eq!(missing.kind(), ErrorKind::MissingArgument);
     }
 }
