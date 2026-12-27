@@ -31,9 +31,6 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # each alone through the `harness` feature's ways in (`decode_rar4`, `decode_rar5`,
 # `decode_ppmd`, `decode_rar_parts`), past the headers' CRCs.
 atomos-archive-read = { path = "../crates/atomos-archive-read", features = ["harness"] }
-# BlueZ's objects followed as Settings follows them
-# (`follow_bluez_objects`, decision 0226).
-atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
 # An access record as a reader of the journal reads one
 # (`read_access_record`, decision 0297).
 atomos-access = { path = "../crates/atomos-access" }
@@ -2558,10 +2555,6 @@ path = "targets/read_forecasts_state.rs"
 [[bin]]
 name = "read_system_calls"
 path = "targets/read_system_calls.rs"
-
-[[bin]]
-name = "follow_bluez_objects"
-path = "targets/follow_bluez_objects.rs"
 
 [[bin]]
 name = "analyse_graph"

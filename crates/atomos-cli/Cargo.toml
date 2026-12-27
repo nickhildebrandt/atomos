@@ -371,9 +371,6 @@ atomos-attestation = { workspace = true }
 # bound of what it leaves unbuilt: a development dependency only (§5d
 # rule 3).
 atomos-base-line = { workspace = true }
-# The client a machine's Bluetooth is driven by in its acceptance test, over
-# the machine's own system bus (decision 0226).
-atomos-bluetooth = { workspace = true }
 # The lock, read by its one reader for the SHA-256 the list of a program's
 # crates the release step writes is held to (tests/released.rs).
 atomos-cargo = { workspace = true }

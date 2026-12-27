@@ -147,7 +147,7 @@ topics: firmware, display, frames (--samples: each latency claim's motions,
         suspend (--cycles, --seconds: the suspend claim's), gestures (--seconds
         recorded while a person at the machine follows the script, said here
         before it starts, then as the recording starts and ends), tpm, variables,
-        sound, camera, wifi, bluetooth, devices, kdf
+        sound, camera, wifi, devices, kdf
 a test machine alone: app-motion, click-after-drag and capture frames start the
         person's apps anew, and are refused (2) on a machine without the mark
         /var/lib/atomos-hardware-harness/test-machine; a claim that acts in the
@@ -592,7 +592,7 @@ pub enum Error {
     Claim(String),
     /// A topic the harness does not capture.
     #[error(
-        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, devices or kdf)"
     )]
     Topic(String),
     /// A number a capture's topic does not take: `frames` and `suspend`

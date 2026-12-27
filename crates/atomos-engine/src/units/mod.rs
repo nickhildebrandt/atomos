@@ -1343,11 +1343,11 @@ mod tests {
                 "[Service]\nSlice=workload.slice\nTasksMax=9\n",
             ),
             (
-                format!("{systemd}/bluetooth.service"),
+                format!("{systemd}/packaged.service"),
                 "[Service]\nExecStart=/usr/bin/true\n",
             ),
             (
-                format!("{written}/bluetooth.service.d/50-atomos.conf"),
+                format!("{written}/packaged.service.d/50-atomos.conf"),
                 "[Service]\nSlice=workload.slice\nTasksMax=1\n",
             ),
             (
@@ -1389,10 +1389,10 @@ mod tests {
             [
                 unit("a.service", Some(4)),
                 unit("b.service", Some(6)),
-                unit("bluetooth.service", Some(1)),
                 unit("each@.service", Some(128)),
                 unit("feed@.service", Some(32)),
                 unit("open.service", None),
+                unit("packaged.service", Some(1)),
                 unit("share.service", None),
                 unit("two@.service", Some(8)),
                 unit("web.service", None),
@@ -1436,7 +1436,7 @@ mod tests {
     /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
     #[test]
     fn a_unit_whose_ceiling_is_below_its_start_is_found_in_any_slice() {
-        // bluetoothd's one task with its state directory -- the start that
+        // A service's one task with its state directory -- the start that
         // failed with EAGAIN at systemd's `(sd-mkuserns)` --, found
         // whatever its slice; the same with room for the helper, a ceiling
         // of one with nothing forked for it, a PAM session beside a
@@ -1447,12 +1447,12 @@ mod tests {
         let written = "/etc/systemd/system";
         for (path, contents) in [
             (
-                format!("{systemd}/bluetooth.service"),
-                "[Service]\nExecStart=/usr/libexec/bluetooth/bluetoothd\n",
+                format!("{written}/atomos-scand.service"),
+                "[Service]\nExecStart=/usr/lib/atomos/atomos-scand\n",
             ),
             (
-                format!("{written}/bluetooth.service.d/90-atomos-hardening.conf"),
-                "[Service]\nSlice=workload.slice\nStateDirectory=bluetooth\nTasksMax=1\n",
+                format!("{written}/atomos-scand.service.d/50-atomos.conf"),
+                "[Service]\nSlice=workload.slice\nStateDirectory=atomos-scand\nTasksMax=1\n",
             ),
             (
                 format!("{systemd}/helped.service"),
@@ -1490,7 +1490,7 @@ mod tests {
             super::below_their_start(&image),
             [
                 starting("agent.service", 1, 2),
-                starting("bluetooth.service", 1, 2),
+                starting("atomos-scand.service", 1, 2),
                 starting("session.service", 2, 3),
             ]
         );

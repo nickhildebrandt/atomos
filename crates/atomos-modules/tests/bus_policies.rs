@@ -7,7 +7,7 @@
 //! policy (`atomos_engine::audit::every_bus_policy_compiles`): every file of
 //! the system bus's and the session bus's, compiled by the bus's own
 //! compiler with the image's own accounts. The files are mostly Debian's --
-//! systemd's, polkit's, NetworkManager's with its limits, BlueZ's -- and a
+//! systemd's, polkit's, NetworkManager's with its limits -- and a
 //! build in process lays none of them, so a form a package really ships and
 //! the compiler refuses would pass every other test unseen and stop every
 //! build of an image that carries it. So every example machine of

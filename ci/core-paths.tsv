@@ -33,7 +33,7 @@ crates/atomos-cache/src/lib.rs	the planner and cache-key derivation -- What a bu
 crates/atomos-modules/src/systemfile.rs	unit rendering, a base module -- `system-file` — the one place a system configuration file is written
 crates/atomos-modules/src/apt.rs	unit rendering, a base module -- `apt` — the one place a Debian package is installed
 crates/atomos-modules/src/packages.rs	unit rendering, a base module -- `packages` — what a system needs, written down
-crates/atomos-modules/src/drivers.rs	unit rendering, a base module -- `drivers` — the hardware a machine has, in five coarse categories
+crates/atomos-modules/src/drivers.rs	unit rendering, a base module -- `drivers` — the hardware a machine has, in four coarse categories
 crates/atomos-modules/src/unbound.rs	unit rendering, a base module -- `unbound` — the resolver of every network this machine runs
 crates/atomos-modules/src/kea.rs	unit rendering, a base module -- `kea` — the addresses every network this machine runs hands out
 crates/atomos-modules/src/networks.rs	unit rendering, a base module -- `networks` — what this machine is on each network

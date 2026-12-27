@@ -33,7 +33,7 @@ use crate::bus::{Bus, Configuration};
 use crate::timeout::Timeout;
 
 /// The name QEMU's D-Bus display owns on its bus: its standard's
-/// namespace itself, as BlueZ's service owns `org.bluez`.
+/// namespace itself.
 const QEMU: ReverseDomainName = ReverseDomainName::standard(Standard::Qemu, "org.qemu");
 
 /// The interface of each console of QEMU's D-Bus display.

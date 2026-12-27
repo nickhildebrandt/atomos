@@ -46,18 +46,8 @@ msgid "Control how you connect to the Internet"
 msgstr "Internetiga ühendumise viisi muutmine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Võrk;IP;LAN;Puhverserver;Proksi;WAN;Lairiba;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetoothi sisse- ja väljalülitamine ning seadmete ühendamine"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "share;sharing;bluetooth;obex;"
-msgstr "jaga;jagamine;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Võrk;IP;LAN;Puhverserver;Proksi;WAN;Lairiba;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Kuvad"
@@ -76,8 +66,8 @@ msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Helivaljuse, sisendite, väljundite ja sündmuste helide muutmine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kaart;Helikaart;Mikrofon;Helivaljus;Valjus;Hajutus;Tasakaal;Bluetooth;Peakomplekt;Heli;Väljund;Sisend;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kaart;Helikaart;Mikrofon;Helivaljus;Valjus;Hajutus;Tasakaal;Peakomplekt;Heli;Väljund;Sisend;"
 
 msgid "Power"
 msgstr "Vooluhaldus"
@@ -509,39 +499,6 @@ msgstr "_Nimi"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Määratud süsteemi konfiguratsiooniga või organisatsiooni identiteediteenusega"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "No Bluetooth Found"
-msgstr "Bluetoothi ei leitud"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Bluetoothi kasutamiseks ühenda adapter"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth on välja lülitatud"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Seadmete ühendamiseks lülita sisse"
-
-msgid "Devices"
-msgstr "Seadmed"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Searching for devices…"
-msgstr "Seadmete otsimine…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Pole ühendatud"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Seadistamata"
 
 msgid "Style"
 msgstr "Stiil"

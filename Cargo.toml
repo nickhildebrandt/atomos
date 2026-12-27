@@ -286,7 +286,6 @@ members = [
     "crates/atomos-example-operation",
     "crates/atomos-netlink",
     "crates/atomos-publicsuffix",
-    "crates/atomos-bluetooth",
     "crates/atomos-budget",
     "crates/atomos-pdf-syntax",
     "crates/atomos-resample",
@@ -741,7 +740,6 @@ atomos-archive-reader = { path = "crates/atomos-archive-reader", version = "0.1.
 atomos-arguments = { path = "crates/atomos-arguments", version = "0.1.0" }
 atomos-console-host = { path = "crates/atomos-console-host", version = "0.1.0" }
 atomos-console-model = { path = "crates/atomos-console-model", version = "0.1.0" }
-atomos-bluetooth = { path = "crates/atomos-bluetooth", version = "0.1.0" }
 atomos-database-terms = { path = "crates/atomos-database-terms", version = "0.1.0" }
 atomos-dbus = { path = "crates/atomos-dbus", version = "0.1.0" }
 atomos-systemd-client = { path = "crates/atomos-systemd-client", version = "0.1.0" }

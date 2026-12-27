@@ -1896,6 +1896,25 @@ fn a_catalogue_s_messages_are_written_three_fields_each() {
 }
 
 #[test]
+fn an_absence_and_a_missing_family_are_asked_by_the_path_and_the_number() {
+    // Bluetooth's, which no atomos machine has (decision 0406).
+    let written = write(&[
+        claim(Check::PathAbsent {
+            path: "/sys/class/bluetooth".to_owned(),
+        }),
+        claim(Check::AddressFamilyUnsupported { family: 31 }),
+    ]);
+    assert!(
+        written.contains("\tpath-absent\t/sys/class/bluetooth\n"),
+        "{written}"
+    );
+    assert!(
+        written.ends_with("\taddress-family-unsupported\t31\n"),
+        "{written}"
+    );
+}
+
+#[test]
 fn a_mode_is_written_the_way_it_is_read() {
     let written = write(&[claim(Check::FileMode {
         path: "/etc/shadow".to_owned(),
@@ -2016,6 +2035,10 @@ fn of_the_machine() -> Vec<Check> {
             path: String::new(),
             kind: PathKind::Anything,
         },
+        Check::PathAbsent {
+            path: String::new(),
+        },
+        Check::AddressFamilyUnsupported { family: 0 },
         Check::TimeZoneIs {
             zone: String::new(),
         },

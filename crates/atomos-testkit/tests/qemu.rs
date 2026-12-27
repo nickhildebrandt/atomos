@@ -159,6 +159,11 @@ mod room;
 // writes (roadmap M19.67): a seam of its own.
 #[path = "qemu/serial_paths.rs"]
 mod serial_paths;
+// No Bluetooth (decision 0406): its modules refused by the kernel by
+// their names, its family unsupported, no controller driven -- and all
+// three turned round without the blocklist's word: a seam of its own.
+#[path = "qemu/bluetooth.rs"]
+mod bluetooth;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -250,10 +255,13 @@ const BUSYBOX: (&str, &str) = ("busybox-static", "usr/bin/busybox");
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
 /// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
 /// to SCSI disks', as an image's are; the simulated radios' with what
-/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]); and
+/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]);
 /// `NVMe`'s, the chipset's AHCI's and virtio's SCSI controller's, for the
-/// guest whose udev names its disks ([`serial_paths`]).
-const MODULES: [&str; 50] = [
+/// guest whose udev names its disks ([`serial_paths`]); and Bluetooth's
+/// stack and the kernel's virtual controller with what they need, blocked
+/// on every image and none shipped, for the guest the kernel refuses them
+/// in ([`bluetooth::BLUETOOTH`], [`bluetooth::NEEDED`]).
+const MODULES: [&str; 53] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -304,6 +312,9 @@ const MODULES: [&str; 50] = [
     "drivers/ata/libahci.ko.xz",
     "drivers/ata/ahci.ko.xz",
     "drivers/scsi/virtio_scsi.ko.xz",
+    "crypto/ecdh_generic.ko.xz",
+    "net/bluetooth/bluetooth.ko.xz",
+    "drivers/bluetooth/hci_vhci.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index

@@ -255,31 +255,22 @@ fn a_desktop_session_never_autoplugs_the_decoders_r22_18_refuses() {
 }
 
 /// What WirePlumber is told of the image (decision table: a sound card
-/// alone, a sound card with Bluetooth, a desktop session without either;
-/// oracle: decision 0274's one permission service, which leaves the
-/// portal's store to no image, and the drivers' Bluetooth plugin, laid with
-/// a sound card and Bluetooth both): the portal's permission store and its
-/// script off on every machine, Bluetooth off where no plugin of
-/// PipeWire's is laid; the file read back as WirePlumber's syntax writes it.
+/// alone, a desktop session without one; oracle: decision 0274's one
+/// permission service, which leaves the portal's store to no image, and
+/// decision 0406, which leaves Bluetooth to none): the portal's permission
+/// store, its script and Bluetooth off on every machine; the file read back
+/// as WirePlumber's syntax writes it.
 #[test]
 fn wireplumber_is_told_what_the_image_has() {
     let all_off = "wireplumber.profiles = {\n  main = {\n    \
                    support.portal-permissionstore = disabled\n    \
                    script.client.access-portal = disabled\n    \
                    hardware.bluetooth = disabled\n  }\n}\n";
-    let bluetooth_on = "wireplumber.profiles = {\n  main = {\n    \
-                        support.portal-permissionstore = disabled\n    \
-                        script.client.access-portal = disabled\n  }\n}\n";
     for (source, written, input) in [
         (
             "hardware: [audio]\n",
             all_off,
             "support.portal-permissionstore script.client.access-portal hardware.bluetooth",
-        ),
-        (
-            "hardware: [audio, bluetooth]\n",
-            bluetooth_on,
-            "support.portal-permissionstore script.client.access-portal",
         ),
         (
             DESKTOP,
@@ -299,8 +290,10 @@ fn wireplumber_is_told_what_the_image_has() {
             "{source:?}"
         );
     }
-    assert_eq!(turned_off(true), WITHOUT_PERMISSION_STORE);
-    assert_eq!(turned_off(false).last(), Some(&BLUETOOTH));
+    assert_eq!(
+        turned_off(),
+        [WITHOUT_PERMISSION_STORE.as_slice(), &[BLUETOOTH]].concat()
+    );
     assert_eq!(
         wireplumber(&[]),
         "wireplumber.profiles = {\n  main = {\n  }\n}\n"

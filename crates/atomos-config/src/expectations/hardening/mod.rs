@@ -1607,11 +1607,9 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
             origin: Origin::defaulted("hardening"),
             check: under_its_ceiling(unit),
         });
-        // smartd runs on real hardware alone, which its own claim knows, and
-        // bluetoothd only once a controller has appeared, which a machine
-        // without one never sees -- the acceptance test gives one a virtual
-        // controller and asks it running there; a service that runs once
-        // and ends is not running after, and what it did is its own claims'
+        // smartd runs on real hardware alone, which its own claim knows; a
+        // service that runs once and ends is not running after, and what it
+        // did is its own claims'
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
@@ -1622,7 +1620,6 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // the sound stack of a person runs while the person is logged in,
         // which the media stack's QEMU test asks.
         if unit == super::health::UNIT
-            || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
@@ -1744,9 +1741,6 @@ fn running(unit: &str) -> Check {
 
 /// The keyring's unit, which runs where there is a vault.
 const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
-
-/// Bluetooth's daemon's unit, which runs where a controller is.
-const BLUETOOTH: &str = "bluetooth.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -1921,7 +1915,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
     }
     daemons.extend(links_owner(config));
-    daemons.extend(radios(config));
+    daemons.extend(supplicant(config));
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).
     if matches!(
@@ -2017,22 +2011,16 @@ fn scan_service(runs: bool) -> Option<String> {
     runs.then(|| SCAND_UNIT.to_owned())
 }
 
-/// The daemons of the radios `config` declares, each with its ceiling: the
-/// supplicant, which a Wi-Fi radio brings and Debian starts on every boot, a
-/// WLAN to join or not, and Bluetooth's daemon, which starts when a
-/// controller appears.
-fn radios(config: &Config) -> Vec<String> {
+/// The supplicant, where `config` declares a Wi-Fi radio: the radio's one
+/// daemon, which Debian starts on every boot, a WLAN to join or not.
+fn supplicant(config: &Config) -> Option<String> {
     use crate::schema::hardware::Hardware;
 
-    let declared = |radio: Hardware| config.hardware.iter().any(|driver| driver.value == radio);
-    let mut daemons = Vec::new();
-    if declared(Hardware::Wifi) {
-        daemons.push(SUPPLICANT_UNIT.to_owned());
-    }
-    if declared(Hardware::Bluetooth) {
-        daemons.push(BLUETOOTH.to_owned());
-    }
-    daemons
+    config
+        .hardware
+        .iter()
+        .any(|driver| driver.value == Hardware::Wifi)
+        .then(|| SUPPLICANT_UNIT.to_owned())
 }
 
 /// The shipper of the journal, where it is shipped, and of the metrics of
@@ -2430,10 +2418,65 @@ fn modules() -> Vec<Expectation> {
         },
     });
     out.extend(module_tree());
+    out.extend(no_bluetooth());
     out.push(udf_read_only());
     out.push(graphics_device());
     out.push(undriven_graphics());
     out
+}
+
+/// Bluetooth's address family, `AF_BLUETOOTH`, 31 in Linux's
+/// `include/linux/socket.h`: the family atomos 1.0 has none of (decision
+/// 0406), which the kernel answers `EAFNOSUPPORT` for while no module has
+/// registered it. A number of the kernel's, held to it where the kernel
+/// is asked (`atomos-testkit`'s Bluetooth guest), not a link to the
+/// system call crate the configuration does not depend on.
+pub const BLUETOOTH_FAMILY: u16 = 31;
+
+/// Where the kernel lists the Bluetooth controllers it drives: the class
+/// the Bluetooth stack registers as it loads, each controller a device of
+/// it once its driver has bound -- not there at all while the stack is not
+/// loaded.
+pub const BLUETOOTH_CONTROLLERS: &str = "/sys/class/bluetooth";
+
+/// Why neither Bluetooth claim has a breaker of its own on a running
+/// machine, and where each is shown able to fail.
+const BLUETOOTH_SHOWN_ELSEWHERE: &str = "no module that would make it untrue is in the image, the \
+     kernel refuses each by its name, and only a signed one loads: it is shown able to fail by \
+     the testkit's guest booted without the blocklist's word, where Debian's bluetooth module \
+     loads, the family opens and the kernel's virtual controller is driven";
+
+/// No Bluetooth on the running machine (decision 0406): the kernel gives no
+/// Bluetooth socket, whoever asks it, and drives no controller, whatever
+/// adapter the machine has -- the stack, every controller's driver and
+/// every module built on them neither shipped nor loadable (the
+/// blocklist's Bluetooth category). On a machine with an adapter, its
+/// device is there and no driver is bound to it; on one without, the same
+/// holds of nothing.
+///
+/// Neither can be broken on a running machine ([`BLUETOOTH_SHOWN_ELSEWHERE`]);
+/// `atomos-testkit`'s guest shows both turned round.
+fn no_bluetooth() -> Vec<Expectation> {
+    vec![
+        Expectation {
+            breaker: Breaker::Unbreakable(Why::Elsewhere, BLUETOOTH_SHOWN_ELSEWHERE),
+            id: "hardening:bluetooth/no_socket".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::AddressFamilyUnsupported {
+                family: BLUETOOTH_FAMILY,
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(Why::Elsewhere, BLUETOOTH_SHOWN_ELSEWHERE),
+            id: "hardening:bluetooth/no_controller".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::PathAbsent {
+                path: BLUETOOTH_CONTROLLERS.to_owned(),
+            },
+        },
+    ]
 }
 
 /// The graphics cards' primary nodes granted to no person (decision 0293,
@@ -2533,6 +2576,7 @@ fn module_tree() -> Vec<Expectation> {
         ("test_drivers", "vivid"),
         ("iscsi", "iscsi_tcp"),
         ("nvidia", "nouveau"),
+        ("bluetooth", "bluetooth"),
     ] {
         out.push(Expectation {
             // A file of its name put into the tree, and taken away again.
