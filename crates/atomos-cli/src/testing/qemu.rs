@@ -1256,7 +1256,6 @@ fn said_last(said: &str, label: &str) -> String {
 pub(super) mod tests {
     use std::num::NonZeroU32;
     use std::path::{Path, PathBuf};
-    use std::time::Duration;
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
