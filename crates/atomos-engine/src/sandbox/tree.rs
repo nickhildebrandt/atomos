@@ -1119,7 +1119,7 @@ mod tests {
             atomos_modulekit::room::Room::mebibytes(64, 4096),
         ))
         .expect("a room");
-        let merged = super::super::lay_the_overlay(&root, given).expect("the overlay laid");
+        let merged = super::super::mounts::lay_the_overlay(&root, given).expect("the overlay laid");
         let started = atomos_testkit::run::Run::new(merged.join("program"))
             .output()
             .unwrap_or_else(|refused| {
