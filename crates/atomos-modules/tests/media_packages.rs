@@ -51,6 +51,10 @@ fn every_package_of_the_media_stack_is_one_debian_has() {
 
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn what_a_project_without_consent_takes_holds_nothing_the_guard_refuses() {
     // Debian's bad set depends on x265, OpenH264, FAAD2, libde265 and
     // VisualOn's AAC encoder: that is why it is the consent's. The free set
@@ -89,6 +93,10 @@ fn what_a_project_without_consent_takes_holds_nothing_the_guard_refuses() {
 
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_media_stack_s_closure_is_measured_and_holds_neither_rtkit_nor_polkit() {
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
     let without = index.installed(&the_desktop_without_the_stack());

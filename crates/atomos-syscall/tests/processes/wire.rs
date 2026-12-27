@@ -23,6 +23,10 @@ pub(crate) fn link_message(index: i32, flags: u32, change: u32) -> Vec<u8> {
 /// `RTM_NEWLINK` of `body`, with `flags` beside `NLM_F_REQUEST | NLM_F_ACK`,
 /// sent to the kernel over a socket of the caller's network namespace; why
 /// not, where the kernel did not answer that it did it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
 pub(crate) fn new_link(flags: u16, body: &[u8]) -> Result<(), String> {
     const REQUEST_AND_ACK: u16 = 0x1 | 0x4;
     let mut message = Vec::new();
@@ -54,6 +58,10 @@ pub(crate) fn new_link(flags: u16, body: &[u8]) -> Result<(), String> {
 /// -- or `None` where no answer of a link said one, an `NLMSG_ERROR` for a
 /// card that is not there among them. Why not, where the kernel could not
 /// be asked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
 pub(crate) fn operational_state(index: i32) -> Result<Option<u8>, String> {
     const REQUEST: u16 = 0x1;
     let body = link_message(index, 0, 0);
