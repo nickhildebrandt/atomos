@@ -33,7 +33,8 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use crate::{Case, Error, MOST_CASES, Outcome, added, milliseconds};
+use super::{Case, Error, MOST_CASES, added, milliseconds};
+use crate::Status;
 
 /// The cases of the CTRF report `document`.
 ///
@@ -42,7 +43,7 @@ use crate::{Case, Error, MOST_CASES, Outcome, added, milliseconds};
 /// [`Error`]: what the crate refuses of every report; JSON that is not
 /// read; a field the reader takes, missing or of another type.
 pub fn read(document: &[u8]) -> Result<Vec<Case>, Error> {
-    cases(crate::text(document)?)
+    cases(super::text(document)?)
 }
 
 /// The cases of the CTRF report `text`, checked as text.
@@ -106,11 +107,11 @@ fn case(test: &Value, at: &str) -> Result<Case, Error> {
         }
     };
     let (outcome, message) = match status.as_str() {
-        Some("passed") => (Outcome::Passed, said.to_owned()),
-        Some("failed") => (Outcome::Failed, said.to_owned()),
-        Some("skipped") => (Outcome::Skipped, said.to_owned()),
-        Some("pending") => (Outcome::Skipped, prefixed("pending")),
-        Some("other") => (Outcome::Skipped, prefixed("other")),
+        Some("passed") => (Status::Passed, said.to_owned()),
+        Some("failed") => (Status::Failed, said.to_owned()),
+        Some("skipped") => (Status::Skipped, said.to_owned()),
+        Some("pending") => (Status::Skipped, prefixed("pending")),
+        Some("other") => (Status::Other, prefixed("other")),
         _ => {
             return Err(mistyped(
                 at,
@@ -179,7 +180,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{read, version};
-    use crate::{Case, Error, MOST_CASES, Outcome};
+    use crate::Status;
+    use crate::suite::{Case, Error, MOST_CASES};
 
     /// A CTRF report of `tests`, each a JSON object's text.
     fn report(tests: &[&str]) -> String {
@@ -191,7 +193,7 @@ mod tests {
     }
 
     /// A case of `name`, `outcome`, `message` and `milliseconds`.
-    fn case(name: &str, outcome: Outcome, message: &str, milliseconds: u64) -> Case {
+    fn case(name: &str, outcome: Status, message: &str, milliseconds: u64) -> Case {
         Case {
             name: name.to_owned(),
             outcome,
@@ -219,14 +221,14 @@ mod tests {
         assert_eq!(
             read(document.as_bytes()).expect("CTRF"),
             [
-                case("p", Outcome::Passed, "", 1),
-                case("f", Outcome::Failed, "expected 1", 2),
-                case("s", Outcome::Skipped, "no browser", 0),
-                case("w", Outcome::Skipped, "pending", 0),
-                case("w2", Outcome::Skipped, "pending: later", 0),
-                case("o", Outcome::Skipped, "other", 3),
-                case("o2", Outcome::Skipped, "other: interrupted", 3),
-                case("n", Outcome::Failed, "", 4),
+                case("p", Status::Passed, "", 1),
+                case("f", Status::Failed, "expected 1", 2),
+                case("s", Status::Skipped, "no browser", 0),
+                case("w", Status::Skipped, "pending", 0),
+                case("w2", Status::Skipped, "pending: later", 0),
+                case("o", Status::Other, "other", 3),
+                case("o2", Status::Other, "other: interrupted", 3),
+                case("n", Status::Failed, "", 4),
             ]
         );
     }
@@ -395,7 +397,7 @@ mod tests {
             "retryAttempts": 2, "extra": []}]}}"#;
         assert_eq!(
             read(document.as_bytes()).expect("CTRF"),
-            [case("t", Outcome::Passed, "", 1)]
+            [case("t", Status::Passed, "", 1)]
         );
         assert_eq!(read(report(&[]).as_bytes()).expect("CTRF"), []);
     }
