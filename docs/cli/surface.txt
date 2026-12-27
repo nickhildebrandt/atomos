@@ -198,6 +198,7 @@ atomos installer write
     [CONFIG]
     --images <DIRECTORY>
     --keys <KEYS>
+    --settings <MACHINE=FILE>...
     --cache <CACHE>
     --sector-size <BYTES>
 

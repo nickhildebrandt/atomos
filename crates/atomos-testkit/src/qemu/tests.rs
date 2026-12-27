@@ -824,6 +824,18 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
         "a prompt the line ends with is the answer"
     );
     drop(machine);
+    // A menu drawn and waiting, its line padded to the screen's width:
+    // asked by what it ends with, the padding left out.
+    let menu = tempfile::tempdir().expect("a directory of the test's own");
+    let drawn = "BdsDxe: starting Boot0001\n   \u{1b}[1matomos Setup: box\u{1b}[0m     Reboot Into \
+                 Firmware Interface                ";
+    let machine = running_having_said(menu.path(), drawn);
+    assert_eq!(
+        machine.until_asked("Reboot Into Firmware Interface", &[], Duration::ZERO),
+        drawn,
+        "a menu is asked by its last entry"
+    );
+    drop(machine);
     let ended = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(ended.path(), "booting\n");
     let told = failed_saying(|| machine.until(&["TESTD summary"], Duration::ZERO));

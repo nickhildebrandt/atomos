@@ -97,23 +97,17 @@ pub struct Target {
 ///
 /// # Errors
 ///
-/// Settings that put no pool on a disk, a serial `located` does not put
-/// anywhere, a disk whose serial is another or -- read by nobody -- one
-/// shown with a serial that is not the one named, one disk named for two
-/// members, what the admission refuses of any one -- the serial and the
-/// pool said with it -- or no randomness for a member's GUID: each while
-/// nothing has been written.
+/// A serial `located` does not put anywhere, a disk whose serial is another
+/// or -- read by nobody -- one shown with a serial that is not the one
+/// named, one disk named for two members, what the admission refuses of
+/// any one -- the serial and the pool said with it -- or no randomness for
+/// a member's GUID: each while nothing has been written.
 pub fn targets(
     settings: &atomos_settings::Settings,
     located: &BTreeMap<String, PathBuf>,
     files: Option<atomos_image::sector::Size>,
     (sources, reader): (&Sources<'_>, Reader),
 ) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
-    if settings.pools.is_empty() {
-        return Err(Error::new(
-            "the settings put no pool on a disk: an installation is its disks, each a pool's",
-        ));
-    }
     // Every disk found before any is admitted, and told apart by what was
     // opened: a disk is one member, which written twice would be written
     // over by its second.
@@ -260,19 +254,8 @@ pub fn laid_out<'a>(
     targets: &[Target],
     hostname: &str,
 ) -> Result<Vec<atomos_image::disk::Layout<'a>>, Error> {
-    for pool in &declared.pools {
-        let given = targets
-            .iter()
-            .filter(|target| target.pool == pool.name)
-            .count();
-        if u32::try_from(given).ok() != Some(pool.disks) {
-            return Err(Error::new(format!(
-                "the settings give the pool {} {given} disk(s), and its configuration says {}: \
-                 the machine creates it on exactly those it is given",
-                pool.name, pool.disks
-            )));
-        }
-    }
+    let given: Vec<&str> = targets.iter().map(|target| target.pool.as_str()).collect();
+    pools_given(declared, &given)?;
     targets
         .iter()
         .map(|target| {
@@ -302,6 +285,43 @@ pub fn laid_out<'a>(
             .said_with(said)
         })
         .collect()
+}
+
+/// The pools given disks, `given` the pool of each disk given, held to
+/// those `declared`: some disk given -- an installation is its disks, each
+/// a pool's -- every pool given one the image declares, and each declared
+/// given exactly as many disks as it declares, the machine waiting for
+/// every one (Q-370). As the settings are read for an installation, the
+/// medium's writer's too ([`crate::installation::settings_read`]), and as
+/// [`laid_out`] holds the targets.
+///
+/// # Errors
+///
+/// No disk given, a pool the image does not declare, or one given another
+/// number of disks than it declares.
+pub fn pools_given(declared: &Declared, given: &[&str]) -> Result<(), Error> {
+    if given.is_empty() {
+        return Err(Error::new(
+            "the settings put no pool on a disk: an installation is its disks, each a pool's",
+        ));
+    }
+    if let Some(undeclared) = given.iter().find(|name| declared.pool(name).is_none()) {
+        return Err(Error::new(format!(
+            "the settings give disks to the pool {undeclared}, and the configuration declares \
+             no pool called {undeclared}"
+        )));
+    }
+    for pool in &declared.pools {
+        let count = given.iter().filter(|name| **name == pool.name).count();
+        if u32::try_from(count).ok() != Some(pool.disks) {
+            return Err(Error::new(format!(
+                "the settings give the pool {} {count} disk(s), and its configuration says {}: \
+                 the machine creates it on exactly those it is given",
+                pool.name, pool.disks
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Every disk read back (§7) through `written`, what each of `targets` was

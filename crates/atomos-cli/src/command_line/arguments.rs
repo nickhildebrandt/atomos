@@ -1871,13 +1871,13 @@ pub enum Medium {
     /// Write the project's installer medium onto a stick or a disk, or
     /// into a file standing for one: every machine of the project whose
     /// target is an installation, each its finished build -- its system on
-    /// partitions of its own beside the ESP, its UKI and an entry for it in
-    /// systemd-boot's menu, which starts the one chosen -- laid out in the
-    /// logical sectors of the disk it is written onto, 512 bytes or 4096
-    /// (decision 0133, Q-324). atomos Setup, which every image carries
-    /// (M8.24), is to install the chosen machine from it; until Setup is
-    /// built, the medium starts the chosen machine's system and installs
-    /// nothing. A virtual machine is no machine a medium carries: named, its
+    /// partitions of its own beside the ESP, its UKI, its settings and an
+    /// entry for it in systemd-boot's menu -- laid out in the logical
+    /// sectors of the disk it is written onto, 512 bytes or 4096 (decision
+    /// 0133, Q-324). The entry chosen starts atomos Setup, which every
+    /// image carries (decision 0260), and Setup installs that machine onto
+    /// the disks its settings name, by their serials, and starts it from
+    /// them (M8.29). A virtual machine is no machine a medium carries: named, its
     /// own disk is written instead, into a file named `.img` or `.raw`, as
     /// the one sparse raw image every hypervisor imports, with the
     /// descriptor VMware reads it through beside it (`.vmdk`) -- laid out in
@@ -1916,6 +1916,14 @@ pub enum Medium {
         /// Defaults to each machine's, `atomos.project.keys/<machine>/`.
         #[arg(long)]
         keys: Option<PathBuf>,
+
+        /// A machine's settings, `<machine>=<file>`: its name, its wiring and
+        /// which disk is each pool's, by its serial -- what atomos Setup,
+        /// started from the medium for that machine, installs it onto. Held
+        /// to the machine's configuration before anything is written. Given
+        /// again for each machine the medium carries, and for every one.
+        #[arg(long = "settings", value_name = "MACHINE=FILE")]
+        settings: Vec<String>,
 
         /// Where the image written onto a device is laid out first. Defaults
         /// to the user cache.

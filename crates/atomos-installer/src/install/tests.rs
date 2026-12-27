@@ -14,7 +14,7 @@ use proptest::prelude::*;
 
 use super::{
     DEVICES, Destination, Staging, Target, Written, destination, entries_first, external,
-    installed, laid_out, listed, machine_id, read_back, targets, written,
+    installed, laid_out, listed, machine_id, pools_given, read_back, targets, written,
 };
 use crate::declared::{Declared, Pool};
 use crate::firmware::Firmware;
@@ -112,9 +112,39 @@ fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() 
     .expect_err("undeclared");
     assert_eq!(
         refused.to_string(),
-        "/srv/images/3.raw (S3, of the pool cache): the configuration declares no pool called \
-         cache"
+        "the settings give disks to the pool cache, and the configuration declares no pool \
+         called cache"
     );
+}
+
+#[test]
+fn pools_are_given_disks_each_declared_and_as_many_as_it_declares() {
+    let declared = declaring(2, false);
+    assert!(pools_given(&declared, &["data", "data"]).is_ok());
+    assert_eq!(
+        pools_given(&declared, &[])
+            .expect_err("no disk")
+            .to_string(),
+        "the settings put no pool on a disk: an installation is its disks, each a pool's"
+    );
+    assert_eq!(
+        pools_given(&declared, &["data", "cache", "data"])
+            .expect_err("undeclared")
+            .to_string(),
+        "the settings give disks to the pool cache, and the configuration declares no pool \
+         called cache"
+    );
+    for given in [&["data"][..], &["data", "data", "data"]] {
+        let refused = pools_given(&declared, given).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the settings give the pool data {} disk(s), and its configuration says 2: the \
+                 machine creates it on exactly those it is given",
+                given.len()
+            )
+        );
+    }
 }
 
 /// What the layout makes of a pool of `members` disks, each declared to
@@ -720,13 +750,6 @@ fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
     );
     assert!(found.iter().all(|target| target.sector == Size::Bytes4096));
     assert!(found.iter().all(|target| target.bytes == 1 << 20));
-    let none = atomos_settings::Settings::read("hostname: gw\n").expect("settings");
-    assert!(
-        targets(&none, &named, None, (&sources, Reader::Nobody))
-            .expect_err("none")
-            .to_string()
-            .starts_with("the settings put no pool on a disk")
-    );
     // A serial nothing located: said, never taken for another disk.
     assert_eq!(
         targets(
