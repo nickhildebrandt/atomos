@@ -27,7 +27,8 @@
 //!   [`updated`] how long ago the forecast was fetched;
 //! - [`kept`] is the places a person keeps, [`search`] the search
 //!   provider's matching;
-//! - [`text`] is what the crate says.
+//! - [`text`] is what the crate says;
+//! - [`command_line`] is what the program is started with, and how.
 //!
 //! Everything takes the time and the place's zone as values: no clock, no
 //! environment, no thread; every computation is bounded by the forecast's
@@ -39,6 +40,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod condition;
 pub mod current;
 pub mod days;
