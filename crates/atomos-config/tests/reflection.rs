@@ -213,13 +213,14 @@ fn the_networks_that_take_part_are_those_of_a_pair_with_the_machine_s_address_on
     let config = routed_config(&route_entry("c", "a", &["tcp/631"]));
     // Each where the file names it: what its reflection is opened by.
     let entered = |name: &str| {
-        config
-            .networks
-            .iter()
-            .find(|network| network.name.value == name)
-            .expect("declared")
-            .name
-            .defined
+        atomos_config::schema::at(
+            &config
+                .networks
+                .iter()
+                .find(|network| network.name.value == name)
+                .expect("declared")
+                .name,
+        )
     };
     assert_eq!(
         reflection::networks(&config),
