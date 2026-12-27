@@ -35,7 +35,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::Read as _;
 use std::path::Path;
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::rc::Rc;
@@ -481,19 +480,13 @@ pub fn started_by_the_bus(
         |_| {},
     );
     matched(&connection);
-    glib::MainContext::default()
-        .block_on(activation::ask_on(
-            &connection,
-            identifier,
-            request,
-            Some(TOKEN),
-        ))
-        .unwrap_or_else(|error| {
-            panic!(
-                "{identifier} refused the call: {}",
-                atomos_error::said(&error)
-            )
-        });
+    let answer = glib::MainContext::default().block_on(activation::ask_on(
+        &connection,
+        identifier,
+        request,
+        Some(TOKEN),
+    ));
+    surely(&format!("{identifier} refused the call"), answer);
     // An app may make its window after it answered -- the Text Editor
     // restores its session first, on its main loop -- so the windows are
     // read once the first is there.
@@ -557,12 +550,8 @@ pub fn started_by_the_bus_unasked(
         Timeout::Start,
         || said.closed(),
     );
-    let status = running
-        .0
-        .take()
-        .map(|mut child| child.wait())
-        .transpose()
-        .unwrap_or_else(|error| panic!("{identifier}'s end: {}", atomos_error::said(&error)));
+    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let status = surely(&format!("{identifier}'s end"), ended);
     Unasked {
         exit: status.and_then(|status| status.code()),
         errors: said.text(),
@@ -587,19 +576,17 @@ fn started_as_a_service(
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     prepared(&mut command);
-    let mut child = command
-        .spawn()
-        .unwrap_or_else(|error| panic!("{}: {}", program.display(), atomos_error::said(&error)));
+    let mut child = surely(&program.display().to_string(), command.spawn());
     let said = Said::read(child.stderr.take());
     let running = Running(Some(child));
-    let connection = gio::DBusConnection::for_address_sync(
+    let connected = gio::DBusConnection::for_address_sync(
         bus.address(),
         gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
             | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
         None,
         gio::Cancellable::NONE,
-    )
-    .unwrap_or_else(|error| panic!("the bus of its own: {}", atomos_error::said(&error)));
+    );
+    let connection = surely("the bus of its own", connected);
     (bus, connection, said, running)
 }
 
@@ -607,19 +594,18 @@ fn started_as_a_service(
 /// takes a connection's messages in order, so its answer to a call sent
 /// after them says they are in place.
 fn matched(connection: &gio::DBusConnection) {
-    connection
-        .call_sync(
-            Some("org.freedesktop.DBus"),
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus",
-            "GetId",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        )
-        .unwrap_or_else(|error| panic!("the bus of its own: {}", atomos_error::said(&error)));
+    let answer = connection.call_sync(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "GetId",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    surely("the bus of its own", answer);
 }
 
 /// Waits until `identifier` owns its name on `connection`'s bus, as it
@@ -659,34 +645,29 @@ fn quit(
     said: &Said,
     running: &mut Running,
 ) -> Option<i32> {
-    connection
-        .call_sync(
-            Some(identifier),
-            &activation::object_path(identifier),
-            "org.gtk.Actions",
-            "Activate",
-            Some(&glib::Variant::tuple_from_iter([
-                "quit".to_variant(),
-                Vec::<glib::Variant>::new().to_variant(),
-                HashMap::<String, glib::Variant>::new().to_variant(),
-            ])),
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        )
-        .unwrap_or_else(|error| panic!("{identifier} not quit: {}", atomos_error::said(&error)));
+    let answer = connection.call_sync(
+        Some(identifier),
+        &activation::object_path(identifier),
+        "org.gtk.Actions",
+        "Activate",
+        Some(&glib::Variant::tuple_from_iter([
+            "quit".to_variant(),
+            Vec::<glib::Variant>::new().to_variant(),
+            HashMap::<String, glib::Variant>::new().to_variant(),
+        ])),
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    surely(&format!("{identifier} not quit"), answer);
     wait::until_within(
         &format!("{identifier}'s end once asked to quit"),
         Timeout::Answer,
         || said.closed(),
     );
-    let status = running
-        .0
-        .take()
-        .map(|mut child| child.wait())
-        .transpose()
-        .unwrap_or_else(|error| panic!("{identifier}'s end: {}", atomos_error::said(&error)));
+    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let status = surely(&format!("{identifier}'s end"), ended);
     status.and_then(|status| status.code())
 }
 
@@ -708,21 +689,14 @@ impl Said {
         let text = Arc::new(Mutex::new(Vec::new()));
         let closed = Arc::new(AtomicBool::new(false));
         let (kept, ended) = (text.clone(), closed.clone());
-        let _reader = std::thread::Builder::new()
+        let reader = std::thread::Builder::new()
             .name("served-stderr".to_owned())
             .spawn(move || {
-                if let Some(mut stderr) = stderr {
-                    let mut buffer = [0_u8; 4096];
-                    while let Ok(read @ 1..) = stderr.read(&mut buffer) {
-                        kept.lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .extend_from_slice(buffer.get(..read).unwrap_or_default());
-                    }
-                }
+                kept_to_end(stderr, &kept);
                 ended.store(true, Ordering::SeqCst);
                 wait::announce();
-            })
-            .unwrap_or_else(|error| panic!("its reader: {}", atomos_error::said(&error)));
+            });
+        let _reader = surely("its reader", reader);
         Self { text, closed }
     }
 
@@ -735,6 +709,34 @@ impl Said {
     fn text(&self) -> String {
         String::from_utf8_lossy(&self.text.lock().unwrap_or_else(PoisonError::into_inner))
             .into_owned()
+    }
+}
+
+/// What `said` says, kept in `kept` as it comes, to its end: nothing where
+/// there is no pipe to read.
+fn kept_to_end(said: Option<impl std::io::Read>, kept: &Mutex<Vec<u8>>) {
+    let Some(mut said) = said else {
+        return;
+    };
+    let mut buffer = [0_u8; 4096];
+    while let Ok(read @ 1..) = said.read(&mut buffer) {
+        kept.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(buffer.get(..read).unwrap_or_default());
+    }
+}
+
+/// What `result` holds, or the test fails there, saying `what` it was and
+/// the error with every cause under it.
+///
+/// # Panics
+///
+/// Where `result` is an error.
+#[track_caller]
+fn surely<T, E: std::error::Error>(what: &str, result: Result<T, E>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error) => panic!("{what}: {}", atomos_error::said(&error)),
     }
 }
 
@@ -773,24 +775,23 @@ fn exported_windows(connection: &gio::DBusConnection, identifier: &str) -> Vec<S
 /// The nodes `identifier` exports right below `path` on `connection`, as
 /// its introspection names them.
 fn children(connection: &gio::DBusConnection, identifier: &str, path: &str) -> Vec<String> {
-    let answer = connection
-        .call_sync(
-            Some(identifier),
-            path,
-            "org.freedesktop.DBus.Introspectable",
-            "Introspect",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            -1,
-            gio::Cancellable::NONE,
-        )
-        .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
-    let (xml,) = answer
-        .get::<(String,)>()
-        .unwrap_or_else(|| panic!("{path} answered {answer}"));
-    gio::DBusNodeInfo::for_xml(&xml)
-        .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)))
+    let answered = connection.call_sync(
+        Some(identifier),
+        path,
+        "org.freedesktop.DBus.Introspectable",
+        "Introspect",
+        None,
+        None,
+        gio::DBusCallFlags::NONE,
+        -1,
+        gio::Cancellable::NONE,
+    );
+    let answer = surely(path, answered);
+    let (xml,) = surely(
+        &format!("{path} answered {answer}"),
+        answer.try_get::<(String,)>(),
+    );
+    surely(path, gio::DBusNodeInfo::for_xml(&xml))
         .nodes()
         .iter()
         .filter_map(|node| node.path().map(str::to_owned))
@@ -877,4 +878,76 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
         window.set_visible(true);
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Stdio;
+    use std::sync::Mutex;
+
+    use atomos_testkit::run::command;
+
+    use super::{Running, kept_to_end, surely};
+
+    /// Equivalence classes of what a started program says on its standard
+    /// error -- more than one read's buffer, nothing, no pipe at all --
+    /// oracle `std::io::Read`'s contract: every byte said is kept, in
+    /// order, and the reading ends at the end.
+    /// Verifies: R22.63
+    #[test]
+    fn what_a_program_says_is_kept_whole_to_its_end() {
+        let said: Vec<u8> = (0..10_000_u32)
+            .map(|at| u8::try_from(at % 251).expect("a byte"))
+            .collect();
+        let kept = Mutex::new(Vec::new());
+        kept_to_end(Some(said.as_slice()), &kept);
+        assert_eq!(*kept.lock().expect("kept"), said);
+        let nothing = Mutex::new(Vec::new());
+        kept_to_end(Some(&b""[..]), &nothing);
+        kept_to_end(None::<&[u8]>, &nothing);
+        assert!(nothing.lock().expect("kept").is_empty());
+    }
+
+    /// State transition of a started program's guard, oracle `kill(2)` and
+    /// `waitpid(2)`: one still running as its test ends is killed and
+    /// reaped, so that its process is gone; one that ended is reaped as it
+    /// was.
+    /// Verifies: R22.63
+    #[test]
+    fn a_program_still_running_as_its_test_ends_is_killed_and_reaped() {
+        let child = command("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat started");
+        let process = format!("/proc/{}", child.id());
+        assert!(std::path::Path::new(&process).exists());
+        drop(Running(Some(child)));
+        assert!(!std::path::Path::new(&process).exists(), "{process}");
+        let mut ended = command("cat")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("cat started");
+        let status = ended.wait().expect("cat ended");
+        drop(Running(Some(ended)));
+        assert!(status.success());
+        drop(Running(None));
+    }
+
+    /// Equivalence classes of a result the harness holds, oracle its
+    /// specification: a value is handed on, and an error fails the test
+    /// saying what it was and the error.
+    /// Verifies: R22.63
+    #[test]
+    fn a_result_held_hands_on_its_value() {
+        assert_eq!(surely("a value", Ok::<_, std::io::Error>(7)), 7);
+    }
+
+    /// As [`a_result_held_hands_on_its_value`], its error.
+    /// Verifies: R22.63
+    #[test]
+    #[should_panic(expected = "the bus of its own: refused")]
+    fn a_result_held_fails_the_test_at_its_error() {
+        surely::<(), _>("the bus of its own", Err(std::io::Error::other("refused")));
+    }
 }
