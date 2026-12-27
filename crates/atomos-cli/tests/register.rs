@@ -702,6 +702,16 @@ fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
         &["--subject", "foreign", "--site", "berlin"],
     );
     assert!(!ok && said.contains("holds no WireGuard key"), "{said}");
+    // 32 bytes a lenient reader would take, in a text that is not their one
+    // writing: the last character's bits past the key set.
+    std::fs::write(&phone, format!("{}B=\n", "A".repeat(42))).expect("written");
+    let (ok, said) = admitted_with(
+        &at,
+        "phone",
+        "phone.key",
+        &["--subject", "foreign", "--site", "berlin"],
+    );
+    assert!(!ok && said.contains("holds no WireGuard key"), "{said}");
     std::fs::write(&phone, format!("{}=\n", "A".repeat(43))).expect("written");
     let (ok, said) = admitted_with(
         &at,
