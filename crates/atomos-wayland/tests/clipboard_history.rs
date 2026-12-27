@@ -489,7 +489,11 @@ fn a_history_destroyed_after_its_stand_in_went_changes_nothing() {
     kept.world.pump();
     assert_eq!(selection_of(&kept.pasted(), &kept.devices.device), None);
     let heard = kept.world.heard();
-    assert_eq!(told_at(&heard, &kept.history.device.id()), None, "{heard:?}");
+    assert_eq!(
+        told_at(&heard, &kept.history.device.id()),
+        None,
+        "{heard:?}"
+    );
     copied.destroy();
     kept.world.pump();
     assert_eq!(
