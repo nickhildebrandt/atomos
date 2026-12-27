@@ -29,7 +29,7 @@ const CONTENT: usize = 9;
 /// the refusal's three fields, and where it is asked once a unit's start is
 /// over, after `once-started`, the unit and its seconds
 /// (docs/boot/testd.md): where in `fields` it is.
-fn kind_at(fields: &[String]) -> usize {
+pub(super) fn kind_at(fields: &[String]) -> usize {
     let mut at = 3;
     loop {
         match fields.get(at).map(String::as_str) {
@@ -43,14 +43,17 @@ fn kind_at(fields: &[String]) -> usize {
 
 /// What the image `uki` carries, as a test of the configuration it was
 /// built from has it: its claims' requests filled in ([`filled`]) from
-/// `places`, the machine's file and its project's.
+/// `places`, the machine's file and its project's, and the record of what
+/// its copies were copied from, read beside the machine's
+/// ([`super::sources::recorded`], roadmap M3.227).
 ///
 /// # Errors
 ///
-/// As [`super::carried`] and [`filled`].
+/// As [`super::carried`], [`filled`] and [`super::sources::recorded`].
 pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried, anyhow::Error> {
     let mut carried = super::carried(uki)?;
     carried.claims = filled(&carried.claims, places)?;
+    carried.sources = super::sources::recorded(&carried.claims, places.0)?;
     Ok(carried)
 }
 
