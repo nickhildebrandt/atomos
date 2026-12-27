@@ -8,7 +8,6 @@
 
 pub(crate) mod alarms;
 pub(crate) mod atomos_test;
-pub(crate) mod bluetooth;
 pub(crate) mod boot_checks;
 pub(crate) mod boot_phases;
 pub(crate) mod booted;

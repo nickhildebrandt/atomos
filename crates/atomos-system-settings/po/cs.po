@@ -42,17 +42,8 @@ msgstr "Síť"
 msgid "Control how you connect to the Internet"
 msgstr "Určit, jak se připojujete k Internetu"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "síť;IP;LAN;proxy;WAN;širokopásmové;připojení;modem;Bluetooth;vpn;dns;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Zapnout a vypnout Bluetooth a připojit se k zařízením"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "sdílet;sdílení;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "síť;IP;LAN;proxy;WAN;širokopásmové;připojení;modem;vpn;dns;"
 
 msgid "Displays"
 msgstr "Displeje"
@@ -71,8 +62,8 @@ msgstr "Zvuk"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Změnit hlasitost zvuku, vstupy, výstupy a upozornění"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "karta;mikrofon;hlasitost;prolínání;vyvážení;bluetooth;náhlavní souprava;zvuk;výstup;vstup;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "karta;mikrofon;hlasitost;prolínání;vyvážení;náhlavní souprava;zvuk;výstup;vstup;"
 
 msgid "Power"
 msgstr "Napájení"
@@ -422,36 +413,6 @@ msgstr "_Název"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Nastaveno konfigurací systému nebo službou identit organizace"
-
-msgid "No Bluetooth Found"
-msgstr "Nebylo nalezeno žádné Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Připojte adaptér, aby šlo používat Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth vypnuto"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Zapněte, abyste mohli připojovat zařízení"
-
-msgid "Devices"
-msgstr "Zařízení"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Vyhledávají se zařízení…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Odpojeno"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Nenastaveno"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

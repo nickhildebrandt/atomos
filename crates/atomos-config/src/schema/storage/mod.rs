@@ -1209,7 +1209,6 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/atomos-feeds",
     "/var/lib/atomos-network-manager",
     "/var/lib/atomos-node",
-    "/var/lib/bluetooth",
     "/var/lib/atomos-scand",
     "/var/lib/atomos-node-metrics",
     "/var/lib/dpkg",
