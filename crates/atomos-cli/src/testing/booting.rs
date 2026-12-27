@@ -2021,8 +2021,8 @@ mod tests {
         run: &Path,
     ) -> Result<Vec<u8>, anyhow::Error> {
         let at = path.with_extension("manifest.json");
-        let mut record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&at).expect("the record beside it"))
+        let mut record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(&at).expect("the record beside it"))
                 .expect("a record");
         let packages: Vec<atomos_engine::manifest::Package> = atomos_test_image::LINKS
             .iter()
@@ -2038,7 +2038,7 @@ mod tests {
                 static_built_using: Vec::new(),
             })
             .collect();
-        record["packages"] = serde_json::to_value(packages).expect("packages written");
+        record["packages"] = atomos_json::to_value(packages).expect("packages written");
         std::fs::write(&at, record.to_string()).expect("the record kept");
         let unbroken = std::collections::BTreeMap::new();
         let keys = tempfile::tempdir().expect("a keys directory");
@@ -2189,5 +2189,75 @@ mod tests {
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
         );
+    }
+
+    #[test]
+    fn the_world_beside_the_image_answers_its_neighbours_in_their_order() {
+        // `Boot::worlds`: the world the prober stands for beside the image's
+        // own answers what each neighbour's asks of it, in their order, a
+        // line the image's world has left to the image's, and is certified
+        // for their servers. Technique: two neighbours, one of whose lines
+        // the image's world has. Oracle: `beside_worlds`'s documentation, as
+        // its own test holds it.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let path = run.join("image.efi");
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let enrolled = |name: &str| {
+            super::super::enrolling::enrolled(Some(keys.path()), name).expect("enrolled")
+        };
+        let neighbour = |name: &str, world: &str| {
+            let mut carried = wired("", "", Vec::new());
+            carried.world = world.to_owned();
+            super::super::Neighbour {
+                name: name.to_owned(),
+                carried,
+                path: run.join(format!("{name}.efi")),
+                passphrase: None,
+                another: false,
+                fixtures: Vec::new(),
+                enrolled: enrolled(name),
+            }
+        };
+        let neighbours = [
+            neighbour(
+                "desk",
+                "clock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n",
+            ),
+            neighbour("nas", "page\tstatus.example.net\t443\t/\t200\t\n"),
+        ];
+        let mut image = wired("", "", Vec::new());
+        image.world = "clock\tptbtime1.ptb.de\n".to_owned();
+        let unbroken = std::collections::BTreeMap::new();
+        let own = enrolled("gw");
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("gw", (&path, None, None), run),
+            "",
+        );
+        let boot = super::Boot {
+            path: &path,
+            display: "gw.efi",
+            carried: &image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            capture: false,
+            neighbours: &neighbours,
+            found: super::super::Found::default(),
+            unbroken: &unbroken,
+            recorder: &recorder,
+        };
+        let (world, certified) = boot.worlds();
+        assert_eq!(
+            world,
+            "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t443\t/\t200\t\n"
+        );
+        assert_eq!(certified, ["sth1.nts.netnod.se", "status.example.net"]);
     }
 }
