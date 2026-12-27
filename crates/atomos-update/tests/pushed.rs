@@ -33,7 +33,7 @@ use atomos_update::manifest::{Declared, Part};
 use atomos_update::program::{
     Context, PUSHED_AT, RECEIVER_KEY, REFUSED, REPORTED_AT, run_with, take,
 };
-use atomos_update::push::{Conversation, Files, Verdict, answered};
+use atomos_update::push::{Conversation, Files, OnQuorum, Verdict, answered};
 use atomos_update::receive::served as received;
 use atomos_update::report::Boot;
 use atomos_vault::administrator::PrivateKey;
@@ -47,6 +47,8 @@ struct Served {
     /// A part handed over in part, its first bytes alone, as a connection
     /// cut.
     cut: Option<Part>,
+    /// The administrator's word on the cluster's quorum.
+    on_quorum: OnQuorum,
 }
 
 impl Files for Served {
@@ -70,6 +72,10 @@ impl Files for Served {
         self.files
             .get(&format!("approval.{}", hex::encode(statement)))
             .cloned()
+    }
+
+    fn on_quorum(&self) -> OnQuorum {
+        self.on_quorum
     }
 }
 
@@ -136,6 +142,7 @@ fn served(machine: &Machine, update: &Update) -> Served {
         version: update.manifest.version.clone(),
         files: update.served(&machine.key),
         cut: None,
+        on_quorum: OnQuorum::Kept,
     }
 }
 
@@ -167,9 +174,10 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         std::fs::read_to_string(&reason).expect("a reason left"),
         format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
-    // Pushed again, once written: nothing more to do, the unit no failure,
-    // and no reason left -- the one the push before left, as one a run cut
-    // short would have left, taken away first, and the fallback's with it.
+    // Pushed again, once written and never started -- the restart into it
+    // not made: laid, and taken again, nothing written (roadmap M5.244);
+    // the reasons a run before left, the fallback's among them, taken away
+    // first, and the push's alone left.
     machine.write(
         &format!(
             "{}/{}",
@@ -178,18 +186,59 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         ),
         b"left\n",
     );
+    let slot_b = machine.slot_b();
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
-    assert_eq!(status, REFUSED);
-    assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("written already")),
-        "{verdict:?}"
-    );
+    assert_eq!(status, 0);
     assert_eq!(
-        std::fs::read_dir(machine.path(atomos_update::machine::RESTART))
-            .expect("listed")
-            .count(),
-        0
+        verdict,
+        Ok(Verdict::Written {
+            version: NEWER.to_owned()
+        })
     );
+    assert!(machine.slot_b() == slot_b, "slot B written again");
+    assert_eq!(
+        machine.updater().restarts().expect("listed"),
+        [Restart::Written]
+    );
+}
+
+#[test]
+fn a_server_of_a_cluster_asks_the_administrator_s_word_on_its_quorum_once_it_wrote() {
+    // Requirement: roadmap M5.244 -- a restart of a server of a cluster is
+    // admitted by its quorum unless the administrator risks it by a named
+    // option. Technique: equivalence partitioning over the machine (of a
+    // cluster, of none) and the word (kept, risked). Oracle: the reason
+    // left, which the admission reads, and the files the writer asked for.
+    for (cluster, word, reason) in [
+        (false, OnQuorum::Risked, Restart::Written),
+        (true, OnQuorum::Kept, Restart::Written),
+        (true, OnQuorum::Risked, Restart::Risked),
+    ] {
+        let machine = Machine::new(None);
+        let context = pushed_context(&machine);
+        if cluster {
+            machine.write(
+                atomos_update::settings::FILE,
+                "project office\nmachine gw\ncluster lab\n",
+            );
+        }
+        let update = Update::of(NEWER, &machine.key);
+        let (status, verdict) = pushed_by(
+            &context,
+            &machine,
+            "b",
+            Served {
+                on_quorum: word,
+                ..served(&machine, &update)
+            },
+        );
+        assert_eq!(status, 0, "{verdict:?}");
+        assert_eq!(
+            machine.updater().restarts().expect("listed"),
+            [reason],
+            "{cluster} {word:?}"
+        );
+    }
 }
 
 /// Requirement: decision 0098 as amended 2026-12-23 -- a version written
@@ -603,6 +652,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
             version: later.to_owned(),
             files,
             cut: None,
+            on_quorum: OnQuorum::Kept,
         }
     };
     let held = |served| {
@@ -869,7 +919,10 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
-    assert!(said.ends_with("\nminimum unread\n"), "{said}");
+    assert!(
+        said.ends_with("\nminimum unread\nadmission none\nrejoin none\n"),
+        "{said}"
+    );
     assert!(unread.settled_on(RUNNING), "{unread:?}");
     std::fs::remove_file(machine.path(&failed)).expect("removed");
     // And a TPM whose floor's unit has not run yet -- nothing it reads

@@ -1,0 +1,56 @@
+[package]
+name = "atomos-etcd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon"
+
+[package.metadata.atomos]
+# Asked by the updater's admission of a restart (machine) and by the test
+# daemon before a claim or a breaker takes a voter (test).
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A key and a value of etcd's, base64 in its JSON gateway, and the client's
+# certificate read: the policy's (decision 0074).
+atomos-cryptography = { workspace = true }
+# A refusal said as every library's error is said (§5d rule 22).
+atomos-error = { workspace = true }
+# The one HTTPS client (Q-237), under its register's policy for etcd,
+# presenting etcd's client certificate and taking its member by the
+# cluster's own authority alone.
+atomos-https = { workspace = true }
+# The client's key read as a secret: wiped when it goes and never printed
+# (decision 0156).
+atomos-secret = { workspace = true }
+# etcd's answers, which its gateway writes as JSON (the protobuf JSON
+# mapping).
+serde_json = { workspace = true }
+# Each refusal a type of its own (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The member's server certificate for the loopback, signed as the test
+# world signs one for an address, and the cluster's authority.
+atomos-engine = { workspace = true }
+# A member of etcd's stood in for over mutual TLS on the loopback
+# (`atomos_testkit::http`), and the configuration every property test runs
+# by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# etcd's own authority, issuing the client's certificate as k3s's does.
+atomos-vault = { workspace = true }
+# Any answer read without a panic (§7); the afl target is
+# fuzz/targets/read_etcd_answers.rs.
+proptest = { workspace = true }
+# The client's files, in a test's directory removed when the test ends
+# (§5d rule 31, decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

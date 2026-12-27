@@ -14,7 +14,7 @@
 use std::io::Read as _;
 
 use atomos_update::manifest::Part;
-use atomos_update::push::{Conversation, Files, Verdict, answered};
+use atomos_update::push::{Conversation, Files, OnQuorum, Verdict, answered};
 use atomos_update::report::read;
 
 /// The version the questions are answered for.
@@ -39,6 +39,11 @@ impl Files for Version {
     /// An approval of one manifest alone, and nothing of any other.
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
         (statement == &[0xab; 32]).then(|| b"atomos-brake-approval\n".to_vec())
+    }
+
+    /// The administrator's word on a cluster's quorum: kept.
+    fn on_quorum(&self) -> OnQuorum {
+        OnQuorum::Kept
     }
 }
 

@@ -490,6 +490,18 @@ alias needs the name the writer meant recorded before its rename, which is
 left open; systemd-boot's and `systemd-bless-boot`'s own renames carry the
 same exposure.
 
+*Amended 2026-12-26 (block publishquorum, roadmap M5.244):* **a version
+written, ranked and never started is taken again.** On a server of a
+site's cluster the restart into a version written waits for the cluster's
+admission ([decision 0148](0148-k3s-the-cluster-of-a-site.md), amended
+2026-12-26), which may hold it: the version stays in place, ranked above
+the one that runs, and is started at the machine's next start of any
+kind. A push of the same version again -- the next ask -- finds it so
+(`Newest::Laid`) and takes it as written: its reason to restart left
+anew, nothing written again, judged as every push is before. Where its
+name is doubled, a rename cut short, it is still refused until a start
+repairs it.
+
 **Every version out of tries is no trial.** The version before ranked
 `+1` spends one boot, not three, where the fault is the machine's -- the
 TPM silent, a link down -- and fails both versions. Where no version's

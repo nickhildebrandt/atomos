@@ -7,9 +7,7 @@
 //! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a page of the manual ([`manual`]), its desktop entries
 //! and `mimeapps.list` being read by the one reader of their format,
-//! `atomos-desktop-entry` (decision 0342); and what a cluster's etcd
-//! answers, its members and the other members its streams reach
-//! ([`etcd`]), which a claim that takes this server's voter asks first.
+//! `atomos-desktop-entry` (decision 0342).
 //! The rest is the program's, `src/main.rs`, and no crate can link it. The
 //! checker's handshake, which offers what the policy refuses, is
 //! atomos-cryptography's `tls::audit`, behind the feature `audit` that this
@@ -17,7 +15,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod etcd;
 pub mod kexinit;
 pub mod manual;
 pub mod segment;
