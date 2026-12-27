@@ -104,10 +104,26 @@ pub const OPENZFS: Compatibility = Compatibility {
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::migration::names::Generation;
-    use atomos_modulekit::migration::rules::{Mixed, Skipping};
+    use std::collections::BTreeMap;
+
+    use atomos_modulekit::migration::check::{Rule, findings};
+    use atomos_modulekit::migration::names::{Generation, Name};
+    use atomos_modulekit::migration::rules::{Compatibility, Mixed, Skipping};
+    use atomos_modulekit::migration::vector::{Carrier, Granularity};
+    use atomos_modulekit::migration::{Component, Migrations, Pin};
+    use atomos_modulekit::module::Module as _;
 
     use super::{ATOMOS_RELEASE, ETCD_MINOR, KUBERNETES_MINOR, OPENZFS, POSTGRESQL_MAJOR};
+
+    /// The rule of each finding the registry raises over a module that
+    /// declares `component` alone, in the order it says them.
+    fn raised(component: Component) -> Vec<Rule> {
+        let declared = BTreeMap::from([("planted", Migrations::new().component(component))]);
+        findings(&declared)
+            .into_iter()
+            .map(|finding| finding.rule)
+            .collect()
+    }
 
     /// Verifies: REQ-MIGRATIONS-6. Technique: partition. Oracle: specification.
     #[test]
@@ -146,6 +162,84 @@ mod tests {
             );
             assert!(row.source.contains(cites), "{}", row.source);
         }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: combinatorial. Oracle: specification.
+    #[test]
+    fn every_row_refuses_a_raise_across_a_generation_of_each_carrier_without_its_migration() {
+        // Combinatorial over the table's rows and each granularity a
+        // package carrier reads: pinned at its first generation, nothing
+        // is said; a planted raise to the next generation at that
+        // granularity, with no migration to it, is refused -- whatever
+        // the row's skipping and window, since the rule asks no row.
+        let rows: [(&str, Compatibility); 5] = [
+            ("atomos-release", ATOMOS_RELEASE),
+            ("kubernetes", KUBERNETES_MINOR),
+            ("etcd", ETCD_MINOR),
+            ("postgresql", POSTGRESQL_MAJOR),
+            ("openzfs", OPENZFS),
+        ];
+        let kinds = [
+            (Granularity::Major, &[2][..], "3.0.0"),
+            (Granularity::Minor, &[2, 4][..], "2.5.0"),
+            (Granularity::Patch, &[2, 4, 5][..], "2.4.6"),
+        ];
+        for (name, row) in rows {
+            for (granularity, first, raise) in kinds {
+                let component = |version| {
+                    Component::new(Name::new(name), row)
+                        .carried_by(Carrier::Package { name, granularity })
+                        .pinned(Pin {
+                            version,
+                            first: Generation::of(first),
+                        })
+                };
+                assert_eq!(raised(component("2.4.5")), [], "{name} {granularity:?}");
+                assert_eq!(
+                    raised(component(raise)),
+                    [Rule::ShippedGenerationNotNewest],
+                    "{name} {granularity:?} raised to {raise}"
+                );
+            }
+        }
+        // And each component a module pins, as it declares it: the same
+        // declaration, its pin raised to the next generation its carrier
+        // reads, is refused.
+        let mut pinned = 0;
+        let registry = crate::registry().expect("the registry");
+        for module in registry.ordered() {
+            for component in module.migrations().components() {
+                let (Some(carrier), Some(pin)) = (component.carrier(), component.pin()) else {
+                    continue;
+                };
+                pinned += 1;
+                assert_eq!(raised(component.clone()), [], "{}", component.name());
+                let ships = component.shipped_generation().expect("read").to_string();
+                let mut numbers: Vec<u32> = ships
+                    .split('.')
+                    .map(|number| number.parse().expect("a number"))
+                    .collect();
+                if let Some(last) = numbers.last_mut() {
+                    *last += 1;
+                }
+                let raise = numbers
+                    .iter()
+                    .map(u32::to_string)
+                    .collect::<Vec<_>>()
+                    .join(".");
+                let raise: &'static str = Box::leak(format!("{raise}.0").into_boxed_str());
+                assert_eq!(
+                    raised(component.clone().pinned(Pin {
+                        version: raise,
+                        ..pin
+                    })),
+                    [Rule::ShippedGenerationNotNewest],
+                    "{} by {carrier} raised to {raise}",
+                    component.name()
+                );
+            }
+        }
+        assert!(pinned > 0, "no module pins a component");
     }
 
     /// Verifies: REQ-MIGRATIONS-6. Technique: boundary. Oracle: specification.
