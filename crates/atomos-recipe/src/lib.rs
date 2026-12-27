@@ -176,6 +176,7 @@ pub mod checks;
 pub mod compiler;
 pub mod components;
 pub mod effective;
+pub mod finished;
 pub mod input;
 pub mod key;
 pub mod linked;
@@ -524,7 +525,7 @@ fn within(from: &str, depth: usize) -> bool {
 /// Why a recipe is refused: where, and what it is not.
 #[derive(Debug, thiserror::Error)]
 pub enum Refused {
-    /// Its text is not a recipe.
+    /// Its text is not a recipe, or not a finished release.
     #[error("{name}: the recipe is refused")]
     Read {
         /// The recipe's file.
@@ -625,10 +626,7 @@ pub fn read_with(
     text: &str,
     lists: &[(&str, &components::ComponentList)],
 ) -> Result<Recipe, Refused> {
-    let mut recipe: Recipe = atomos_yaml::read(text).map_err(|cause| Refused::Read {
-        name: name.to_owned(),
-        cause: Box::new(cause),
-    })?;
+    let mut recipe: Recipe = read_as(name, text)?;
     let Some(listed) = recipe.build.unlisted() else {
         return Ok(recipe);
     };
@@ -647,6 +645,15 @@ pub fn read_with(
             cause,
         })?;
     Ok(recipe)
+}
+
+/// A file of the line's, `text`, named `name`, read as what it is: a recipe
+/// or a finished release ([`finished`]).
+fn read_as<T: serde::de::DeserializeOwned>(name: &str, text: &str) -> Result<T, Refused> {
+    atomos_yaml::read(text).map_err(|cause| Refused::Read {
+        name: name.to_owned(),
+        cause: Box::new(cause),
+    })
 }
 
 /// Where a recipe installs into: one layout for the whole line, as every
