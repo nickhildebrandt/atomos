@@ -336,6 +336,19 @@ fn each_field_code_and_quote_of_the_specification_reads_to_its_arguments() {
         assert_eq!(words(&command), read, "{line:?}");
         assert_eq!(exec::read(&command.to_string()), Ok(command), "{line:?}");
     }
+    // An argument's parts, texts and codes in their order, as one reads.
+    let command = exec::read("app --file=%f \"a b\"%c").expect("a command");
+    assert_eq!(
+        command
+            .arguments()
+            .iter()
+            .map(Argument::parts)
+            .collect::<Vec<_>>(),
+        [
+            &[Part::Text("--file=".to_owned()), Part::Code(Code::File)][..],
+            &[Part::Text("a b".to_owned()), Part::Code(Code::Name)]
+        ]
+    );
 }
 
 /// Verifies: REQ-SEC-21. Technique: syntax. Oracle: specification.

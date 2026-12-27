@@ -41,17 +41,24 @@ const XMLLINT: &str = "/usr/bin/xmllint";
 #[track_caller]
 pub fn schemas(data: &Path, fixture: &Path, under: &Path) {
     let scratch = scratch(under);
+    atomos_testkit::golden::held(
+        fixture.join("gschemas.compiled"),
+        compiled_schemas(data, scratch.path()),
+    );
+}
+
+/// The schemas of `data`, compiled strictly into `directory`: the bytes of
+/// their `gschemas.compiled`.
+#[track_caller]
+fn compiled_schemas(data: &Path, directory: &Path) -> Vec<u8> {
     let mut command = atomos_testkit::run::cleared(SCHEMAS);
     command
         .arg("--strict")
         .arg("--targetdir")
-        .arg(scratch.path())
+        .arg(directory)
         .arg(data);
     ran(command, SCHEMAS);
-    atomos_testkit::golden::held(
-        fixture.join("gschemas.compiled"),
-        made(&scratch.path().join("gschemas.compiled")),
-    );
+    made(&directory.join("gschemas.compiled"))
 }
 
 /// The resource bundle `manifest` lists, its sources in the manifest's
@@ -157,6 +164,33 @@ mod tests {
         super::resource(&manifest, &committed, directory.path());
         std::fs::write(&committed, b"another bundle").expect("written");
         let refused = said(|| super::resource(&manifest, &committed, directory.path()));
+        assert!(refused.contains("is other than"), "{refused}");
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_schema_is_held_to_what_glib_compiles_and_another_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let data = directory.path().join("data");
+        let fixture = directory.path().join("settings");
+        std::fs::create_dir(&data).expect("made");
+        std::fs::create_dir(&fixture).expect("made");
+        std::fs::write(
+            data.join("org.example.Test.gschema.xml"),
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<schemalist>\n  \
+             <schema id=\"org.example.Test\" path=\"/org/example/Test/\">\n    \
+             <key name=\"shown\" type=\"b\">\n      <default>true</default>\n    \
+             </key>\n  </schema>\n</schemalist>\n",
+        )
+        .expect("written");
+        let compiled = super::compiled_schemas(&data, directory.path());
+        // Two runs give the same bytes.
+        assert_eq!(super::compiled_schemas(&data, directory.path()), compiled);
+        let committed = fixture.join("gschemas.compiled");
+        std::fs::write(&committed, &compiled).expect("written");
+        super::schemas(&data, &fixture, directory.path());
+        std::fs::write(&committed, b"another schema").expect("written");
+        let refused = said(|| super::schemas(&data, &fixture, directory.path()));
         assert!(refused.contains("is other than"), "{refused}");
     }
 

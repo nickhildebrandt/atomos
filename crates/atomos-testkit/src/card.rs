@@ -4,7 +4,7 @@
 //! frame sent out of it leaves it ([`transmitting`]); and the cards a test
 //! makes there, down: a wire's two ends ([`wire`]) and a card of a kind
 //! that needs nothing but its name ([`made`]); an address put on one
-//! ([`addressed`]), and one brought up ([`up`]).
+//! ([`addressed`]), one brought up ([`up`]), and its MTU set ([`mtu`]).
 //!
 //! **Why a test waits.** A card up says `IFF_RUNNING` before it has a queue
 //! its frames leave by. A wire's end (veth(4)) is made with its carrier on,
@@ -328,6 +328,24 @@ pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
     kernel
         .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
         .map_err(failed(member, &format!("made a port of {controller}")))
+}
+
+/// The card `name`'s MTU set to `mtu`: a change of the card that the
+/// kernel announces, and nothing else of it changed.
+///
+/// # Errors
+///
+/// [`Error`] where no card of the name is there, or the kernel refused the
+/// MTU: one past what the card carries.
+pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
+    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let card = asked(&mut kernel, name)?;
+    let mut message = LinkMessage::default();
+    message.header.index = card.index;
+    message.attributes.push(LinkAttribute::Mtu(mtu));
+    kernel
+        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .map_err(failed(name, &format!("its MTU set to {mtu}")))
 }
 
 /// The card `name` brought up.
