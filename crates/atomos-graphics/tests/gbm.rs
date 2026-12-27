@@ -57,6 +57,10 @@ fn on_the_gpu_s_driver(renderer: &Renderer) {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn frames_on_a_gbm_surface_are_presented_until_every_buffer_is_held() {
     let display = gbm_display();
     let mut renderer = Renderer::new(&display).expect("a renderer");
@@ -225,6 +229,10 @@ fn a_gbm_display_torn_down_leaves_its_thread_free_for_the_next_renderer_gr_1() {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
     // What a compositor drawing only its damage reads before each frame: a
     // buffer never drawn into is of age 0, the whole frame to be drawn; once
@@ -289,6 +297,10 @@ fn a_back_buffer_says_how_many_frames_ago_it_was_drawn() {
 /// Verifies: GR-18
 #[test]
 #[ignore = "a measurement: run it with --ignored when a render node is at /dev/dri/renderD128"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18() {
     let display = gbm_display();
     let renderer = Renderer::new(&display).expect("a renderer");
