@@ -132,9 +132,14 @@ crates/atomos-greeter/tests/window/top_bar.rs	Duration::from_millis(200)	until: 
 crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long the played logind waits for a call before it sends a signal the test handed it: a moment, so that the signal follows soon
 crates/atomos-https/src/body.rs	Duration::from_millis(300)	the time a body is given under test, which a server that falls silent after its first byte outlasts
 crates/atomos-https/src/client.rs	Duration::from_millis(200)	the deadline and the step under test, which a server that never answers outlasts
+crates/atomos-dns-exchange/tests/exchange.rs	Duration::from_millis(300)	the deadline under test, which a server that never answers outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
+crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	the patience under test, which a third ask's pause would outlast
+crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	the patience under test, which a third ask's pause would outlast
+crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	the patience under test, which a third ask's pause would outlast
+crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	the patience under test, which a third ask's pause would outlast
 crates/atomos-https/src/tcp.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	a window: nothing is to arrive within it
 crates/atomos-https/src/tcp.rs	Duration::from_millis(100)	the silence a peer is allowed, the setting under test: the peer the test holds silent is said to stand still after it, and the error carries it
 crates/atomos-https/src/tcp.rs	Duration::from_millis(5)	a value the code under test hands on

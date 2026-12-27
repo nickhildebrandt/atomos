@@ -396,8 +396,8 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
         title: "DNS",
         standard: "RFC 1035, RFC 7766",
         family: Family::Infrastructure,
-        assignment: Assignment::Ports(&[Port::udp(53), Port::tcp(53)]),
-        registered: &[Port::tcp(53), Port::udp(53)],
+        assignment: Assignment::Ports(&[Port::udp(atomos_dns::PORT), Port::tcp(atomos_dns::PORT)]),
+        registered: &[Port::tcp(atomos_dns::PORT), Port::udp(atomos_dns::PORT)],
         internet: Judgement::NoBusiness(
             "DNS, which the internet uses to amplify floods at others with forged questions",
         ),
