@@ -328,6 +328,46 @@ through; the manual explains it for a reader
    for up to a minute. A file that comes out wrong from a place is a
    failure of the build, not a reason to try the next place: only `404`
    and `410` hand a file on (whether a mismatch should too is M15.36).
+7. **On a slow line, by the fetcher's word** (packagefloor, M15.139,
+   [measurement 0452](../measurements/0452-the-packages-on-a-slow-line.md)).
+   The slowest *line* waited out is 128 KiB a second
+   (`client::SLOWEST`), and each body is held to its share of it: the floor
+   over the transfers that share the line as it is asked, to every host --
+   those in flight and those queued that start at once, so the first of a
+   burst counts the whole burst (`Settings::shared`) -- by the one bound
+   the HTTPS client sets on its body (`atomos_https::Bound`); a body that
+   stands still is given up after 30 seconds as before. A body slower than
+   its share is asked again from its last byte, and the file's last attempt
+   says the address, the bytes that came and their rate, as every body
+   that ends early does. A body its host cut short after a read's chunk
+   (256 KiB) or more that came at its share or faster, where the next
+   request goes on from them, is asked again at once and spends no
+   attempt -- as is one more transfers joined after it began, which its
+   bound ended while it kept pace with its share then; a cut under a chunk
+   spends one, so a server that resets every
+   answer after its first segment is given up after four paced attempts: on shaped lines of 6 Mbit/s
+   and below deb.debian.org ended slow answers 0.1 to 24.6 MB in, and at 1
+   Mbit/s four of them in one range gave the kernel up while each brought
+   its bytes; each such attempt carries its time's worth of the file at
+   the floor, so they end with it. Held each to the
+   whole floor, sixteen transfers on a steady 2 Mbit/s line gave the
+   desktop's packages up while the line brought 229 KiB a second.
+   **A stage's clock leaves its waits for files out.** A step's limit is
+   its own work, and its packages' unpacking at a measured rate
+   (`watchdog::allowance`); while it waits in `have`, its clock stands
+   (`fetch::Waits`), but for a silence past the longest the fetcher goes
+   without a byte and still fetches (`Settings::silence`, 42 min 30 s for
+   a package: every attempt's hops and redirects unanswered, its body
+   standing still, the longest pause, and one round waiting for a
+   connection). So bytes that still come are no hang, a wait whose bytes
+   stopped ends by the fetcher's word, naming what it waited for, and a
+   build on a line too slow even for the fetcher ends by that word too --
+   never by the stage's limit. The stage's report, should it come first,
+   names the address, the bytes and their rate as well. A build whose
+   packages arrived ahead waits for nothing, and its scripts are held as
+   tightly as before: no fetching allowance pads a step's limit any more.
+   The same bound holds a build waiting for another's writing
+   (`Error::Held`).
 
 The order of the old path -- each package of eight mebibytes or more alone
 over a fresh connection, then the rest four at once, step by step -- is

@@ -16,38 +16,66 @@
 //! not a process. When nothing of the stage runs in the sandbox, or the
 //! stage has not ended a while after its programs were, the build is ended
 //! by whoever started it ([`Ends`]): the command line says why and exits.
+//!
+//! A stage's clock counts its own work, never its waits for the build's
+//! fetching (packagefloor). How long the files take depends on the line,
+//! which no limit knows beforehand: bytes that still come are no hang, and
+//! a wait whose bytes stopped ends by the fetcher's word within the
+//! fetcher's own bound on silence ([`atomos_oci::fetch::Settings::silence`]).
+//! So the stage is credited each wait ([`atomos_oci::fetch::Waited`]) but a
+//! silence past that bound, and a build on a slow line ends -- where its
+//! line is too slow even for the fetcher -- by the fetcher's word, naming
+//! the address, the bytes and the rate, never by the stage's limit.
 
 use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_modulekit::limit::Limit;
+use atomos_modulekit::limit::{Limit, Spoken};
 use atomos_modulekit::sandbox::Sandbox;
 
 use crate::progress::{Ended, Progress};
 
 /// What a step that installs packages may take besides its own limit, for
-/// what they weigh: what it fetches at a mebibyte a second, and what it
-/// unpacks at a fifth of the rate measured -- a desktop's 602 packages,
-/// 1,096 MiB, planned, unpacked and configured in 130 seconds besides their
-/// fetching, 119 milliseconds a mebibyte (measurement 0082).
+/// what they weigh: what it unpacks at a fifth of the rate measured -- a
+/// desktop's 602 packages, 1,096 MiB, planned, unpacked and configured in
+/// 130 seconds besides their fetching, 119 milliseconds a mebibyte
+/// (measurement 0082). Their fetching is no part of it: the stage's clock
+/// stands while it waits for them ([`Waits`]).
 #[must_use]
 pub fn allowance(weight: crate::index::Weight) -> Duration {
-    const FETCHED_PER_SECOND: u64 = 1 << 20;
     const UNPACKED_MILLISECONDS_PER_MEBIBYTE: u64 = 600;
-    Duration::from_secs(weight.fetched.div_ceil(FETCHED_PER_SECOND))
-        + Duration::from_millis(
-            weight
-                .installed
-                .saturating_mul(UNPACKED_MILLISECONDS_PER_MEBIBYTE)
-                .div_ceil(1024),
-        )
+    Duration::from_millis(
+        weight
+            .installed
+            .saturating_mul(UNPACKED_MILLISECONDS_PER_MEBIBYTE)
+            .div_ceil(1024),
+    )
+}
+
+/// The build's waits for its files, as the watchdog reads them: the
+/// fetcher's ([`atomos_oci::fetch::Waits`]), or a test's.
+pub trait Waits: Sync {
+    /// What they have come to now. The watchdog takes the most it was ever
+    /// credited, so a stage's deadline never moves back.
+    fn read(&self) -> atomos_oci::fetch::Waited;
+}
+
+impl Waits for atomos_oci::fetch::Waits {
+    fn read(&self) -> atomos_oci::fetch::Waited {
+        atomos_oci::fetch::Waits::read(self)
+    }
 }
 
 /// How long a stage whose programs were ended has to end itself, before it
 /// counts as stuck in the build's own process: the sandbox reading back
 /// what the programs left, and clearing its tree, takes seconds.
 const GRACE: Duration = Duration::from_secs(30);
+
+/// How often, at the most, a stage's deadline is read again while the build
+/// waits for its files: a deadline that moves with their bytes is never
+/// near, and the fetcher's state is not read in a loop for hours.
+const WAITING_LOOKS: Duration = Duration::from_secs(1);
 
 /// Where a package's maintainer scripts are, inside the image.
 const SCRIPTS: &str = "/var/lib/dpkg/info/";
@@ -75,12 +103,20 @@ pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
 
 /// A stage that went past its limit, and what was running when it did.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} exceeded its limit of {limit}{}: {}", because(.limit.why()), ended(.running))]
+#[error(
+    "{what} exceeded its limit of {limit}{}{}: {}",
+    because(.limit.why()),
+    besides(*.waited),
+    ended(.running)
+)]
 pub struct Overran {
     /// The stage, as [`Bound::what`] names it.
     pub what: String,
     /// Its limit.
     pub limit: Limit,
+    /// What its waits for the build's files were credited besides
+    /// ([`atomos_oci::fetch::Waited::credited`]).
+    pub waited: Duration,
     /// What was running.
     pub running: Running,
 }
@@ -105,6 +141,9 @@ pub enum Running {
         /// Its id, as the build's process sees it.
         process: u32,
     },
+    /// Nothing in the sandbox, and a wait for a file of the build's past
+    /// the fetcher's silence without its word.
+    Waiting(atomos_oci::fetch::Wait),
     /// Nothing in the sandbox: the build's own work.
     Itself,
 }
@@ -113,6 +152,18 @@ pub enum Running {
 /// nothing, for a limit under an hour, which carries no reason.
 fn because(why: Option<&str>) -> String {
     why.map_or_else(String::new, |why| format!(" ({why})"))
+}
+
+/// What a stage's waits for the build's files were credited, where they
+/// were: its clock left them out.
+fn besides(waited: Duration) -> String {
+    if waited.is_zero() {
+        return String::new();
+    }
+    format!(
+        ", besides the {} it waited for the build's files",
+        Spoken(waited)
+    )
 }
 
 /// What was running when a stage went past its limit, and what became of it.
@@ -126,6 +177,21 @@ fn ended(running: &Running) -> String {
         Running::Program { command, process } => {
             format!("`{command}` (process {process}) was running, and was ended")
         }
+        Running::Waiting(wait) => {
+            let rate = u128::from(wait.came) * 1_000 / wait.lasted.as_millis().max(1);
+            format!(
+                "the build was waiting for {} ({} bytes): {} bytes came, of its files or from \
+                 their host, in {}, {rate} bytes a second, and none for {}, past the {} its \
+                 fetcher goes without one and still fetches; a wait cannot be interrupted, so \
+                 the build ends",
+                wait.url,
+                wait.size,
+                wait.came,
+                Spoken(wait.lasted),
+                Spoken(wait.quiet),
+                Spoken(wait.silence)
+            )
+        }
         Running::Itself => "the build's own work was running, which cannot be interrupted, so \
                             the build ends"
             .to_owned(),
@@ -138,26 +204,33 @@ fn ended(running: &Running) -> String {
 ///
 /// `work` is handed the [`Progress`] to say to: the one given, watched.
 /// `bounds` has a bound for every stage it says begins.
+///
+/// `waits` are the build's waits for its files, of its fetch scheduler:
+/// no stage's clock counts them but a silence past the fetcher's own
+/// bound. Every build is given them, the image's and the programs', so
+/// none is held to a wall its fetcher does not keep.
 pub fn within<T>(
     bounds: &[Bound],
-    (progress, sandbox): (&dyn Progress, &dyn Sandbox),
+    (progress, sandbox, waits): (&dyn Progress, &dyn Sandbox, &dyn Waits),
     ends: Option<&Ends<'_>>,
     work: impl FnOnce(&dyn Progress) -> T,
 ) -> (T, Option<Overran>) {
-    held_to(bounds, (progress, sandbox), (ends, GRACE), work)
+    held_to(bounds, (progress, sandbox, waits), (ends, GRACE), work)
 }
 
 /// [`within`], a stage whose programs were ended given `grace` to end
 /// itself.
 fn held_to<T>(
     bounds: &[Bound],
-    (progress, sandbox): (&dyn Progress, &dyn Sandbox),
+    (progress, sandbox, waits): (&dyn Progress, &dyn Sandbox, &dyn Waits),
     (ends, grace): (Option<&Ends<'_>>, Duration),
     work: impl FnOnce(&dyn Progress) -> T,
 ) -> (T, Option<Overran>) {
     let watch = Watch {
         bounds,
         to: progress,
+        waits,
+        credited: Mutex::default(),
         grace,
         state: Mutex::new(State::default()),
         changed: Condvar::new(),
@@ -177,16 +250,29 @@ fn held_to<T>(
 struct Watch<'a> {
     bounds: &'a [Bound],
     to: &'a dyn Progress,
+    /// The build's waits for its files.
+    waits: &'a dyn Waits,
+    /// The most they were credited yet.
+    credited: Mutex<Duration>,
     /// How long a stage whose programs were ended has to end itself.
     grace: Duration,
     state: Mutex<State>,
     changed: Condvar,
 }
 
+/// A stage under way: when it has to have ended by its own clock, and what
+/// the build's waits were credited as it began -- what they are credited
+/// since moves that later.
+#[derive(Clone, Copy)]
+struct Clock {
+    due: Instant,
+    credited: Duration,
+}
+
 #[derive(Default)]
 struct State {
-    /// Each stage under way, by its place, and when it has to have ended.
-    deadlines: BTreeMap<usize, Instant>,
+    /// Each stage under way, by its place.
+    deadlines: BTreeMap<usize, Clock>,
     /// What a stage may take besides its bound's limit.
     more: BTreeMap<usize, Duration>,
     /// The first stage that did not, once it has been dealt with.
@@ -198,8 +284,11 @@ struct State {
 impl Progress for Watch<'_> {
     fn began(&self, stage: usize) {
         if let Some(limit) = self.limit(stage) {
-            let deadline = Instant::now() + limit.duration();
-            self.state().deadlines.insert(stage, deadline);
+            let clock = Clock {
+                due: Instant::now() + limit.duration(),
+                credited: self.waited().credited,
+            };
+            self.state().deadlines.insert(stage, clock);
             self.changed.notify_all();
         }
         self.to.began(stage);
@@ -222,6 +311,17 @@ impl Watch<'_> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// What the build's waits for its files have come to: nothing, where
+    /// it fetched none -- credited the most they ever were, so that no
+    /// deadline moves back (a fetcher dropped forgets its waits).
+    fn waited(&self) -> atomos_oci::fetch::Waited {
+        let mut waited = self.waits.read();
+        let mut credited = self.credited.lock().unwrap_or_else(PoisonError::into_inner);
+        *credited = (*credited).max(waited.credited);
+        waited.credited = *credited;
+        waited
+    }
+
     /// A stage's limit, with what it was allowed besides.
     fn limit(&self, stage: usize) -> Option<Limit> {
         let more = self.state().more.get(&stage).copied().unwrap_or_default();
@@ -233,18 +333,30 @@ impl Watch<'_> {
     /// build ends with it.
     fn keep(&self, sandbox: &dyn Sandbox, ends: Option<&Ends<'_>>) {
         let mut held = self.state();
-        let stage = loop {
+        let (stage, waited, credited) = loop {
             if held.done {
                 return;
             }
             let now = Instant::now();
-            match held.deadlines.iter().min_by_key(|(_, when)| **when) {
-                Some((due, when)) if *when <= now => break *due,
-                Some((_, when)) => {
-                    let wait = *when - now;
+            // Credited only ever more: a deadline read now is never
+            // earlier than it will be, and is waited for, then read again.
+            let waited = self.waited();
+            let since = |clock: &Clock| waited.credited.saturating_sub(clock.credited);
+            match held
+                .deadlines
+                .iter()
+                .map(|(stage, clock)| (*stage, clock.due + since(clock), since(clock)))
+                .min_by_key(|(_, when, _)| *when)
+            {
+                Some((stage, when, credited)) if when <= now => break (stage, waited, credited),
+                Some((_, when, _)) => {
+                    let mut left = when - now;
+                    if waited.current.is_some() {
+                        left = left.max(WAITING_LOOKS);
+                    }
                     held = self
                         .changed
-                        .wait_timeout(held, wait)
+                        .wait_timeout(held, left)
                         .unwrap_or_else(PoisonError::into_inner)
                         .0;
                 }
@@ -266,9 +378,13 @@ impl Watch<'_> {
             running = found(helpers);
             ended = end(helpers);
         });
+        if let (Running::Itself, Some(wait)) = (&running, waited.current) {
+            running = Running::Waiting(wait);
+        }
         let overran = Overran {
             what,
             limit,
+            waited: credited,
             running,
         };
         tracing::error!("{overran}");
@@ -456,6 +572,15 @@ mod tests {
     /// helper, whose children are what it runs.
     struct Helper(Mutex<Vec<u32>>);
 
+    /// The waits of a build that fetches nothing: none.
+    struct Unwaited;
+
+    impl super::Waits for Unwaited {
+        fn read(&self) -> atomos_oci::fetch::Waited {
+            atomos_oci::fetch::Waited::default()
+        }
+    }
+
     impl Sandbox for Helper {
         fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
             Ok(())
@@ -479,12 +604,11 @@ mod tests {
         // unpacked, 153 seconds in all.
         let more = super::allowance(crate::index::Weight {
             packages: 602,
-            fetched: 259 << 20,
             installed: 1096 << 10,
         });
-        assert_eq!(more, Duration::from_millis(259_000 + 657_600));
+        assert_eq!(more, Duration::from_millis(657_600));
         let limit = Limit::minutes(2).and(more);
-        assert_eq!(limit.to_string(), "17 min 17 s");
+        assert_eq!(limit.to_string(), "12 min 58 s");
         assert_eq!(
             super::allowance(crate::index::Weight::default()),
             Duration::ZERO
@@ -517,6 +641,7 @@ mod tests {
         let overran = Overran {
             what: "step \"Install OpenSSH server\" (module ssh)".to_owned(),
             limit: Limit::minutes(2),
+            waited: Duration::ZERO,
             running: Running::Script {
                 package: "openssh-server".to_owned(),
                 script: "postinst".to_owned(),
@@ -545,7 +670,7 @@ mod tests {
     fn stages_within_their_limits_are_left_alone() {
         let bounds = [bound("one", 30), bound("two", 30)];
         let sandbox = Helper(Mutex::new(Vec::new()));
-        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
             progress.ended(0, Ended::Ran);
             progress.began(1);
@@ -572,7 +697,7 @@ mod tests {
         let bounds = [bound("one", 30)];
         let heard = Heard(Mutex::new(Vec::new()));
         let sandbox = Helper(Mutex::new(Vec::new()));
-        let ((), _) = within(&bounds, (&heard, &sandbox), None, |progress| {
+        let ((), _) = within(&bounds, (&heard, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
             progress.ended(0, Ended::Ran);
         });
@@ -596,7 +721,7 @@ mod tests {
         });
         let bounds = [bound("step \"Install demo\" (module demo)", 1)];
         let started = Instant::now();
-        let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+        let (status, overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
             // The stage's run: over when its helper is.
             let status = helper.wait().unwrap();
@@ -630,7 +755,7 @@ mod tests {
         let bounds = [bound("step \"Install\"", 1)];
         let sandbox = Helper(Mutex::new(Vec::new()));
         let started = Instant::now();
-        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.allows(0, Duration::from_mins(1));
             progress.began(0);
             #[expect(
@@ -654,7 +779,7 @@ mod tests {
         let (looking, looked) = mpsc::channel();
         let sandbox = Looked(looking);
         let started = Instant::now();
-        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.allows(0, Duration::from_secs(1));
             progress.began(0);
             // Over once the watchdog has looked at what runs, past both.
@@ -680,13 +805,18 @@ mod tests {
             let _ = telling.send(overran.clone());
         };
         let started = Instant::now();
-        let (told, overran) = within(&bounds, (&Silent, &sandbox), Some(&ends), |progress| {
-            progress.began(0);
-            // Stuck, until the build is told to end.
-            hearing
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("the build told to end")
-        });
+        let (told, overran) = within(
+            &bounds,
+            (&Silent, &sandbox, &Unwaited),
+            Some(&ends),
+            |progress| {
+                progress.began(0);
+                // Stuck, until the build is told to end.
+                hearing
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("the build told to end")
+            },
+        );
         let overran = overran.expect("past its limit");
         assert_eq!(overran.running, Running::Itself);
         assert_eq!(told, overran);
@@ -698,6 +828,7 @@ mod tests {
         let overran = Overran {
             what: "stage \"Compress\"".to_owned(),
             limit: Limit::seconds(30),
+            waited: Duration::ZERO,
             running: Running::Program {
                 command: "xz -9".to_owned(),
                 process: 42,
@@ -714,7 +845,7 @@ mod tests {
     fn a_stage_without_a_bound_is_passed_on_and_not_watched() {
         let heard = Heard(Mutex::new(Vec::new()));
         let sandbox = Helper(Mutex::new(Vec::new()));
-        let ((), overran) = within(&[], (&heard, &sandbox), None, |progress| {
+        let ((), overran) = within(&[], (&heard, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
             progress.ended(0, Ended::Ran);
         });
@@ -881,7 +1012,7 @@ mod tests {
         let started = Instant::now();
         let (told, overran) = held_to(
             &bounds,
-            (&Silent, &sandbox),
+            (&Silent, &sandbox, &Unwaited),
             (Some(&ends), grace),
             |progress| {
                 progress.began(0);
@@ -916,7 +1047,7 @@ mod tests {
         let bounds = [bound("stage \"Compress\"", 1)];
         let (looking, looked) = mpsc::channel();
         let sandbox = Looked(looking);
-        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
             // Over once what runs has been looked at.
             looked
@@ -926,5 +1057,196 @@ mod tests {
         let overran = overran.expect("past its limit");
         assert_eq!(overran.running, Running::Itself);
         assert_eq!(overran.what, "stage \"Compress\"");
+    }
+
+    /// A wait for the build's files, as a test stands for one.
+    fn wait(came: u64, (lasted, quiet): (u64, u64)) -> atomos_oci::fetch::Wait {
+        atomos_oci::fetch::Wait {
+            url: "https://archive.test/pool/l/libllvm19.deb".to_owned(),
+            size: 25_978_316,
+            lasted: Duration::from_secs(lasted),
+            came,
+            quiet: Duration::from_secs(quiet),
+            silence: Duration::from_secs(2550),
+        }
+    }
+
+    #[test]
+    fn the_report_names_a_wait_by_its_address_its_bytes_and_their_rate() {
+        let overran = Overran {
+            what: "step \"Install the desktop\" (module desktop)".to_owned(),
+            limit: Limit::minutes(2),
+            waited: Duration::from_mins(38),
+            running: Running::Waiting(wait(1_000_000, (2600, 2560))),
+        };
+        assert_eq!(
+            overran.to_string(),
+            "step \"Install the desktop\" (module desktop) exceeded its limit of 2 min, besides \
+             the 38 min it waited for the build's files: the build was waiting for \
+             https://archive.test/pool/l/libllvm19.deb (25978316 bytes): 1000000 bytes came, of \
+             its files or from their host, in 43 min 20 s, 384 bytes a second, and none for 42 \
+             min 40 s, past the 42 min 30 s its fetcher goes without one and still fetches; a \
+             wait cannot be interrupted, so the build ends"
+        );
+    }
+
+    /// Waits whose bytes still come: credited all the time since `since`,
+    /// and said to `looked` each time they are read.
+    struct Advancing {
+        since: Instant,
+        looked: Mutex<mpsc::Sender<Instant>>,
+    }
+
+    impl super::Waits for Advancing {
+        fn read(&self) -> atomos_oci::fetch::Waited {
+            let now = Instant::now();
+            let _ = self.looked.lock().unwrap().send(now);
+            atomos_oci::fetch::Waited {
+                credited: now - self.since,
+                current: Some(wait(1, (0, 0))),
+            }
+        }
+    }
+
+    #[test]
+    fn a_stage_waiting_for_files_whose_bytes_still_come_is_never_past_its_limit() {
+        let bounds = [bound("step \"Install the desktop\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let (looking, looked) = mpsc::channel();
+        let waits = Advancing {
+            since: Instant::now(),
+            looked: Mutex::new(looking),
+        };
+        let began = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+            progress.began(0);
+            // Waiting, until the watchdog has looked at the waits twice its
+            // limit after the stage began -- past its own limit, credited.
+            while looked
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("looked at")
+                < began + Duration::from_secs(2)
+            {}
+            progress.ended(0, Ended::Ran);
+        });
+        assert_eq!(overran, None);
+        assert!(began.elapsed() >= Duration::from_secs(2));
+    }
+
+    /// Waits credited nothing more, a wait under way whose bytes stopped.
+    struct Stopped(atomos_oci::fetch::Wait);
+
+    impl super::Waits for Stopped {
+        fn read(&self) -> atomos_oci::fetch::Waited {
+            atomos_oci::fetch::Waited {
+                credited: Duration::from_secs(7),
+                current: Some(self.0.clone()),
+            }
+        }
+    }
+
+    #[test]
+    fn a_wait_silent_past_the_fetchers_bound_ends_the_build_naming_what_it_waited_for() {
+        let bounds = [bound("step \"Install the desktop\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let waits = Stopped(wait(4096, (90, 80)));
+        let (telling, hearing) = mpsc::channel();
+        let ends = |overran: &Overran| {
+            let _ = telling.send(overran.clone());
+        };
+        let began = Instant::now();
+        let (told, overran) = within(
+            &bounds,
+            (&Silent, &sandbox, &waits),
+            Some(&ends),
+            |progress| {
+                progress.began(0);
+                hearing
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("the build told to end")
+            },
+        );
+        let overran = overran.expect("past its limit");
+        assert_eq!(told, overran);
+        assert_eq!(overran.running, Running::Waiting(wait(4096, (90, 80))));
+        assert_eq!(
+            overran.waited,
+            Duration::ZERO,
+            "nothing credited since it began"
+        );
+        assert!(began.elapsed() >= Duration::from_secs(1));
+    }
+
+    /// The fetcher's own waits, at a stand-in archive: a stage whose limit
+    /// is a fraction of its fetch from a host that sends its file at a slow
+    /// steady rate is never past it, and has the file; one whose host stands
+    /// still is given up by the fetcher, in its words, within its own
+    /// bounds -- never by the stage's limit, which its waits move.
+    #[test]
+    fn a_stage_fetching_from_a_slow_archive_ends_by_the_fetchers_word() {
+        use atomos_oci::fetch::{Error, Scheduler, Settings, Wanted};
+        use atomos_testkit::hosted::{Fault, Hosted};
+
+        let host = Hosted::start();
+        let cache = tempfile::tempdir().expect("a directory of the test's own");
+        let wanted = |path: &str, content: &[u8], fault| {
+            host.host(path, content.to_vec(), fault);
+            let sha256 = hex::encode(atomos_cryptography::digest::sha256(content));
+            Wanted {
+                sources: vec![host.url(path)],
+                into: cache.path().join(format!("{sha256}.deb")),
+                sha256,
+                size: content.len() as u64,
+                need: 1,
+            }
+        };
+        // Two seconds at its rate; the stage is given one.
+        let slow = wanted(
+            "/pool/slow.deb",
+            &vec![7; 20_000],
+            Fault {
+                slow: Some(10_000),
+                ..Fault::default()
+            },
+        );
+        let still = wanted(
+            "/pool/still.deb",
+            &vec![8; 20_000],
+            Fault {
+                cut_after: Some(0),
+                still: true,
+                ..Fault::default()
+            },
+        );
+        let fetcher = Scheduler::new(Settings {
+            still: Duration::from_millis(300),
+            slowest: 1_000,
+            body_at_least: Duration::from_millis(100),
+            pause: Duration::from_millis(10),
+            ..Settings::default()
+        })
+        .fetcher();
+        let waits = fetcher.waits();
+        let bounds = [bound("step \"Install the desktop\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let began = Instant::now();
+        let ((had, given_up), overran) =
+            within(&bounds, (&Silent, &sandbox, &waits), None, |progress| {
+                progress.began(0);
+                let had = fetcher.have(&slow).map(|_| ());
+                let given_up = fetcher.have(&still).map(|_| ());
+                progress.ended(0, Ended::Ran);
+                (had, given_up)
+            });
+        assert_eq!(overran, None, "past its limit");
+        assert!(began.elapsed() >= Duration::from_secs(2));
+        had.expect("the slow file had");
+        assert!(
+            matches!(&given_up, Err(Error::Unfetched { url, why })
+                if *url == still.sources[0]
+                    && why.starts_with("stood still: nothing came for 300ms after 0 bytes in ")
+                    && why.ends_with(" bytes a second")),
+            "{given_up:?}"
+        );
     }
 }

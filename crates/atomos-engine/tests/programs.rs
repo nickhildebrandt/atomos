@@ -48,7 +48,7 @@ use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_test_harness::Threads;
 use atomos_testkit::served::Served;
 
-use common::offline::{Installs, ROOM, Seen, fixtures};
+use common::offline::{Installs, LIMIT, ROOM, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -204,6 +204,7 @@ fn compiled(
             reference: false,
             seen: Seen::default(),
             room: ROOM,
+            limit: LIMIT,
         })],
         &["installs"],
     );

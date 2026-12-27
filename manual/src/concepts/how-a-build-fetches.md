@@ -141,7 +141,8 @@ rename: it alone writes the file's partial files, and joins them into a
 file of its own before the rename. The second waits, then finds the file in
 its place, or, where the first stopped halfway, takes the lock and goes on
 from where the first stopped. A build that holds the lock and writes
-nothing for longer than all its attempts may take is waited for no longer:
+nothing for longer than all its attempts may go without a byte is waited
+for no longer:
 the second build fails that file, saying another build holds it. The lock
 is a `flock(2)` lock, so the system releases it when a build is killed.
 Every partial file is opened without following a symbolic link, and is
@@ -154,6 +155,29 @@ another build holds, nor what that build is writing or going on with. A
 lock taken from under its holder by anything else is noticed before the
 rename, and nothing written under it is kept: the file fails, and is never
 handed out as another.
+
+## A slow line
+
+How long the packages take depends on the line, which no build knows
+beforehand. atomos waits out any line of 128 KiB a second or more, about
+1 Mbit/s: that is the floor of the whole line, shared by every transfer
+at once, to whichever host, never of each transfer -- sixteen transfers on a line of
+2 Mbit/s bring about 15 KiB a second each, and each is held to its share,
+8 KiB, counted as it is asked: those in flight, and those waiting that
+start with it. A transfer slower than its share is asked again from its
+last byte; one that stands still for 30 seconds is too. A part of a file the
+server cut off after a quarter of a mebibyte or more came at its share is
+asked again at once, and that costs none of its four attempts: servers end slow answers, and
+a line that still brings the file is no reason to give it up. A file whose last
+attempt is still too slow fails the build with the address, the bytes
+that came and their rate.
+
+The time limit of a step counts its own work, never its wait for its
+files: bytes that still come are no hang. A wait whose bytes stop ends by
+the fetcher's word -- the file, or why not -- within the longest the
+fetcher goes without a byte and still fetches. So a build on a slow line
+takes as long as its line needs, and one on a line too slow, or a host
+that stopped answering, says so with the address it waited for.
 
 ## Waiting for Debian's snapshot archive
 

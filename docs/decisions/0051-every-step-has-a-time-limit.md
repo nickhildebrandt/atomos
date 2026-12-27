@@ -87,3 +87,35 @@ the owner, 2026-12-23), so the plugin manifest's limit and the field the
 plugin interface was to gain fall. A module someone adds to atomos's
 code makes its steps through `Step::new` like every module, and the
 compiler is the check for it as well.
+
+## Amended 2026-12-27: a build's waits for its files
+
+The coordinator's ruling on the packagefloor review, 2026-12-27
+(M15.139, [measurement 0452](../measurements/0452-the-packages-on-a-slow-line.md)).
+A step that installs packages was given its fetching at a mebibyte a
+second, and on a line under 8 Mbit/s the stage ended a build whose
+packages still came. The fetcher holds every body to its own floor and
+says why it gives one up; a second wall that guesses the line's speed
+can only end a build that still gains.
+
+- **What a stage's clock leaves out.** The time the build waits for its
+  files, as its fetch scheduler counts it (`atomos_oci::fetch::Waits`): a
+  wait begins when a step asks for a file not yet in its place, and is
+  credited, to every stage under way, all its time but a silence past
+  the longest the fetcher goes without a byte and still fetches
+  (`fetch::Settings::silence`, 42 min 30 s for one source). A step's
+  limit counts its own work alone: its unpacking allowance is 600 ms a
+  mebibyte, and no fetching.
+- **Why a deadline that moves is still a deadline.** Each credit is
+  bounded by bytes received: a wait's credit stops once neither its files
+  nor their host have sent a byte for longer than the fetcher's bound,
+  and the fetcher gives up a body that comes slower than its share of the
+  floor or stands still. So a wait that hears nothing ends the stage as
+  any hang does, and the report names the file, its bytes and their
+  rate. The watchdog takes the most it was ever credited, so a
+  deadline never moves back.
+- **Where it holds.** Every build the watchdog holds is given its
+  scheduler's waits -- the image's, its assembly, its recipes and the
+  programs' -- as `watchdog::within` takes them, so none can be held to
+  a wall its fetcher does not keep. A long limit is still justified where
+  it is set; a wait is no limit and is listed nowhere.
