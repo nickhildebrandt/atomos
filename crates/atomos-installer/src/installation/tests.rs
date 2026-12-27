@@ -302,6 +302,85 @@ fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_o
     assert_eq!(held_by(&declared), Ok(()));
 }
 
+/// A PCI function of the display class at `address` under the machine
+/// `root`, of `vendor` and `device`, as the kernel lays its files out.
+fn a_graphics_card(root: &Path, address: &str, vendor: &str, device: &str) {
+    let at = root.join("sys/bus/pci/devices").join(address);
+    for (file, said) in [
+        ("class", "0x030000"),
+        ("vendor", vendor),
+        ("device", device),
+    ] {
+        put(&at.join(file), format!("{said}\n").as_bytes());
+    }
+}
+
+/// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
+#[test]
+fn nvidia_s_cards_alone_are_refused_a_screen_before_anything_is_written() {
+    // Decision 0407, with the coordinator's rulings on the review's
+    // findings 3 and 4: an image that draws a session on the screen is
+    // refused on a machine with at least one graphics card, every one of
+    // them NVIDIA's, in one plain sentence naming the card by its model
+    // where udev's database named it -- carried on a machine with no card
+    // in PCI at all, which draws in software, and on one with another card
+    // beside NVIDIA's.
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("machine");
+    let output = atomos_output::Output::new(false);
+    let built = uki("roothash=00");
+    let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
+    let image = [1; 4096];
+    let mut declared = crate::declared::tests::declared("gw", Vec::new());
+    declared.hardware = asked(1);
+    for level in [
+        &mut declared.hardware.minimum,
+        &mut declared.hardware.recommended,
+    ] {
+        level.capabilities.insert(Capability::Graphics);
+    }
+    let needs = Needs::declared(&declared, &Level::default(), &built, Running::TheImage);
+    let held_here = || {
+        hardware_held(
+            &Image {
+                declared: &declared,
+                needs: &needs,
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image),
+            },
+            &Destination::This,
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    a_machine(&root, 32, 1);
+    assert_eq!(held_here(), Ok(()), "no card in PCI at all");
+    a_graphics_card(&root, "0000:01:00.0", "0x10de", "0x2520");
+    put(
+        &root.join("run/udev/data/+pci:0000:01:00.0"),
+        b"E:ID_VENDOR_FROM_DATABASE=NVIDIA Corporation\n\
+          E:ID_MODEL_FROM_DATABASE=GA106M [GeForce RTX 3060 Mobile / Max-Q]\n",
+    );
+    assert_eq!(
+        held_here(),
+        Err(
+            "this machine does not carry the image, and nothing has been written: This \
+             computer has only an NVIDIA graphics card (GeForce RTX 3060 Mobile / Max-Q, \
+             10de:2520). atomos 1.0 does not support NVIDIA cards, so it cannot show a desktop \
+             or a kiosk here."
+                .to_owned()
+        )
+    );
+    a_graphics_card(&root, "0000:00:02.0", "0x8086", "0xa7a0");
+    assert_eq!(held_here(), Ok(()), "Intel's beside NVIDIA's");
+}
+
 /// A disk `nvme0n1` of `bytes` under the machine `root`, as the kernel
 /// lays a namespace out beneath its controller, `nvme0`, whose transport
 /// is `transport`: `pcie`, or a fabric's.
