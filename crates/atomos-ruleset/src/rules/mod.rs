@@ -400,6 +400,14 @@ pub enum Field {
     ConnectionDirection,
     /// `ct original proto-dst`: the port the connection began to.
     OriginalDestinationPort,
+    /// `meta skuid`: the account whose process opened the socket a packet
+    /// leaves by, compared by its name. A packet of no such socket -- one
+    /// the kernel sends itself, an ICMP error or a reset -- has no owner,
+    /// and no test of it holds, `!=` or not: the kernel ends the rule
+    /// there. An arriving packet may carry its socket already (the kernel's
+    /// early demultiplexing), so the evaluation of what arrives leaves its
+    /// owner open.
+    SocketUser,
 }
 
 impl Field {
@@ -427,6 +435,7 @@ impl Field {
             Self::ConnectionState => "ct state",
             Self::ConnectionDirection => "ct direction",
             Self::OriginalDestinationPort => "ct original proto-dst",
+            Self::SocketUser => "meta skuid",
         }
     }
 }
@@ -434,7 +443,7 @@ impl Field {
 /// The values a field is compared with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Values {
-    /// Interface names.
+    /// Names: of interfaces, or of accounts.
     Names(Vec<String>),
     /// Closed intervals of the field's numbers.
     Intervals(Vec<Interval>),

@@ -359,15 +359,17 @@ impl Kind {
             Self::Group => "group",
         }
     }
+}
 
-    /// The entries base-passwd's master file of this kind has, each read
-    /// as an entry of its database (`atomos_accounts`).
-    fn entries(self) -> impl Iterator<Item = Identity<'static>> {
-        match self {
-            Self::User => Database::Passwd.identities(PASSWD),
-            Self::Group => Database::Group.identities(GROUP),
-        }
+/// The accounts or the groups base-passwd's master file of this kind fixes,
+/// each by its name and its id, read as entries of their database
+/// (`atomos_accounts`): what every Debian system has, with those ids.
+pub fn fixed(kind: Kind) -> impl Iterator<Item = (&'static str, u32)> {
+    match kind {
+        Kind::User => Database::Passwd.identities(PASSWD),
+        Kind::Group => Database::Group.identities(GROUP),
     }
+    .map(|identity: Identity<'static>| (identity.name, identity.id))
 }
 
 /// What makes an account no configuration declares.
@@ -382,8 +384,8 @@ pub enum Maker {
 /// What makes this user or group, if anything in Debian does.
 #[must_use]
 pub fn maker(kind: Kind, name: &str) -> Option<Maker> {
-    if let Some(identity) = kind.entries().find(|identity| identity.name == name) {
-        return Some(Maker::Fixed(identity.id));
+    if let Some((_, id)) = fixed(kind).find(|(fixed, _)| *fixed == name) {
+        return Some(Maker::Fixed(id));
     }
     packaged(kind)
         .find(|(listed, _)| *listed == name)
@@ -396,14 +398,16 @@ pub fn maker(kind: Kind, name: &str) -> Option<Maker> {
 pub fn nearest(kind: Kind, name: &str) -> Vec<&'static str> {
     near::nearest(
         name,
-        kind.entries()
-            .map(|identity| identity.name)
+        fixed(kind)
+            .map(|(fixed, _)| fixed)
             .chain(packaged(kind).map(|(listed, _)| listed)),
     )
 }
 
-/// Every account of this kind the packages create, with the packages.
-fn packaged(kind: Kind) -> impl Iterator<Item = (&'static str, &'static str)> {
+/// Every account or group of this kind the packages create, with the
+/// packages, separated by commas: decision 0026's second table, which gives
+/// no ids -- a package's account is given one when it is installed.
+pub fn packaged(kind: Kind) -> impl Iterator<Item = (&'static str, &'static str)> {
     PACKAGED
         .lines()
         .filter(|line| !line.starts_with('#'))
@@ -657,8 +661,8 @@ pub fn kept(
 #[cfg(test)]
 mod tests {
     use super::{
-        Kind, Maker, PEOPLE, SERVICES, derived, first_free, id, maker, nearest, release, shared,
-        unshared,
+        Kind, Maker, PEOPLE, SERVICES, derived, first_free, fixed, id, maker, nearest, packaged,
+        release, shared, unshared,
     };
 
     #[test]
@@ -754,7 +758,7 @@ mod tests {
             std::collections::BTreeMap::from([(469, "atomos-time-steer")])
         );
         assert!(
-            Kind::User.entries().all(|identity| identity.id != 469),
+            fixed(Kind::User).all(|(_, id)| id != 469),
             "base-passwd fixes 469"
         );
         // svc709 leads to 469 among services, as the steerer's name does.
@@ -891,6 +895,21 @@ mod tests {
         assert_eq!(maker(Kind::Group, "sshd"), None);
         assert_eq!(maker(Kind::User, "postgress"), None);
         assert_eq!(release(), "trixie");
+    }
+
+    #[test]
+    fn both_tables_are_read_whole_by_name_with_their_ids_or_their_packages() {
+        // base-passwd's, from its first line to its last, with their ids.
+        assert_eq!(fixed(Kind::User).next(), Some(("root", 0)));
+        assert_eq!(fixed(Kind::User).last(), Some(("nobody", 65534)));
+        assert_eq!(fixed(Kind::Group).last(), Some(("nogroup", 65534)));
+        // The packages', each kind of its own: Unbound's account and group,
+        // made by its package; openssh-server's user without a group.
+        assert!(packaged(Kind::User).any(|made| made == ("unbound", "unbound")));
+        assert!(packaged(Kind::Group).any(|made| made == ("unbound", "unbound")));
+        assert!(packaged(Kind::User).any(|(name, _)| name == "sshd"));
+        assert!(!packaged(Kind::Group).any(|(name, _)| name == "sshd"));
+        assert!(!packaged(Kind::User).any(|(name, _)| name.starts_with('#')));
     }
 
     #[test]
