@@ -8,7 +8,7 @@
 //! application library takes the hand-over to the one instance; until
 //! then GLib reads them.
 
-use atomos_arguments::{Command, FAILURE, Program, SUCCESS, USAGE};
+use atomos_arguments::{APP_SERVICE, Command, FAILURE, Program, SUCCESS, USAGE};
 
 /// The Camera's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -25,6 +25,7 @@ static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "Shows the camera's picture, and takes pictures and videos of it. A second \
                   start shows the window of the first.",
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named("atomos-camera", "Take pictures and videos")
 };
