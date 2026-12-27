@@ -676,8 +676,8 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
     );
     // Said in the journal too, with its code and status, once the
     // service is done.
-    let said = world.said.clone();
-    world.end().expect("the service ends with its bus");
+    let (ended, said) = world.ended();
+    ended.expect("the service ends with its bus");
     assert!(
         said.of(&CONSOLE_HOST_SHELL_ENDED)
             .iter()
