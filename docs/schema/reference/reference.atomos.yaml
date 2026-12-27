@@ -548,7 +548,8 @@ tests:
   - name: debian-found
     # The machine's resolver answers the name.
     resolves: deb.debian.org
-    # At its address on this network. Default: on `from`.
+    # At its address on this network, which is `from` itself: a client
+    # reaches the machine on its own network alone. Default: on `from`.
     network: lan
     # Marked authenticated. Default: false.
     authenticated: true
