@@ -564,6 +564,35 @@ fn has_mark(line: &[u8]) -> bool {
     line.windows(MARK.len()).any(|window| window == MARK)
 }
 
+/// The files the lists' rule over the change, C-LISTS-2, reads of every
+/// commit to prove a debt of the registry paid ([`paid`]), as pathspecs:
+/// the translations the desktop kit writes, the files whose debt (roadmap
+/// M0.173) is paid so far. A row of any other file is proven paid by
+/// nothing, and its debt made data stays a widening.
+pub(crate) const PAID_PLACES: [&str; 2] =
+    [":(glob)crates/*/po/*.pot", ":(glob)crates/*/po/LINGUAS"];
+
+/// Whether the row at `line` of the registry `text` admits no breach in
+/// `tree`: it says no `unmarked:` and is no debt, and every file of `tree`
+/// it names -- one at least -- carries the mark as this rule reads it. The
+/// lists' rule over the change, C-LISTS-2, takes this as its proof that a
+/// debt of the registry is paid rather than made data (the coordinator,
+/// 2026-12-27): a proof read from the tree, which no text of a row can
+/// claim.
+pub(crate) fn paid(tree: &Tree, text: &str, line: usize) -> bool {
+    let Some(row) = read(text).into_iter().find(|row| row.line == line) else {
+        return false;
+    };
+    if row.debt || row.keys.contains_key("unmarked") {
+        return false;
+    }
+    let mut files = tree
+        .under(PLACES)
+        .filter(|(path, _)| *path != REGISTRY && row.names(path))
+        .peekable();
+    files.peek().is_some() && files.all(|(_, bytes)| marking(&row, bytes).is_none())
+}
+
 /// A row of the registry, as the driver's `cargo xtask generate` reads it:
 /// the path it names and the command that writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
