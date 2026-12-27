@@ -365,6 +365,10 @@ fn engine_scored(service: &Service) -> (bool, String, String) {
 /// same unit granted either capability its reconciler holds is over it.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_an_engine_under_its_ceiling_and_one_given_a_capability_over_it() {
     let (passes, score, said) = engine_scored(&unit(RECONCILER, 1));
     assert!(

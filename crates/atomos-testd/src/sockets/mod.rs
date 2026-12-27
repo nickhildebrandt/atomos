@@ -1201,6 +1201,7 @@ pub(crate) fn said(after: &str, claims: &[crate::claim::Claim]) {
 
 /// What [`said`] does, the lines said on `serial`.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

@@ -194,6 +194,10 @@ const TIMERS_STARTED: &str = "Reached target timers.target";
 const PATIENCE: u32 = 600;
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more() {
     let at = workspace();
     let own = pooled_built_laying(&at, &set_aside());
@@ -317,6 +321,7 @@ fn set_aside() -> Vec<Laid> {
 /// ([`UNSTARTED`]), and root logged in. The machine, the port its SSH is
 /// reached at, and root's key.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]

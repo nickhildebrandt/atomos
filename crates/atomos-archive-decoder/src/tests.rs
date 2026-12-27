@@ -13,7 +13,7 @@
 //! libzstd, and no zlib or libbz2.
 //!
 //! Every stream is written by atomos-archive-encoder, a development
-//! dependency, so that no encoder of a library is named here (C-FORMATS-1,
+//! dependency, so that no encoder of a library is named here (C-TECHNOLOGIES-1,
 //! decision 0114); LZW's by the tests' own encoder of its specification;
 //! and the streams that encoder does not write -- blocks flushed whole and
 //! the stream not ended, a reference before deflate's start -- bit for

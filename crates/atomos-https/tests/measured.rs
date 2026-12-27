@@ -285,6 +285,10 @@ fn per_request(case: Case, rounds: u32) -> Duration {
 /// --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the one client's driver, its connections or atomos-http's client machine change (decision 0405)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_one_client_s_time_per_request_in_every_case() {
     let named = std::env::var("ATOMOS_MEASURED_CASE").ok();
     let rounds = std::env::var("ATOMOS_MEASURED_ROUNDS")

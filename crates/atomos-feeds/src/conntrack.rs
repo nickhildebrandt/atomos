@@ -67,6 +67,10 @@ pub fn chosen<'a>(tracked: &'a [Tracked], cover: &[Network]) -> Vec<&'a Tracked>
 ///
 /// What the kernel or the socket said: a dump refused, or a delete refused
 /// for another reason than that the entry was gone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "tells the kernel's conntrack family over netlink which tracked connections to forget (ci/raw-datagram-senders.tsv)"
+)]
 pub fn forget(cover: &[Network]) -> Result<usize, std::io::Error> {
     if cover.is_empty() {
         return Ok(0);

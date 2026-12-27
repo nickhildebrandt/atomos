@@ -421,6 +421,10 @@ pub(crate) fn names(listed: &str) -> Vec<BusName> {
 /// What a dump of `protocol`'s family answers to the request `asked`
 /// makes, each message read by `read`, asked again where the kernel changed
 /// it meanwhile.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon asks the kernel's netlink families for the machine's sockets, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
     protocol: Protocol,
     asked: impl Fn() -> Q,

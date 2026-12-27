@@ -253,7 +253,7 @@ pub(crate) mod tests {
     #[test]
     #[expect(
         clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
+        reason = "a test's own server accepts its own client (decision 0381), and its test sends a frame to a card's socket by the address the directory gives it (ci/datagram-senders.tsv)"
     )]
     fn a_socket_under_a_directory_deeper_than_an_address_is_bound_connected_and_sent_to() {
         use std::io::{Read as _, Write as _};

@@ -827,6 +827,10 @@ fn a_thousand_entries_set_aside_are_seen_and_judging_and_writing_still_work() {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the judging of entries set aside changes"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_thousand_entries_set_aside_are_timed_beside_a_hundred() {
     // What judging and writing cost over a flood set aside: a thousand
     // against a hundred, each opened three times and the fastest taken.
