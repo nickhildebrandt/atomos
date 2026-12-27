@@ -42,11 +42,10 @@ pub(crate) fn init(
         crate::admin::recovery::Writing<'_>,
     ),
     (proprietary, facts): (Option<bool>, &Facts),
-    yes: bool,
+    asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
     let directory = directory.unwrap_or(Path::new("."));
-    let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
         .with_context(|| format!("finding {}", directory.display()))?;
     // A configuration, or a project's vault without one: init makes the
@@ -77,11 +76,22 @@ pub(crate) fn init(
     agents_planned(&agents_file)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let mail = crate::admin::mail_of(mail)?;
-    crate::admin::recovery::free_both(writing)?;
+    // Where the recovery key goes, and every secret init reads -- a file
+    // named checked without being read -- found before anything is asked
+    // or written (CLI-044, CLI-026).
+    let passphrase = crate::vault::Unread::from(crate::admin::passphrase_asked(
+        &crate::vault::key_file()?,
+        asking,
+    ));
+    let destination = crate::admin::recovery::ready_to_make(
+        writing,
+        &[&passphrase],
+        (asking.sources(), output),
+    )?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     // The project's consent, asked before anything is written: no answer, no
     // project (Q-521).
-    let proprietary = consented(proprietary, yes, output)?;
+    let proprietary = consented(proprietary, asking.yes(), output)?;
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
         path: path.to_owned(),
@@ -107,7 +117,7 @@ pub(crate) fn init(
     )
     .and_then(|()| {
         let own = crate::vault::administrator_key(asking)?;
-        crate::admin::recovery::made_with(&project, &own, writing, (asking, output))
+        crate::admin::recovery::made_with(&project, &own, &destination, (asking, output))
     });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
@@ -190,9 +200,9 @@ still decode H.264 and H.265. false is a weakening the project then
 acknowledges (docs/warnings/proprietary-left-out.md).
 Does the project take what is proprietary?";
 
-/// The project's consent: as `given` with `--proprietary`, or asked --
-/// never under `--yes`, where nobody is, and where nothing answers for the
-/// person.
+/// The project's consent: as `given` with `--proprietary`, or asked on the
+/// terminal -- never under `--yes`, where nobody is, nor without a terminal:
+/// nothing answers for the person.
 fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Error> {
     if let Some(given) = given {
         return Ok(given);
@@ -211,7 +221,10 @@ fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Er
                 &["true", "false"],
             )
         })
-        .context("asking whether the project takes what is proprietary")?;
+        .context(
+            "asking whether the project takes what is proprietary: say --proprietary true or \
+             --proprietary false",
+        )?;
     Ok(answered == "true")
 }
 

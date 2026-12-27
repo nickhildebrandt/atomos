@@ -1609,9 +1609,10 @@ fn the_command_line_reads_as_its_usage_says() {
 /// `atomos validate` saying the refusals of the round's file,
 /// `refused.<n>`, a build of the desks refused for their socket, and
 /// every other command run only as the administrator, its passphrase
-/// on its standard input.
+/// on its standard input, named there by `--passphrase-file -`.
 const OPERATED: &str = r#"case "$verb" in
-  admin|vault) printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
+  admin|vault) case "$(tail -n 1 asked.log) " in *" --passphrase-file - "*) ;; *) exit 10 ;; esac
+    printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
   validate)
     n=$(cat rounds 2>/dev/null || echo 0); echo $((n + 1)) > rounds
     [ -s "refused.$n" ] || exit 0
@@ -1619,6 +1620,7 @@ const OPERATED: &str = r#"case "$verb" in
 esac
 case "$(tail -n 1 asked.log)" in "build desk.atomos.yaml "*) echo 'error: ./desk.atomos.yaml:9:14: the network staff is bound to no socket, and this image is stateless' >&2; exit 1 ;; esac
 [ -n "$ATOMOS_ADMIN_KEY" ] || exit 8
+case "$(tail -n 1 asked.log) " in *" --passphrase-file - "*) ;; *) exit 10 ;; esac
 read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
 
 /// What the studio's `atomos validate` refuses, round by round, the
