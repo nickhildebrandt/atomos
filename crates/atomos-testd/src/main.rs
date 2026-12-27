@@ -40,8 +40,11 @@
 //! times what reading the system from its slot costs, as `read-cost`
 //! ([`read_cost`]). A breaker that sets a zone in a network's view of the
 //! resolver, and takes it away again, runs it as `view-local-zone` and
-//! `view-local-zone-remove`, over Unbound's control socket by atomos's own
-//! client ([`resolver`], decision 0313).
+//! `view-local-zone-remove`, and the claim that nothing leaves in the clear
+//! has the resolver forget the servers it found out of reach and list its
+//! authority zones as `flush-infra` and `list-auth-zones` -- each over
+//! Unbound's control socket by atomos's own client ([`resolver`], decision
+//! 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -383,17 +386,22 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
-        // A zone of a view of the machine's resolver set and taken away, as
-        // a breaker of a name a network's view answers asks (decision 0313).
-        Some("view-local-zone") => exited(
-            "view-local-zone",
-            resolver::view_local_zone(rest, std::path::Path::new(atomos_unbound_control::SOCKET)),
-        ),
-        Some("view-local-zone-remove") => exited(
-            "view-local-zone-remove",
-            resolver::view_local_zone_remove(
+        // The machine's resolver told over its control socket by atomos's
+        // own client: a breaker's zone of a network's view set and taken
+        // away, and what the claim that nothing leaves in the clear asks of
+        // it (`dns:nothing_in_the_clear`, decision 0313).
+        Some(
+            verb @ ("view-local-zone"
+            | "view-local-zone-remove"
+            | "flush-infra"
+            | "list-auth-zones"),
+        ) => exited(
+            verb,
+            resolver::verb(
+                verb,
                 rest,
                 std::path::Path::new(atomos_unbound_control::SOCKET),
+                &mut std::io::stdout(),
             ),
         ),
         // The kernel's PPP driven as a PPPoE client drives it, every
@@ -998,6 +1006,7 @@ mod tests {
             "ask-scanner",
             "view-local-zone",
             "view-local-zone-remove",
+            "flush-infra",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1005,6 +1014,11 @@ mod tests {
                 "{command}"
             );
         }
+        // And one that takes nothing, given something.
+        assert_eq!(
+            super::subcommand(&arguments(&["atomos-testd", "list-auth-zones", "all"])).map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
         // A DHCP server on a device there is none of: refused, and ended as
         // a failure.
         assert_eq!(

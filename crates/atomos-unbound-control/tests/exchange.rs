@@ -124,6 +124,30 @@ fn a_command_is_written_whole_and_unbound_s_answer_is_its_reply() {
     }
 }
 
+/// Verifies: REQ-UNBOUND-3, REQ-UNBOUND-22. Technique: partition. Oracle:
+/// specification. Nothing at all is the answer of a list of zones Unbound
+/// holds none of, and no answer to any other command.
+#[test]
+fn nothing_said_is_an_empty_list_of_zones_and_no_answer_to_another_command() {
+    let (socket, _directory, serving) = stand_in(Answering::With(Vec::new()));
+    assert_eq!(
+        tell(&socket, &Command::ListAuthZones, long()).expect("an answer"),
+        Reply::Said(String::new())
+    );
+    assert_eq!(
+        serving.join().expect("the stand-in"),
+        b"UBCT1 list_auth_zones\n"
+    );
+    let (socket, _directory, serving) = stand_in(Answering::With(Vec::new()));
+    let error = tell(&socket, &Command::Status, long()).expect_err("no answer");
+    assert!(
+        matches!(error, Error::Malformed(Malformed::Empty)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    serving.join().expect("the stand-in");
+}
+
 /// Verifies: REQ-UNBOUND-3. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_socket_nobody_listens_on_is_not_reached() {
