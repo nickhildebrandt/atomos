@@ -1534,7 +1534,7 @@ Each row names the rules it holds by their identifiers.
 | S-INSTANCE-4 | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the device vault's key, which the installer makes each device's |
 | S-INSTANCE-5 | The derivation of the hub's machines (`project::backups`): a single machine alone |
 | S-REACH-1, S-REACH-2, S-REACH-3, S-REACH-4 | The schema's types: `reachable_from` the one field that opens, each opening's networks resolved; the firewall's derivation |
-| S-SECRET-1 | The schema's `vault:` reference, checked at every field that holds one |
+| S-SECRET-1 | The schema's type for it, `VaultRef`: a field that holds a reference is of that type, which takes `vault:<entry>` and refuses any other text as the file is read -- at the value's line and column, never with the value or its length (`schema::vault_ref`) |
 | S-SECRET-2 | The reader of each field that holds a public key |
 | S-SECRET-3 | The check of a class's image (S-INSTANCE-4) |
 | S-SECRET-4 | The schema's types: no field of a remote login or service takes a password |
