@@ -37,7 +37,7 @@ fn laid(members: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 /// The names of `members`, as text.
-fn names(members: &[Member<'_>]) -> Vec<String> {
+fn member_names(members: &[Member<'_>]) -> Vec<String> {
     members
         .iter()
         .map(|member| String::from_utf8_lossy(member.name).into_owned())
@@ -103,7 +103,7 @@ fn what_dpkg_deb_builds_reads_as_its_three_members_whole() {
         let members = ar::read(&deb, Dialect::Debian)
             .unwrap_or_else(|error| panic!("{form}: {}", atomos_error::said(&error)));
         assert_eq!(
-            names(&members),
+            member_names(&members),
             [
                 "debian-binary".to_owned(),
                 format!("control.tar{suffix}"),
@@ -146,7 +146,7 @@ fn members_at_the_format_s_edges_read_as_they_were_laid() {
     ]);
     let members = ar::read(&archive, Dialect::Debian).expect("the archive reads");
     assert_eq!(
-        names(&members),
+        member_names(&members),
         ["empty", "one", "two", "sixteen-bytes-ab", "data.tar.xz"]
     );
     let contents: Vec<&[u8]> = members.iter().map(|member| member.contents).collect();
