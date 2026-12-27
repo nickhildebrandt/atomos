@@ -3033,6 +3033,7 @@ dependencies = [
  "atomos-secret",
  "atomos-testkit",
  "hex",
+ "jiff",
  "proptest",
  "serde_json",
  "tempfile",

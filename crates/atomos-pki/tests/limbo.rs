@@ -52,27 +52,22 @@ impl Verdict {
 
 /// Seconds since 1970 of an RFC 3339 time in UTC, as the corpus writes
 /// one: `2024-01-01T00:00:00Z` or with `+00:00`, a fraction of a second
-/// left off -- certificates and OpenSSL count whole seconds.
+/// left off -- certificates and OpenSSL count whole seconds. The test's
+/// grammar reads the time; jiff's civil calendar in UTC counts it
+/// (decision 0107).
 fn seconds(text: &str) -> i64 {
-    let (date, time) = text.split_once('T').expect("a date and a time");
-    let time = time
+    let civil = text
         .strip_suffix('Z')
-        .or_else(|| time.strip_suffix("+00:00"))
+        .or_else(|| text.strip_suffix("+00:00"))
         .expect("in UTC");
-    let time = time.split_once('.').map_or(time, |(whole, _)| whole);
-    let number = |part: &str| part.parse::<i64>().expect("a number");
-    let date: Vec<i64> = date.split('-').map(number).collect();
-    let time: Vec<i64> = time.split(':').map(number).collect();
-    let (year, month, day) = (date[0], date[1], date[2]);
-    // Days from 1970-01-01 to the date, by the proleptic Gregorian
-    // calendar (H. Hinnant's days_from_civil).
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    let days = era * 146_097 + of_cycle - 719_468;
-    days * 86_400 + time[0] * 3_600 + time[1] * 60 + time[2]
+    let civil = civil.split_once('.').map_or(civil, |(whole, _)| whole);
+    let civil = civil
+        .parse::<jiff::civil::DateTime>()
+        .expect("a date and a time");
+    jiff::tz::Offset::UTC
+        .to_timestamp(civil)
+        .expect("within jiff's range")
+        .as_second()
 }
 
 /// Every certificate of the PEM texts in `value`, or `None` where one does

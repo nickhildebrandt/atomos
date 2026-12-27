@@ -41,6 +41,10 @@ atomos-cryptography = { features = ["probe"], workspace = true }
 atomos-oci = { workspace = true }
 # The `openssl` program as the reference a chain is verified against.
 atomos-testkit = { workspace = true }
+# The one calendar (decision 0107): a time x509-limbo's corpus writes
+# counted to seconds since 1970 by jiff's civil calendar in UTC, never by a
+# count of the test's own or of atomos-pki's.
+jiff = { workspace = true }
 # The name-constraint matcher and the SPIFFE ID's grammar against their
 # specifications, over every input the strategies draw (§7).
 proptest = { workspace = true }
