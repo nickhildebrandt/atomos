@@ -33,7 +33,7 @@ services:
 tests:
   - name: answers-in-time
     latency: tcp/8080
-    within: 2s
+    within: 1s
     from: lan
   - name: spare-runs
     unit: spare.service
