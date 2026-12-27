@@ -793,17 +793,17 @@ mod tests {
             crate::ledger::read(esp).expect("read").expect("a ledger")
         };
         // No counter in the TPM: the ledger asks for it to be begun.
-        let begun = kept(Some(anchor::Reading::Undefined), "20261201T0000Z", 1);
+        let begun = kept(Some(anchor::Reading::Undefined), "20261201t0000z", 1);
         assert_eq!((begun.length(), begun.anchor()), (1, Some(BEGUN)));
         // Begun at 4: one count above.
-        let counted = kept(Some(anchor::Reading::Begun(4)), "20261202T0000Z", 2);
+        let counted = kept(Some(anchor::Reading::Begun(4)), "20261202t0000z", 2);
         assert_eq!((counted.length(), counted.anchor()), (2, Some(5)));
         // The TPM unanswered: the last anchor kept.
-        let unanswered = kept(None, "20261203T0000Z", 3);
+        let unanswered = kept(None, "20261203t0000z", 3);
         assert_eq!((unanswered.length(), unanswered.anchor()), (3, Some(5)));
         // The counter counted past the log -- a copy put back: the pass
         // begins it anew, its epoch first, anchored above the counter.
-        let behind = kept(Some(anchor::Reading::Counted(9)), "20261204T0000Z", 4);
+        let behind = kept(Some(anchor::Reading::Counted(9)), "20261204t0000z", 4);
         assert_eq!((behind.length(), behind.anchor()), (4, Some(10)));
         // Nothing appended: nothing kept, the head as it was.
         let (ledger, _, held) = crate::ledger::written(esp, at(0)).expect("read");
