@@ -84,8 +84,9 @@ use super::alarms::Desktop;
 /// roots reach -- the atomos Desktop's (`atomos_programs::desktop`), the
 /// scan service among them once the Desktop root takes it (roadmap M22.130)
 /// and not before, the programs every image carries
-/// (`atomos_programs::every_image`) and the firewall's ingress program
-/// -- each laid at its place in the table. The test daemon, which
+/// (`atomos_programs::every_image`), the firewall's ingress program and the
+/// print service the modules run on a desktop machine (decision 0249) --
+/// each laid at its place in the table. The test daemon, which
 /// serves the simulated scanners, is laid only into the image a test boots,
 /// made from this one (`atomos_test_image::tested`): what ships is the
 /// record's.
@@ -120,7 +121,7 @@ pub(crate) fn the_image_lays_what_its_roots_reach(at: &Path) {
     let reached: BTreeSet<(String, String)> = atomos_programs::desktop()
         .into_iter()
         .chain(atomos_programs::every_image())
-        .chain([&atomos_programs::INGRESS])
+        .chain([&atomos_programs::INGRESS, &atomos_programs::PRINTD])
         .map(|program| (program.name.to_owned(), program.path.to_owned()))
         .collect();
     assert_eq!(laid, reached, "the programs the image's record lays");
