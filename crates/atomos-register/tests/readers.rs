@@ -279,6 +279,12 @@ fn a_line_not_in_its_one_writing_is_refused_at_its_number() {
             with_line(&admit, 6, "identity AAECA/o"),
             "line 6 of the act is not the subject's public identity, `identity <base64>`",
         ),
+        // Bytes a lenient reader would take -- 00 01 02 03 -- in a text that
+        // is not their one writing: the last group's bits past its byte set.
+        (
+            with_line(&admit, 6, "identity AAECAx=="),
+            "line 6 of the act is not the subject's public identity, `identity <base64>`",
+        ),
         (
             with_line(&admit, 6, "identity "),
             "line 6 of the act is not the subject's public identity, `identity <base64>`",
