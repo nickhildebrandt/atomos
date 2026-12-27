@@ -225,6 +225,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
 - own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
+- own -> `src/seat/resolved.rs` -- atomos's private protocol, `atomos_keys_v1`: each key as the compositor resolved and composed it
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`

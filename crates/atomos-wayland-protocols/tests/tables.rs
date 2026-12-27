@@ -93,6 +93,10 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "atomos_motion",
         &protocols::atomos_motion::interfaces::INTERFACES,
     ),
+    (
+        "atomos_keys",
+        &protocols::atomos_keys::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -199,8 +203,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // program, adds one protocol of 1 interface and 3 messages. Block
     // uimotionprotocol adds three protocols: single-pixel-buffer (1
     // interface, 2 messages), alpha-modifier (2, 4) and atomos-motion (2, 4),
-    // by the same `grep -c` over their XML.
-    assert_eq!((sources.len(), interfaces, messages), (20, 69, 357));
+    // by the same `grep -c` over their XML. The keys resolved once,
+    // `atomos_keys_v1` (M22.488), add one protocol of 2 interfaces and 5
+    // messages.
+    assert_eq!((sources.len(), interfaces, messages), (21, 71, 362));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -250,6 +256,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // atomos_clipboard_history, with 2 side files. Block uimotionprotocol
     // adds 10 side files, two sides of its 5 interfaces, and 2 such fields
     // and 1 such parameter: the motion `atomos_motion_manager_v1.run` names,
-    // by the same grep.
-    assert_eq!((files, typed), (110, 94));
+    // by the same grep. `atomos_keys_v1` (M22.488) adds 4 side files, with 6
+    // of those fields and 3 of those parameters: its key event's modifiers,
+    // consumed modifiers and handling.
+    assert_eq!((files, typed), (114, 103));
 }
