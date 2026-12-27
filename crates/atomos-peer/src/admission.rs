@@ -91,7 +91,8 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
     let unnamable = rules
         .iter()
         .flat_map(|rule| match rule {
-            Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
+            Rule::PersonUnit(UserUnit::Manager { slice, name }) => vec![*slice, *name],
+            Rule::PersonUnit(UserUnit::Session(_)) => Vec::new(),
             Rule::SessionUnit(unit) => vec![*unit],
             _ => Vec::new(),
         })
@@ -269,8 +270,9 @@ fn fronted(uid: u32, roots: &Roots) -> Result<bool, Refusal> {
     Ok(false)
 }
 
-/// Whether process `pid` is in the group of `unit` of user `uid`'s own
-/// manager, the person logged in.
+/// Whether process `pid` is in the group of `unit` of user `uid`'s -- of
+/// the person's own manager, or the person's instance of a session service
+/// in their session slice ([`UserUnit`]) -- the person logged in.
 fn in_person_unit(
     uid: u32,
     pid: u32,
@@ -295,8 +297,8 @@ fn in_person_unit(
     let group = roots
         .groups
         .join(crate::group_of(uid, unit).trim_start_matches('/'));
-    Ok(Answer::by(listed_in(&group, uid, unit.name, pid)?, || {
-        format!("not in {}", unit.name)
+    Ok(Answer::by(listed_in(&group, uid, unit.name(), pid)?, || {
+        format!("not in {}", unit.name())
     }))
 }
 
@@ -467,13 +469,13 @@ mod tests {
     const PID: u32 = 42;
 
     /// A unit of the person's manager's session's infrastructure.
-    const INFRASTRUCTURE: UserUnit<'static> = UserUnit {
+    const INFRASTRUCTURE: UserUnit<'static> = UserUnit::Manager {
         slice: "session.slice",
         name: "atomos-asking.service",
     };
 
     /// An app's unit of the person's manager.
-    const APP: UserUnit<'static> = UserUnit {
+    const APP: UserUnit<'static> = UserUnit::Manager {
         slice: "app.slice",
         name: "app-org.atomos.Settings.service",
     };
@@ -950,7 +952,7 @@ mod tests {
     fn a_rule_s_unit_that_is_no_component_is_refused_before_anything_is_read() {
         let at = tempfile::tempdir().expect("a directory");
         let roots = roots(at.path());
-        let unnamed = UserUnit {
+        let unnamed = UserUnit::Manager {
             slice: "app.slice",
             name: "a/b.service",
         };

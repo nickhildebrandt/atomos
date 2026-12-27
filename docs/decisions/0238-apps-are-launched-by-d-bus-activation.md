@@ -20,6 +20,13 @@ exports are entries like any other)
 > a development environment's exports are desktop entries like any other,
 > shown and started by the one launcher, the environment entry form
 > starting each in its environment (the block envexports, roadmap M22.246).
+>
+> **Amended 2026-12-27** (block sessionunits, roadmap M22.238, on
+> D-20261223-0720-3, -0802 and -0822): activation reaches an app as a unit
+> of the system's service manager in the person's slice, which only a
+> caller the system's manager authorises may start; what asks the
+> manager's authorisation and what does not is the table of the amendment
+> below, which the blocks sessionunits2 and appunits build on.
 
 ## Context
 
@@ -115,3 +122,46 @@ programs' window tests.
 `atomos-activation`, written from the Desktop Entry, D-Bus and GIO
 Specifications alone (Apache-2.0); the kit's `launch` is removed, and the
 shell and Files launch through the new crate (`activatable`, `ask`).
+
+## Amendment (2026-12-27, block sessionunits): activation into units of the system's manager, and what asks its authorisation
+
+A person's programs leave the person's own service manager
+(D-20261223-0720-3, D-20261223-0802, D-20261223-0822): each becomes a unit
+of the system's manager, run as the person (`User=`) in a root-owned slice
+inside the person's `user-<uid>.slice`. The activation point 3 asks for is
+then a start of such a unit by the person's bus, which no longer runs in
+the person's manager -- dbus-daemon's own activation cannot do it, since it
+asks for `SystemdService=` the systemd on its own bus, the person's manager
+(dbus-daemon(1), "INTEGRATING SESSION SERVICES"; measured by the block
+sessionbusaccount, ~/tcc/offload-logs/sessionbusaccount-report.md). Who
+may ask the system's manager what is the line along which the move is cut
+in two blocks: what no caller asks goes first (sessionunits), what a
+person's process asks goes with the authority's entries that admit it
+(sessionunits2, after the authority block). Read in systemd's sources,
+v257 (the images' 257.13) and v263 alike:
+
+| What happens | Who asks the system's manager | Authorisation | Where in systemd |
+| --- | --- | --- | --- |
+| A unit started, stopped or restarted over D-Bus (`StartUnit`, `StopUnit`, `RestartUnit`, the `Unit` object's `Start`, ...) | the caller | `org.freedesktop.systemd1.manage-units` unless the caller is root | `src/core/dbus-unit.c` `bus_unit_method_start_generic` -> `bus_verify_manage_units_async_full` (`src/core/dbus-util.c`) |
+| A transient unit made (`StartTransientUnit`) | the caller | the same action | `src/core/dbus-manager.c` `method_start_transient_unit` -> `bus_verify_manage_units_async_full` |
+| A process attached to a unit (`AttachProcessesToUnit`) | the caller | the same action, but for a unit that delegates to the caller's own user, which passes without it | `src/core/dbus-manager.c` `method_attach_processes_to_unit`, `src/core/dbus-unit.c` `bus_unit_method_attach_processes` |
+| A unit frozen or thawed (`FreezeUnit`, `ThawUnit`) | the caller | the same action | `src/core/dbus-unit.c` `bus_unit_method_freeze`/`_thaw` -> `bus_unit_method_freezer_generic` |
+| A unit pulled in by another's `Wants=`, `Upholds=`, `BindsTo=`, `Requires=`, or a link in a `.wants/` directory of a unit that starts | no caller: the manager adds the jobs to the transaction of the unit that starts | none | `src/core/transaction.c` `transaction_add_job_and_dependencies` |
+| A unit started again after it ended (`Restart=`), stopped because a unit it is bound to stopped | no caller | none | `src/core/service.c` `service_enter_restart`; `src/core/unit.c` `unit_check_binds_to` |
+| A person's own login session ended (`TerminateSession`, the session's `Terminate`) | the person, of logind | `org.freedesktop.login1.manage`, passed without asking for the session's own user | `src/login/logind-session-dbus.c` `bus_session_method_terminate` (`bus_verify_polkit_async_full` with the session's uid as the good user) |
+| A unit's properties read, a user's display session read | anybody | none | `src/core/dbus-unit.c` property getters; `sd_uid_get_display(3)`, `/run/systemd/users/<uid>` |
+
+So the units a session's own unit (`atomos-desktop.service`, started at
+boot by `multi-user.target`) and the person's login (`user-runtime-dir@<uid>.service`,
+which logind starts at the person's first login and stops after the last)
+pull in -- the shell's parts, the session manager, and the sound stack of
+decision 0220 -- start, start again and stop with no caller to admit. What
+a program of the person's starts by asking -- the bus's activation of an
+app or of a session service by its name (dconf's, the Secret Service's, the
+alarms', the search's), the person's restart of their own units, a Console
+tab's unit, a launcher's transient unit, `FreezeUnit` of an app -- each
+needs an entry of atomos's own authority that names verb, unit and
+caller, and moves with it (the blocks sessionunits2 and appunits, after
+the block authority). Nothing of point 3 changes: the launcher's call is
+`Activate` or `Open` on the app's name; only who starts the unit that
+answers it does.

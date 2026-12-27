@@ -52,13 +52,13 @@ use common::logind::Bus;
 use common::world::{HEIGHT, WIDTH, World, background, covers, cursor_drawn, near, pixel};
 
 /// The unit the tests allow.
-const ASKING: UserUnit<'static> = UserUnit {
+const ASKING: UserUnit<'static> = UserUnit::Manager {
     slice: "session.slice",
     name: "atomos-asking.service",
 };
 
 /// A unit the tests do not allow.
-const OTHER: UserUnit<'static> = UserUnit {
+const OTHER: UserUnit<'static> = UserUnit::Manager {
     slice: "app.slice",
     name: "atomos-other.service",
 };

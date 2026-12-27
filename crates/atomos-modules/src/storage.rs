@@ -67,9 +67,11 @@
 //!
 //! **And the places of a person's home their session's programs see**
 //! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts read or write
-//! ([`atomos_programs::SHELL_HOME_PLACES`]), and the base directory it is
-//! below, made for each person of the desktop at every start, before the
-//! session -- the person's, `0700`, and only where it is not there: what is
+//! ([`atomos_programs::SHELL_HOME_PLACES`]) for each person of the desktop,
+//! and the sound stack's ([`atomos_programs::SOUND_HOME_PLACES`]) for each
+//! person it runs for, with every directory between the home and it, made
+//! at every start, before the person's session -- the person's, `0700`,
+//! and only where it is not there: what is
 //! there is the person's own, kept as the person left it. The units bind
 //! each place from the same list, so that none is bound that is not made.
 //! `systemd-tmpfiles` follows no link a person put in its way to a place
@@ -582,28 +584,57 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
 
-/// The step that makes the places of each desktop person's home the
-/// session's programs see ([`SESSION_PLACES`]): each place and its base
-/// directory, the person's -- the inputs sorted by path, a base before what
-/// is below it.
+/// The step that makes the places of each person's home their session's
+/// programs see ([`SESSION_PLACES`]): the shell's parts' for each desktop
+/// person, the sound stack's for each person it runs for -- each place and
+/// every directory between the home and it, the person's, the inputs
+/// sorted by path, a directory before what is below it.
 fn places(config: &Config) -> Option<Step> {
-    let desktop = config.desktop.as_ref()?;
-    let mut step = Step::new(
+    let shell = config.desktop.as_ref().map_or_else(Vec::new, |desktop| {
+        desktop
+            .value
+            .users
+            .iter()
+            .map(|person| {
+                (
+                    person.value.clone(),
+                    &atomos_programs::SHELL_HOME_PLACES[..],
+                )
+            })
+            .collect()
+    });
+    let sound: Vec<(String, &[atomos_programs::HomePlace])> =
+        atomos_config::media::sound_persons(config)
+            .into_iter()
+            .map(|(person, _)| (person, &atomos_programs::SOUND_HOME_PLACES[..]))
+            .collect();
+    let mut seen = shell.into_iter().chain(sound).peekable();
+    seen.peek()?;
+    let step = Step::new(
         ID,
-        "Make the places of each desktop person's home their session sees",
+        "Make the places of each person's home their session sees",
         crate::limits::WRITES,
     )
     .reads_nothing()
-    .declared("desktop.users", at(desktop))
     .writes(Place::path(SESSION_PLACES));
-    for person in &desktop.value.users {
-        let home = home_of(&person.value);
-        for place in atomos_programs::SHELL_HOME_PLACES {
-            for path in [
-                format!("{home}/{}", place.base.directory()),
-                place.path(&home),
-            ] {
-                step = step.with(format!("{PLACE}{path}"), person.value.clone());
+    // The line that brought the places: the desktop's persons, or, without
+    // a desktop, the sound card the sound stack runs for each person with.
+    let mut step = if let Some(desktop) = &config.desktop {
+        step.declared("desktop.users", at(desktop))
+    } else {
+        let brought = atomos_config::media::sound(config)?;
+        step.declared(brought.field(), brought.at())
+    };
+    for (person, places) in seen {
+        let home = home_of(&person);
+        for place in places {
+            let mut path = home.clone();
+            for component in place.path(&home)[home.len()..]
+                .split('/')
+                .filter(|part| !part.is_empty())
+            {
+                path = format!("{path}/{component}");
+                step = step.with(format!("{PLACE}{path}"), person.clone());
             }
         }
     }

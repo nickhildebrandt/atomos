@@ -17,7 +17,7 @@ use atomos_wake_interface::{SERVICE, SLICE};
 
 /// The one unit of a person's own service manager the broker allows to ask:
 /// the alarm service, [`SERVICE`] in [`SLICE`], as the interface names it.
-pub const UNIT: UserUnit<'static> = UserUnit {
+pub const UNIT: UserUnit<'static> = UserUnit::Manager {
     slice: SLICE,
     name: SERVICE,
 };

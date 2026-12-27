@@ -24,7 +24,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_namespace::ReverseDomainName;
-use atomos_realtime::caller::DESKTOP_SESSION;
+use atomos_peer::DESKTOP_SESSION;
 use atomos_realtime::grant::Scheduler;
 use atomos_syscall::process::{PidfdFlags, Scheduling, SchedulingPolicy};
 use atomos_syscall_process::Errno;
