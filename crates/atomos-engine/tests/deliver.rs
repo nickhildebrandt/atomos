@@ -142,7 +142,7 @@ fn starts_as_a_program(bytes: &[u8]) -> bool {
     bytes.starts_with(b"\x7fELF")
         && (executable
             || entered
-            || atomos_image::elf::read(bytes).is_ok_and(|program| program.interpreter.is_some()))
+            || atomos_elf::read(bytes).is_ok_and(|program| program.interpreter.is_some()))
 }
 
 #[test]

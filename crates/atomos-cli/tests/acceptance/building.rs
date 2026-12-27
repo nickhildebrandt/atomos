@@ -40,7 +40,7 @@ pub(crate) fn the_boot_image_holds_no_shell(uki: &[u8]) {
         let Some((_, bytes)) = members.iter().find(|(name, _)| *name == path) else {
             continue;
         };
-        let Ok(program) = atomos_image::elf::read(bytes) else {
+        let Ok(program) = atomos_elf::read(bytes) else {
             continue;
         };
         for name in program
@@ -124,8 +124,7 @@ fn starts_as_a_program(bytes: &[u8]) -> bool {
         || (bytes.starts_with(b"\x7fELF")
             && (kind == Some(&2u16.to_le_bytes()[..])
                 || entered
-                || atomos_image::elf::read(bytes)
-                    .is_ok_and(|program| program.interpreter.is_some())))
+                || atomos_elf::read(bytes).is_ok_and(|program| program.interpreter.is_some())))
 }
 
 /// The flagship example: two networks, a firewall with a route, an account,
