@@ -769,6 +769,8 @@ fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
         );
     }
     assert_eq!(entries("desk"), "");
+}
+
 #[test]
 fn a_member_s_ports_are_let_through_by_the_router_from_the_other_members_alone() {
     // Verifies: REQ-SEC-236

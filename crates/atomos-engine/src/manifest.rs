@@ -1122,7 +1122,7 @@ pub(crate) mod tests {
             )
         };
         let (keeper, files) = (
-            file("192.168.10.2", "    holds: backups\n"),
+            file("192.168.10.2", "    holds: [backups]\n"),
             file("192.168.10.20", ""),
         );
         let site = atomos_config::recommended::by_name(
