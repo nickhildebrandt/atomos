@@ -246,9 +246,10 @@ impl Number {
     }
 
     /// `tan\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
-    /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
-    /// precision, as [`Number::argument`] turns it.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part as
+    /// `Complex::inverse_tangent` rounds it, in radians and for a complex result; a real one in
+    /// degrees or gradians within 4.1 ulp from 6 bits of precision, as [`Number::argument`]
+    /// turns it.
     ///
     /// # Errors
     ///
@@ -333,7 +334,8 @@ impl Number {
     }
 
     /// `tanh\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part as
+    /// `Complex::inverse_hyperbolic_tangent` rounds it.
     ///
     /// # Errors
     ///

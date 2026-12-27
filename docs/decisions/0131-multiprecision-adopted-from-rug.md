@@ -301,3 +301,82 @@ and the widened fuzz target a fourth:
   MPFR's test it assumes an unbounded exponent range -- and asks MPFR at
   two bits and more; the table holds nine rows at one bit, two of them at
   the exponent range's ends.
+
+## Amendment of 2026-12-27: MPC's inverse tangent misrounds its angle, and the exponent range (MP-10)
+
+The rounding property failed in a line's affected run on 2026-12-27
+(roadmap M12.116): `atanh` of `49663/256 + 37541/2048 i`, its parts
+exact at 17 bits, at 7 bits had the imaginary part `0x1.9p+0` where its
+value at 27 bits rounds to `0x1.94p+0`. The property was right: the
+value is `1.5703135560...` (mpmath at 2,000 bits), a millionth above the
+midpoint `1.5703125` of the two. MPC called alone gives the same wrong
+part, and so does its inverse tangent of `iz`, whose real part it is
+(`mpc_atanh(z)` is `-i mpc_atan(iz)`). The cause, read in `src/atan.c`
+and measured step by step in a replica of its loop (measurement 0465):
+the real part is `(atan2(x, 1 - y) - atan2(-x, 1 + y)) / 2`, and its
+error bound takes each `atan2`'s own rounding into the term `|x / (1 -
+y)|` by the step `|atan u| <= |u|`, which holds only where `1 - y` and
+`1 + y` are above zero. Where `|y| > 1` one of them is below zero, that
+`atan2` lies between `pi/2` and `pi`, and its rounding drops out of the
+bound wherever `|x|` is small against `|1 - y|`; at `|y| = 1` the bound
+counts that `atan2` by a stand-in exponent and drops it alike. At 12 bits
+the working value is off by 2.0022 units where the bound claims less than
+2, and Ziv's test decides a rounding the error has not decided. It is so
+in MPC 1.3.1, the one linked, and in 1.4.1 and its master of 2026, read on
+its GitHub mirror on 2026-12-27, whose `src/atan.c` is 1.4.1's: the same
+error analysis, only the loop's growth of precision changed. A hunt of
+MPC alone over the property's operands, 20 million cases of every complex
+function at 1 to 300 bits, found two more inverse hyperbolic tangents and
+one more inverse tangent of the class, each beyond the unit strip, and no
+other function misrounded but the logarithm, whose real part the block
+mprunaway found misrounded and records with its carrier.
+
+The crate takes the angle part its own way where both parts are finite
+and the part across from it is at least one in magnitude -- `|Im z| >= 1`
+for `atan`, `|Re z| >= 1` for `atanh` -- where MPC's bound does not hold;
+within the unit strip the step holds, and MPC's value stands. For `z = x
++ yi` and `h = (1 - x^2 - y^2) / 2`, `Re atan z = atan2(x, h) / 2` and
+`Im atanh z = atan2(y, h) / 2`, half the argument of `(1 + z)(1 - conj z)
+/ 2` and of the same of `iz`. The squares are exact, `h` is rounded once
+by `mpfr_sum`, so its relative error is that of one rounding even where it
+cancels, and an angle's relative error is at most twice that of `h`,
+whatever its size; MPFR's `atan2` rounds the rest, and a loop of Ziv's on
+that proven bound decides the rounding (the module `inverse_tangent`, with
+the proof). The other part stays MPC's, and so do the infinities' and
+NaN's special values. Where the crate takes the part, a call costs about a
+quarter to two fifths more instructions than MPC's alone, 1.24 to 1.42
+times from 7 to 16,000 bits, counted under callgrind, which the machine's
+load does not move; its times on loaded machines agree (measurement
+0465).
+
+The squares of parts beyond `2^(2^29)` and below `2^-(2^29)` leave MPFR's
+default exponent range, where they would round to an infinity or a zero
+and `h` would come out exact when it is not. The results that would
+change are few -- at a precision as wide as the squares' lost bits -- but
+the proof holds for every precision a `u32` names only with exact squares;
+so the one function of `raw` that computes `h` and its angle widens the
+range to MPFR's greatest for its own calls and sets it back before it
+returns, as MPC's functions widen it around their loops: precondition
+MP-10, held by a test whose breakers are a square beyond either end of
+the default range. MPFR keeps the range per thread, as its flags (MP-8).
+The found case, its mirrors and the hunt's three are rows of the
+independent table, and a test of `raw` pins MPC's own wrong parts. A pin
+turned red -- at the switch to MPC 1.4.1 (roadmap M24.18) or a later MPC
+-- says only that the one case rounds right, which the loop's growth of
+precision alone can bring while the bound stays wrong (1.4.1 changed only
+that): it means reading the bound of `src/atan.c` again, and the crate's
+way goes only once MPC counts the roundings of both `atan2`s, `ulp(b)` and
+`ulp(d)`, in its `err`.
+
+The report for upstream, the owner's to send (not sent by atomos): "MPC
+1.3.1 and 1.4.1, `mpc_atan` (and through it `mpc_atanh`), round-to-nearest:
+the real part is misrounded where `|Im z| >= 1`. Example: `mpc_atanh` of
+`0xc.1ffp+4 + 0x1.254ap+4 i` (17-bit parts) at precision 7 returns the
+imaginary part `0x1.9p+0`; the correctly rounded value is `0x1.94p+0` (the
+exact value is 1.57031355605575...). In `src/atan.c`, the error analysis
+of the real part's loop bounds the error of `b = o(atan2(x, a))` by
+`|atan(u)| < |u|`, which fails when `a = 1 - y < 0` (then `|b| > pi/2`);
+the term `ulp(b)` is then missing from `err`. At `p = 12` the computed
+`e` is 2.0022 ulps from the exact value while `err` claims 2. The same
+holds for `c = 1 + y < 0` and for `a = 0` (`err = 2` stands in for
+`Exp(a)`). Counting `ulp(b)` and `ulp(d)` in `err` mends it."

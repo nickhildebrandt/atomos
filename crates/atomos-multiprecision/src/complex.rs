@@ -16,7 +16,8 @@
 
 use std::fmt;
 
-use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation};
+use crate::inverse_tangent;
+use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation, ComplexPart};
 use crate::{Complex, Float};
 
 impl Complex {
@@ -132,11 +133,22 @@ impl Complex {
     }
 
     /// The principal inverse tangent.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part: as MPC
+    /// rounds it, but the real part where both parts are finite and the
+    /// imaginary part is at least one in magnitude, where MPC's error bound
+    /// does not hold, by the crate's own way -- half the argument of `(1 -
+    /// |z|^2) / 2 + x i`, by MPFR in a loop of Ziv's.
     #[must_use]
     pub fn inverse_tangent(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseTangent, precision)
+        let value = self.applied(ComplexFunction::InverseTangent, precision);
+        if !inverse_tangent::beyond_the_unit_strip(self, ComplexPart::Imaginary) {
+            return value;
+        }
+        let (_, imaginary) = value.into_parts();
+        Self::from_parts(
+            inverse_tangent::half_argument(self, ComplexPart::Real, precision),
+            imaginary,
+        )
     }
 
     /// `sinh z`.
@@ -180,11 +192,22 @@ impl Complex {
     }
 
     /// The principal inverse hyperbolic tangent.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part: as MPC
+    /// rounds it, but the imaginary part where both parts are finite and the
+    /// real part is at least one in magnitude, where MPC's error bound does
+    /// not hold, by the crate's own way -- half the argument of `(1 -
+    /// |z|^2) / 2 + y i`, by MPFR in a loop of Ziv's.
     #[must_use]
     pub fn inverse_hyperbolic_tangent(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseHyperbolicTangent, precision)
+        let value = self.applied(ComplexFunction::InverseHyperbolicTangent, precision);
+        if !inverse_tangent::beyond_the_unit_strip(self, ComplexPart::Real) {
+            return value;
+        }
+        let (real, _) = value.into_parts();
+        Self::from_parts(
+            real,
+            inverse_tangent::half_argument(self, ComplexPart::Imaginary, precision),
+        )
     }
 
     /// A real function of it, to the nearest of `precision` bits.

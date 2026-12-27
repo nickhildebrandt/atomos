@@ -1256,6 +1256,10 @@ SPECIAL_ROWS = [
     ("Complex::inverse_cosine", 53, 8, [(MINUS_ZERO, PLUS_ZERO)], [PI_53 / 2, MINUS_ZERO]),
     ("Complex::inverse_sine", 53, 8, [(PLUS_ZERO, PLUS_ZERO)], [PLUS_ZERO, PLUS_ZERO]),
     ("Complex::inverse_tangent", 53, 8, [(PLUS_ZERO, PLUS_ZERO)], [PLUS_ZERO, PLUS_ZERO]),
+    # catanh(+inf + iy) = +0 + i pi/2 for a finite positive y, and so
+    # catan(x + i inf) = pi/2 + 0i for a finite positive x.
+    ("Complex::inverse_hyperbolic_tangent", 53, 8, [(PLUS_INFINITY, 1)], [PLUS_ZERO, PI_53 / 2]),
+    ("Complex::inverse_tangent", 53, 8, [(1, PLUS_INFINITY)], [PI_53 / 2, PLUS_ZERO]),
     # ISO C99 G.6 cabs and carg are hypot and atan2 of the parts: F.9.4.3
     # hypot(inf, NaN) is +inf; F.9.1.4 atan2(+-0, -0) is +-pi, atan2(+-0, +0)
     # +-0, atan2(+-0, x) for x below zero +-pi, atan2(+inf, +inf) pi/4.
@@ -1871,6 +1875,62 @@ def exact_header(counts):
     ]
 
 
+def hexadecimal_fraction(digits, exponent):
+    """The value of hexadecimal digits with a point, times 2^exponent, as C's
+    %a writes a float: "1.8", 4 is 24."""
+    whole, _, fraction = digits.partition(".")
+    return Fraction(int(whole + fraction, 16), 16 ** len(fraction)) * Fraction(2) ** exponent
+
+
+# The inputs a hunt found to be misrounded, each named, and the mirror of
+# each through the function's symmetry. Each: the function, the precision,
+# the operands' precision, the operands. The values are mpmath's by Ziv's
+# rule, as the random rows'.
+FOUND = [
+    # The property test's case of 2026-12-27 (foldtrainf's affected run,
+    # roundingatanh): atanh(49663/256 + 37541/2048 i) at 7 bits, whose
+    # imaginary part 1.5703135... lies a millionth above the midpoint
+    # 1.5703125 and is 0x1.94p+0, where MPC 1.3.1's -i atan(iz) gives
+    # 0x1.9p+0 (src/atan.c's bound misses the rounding of an atan2 near pi).
+    ("Complex::inverse_hyperbolic_tangent", 7, 17,
+     [(Fraction(49663, 256), Fraction(37541, 2048))]),
+    # atanh(-z) = -atanh(z): the other atan2, of 1 + y below zero.
+    ("Complex::inverse_hyperbolic_tangent", 7, 17,
+     [(Fraction(-49663, 256), Fraction(-37541, 2048))]),
+    # The same angle as the real part of atan(iz), iz = -y + x i.
+    ("Complex::inverse_tangent", 7, 17,
+     [(Fraction(-37541, 2048), Fraction(49663, 256))]),
+    # A hunt of MPC alone over the property's operands, 20 million cases on
+    # 2026-12-27 (roundingatanh; its seed and case after each): no other
+    # function but the logarithm misrounded, and these three, each where
+    # |Re z| > 1 for atanh and |Im z| > 1 for atan.
+    ("Complex::inverse_hyperbolic_tangent", 4, 25,  # seed 1, case 361146
+     [(hexadecimal_fraction("1.1663bd", 4), -hexadecimal_fraction("2.9d705c", 0))]),
+    ("Complex::inverse_hyperbolic_tangent", 18, 278,  # seed 11, case 229649
+     [(hexadecimal_fraction("9.1cc555ba40115002c6e623c0d30c529d3ea7a886ae99c607fbd5a6ca5ec36"
+                            "d841422", 0),
+       hexadecimal_fraction("1.1750066ed4353c48c84090aeda08b5c28f3d83948b9bf6c7137f87bb595d9"
+                            "41dd4b9e", 0))]),
+    ("Complex::inverse_tangent", 108, 249,  # seed 47, case 329946
+     [(-hexadecimal_fraction("e.8a63f7d48334c44cc83d135b9bcd5f7b7dd500ab3e16c70dfc7367fc493d6"
+                             "8", -4),
+       -hexadecimal_fraction("a.9f497e7b369c2b7415b6342465f67a99392efc72c5c438e5415217ee0a73"
+                             "4", 0))]),
+]
+
+
+def found_rows(counts):
+    """The rows of FOUND, their values mpmath's by Ziv's rule."""
+    rows = []
+    for name, precision, operand_precision, arguments in FOUND:
+        function = BY_NAME[name]
+        for value in arguments:
+            assert all(representable(part, operand_precision) for part in value), (name, value)
+        expected = value_of(function, arguments, precision, counts)
+        rows.append(columns_of(function, precision, operand_precision, arguments, expected))
+    return rows
+
+
 def grammar():
     """The operands and results of each function, for the header."""
     lines = []
@@ -1886,7 +1946,8 @@ def main():
     drawn = random_rows(counts)
     wide = wide_rows(counts)
     special = special_rows()
-    rows = special + drawn + wide
+    found = found_rows(counts)
+    rows = special + drawn + wide + found
     header = [
         "# The values every function of Float and Complex must return, each part",
         "# the exact value rounded once to the precision asked, to the nearest,",
@@ -1918,7 +1979,10 @@ def main():
         "#",
         f"# {len(rows)} rows: {len(special)} special values and edges by hand,",
         f"# {len(drawn)} random ones at {', '.join(map(str, PRECISIONS))} bits from seed",
-        f"# {SEED}, {len(wide)} at {WIDE} bits; {counts['exact']} of the computed ones",
+        f"# {SEED}, {len(wide)} at {WIDE} bits, {len(found)} found: inputs MPC misrounds,",
+        "# the inverse tangent's angle beyond the unit strip -- the property's case",
+        "# and its mirrors, and three of a hunt of MPC alone;",
+        f"# {counts['exact']} of the computed ones",
         f"# exact, {counts['mpmath']} mpmath's. {counts['undecided']} draws were left out and",
         "# drawn again: undecided after the 1024-bit guard, or of a zero result,",
         "# whose sign only the special rows say.",

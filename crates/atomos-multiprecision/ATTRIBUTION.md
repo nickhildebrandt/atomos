@@ -129,4 +129,5 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rug:src/rational/arith.rs` -> `src/rational.rs`
 - `rug:src/rational/big.rs` -> `src/rational.rs`
 - own -> `src/error.rs` -- what reading a number's text fails with
+- own -> `src/inverse_tangent.rs` -- the angle of the inverse tangent and its hyperbolic kin beyond the unit strip, which MPC misrounds: half an argument by MPFR in a loop of Ziv's
 - own -> `src/lib.rs`

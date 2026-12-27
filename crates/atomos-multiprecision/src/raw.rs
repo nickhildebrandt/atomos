@@ -44,7 +44,8 @@
 //!   each member a second time.
 //! - **MP-3** A precision handed to MPFR is within `MPFR_PREC_MIN` (1) and
 //!   `MPFR_PREC_MAX`: a precision below one is taken as one, and a `u32`
-//!   is far below `MPFR_PREC_MAX`, `LONG_MAX` less 256.
+//!   is far below `MPFR_PREC_MAX`, `LONG_MAX` less 256, and so is twice
+//!   one, an exact square's.
 //! - **MP-4** A value written is the one `&mut` of it there is; where it is
 //!   an operand too, the same pointer is passed for both, which every
 //!   function used here allows (GMP manual 3.4, MPFR manual 4.3, MPC
@@ -64,10 +65,11 @@
 //!   infinity, nor NaN), the second of a number that is not NaN.
 //! - **MP-8** A value owns its limbs, which the library allocated with the
 //!   C library's `malloc` and no other value shares, so a value may move to
-//!   another thread and be read from several at once: MPFR keeps its flags
-//!   and caches per thread and shares no cache (Debian builds it so, which
-//!   a thread's first float checks of the build and refuses to go on
-//!   without), and nothing here reads or sets the flags. The caches -- the constants and the Bernoulli
+//!   another thread and be read from several at once: MPFR keeps its flags,
+//!   its exponent range and its caches per thread and shares no cache
+//!   (Debian builds it so, which a thread's first float checks of the build
+//!   and refuses to go on without), and nothing here reads or sets the
+//!   flags. The caches -- the constants and the Bernoulli
 //!   numbers MPFR computed once -- a thread leaves behind when it ends
 //!   unless it frees them, as MPFR's manual says; a thread's first float
 //!   marks it, and the mark frees them (`mpfr_free_cache2`) as the thread
@@ -78,6 +80,14 @@
 //!   every function of `mpq` asks: one made of two integers is made so by
 //!   `mpq_canonicalize`, and every other is made by a function that keeps
 //!   it so.
+//! - **MP-10** MPFR's exponent range is its default, `[1 - 2^30, 2^30 - 1]`,
+//!   wherever a float is asked of: one function here,
+//!   [`float_argument_of_complement`], widens it to MPFR's greatest for its
+//!   own calls, as MPC's functions widen it around their loops, and sets it
+//!   back before it returns; the range is the thread's own (MP-8), so no
+//!   other thread sees it widened, every float it makes is cleared before
+//!   the range is set back, and the one it writes that outlives it lies
+//!   within the default range.
 //!
 //! What no precondition can hold is said here, not hidden, each end as GMP
 //! 6.3.0 makes it: where an integer would outgrow the sizes its structure
@@ -313,6 +323,12 @@ unsafe extern "C" {
         rounding: c_int,
     ) -> c_int;
     fn mpfr_const_pi(target: *mut Float, rounding: c_int) -> c_int;
+    fn mpfr_get_emin() -> c_long;
+    fn mpfr_get_emax() -> c_long;
+    fn mpfr_set_emin(exponent: c_long) -> c_int;
+    fn mpfr_set_emax(exponent: c_long) -> c_int;
+    fn mpfr_get_emin_min() -> c_long;
+    fn mpfr_get_emax_max() -> c_long;
     fn mpfr_strtofr(
         target: *mut Float,
         text: *const c_char,
@@ -415,6 +431,19 @@ unsafe extern "C" {
         target: *mut Float,
         source: *const Float,
         exponent: c_long,
+        rounding: c_int,
+    ) -> c_int;
+    fn mpfr_sqr(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_sum(
+        target: *mut Float,
+        terms: *const *mut Float,
+        count: c_ulong,
+        rounding: c_int,
+    ) -> c_int;
+    fn mpfr_atan2(
+        target: *mut Float,
+        ordinate: *const Float,
+        abscissa: *const Float,
         rounding: c_int,
     ) -> c_int;
 }
@@ -1041,12 +1070,25 @@ thread_local! {
 impl Float {
     /// A NaN of `precision` bits, at least one (`mpfr_init2`).
     pub(crate) fn not_a_number(precision: u32) -> Self {
+        Self::initialised(c_long::from(precision.max(1)))
+    }
+
+    /// A NaN of twice the precision of `part`, which holds its square
+    /// exactly: two to twice the greatest `u32` bits.
+    fn not_a_number_for_square_of(part: &Self) -> Self {
+        Self::initialised(c_long::from(part.precision().max(1)) * 2)
+    }
+
+    /// A NaN of `precision` bits (`mpfr_init2`), which its two callers
+    /// make from one to twice the greatest `u32`.
+    fn initialised(precision: c_long) -> Self {
         THREAD_CACHES.try_with(|_| ()).ok();
         let mut float = MaybeUninit::<Self>::uninit();
         // SAFETY: MP-2, MP-3 -- `mpfr_init2` initialises the storage, to NaN,
-        // at a precision of at least one bit.
+        // at a precision of at least one bit and at most twice a `u32`, as
+        // each caller makes it.
         unsafe {
-            mpfr_init2(float.as_mut_ptr(), c_long::from(precision.max(1)));
+            mpfr_init2(float.as_mut_ptr(), precision);
             float.assume_init()
         }
     }
@@ -1363,6 +1405,83 @@ pub(crate) fn float_scale(target: &mut Float, source: &Float, exponent: i64) {
     unsafe { mpfr_mul_2si(target, source, exponent, NEAREST) };
 }
 
+/// A part of a complex number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ComplexPart {
+    /// The real part, `mpc_realref`.
+    Real,
+    /// The imaginary part, `mpc_imagref`.
+    Imaginary,
+}
+
+/// `target = atan2(u, h)` of a finite `z` and `u` its part `along`, to the
+/// nearest of the target's precision (`mpfr_atan2`), where `h` is `(1 -
+/// |z|^2) / 2` rounded once to the nearest of `working` bits (`mpfr_sum`
+/// of one and the parts' squares negated, then halved); whether `h` was
+/// exact at `working` bits, its ternary value zero. The value is the
+/// argument of `h + u i`: along the imaginary part, of `(1 + z)(1 - conj
+/// z) / 2`, twice the imaginary part of `atanh z`; along the real part,
+/// the same of `iz`, twice the real part of `atan z`.
+///
+/// Each square is exact, at twice its part's precision, and `mpfr_sum`
+/// rounds the exact sum once whatever its terms' exponents, so `h` is
+/// within `2^-working` of the exact value relatively, the cancellation
+/// near the unit circle included. The square of a part beyond `2^(2^29)`
+/// lies beyond MPFR's default exponent range, so the whole is computed with
+/// the range widened to MPFR's greatest and set back before this returns
+/// (MP-10). The target lies within the default range: where `h` is above
+/// zero, `|z| < 1` and `h` is at most one half, so `|atan(u / h)| >=
+/// min(|u|, pi/4)`; elsewhere it is `pi/2` or more, and zero or `pi` where
+/// `u` is zero.
+pub(crate) fn float_argument_of_complement(
+    target: &mut Float,
+    z: &Complex,
+    along: ComplexPart,
+    working: u32,
+) -> bool {
+    let ordinate = z.part(along);
+    let mut one = Float::not_a_number(1);
+    let mut real_square = Float::not_a_number_for_square_of(&z.real);
+    let mut imaginary_square = Float::not_a_number_for_square_of(&z.imaginary);
+    let mut half = Float::not_a_number(working);
+    let (one_term, real_term, imaginary_term, half_term): (
+        *mut Float,
+        *mut Float,
+        *mut Float,
+        *mut Float,
+    ) = (
+        &raw mut one,
+        &raw mut real_square,
+        &raw mut imaginary_square,
+        &raw mut half,
+    );
+    // SAFETY: MP-2, MP-3, MP-4, MP-10 -- every float is initialised and
+    // written within the widened range of this thread alone, which is set
+    // back before any other float of it is asked of; the four made here,
+    // the squares among them, are cleared before, and the target, the one
+    // float written that outlives the call, lies within the default range
+    // (above). A square at twice its part's precision is exact, and so is
+    // the negation and the halving within the widened range.
+    unsafe {
+        let (least, greatest) = (mpfr_get_emin(), mpfr_get_emax());
+        mpfr_set_emin(mpfr_get_emin_min());
+        mpfr_set_emax(mpfr_get_emax_max());
+        mpfr_set_ui(one_term, 1, NEAREST);
+        mpfr_sqr(real_term, &raw const z.real, NEAREST);
+        mpfr_neg(real_term, real_term, NEAREST);
+        mpfr_sqr(imaginary_term, &raw const z.imaginary, NEAREST);
+        mpfr_neg(imaginary_term, imaginary_term, NEAREST);
+        let terms = [one_term, real_term, imaginary_term];
+        let exact = mpfr_sum(half_term, terms.as_ptr(), 3, NEAREST) == 0;
+        mpfr_mul_2si(half_term, half_term, -1, NEAREST);
+        mpfr_atan2(target, ordinate, half_term, NEAREST);
+        drop((one, real_square, imaginary_square, half));
+        mpfr_set_emin(least);
+        mpfr_set_emax(greatest);
+        exact
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Complex numbers.
 // ---------------------------------------------------------------------------
@@ -1389,6 +1508,15 @@ impl Complex {
     #[must_use]
     pub const fn imaginary(&self) -> &Float {
         &self.imaginary
+    }
+
+    /// The part `which`: [`Self::real`] or [`Self::imaginary`].
+    #[must_use]
+    pub(crate) const fn part(&self, which: ComplexPart) -> &Float {
+        match which {
+            ComplexPart::Real => &self.real,
+            ComplexPart::Imaginary => &self.imaginary,
+        }
     }
 
     /// `real + imaginary i` of two floats moved in whole, each part of its
@@ -2336,5 +2464,111 @@ mod tests {
             unsafe { mpfr_mul_2ui(&raw mut expected, &raw const x, c_ulong::from(shift), super::NEAREST) };
             prop_assert_eq!(bits(&x.scaled_by_power_of_two(i64::from(shift), target)), bits(&expected));
         }
+    }
+
+    /// Verifies: MP-10, REQ-NUM-6. Technique: boundary. Oracle: specification.
+    ///
+    /// The exponent range is MPFR's default before and after the one call
+    /// that widens it, and within that call a square beyond the default
+    /// range either way is exact. Of `x = 2^-(2^29 + 1)`, `x^2 =
+    /// 2^-(2^30 + 2)` lies below the least float of the default range by
+    /// more than half of it, where it would round to zero and `(1 - x^2) /
+    /// 2` would come out exactly one half; taken exactly, the complement is
+    /// not exact at 85 bits, and the angle `atan2(x, (1 - x^2) / 2)` is `2x`
+    /// rounded. Of `x = 2^(2^29 + 1)`, `x^2 = 2^(2^30 + 2)` lies above the
+    /// greatest, where it would be an infinity and the complement exactly
+    /// one; taken exactly, `(1 - x^2) / 2` is not exact at 85 bits either.
+    #[test]
+    fn squares_beyond_the_default_range_are_exact_in_its_one_widened_call_mp_10() {
+        let range = || {
+            // SAFETY: MP-10 -- the range read, nothing written.
+            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
+        };
+        let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
+        assert_eq!(range(), defaults);
+        let tiny = Float::power_of_two(53, -(1 << 29) - 1);
+        let z = Complex::from_parts(tiny, Float::new(53));
+        let mut angle = Float::not_a_number(53);
+        let exact =
+            super::float_argument_of_complement(&mut angle, &z, super::ComplexPart::Real, 85);
+        assert_eq!(range(), defaults);
+        assert!(!exact);
+        assert_eq!(
+            angle.to_hexadecimal(),
+            Float::power_of_two(53, -(1 << 29)).to_hexadecimal()
+        );
+        let huge = Complex::from_parts(Float::power_of_two(53, (1 << 29) + 1), Float::new(53));
+        let exact = super::float_argument_of_complement(
+            &mut angle,
+            &huge,
+            super::ComplexPart::Imaginary,
+            85,
+        );
+        assert_eq!(range(), defaults);
+        assert!(!exact);
+        assert_eq!(angle.to_hexadecimal(), Float::pi(53).to_hexadecimal());
+    }
+
+    /// Verifies: REQ-NUM-1. Technique: partition. Oracle: specification.
+    ///
+    /// `part` names the very part `real` and `imaginary` give, as
+    /// `mpc_realref` and `mpc_imagref` do: the one choice the angle's
+    /// functions make of a part, whose two values give two different parts.
+    #[test]
+    fn a_complex_part_named_is_the_real_or_the_imaginary_one() {
+        let z = Complex::from_parts(Float::from(2u32), Float::from(3u32));
+        assert!(std::ptr::eq(z.part(super::ComplexPart::Real), z.real()));
+        assert!(std::ptr::eq(
+            z.part(super::ComplexPart::Imaginary),
+            z.imaginary()
+        ));
+        assert_ne!(
+            z.part(super::ComplexPart::Real).to_hexadecimal(),
+            z.part(super::ComplexPart::Imaginary).to_hexadecimal()
+        );
+    }
+
+    /// Verifies: REQ-NUM-1. Technique: boundary. Oracle: observation.
+    ///
+    /// MPC 1.3.1 misrounds the angle of the inverse tangent and of the
+    /// inverse hyperbolic tangent where its bound misses an `atan2` near
+    /// `pi` (the module `inverse_tangent` says where): of `z = 49663/256 +
+    /// 37541/2048 i` at 7 bits `mpc_atanh` gives the imaginary part
+    /// `0x1.9p+0`, and `mpc_atan` of `iz` the real part `-0x1.9p+0`, where
+    /// the value rounds to `0x1.94p+0` (mpmath; the found rows of the
+    /// table). Pinned as MPC gives it, the breaker of those rows: the
+    /// crate's value without its own way is MPC's, which they refuse, and
+    /// with it the table's. A red pin -- at the switch to MPC 1.4.1
+    /// (roadmap M24.18) or a later MPC -- says only that this one case
+    /// rounds right: the loop's growth of precision alone moves it, and
+    /// 1.4.1 changed only that. It means reading the bound of `src/atan.c`
+    /// again; the crate's way goes only once MPC counts the roundings of
+    /// both `atan2`s, `ulp(b)` and `ulp(d)`, in its `err`.
+    #[test]
+    fn mpc_misrounds_the_angle_of_the_inverse_tangent_which_the_crate_takes_its_own_way() {
+        let part = |text: &str| {
+            Float::read(text, 17)
+                .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
+        };
+        let z = Complex::from_parts(part("c.1ff@1"), part("1.254a@1"));
+        let turned = Complex::from_parts(part("-1.254a@1"), part("c.1ff@1"));
+        let mut by_mpc = Complex::not_a_number(7);
+        super::complex_apply(
+            &mut by_mpc,
+            super::ComplexFunction::InverseHyperbolicTangent,
+            &z,
+        );
+        assert_eq!(by_mpc.imaginary().to_hexadecimal(), "1.90@0");
+        let ours = z.inverse_hyperbolic_tangent(7);
+        assert_eq!(ours.imaginary().to_hexadecimal(), "1.94@0");
+        assert_eq!(ours.real().to_hexadecimal(), by_mpc.real().to_hexadecimal());
+        super::complex_apply(&mut by_mpc, super::ComplexFunction::InverseTangent, &turned);
+        assert_eq!(by_mpc.real().to_hexadecimal(), "-1.90@0");
+        let ours = turned.inverse_tangent(7);
+        assert_eq!(ours.real().to_hexadecimal(), "-1.94@0");
+        assert_eq!(
+            ours.imaginary().to_hexadecimal(),
+            by_mpc.imaginary().to_hexadecimal()
+        );
     }
 }
