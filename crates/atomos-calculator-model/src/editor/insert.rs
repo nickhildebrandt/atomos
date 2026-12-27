@@ -13,6 +13,7 @@
 //! ends the number mode; the selection is replaced.
 
 use super::{CursorGravity, Editor, NumberMode};
+use crate::form::OVERLINE;
 use crate::number::{Number, literal};
 
 /// The superscript digits, zero to nine.
@@ -231,7 +232,9 @@ impl Editor {
     }
 
     /// Deletes the selection, or the character before the cursor
-    /// (`backspace`).
+    /// (`backspace`): a digit of a recurring decimal's period with the
+    /// line over it, which is drawn on it and no character of its own
+    /// ([`OVERLINE`]).
     pub fn backspace(&mut self) {
         self.command(|editor| {
             if editor.is_empty() {
@@ -241,16 +244,20 @@ impl Editor {
                 editor.delete_selection();
             } else {
                 let cursor = editor.buffer.cursor();
-                editor.delete_range(cursor.saturating_sub(1), cursor);
+                let overlined = editor.buffer.character(cursor.saturating_sub(1)) == Some(OVERLINE);
+                let width = if overlined { 2 } else { 1 };
+                editor.delete_range(cursor.saturating_sub(width), cursor);
             }
         });
     }
 
-    /// Deletes the character after the cursor (`delete_next`).
+    /// Deletes the character after the cursor (`delete_next`), a digit of
+    /// a period with its line.
     pub fn delete_next(&mut self) {
         self.command(|editor| {
             let cursor = editor.buffer.cursor();
-            editor.delete_range(cursor, cursor + 1);
+            let overlined = editor.buffer.character(cursor + 1) == Some(OVERLINE);
+            editor.delete_range(cursor, cursor + if overlined { 2 } else { 1 });
         });
     }
 
