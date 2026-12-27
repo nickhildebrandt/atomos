@@ -37,7 +37,8 @@
 //! lane 01-standardslanguage builds. Ported as it is, its findings the
 //! script's.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt::Write as _;
 
 use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 
@@ -200,6 +201,18 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-a/src/other.rs:msg\tthe kernel's MSG_ flags\n",
                 ),
                 ("crates/atomos-a/src/other.rs", "const MSG_PEEK: i32 = 2;"),
+                ("crates/atomos-a/src/lib.rs", "const MSG_PEEK: i32 = 2;"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a word the list covers in a file alone, read before another",
+            files: &[
+                (
+                    LIST.path,
+                    "crates/atomos-a/src/a.rs:msg\tthe kernel's MSG_ flags\n",
+                ),
+                ("crates/atomos-a/src/a.rs", "const MSG_PEEK: i32 = 2;"),
                 ("crates/atomos-a/src/lib.rs", "const MSG_PEEK: i32 = 2;"),
             ],
             links: &[],
@@ -451,38 +464,43 @@ impl<'a> Rows<'a> {
     }
 }
 
-/// The finding of `identifier`, if a word of it no run of `runs` covers
-/// is refused; every run that covers a word of it put in `used`.
-fn judged<'a>(
-    identifier: &Ident,
-    runs: &[&Run<'a>],
-    used: &mut BTreeSet<&'a str>,
-) -> Option<(String, &'static str, (usize, usize))> {
-    let written = identifier.to_string();
-    let name = written.strip_prefix("r#").unwrap_or(&written);
+/// What the runs say of one identifier, as written ([`judgement`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Judgement<'a> {
+    /// Every run that covers a word of it, by its row.
+    used: Vec<&'a str>,
+    /// Where a word of it no run covers is refused: what the finding says,
+    /// and why the word is refused.
+    refused: Option<(String, &'static str)>,
+}
+
+/// What `runs` say of the identifier `written`, as its tokens write it:
+/// the runs that cover a word of it, used whether or not a word is
+/// refused, and the first word no run covers that is refused, with why.
+fn judgement<'a>(written: &str, runs: &[&Run<'a>]) -> Judgement<'a> {
+    let name = written.strip_prefix("r#").unwrap_or(written);
     let humps = humps(name);
     let mut covered = BTreeSet::new();
+    let mut used = Vec::new();
     for run in runs {
         for start in run.covers(&humps) {
-            used.insert(run.entry);
+            used.push(run.entry);
             covered.extend(start..start + run.words.len());
         }
     }
-    humps
+    let refused = humps
         .iter()
         .enumerate()
         .filter(|(index, _)| !covered.contains(index))
         .find_map(|(_, hump)| offence(&hump.to_lowercase()).map(|why| (*hump, why)))
-        .map(|(hump, why)| {
-            (
-                format!("names {name}, whose {hump} is {why}"),
-                why,
-                place(identifier.span()),
-            )
-        })
+        .map(|(hump, why)| (format!("names {name}, whose {hump} is {why}"), why));
+    Judgement { used, refused }
 }
 
-/// Every place in `tree` that breaks the rule.
+/// Every place in `tree` that breaks the rule. An identifier's judgement
+/// rests on its text and the runs its file is held to alone, so it is made
+/// once a run for the files held to every file's runs, where most of the
+/// identifiers stand, and anew in a file with runs of its own.
 fn check(tree: &Tree) -> Vec<Finding> {
     let (listed, mut findings) = match LIST.rows(tree, ID) {
         Ok(listed) => listed,
@@ -491,6 +509,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings.extend(unread(tree, ID));
     let rows = Rows::new(listed.iter().map(|row| row.entry.as_str()));
     let mut used = BTreeSet::new();
+    // The judgements under every file's runs, by the identifier's text.
+    let mut everywhere: HashMap<String, Judgement<'_>> = HashMap::new();
+    let mut written = String::new();
     for (path, bytes) in tree.under(SOURCES) {
         if !is_rust(path) {
             continue;
@@ -507,8 +528,22 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         };
         let runs = rows.of(path);
+        let own = rows.scoped.contains_key(path);
         for identifier in identifiers(tokens) {
-            if let Some((said, _, (line, column))) = judged(&identifier, &runs, &mut used) {
+            written.clear();
+            write!(written, "{identifier}").unwrap_or_default();
+            let judged = if own {
+                judgement(&written, &runs)
+            } else if let Some(judged) = everywhere.get(&written) {
+                judged.clone()
+            } else {
+                let judged = judgement(&written, &runs);
+                everywhere.insert(written.clone(), judged.clone());
+                judged
+            };
+            used.extend(judged.used);
+            if let Some((said, _)) = judged.refused {
+                let (line, column) = place(identifier.span());
                 findings.push(Finding {
                     path: path.to_owned(),
                     line,
@@ -538,7 +573,32 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{RULE, Rows, humps, identifiers, is_american, judged, offence};
+    use super::{RULE, Rows, humps, identifiers, is_american, judgement, offence};
+
+    /// Verifies: REQ-CI-47. Technique: state transition over the
+    /// judgements a run keeps for the files held to every file's rows -- a
+    /// file with a row of its own read after a file without one, and
+    /// before it. Oracle: specification (a row scoped to a file covers its
+    /// word in that file alone, `ci/foreign-words.tsv`'s form).
+    #[test]
+    fn a_file_s_own_row_covers_its_word_there_alone_whichever_file_is_read_first() {
+        for name in [
+            "a word the list covers in another file alone",
+            "a word the list covers in a file alone, read before another",
+        ] {
+            let case = RULE
+                .breakers
+                .iter()
+                .find(|case| case.name == name)
+                .expect("a breaker of the rule's");
+            let found: Vec<String> = (RULE.check)(&case.tree())
+                .into_iter()
+                .filter(|finding| finding.message.contains("MSG_PEEK"))
+                .map(|finding| finding.path)
+                .collect();
+            assert_eq!(found, ["crates/atomos-a/src/lib.rs"], "{name}");
+        }
+    }
 
     /// Verifies: REQ-CI-47. Technique: partition. Oracle: specification.
     /// An identifier's words, as the script's expression split it:
@@ -641,10 +701,12 @@ mod tests {
             .into_iter(),
         );
         let said = |identifier: &str, path: &str| {
-            let mut used = BTreeSet::new();
-            let ident = proc_macro2::Ident::new(identifier, proc_macro2::Span::call_site());
-            let why = judged(&ident, &rows.of(path), &mut used).map(|(_, why, _)| why);
-            (why, used.into_iter().collect::<Vec<_>>())
+            let judged = judgement(identifier, &rows.of(path));
+            let used: BTreeSet<&str> = judged.used.into_iter().collect();
+            (
+                judged.refused.map(|(_, why)| why),
+                used.into_iter().collect::<Vec<_>>(),
+            )
         };
         assert_eq!(said("Err", "b.rs"), (None, vec!["Err"]));
         assert_eq!(

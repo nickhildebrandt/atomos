@@ -112,7 +112,12 @@ pub(crate) const RULE: Rule = Rule {
     // atomos-settingsd's LockDelay.
     class: Class::Security,
     set: Set::Lint,
-    reach: Reach::Tree,
+    // A file's findings rest on that file alone: its strings outside its
+    // own tests, or its lines under `data/`.
+    reach: Reach::File {
+        kinds: &[],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

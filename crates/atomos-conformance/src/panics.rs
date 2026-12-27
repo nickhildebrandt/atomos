@@ -173,10 +173,14 @@ pub(crate) const RULE: Rule = Rule {
 /// The lint attribute `body` is -- its level and the paths of the lints it
 /// names, a `reason = "..."` beside them aside -- where it is one.
 fn levels(body: &[TokenTree]) -> Option<(String, Vec<String>)> {
-    let stream: TokenStream = body.iter().cloned().collect();
-    let syn::Meta::List(list) = syn::parse2::<syn::Meta>(stream).ok()? else {
+    // A level is a word and its list, `allow(...)`: any other attribute --
+    // every line of a documentation comment, `doc = "..."` -- is none, and
+    // is not parsed.
+    if !matches!(body, [TokenTree::Ident(_), TokenTree::Group(_)]) {
         return None;
-    };
+    }
+    let stream: TokenStream = body.iter().cloned().collect();
+    let list = syn::parse2::<syn::MetaList>(stream).ok()?;
     let level = list.path.get_ident()?.to_string();
     let lints = list
         .parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
