@@ -22,11 +22,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{
-    EventLoop, EventSource, Poll, PostAction, RegistrationToken, TimeoutAction, Timer, Token,
-    TokenFactory,
+    EventLoop, EventSource, Poll, PostAction, Readiness, RegistrationToken, TimeoutAction, Timer,
+    Token, TokenFactory,
 };
 use atomos_journal::Priority;
-use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_serving::accepting::FIRST_PAUSE;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource, Unbound};
@@ -454,16 +454,23 @@ impl EventSource for Beside {
     type Ret = ();
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
     where
         F: FnMut(Accepted),
     {
         let mut fired = false;
-        self.other.process_events(token, |_| {
+        self.other.process_events(readiness, token, |_| {
             fired = true;
             TimeoutAction::ToDuration(FIRST_PAUSE / 4)
         })?;
-        let answered = self.socket.process_events(token, &mut callback)?;
+        let answered = self
+            .socket
+            .process_events(readiness, token, &mut callback)?;
         if fired {
             self.answered.borrow_mut().push(answered);
             return Ok(PostAction::Continue);

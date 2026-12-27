@@ -1,0 +1,511 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The source's shape -- a listening socket paused behind a timer of the
+// loop's -- from atomos-wayland's own (Smithay, commit c1328901, by Victor
+// Berger, Victoria Brekenfeld and the Smithay contributors, under the MIT
+// licence, whose notice is in atomos-wayland's ATTRIBUTION.md), where it was
+// atomos's own already; moved here to be shared.
+
+//! A listening socket's connections accepted, and its failures to accept
+//! waited out: the accepting path of the services on the serving loop
+//! ([`Serving`](crate::Serving)) and of the compositor's sockets, and, by
+//! [`serve`], of the programs that answer one connection at a time on a
+//! thread of their own.
+//!
+//! `accept(2)` that fails for want of a descriptor -- `EMFILE`, the
+//! process's own limit, or `ENFILE`, the machine's -- fails again at once,
+//! as long as nothing is closed: a loop that only goes round spins at a
+//! whole core, and one that says each failure fills the journal as fast.
+//! So a failure pauses the socket -- it leaves the loop's epoll set, and a
+//! timer of the loop's ends the pause -- for the one doubling
+//! [`Backoff`]'s pause, from [`FIRST_PAUSE`] to [`LONGEST_PAUSE`]; the
+//! connections already accepted are served all the while, as nothing
+//! sleeps. A run of failures is said at its first, second, fourth, eighth
+//! failure and on -- a line for every doubling, never one for every
+//! failure; the next connection accepted ends the run, and says so
+//! ([`Failures`]).
+//!
+//! A socket shut for reading -- by another holder of it, as a sandbox
+//! shuts the socket it was handed -- is ready at every wait and holds
+//! nothing to accept: it would turn the loop without end. A readiness
+//! with nothing to accept is no such thing by itself -- another holder of
+//! the socket may have taken the client first --, so the socket's state
+//! decides (`POLLRDHUP`), and a shut socket leaves the loop, said once
+//! ([`Accepted::Shut`]).
+//!
+//! A program that answers one connection at a time on a thread of its own
+//! accepts by [`serve`] until it is on a loop: the same pauses and lines,
+//! the pause waited by the caller.
+
+use std::convert::Infallible;
+use std::io;
+use std::os::fd::AsFd;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Duration;
+
+use atomos_event_loop::{
+    EventSource, Generic, Poll, PostAction, Readiness, TimeoutAction, Timer, Token, TokenFactory,
+};
+use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+
+use crate::Backoff;
+
+/// How long the first failure in a row waits.
+pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
+
+/// How long a failure waits at most, however many came before it.
+pub const LONGEST_PAUSE: Duration = Duration::from_secs(1);
+
+/// The most connections one readiness of a socket accepts. The socket is
+/// watched level-triggered: where more wait, it is ready again at the next
+/// wait, after the other sources the kernel readied meanwhile -- so a
+/// flood of connections, held or closed as they come, never holds the
+/// loop's turn from the connections already held.
+pub const AT_ONCE: usize = 16;
+
+/// The failures that are the machine's or the process's want of something,
+/// which nothing but time or a person mends -- said at the error level; any
+/// other at the warning level.
+const WANTING: [Errno; 4] = [Errno::NFILE, Errno::NOMEM, Errno::MFILE, Errno::NOBUFS];
+
+/// A line to say, at its priority.
+pub type Said = (Priority, String);
+
+/// A run of failures to accept on one socket, as long as it lasts: the one
+/// [`Backoff`]'s pauses, from [`FIRST_PAUSE`] to [`LONGEST_PAUSE`], and the
+/// lines a run says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Failures {
+    backoff: Backoff,
+}
+
+impl Default for Failures {
+    fn default() -> Self {
+        Self {
+            backoff: Backoff::new(FIRST_PAUSE, LONGEST_PAUSE),
+        }
+    }
+}
+
+impl Failures {
+    /// The failure `error` to accept on `socket`: how long to wait before
+    /// accepting again, and the line to say -- where this failure is one of
+    /// a run's that are said.
+    pub fn failed(&mut self, socket: &str, error: &io::Error) -> (Duration, Option<Said>) {
+        let pause = self.backoff.failed();
+        let said = self.backoff.to_be_said().then(|| {
+            let wanting = Errno::from_io_error(error).is_some_and(|errno| WANTING.contains(&errno));
+            (
+                if wanting {
+                    Priority::Error
+                } else {
+                    Priority::Warning
+                },
+                format!(
+                    "{socket}: a connection could not be accepted, {} time(s) in a row: {}; \
+                     asked again in {} ms",
+                    self.backoff.failures(),
+                    atomos_error::said(error),
+                    pause.as_millis()
+                ),
+            )
+        });
+        (pause, said)
+    }
+
+    /// A connection accepted on `socket`: the line that says a run of
+    /// failures ended, where there was one.
+    pub fn accepted(&mut self, socket: &str) -> Option<Said> {
+        let failed = self.backoff.succeeded();
+        (failed > 0).then(|| {
+            (
+                Priority::Info,
+                format!("{socket}: accepting again, after {failed} failure(s) in a row"),
+            )
+        })
+    }
+}
+
+/// Each of `connections` answered by `answer`, in turn, for as long as they
+/// come: one that could not be accepted waited for by `pause`, as
+/// [`Failures`] has it, and said by `say`.
+pub fn serve<S>(
+    connections: impl IntoIterator<Item = Result<S, io::Error>>,
+    socket: &str,
+    mut answer: impl FnMut(S),
+    mut pause: impl FnMut(Duration),
+    mut say: impl FnMut(Priority, &str),
+) {
+    let mut failures = Failures::default();
+    for connection in connections {
+        match connection {
+            Ok(stream) => {
+                if let Some((priority, line)) = failures.accepted(socket) {
+                    say(priority, &line);
+                }
+                answer(stream);
+            }
+            Err(error) => {
+                let (waited, said) = failures.failed(socket, &error);
+                if let Some((priority, line)) = said {
+                    say(priority, &line);
+                }
+                pause(waited);
+            }
+        }
+    }
+}
+
+/// A listening socket the loop accepts from.
+pub trait Listener: AsFd {
+    /// A connection accepted from it.
+    type Stream: AsFd;
+
+    /// The next waiting connection; `None` where none waits.
+    ///
+    /// # Errors
+    ///
+    /// What `accept(2)` answered other than that nothing waits.
+    fn accept_stream(&self) -> Result<Option<Self::Stream>, io::Error>;
+}
+
+impl Listener for UnixListener {
+    type Stream = UnixStream;
+
+    /// The listener does not wait: its maker made it so.
+    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
+        match self.accept() {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// What accepting hands its callback.
+#[derive(Debug)]
+pub enum Accepted<S> {
+    /// A connection, accepted.
+    Connection(S),
+    /// Connections are accepted again after a run of failures: the line
+    /// that says so.
+    Resumed(Said),
+    /// A connection could not be accepted; the socket waits `pause` before
+    /// it asks again, and `said` is the line to say, where this failure is
+    /// one of those a run of them says.
+    Refused {
+        /// How long the socket waits.
+        pause: Duration,
+        /// The line, where there is one.
+        said: Option<Said>,
+    },
+    /// The socket was shut for reading, and leaves the loop: the line that
+    /// says so.
+    Shut(Said),
+}
+
+/// The accepting of a listening socket, paused and backed off after a
+/// failure: a source of the loop, or a part of one made of more.
+#[derive(Debug)]
+pub struct Accepting<L: Listener> {
+    /// What the journal calls the socket.
+    name: String,
+    socket: Generic<L, Infallible>,
+    pause: Option<Timer>,
+    failures: Failures,
+}
+
+impl<L: Listener> Accepting<L> {
+    /// `listener`, called `name` in what is said of it. It must not wait:
+    /// its maker made it so (`set_nonblocking`), as
+    /// [`Serving::new`](crate::Serving::new) does.
+    #[must_use]
+    pub fn new(listener: L, name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            socket: Generic::new(listener),
+            pause: None,
+            failures: Failures::default(),
+        }
+    }
+
+    /// The name the socket is said by.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// One connection accepted, or the socket's lack of one, or its failure,
+    /// handed on: what ends the readiness, where it ends.
+    fn accepted(
+        &mut self,
+        result: Result<Option<L::Stream>, io::Error>,
+        callback: &mut impl FnMut(Accepted<L::Stream>),
+    ) -> Option<PostAction> {
+        match result {
+            Ok(Some(stream)) => {
+                if let Some(said) = self.failures.accepted(&self.name) {
+                    callback(Accepted::Resumed(said));
+                }
+                callback(Accepted::Connection(stream));
+                None
+            }
+            Ok(None) => Some(PostAction::Continue),
+            Err(error) => {
+                let (pause, said) = self.failures.failed(&self.name, &error);
+                callback(Accepted::Refused { pause, said });
+                self.pause = Some(Timer::from_duration(pause));
+                // The socket stops asking until the pause has passed.
+                self.socket.pause();
+                Some(PostAction::Reregister)
+            }
+        }
+    }
+}
+
+impl<L: Listener> EventSource for Accepting<L> {
+    type Event = Accepted<L::Stream>;
+    type Ret = ();
+    /// A failure to accept pauses the socket, and fails nothing.
+    type Error = Infallible;
+
+    /// One readiness of the loop: the pause ended, or the waiting
+    /// connections accepted, [`AT_ONCE`] at the most, and handed to
+    /// `callback` -- or the socket's end, where nothing waited and it was
+    /// shut.
+    ///
+    /// Only the readiness's first `accept(2)` was told by the socket that a
+    /// connection waits. Each later one asks whether another came, and
+    /// Linux takes the new descriptor -- and the file and the socket behind
+    /// it -- before it looks: in a process at its descriptor limit the one
+    /// after a connection accepted fails with `EMFILE` though none waits.
+    /// So a later failure ends the readiness and is no refusal. The socket
+    /// is watched level-triggered: where a connection does wait, it is
+    /// ready again at once, and the next readiness's first `accept(2)`
+    /// fails for it and is counted.
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
+    where
+        F: FnMut(Accepted<L::Stream>),
+    {
+        if let Some(pause) = self.pause.as_mut() {
+            let mut elapsed = false;
+            pause.process_events(readiness, token, |_| {
+                elapsed = true;
+                TimeoutAction::Drop
+            })?;
+            if elapsed {
+                self.pause = None;
+                self.socket.resume();
+                return Ok(PostAction::Reregister);
+            }
+        }
+        // The socket's own source says whether the event is its own.
+        let mut readable = false;
+        self.socket.process_events(readiness, token, |_| {
+            readable = true;
+            Ok(PostAction::Continue)
+        })?;
+        if !readable {
+            return Ok(PostAction::Continue);
+        }
+        for attempt in 0..AT_ONCE {
+            let result = self.socket.get_ref().accept_stream();
+            let first = attempt == 0;
+            if !first && result.is_err() {
+                return Ok(PostAction::Continue);
+            }
+            if first && matches!(result, Ok(None)) && shut(self.socket.get_ref()) {
+                callback(Accepted::Shut((
+                    Priority::Warning,
+                    format!(
+                        "{}: the socket was shut for reading, and accepts no connection any more",
+                        self.name
+                    ),
+                )));
+                return Ok(PostAction::Remove);
+            }
+            if let Some(action) = self.accepted(result, &mut callback) {
+                return Ok(action);
+            }
+        }
+        // More may wait: the socket is ready again at the next wait.
+        Ok(PostAction::Continue)
+    }
+
+    /// Registers the socket with its interest of now -- none while a pause
+    /// runs -- and the pause anew, whether they were registered before or
+    /// not: one way for an insertion and a registration again, so that a
+    /// source made of this one may register it at any time.
+    fn register(
+        &mut self,
+        poll: &mut Poll,
+        tokens: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.socket.reregister(poll, tokens)?;
+        if let Some(pause) = self.pause.as_mut() {
+            // A timer registered again leaves its earlier place first.
+            pause.register(poll, tokens)?;
+        }
+        Ok(())
+    }
+
+    fn reregister(
+        &mut self,
+        poll: &mut Poll,
+        tokens: &mut TokenFactory,
+    ) -> Result<(), atomos_event_loop::Error> {
+        self.register(poll, tokens)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
+        self.socket.unregister(poll)?;
+        if let Some(pause) = self.pause.as_mut() {
+            pause.unregister(poll)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether `listener` was shut for reading, or hung up, or fails: a look
+/// that fails cannot say it lives.
+fn shut(listener: &impl AsFd) -> bool {
+    let mut polled = [PollFd::new(
+        listener,
+        PollFlags::IN | PollFlags::READ_HANG_UP,
+    )];
+    let now = Timespec::from(Duration::ZERO);
+    let looked = poll(&mut polled, Some(&now));
+    looked.is_err()
+        || polled[0].revents().intersects(
+            PollFlags::READ_HANG_UP | PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL,
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_journal::Priority;
+
+    use super::{FIRST_PAUSE, Failures, LONGEST_PAUSE, serve};
+
+    /// What a process out of descriptors is told.
+    fn out_of_descriptors() -> std::io::Error {
+        std::io::Error::from_raw_os_error(24)
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn each_failure_in_a_row_waits_twice_as_long_up_to_a_second() {
+        let mut failures = Failures::default();
+        let waited: Vec<u128> = (0..10)
+            .map(|_| failures.failed("keep", &out_of_descriptors()).0.as_millis())
+            .collect();
+        assert_eq!(waited, [10, 20, 40, 80, 160, 320, 640, 1000, 1000, 1000]);
+        // However long the run, never past the longest, and never nought.
+        let mut long = Failures::default();
+        for _ in 0..100_000 {
+            let (pause, _) = long.failed("keep", &out_of_descriptors());
+            assert!(pause >= FIRST_PAUSE && pause <= LONGEST_PAUSE);
+        }
+        // A connection accepted begins again from the first pause.
+        assert!(failures.accepted("keep").is_some());
+        assert_eq!(
+            failures.failed("keep", &out_of_descriptors()).0,
+            FIRST_PAUSE
+        );
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_run_is_said_at_each_doubling_and_its_end_once() {
+        let mut failures = Failures::default();
+        let said: Vec<u32> = (1..=20)
+            .filter(|_| failures.failed("keep", &out_of_descriptors()).1.is_some())
+            .collect();
+        // Five lines for twenty failures: the first, second, fourth, eighth
+        // and sixteenth.
+        assert_eq!(said.len(), 5);
+        let (priority, line) = failures.accepted("keep").expect("the run's end said");
+        assert_eq!(priority, Priority::Info);
+        assert_eq!(line, "keep: accepting again, after 20 failure(s) in a row");
+        // Nothing to say of a connection after another.
+        assert_eq!(failures.accepted("keep"), None);
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn wanting_a_descriptor_is_an_error_and_anything_else_a_warning() {
+        let mut failures = Failures::default();
+        let (_, said) = failures.failed("/run/atomos-keyring/keep", &out_of_descriptors());
+        let (priority, line) = said.expect("the first is said");
+        assert_eq!(priority, Priority::Error);
+        assert_eq!(
+            line,
+            format!(
+                "/run/atomos-keyring/keep: a connection could not be accepted, 1 time(s) in a \
+                 row: {}; asked again in 10 ms",
+                out_of_descriptors()
+            )
+        );
+        for code in [23, 12, 105] {
+            let (_, said) =
+                Failures::default().failed("keep", &std::io::Error::from_raw_os_error(code));
+            assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Error));
+        }
+        let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
+        let (_, said) = Failures::default().failed("keep", &aborted);
+        assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Warning));
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: state-transition. Oracle:
+    /// specification.
+    #[test]
+    fn a_loop_waits_out_its_failures_says_them_and_answers_the_next() {
+        // Three failures, a connection, a failure again, a connection: each
+        // answered, each failure waited for -- the second run from the first
+        // pause again -- and said, the first run's end too.
+        let connections = vec![
+            Err(out_of_descriptors()),
+            Err(out_of_descriptors()),
+            Err(out_of_descriptors()),
+            Ok(1),
+            Err(out_of_descriptors()),
+            Ok(2),
+        ];
+        let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Vec::new());
+        serve(
+            connections,
+            "keep",
+            |stream| answered.push(stream),
+            |pause: Duration| paused.push(pause.as_millis()),
+            |priority, line: &str| said.push((priority, line.to_owned())),
+        );
+        assert_eq!(answered, [1, 2]);
+        assert_eq!(paused, [10, 20, 40, 10]);
+        let priorities: Vec<Priority> = said.iter().map(|(priority, _)| *priority).collect();
+        assert_eq!(
+            priorities,
+            [
+                // The first and second of the first run, not its third.
+                Priority::Error,
+                Priority::Error,
+                Priority::Info,
+                Priority::Error,
+                Priority::Info,
+            ]
+        );
+        assert!(
+            said[2].1.ends_with("after 3 failure(s) in a row"),
+            "{said:?}"
+        );
+    }
+}

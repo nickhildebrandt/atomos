@@ -249,7 +249,7 @@ mod tests {
             .handle()
             .insert_source(
                 Generic::<_, std::convert::Infallible>::new(reader),
-                move |(), woken: &mut Rc<Cell<usize>>| {
+                move |_, woken: &mut Rc<Cell<usize>>| {
                     woken.set(woken.get() + 1);
                     // Ours is no root: heard, and not believed.
                     let said =

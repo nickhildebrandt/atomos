@@ -12,13 +12,14 @@ use std::marker::PhantomData;
 use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
-use crate::poll::Watch;
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, Poll, PostAction};
+use crate::{Error, EventSource, Interest, Poll, PostAction, Readiness};
 
-/// A descriptor waited for until it has something to read, level-triggered:
-/// the callback is handed `()` at every dispatch while it has, or while it
-/// hung up or failed, and reads it from where it holds it. The callback
+/// A descriptor waited for until it is ready for what its [`Interest`]
+/// says -- something to read, unless it is told otherwise --,
+/// level-triggered: the callback is handed what it is ready for, a
+/// [`Readiness`], at every dispatch while it is, or while it hung up or
+/// failed, and reads or writes it from where it holds it. The callback
 /// fails with `E`, the source's error, which the loop's dispatch returns.
 ///
 /// What it waits for is a descriptor open as long as the source: `F` holds
@@ -28,18 +29,21 @@ use crate::{Error, EventSource, Poll, PostAction};
 /// the second's registration (`EEXIST`), and the first stays as it was.
 ///
 /// Made by [`Generic::hang_up`], it is waited for until it hangs up or
-/// fails alone: what it has to read does not make it ready -- a descriptor
-/// whose other end closing is all it says.
+/// fails alone ([`Interest::HANG_UP`]): what it has to read does not make
+/// it ready -- a descriptor whose other end closing is all it says.
 ///
-/// It can be paused: no longer watched at all -- a hang-up included, which
-/// epoll would report however little it was asked -- until it is resumed.
-/// A pause or a resumption takes effect at the source's next registration:
-/// a source made of it returns [`PostAction::Reregister`].
+/// Its interest can change -- a connection that has something to send
+/// waits for room to write too, until it is sent ([`Generic::set_interest`])
+/// -- and it can be paused: no longer watched at all -- a hang-up
+/// included, which epoll would report however little it was asked --
+/// until it is resumed. A change of interest, a pause or a resumption takes
+/// effect at the source's next registration: a source made of it returns
+/// [`PostAction::Reregister`].
 #[derive(Debug)]
 pub struct Generic<F: AsFd, E> {
     file: F,
     /// What it is watched for.
-    watch: Watch,
+    interest: Interest,
     paused: bool,
     /// The loop it is registered with, while it is.
     registration: Option<Registration>,
@@ -58,11 +62,18 @@ struct Registration {
 }
 
 impl<F: AsFd, E> Generic<F, E> {
-    /// `file` as a source, watched once it is registered.
+    /// `file` as a source waited for until it has something to read,
+    /// watched once it is registered.
     pub const fn new(file: F) -> Self {
+        Self::with_interest(file, Interest::READ)
+    }
+
+    /// `file` as a source waited for until it is ready for `interest`,
+    /// watched once it is registered.
+    pub const fn with_interest(file: F, interest: Interest) -> Self {
         Self {
             file,
-            watch: Watch::Read,
+            interest,
             paused: false,
             registration: None,
             error: PhantomData,
@@ -72,18 +83,23 @@ impl<F: AsFd, E> Generic<F, E> {
     /// `file` as a source that is ready only once it hangs up or fails,
     /// watched once it is registered.
     pub const fn hang_up(file: F) -> Self {
-        Self {
-            file,
-            watch: Watch::HangUp,
-            paused: false,
-            registration: None,
-            error: PhantomData,
-        }
+        Self::with_interest(file, Interest::HANG_UP)
     }
 
     /// The descriptor.
     pub const fn get_ref(&self) -> &F {
         &self.file
+    }
+
+    /// What it is waited for, from its next registration on.
+    pub const fn interest(&self) -> Interest {
+        self.interest
+    }
+
+    /// Waited for until it is ready for `interest`, from its next
+    /// registration on.
+    pub const fn set_interest(&mut self, interest: Interest) {
+        self.interest = interest;
     }
 
     /// No longer watched, from its next registration on.
@@ -109,13 +125,19 @@ where
     F: AsFd,
     E: std::error::Error + Send + Sync + 'static,
 {
-    type Event = ();
+    /// What the descriptor was ready for.
+    type Event = Readiness;
     type Ret = Result<PostAction, E>;
     type Error = E;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, E>
+    fn process_events<C>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: C,
+    ) -> Result<PostAction, E>
     where
-        C: FnMut(()) -> Result<PostAction, E>,
+        C: FnMut(Readiness) -> Result<PostAction, E>,
     {
         let ours = self
             .registration
@@ -124,13 +146,13 @@ where
         if !ours {
             return Ok(PostAction::Continue);
         }
-        callback(())
+        callback(readiness)
     }
 
     fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
         let token = tokens.token()?;
         if !self.paused {
-            poll.add(&self.file, token, self.watch)
+            poll.add(&self.file, token, self.interest)
                 .map_err(Error::kernel("epoll_ctl"))?;
         }
         self.registration = Some(Registration {
@@ -144,9 +166,9 @@ where
     fn reregister(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
         let token = tokens.token()?;
         match (self.watched(), self.paused) {
-            (true, false) => poll.modify(&self.file, token, self.watch),
+            (true, false) => poll.modify(&self.file, token, self.interest),
             (true, true) => poll.delete(&self.file),
-            (false, false) => poll.add(&self.file, token, self.watch),
+            (false, false) => poll.add(&self.file, token, self.interest),
             (false, true) => Ok(()),
         }
         .map_err(Error::kernel("epoll_ctl"))?;
@@ -192,7 +214,7 @@ mod tests {
 
     use super::Generic;
     use crate::token::Token;
-    use crate::{Error, EventSource as _, Poll, PostAction, TokenFactory};
+    use crate::{Error, EventSource as _, Interest, Poll, PostAction, Readiness, TokenFactory};
 
     /// A descriptor whose callback fails as a reader does.
     type Readable<F> = Generic<F, std::io::Error>;
@@ -204,10 +226,21 @@ mod tests {
 
     /// The tokens one wait of `poll` reports.
     fn ready(poll: &mut Poll) -> Vec<Token> {
+        told(poll).into_iter().map(|(token, _)| token).collect()
+    }
+
+    /// The tokens one wait of `poll` reports, and what each was ready for.
+    fn told(poll: &mut Poll) -> Vec<(Token, Readiness)> {
         let mut ready = Vec::new();
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         ready
     }
+
+    /// What a descriptor with something to read is told.
+    const READABLE: Readiness = Readiness {
+        readable: true,
+        writable: false,
+    };
 
     #[test]
     fn a_descriptor_watched_for_its_hang_up_is_ready_only_once_it_hangs_up() {
@@ -227,7 +260,7 @@ mod tests {
         assert_eq!(ready(&mut poll), []);
         drop(writer);
         assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
-        let ours = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        let ours = source.process_events(READABLE, Token::first(1, 0), |_| Ok(PostAction::Remove));
         assert_eq!(ours.ok(), Some(PostAction::Remove));
     }
 
@@ -238,7 +271,8 @@ mod tests {
         let mut source = Readable::new(OwnedFd::from(reader));
         assert!(format!("{source:?}").starts_with("Generic"));
         // Not registered: no event is its own.
-        let handed = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        let handed =
+            source.process_events(READABLE, Token::first(1, 0), |_| Ok(PostAction::Remove));
         assert_eq!(handed.ok(), Some(PostAction::Continue));
         source
             .register(&mut poll, &mut tokens(1))
@@ -246,11 +280,62 @@ mod tests {
         assert_eq!(ready(&mut poll), []);
         writer.write_all(b"x").expect("written");
         assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
-        let others = source.process_events(Token::first(2, 0), |()| Ok(PostAction::Remove));
+        let others =
+            source.process_events(READABLE, Token::first(2, 0), |_| Ok(PostAction::Remove));
         assert_eq!(others.ok(), Some(PostAction::Continue));
-        let ours = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        let ours = source.process_events(READABLE, Token::first(1, 0), |_| Ok(PostAction::Remove));
         assert_eq!(ours.ok(), Some(PostAction::Remove));
         assert!(source.get_ref().try_clone().is_ok());
+    }
+
+    /// Verifies: REQ-SERVING-1. Technique: state-transition. Oracle: specification.
+    ///
+    /// A connection waits for room to write only while its interest says
+    /// so: told writable with both asked, not with read alone; its
+    /// readiness handed to its callback as epoll's flags say (epoll(7):
+    /// `EPOLLOUT`, and `EPOLLHUP` reported unasked).
+    #[test]
+    fn a_descriptor_is_told_writable_only_while_its_interest_asks_for_it() {
+        let mut poll = Poll::new().expect("a poll");
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a socket pair");
+        let mut source = Readable::with_interest(ours, Interest::BOTH);
+        assert_eq!(source.interest(), Interest::BOTH);
+        source
+            .register(&mut poll, &mut tokens(1))
+            .expect("registered");
+        let writable = Readiness {
+            readable: false,
+            writable: true,
+        };
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), writable)]);
+        let mut handed = None;
+        let ours = source.process_events(writable, Token::first(1, 0), |readiness| {
+            handed = Some(readiness);
+            Ok(PostAction::Reregister)
+        });
+        assert_eq!(ours.ok(), Some(PostAction::Reregister));
+        assert_eq!(handed, Some(writable));
+        // Read alone: room to write is no event.
+        source.set_interest(Interest::READ);
+        source
+            .reregister(&mut poll, &mut tokens(1))
+            .expect("registered again");
+        assert_eq!(told(&mut poll), []);
+        (&theirs).write_all(b"x").expect("written");
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), READABLE)]);
+        // Its peer gone: a read and a write each answer at once.
+        drop(theirs);
+        let ended = Readiness {
+            readable: true,
+            writable: true,
+        };
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), ended)]);
+        // Neither asked: the hang-up alone, told as both.
+        source.set_interest(Interest::HANG_UP);
+        source
+            .reregister(&mut poll, &mut tokens(1))
+            .expect("registered again");
+        assert_eq!(told(&mut poll), [(Token::first(1, 0), ended)]);
     }
 
     #[test]
@@ -270,7 +355,8 @@ mod tests {
             .expect("paused");
         assert_eq!(ready(&mut poll), []);
         // Paused, its token is no longer its own.
-        let handed = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        let handed =
+            source.process_events(READABLE, Token::first(1, 0), |_| Ok(PostAction::Remove));
         assert_eq!(handed.ok(), Some(PostAction::Continue));
         // Reregistered while paused, it stays out.
         source

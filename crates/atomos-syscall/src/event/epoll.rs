@@ -34,9 +34,14 @@ bitflags! {
         /// Unix stream socket, once at most a quarter of its send buffer is
         /// unread by its peer.
         const OUT = libc::EPOLLOUT as u32;
+        /// `EPOLLERR`: the descriptor failed -- reported whether asked for
+        /// or not.
+        const ERROR = libc::EPOLLERR as u32;
+        /// `EPOLLHUP`: the other end hung up -- reported whether asked for
+        /// or not.
+        const HUP = libc::EPOLLHUP as u32;
 
-        // What the kernel answers keeps every bit it set (`EPOLLHUP`,
-        // `EPOLLERR`, which it reports whether asked or not).
+        // What the kernel answers keeps every bit it set.
         const _ = !0;
     }
 }
@@ -276,10 +281,7 @@ mod tests {
         let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
         assert_eq!(super::wait(&epoll, &mut events, Some(&within)), Ok(1));
         let told = events.iter().next().expect("one event");
-        assert_eq!(
-            told.flags,
-            EventFlags::from_bits_retain(libc::EPOLLHUP.cast_unsigned())
-        );
+        assert_eq!(told.flags, EventFlags::HUP);
     }
 
     /// A wait is told the room its buffer has, and the count it returns, and
@@ -439,7 +441,9 @@ mod tests {
     fn the_flags_and_the_event_are_the_kernel_s() {
         use linux_raw_sys::general as kernel;
         assert_eq!(EventFlags::IN.bits(), kernel::EPOLLIN);
-        assert_eq!(libc::EPOLLHUP.cast_unsigned(), kernel::EPOLLHUP);
+        assert_eq!(EventFlags::OUT.bits(), kernel::EPOLLOUT);
+        assert_eq!(EventFlags::ERROR.bits(), kernel::EPOLLERR);
+        assert_eq!(EventFlags::HUP.bits(), kernel::EPOLLHUP);
         assert_eq!(libc::EPOLL_CLOEXEC.cast_unsigned(), kernel::EPOLL_CLOEXEC);
         assert_eq!(libc::EPOLL_CTL_ADD.cast_unsigned(), kernel::EPOLL_CTL_ADD);
         assert_eq!(libc::EPOLL_CTL_MOD.cast_unsigned(), kernel::EPOLL_CTL_MOD);

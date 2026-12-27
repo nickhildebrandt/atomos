@@ -112,6 +112,7 @@ members = [
     "crates/atomos-archive-reader",
     "crates/atomos-graphics",
     "crates/atomos-event-loop",
+    "crates/atomos-serving",
     "crates/atomos-wayland",
     "crates/atomos-wayland-protocols",
     "crates/atomos-wayland-scanner",
@@ -577,6 +578,7 @@ atomos-etcd = { path = "crates/atomos-etcd", version = "0.1.0" }
 atomos-example-operation = { path = "crates/atomos-example-operation", version = "0.1.0" }
 atomos-catalogue = { path = "crates/atomos-catalogue", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
+atomos-serving = { path = "crates/atomos-serving", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-calculator-answers = { path = "crates/atomos-calculator-answers", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }

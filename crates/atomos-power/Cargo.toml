@@ -19,6 +19,12 @@ serves = ["Power"]
 [package.metadata.atomos.origin]
 kind = "own"
 
+# The stop signals' source is made only in a process of one thread: the
+# case of a stop signal is a program of its own, on its one thread.
+[[test]]
+harness = false
+name = "stop"
+
 [dependencies]
 # The battery's row of the runtime catalogue, the one threshold of a low
 # battery, judged by its check (roadmap M7.18).
@@ -29,6 +35,10 @@ atomos-catalogue = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The loop the service waits on: its socket's connections, the kernel's
+# announcements, the boot clock's timer and the platform profile
+# (decision 0149).
+atomos-event-loop = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
@@ -41,7 +51,11 @@ atomos-namespace = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
-# The kernel's announcements of its devices and the poll of the loop,
+# The serving loop: its socket's connections accepted and capped, each a
+# source of the loop, the stop signal and systemd told (decision 0136
+# point 2).
+atomos-serving = { workspace = true }
+# The kernel's announcements of its devices and the boot clock's timer,
 # without unsafe code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
@@ -58,6 +72,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The case of a stop signal listed and run with libtest's arguments and
+# output, on the one thread it needs (decision 0104).
+atomos-test-harness = { workspace = true }
 # How long a test waits for the service (§5d rule 35), and what the
 # program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
