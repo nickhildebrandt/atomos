@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Source: crates/atomos-clocks/data/ui/stopwatch_page.ui, the stopwatch
+     page's content under its header bar: the time, its parts of two sizes
+     on one baseline, the grid of its two button stacks and an empty third
+     cell, and the laps clamped to 380. The laps' list is a label here, and
+     the scrolled window around their clamp is left out, the clamp
+     expanding as the window did; without the app's style sheet, the
+     time's sizes are libadwaita's title classes. -->
+<interface>
+  <object class="GtkBox" id="root">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkBox">
+        <property name="halign">center</property>
+        <property name="margin-top">18</property>
+        <property name="margin-bottom">12</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">00</property>
+            <property name="valign">baseline-fill</property>
+            <style>
+              <class name="title-1"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">∶</property>
+            <property name="valign">baseline-fill</property>
+            <style>
+              <class name="title-1"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">04</property>
+            <property name="valign">baseline-fill</property>
+            <style>
+              <class name="title-1"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">.</property>
+            <property name="valign">baseline-fill</property>
+            <style>
+              <class name="title-4"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">7</property>
+            <property name="valign">baseline-fill</property>
+            <style>
+              <class name="title-4"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkGrid">
+        <property name="halign">center</property>
+        <property name="margin-bottom">18</property>
+        <property name="column-spacing">18</property>
+        <property name="column-homogeneous">true</property>
+        <child>
+          <object class="GtkStack">
+            <property name="halign">center</property>
+            <property name="valign">center</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="child">
+                  <object class="GtkButton">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="label">Lap</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="child">
+                  <object class="GtkButton">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="label">Reset</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack">
+            <property name="halign">center</property>
+            <property name="valign">center</property>
+            <property name="hhomogeneous">false</property>
+            <property name="vhomogeneous">false</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="child">
+                  <object class="GtkButton">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="label">Start</property>
+                    <style>
+                      <class name="suggested-action"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="child">
+                  <object class="GtkButton">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="label">Pause</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="AdwBin">
+            <layout>
+              <property name="column">2</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="AdwClamp">
+        <property name="maximum-size">380</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Lap 1    00∶02.4</property>
+            <property name="xalign">0</property>
+            <property name="margin-start">12</property>
+            <property name="margin-end">12</property>
+            <property name="margin-bottom">18</property>
+            <property name="valign">start</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>
