@@ -1756,6 +1756,11 @@ mod tests {
             "says atomos-config never reaches atomos-ingres, which is no member of the workspace",
         ),
         (
+            "C-CRATES-2",
+            "a row of a crate that is no member, saying what its builds never reach",
+            "names atomos-gone, which is no member of the workspace",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",
