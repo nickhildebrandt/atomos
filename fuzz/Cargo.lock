@@ -131,6 +131,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-activation"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -1133,6 +1141,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-archive",
  "atomos-cryptography",
  "atomos-dbus",
