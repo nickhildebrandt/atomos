@@ -673,6 +673,9 @@ atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 # embedded program, a CMap, and a Type 1 program read through skrifa
 # (`read_pdf_font`, `read_cmap`, `read_type1`).
 atomos-pdf-font = { path = "../crates/atomos-pdf-font" }
+# The user interface's scene: its serial form read, its bounds counted
+# again and written back (`read_scene`, decision 0393).
+atomos-scene = { path = "../crates/atomos-scene" }
 
 [[bin]]
 name = "check_machine"
@@ -2434,3 +2437,7 @@ path = "targets/read_obsolete_list.rs"
 [[bin]]
 name = "read_app_profile"
 path = "targets/read_app_profile.rs"
+
+[[bin]]
+name = "read_scene"
+path = "targets/read_scene.rs"

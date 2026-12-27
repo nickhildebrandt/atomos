@@ -93,6 +93,7 @@ source that owes them named in the inventory.
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
+| SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
 
 ## The integrity level of every module
 
@@ -1807,6 +1808,7 @@ at the rates that measurement assumes.
 | crates/atomos-scand/src/usb.rs | major | [0305](../decisions/0305-escl-over-ipp-usb.md); M22.95 | the scanners on the machine's USB; a fault leaves a scanner unfound, visibly |
 | crates/atomos-scand/src/usb_scanners.rs | major | [0305](../decisions/0305-escl-over-ipp-usb.md); M22.95 | the USB scanners as the service knows them; a fault leaves a scanner unfound, visibly |
 | crates/atomos-scanner-interface/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the Document Scanner's client of the scan service; a misread reply is an error shown |
+| crates/atomos-scene/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); REQ-SCENE-7; REQ-SCENE-8 | reads a scene's serial form, one day from an application a drawing service does not trust; an error draws a window wrongly or not at all |
 | crates/atomos-search-feed/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the central search's one privileged step |
 | crates/atomos-search-feed/src/client.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the person's side of the grant and the relay |
 | crates/atomos-search-feed/src/grant.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); REQ-PERM-71; REQ-PERM-72 | grants a feed only for the person's own home dataset, judged by the kernel, so an error lets a person watch another's names |

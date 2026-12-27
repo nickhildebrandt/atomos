@@ -75,3 +75,4 @@ the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §
 the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
 MET's forecast answer	atomos-forecasts	reads	-	read_forecasts_answer	decision 0206: MET's answer has one reader, the service's
 wpa_supplicant's messages	atomos-network-manager	reads	-	read_supplicant_properties,read_bss_ies	decision 0243 item 2: one reader for each thing that comes from wpa_supplicant
+the user interface's scene	atomos-scene	reads and writes	-	read_scene	decision 0393: one closed type of the user interface's drawing, its writer and its reader in one crate
