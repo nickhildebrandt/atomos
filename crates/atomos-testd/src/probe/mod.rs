@@ -1268,47 +1268,15 @@ fn unasked_round() -> [String; 2] {
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
-<<<<<<< HEAD
-/// its line with the network it was asked from.
-||||||| 342d21d3e4d
-/// its line with the network it was asked from.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-=======
 /// its line with the network it was asked from -- after the prober's own
 /// state in each namespace it stands in, where the claim failed asked from
 /// a network ([`beside`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
->>>>>>> 6465ca1304e
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-<<<<<<< HEAD
-    crate::said::answered(&answer.lines(
-        atomos_test_world::answer::Speaker::Prober,
-        claim,
-        (prober.asked_from(claim), took),
-    ));
-||||||| 342d21d3e4d
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Prober,
-            claim,
-            (prober.asked_from(claim), took)
-        )
-    );
-=======
-    for line in probed_lines(prober, claim, (answer, took), beside::run) {
-        println!("{line}");
-    }
+    crate::said::answered(&probed_lines(prober, claim, (answer, took), beside::run));
 }
 
 /// What the prober says of `claim`, its answer and how long asking it took:
-/// the answer's line, after the prober's own state, read by `run`, where
+/// the answer's lines, after the prober's own state, read by `run`, where
 /// the claim failed asked from a network.
 fn probed_lines(
     prober: &Prober,
@@ -1322,13 +1290,12 @@ fn probed_lines(
     } else {
         Vec::new()
     };
-    lines.push(answer.line(
+    lines.extend(answer.lines(
         atomos_test_world::answer::Speaker::Prober,
         claim,
         (from, took),
     ));
     lines
->>>>>>> 6465ca1304e
 }
 
 /// What became of a disturbance's `gone` or `back`: the word and the
