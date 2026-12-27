@@ -115,6 +115,11 @@ pub enum Standard {
     /// The OCI image specification's descriptor digest, `sha256:` and the
     /// digest of a manifest's or a blob's bytes as a registry serves them.
     OciDescriptor,
+    /// golang.org/x/mod's dirhash `Hash1`, a module's `h1:` as go.sum pins
+    /// it and go checks it: the digest of a line for each file in the order
+    /// of their names, the file's own digest in hexadecimal, two spaces and
+    /// its name.
+    GoModuleHash,
     /// OpenZFS's label checksum: SHA-256 over a label's block with the
     /// block's own offset written as the verifier.
     ZfsLabelChecksum,
