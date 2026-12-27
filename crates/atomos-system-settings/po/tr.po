@@ -41,17 +41,8 @@ msgstr "Ağ"
 msgid "Control how you connect to the Internet"
 msgstr "İnternete nasıl bağlandığınızı denetleyin"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Ağ;Genişbant;Geniş Bant;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth’u açıp kapatın ve aygıtlarınızı bağlayın"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;paylaş;paylaşım;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Ağ;Genişbant;Geniş Bant;"
 
 msgid "Displays"
 msgstr "Ekranlar"
@@ -70,8 +61,8 @@ msgstr "Ses"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Ses düzeylerini, girdileri, çıktıları ve uyarı seslerini değiştir"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Kart;Mikrofon;Ses;Kaybolma;Denge;Kulaklık Seti;Ses;Çıktı;Girdi;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Kart;Mikrofon;Ses;Kaybolma;Denge;Kulaklık Seti;Ses;Çıktı;Girdi;"
 
 msgid "Power"
 msgstr "Güç"
@@ -421,36 +412,6 @@ msgstr "_Ad"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Sistem yapılandırması ya da kuruluşun kimlik hizmeti tarafından belirlendi"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth Bulunamadı"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Bluetooth özelliğini kullanmak için aygıt takmalısınız"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth Kapatıldı"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Aygıtları bağlamak için açın"
-
-msgid "Devices"
-msgstr "Aygıtlar"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Aygıtlar aranıyor…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Bağlı değil"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Ayarlanmamış"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

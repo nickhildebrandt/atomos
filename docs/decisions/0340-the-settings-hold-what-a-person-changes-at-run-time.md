@@ -1,6 +1,7 @@
 # 0340 -- The Settings hold what a person changes at run time, and nothing the project decides
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 by the owner
+**Date:** 2026-12-24 · **Status:** amended 2026-12-27 by 0406 (no Bluetooth page);
+accepted 2026-12-24 by the owner
 (voice, call with QA, about 05:50: D-20261224-0550 and D-20261224-0550-3;
 this record is their carrier, lane settingsscope) for what he said: the
 rule (point 1), the pages kept and gone (points 2 and 3) and the lock
@@ -16,8 +17,14 @@ point 7, each with its question · **Amends:**
 page table and the keyboard layouts' owner),
 [0215](0215-the-settings-daemon-without-glib.md) (a lock that never
 comes), [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
-(the avatar chooser) · roadmap M22.18, M22.54, M22.76, M22.138, M22.359,
+(the avatar chooser) · **Amended by:** [0406](0406-bluetooth-leaves-atomos-1-0.md) (the Bluetooth page) ·
+roadmap M22.18, M22.54, M22.76, M22.138, M22.359,
 M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045, which replaces his word "Bluetooth" among
+> the Settings' pages of 2026-12-24 for Bluetooth): the Bluetooth page is
+> gone from the table of point 2, and from the sidebar's connectivity.
 
 ## Context
 
@@ -85,7 +92,6 @@ means is a configuration with a desktop session (Q-465).
    | --- | --- | --- | --- | --- |
    | Wi-Fi | `wifi` | the wireless networks seen, joined and forgotten: the Network Manager's wireless part (M21.31) | M22.77 | built, waits for its service |
    | Network | `network` | the wired networks and their state: the atomos Network Manager; the configuration's networks read only (0217) | M22.18 | built |
-   | Bluetooth | `bluetooth` | devices paired, connected and forgotten: the Bluetooth service | M22.20 | built |
    | Displays | `display` | each display's arrangement, mode and scale: the compositor, remembered per set of monitors (D-20261224-0550-2, lane displaylayouts) | M22.76 | built, waits for its service |
    | Sound | `sound` | the output and input devices and their volumes: PipeWire's `PulseAudio` server (0241) | M22.75, M22.137 | built |
    | Power | `power` | the battery, the power modes (0202); the dim, the screen's delay and with it the lock's, the suspend on battery and on mains, which may be off: the settings daemon (0215), these to build: brief sessionidle | M22.18, M22.71 | built |
@@ -104,7 +110,7 @@ means is a configuration with a desktop session (Q-465).
    | Secure Shell | `secure-shell` | whether SSH is served on the machine and to whom, shown | M22.18 | to build: brief settingssystem |
 
    The sidebar groups them by upstream's categories: connectivity
-   (Wi-Fi, Network, Bluetooth), devices (Displays, Sound, Power,
+   (Wi-Fi, Network), devices (Displays, Sound, Power,
    Keyboard, Mouse & Touchpad, Printers), personalisation (Appearance,
    Notifications, Search), accounts (Privacy & Security) and details
    (Accessibility; System, with its subpages Date & Time, Users, About

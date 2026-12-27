@@ -43,17 +43,8 @@ msgstr "सञ्जाल"
 msgid "Control how you connect to the Internet"
 msgstr "कसरी तपाईं इन्टरनेट जडान गर्ने बारे नियन्त्रण गर्नुहोस"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "सञ्जाल;आईपी; LAN; प्रोक्सी; WAN; ब्रडब्यान्ड; मोडेम; ब्लुटुथ;भीपीएन;डीएनएस;"
-
-msgid "Bluetooth"
-msgstr "ब्लुटुठ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "यन्त्र जडानकोलागि ब्लुटुठ बन्द अनि खोल्नुहोस्"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "साझा;साझेदारी;ब्लुटुथ;ओबेक्स;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "सञ्जाल;आईपी; LAN; प्रोक्सी; WAN; ब्रडब्यान्ड; मोडेम;भीपीएन;डीएनएस;"
 
 msgid "Displays"
 msgstr "प्रदर्शन"
@@ -70,8 +61,8 @@ msgstr "ध्वनि"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ध्वनि स्तर, आगत, निर्गत, र चेतावनी ध्वनि परिवर्तन गर्नुहोस्"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "कार्ड; माइक्रोफोन; भोल्युम; फेड; ब्यालेन्स; ब्लुटुथ; हेडसेट;ध्वनि;आगत;निर्गत"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "कार्ड; माइक्रोफोन; भोल्युम; फेड; ब्यालेन्स; हेडसेट;ध्वनि;आगत;निर्गत"
 
 msgid "Power"
 msgstr "पावर"
@@ -412,32 +403,6 @@ msgid "_Name"
 msgstr "नाम"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ब्लुटुठ भेटिएन"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "ब्लुटुठ बन्द गरियो"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "यन्त्रहरू"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
