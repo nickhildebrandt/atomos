@@ -2160,6 +2160,16 @@ mod tests {
             git(Path::new("/nonexistent/atomos"), &["status"]),
             Err(Error::Git { .. })
         ));
+        // Git started, and refused what it was asked: a command it has not.
+        let refused = git(Path::new("/"), &["atomos-no-such-command"]);
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Refused { arguments, status: 1, said })
+                    if arguments == "atomos-no-such-command" && !said.is_empty()
+            ),
+            "{refused:?}"
+        );
         let missing = Unit {
             program: PathBuf::from("/nonexistent/atomos-test"),
             directory: PathBuf::from("/"),
