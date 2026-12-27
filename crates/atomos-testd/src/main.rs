@@ -732,11 +732,7 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
 /// One claim's answer, as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-fn told(
-    claim: &claim::Claim,
-    answer: &answer::Answer,
-    took: std::time::Duration,
-) -> Vec<String> {
+fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> Vec<String> {
     answer.lines(
         atomos_test_world::answer::Speaker::Machine,
         claim,
