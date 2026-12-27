@@ -31,6 +31,7 @@
 # checkable after it; the next is admitted once the renewed certificate is
 # carried.
 name: expat
+project: expat
 version: 2.11.0
 tag: R_2_11_0
 released: 2026-11-23T17:57:48Z
