@@ -269,7 +269,7 @@ mod tests {
         let why =
             remembered(&gone, &Moved::new(), &Mutex::new(None)).expect_err("the quorum is short");
         let line = format!(
-            "TESTD failed k3s:below_the_base [atomos.project.yaml: sites.cluster:14]\tnot made: \
+            "TESTD failed k3s:below_the_base [atomos.project.yaml: sites.cluster:14:7]\tnot made: \
              {why}\n"
         );
         assert!(
