@@ -940,6 +940,7 @@ fn verified_shapes() -> [Service; 4] {
             },
             connections: 8,
             answers: Answers::InTheJournal,
+            together: None,
         }),
         ..Service::declared(ProgramManifest {
             capabilities: vec![Capability::Administer],

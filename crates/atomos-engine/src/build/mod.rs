@@ -2456,14 +2456,6 @@ mod tests {
             fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
                 true
             }
-
-            fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Refused> {
-                Ok(Vec::new())
-            }
-
-            fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Refused> {
-                Ok(())
-            }
         }
 
         /// Verifies: REQ-PLANE-29.

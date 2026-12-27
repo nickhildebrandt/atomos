@@ -288,7 +288,7 @@ impl Accepting {
                         self.connections,
                         firewall = super::FIREWALL,
                     ),
-                    upheld_by: Some(atomos_ingress::program::device(interface)),
+                    upheld_by: Some(atomos_ingress_definition::units::device(interface)),
                 })
                 .collect(),
             Address::Path { path, account } => {
@@ -369,7 +369,7 @@ pub(super) fn instances_slice(within: &str, name: &str) -> String {
 /// it is -- the one rule, which the check step lets a network be called
 /// by: the kernel (1 to 15 bytes, `IFNAMSIZ` less its NUL, netdevice(7)),
 /// Kea, a unit's condition, a socket's instance and its device's unit,
-/// whose name escapes `-` alone ([`atomos_ingress::program::device`]).
+/// whose name escapes `-` alone ([`atomos_ingress_definition::units::device`]).
 /// Of letters, digits, `-` and `_` alone: no `.`, which systemd escapes
 /// where it leads (`\x2e`, systemd.unit(5)), so that a drop-in written on
 /// the device's unit as it was spelled would be on a unit that never
@@ -510,6 +510,7 @@ mod tests {
             },
             connections,
             answers: Answers::InTheJournal,
+            together: None,
         };
         for (refused, named) in [
             (port(80, 1, 0), "no connection at all"),
@@ -656,11 +657,16 @@ mod tests {
         );
         // Root's socket, every account's to connect to: no SocketUser=.
         assert_eq!(
-            at_a_shared_path().unit("A shared thing"),
-            "[Unit]\nDescription=The socket of: A shared thing\n\n[Socket]\n\
-             ListenStream=/run/thing/shared\nAccept=yes\nSocketMode=0666\nDirectoryMode=0755\n\
-             MaxConnections=8\nMaxConnectionsPerSource=2\n\n\
-             [Install]\nWantedBy=sockets.target\n"
+            at_a_shared_path().units("thing", "A shared thing"),
+            [SocketUnit {
+                name: "thing.socket".to_owned(),
+                contents: "[Unit]\nDescription=The socket of: A shared thing\n\n[Socket]\n\
+                           ListenStream=/run/thing/shared\nAccept=yes\nSocketMode=0666\n\
+                           DirectoryMode=0755\nMaxConnections=8\nMaxConnectionsPerSource=2\n\n\
+                           [Install]\nWantedBy=sockets.target\n"
+                    .to_owned(),
+                upheld_by: None,
+            }]
         );
     }
 

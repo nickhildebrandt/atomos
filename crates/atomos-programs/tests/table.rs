@@ -74,7 +74,7 @@ struct Declared {
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 10] = [
+const FACTS: [&str; 11] = [
     "role",
     "host",
     "identifier",
