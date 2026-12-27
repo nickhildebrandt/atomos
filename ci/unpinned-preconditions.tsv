@@ -15,7 +15,6 @@ atomos-openssl	OS-2	decision 0286	until: 2027-03-22	row: M0.269	OpenSSL initiali
 atomos-openssl	OS-3	decision 0286	until: 2027-03-22	row: M0.269	a pointer handed to OpenSSL is a live object's: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-4	decision 0286	until: 2027-03-22	row: M0.269	a pointer OpenSSL returns checked for null and wrapped as its call hands it: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-5	decision 0286	until: 2027-03-22	row: M0.269	an owner frees its object exactly once: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-6	decision 0286	until: 2027-03-22	row: M0.269	a buffer OpenSSL writes passed with its length: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-7	decision 0286	until: 2027-03-22	row: M0.269	a string handed to OpenSSL ends in its only NUL: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-8	decision 0286	until: 2027-03-22	row: M0.269	a callback's state outlives every call OpenSSL makes of it, and no panic unwinds into OpenSSL: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-9	decision 0286	until: 2027-03-22	row: M0.269	a type is Send and Sync as OpenSSL's threading rules allow: no test of the adopted crate says it holds it yet

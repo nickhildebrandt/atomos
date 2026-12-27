@@ -151,7 +151,8 @@ fn a_sample_holds_the_machine_its_root_lays_out() {
     let bash = &sample.processes[1];
     assert_eq!(bash.stat.name, "bash");
     assert_eq!(bash.uid, 1000);
-    let page = u64::try_from(atomos_syscall::system::page_size().expect("a page")).expect("a size");
+    let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page"))
+        .expect("a size");
     assert_eq!((bash.resident, bash.shared), (300 * page, 100 * page));
     assert_eq!(bash.io.map(|io| io.write_bytes), Some(8192));
     assert_eq!(bash.arguments, ["/usr/bin/bash", "--flag"]);
@@ -531,7 +532,8 @@ fn a_process_s_extra_files_are_read_where_they_are_wanted() {
     assert_eq!(every.processes[0].extras, Found::default());
     let plain = reader.sample(&listed()).expect("a sample");
     assert_eq!(plain.processes[1].extras, Found::default());
-    let page = u64::try_from(atomos_syscall::system::page_size().expect("a page")).expect("a size");
+    let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page"))
+        .expect("a size");
     assert_eq!(plain.processes[1].virtual_size, 2190 * page);
     assert_eq!(plain.cpus.boot, 1_766_300_000);
 }
