@@ -304,21 +304,7 @@ impl Server {
         if family != AddressFamily::UNIX || kind != SocketType::STREAM || !listens {
             return Err(Handed::Other);
         }
-<<<<<<< 0f483eae02
-        let listener = UnixListener::bind(path)?;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the daemon's socket is open to every account at 0666"
-        )]
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
-        Self::listening(listener)
-||||||| 9cf6fc58702b
-        let listener = UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
-        Self::listening(listener)
-=======
         Self::listening(UnixListener::from(socket)).map_err(Handed::Waiting)
->>>>>>> caa90019f4
     }
 
     /// The socket `listener` listens on.

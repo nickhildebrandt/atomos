@@ -15,17 +15,12 @@ pub(crate) mod building;
 pub(crate) mod caches;
 pub(crate) mod console;
 pub(crate) mod desktop;
-<<<<<<< 0f483eae02
-pub(crate) mod desktop_helpers;
-||||||| 9cf6fc58702b
-=======
 pub(crate) mod desktop_chromium;
->>>>>>> caa90019f4
+pub(crate) mod desktop_helpers;
 pub(crate) mod desktop_hostile;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
 pub(crate) mod desktop_menus;
-pub(crate) mod desktop_mode_set;
 pub(crate) mod desktop_overview;
 pub(crate) mod desktop_shell;
 pub(crate) mod disclosure;

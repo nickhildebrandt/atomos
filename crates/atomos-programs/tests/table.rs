@@ -10,44 +10,26 @@
 //! in `[package.metadata.atomos]` either `host`, a program of the build
 //! host (`command-line`, the `atomos` a release installs, or `tool`, the
 //! workspace's own tasks and the manual's builder, never installed), or
-<<<<<<< 0f483eae02
 //! `role`, a program of atomos's an image may carry, with its facts. Every
 //! program a release ships -- the command line, and every program an image
 //! carries -- declares `libraries` too, the shared objects the release's
 //! build of it needs, and no other program does: nothing would hold them
 //! to a build. A binary that declares neither, a fact of no known key or
-//! form, a need on no program, an installed program that does not link
-//! `atomos-version` (decision 0068: every program names its commit), a
-//! shipped program without its `libraries` and another with them are
-//! refused, each said with its package.
-||||||| 9cf6fc58702b
-//! `role`, a program of atomos's an image may carry, with its facts. A
-//! binary that declares neither, a fact of no known key or form, a need on
-//! no program, and an installed program that does not link
-//! `atomos-version` (decision 0068: every program names its commit) are
-//! refused, each said with its package.
-=======
-//! `role`, a program of atomos's an image may carry, with its facts. A
-//! binary that declares neither, a fact of no known key or form and a need
-//! on no program are refused, each said with its package. Whether a
-//! program answers `--version` by `atomos-version` (decision 0068) has one
-//! judge, the repository's rule C-MANIFEST-1, which reads a desktop
+//! form, a need on no program, a shipped program without its `libraries`
+//! and another with them are refused, each said with its package. Whether
+//! a program answers `--version` by `atomos-version` (decision 0068) has
+//! one judge, the repository's rule C-MANIFEST-1, which reads a desktop
 //! program's start to the kit's application as well; the table does not
 //! ask it again.
->>>>>>> caa90019f4
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
-<<<<<<< 0f483eae02
-use atomos_programs::{Datum, LINKAGE, PROGRAMS, Role, beside, closure, desktop, linkage, program};
-||||||| 9cf6fc58702b
-use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, program};
-=======
-use atomos_programs::{Datum, PROGRAMS, Role, Set, beside, closure, desktop, program};
->>>>>>> caa90019f4
+use atomos_programs::{
+    Datum, LINKAGE, PROGRAMS, Role, Set, beside, closure, desktop, linkage, program,
+};
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -102,8 +84,9 @@ struct Declared {
 /// What a package declares of its one binary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declaration {
-    /// A program of atomos's an image may carry.
-    Image(Declared),
+    /// A program of atomos's an image may carry: boxed, as it is many times
+    /// the size of the other kinds.
+    Image(Box<Declared>),
     /// The command line a release installs on the build host, and the
     /// shared objects it needs.
     CommandLine(Vec<String>),
@@ -120,21 +103,13 @@ struct Derived {
     linkage: BTreeMap<String, Vec<String>>,
 }
 
-<<<<<<< 0f483eae02
-/// The facts a program's crate may declare.
-const FACTS: [&str; 11] = [
-||||||| 9cf6fc58702b
-/// The facts a program's crate may declare.
-const FACTS: [&str; 10] = [
-=======
 /// The facts a program's crate may declare. `serves` and `waits` -- the
 /// names in atomos's namespace it serves beside its identifier, and the
 /// programs no image carries yet that it does without, each with the
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 14] = [
->>>>>>> caa90019f4
+const FACTS: [&str; 15] = [
     "role",
     "host",
     "identifier",
@@ -147,13 +122,9 @@ const FACTS: [&str; 14] = [
     "tested_on_machines",
     "profile",
     "licence",
-<<<<<<< 0f483eae02
-    "libraries",
-||||||| 9cf6fc58702b
-=======
     "serves",
     "waits",
->>>>>>> caa90019f4
+    "libraries",
 ];
 
 /// The prefix of every shared object of the TPM Software Stack.
@@ -277,33 +248,14 @@ fn declared(
     let licence = text("licence")?;
     let alone = facts.len() - usize::from(licence.is_some()) == 1;
     match (text("host")?.as_deref(), text("role")?) {
-<<<<<<< 0f483eae02
         (Some("tool"), None) if alone => return Ok(Declaration::Tool),
         (Some("command-line"), None)
             if facts
                 .keys()
                 .all(|key| ["host", "libraries", "licence"].contains(&key.as_str())) =>
         {
-            if !linked {
-                return Err(format!(
-                    "{package} builds {name}, installed, which does not link atomos-version \
-                     (decision 0068)"
-                ));
-            }
             return libraries(package, name, true, facts).map(Declaration::CommandLine);
         }
-||||||| 9cf6fc58702b
-        (Some("tool"), None) if alone => return Ok(None),
-        (Some("command-line"), None) if alone && linked => return Ok(None),
-        (Some("command-line"), None) if alone => {
-            return Err(format!(
-                "{package} builds {name}, installed, which does not link atomos-version \
-                 (decision 0068)"
-            ));
-        }
-=======
-        (Some("tool" | "command-line"), None) if alone => return Ok(None),
->>>>>>> caa90019f4
         (Some(_), _) => {
             return Err(format!(
                 "{package} declares `host`, which is `command-line` or `tool` and alone, but \
@@ -329,69 +281,17 @@ fn declared(
         Some(_) => Err(format!("{package} declares `{key}`, which is strings")),
     };
     let needs = texts("needs")?;
-<<<<<<< 0f483eae02
-    let data = data(package, &texts("data")?)?;
-    let identifier = text("identifier")?;
-    let carried = truth("carried", true)?;
-    held_together(Declared {
-||||||| 9cf6fc58702b
-    let named = texts("data")?;
-    if let Some(word) = named
-        .iter()
-        .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
-    {
-        return Err(format!(
-            "{package} declares the data `{word}`, of no kind known"
-        ));
-    }
-    let data: Vec<Datum> = Datum::ALL
-        .into_iter()
-        .filter(|kind| named.iter().any(|word| word == kind.word()))
-        .collect();
-    if named
-        .iter()
-        .map(String::as_str)
-        .ne(data.iter().map(|kind| kind.word()))
-    {
-        return Err(format!(
-            "{package} declares `data` out of its order or twice: {}",
-            Datum::ALL.map(Datum::word).join(", ")
-        ));
-    }
-    held_together(Declared {
-=======
     texts("serves")?;
     if !matches!(facts.get("waits"), None | Some(Fact::Pairs(_))) {
         return Err(format!(
             "{package} declares `waits`, which is a table of programs' rows"
         ));
     }
-    let named = texts("data")?;
-    if let Some(word) = named
-        .iter()
-        .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
-    {
-        return Err(format!(
-            "{package} declares the data `{word}`, of no kind known"
-        ));
-    }
-    let data: Vec<Datum> = Datum::ALL
-        .into_iter()
-        .filter(|kind| named.iter().any(|word| word == kind.word()))
-        .collect();
-    if named
-        .iter()
-        .map(String::as_str)
-        .ne(data.iter().map(|kind| kind.word()))
-    {
-        return Err(format!(
-            "{package} declares `data` out of its order or twice: {}",
-            Datum::ALL.map(Datum::word).join(", ")
-        ));
-    }
+    let data = data(package, &texts("data")?)?;
+    let identifier = text("identifier")?;
+    let carried = truth("carried", true)?;
     let set = set_of(package, text("set")?)?;
     let declared = Declared {
->>>>>>> caa90019f4
         name: name.to_owned(),
         package: package.to_owned(),
         directory: directory.to_owned(),
@@ -401,28 +301,15 @@ fn declared(
         desktop: truth("desktop", false)?,
         set,
         needs,
-<<<<<<< 0f483eae02
-        carried,
-||||||| 9cf6fc58702b
-        carried: truth("carried", true)?,
-=======
         packages: texts("packages")?,
         opens: Vec::new(),
-        carried: truth("carried", true)?,
->>>>>>> caa90019f4
+        carried,
         tested_on_machines: truth("tested_on_machines", false)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
-<<<<<<< 0f483eae02
         libraries: libraries(package, name, carried, facts)?,
-    })
-    .map(Declaration::Image)
-||||||| 9cf6fc58702b
-    })
-    .map(Some)
-=======
     };
     held_to_its_set(package, held_together(declared)?)
->>>>>>> caa90019f4
+        .map(|held| Declaration::Image(Box::new(held)))
 }
 
 /// `declared`, where its facts hold together; or why they do not: a
@@ -439,14 +326,6 @@ fn held_together(declared: Declared) -> Result<Declared, String> {
     Ok(declared)
 }
 
-<<<<<<< 0f483eae02
-/// Every program the workspace at `root` builds, or the first refusal.
-fn derived(root: &Path) -> Result<Derived, String> {
-||||||| 9cf6fc58702b
-/// Every program the workspace at `root` builds, by name, or the first
-/// refusal.
-fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
-=======
 /// The set `word` names, as `package` declares it, or why it is refused.
 fn set_of(package: &str, word: Option<String>) -> Result<Option<Set>, String> {
     word.map(|word| {
@@ -460,7 +339,7 @@ fn set_of(package: &str, word: Option<String>) -> Result<Option<Set>, String> {
 
 /// `declared`, where an application outside the session declares its set
 /// and nothing else does; or why `package` is refused.
-fn held_to_its_set(package: &str, declared: Declared) -> Result<Option<Declared>, String> {
+fn held_to_its_set(package: &str, declared: Declared) -> Result<Declared, String> {
     match (
         declared.role == Role::App && !declared.desktop,
         declared.set,
@@ -472,14 +351,12 @@ fn held_to_its_set(package: &str, declared: Declared) -> Result<Option<Declared>
         (false, Some(_)) => Err(format!(
             "{package} declares a `set`, which only an application outside the session has"
         )),
-        _ => Ok(Some(declared)),
+        _ => Ok(declared),
     }
 }
 
-/// Every program the workspace at `root` builds, by name, or the first
-/// refusal.
-fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
->>>>>>> caa90019f4
+/// Every program the workspace at `root` builds, or the first refusal.
+fn derived(root: &Path) -> Result<Derived, String> {
     let workspace = read(&root.join("Cargo.toml"));
     let members = atomos_cargo::members::found(root, &workspace)
         .map_err(|why| format!("the members: {}", atomos_error::said(&why)))?;
@@ -504,22 +381,13 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
         match binaries.as_slice() {
             [] if manifest.program.is_empty() => {}
             [] => return Err(format!("{package} declares a program and builds none")),
-<<<<<<< 0f483eae02
             [name] => match declared(&package, &member.to_string_lossy(), name, &manifest)? {
                 Declaration::Image(declared) => {
+                    let mut declared = *declared;
+                    declared.opens = opened(&directory, &declared)?;
                     if declared.carried {
                         linkage.insert(name.clone(), declared.libraries.clone());
                     }
-||||||| 9cf6fc58702b
-            [name] => {
-                let member = member.to_string_lossy();
-                if let Some(declared) = declared(&package, &member, name, &manifest)? {
-=======
-            [name] => {
-                let member = member.to_string_lossy();
-                if let Some(mut declared) = declared(&package, &member, name, &manifest)? {
-                    declared.opens = opened(&directory, &declared)?;
->>>>>>> caa90019f4
                     programs.insert(name.clone(), declared);
                 }
                 Declaration::CommandLine(libraries) => {
@@ -604,13 +472,7 @@ fn written(derived: &Derived) -> String {
          //! The table, derived from every workspace member's\n\
          //! `[package.metadata.atomos]` and @generated by `tests/table.rs`,\n\
          //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n\
-<<<<<<< 0f483eae02
-         use crate::{Datum, Linkage, Program, Role};\n",
-||||||| 9cf6fc58702b
-         use crate::{Datum, Program, Role};\n",
-=======
-         use crate::{Datum, Program, Role, Set};\n",
->>>>>>> caa90019f4
+         use crate::{Datum, Linkage, Program, Role, Set};\n",
     );
     let programs = &derived.programs;
     for declared in programs.values() {
@@ -928,13 +790,7 @@ const REFUSALS: [(&str, bool, &str); 19] = [
         "`needs`, which is strings",
     ),
     (
-<<<<<<< 0f483eae02
-        "role = \"app\"\nneeds = [\"atomos-b\"]\nlibraries = [\"libc.so.6\"]\n",
-||||||| 9cf6fc58702b
-        "role = \"app\"\nneeds = [\"atomos-b\"]\n",
-=======
-        "role = \"app\"\nset = \"utilities\"\nneeds = [\"atomos-b\"]\n",
->>>>>>> caa90019f4
+        "role = \"app\"\nset = \"utilities\"\nneeds = [\"atomos-b\"]\nlibraries = [\"libc.so.6\"]\n",
         true,
         "needs atomos-b, no program",
     ),
@@ -984,13 +840,7 @@ const REFUSALS: [(&str, bool, &str); 19] = [
         "`tested_on_machines`, which is true or false",
     ),
     (
-<<<<<<< 0f483eae02
-        "role = \"app\"\nlibraries = [\"libc.so.6\"]\ntested_on_machines = true\n",
-||||||| 9cf6fc58702b
-        "role = \"app\"\ntested_on_machines = true\n",
-=======
-        "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",
->>>>>>> caa90019f4
+        "role = \"app\"\nset = \"utilities\"\nlibraries = [\"libc.so.6\"]\ntested_on_machines = true\n",
         true,
         "declares `tested_on_machines` and is carried",
     ),
@@ -1022,20 +872,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
-<<<<<<< 0f483eae02
-    let unversioned = tempfile_workspace("role = \"helper\"\n", "", true);
-    let why = derived(unversioned.path()).expect_err("unversioned");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let command = tempfile_workspace("host = \"command-line\"\n", "", true);
-    let why = derived(command.path()).expect_err("unversioned command line");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let tool = tempfile_workspace("host = \"tool\"\n", "", true);
+    let tool = tempfile_workspace("host = \"tool\"\n", true);
     assert_eq!(
         derived(tool.path()),
         Ok(Derived {
@@ -1043,27 +880,6 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             linkage: BTreeMap::new()
         })
     );
-||||||| 9cf6fc58702b
-    let unversioned = tempfile_workspace("role = \"helper\"\n", "", true);
-    let why = derived(unversioned.path()).expect_err("unversioned");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let command = tempfile_workspace("host = \"command-line\"\n", "", true);
-    let why = derived(command.path()).expect_err("unversioned command line");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let tool = tempfile_workspace("host = \"tool\"\n", "", true);
-    assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
-=======
-    for host in ["tool", "command-line"] {
-        let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
-        assert_eq!(derived(build_host.path()), Ok(BTreeMap::new()), "{host}");
-    }
->>>>>>> caa90019f4
     // The members are found as Cargo finds them: a glob that finds a
     // directory without a manifest is refused as Cargo refuses it.
     let globbed = tempfile_workspace("host = \"tool\"\n", true);
@@ -1099,7 +915,6 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
 /// class refused naming its package, each valid one derived.
 #[test]
 fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
-    let version = "[dependencies]\natomos-version = { workspace = true }\n";
     for (declared, refused) in [
         (
             "role = \"app\"\n",
@@ -1139,15 +954,14 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
             "atomos-a declares `libraries` out of byte order or twice",
         ),
     ] {
-        let workspace = tempfile_workspace(declared, version, true);
+        let workspace = tempfile_workspace(declared, true);
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
     let libraries = vec!["libc.so.6".to_owned(), "libgcc_s.so.1".to_owned()];
     // Written over lines, as the manifests write it.
     let app = tempfile_workspace(
-        "role = \"app\"\nlibraries = [\n    \"libc.so.6\",\n    \"libgcc_s.so.1\",\n]\n",
-        version,
+        "role = \"app\"\nset = \"utilities\"\nlibraries = [\n    \"libc.so.6\",\n    \"libgcc_s.so.1\",\n]\n",
         true,
     );
     let derived_app = derived(app.path()).unwrap_or_else(|why| panic!("{why}"));
@@ -1158,7 +972,6 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
     assert_eq!(derived_app.programs["atomos-a"].libraries, libraries);
     let command = tempfile_workspace(
         "host = \"command-line\"\nlibraries = [\"libc.so.6\", \"libgcc_s.so.1\"]\n",
-        version,
         true,
     );
     assert_eq!(
@@ -1168,7 +981,10 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
             linkage: BTreeMap::from([("atomos-a".to_owned(), libraries)])
         })
     );
-    let uncarried = tempfile_workspace("role = \"app\"\ncarried = false\n", version, true);
+    let uncarried = tempfile_workspace(
+        "role = \"app\"\ncarried = false\nset = \"utilities\"\n",
+        true,
+    );
     let derived_uncarried = derived(uncarried.path()).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(derived_uncarried.linkage, BTreeMap::new());
     assert!(!derived_uncarried.programs["atomos-a"].carried);
@@ -1188,10 +1004,8 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
 /// carried program without `libraries` is refused.
 #[test]
 fn no_program_but_the_device_signer_declares_the_tpm_software_stack() {
-    let version = "[dependencies]\natomos-version = { workspace = true }\n";
     let breaker = tempfile_workspace(
         "role = \"service\"\nlibraries = [\"libc.so.6\", \"libtss2-esys.so.0\"]\n",
-        version,
         true,
     );
     let why = derived(breaker.path()).expect_err("a shipped row naming the TSS");
@@ -1247,15 +1061,7 @@ fn the_linkage_is_of_every_program_a_release_ships_and_of_no_other() {
 #[test]
 fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
     let conveyed = tempfile_workspace(
-<<<<<<< 0f483eae02
         "host = \"command-line\"\nlibraries = [\"libc.so.6\"]\nlicence = \"GPL-3.0-or-later\"\n",
-        version,
-||||||| 9cf6fc58702b
-        "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
-        version,
-=======
-        "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
->>>>>>> caa90019f4
         true,
     );
     assert_eq!(
@@ -1266,15 +1072,7 @@ fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
         })
     );
     let app = tempfile_workspace(
-<<<<<<< 0f483eae02
-        "libraries = [\"libc.so.6\"]\nlicence = \"GPL-3.0-or-later\"\nrole = \"app\"\n",
-        version,
-||||||| 9cf6fc58702b
-        "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\n",
-        version,
-=======
-        "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\n",
->>>>>>> caa90019f4
+        "libraries = [\"libc.so.6\"]\nlicence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\n",
         true,
     );
     let table = derived(app.path()).expect("an app conveyed under the GPL");
@@ -1290,7 +1088,7 @@ fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
 fn a_set_is_an_application_s_and_one_known() {
     for (declared, refused) in [
         (
-            "role = \"app\"\n",
+            "role = \"app\"\nlibraries = [\"libc.so.6\"]\n",
             "builds an application, which declares its `set`: utilities",
         ),
         (
@@ -1298,11 +1096,11 @@ fn a_set_is_an_application_s_and_one_known() {
             "the set `games`, of none known",
         ),
         (
-            "role = \"helper\"\nset = \"utilities\"\n",
+            "role = \"helper\"\nset = \"utilities\"\nlibraries = [\"libc.so.6\"]\n",
             "declares a `set`, which only an application outside the session has",
         ),
         (
-            "role = \"app\"\ndesktop = true\nset = \"utilities\"\n",
+            "role = \"app\"\ndesktop = true\nset = \"utilities\"\nlibraries = [\"libc.so.6\"]\n",
             "declares a `set`, which only an application outside the session has",
         ),
     ] {
@@ -1310,8 +1108,13 @@ fn a_set_is_an_application_s_and_one_known() {
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
-    let utilities = tempfile_workspace("role = \"app\"\nset = \"utilities\"\n", true);
-    let programs = derived(utilities.path()).expect("an application of the Utilities");
+    let utilities = tempfile_workspace(
+        "role = \"app\"\nset = \"utilities\"\nlibraries = [\"libc.so.6\"]\n",
+        true,
+    );
+    let programs = derived(utilities.path())
+        .expect("an application of the Utilities")
+        .programs;
     assert_eq!(
         programs
             .values()

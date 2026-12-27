@@ -30,13 +30,7 @@ use atomos_testkit::dbus_daemon::DbusDaemon;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
-<<<<<<< 0f483eae02
-use common::{Bus, Kept, PATIENCE, a_thread, answered, call, waited_out};
-||||||| 9cf6fc58702b
-use common::{Bus, Kept, PATIENCE, a_thread, answered, call};
-=======
-use common::{Kept, PATIENCE, a_thread, answered, call};
->>>>>>> caa90019f4
+use common::{Kept, PATIENCE, a_thread, answered, call, waited_out};
 
 /// The person at seat0's screen.
 const SEATED: &str = "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n";
@@ -1092,16 +1086,8 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
     let allowed = sched_getaffinity(own).expect("its processors");
     let busy = *allowed.last().expect("a processor");
     let count = 25;
-<<<<<<< 0f483eae02
     let told = Told::default();
-    let mut bus = Bus::start();
-||||||| 9cf6fc58702b
-    let (go, stop) = (AtomicBool::new(false), AtomicBool::new(false));
-    let mut bus = Bus::start();
-=======
-    let (go, stop) = (AtomicBool::new(false), AtomicBool::new(false));
     let mut bus = DbusDaemon::session("realtime");
->>>>>>> caa90019f4
     let kept = Kept::default();
     let (threads, (ended, journal)) = std::thread::scope(|scope| {
         let _stopping = Stopping(&told);

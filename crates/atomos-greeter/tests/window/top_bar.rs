@@ -18,13 +18,7 @@ use atomos_greeter::window::{GROUP, HIGH_CONTRAST, Journal, LARGE_TEXT, Window};
 use atomos_journal::Priority;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
-<<<<<<< 0f483eae02
-use crate::{descendants, settled, until};
-||||||| 9cf6fc58702b
-use crate::{descendants, for_a_while, settled, until};
-=======
-use crate::{descendants, drained, ran_for, until};
->>>>>>> caa90019f4
+use crate::{descendants, drained, until};
 
 pub(crate) fn top_bar_tests() -> Vec<Test> {
     vec![
@@ -169,13 +163,7 @@ fn only_what_logind_allows_is_offered() {
     let said = Said::default();
     let (window, bus) = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
-<<<<<<< 0f483eae02
     answered_behind(&bus);
-||||||| 9cf6fc58702b
-    for_a_while(Duration::from_millis(100));
-=======
-    ran_for(Duration::from_millis(100));
->>>>>>> caa90019f4
     assert!(!window.offers(Act::Restart));
     window.destroy();
 }
@@ -218,13 +206,7 @@ fn power_off_is_confirmed_then_asked() {
         .unwrap_or_else(|| panic!("a confirmation"));
     assert_eq!(dialog.heading().as_deref(), Some("Power Off"));
     respond(&window, "Cancel");
-<<<<<<< 0f483eae02
     answered_behind(&bus);
-||||||| 9cf6fc58702b
-    for_a_while(Duration::from_millis(100));
-=======
-    ran_for(Duration::from_millis(100));
->>>>>>> caa90019f4
     assert!(logind.done.borrow().is_empty());
     // Confirmed: asked, without interaction.
     WidgetExt::activate_action(&window, &format!("{GROUP}.restart"), None)
@@ -262,16 +244,8 @@ fn a_refusal_is_said_to_the_journal() {
 /// itself answers a call to a name nobody owns, in the order it was sent).
 fn without_logind_nothing_is_offered() {
     let said = Said::default();
-<<<<<<< 0f483eae02
     let (window, bus) = offered(&said);
     answered_behind(&bus);
-||||||| 9cf6fc58702b
-    let window = offered(&said);
-    for_a_while(Duration::from_millis(200));
-=======
-    let window = offered(&said);
-    ran_for(Duration::from_millis(200));
->>>>>>> caa90019f4
     assert!(!window.offers(Act::PowerOff) && !window.offers(Act::Restart));
     window.destroy();
     // Every act's names, as the menu and logind know them.

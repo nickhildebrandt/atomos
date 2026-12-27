@@ -149,8 +149,7 @@ impl Power {
     pub(crate) fn connections(&self) -> usize {
         let (sender, count) = mpsc::channel();
         self.order(Order::Count(sender));
-        count
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&count, Timeout::Answer)
             .unwrap_or_else(|error| panic!("the service's count: {}", atomos_error::said(&error)))
     }
 }
@@ -175,7 +174,7 @@ fn accepted(
             .lock()
             .expect("the calls")
             .push(String::from_utf8_lossy(&call).into_owned());
-        subscribed.fetch_add(1, Ordering::Relaxed);
+        subscribed.fetch_add(1, Ordering::SeqCst);
         *newest = Some(stream);
     }
 }
@@ -193,43 +192,7 @@ fn serve(
     // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the thread ends
     // and reads nothing the test wrote before setting it.
     while !stopped.load(Ordering::Relaxed) {
-<<<<<<< 0f483eae02
-        // A subscriber that comes takes the place of the last, which the
-        // daemon has then let go.
-        if let Ok((mut stream, _)) = listener.accept() {
-            stream.set_nonblocking(false).expect("waiting");
-            let mut call = Vec::new();
-            let mut byte = [0_u8];
-            while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
-                call.push(byte[0]);
-            }
-            calls
-                .lock()
-                .expect("the calls")
-                .push(String::from_utf8_lossy(&call).into_owned());
-            subscribed.fetch_add(1, Ordering::SeqCst);
-            newest = Some(stream);
-        }
-||||||| 9cf6fc58702b
-        // A subscriber that comes takes the place of the last, which the
-        // daemon has then let go.
-        if let Ok((mut stream, _)) = listener.accept() {
-            stream.set_nonblocking(false).expect("waiting");
-            let mut call = Vec::new();
-            let mut byte = [0_u8];
-            while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
-                call.push(byte[0]);
-            }
-            calls
-                .lock()
-                .expect("the calls")
-                .push(String::from_utf8_lossy(&call).into_owned());
-            subscribed.fetch_add(1, Ordering::Relaxed);
-            newest = Some(stream);
-        }
-=======
         accepted(listener, subscribed, calls, &mut newest);
->>>>>>> caa90019f4
         match orders.try_recv() {
             Ok(Order::State(state)) => {
                 let bytes = replied(state, true);
@@ -245,6 +208,8 @@ fn serve(
             Ok(Order::End) => newest = None,
             Ok(Order::Count(sender)) => {
                 accepted(listener, subscribed, calls, &mut newest);
+                // Ordering: Relaxed -- a count whose own value is all that is read, on the
+                // thread that counts it: nothing else is read on seeing it.
                 let _ = sender.send(subscribed.load(Ordering::Relaxed));
             }
             Err(_) => super::pause(),

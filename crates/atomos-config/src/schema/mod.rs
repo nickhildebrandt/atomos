@@ -374,7 +374,6 @@ pub struct Config {
     pub cluster: Option<crate::project::Cluster>,
 }
 
-<<<<<<< 0f483eae02
 /// [`Config::FIELDS`], every field of the configuration named once, and
 /// the names held to the struct by the compiler: a pattern that binds each
 /// field by its name and leaves none to `..` refuses a field the list does
@@ -454,6 +453,7 @@ fields!(
     allowances,
     administrators,
     passwords,
+    roles,
     brake,
     emergency_contacts,
     administration,
@@ -464,8 +464,7 @@ fields!(
     management,
     cluster,
 );
-||||||| 9cf6fc58702b
-=======
+
 /// Whether a filesystem mounted at one of `paths` holds `person`'s home: at
 /// the home or at a directory above it -- `/home/ad` is none above
 /// `/home/ada`. A person without a home, a service account, has none held.
@@ -477,7 +476,6 @@ fn holds(paths: &[&str], person: &User) -> bool {
         })
     })
 }
->>>>>>> caa90019f4
 
 impl Config {
     /// The person whose home is `path`, where it is one: a person `users`

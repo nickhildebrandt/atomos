@@ -255,4 +255,4 @@
 52 99fc4182 TESTD ok time:synchronised [time.servers:-]		took=10
 43 55faaabf TESTD ok time:sync_target [time:-]		took=40
 84 21c62f18 TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=40
-60 0936f9c5 TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt
+72 f55a010a TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt, 0 unjudged

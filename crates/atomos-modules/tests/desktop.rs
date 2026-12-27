@@ -1600,18 +1600,17 @@ fn the_name_the_bus_lets_the_grant_own_is_the_one_it_takes() {
     assert_eq!(atomos_modules::desktop::REALTIME_SERVICE, "atomos-realtime");
 }
 
-/// Requirement: decision 0202 and roadmap M12.50 -- the power service, laid
-/// wherever the Desktop root takes a program that needs it (the Settings),
-/// is socket-activated: systemd listens on its Varlink socket, a stream
-/// socket everybody may connect to, from `sockets.target` on, and hands it
-/// to the service as its standard input; the service is started at boot
-/// all the same, watched by systemd's watchdog, as root without a
-/// capability in a PID namespace of its own, local sockets and netlink
-/// alone, of `/sys` the knobs its rows write alone writable. Technique:
-/// specification-based, each directive read from the unit the build
-/// writes, and the boundary of a machine without a desktop session.
-/// Oracle: systemd.socket(5), systemd.exec(5), systemd.service(5), and
-/// decision 0202's list of knobs (`atomos_power::machine`).
+/// Verifies: decision 0202, M12.50. Technique: partition, boundary (each directive read from the
+/// unit the build writes, and the boundary of a machine without a desktop session). Oracle:
+/// specification (systemd.socket(5), systemd.exec(5), systemd.service(5), and decision 0202's list
+/// of knobs (`atomos_power::machine`)).
+///
+/// Decision 0202 and roadmap M12.50 -- the power service, laid wherever the Desktop root takes a
+/// program that needs it (the Settings), is socket-activated: systemd listens on its Varlink
+/// socket, a stream socket everybody may connect to, from `sockets.target` on, and hands it to the
+/// service as its standard input; the service is started at boot all the same, watched by systemd's
+/// watchdog, as root without a capability in a PID namespace of its own, local sockets and netlink
+/// alone, of `/sys` the knobs its rows write alone writable.
 #[test]
 fn a_desktop_session_s_machine_has_the_power_service_on_systemd_s_socket() {
     let image = build(&desktop(""), &Recording::default());

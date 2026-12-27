@@ -5,7 +5,7 @@
 //! a debt row of [`UNPROFILED`], ended by roadmap M4.9's profiles, and that
 //! `AppArmor` refused nothing in a boot.
 
-use super::{DRAWING_UNIT, Debt, REALTIME_UNIT, SESSION_MANAGER_UNIT};
+use super::{DRAWING_UNIT, Debt, POWER_UNIT, REALTIME_UNIT, SESSION_MANAGER_UNIT};
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::printing::PRINTD_UNIT;
 use crate::schema::Config;
@@ -72,6 +72,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
+    unprofiled(POWER_UNIT),
     unprofiled("atomos-hotplug.service"),
     unprofiled("atomos-hotplug-open.service"),
     unprofiled(PRINTD_UNIT),

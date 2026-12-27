@@ -891,7 +891,6 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
     );
 }
 
-<<<<<<< 0f483eae02
 /// Verifies: REQ-BUILD-15, REQ-DEP-6. Technique: partition. Oracle:
 /// specification.
 ///
@@ -947,8 +946,8 @@ fn a_program_with_another_c_library_s_loader_departs_from_its_row_by_it() {
             "/lib/ld-musl-x86_64.so.1".to_owned()
         )]
     );
-||||||| 9cf6fc58702b
-=======
+}
+
 /// What `release_build_config` prints for the checkout, `ATOMOS_TOOLCHAIN`
 /// set to `preset` or not set: whether it succeeded, its standard output
 /// and its standard error. The compiler and the revision stood in for by
@@ -1032,5 +1031,4 @@ fn the_release_s_flags_state_the_compiler_and_refuse_another_already_set() {
          fedcba9876543210fedcba9876543210fedcba98\": unset it\n"
     );
     assert!(!printed.contains("ATOMOS_TOOLCHAIN"), "{printed}");
->>>>>>> caa90019f4
 }

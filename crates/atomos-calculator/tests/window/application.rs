@@ -5,9 +5,7 @@
 //! its translations or the manual fail it.
 
 use std::cell::{Cell, RefCell};
-use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
-use std::process::ExitStatus;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -298,31 +296,14 @@ pub(crate) fn high_contrast() {
 /// opens no files -- and `ActivateAction` of `quit` ends it (decision
 /// 0239).
 pub(crate) fn answers_a_launcher() {
-    let child = Started(
+    let child = RefCell::new(Started(
         atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-calculator"))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap_or_else(|error| panic!("{}", said(&error))),
-<<<<<<< 0f483eae02
     ));
     let running = || matches!(atomos_testkit::run::has_ended(&child.borrow().0), Ok(false));
-||||||| 9cf6fc58702b
-    ));
-    let running = || matches!(child.borrow_mut().0.try_wait(), Ok(None));
-=======
-    );
-    // The program's end, said on the main context by GLib's watch of the
-    // child, which reaps it and keeps its wait status: a program that ends
-    // before it takes its name ends the wait for the name, and is said by
-    // how it ended.
-    let status = Rc::new(Cell::new(None));
-    let pid = i32::try_from(child.0.id()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let _watch = glib::child_watch_add_local(glib::Pid(pid), {
-        let status = Rc::clone(&status);
-        move |_, waited| status.set(Some(ExitStatus::from_raw(waited)))
-    });
->>>>>>> caa90019f4
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let owned = || {
@@ -352,12 +333,12 @@ pub(crate) fn answers_a_launcher() {
         },
         |_, _| {},
     );
-    let took = wait::waited(Timeout::Start, || appeared.get() || status.get().is_some());
+    let took = wait::waited(Timeout::Start, || appeared.get());
     gio::bus_unwatch_name(watcher);
     assert!(
-        took.is_ok() && appeared.get() && owned(),
-        "the program took no name ({took:?}); its end: {:?}",
-        status.get()
+        took.is_ok() && owned(),
+        "the program took no name ({took:?}); running: {}",
+        running()
     );
     let asked = |request, token| {
         activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))
@@ -376,7 +357,6 @@ pub(crate) fn answers_a_launcher() {
         parameter: None,
     };
     assert_eq!(asked(quit, None), Ok(()));
-<<<<<<< 0f483eae02
     assert!(
         atomos_testkit::run::ended(&child.borrow().0, Timeout::Answer)
             .unwrap_or_else(|error| panic!("{}", said(&error))),
@@ -385,23 +365,6 @@ pub(crate) fn answers_a_launcher() {
     let status = atomos_testkit::run::reaped(&mut child.borrow_mut().0, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(status.code(), Some(0), "{status:?}");
-||||||| 9cf6fc58702b
-    assert!(
-        atomos_testkit::run::ended(&child.borrow().0, Timeout::Answer)
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-        "the program did not quit"
-    );
-    let status = child
-        .borrow_mut()
-        .0
-        .wait()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(status.code(), Some(0), "{status:?}");
-=======
-    wait::until("the program's end", || status.get().is_some());
-    let ended = status.get();
-    assert_eq!(ended.and_then(|ended| ended.code()), Some(0), "{ended:?}");
->>>>>>> caa90019f4
 }
 
 /// A program the test started, killed and reaped where the test ends

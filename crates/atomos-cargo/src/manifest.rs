@@ -442,27 +442,11 @@ mod tests {
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
-<<<<<<< 0f483eae02
     /// The one table of programs is derived from what each package's
-    /// manifest declares (`atomos-programs`). The cases: the three forms a
+    /// manifest declares (`atomos-programs`). The cases: the four forms a
     /// fact is written in, with the tables around them and the keys of the
     /// crate's place beside them that say nothing of the program; decided
     /// by the manifest as Cargo's reference documents its fields.
-||||||| 9cf6fc58702b
-    /// Requirement: the one table of programs is derived from what each
-    /// package's manifest declares (`atomos-programs`). Technique:
-    /// equivalence classes of the three forms a fact is written in, with
-    /// the tables around them and the keys of the crate's place beside them
-    /// that say nothing of the program. Oracle: the
-    /// manifest as Cargo's reference documents its fields.
-=======
-    /// Requirement: the one table of programs is derived from what each
-    /// package's manifest declares (`atomos-programs`). Technique:
-    /// equivalence classes of the four forms a fact is written in, with
-    /// the tables around them and the keys of the crate's place beside them
-    /// that say nothing of the program. Oracle: the
-    /// manifest as Cargo's reference documents its fields.
->>>>>>> caa90019f4
     #[test]
     fn a_program_s_name_targets_and_facts_are_read_as_its_manifest_declares_them() {
         let manifest = read_whole(

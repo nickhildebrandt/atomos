@@ -155,9 +155,8 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::PathBuf;
-use std::process::Command;
 
-use crate::run::{self, Run};
+use crate::run::{self, Command, Run};
 use crate::timeout::Timeout;
 use descriptors::Descriptor;
 
@@ -1942,6 +1941,7 @@ mod tests {
             ]
         );
         let command = memcheck.command("/usr/bin/true");
+        let command = command.built();
         assert_eq!(command.get_program(), "/usr/bin/unshare");
         assert_eq!(command.get_args().count(), words.len());
         assert!(

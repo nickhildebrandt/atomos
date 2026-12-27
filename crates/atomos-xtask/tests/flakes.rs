@@ -1206,12 +1206,10 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
         ],
     )
     .expect("started");
-    let parked = told_parked
-        .recv_timeout(Timeout::Build.duration())
+    let parked = atomos_testkit::waited::received(&told_parked, Timeout::Build)
         .expect("the test said its process")
         .expect("read");
-    let deaf = told_deaf
-        .recv_timeout(Timeout::Build.duration())
+    let deaf = atomos_testkit::waited::received(&told_deaf, Timeout::Build)
         .expect("the deaf program said its process")
         .expect("read");
     let ended = Run::new("kill")
@@ -1227,9 +1225,7 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
         let _ = std::io::Read::read_to_string(&mut output, &mut said);
         let _ = telling.send(said);
     });
-    let said = told
-        .recv_timeout(Timeout::Start.duration())
-        .expect("the job ended");
+    let said = atomos_testkit::waited::received(&told, Timeout::Start).expect("the job ended");
     assert!(said.contains("flakes: 2 programs, "), "{said}");
     for process in [parked, deaf] {
         assert!(

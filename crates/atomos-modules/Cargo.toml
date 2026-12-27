@@ -265,19 +265,9 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-<<<<<<< 0f483eae02
-||||||| 9cf6fc58702b
-# The libraries the keyring is linked against, which the keyring module's
-# oracle asks Debian about: held in one place with the program's own test.
-atomos-keyring = { workspace = true }
-=======
-# The libraries the keyring is linked against, which the keyring module's
-# oracle asks Debian about: held in one place with the program's own test.
-atomos-keyring = { workspace = true }
 # BlueZ's name the bus policy's test asks the bus for, a standard's
 # atomos does not coin (decision 0319).
 atomos-namespace = { workspace = true }
->>>>>>> caa90019f4
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }

@@ -1764,18 +1764,10 @@ fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
 fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
     const FAILED: &str = "the sandbox could not start the programs' process";
     if marks == 3 {
-<<<<<<< 0f483eae02
-        atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWPID)
-            .or_unavailable(FAILED)?;
-||||||| 9cf6fc58702b
-        atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWPID)
-            .map_err(|error| failed(error.into()))?;
-=======
         atomos_syscall_process::thread::unshare(
             atomos_syscall_process::thread::UnshareFlags::NEWPID,
         )
-        .map_err(|error| failed(error.into()))?;
->>>>>>> caa90019f4
+        .or_unavailable(FAILED)?;
     }
     let Some(sentinel) = std::env::args_os().nth(1) else {
         return Err(unavailable(
@@ -2969,7 +2961,8 @@ mod tests {
         let (tell, told) = std::sync::mpsc::channel::<()>();
         let refused = std::thread::scope(|scope| {
             scope.spawn(move || told.recv());
-            let refused = super::own_namespaces(atomos_syscall::thread::UnshareFlags::NEWUSER);
+            let refused =
+                super::own_namespaces(atomos_syscall_process::thread::UnshareFlags::NEWUSER);
             drop(tell);
             refused
         });

@@ -891,4 +891,4 @@ bounded login: [   13.509401] atomos-time[614]: [0;1;39matomos-time: the clock 
 [   42.207566] atomos-testd[645]: TESTD ok time:sync_target [time:-]		took=64
 [   42.228154] atomos-testd[645]: TESTD ok time:hypervisor_clock [target:4]		took=20
 [   42.289248] atomos-testd[645]: TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=61
-[   42.289420] atomos-testd[645]: TESTD summary 237 answered, 0 failed, 7 elsewhere, 0 unbuilt
+[   42.289420] atomos-testd[645]: TESTD summary 237 answered, 0 failed, 7 elsewhere, 0 unbuilt, 0 unjudged

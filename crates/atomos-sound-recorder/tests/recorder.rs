@@ -12,13 +12,7 @@ use std::cell::Cell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-<<<<<<< 0f483eae02
-use atomos_desktop_testkit::main_loop::{self, ran_on};
-||||||| 9cf6fc58702b
-use atomos_desktop_testkit::main_loop::ran_on;
-=======
 use atomos_desktop_testkit::wait::{drained_on, ran_on, until_undrained_on};
->>>>>>> caa90019f4
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
@@ -53,133 +47,6 @@ fn on_context(body: impl FnOnce(&glib::MainContext)) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-<<<<<<< 0f483eae02
-/// Runs `context`, the thread's own, until `done` holds, within an
-/// answer's bound: woken by the dispatch that changes what `done` reads --
-/// a start come back from its worker, a message of the provider's bus --
-/// or by the bound (`main_loop::waited_on`).
-fn awaited(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-    if let Err(missed) = main_loop::waited_on(context, Timeout::Answer, done) {
-        panic!("{what} {}", atomos_error::said(&missed));
-    }
-}
-
-/// How long a poll leaves the processor to others between two looks.
-const POLL: Duration = Duration::from_millis(5);
-
-/// Runs `context` until `done` holds, within an answer's bound, where
-/// what `done` waits for comes on a thread of the provider's, which wakes
-/// no context: it looks, runs what the context has ready, and where that
-/// was nothing leaves the processor to others for a poll's time -- a wait
-/// that only yielded took a processor of a loaded machine for as long as
-/// it waited. How often it looked.
-fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) -> u128 {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let mut looked = 0;
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        looked += 1;
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): what the provider's thread does, which wakes no context; the event would be that thread waking the context, which the tests' provider does not"
-            )]
-            std::thread::sleep(POLL);
-        }
-    }
-    looked
-}
-
-#[test]
-fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
-    on_context(|context| {
-        let told = Arc::new(AtomicBool::new(false));
-        let telling = Arc::clone(&told);
-        let teller = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a thread that tells late, which the poll of a thread that wakes no context is held to; the event would be that thread waking the context, which makes the poll and this test go"
-            )]
-            std::thread::sleep(Duration::from_millis(50));
-            telling.store(true, Ordering::SeqCst);
-        });
-        let began = Instant::now();
-        let looked = polled(context, "the thread's word", || told.load(Ordering::SeqCst));
-        let elapsed = began.elapsed();
-        teller.join().unwrap_or_else(|_| panic!("the teller"));
-        // A poll's time at least between two looks, the context having
-        // nothing ready: never more looks than polls in the time waited.
-        assert!(
-            looked <= elapsed.as_millis() / POLL.as_millis() + 1,
-            "{looked} looks in {elapsed:?}: the wait took the processor"
-        );
-    });
-}
-
-||||||| 9cf6fc58702b
-/// Runs `context` until `done` holds, within an answer's bound.
-fn awaited(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(true);
-    }
-}
-
-/// How long a poll leaves the processor to others between two looks.
-const POLL: Duration = Duration::from_millis(5);
-
-/// Runs `context` until `done` holds, within an answer's bound, where
-/// what `done` waits for comes on a thread of the provider's, which wakes
-/// no context: it looks, runs what the context has ready, and where that
-/// was nothing leaves the processor to others for a poll's time -- a wait
-/// that only yielded took a processor of a loaded machine for as long as
-/// it waited. How often it looked.
-fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) -> u128 {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let mut looked = 0;
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        looked += 1;
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): what the provider's thread does, which wakes no context; the event would be that thread waking the context, which the tests' provider does not"
-            )]
-            std::thread::sleep(POLL);
-        }
-    }
-    looked
-}
-
-#[test]
-fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
-    on_context(|context| {
-        let told = Arc::new(AtomicBool::new(false));
-        let telling = Arc::clone(&told);
-        let teller = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a thread that tells late, which the poll of a thread that wakes no context is held to; the event would be that thread waking the context, which makes the poll and this test go"
-            )]
-            std::thread::sleep(Duration::from_millis(50));
-            telling.store(true, Ordering::SeqCst);
-        });
-        let began = Instant::now();
-        let looked = polled(context, "the thread's word", || told.load(Ordering::SeqCst));
-        let elapsed = began.elapsed();
-        teller.join().unwrap_or_else(|_| panic!("the teller"));
-        // A poll's time at least between two looks, the context having
-        // nothing ready: never more looks than polls in the time waited.
-        assert!(
-            looked <= elapsed.as_millis() / POLL.as_millis() + 1,
-            "{looked} looks in {elapsed:?}: the wait took the processor"
-        );
-    });
-}
-
-=======
->>>>>>> caa90019f4
 /// A scratch directory under the target's.
 fn recordings_place() -> tempfile::TempDir {
     tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
@@ -970,16 +837,8 @@ fn followed(
     // the microphones until it comes back from its thread, on this context.
     let held = microphones.ref_count();
     microphones.start(provider::NAME);
-<<<<<<< 0f483eae02
-    awaited(context, "the start's return", || {
+    until_undrained_on(context, "the start's return", || {
         microphones.ref_count() == held
-||||||| 9cf6fc58702b
-    awaited(context, "the sources again", || {
-        microphones.found().len() == 2
-=======
-    until_undrained_on(context, "the sources again", || {
-        microphones.found().len() == 2
->>>>>>> caa90019f4
     });
     assert_eq!(microphones.found().len(), 2, "the sources again");
     microphones.stop();
@@ -995,7 +854,7 @@ fn followed(
     // The worker's start comes back, and is stopped again: the start holds
     // the microphones until it comes back from its thread, on this
     // context, and then the test's is the only reference.
-    awaited(context, "the early start's return", || {
+    until_undrained_on(context, "the early start's return", || {
         early.ref_count() == 1
     });
     assert_eq!(early.found(), Vec::new());
@@ -1006,30 +865,8 @@ fn followed(
     again.start(provider::NAME);
     again.stop();
     again.start(provider::NAME);
-<<<<<<< 0f483eae02
-    awaited(context, "the sources", || again.found().len() == 2);
-    awaited(context, "both starts' return", || again.ref_count() == 1);
-||||||| 9cf6fc58702b
-    awaited(context, "the sources", || again.found().len() == 2);
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-=======
     until_undrained_on(context, "the sources", || again.found().len() == 2);
-    for _ in 0..100 {
-        context.iteration(false);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the worker's start to come back and be stopped again; the event would be the microphones' word that a start came back, which they do not give"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
->>>>>>> caa90019f4
+    until_undrained_on(context, "both starts' return", || again.ref_count() == 1);
     again.stop();
     assert!(
         !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
@@ -1073,13 +910,7 @@ fn nothing_listed(context: &glib::MainContext) {
     let absent = Microphones::new();
     let absent_changes = counted(&absent);
     absent.start("atomosnosuchprovider");
-<<<<<<< 0f483eae02
-    awaited(context, "the absent provider's end", || {
-||||||| 9cf6fc58702b
-    polled(context, "the absent provider's end", || {
-=======
     until_undrained_on(context, "the absent provider's end", || {
->>>>>>> caa90019f4
         absent.unavailable() == Some(Unavailable::NoSoundServer)
     });
     assert_eq!(absent_changes.get(), 1, "the absent provider said once");
@@ -1092,13 +923,7 @@ fn nothing_listed(context: &glib::MainContext) {
     // this context: a pause before the provider may start again was
     // outrun by a loaded machine, which started it after (the flake hunt,
     // 2026-12-21). Waited for is the refusal as the microphones hold it.
-<<<<<<< 0f483eae02
-    awaited(context, "the provider's refusal", || {
-||||||| 9cf6fc58702b
-    polled(context, "the provider's refusal", || {
-=======
     until_undrained_on(context, "the provider's refusal", || {
->>>>>>> caa90019f4
         refused.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -1116,13 +941,7 @@ fn nothing_listed(context: &glib::MainContext) {
     provider::refuse(true);
     let asked = provider::starts();
     refused_again.start(provider::NAME);
-<<<<<<< 0f483eae02
-    awaited(context, "the provider's second refusal", || {
-||||||| 9cf6fc58702b
-    polled(context, "the provider's second refusal", || {
-=======
     until_undrained_on(context, "the provider's second refusal", || {
->>>>>>> caa90019f4
         refused_again.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -1160,13 +979,7 @@ fn refusal_after_the_stop(context: &glib::MainContext) {
     stopped.stop();
     // The start holds the microphones until it comes back from its
     // thread: then the test's is the only reference.
-<<<<<<< 0f483eae02
-    awaited(context, "the refused start's return", || {
-||||||| 9cf6fc58702b
-    polled(context, "the refused start's return", || {
-=======
     until_undrained_on(context, "the refused start's return", || {
->>>>>>> caa90019f4
         stopped.ref_count() == 1
     });
     provider::refuse(false);

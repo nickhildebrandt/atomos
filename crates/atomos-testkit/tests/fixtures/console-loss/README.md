@@ -21,13 +21,25 @@ workspace `atomos-qemu-965a9a-8f91faf2abd5`), its base the pin
   says since (docs/boot/testd.md, "What it says"); the record is the one
   `atomos_test_world::record::encoded` writes of that line. SHA-256 of the
   log as kept: `256b0c238f855cb812327c6197e1ad08c82688c86bec30c5cc6a986136091157`;
-  of this file: `dd1f1616c720e55c09226f2c0570b8481c493ce599d1ea0115c86968b236ffb7`.
+  of the file so laid: `dd1f1616c720e55c09226f2c0570b8481c493ce599d1ea0115c86968b236ffb7`.
 - `serial.log`: lines 1183 to 2173 of the console, from the daemon's first
   line to its summary, byte for byte; the serial getty's start reset the
   terminal twice in the middle of the round (`ESC [ ! p`, line 208 here).
   SHA-256 of the console as kept:
   `a36571d46854da7f11222b645a693bfdaa6b2a2ea3720c47c2b997d34c09aac9`; of
   these lines: `4713a0bbc0b06ef1e2cd7b8e6e5d8f4aea4f09898a6c5decd57223e49d563487`.
+
+The summary in each of the three files that hold one (`testd.log`,
+`serial.log` and `audited.serial.log`) is laid in the words the daemon says since it counts
+the cases it left unjudged (12b1f8e068): `, 0 unjudged` after `0 unbuilt`,
+on the record a record of its new length and checksum, and on a console
+before the line's carriage return; nothing else of the three changed. The
+runs counted no such case, and a summary in the older words is no summary
+today. SHA-256 of each as laid: `testd.log`
+`d128d1992b5570a1d1f8e4331dfb1daae0120bcd15401601c51e8b4c37226f71`,
+`serial.log` `2e5e01f704475e09078313b8f7c2f96f517c603d3f06e5cd28ebbe952de04bfb`,
+`audited.serial.log`
+`cbfab87a4f93bd5b340a5647d237fc755f582122761f58da47419133f7c96f3d`.
 
 This console carried every answer the line did. The test takes lines out
 of it -- one answer, a run of lines, the summary -- as a console loses

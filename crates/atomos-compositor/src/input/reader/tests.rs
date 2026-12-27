@@ -87,13 +87,16 @@ impl Kernel {
 
     /// Waits until its reader took everything.
     fn wait_drained(&self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        let mut waiting = self.waiting.lock().expect("the buffer");
-        while !waiting.0.is_empty() {
-            let left = deadline.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "the reader never took the kernel's events");
-            waiting = self.drained.wait_timeout(waiting, left).expect("waited").0;
-        }
+        let waiting = self.waiting.lock().expect("the buffer");
+        let (waiting, _) =
+            atomos_testkit::waited::notified(&self.drained, waiting, Timeout::Answer, |waiting| {
+                !waiting.0.is_empty()
+            })
+            .expect("waited");
+        assert!(
+            waiting.0.is_empty(),
+            "the reader never took the kernel's events"
+        );
     }
 
     /// The changes dropped for want of room.
@@ -136,13 +139,11 @@ struct Asked {
 impl Asked {
     /// Waits until the source was dropped.
     fn wait_gone(&self) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        let mut gone = self.gone.lock().expect("the end");
-        while !*gone {
-            let left = deadline.saturating_duration_since(Instant::now());
-            assert!(!left.is_zero(), "the source was never dropped");
-            gone = self.dropped.wait_timeout(gone, left).expect("waited").0;
-        }
+        let gone = self.gone.lock().expect("the end");
+        let (gone, _) =
+            atomos_testkit::waited::notified(&self.dropped, gone, Timeout::Answer, |gone| !*gone)
+                .expect("waited");
+        assert!(*gone, "the source was never dropped");
     }
 }
 
@@ -475,13 +476,11 @@ fn the_lights_reach_the_source_and_a_position_is_counted_on_the_loop_s_output() 
         ..Leds::default()
     };
     reader.set_leds(lit);
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let mut leds = asked.leds.lock().expect("the lights");
-    while leds.is_empty() {
-        let left = deadline.saturating_duration_since(Instant::now());
-        assert!(!left.is_zero(), "the lights never reached the source");
-        leds = asked.lit.wait_timeout(leds, left).expect("waited").0;
-    }
+    let leds = asked.leds.lock().expect("the lights");
+    let (leds, _) =
+        atomos_testkit::waited::notified(&asked.lit, leds, Timeout::Answer, |leds| leds.is_empty())
+            .expect("waited");
+    assert!(!leds.is_empty(), "the lights never reached the source");
     assert_eq!(*leds, [lit]);
     drop(leds);
     assert!(format!("{reader:?}").starts_with("Reader"));

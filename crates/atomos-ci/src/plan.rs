@@ -126,19 +126,15 @@ pub enum Work {
     /// judged against the index, its base and the list's history
     /// ([`crate::obsolete`]).
     Obsolete,
-<<<<<<< 0f483eae02
     /// Clippy over the product's code of each crate the owner table refuses
     /// a path of its own, with the configuration the table generates for it
     /// ([`crate::refusals`]).
     Refusals,
-||||||| 9cf6fc58702b
-=======
     /// The flakes stage's rounds over its scope's test programs, by the
     /// driver's own program ([`crate::flakes`]), started in a delegated
     /// scope of the user's service manager, whose processor controller
     /// its starved row needs.
     Flakes,
->>>>>>> caa90019f4
 }
 
 impl Work {
@@ -302,13 +298,10 @@ impl Job {
             Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
                                list's history"
                 .to_owned(),
-<<<<<<< 0f483eae02
             Work::Refusals => "cargo clippy over the product's code of each crate ci/owners.tsv \
                                refuses a path of its own, with the configuration it generates \
                                for it"
                 .to_owned(),
-||||||| 9cf6fc58702b
-=======
             Work::Flakes => {
                 return format!(
                     "the test programs of its scope run in rounds under the conditions, the \
@@ -318,7 +311,6 @@ impl Job {
                     self.id()
                 );
             }
->>>>>>> caa90019f4
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",

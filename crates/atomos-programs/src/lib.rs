@@ -667,6 +667,7 @@ mod tests {
             names(desktop_of([])),
             [
                 "atomos-compositor",
+                "atomos-operations",
                 "atomos-picture-loader",
                 "atomos-power",
                 "atomos-realtime",
@@ -684,6 +685,7 @@ mod tests {
                 "atomos-clocks",
                 "atomos-clocks-alarms",
                 "atomos-compositor",
+                "atomos-operations",
                 "atomos-picture-loader",
                 "atomos-power",
                 "atomos-realtime",

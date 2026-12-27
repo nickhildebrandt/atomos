@@ -99,6 +99,7 @@ fn running_on_a_stand_in(at: &Path, serial: &Path) -> Running {
         daemon: None,
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
 }
@@ -833,6 +834,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         daemon: None,
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
     let once = format!("booting\n{ASKED}\n");
@@ -1010,6 +1012,100 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
             at.join("testd.log").display()
         )
     );
+    drop(running);
+}
+
+/// Requirement: a wait on a machine whose test daemon was killed or
+/// failed ends at once, naming systemd's line and the kernel's last kill
+/// for memory before it -- never a wait of its whole patience on a
+/// daemon that answers nothing more (the flagship's breaking run of
+/// 2026-12-27). Technique: a stand-in machine's serial log, the lines
+/// as the flagship's said them. Oracle: the error, and how long it took.
+#[test]
+fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ended-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    std::fs::write(
+        &serial,
+        "[  960.2] Out of memory: Killed process 184737 (atomos-testd) total-vm:31272kB\n\
+         [  975.4] Out of memory: Killed process 1060 (atomos-testd) total-vm:164112kB\n\
+         [  975.6] systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.\n",
+    )
+    .expect("written");
+    let mut running = heard_on_a_stand_in(at, &serial);
+    let started = std::time::Instant::now();
+    let refused = running
+        .until(
+            "the summary of what it broke",
+            Timeout::Boot.duration(),
+            |said| said.contains("TESTD summary"),
+        )
+        .expect_err("a dead daemon answers nothing")
+        .to_string();
+    assert!(started.elapsed() < Timeout::Answer.duration(), "{refused}");
+    assert!(
+        refused.starts_with(
+            "gw's test daemon ended before the summary of what it broke: [  975.6] \
+             systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
+             last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
+             (atomos-testd) total-vm:164112kB\n"
+        ),
+        "{refused}"
+    );
+    drop(running);
+    // A daemon that ended with no kill for memory says its own line alone.
+    assert_eq!(
+        super::daemon_ended(
+            "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
+            &[]
+        )
+        .as_deref(),
+        Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
+    );
+    assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
+}
+
+/// Requirement: a reboot the test ordered whose machine never comes back
+/// -- its order's span never closed -- still ends the wait at its own
+/// bound, saying so: the span excuses the daemon's clean end, never the
+/// wait. Technique: a stand-in machine's serial log of a stop that
+/// started no boot after it, its bound none -- passed as soon as it is
+/// read, so that no wall clock is waited on. Oracle: the error, which
+/// names the bound and nothing of the daemon.
+#[test]
+fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-unreturned-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    std::fs::write(
+        &serial,
+        "[    0.000000] Secure boot enabled\n\
+         [  211.8] atomos-testd[1034]: TESTD rebooting\n\
+         [  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n",
+    )
+    .expect("written");
+    let mut running = heard_on_a_stand_in(at, &serial);
+    running.ordered.borrow_mut().push((0, None));
+    let refused = running
+        .until(
+            "every claim answered again",
+            std::time::Duration::ZERO,
+            |said| said.contains("TESTD summary"),
+        )
+        .expect_err("a machine that never came back answers nothing")
+        .to_string();
+    assert!(
+        refused.starts_with("gw did not get as far as every claim answered again in "),
+        "{refused}"
+    );
+    assert!(!refused.contains("test daemon ended"), "{refused}");
     drop(running);
 }
 
@@ -1840,6 +1936,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         daemon: Some(Line::connected(at, socket, testd).expect("connecting")),
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
     let answer = running

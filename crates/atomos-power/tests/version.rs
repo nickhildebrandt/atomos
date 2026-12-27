@@ -75,8 +75,8 @@ fn its_end(mut child: std::process::Child) -> (Option<i32>, String) {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         "the program did not end"
     );
-    let status = child
-        .wait()
+    // Ended: its status at once.
+    let status = run::reaped(&mut child, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut said = String::new();
     if let Some(mut stderr) = child.stderr.take() {

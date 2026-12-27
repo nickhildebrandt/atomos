@@ -1250,6 +1250,13 @@ impl Command {
         self.inner.spawn()
     }
 
+    /// The standard library's command it is built as, for the kit's own
+    /// tests to read what it was given.
+    #[cfg(test)]
+    pub(crate) fn built(&self) -> &std::process::Command {
+        &self.inner
+    }
+
     /// This process become the program, as the standard library's `exec`
     /// makes it: only what it could not do comes back.
     pub fn exec(&mut self) -> std::io::Error {

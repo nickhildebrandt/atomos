@@ -22,14 +22,8 @@ use atomos_syscall::net::sockopt::{
     set_ip_multicast_if, set_ip_multicast_ttl, set_socket_reuseaddr,
 };
 use atomos_syscall::net::{AddressFamily, SocketType, bind, socket};
-<<<<<<< 0f483eae02
-use serde_json::json;
-||||||| 9cf6fc58702b
-use serde_json::{Value, json};
-=======
 use atomos_syscall_process::netdevice::name_to_index;
-use serde_json::{Value, json};
->>>>>>> caa90019f4
+use serde_json::json;
 
 use super::responder::{self, Advertised, Due};
 use super::{Named, Order, faults, host, page, standing, told};

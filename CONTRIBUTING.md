@@ -1684,14 +1684,10 @@ can test.
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386); a leaf on nothing |
-<<<<<<< 0f483eae02
 | `atomos-openapi` | An OpenAPI 3.2 document of the atomos API Standard's profile, read (Q-355): an I-JSON text into a typed model of the specification's objects and the JSON Schema keywords the standard's rules use, what the standard forbids -- a webhook, a PUT, a discriminator, an extension it does not name -- refused where it stands by its rule; the one reader of an API's description, on atomos-error and the workspace's one matcher of patterns |
 | `atomos-ecmascript-pattern` | The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing |
-||||||| 9cf6fc58702b
-=======
-| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
+| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor known by its EDID as `atomos-hardware` reads it, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
->>>>>>> caa90019f4
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1762,17 +1758,9 @@ can test.
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-migrate` | The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped |
-<<<<<<< 0f483eae02
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
 | `atomos-objects` | The owned objects of decision 0275 and the words they are spelled in, for both sides of the workspace: the validated names and paths of the vocabulary, a socket's key as the kernel decides whether two binds overlap, a bus name, the one table of namespaces, every object in one spelling with containment and the locked core's mark -- pure, no input or output; the composition keys an image's declarations in them, and the test daemon a booted machine's sockets and bus names (roadmap M3.170) |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, whether an image carries it yet and the shared objects a shipped one links -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
-||||||| 9cf6fc58702b
-| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
-=======
-| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
-| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
->>>>>>> caa90019f4
+| `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set, whether an image carries it yet and the shared objects a shipped one links -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -1822,12 +1810,8 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike |
-<<<<<<< 0f483eae02
 | `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
-||||||| 9cf6fc58702b
-=======
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile (Hyndman and Fan's eighth), the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf |
->>>>>>> caa90019f4
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
@@ -2092,16 +2076,10 @@ inherited from the workspace, each by the crate it is:
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
   (decision 0257); on `atomos-palette`, whose colours it draws where
-<<<<<<< 0f483eae02
-  no stylesheet reaches; and on `atomos-hardware`, whose one reader of
+  no stylesheet reaches; on `atomos-hardware`, whose one reader of
   EDIDs it reads a connector's monitor with -- an Apache leaf, which the
   hardware test harness reads and scrubs a captured panel's with too
-  (§11, §5d rule 28).
-||||||| 9cf6fc58702b
-  (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
-=======
-  no stylesheet reaches; on `atomos-monitor`, which decides every
+  (§11, §5d rule 28); on `atomos-monitor`, which decides every
   monitor's mode, scale and place and each set's configuration without a
   device (decision 0341); and on `atomos-display-scale`, the one type of
   the scale it keeps in each output's state and draws at.
@@ -2111,10 +2089,11 @@ inherited from the workspace, each by the crate it is:
   derived from them in one place, never written as a number of its own
   (roadmap M22.8); as with `atomos-wake`'s socket, the edge points from
   the build to what it builds.
->>>>>>> caa90019f4
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
-- `atomos-monitor` depends on `atomos-display-scale` alone of this
+- `atomos-monitor` depends on `atomos-display-scale` and on
+  `atomos-hardware`, whose one reader of EDIDs gives it a monitor's
+  identity and preferred timing, alone of this
   project: the monitors' decisions without a device -- a monitor's EDID,
   its mode and scale, the set it makes, the machine's layouts and each
   person's preferences, read and written -- in the one place the
@@ -2589,19 +2568,10 @@ inherited from the workspace, each by the crate it is:
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so
   that the build reading an image's tree, the modules writing it, the
-<<<<<<< 0f483eae02
   configuration's check against base-passwd and the tests of a tree read
   the same lines by one code. It says what a line says; who has an account
   on a running machine is asked of `atomos-user-database` (decision 0317),
   and no program on a machine depends on it.
-||||||| 9cf6fc58702b
-  configuration's check against base-passwd, a service and the test
-  daemon on a machine, and a desktop model without a screen read the
-  same lines by one code.
-=======
-  configuration's check against base-passwd, a service and the test
-  daemon on a machine, and a desktop model without a screen read the
-  same lines by one code.
 - `atomos-desktop-entry` depends on nothing of this project ([decision
   0342](docs/decisions/0342-one-reader-of-desktop-entries.md)): it reads
   a key file, a desktop entry and an `Exec` line as text, opens no file
@@ -2611,7 +2581,6 @@ inherited from the workspace, each by the crate it is:
   the build's MIME cache, the desktop module's entry, the portal's and
   Files' trash records are written by one. It links no GLib: the desktop's
   harness, which does, holds it to GLib as an oracle test.
->>>>>>> caa90019f4
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
@@ -3336,34 +3305,17 @@ inherited from the workspace, each by the crate it is:
   is said to the machine's journal as (decision 0256), on `atomos-node`,
   whose reader of the journal's files -- the journal's one reader of their
   format (decision 0095) -- its `renderer` claim reads the compositor's
-<<<<<<< 0f483eae02
   lines with (decision 0263, amended 2026-12-23), on `atomos-hardware`,
   whose one reader of EDIDs its display capture reads a panel's EDID with
   and takes its serials out by -- pure Rust, so the program still links the
-  C library alone --, on `atomos-syscall-process`, `atomos-version` and
+  C library alone --, on `atomos-statistics`, whose confidence sequence its
+  latency claims measure until their samples decide, on
+  `atomos-syscall-process`, `atomos-version` and
   `atomos-error`, as every program does; nothing depends on it but its
   fuzz targets. It is a program of its own, not a task of `atomos-ci`,
   because it links `atomos-syscall`, which the driver may not (decision
   0059): `cargo xtask hardware` copies it to the machine under test for one
   run and keeps the records it writes, by its own copy of their format
-||||||| 9cf6fc58702b
-  lines with (decision 0263, amended 2026-12-23), on
-  `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
-  program does; nothing depends on it but its fuzz targets. It is a program
-  of its own, not a task of `atomos-ci`, because it links `atomos-syscall`,
-  which the driver may not (decision 0059): `cargo xtask hardware` copies
-  it to the machine under test for one run and keeps the records it writes,
-  by its own copy of their format
-=======
-  lines with (decision 0263, amended 2026-12-23), on `atomos-statistics`,
-  whose confidence sequence its latency claims measure until their samples
-  decide, on `atomos-syscall-process`, `atomos-version` and `atomos-error`, as every
-  program does; nothing depends on it but its fuzz targets. It is a program
-  of its own, not a task of `atomos-ci`, because it links `atomos-syscall`,
-  which the driver may not (decision 0059): `cargo xtask hardware` copies
-  it to the machine under test for one run and keeps the records it writes,
-  by its own copy of their format
->>>>>>> caa90019f4
   ([decision 0263](docs/decisions/0263-the-hardware-test-harness.md)). No
   image carries it.
 - `atomos-testkit` is the exception that proves it: **it
@@ -3407,25 +3359,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-archive`, the formats' writers it writes by and never their
   readers (decision 0135, REQ-SEC-25), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
-<<<<<<< 0f483eae02
   places they both show (decision 0206), and the System Monitor's and the
   polkit agent's on `atomos-user-database`, systemd's user database, by
   which they name a user (decision 0317), and the Clocks' on
-  `atomos-label-colour`, the colours a person gives what they name
-  (decision 0267), a model that keeps a file or a directory of its own
-||||||| 9cf6fc58702b
-  places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the Clocks' on
-  `atomos-label-colour`, the colours a person gives what they name
-  (decision 0267), a model that keeps a file or a directory of its own
-=======
-  places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the Clocks' on
   `atomos-palette`, whose accents are the colours a person gives what
   they name (decision 0267), a model that keeps a file or a directory of its own
->>>>>>> caa90019f4
   on `atomos-syscall-process`, whose replacement, move and temporary
   directory are the one way (§5d rule 52), the Console's on
   `atomos-systemd-client`, whose one `Unit` -- what systemd's manager says
@@ -3648,31 +3586,16 @@ atomos Desktop whatever applications are chosen: its session's services
 and the Settings), `set` (an app's set of applications, `utilities`),
 `carried`, `tested_on_machines`, `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
-<<<<<<< 0f483eae02
 workspace's tools, `tool`), beside either the `licence` it is conveyed
-under where that is not its crate's own (§11), and `libraries` for every
-program a release ships (§3, "Linked dynamically") -- and never typed by
-hand: a binary crate that declares neither `role` nor `host` is refused by
-the table's test, and so is an installed program that does not link
-`atomos-version` ([decision
-0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
-||||||| 9cf6fc58702b
-workspace's tools, `tool`), and beside either the `licence` it is conveyed
-under where that is not its crate's own (§11) -- and never typed by hand: a binary crate that
-declares neither is refused by the table's test, and so is an installed
-program that does not link `atomos-version` ([decision
-0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
-=======
-workspace's tools, `tool`), and beside either the `licence` it is conveyed
-under where that is not its crate's own (§11), and `serves` and `waits`,
-which the rule of §5 shipping reads and the table carries not -- and never
-typed by hand: a binary crate that declares neither is refused by the
-table's test, and so is an installed program that does not link
-`atomos-version` ([decision
+under where that is not its crate's own (§11), `libraries` for every
+program a release ships (§3, "Linked dynamically"), and `serves` and
+`waits`, which the rule of §5 shipping reads and the table carries not --
+and never typed by hand: a binary crate that declares neither `role` nor
+`host` is refused by the table's test, and so is an installed program that
+does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). What an
 app's desktop entry says it opens (`MimeType`) the table derives as
 `opens`, never declared a second time. **Where a
->>>>>>> caa90019f4
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a
 service, in
@@ -4207,24 +4130,10 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
-<<<<<<< 0f483eae02
-    cryptography, dns, document-store, dyndns, engine, escl, hardware, image, init,
-||||||| 9cf6fc58702b
-    cryptography, dns, dyndns, engine, escl, hardware, image, init,
-=======
-    cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
->>>>>>> caa90019f4
+    cryptography, desktop-entry, dns, document-store, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-<<<<<<< 0f483eae02
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, erasure, http, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
-||||||| 9cf6fc58702b
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
-=======
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
->>>>>>> caa90019f4
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -4714,7 +4623,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `processes::ended_within`, `watched::until` and `made`,
     `heard::awaited`, `received::Received::refused_within`, the QEMU
     machine's `until`, `waiting_for`, `finished` and the rest, and
-    `atomos_desktop_testkit::main_loop::ran_until`. A window -- nothing to
+    `atomos_desktop_testkit::wait::until_within`. A window -- nothing to
     arrive within a while -- is no timeout: it is written as the event it
     waits for (rule 44), or kept as a pause's debt in `ci/pauses.tsv`.
     Every program a test runs to its end -- `atomos`, which
@@ -5183,21 +5092,12 @@ again to write it (`atomos_syscall_process::file::openat2`,
     process's end on its pidfd (`atomos_testkit::processes::ended_within`),
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
-<<<<<<< 0f483eae02
     (`atomos_testkit::watched`), what a machine says on its serial line as
     QEMU writes it (`atomos_testkit::watched::Growth`, under
     `Machine::waiting_for`; the guest's journal is on that console), a
     program's lines as it says them, `journalctl --follow` over one SSH
     session among them (`atomos_testkit::followed`), a server's readiness,
     a GLib main context
-    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
-    why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
-||||||| 9cf6fc58702b
-    (`atomos_testkit::watched`), a server's readiness, a GLib main context
-    blocked in `iteration(true)` (`atomos_desktop_testkit::main_loop`). A pause that is no wait says
-    why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
-=======
-    (`atomos_testkit::watched`), a server's readiness, a GLib main context
     blocked in `iteration(true)` (`atomos_desktop_testkit::wait`). A window
     test waits through that one module and no copy of it: for a state
     (`until`), a signal (`for_signal`), a property's change
@@ -5209,7 +5109,6 @@ again to write it (`atomos_syscall_process::file::openat2`,
     thread that changes what a test waits on says so (`announce`), since a
     wait that finds its state only at its bound fails as late. A pause
     that is no wait says why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
->>>>>>> caa90019f4
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel
     says nothing (a socket starting to listen); its file is named in
@@ -7182,7 +7081,7 @@ directory of its own -- Cargo's `CARGO_TARGET_TMPDIR`, a temporary
 directory, the workspace a machine is started in -- never into the source
 tree. A file a test leaves there is taken into the next commit, or changes
 what the next test reads, and no gate tells it from a file meant to be
-there ([ESC-5](docs/escapes.md)). So what a program writes beside what it
+there ([ESC-7](docs/escapes.md)). So what a program writes beside what it
 reads is given a copy to read: an example's project is built from a copy
 of it in the test's directory (`flagship_in`, atomos-cli's acceptance
 tests), since a build writes its lock list, its keys and its machine's
@@ -8809,13 +8708,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-<<<<<<< 0f483eae02
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
-||||||| 9cf6fc58702b
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
-=======
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the compositor's one delegation (C-DISPATCH-1, §5d.53), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
->>>>>>> caa90019f4
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the compositor's one delegation (C-DISPATCH-1, §5d.53), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -11684,40 +11577,14 @@ randomness, and two builds from the same YAML differ in exactly those bytes and
 no others. Reproducibility is not a reason to reuse a key. It is the reason not
 to.
 
-<<<<<<< 0f483eae02
-**Enforcement:** the `effect` stage builds the flagship example twice as it
-ships, each time in a store of its own so that every step runs, both from
+**Enforcement:** the `effect` stage builds the flagship example twice,
+each time in a store of its own so that every step runs, both from
 the one machine's keys directory and the one project's vault -- a key is an
 input, and what it signs (the UKI, the loader, the OpenZFS modules) is part of
 the image, as is the vault of the machine's own that the project's vault keeps
 in the machine's compartment, `machines/<machine>` (Q-489), and the image
-carries, made once and sealed again only where what it holds changed -- and
-fails when the two
-images differ in one byte or their records in anything but how the build
-ran: `built`, when it ran, and `durations`, each step's time. `version` is the
-moment of the locked inputs (Q-325, amended 2026-12-23), and so the same for
-both; the check still sets it aside with `built`, as it did while the version
-was the minute the build ran.
-||||||| 9cf6fc58702b
-**Enforcement:** the `effect` stage builds the flagship example twice as it
-ships, each time in a store of its own so that every step runs, both from
-the one machine's keys directory -- a key is an input, and what it signs (the
-UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
-the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- and fails when the two
-images differ in one byte or their records in anything but how the build
-ran: `built`, when it ran, and `durations`, each step's time. `version` is the
-moment of the locked inputs (Q-325, amended 2026-12-23), and so the same for
-both; the check still sets it aside with `built`, as it did while the version
-was the minute the build ran.
-=======
-**Enforcement:** the `effect` stage builds the flagship example twice,
-each time in a store of its own so that every step runs, both from
-the one machine's keys directory -- a key is an input, and what it signs (the
-UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
-the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- the second **from the
-first's record** (`--from-record`, Q-328: a second build uses that list
+carries, made once and sealed again only where what it holds changed -- the
+second **from the first's record** (`--from-record`, Q-328: a second build uses that list
 alone), and fails when the two images differ in one byte or their records in
 anything but how the build ran: `built`, when it ran, and `durations`, each
 step's time, and where the second took its release files from. `version` is
@@ -11731,7 +11598,6 @@ step runs. The engine's and the command's tests hold the variables: a
 command not run and a file held to its digest in a build from a record, of
 every file of the project, and a key's form refused (REQ-BUILD-708,
 REQ-BUILD-717).
->>>>>>> caa90019f4
 
 ### The builder's umask reaches nothing
 

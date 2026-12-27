@@ -1380,9 +1380,11 @@ fn others() -> impl Strategy<Value = Vec<(Leaving, u32)>> {
 }
 
 proptest! {
-    // Each case spends the processor time of the destructions it draws,
-    // up to 0.7 s: a dozen cases.
-    #![proptest_config(atomos_testkit::properties::with_cases(12))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        12,
+        "Each case spends the processor time of the destructions it draws, up to 0.7 s: a dozen \
+        cases."
+    ))]
 
     /// Verifies: R22.33. Technique: property, state-transition. Oracle:
     /// invariant -- an honest client's charge never holds the clean-up

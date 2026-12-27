@@ -938,16 +938,6 @@ it, `root:systemd-journal 2755` for the journal's, as systemd's own
 `tmpfiles.d` rule makes it -- but a declared dataset at a person's home,
 which is asked as a home. Broken by giving it to uid 61184, the first a user
 of the moment is given, as one that made it would have; mended by giving it
-<<<<<<< 0f483eae02
-back to its owner at its mode (`chown`, `chmod`). And
-once, `storage:hostid` (the C library's host ID and the one OpenZFS's
-module holds are the machine ID's last group of eight digits that is not
-nought, broken by another in `/etc/hostid`),
-||||||| 9cf6fc58702b
-back to its owner at its mode (`chown`, `chmod`). And
-once, `storage:hostid` (the C library's host ID is the machine ID's last group
-of eight digits that is not nought, broken by another in `/etc/hostid`),
-=======
 back to its owner at its mode (`chown`, `chmod`). Per person's home a
 filesystem other than the image's holds -- a mount or a dataset, at the
 home or above it, from the list the rules of `atomos-homes.conf` are made
@@ -955,9 +945,9 @@ from -- `storage:home<home>`: its owner, group and mode as `stat` says them,
 `<person>:<person> 700`, broken by giving it to root and opening it, as ZFS
 makes a dataset's top, and mended by `systemd-tmpfiles --create` over the
 rules themselves, as the start applies them. And
-once, `storage:hostid` (the C library's host ID is the machine ID's last group
-of eight digits that is not nought, broken by another in `/etc/hostid`),
->>>>>>> caa90019f4
+once, `storage:hostid` (the C library's host ID and the one OpenZFS's
+module holds are the machine ID's last group of eight digits that is not
+nought, broken by another in `/etc/hostid`),
 `storage:arc` (the cache's own `c_max` in `arcstats` as the ARC's unit works
 it out, and OpenZFS's `c_min` beside it, never the parameter's file, which
 shows a most OpenZFS ignored too -- testd's `arc-limits`; broken by a most a

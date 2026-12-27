@@ -168,15 +168,15 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- a compositor's console is held,
-/// for the session's life, by a unit of root's that holds it alone, and the
-/// session ends with it. Technique: the units `install` writes for one
-/// service, read line by line. Oracle: systemd.exec(5) (`TTYPath=`,
-/// `StandardInput=tty-fail` makes the console the controlling terminal of
-/// the process's session) and systemd.unit(5) (`BindsTo=`, `PartOf=`: a
-/// stop or restart of the session's asked for reaches the holder, an end of
-/// the session's own does not), and proc(5) (`oom_score_adj` -1000 takes a process out of the
-/// out-of-memory killer's choice).
+/// Verifies: decision 0293. Technique: partition (the units `install` writes for one service, read
+/// line by line). Oracle: specification (systemd.exec(5) (`TTYPath=`, `StandardInput=tty-fail`
+/// makes the console the controlling terminal of the process's session) and systemd.unit(5)
+/// (`BindsTo=`, `PartOf=`: a stop or restart of the session's asked for reaches the holder, an end
+/// of the session's own does not), and proc(5) (`oom_score_adj` -1000 takes a process out of the
+/// out-of-memory killer's choice)).
+///
+/// Decision 0293, rule 2 -- a compositor's console is held, for the session's life, by a unit of
+/// root's that holds it alone, and the session ends with it.
 #[test]
 fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_to() {
     let mut rootfs = Rootfs::new();
@@ -251,9 +251,10 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     assert!(!rootfs.exists("/etc/systemd/system/thing-console.service"));
 }
 
-/// Requirement: decision 0293, rule 2 -- a console is held by its holder
-/// alone. Technique: error guessing, the two ways a caller could hold one
-/// otherwise. Oracle: the refusal's words.
+/// Verifies: decision 0293. Technique: partition (the two ways a caller could hold one otherwise).
+/// Oracle: specification (the refusal's words).
+///
+/// Decision 0293, rule 2 -- a console is held by its holder alone.
 #[test]
 fn a_console_held_by_anything_but_its_holder_is_refused() {
     for (program, why) in [

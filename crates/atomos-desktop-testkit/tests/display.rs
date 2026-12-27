@@ -1712,12 +1712,12 @@ fn notifications() {
     assert_eq!(services.notified(), []);
 }
 
-/// Requirement: one palette of libadwaita's accents (decision 0267; the
-/// rulebook's R23.16): the bytes the compositor draws an accent in and the
-/// portal tells apps are the colour libadwaita draws it in. Technique:
-/// differential test, on the harness's thread, where libadwaita is
-/// initialised. Oracle: libadwaita's own `adw_accent_color_to_rgba`, of
-/// the library the desktop links.
+/// Verifies: decision 0267, R23.16. Technique: differential (on the harness's thread, where
+/// libadwaita is initialised). Oracle: reference (libadwaita's own `adw_accent_color_to_rgba`, of
+/// the library the desktop links).
+///
+/// One palette of libadwaita's accents (decision 0267; the rulebook's R23.16): the bytes the
+/// compositor draws an accent in and the portal tells apps are the colour libadwaita draws it in.
 fn accents() {
     for accent in Accent::ALL {
         let drawn = colour::channels(&colour::libadwaita(accent).to_rgba()).map(f64::round);

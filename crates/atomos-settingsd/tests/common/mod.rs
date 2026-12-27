@@ -103,13 +103,13 @@ impl Journal {
     /// [`Timeout::Answer`]: told by each write and by the end, never looked
     /// at again after a while.
     pub(crate) fn said_unless_ended(&self, words: &str) -> Outcome {
-        let (spoken, _) = self
-            .0
-            .written
-            .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.ended && !spoken.said(words, 1)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+        let (spoken, _) = atomos_testkit::waited::notified(
+            &self.0.written,
+            self.spoken(),
+            Timeout::Answer,
+            |spoken| !spoken.ended && !spoken.said(words, 1),
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         if spoken.said(words, 1) {
             Outcome::Said
         } else if spoken.ended {
@@ -135,38 +135,16 @@ impl Journal {
     /// [`Timeout::Answer`]: told by each write, an event waited for, never
     /// a while.
     pub(crate) fn heard(&self, words: &str, times: usize) {
-<<<<<<< 0f483eae02
-        let said = |text: &Vec<u8>| String::from_utf8_lossy(text).matches(words).count() >= times;
-        let (text, _) = atomos_testkit::waited::notified(
+        let (spoken, _) = atomos_testkit::waited::notified(
             &self.0.written,
-            self.0.text.lock().expect("the journal"),
+            self.spoken(),
             Timeout::Answer,
-            |text| !said(text),
+            |spoken| !spoken.said(words, times),
         )
-        .expect("the journal");
-||||||| 9cf6fc58702b
-        let said = |text: &Vec<u8>| String::from_utf8_lossy(text).matches(words).count() >= times;
-        let (text, _) = self
-            .0
-            .written
-            .wait_timeout_while(
-                self.0.text.lock().expect("the journal"),
-                Timeout::Answer.duration(),
-                |text| !said(text),
-            )
-            .expect("the journal");
-=======
-        let (spoken, _) = self
-            .0
-            .written
-            .wait_timeout_while(self.spoken(), Timeout::Answer.duration(), |spoken| {
-                !spoken.said(words, times)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+        .unwrap_or_else(PoisonError::into_inner);
         let said = spoken.said(words, times);
         let text = String::from_utf8_lossy(&spoken.text).into_owned();
         drop(spoken);
->>>>>>> caa90019f4
         assert!(
             said,
             "waited in vain for {words:?} said {times} times: {text}"

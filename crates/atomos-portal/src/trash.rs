@@ -45,12 +45,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
-<<<<<<< 0f483eae02
-use atomos_peer::unit::Principal;
-||||||| 9cf6fc58702b
-=======
 use atomos_desktop_entry::keyfile::{KeyFile, Value};
->>>>>>> caa90019f4
+use atomos_peer::unit::Principal;
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, mkdirat,
     openat, openat2, statat, unlinkat,
@@ -323,15 +319,7 @@ mod tests {
     use atomos_peer::unit::Principal;
     use proptest::prelude::*;
 
-<<<<<<< 0f483eae02
-    use super::{Error, escaped, trash_name, trashed};
-||||||| 9cf6fc58702b
-    use super::{Error, escaped, trash_name, trashed};
-    use crate::caller::App;
-=======
     use super::{Error, escaped, record, trash_name, trashed};
-    use crate::caller::App;
->>>>>>> caa90019f4
 
     #[test]
     fn a_second_file_of_one_name_is_numbered_before_its_first_dot() {

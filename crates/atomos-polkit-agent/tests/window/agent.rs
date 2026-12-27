@@ -7,13 +7,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-<<<<<<< 0f483eae02
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_journal::Priority;
-||||||| 9cf6fc58702b
-=======
 use atomos_desktop_testkit::wait::until_undrained;
->>>>>>> caa90019f4
+use atomos_journal::Priority;
 use atomos_polkit_agent::agent::WAITING_LIMIT;
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Handlers;

@@ -152,7 +152,7 @@ fn stopped(port: u16, key: &Path) {
 /// compositor, stopped and waited for until it ended, says it showed at
 /// least the first moves on the plane, and it never gave the plane up.
 pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: &Path) {
-    served(machine.watched());
+    served(machine.as_watched());
     let units = the_session_s_apps_run(machine, port, key);
     let bare = every_app_stopped(machine, port, key);
     let still = timeless(&bare);
@@ -206,36 +206,18 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
 
     // The statistics of the compositor stopped here: an earlier one of the
     // boot -- stopped as a claim killed the workload -- said its own.
-<<<<<<< 0f483eae02
-    let before = machine.said().len();
-||||||| 9cf6fc58702b
-    let before = plain(&machine.said()).len();
-=======
     let from = console_end(machine);
->>>>>>> caa90019f4
     stopped(port, key);
     let statistics = console_past(
         machine,
-<<<<<<< 0f483eae02
-        before,
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer,
-    );
-||||||| 9cf6fc58702b
-        before,
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
-    );
-=======
         from,
-        ("the compositor's statistics", Timeout::Answer.duration()),
+        ("the compositor's statistics", Timeout::Answer),
         |said| said.lines().any(statistics_line),
     )
     .lines()
     .find(|line| statistics_line(line))
     .expect("the line waited for")
     .to_owned();
->>>>>>> caa90019f4
     println!("{statistics}");
     let console = plain(&machine.said());
     for line in console

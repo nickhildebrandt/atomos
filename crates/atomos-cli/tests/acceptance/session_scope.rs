@@ -27,7 +27,7 @@ use atomos_testkit::qemu::{ClaimsTold, Machine, Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{it_handed_over, reported_at, tail};
+use super::booted::{it_handed_over, tail};
 use super::building::{Starting, around, build_for_with_its_compositor, output};
 use super::kept::{SSHD, SSHD_STARTED, said_when, with_ssh_forwarded};
 use super::kiosk::{KIOSK_PAGE, PAGE};
@@ -119,22 +119,12 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
     let (machine, port) = with_ssh_forwarded(|intranet| {
         kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::for_screen(true), intranet)
     });
-<<<<<<< 0f483eae02
-    reported_at(&machine, 0, Timeout::Boot);
+    // Its claims told before the kiosk is asked anything: one of them
+    // stops the kiosk's session and starts it anew.
+    let told = machine.claims_told();
     let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
 
-||||||| 9cf6fc58702b
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    it_handed_over(&said);
-
-=======
-    let told = machine.claims_told();
-    it_handed_over(&plain(told.said()));
->>>>>>> caa90019f4
     let kiosk = Kiosk {
         machine,
         _world: world,

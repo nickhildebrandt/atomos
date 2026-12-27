@@ -20,13 +20,7 @@ use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
-<<<<<<< 0f483eae02
-use atomos_desktop_testkit::main_loop::{ran_for, until_unsettled};
-||||||| 9cf6fc58702b
-use atomos_desktop_testkit::main_loop::ran_for;
-=======
-use atomos_desktop_testkit::wait::ran_for;
->>>>>>> caa90019f4
+use atomos_desktop_testkit::wait::{ran_for, until_undrained};
 use atomos_desktop_testkit::{layout, motion};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
@@ -815,33 +809,15 @@ fn watched() {
     // Left while its reading again waits: the place gone to is not read
     // again for it, and keeps its selection.
     std::fs::write(inner.join("six.txt"), "6").unwrap_or_else(|error| panic!("{}", said(&error)));
-<<<<<<< 0f483eae02
     // Nothing dispatched after the wait: running on would run the reading
     // again once its settling passed, under load before the place is left.
-    until_unsettled("the change seen, its reading again waiting", || {
+    until_undrained("the change seen, its reading again waiting", || {
         window.browser().awaits_reading_again()
     });
     assert!(
         window.browser().awaits_reading_again(),
         "the reading again waits as the place is left"
     );
-||||||| 9cf6fc58702b
-    // A pause the change is seen in, well within the settling.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(60));
-    settled();
-=======
-    // A pause the change is seen in, well within the settling.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(60));
-    drained();
->>>>>>> caa90019f4
     went(&window, Location::Folder(root.path().to_path_buf()));
     select(&window, &["one.txt"]);
     ran_for(browser::SETTLE * 2);
@@ -852,31 +828,13 @@ fn watched() {
     went(&window, Location::Folder(inner.clone()));
     // Closed while its reading again waits.
     std::fs::write(inner.join("five.txt"), "5").unwrap_or_else(|error| panic!("{}", said(&error)));
-<<<<<<< 0f483eae02
-    until_unsettled("the change seen, its reading again waiting", || {
+    until_undrained("the change seen, its reading again waiting", || {
         window.browser().awaits_reading_again()
     });
     assert!(
         window.browser().awaits_reading_again(),
         "the reading again waits as the window closes"
     );
-||||||| 9cf6fc58702b
-    // A pause the change is seen in, well within the settling.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(60));
-    settled();
-=======
-    // A pause the change is seen in, well within the settling.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the folder's monitor to see the change; the event would be the browser's word that a reading again is scheduled, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(60));
-    drained();
->>>>>>> caa90019f4
     window.destroy();
     drop(window);
     ran_for(browser::SETTLE * 2);
@@ -1213,7 +1171,6 @@ fn unread_table() {
     window.present();
     loaded(&window);
     let sidebar: Sidebar = part(&window, "sidebar");
-<<<<<<< 0f483eae02
     until("the mount table's reading ended", || {
         window.drives_read() > 0
     });
@@ -1225,25 +1182,6 @@ fn unread_table() {
         places::fixed(&glib::home_dir()).len(),
         "a drive listed"
     );
-||||||| 9cf6fc58702b
-    // A pause in which the table is read: nothing is to be listed.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the sidebar's reading of a mount table that is not there to end; the event would be the sidebar's word that its reading ended, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(300));
-    settled();
-    assert_eq!(titles(&sidebar).len(), 6);
-=======
-    // A pause in which the table is read: nothing is to be listed.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the sidebar's reading of a mount table that is not there to end; the event would be the sidebar's word that its reading ended, which it does not give"
-    )]
-    std::thread::sleep(Duration::from_millis(300));
-    drained();
-    assert_eq!(titles(&sidebar).len(), 6);
->>>>>>> caa90019f4
     window.destroy();
 }
 

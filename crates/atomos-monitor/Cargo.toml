@@ -30,6 +30,11 @@ version = "6"
 # A monitor's scale, the one type of it, which the compositor draws at
 # (decision 0341).
 atomos-display-scale = { workspace = true }
+# A monitor's EDID -- who made it, which one it is, its size and preferred
+# timing -- read by the one reader of EDIDs, an Apache leaf the compositor
+# and the hardware test harness read with too (CONTRIBUTING section 11: a
+# GPL crate may depend on an Apache one).
+atomos-hardware = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

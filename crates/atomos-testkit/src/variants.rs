@@ -1138,11 +1138,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case drafts every row once for each of as many days as there
-        // are rows, some 440 drafts of a whole configuration; 32 starting
-        // days keep the test within seconds, and the invariant holds from
-        // any day, which a case draws.
-        #![proptest_config(crate::properties::with_cases(32))]
+        #![proptest_config(crate::properties::with_cases(
+            32,
+            "Each case drafts every row once for each of as many days as there are rows, some 440 \
+            drafts of a whole configuration; 32 starting days keep the test within seconds, and \
+            the invariant holds from any day, which a case draws."
+        ))]
 
         /// Verifies: Q-189. Technique: property. Oracle: invariant.
         #[test]

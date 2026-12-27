@@ -101,53 +101,29 @@ use netlink_packet_core::{
 // (decision 0121): a caller frames and reads whatever implements its
 // traits, so it names the very traits this crate was built against.
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
-<<<<<<< 0f483eae02
 // The flags a caller frames a request with beside `NLM_F_REQUEST`: an
 // acknowledgement asked for, and a dump -- a request for every object of a
-// kind.
+// kind -- so that a caller asks of this crate and of no other reader of
+// netlink's (C-FORMATS-1).
 pub use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
 // The family a route family's message is of, which a request names.
 pub use netlink_packet_route::AddressFamily;
-||||||| 9cf6fc58702b
-// The flag a request for every object of a kind carries, a dump's.
-pub use netlink_packet_core::NLM_F_DUMP;
-=======
-// The flag a request for every object of a kind is framed with, so that a
-// caller asks a dump of this crate and of no other reader of netlink's
-// (C-FORMATS-1).
-// The flag a request for every object of a kind carries, a dump's.
-pub use netlink_packet_core::NLM_F_DUMP;
->>>>>>> caa90019f4
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
 // Each kind of the route family's messages `route` reads one object of.
 pub use netlink_packet_route::address::AddressMessage;
-<<<<<<< 0f483eae02
 // An address's attributes, and the scope its header says it is of.
 pub use netlink_packet_route::address::{AddressAttribute, AddressScope};
-// A link's message, read by `route::link`.
-pub use netlink_packet_route::link::LinkMessage;
+// A link's message, read by `route::link`, and the operational state the
+// kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
+pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
 // A link's attributes -- its name, which a request asks a link by, and the
 // XDP programs it runs, with the modes they are attached in -- the flags and
 // link-layer type its header says, and its data as the port of a bond or a
 // bridge, which a caller reads of a link the kernel says beyond
 // `route::link`'s object: the address a bond holds a card by
 // (`IFLA_BOND_SLAVE_PERM_HWADDR`).
-||||||| 9cf6fc58702b
-// A link's message, read by `route::link`.
-pub use netlink_packet_route::link::LinkMessage;
-// A link's attributes, and its data as the port of a bond or a bridge,
-// which a caller reads of a link the kernel says beyond `route::link`'s
-// object: the address a bond holds a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
-=======
-// A link's message, read by `route::link`, and the operational state the
-// kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
-pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
-// A link's attributes, and its data as the port of a bond or a bridge,
-// which a caller reads of a link the kernel says beyond `route::link`'s
-// object: the address a bond holds a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
->>>>>>> caa90019f4
 pub use netlink_packet_route::link::{
     InfoBondPort, InfoPortData, InfoPortKind, LinkAttribute, LinkFlags, LinkInfo, LinkLayerType,
     LinkXdp, XdpAttached,

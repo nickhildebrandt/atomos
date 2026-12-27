@@ -1672,7 +1672,6 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         ),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
-<<<<<<< 0f483eae02
         // Each set of crates in its place below cargo's target directory,
         // the same from run to run.
         Work::Refusals => crate::refusals::run(
@@ -1682,11 +1681,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             log,
             &unset(),
         ),
-||||||| 9cf6fc58702b
-=======
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
->>>>>>> caa90019f4
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

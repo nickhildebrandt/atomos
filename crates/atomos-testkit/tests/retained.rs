@@ -130,7 +130,8 @@ fn retained(keeping: &str, warm_up: u32) -> (Retention, String) {
         run::ended(&worker, Timeout::Start).expect("its end waited for"),
         "the worker did not end"
     );
-    let status = worker.wait().expect("its status");
+    // Ended: its status at once.
+    let status = run::reaped(&mut worker, Timeout::Answer).expect("its status");
     assert!(status.success(), "{status}: {}", memcheck.said());
     let retention = retention
         .unwrap_or_else(|error| panic!("{}: {}", atomos_error::said(&error), memcheck.said()));

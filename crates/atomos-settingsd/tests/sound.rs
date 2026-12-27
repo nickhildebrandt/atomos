@@ -10,6 +10,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::PROPERTIES;
@@ -74,12 +75,13 @@ fn changed(snapshot: &Snapshot, change: &Change) -> Snapshot {
     after
 }
 
+/// Verifies: M22.12. Technique: partition (a default listed, one not listed, none; a monitor among
+/// the sources). Oracle: specification (decision 0241's Sound page, upstream offering no monitor as
+/// an input).
+///
+/// M22.12, the volume of the default output and input and the devices to choose from.
 #[test]
 fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
-    // Requirement: M22.12, the volume of the default output and input and
-    // the devices to choose from. Technique: partition (a default listed,
-    // one not listed, none; a monitor among the sources). Oracle: decision
-    // 0241's Sound page, upstream offering no monitor as an input.
     let published = Published::of(Some(&laptop_sound()));
     assert_eq!(
         published.output,
@@ -117,12 +119,13 @@ fn each_direction_publishes_its_default_device_and_the_devices_but_monitors() {
     assert_eq!(published.output.devices.len(), 1);
 }
 
+/// Verifies: M22.12. Technique: state-transition, decision-table (over the level asked and the
+/// device muted or not). Oracle: specification (volume.js).
+///
+/// M22.12, the slider as gnome-shell's (`_sliderChanged`: a volume under one unit is nought and
+/// muted, any other unmutes).
 #[test]
 fn a_level_of_nought_mutes_and_any_other_unmutes() {
-    // Requirement: M22.12, the slider as gnome-shell's (`_sliderChanged`:
-    // a volume under one unit is nought and muted, any other unmutes).
-    // Technique: state transition, decision table over the level asked and
-    // the device muted or not. Oracle: volume.js.
     let speakers = |snapshot: &Snapshot| snapshot.outputs[0].clone();
     let snapshot = laptop_sound();
     assert_eq!(
@@ -157,10 +160,12 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
     );
 }
 
+/// Verifies: M22.12. Technique: state-transition. Oracle: specification (volume.js's `icon-clicked`
+/// and `UNMUTE_DEFAULT_VOLUME`).
+///
+/// M22.12, mute by the icon.
 #[test]
 fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
-    // Requirement: M22.12, mute by the icon. Technique: state transition.
-    // Oracle: volume.js's `icon-clicked` and `UNMUTE_DEFAULT_VOLUME`.
     let snapshot = laptop_sound();
     let muted = changed(&snapshot, &Change::Muted(Direction::Input, true));
     assert!(muted.inputs[0].muted);
@@ -179,12 +184,13 @@ fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
     );
 }
 
+/// Verifies: M22.12. Technique: partition (a listed device, a monitor, an unknown name; no default
+/// device). Oracle: specification (decision 0241, the server's default chosen, which WirePlumber
+/// keeps; no monitor offered as an input).
+///
+/// M22.12, the device submenu.
 #[test]
 fn a_device_is_chosen_only_where_the_server_offers_it() {
-    // Requirement: M22.12, the device submenu. Technique: partition (a
-    // listed device, a monitor, an unknown name; no default device).
-    // Oracle: decision 0241, the server's default chosen, which WirePlumber
-    // keeps; no monitor offered as an input.
     let snapshot = laptop_sound();
     let hdmi = changed(
         &snapshot,
@@ -226,10 +232,11 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
     assert_eq!(after, snapshot);
 }
 
+/// Verifies: M22.12. Technique: partition. Oracle: specification (volume.js's `_findHeadphones`).
+///
+/// M22.12, the output's icon as upstream.
 #[test]
 fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
-    // Requirement: M22.12, the output's icon as upstream. Technique:
-    // partition. Oracle: volume.js's `_findHeadphones`.
     let mut speakers = device("speakers", 50, false);
     assert!(!headphones(&speakers));
     for form_factor in ["headphone", "headset"] {
@@ -246,12 +253,13 @@ fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
     assert!(Published::of(Some(&snapshot)).headphones);
 }
 
+/// Verifies: M22.12. Technique: partition (none, a person's application, an application that names
+/// itself not, a sound setting's). Oracle: specification (volume.js's `_maybeShowInput` and its
+/// `skippedApps`).
+///
+/// M22.12, the input slider shown while something records.
 #[test]
 fn a_recording_shows_the_input_unless_a_sound_setting_makes_it() {
-    // Requirement: M22.12, the input slider shown while something records.
-    // Technique: partition (none, a person's application, an application
-    // that names itself not, a sound setting's). Oracle: volume.js's
-    // `_maybeShowInput` and its `skippedApps`.
     let mut snapshot = laptop_sound();
     assert!(!snapshot.recording());
     for skipped in NOT_RECORDING {
@@ -330,12 +338,12 @@ fn opened(graph: &mut Graph, now: Instant) -> Session {
     session
 }
 
+/// Verifies: decision 0241. Technique: state-transition, boundary (every packet cut anywhere).
+/// Oracle: specification (libpulse's context.c opening, the protocol's native-common.h commands).
+///
+/// Decision 0241, the protocol at version 35; the state read whole.
 #[test]
 fn a_session_opens_named_and_subscribed_and_publishes_only_a_whole_reading() {
-    // Requirement: decision 0241, the protocol at version 35; the state
-    // read whole. Technique: state transition; boundary (every packet cut
-    // anywhere). Oracle: libpulse's context.c opening, the protocol's
-    // native-common.h commands.
     let now = Instant::now();
     let mut session = Session::new(now);
     assert_eq!(
@@ -379,12 +387,12 @@ fn a_session_opens_named_and_subscribed_and_publishes_only_a_whole_reading() {
     assert_eq!(session.outgoing(), [0_u8; 0]);
 }
 
+/// Verifies: R22.4. Technique: state-transition. Oracle: specification (decision 0241, "every event
+/// of the server asks the state again, once more after the queries in flight").
+///
+/// R22.4 (no polling), the state followed by the server's events.
 #[test]
 fn events_ask_one_reading_after_the_one_running() {
-    // Requirement: R22.4 (no polling), the state followed by the server's
-    // events. Technique: state transition. Oracle: decision 0241, "every
-    // event of the server asks the state again, once more after the
-    // queries in flight".
     let now = Instant::now();
     let mut graph = Graph::laptop();
     let mut session = opened(&mut graph, now);
@@ -419,13 +427,13 @@ fn events_ask_one_reading_after_the_one_running() {
     assert_eq!(session.outgoing(), [0_u8; 0], "no event since: no reading");
 }
 
+/// Verifies: M22.12. Technique: state-transition. Oracle: specification (the server acknowledges a
+/// change before it takes it -- PipeWire's sets the node's properties after its answer -- so a
+/// reading after the acknowledgement may still say the state before).
+///
+/// M22.12, the slider not pulled back by a reading that does not show the person's change yet.
 #[test]
 fn a_change_is_held_over_each_reading_until_one_shows_it() {
-    // Requirement: M22.12, the slider not pulled back by a reading that does
-    // not show the person's change yet. Technique: state transition.
-    // Oracle: the server acknowledges a change before it takes it --
-    // PipeWire's sets the node's properties after its answer -- so a
-    // reading after the acknowledgement may still say the state before.
     let now = Instant::now();
     let mut graph = Graph::laptop();
     let mut session = opened(&mut graph, now);
@@ -482,12 +490,12 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
     assert_eq!(session.held(), None);
 }
 
+/// Verifies: decision 0217. Technique: state-transition, boundary (sent at the bound, and before
+/// it). Oracle: specification (the bound the connection judges by).
+///
+/// Decision 0217, what is shown is the owner's -- within the bound of an answer.
 #[test]
 fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
-    // Requirement: decision 0217, what is shown is the owner's -- within
-    // the bound of an answer. Technique: state transition with boundary
-    // values (sent at the bound, and before it). Oracle: the bound the
-    // connection judges by.
     let now = Instant::now();
     let later = now + PACE.answer;
     let mut graph = Graph::laptop();
@@ -524,15 +532,15 @@ fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
     );
 }
 
+/// Verifies: M22.12. Technique: state-transition, partition (under a flood; equivalence classes of
+/// a change (the same kind and direction, another kind, another direction)). Oracle: invariant (the
+/// newest change of a kind and direction says what is shown, so one held is all a reading or the
+/// bound has to let go).
+///
+/// M22.12, the daemon bounded by what it serves; review finding 1 of the volume's fix round (the
+/// changes held grew with every step of a drag the server did not show yet).
 #[test]
 fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
-    // Requirement: M22.12, the daemon bounded by what it serves; review
-    // finding 1 of the volume's fix round (the changes held grew with every
-    // step of a drag the server did not show yet). Technique: state
-    // transition under a flood; equivalence classes of a change (the same
-    // kind and direction, another kind, another direction). Oracle: the
-    // newest change of a kind and direction says what is shown, so one held
-    // is all a reading or the bound has to let go.
     let now = Instant::now();
     let mut graph = Graph::laptop();
     let mut session = opened(&mut graph, now);
@@ -577,11 +585,12 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
     assert_eq!(Published::of(session.snapshot()).output.volume, Some(90));
 }
 
+/// Verifies: decision 0217. Technique: state-transition (refused with and without a reading
+/// running). Oracle: specification (the server's error answers its request's tag).
+///
+/// Decision 0217, what is shown is the owner's.
 #[test]
 fn a_refused_change_is_heard_and_the_server_s_state_read_again() {
-    // Requirement: decision 0217, what is shown is the owner's. Technique:
-    // state transition (refused with and without a reading running).
-    // Oracle: the server's error answers its request's tag.
     let now = Instant::now();
     let mut graph = Graph::laptop();
     let mut session = opened(&mut graph, now);
@@ -638,11 +647,12 @@ fn a_refused_change_is_heard_and_the_server_s_state_read_again() {
     );
 }
 
+/// Verifies: decision 0241. Technique: partition (of the ways a server fails). Oracle:
+/// specification (the protocol's descriptor and tags).
+///
+/// Decision 0241, a reply to nothing asked breaks the protocol; the server's refusal of the client.
 #[test]
 fn what_breaks_the_protocol_or_refuses_the_session_ends_it() {
-    // Requirement: decision 0241, a reply to nothing asked breaks the
-    // protocol; the server's refusal of the client. Technique: partition of
-    // the ways a server fails. Oracle: the protocol's descriptor and tags.
     let now = Instant::now();
     let mut session = Session::new(now);
     assert_eq!(
@@ -702,10 +712,11 @@ fn what_breaks_the_protocol_or_refuses_the_session_ends_it() {
     assert_eq!(session.received(&packet, now), Ok(Vec::new()));
 }
 
+/// Verifies: decision 0241. Technique: boundary. Oracle: specification (QUEUE).
+///
+/// Decision 0241's bound on what waits.
 #[test]
 fn a_server_that_reads_nothing_ends_the_session_past_the_queue() {
-    // Requirement: decision 0241's bound on what waits. Technique:
-    // boundary. Oracle: QUEUE.
     let now = Instant::now();
     let mut session = Session::new(now);
     let change = [Request::Mute(
@@ -775,12 +786,12 @@ const WRITABLE: [&str; 6] = [
     "Input",
 ];
 
+/// Verifies: M22.19, Q-629. Technique: decision-table (over each method, property and value type).
+/// Oracle: specification (the D-Bus Specification's properties interface, the introspection).
+///
+/// M22.19, the interface on the session bus (Q-629).
 #[test]
 fn the_object_answers_its_properties_and_hands_on_each_write() {
-    // Requirement: M22.19, the interface on the session bus (Q-629).
-    // Technique: decision table over each method, property and value type.
-    // Oracle: the D-Bus Specification's properties interface, the
-    // introspection.
     let published = Published::of(Some(&laptop_sound()));
     let introspected = answer(
         &object_call("org.freedesktop.DBus.Introspectable", "Introspect", vec![]),
@@ -855,11 +866,12 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
     }
 }
 
+/// Verifies: M22.19. Technique: decision-table (over each property and value type). Oracle:
+/// specification (the introspection's access and types, the D-Bus Specification's errors).
+///
+/// M22.19, the writable properties.
 #[test]
 fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
-    // Requirement: M22.19, the writable properties. Technique: decision
-    // table over each property and value type. Oracle: the introspection's
-    // access and types, the D-Bus Specification's errors.
     let published = Published::of(Some(&laptop_sound()));
     // Every write handed on as its change.
     let writes = [
@@ -938,10 +950,12 @@ fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
     }
 }
 
+/// Verifies: M22.19. Technique: partition (of the refusals). Oracle: specification (the interface's
+/// error names).
+///
+/// M22.19, a refusal the shell can tell apart.
 #[test]
 fn a_change_s_answer_names_why_it_was_refused() {
-    // Requirement: M22.19, a refusal the shell can tell apart. Technique:
-    // partition of the refusals. Oracle: the interface's error names.
     let asked = set("OutputVolume", Value::Int32(10));
     assert_eq!(
         object::change_answer(&asked, Ok(())).expect("made").kind(),
@@ -960,11 +974,12 @@ fn a_change_s_answer_names_why_it_was_refused() {
     }
 }
 
+/// Verifies: M22.19. Technique: partition (nothing, one property). Oracle: specification (the D-Bus
+/// Specification's `PropertiesChanged`).
+///
+/// M22.19, every change announced by `PropertiesChanged`.
 #[test]
 fn only_what_changed_is_announced() {
-    // Requirement: M22.19, every change announced by PropertiesChanged.
-    // Technique: partition (nothing, one property). Oracle: the D-Bus
-    // Specification's PropertiesChanged.
     let before = Published::of(Some(&laptop_sound()));
     assert!(object::changed(&before, &before).expect("made").is_none());
     let mut now = before.clone();
@@ -1033,12 +1048,13 @@ fn server(machine: &Machine) -> &played::Sound {
     machine.sound.as_ref().expect("a sound server")
 }
 
+/// Verifies: M22.12, M22.136, decision 0241, M22.19. Technique: state-transition (over the server's
+/// changes). Oracle: observation (the played server's graph).
+///
+/// M22.12, the volume through the PulseAudio server (M22.136, decision 0241); M22.19, every change
+/// announced.
 #[test]
 fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
-    // Requirement: M22.12, the volume through the PulseAudio server (M22.136,
-    // decision 0241); M22.19, every change announced. Technique: state
-    // transition over the server's changes. Oracle: the played server's
-    // graph.
     let mut machine = sounding(Graph::laptop());
     assert_eq!(volume(&mut machine, "OutputVolume"), 50);
     assert_eq!(volume(&mut machine, "InputVolume"), 80);
@@ -1074,12 +1090,12 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
     });
 }
 
+/// Verifies: M22.12. Technique: state-transition (through the bus). Oracle: observation (the
+/// requests the played server took, and the property read right after the write's answer).
+///
+/// M22.12, the slider moves the volume, mutes at nought and chooses the device.
 #[test]
 fn a_write_reaches_the_server_and_is_published_before_its_answer() {
-    // Requirement: M22.12, the slider moves the volume, mutes at nought and
-    // chooses the device. Technique: state transition through the bus.
-    // Oracle: the requests the played server took, and the property read
-    // right after the write's answer.
     let mut machine = sounding(Graph::laptop());
     assert_eq!(
         written(&mut machine, "OutputVolume", Value::Int32(30)),
@@ -1133,10 +1149,12 @@ fn a_write_reaches_the_server_and_is_published_before_its_answer() {
     });
 }
 
+/// Verifies: decision 0217. Technique: state-transition. Oracle: observation (the played server's
+/// graph).
+///
+/// Decision 0217, what is shown is the owner's word.
 #[test]
 fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
-    // Requirement: decision 0217, what is shown is the owner's word.
-    // Technique: state transition. Oracle: the played server's graph.
     let mut graph = Graph::laptop();
     graph.refusing = true;
     let mut machine = sounding(graph);
@@ -1149,11 +1167,12 @@ fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
     });
 }
 
+/// Verifies: M22.19. Technique: state-transition (absent, come). Oracle: specification (the
+/// interface's -1 and its `NoSoundServer`).
+///
+/// M22.19, the daemon serves the rest without the sound; the server tried again.
 #[test]
 fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
-    // Requirement: M22.19, the daemon serves the rest without the sound;
-    // the server tried again. Technique: state transition (absent, come).
-    // Oracle: the interface's -1 and its NoSoundServer.
     let mut machine = Machine::serving(Setup {
         sound: Sounding::Absent,
         ..Setup::laptop()
@@ -1200,14 +1219,14 @@ fn a_server_that_ends_the_session_is_reached_again_at_once() {
     });
 }
 
+/// Verifies: R22.5. Technique: state-transition (over time). Oracle: specification (the test's pace
+/// (a first wait of 50 ms, a longest of 100 ms): the sixth client comes after a first wait and a
+/// longest at the least -- at once, after 50 ms, at once, after 100 ms, at once).
+///
+/// R22.5, idle means silent -- a server that ends each session as soon as it has said its state is
+/// no loop.
 #[test]
 fn a_server_that_ends_every_session_is_reached_again_at_once_once_a_first_wait() {
-    // Requirement: R22.5, idle means silent -- a server that ends each
-    // session as soon as it has said its state is no loop. Technique: state
-    // transition over time. Oracle: the test's pace (a first wait of 50 ms,
-    // a longest of 100 ms): the sixth client comes after a first wait and a
-    // longest at the least -- at once, after 50 ms, at once, after 100 ms,
-    // at once.
     let mut ending = Graph::laptop();
     ending.ending = true;
     let start = Instant::now();
@@ -1225,12 +1244,12 @@ fn a_server_that_ends_every_session_is_reached_again_at_once_once_a_first_wait()
     );
 }
 
+/// Verifies: decision 0241, M22.19. Technique: fault-injection (a hostile server). Oracle:
+/// observation (the daemon's own object answering while the server sends).
+///
+/// Decision 0241's bounds; M22.19, the daemon's other functions beside the sound.
 #[test]
 fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
-    // Requirement: decision 0241's bounds; M22.19, the daemon's other
-    // functions beside the sound. Technique: error guessing (a hostile
-    // server). Oracle: the daemon's own object answering while the server
-    // sends.
     let mut flooding = Graph::laptop();
     flooding.flooding = true;
     let mut machine = Machine::serving(Setup {
@@ -1246,12 +1265,12 @@ fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
     }
 }
 
+/// Verifies: decision 0217. Technique: boundary (served first past the deadline, the answer waiting
+/// in the socket). Oracle: observation (the played server answers each request at once).
+///
+/// Decision 0217's bound, a server's fault alone ending a session.
 #[test]
 fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
-    // Requirement: decision 0217's bound, a server's fault alone ending a
-    // session. Technique: boundary value (served first past the deadline,
-    // the answer waiting in the socket). Oracle: the played server answers
-    // each request at once.
     let directory = tempfile::tempdir().expect("a directory");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
@@ -1288,14 +1307,15 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
     );
 }
 
+/// Verifies: decision 0241. Technique: fault-injection (over the socket's failures). Oracle:
+/// observation (the kernel's sockets: a full one takes no more and is waited on for writing, a
+/// write to one its server closed fails (EPIPE), and a read of one closed over bytes it never read
+/// is reset (ECONNRESET)).
+///
+/// Decision 0241's bounds -- what waits to be sent within the queue -- and a server gone over what
+/// was sent to it.
 #[test]
 fn a_socket_full_closed_or_reset_ends_the_session() {
-    // Requirement: decision 0241's bounds -- what waits to be sent within
-    // the queue -- and a server gone over what was sent to it. Technique:
-    // error guessing over the socket's failures. Oracle: the kernel's
-    // sockets: a full one takes no more and is waited on for writing, a
-    // write to one its server closed fails (EPIPE), and a read of one closed
-    // over bytes it never read is reset (ECONNRESET).
     let directory = tempfile::tempdir().expect("a directory");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
@@ -1402,11 +1422,12 @@ fn hung_up(connection: &Connection) -> bool {
     waited[0].revents().contains(PollFlags::HUP)
 }
 
+/// Verifies: decision 0217, decision 0241. Technique: partition, fault-injection (of the server's
+/// failures). Oracle: observation (the journal's words and the played server's count of clients).
+///
+/// Decision 0217's ten seconds (a fifth here), decision 0241's bounds.
 #[test]
 fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
-    // Requirement: decision 0217's ten seconds (a fifth here), decision
-    // 0241's bounds. Technique: partition of the server's failures. Oracle:
-    // the journal's words and the played server's count of clients.
     let mut machine = sounding(Graph::laptop());
     server(&machine).change(|graph| graph.silent = true);
     machine
@@ -1441,12 +1462,13 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
     });
 }
 
+/// Verifies: M22.19, R22.5. Technique: scenario (counting over a watched interval). Oracle:
+/// invariant (the watchdog's beats bound the rounds -- with the sound read and nothing changing,
+/// every round is a beat).
+///
+/// M22.19, "event-driven only, at most 60 wakeups an hour" (R22.5).
 #[test]
 fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
-    // Requirement: M22.19, "event-driven only, at most 60 wakeups an hour"
-    // (R22.5). Technique: counting over a watched interval. Oracle: the
-    // watchdog's beats bound the rounds -- with the sound read and nothing
-    // changing, every round is a beat.
     let beat = Duration::from_millis(100);
     let machine = Machine::serving(Setup {
         sound: Sounding::Played(Graph::laptop()),
@@ -1458,12 +1480,13 @@ fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
     // Settled: the reading done, a beat past it.
     let first = told();
     awaited("a beat", || told() > first);
-    let (rounds, beats) = (
-        machine.rounds.load(std::sync::atomic::Ordering::Relaxed),
-        told(),
-    );
+    // Ordering: Relaxed -- a count of rounds whose own value is all that is read; the
+    // beats it is held to are read through their own lock, and the bound leaves a round
+    // in flight.
+    let (rounds, beats) = (machine.rounds.load(Ordering::Relaxed), told());
     awaited("five beats more", || told() >= beats + 5);
-    let woke = machine.rounds.load(std::sync::atomic::Ordering::Relaxed) - rounds;
+    // Ordering: Relaxed -- the same count, read again on its own.
+    let woke = machine.rounds.load(Ordering::Relaxed) - rounds;
     let beaten = told() - beats;
     assert!(woke <= beaten + 1, "{woke} rounds for {beaten} beats");
 }

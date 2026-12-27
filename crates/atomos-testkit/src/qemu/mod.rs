@@ -57,17 +57,11 @@ use crate::run::{Command, stopped};
 use crate::timeout::Timeout;
 use workspaces::{WORKSPACES, workspace_in};
 
-<<<<<<< 0f483eae02
 pub use self::answered::Answered;
 pub use self::answers::{Finder, memory};
+pub use self::claims::{ClaimsTold, PoweredOn, Watched};
 pub use self::heard::plain;
 pub use self::unheard::{Cut, Unheard};
-||||||| 9cf6fc58702b
-pub use unheard::{Cut, Unheard};
-=======
-pub use claims::{ClaimsTold, PoweredOn, Watched};
-pub use unheard::{Cut, Unheard};
->>>>>>> caa90019f4
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
 /// Why a machine could not be stopped as it was asked: by its power button

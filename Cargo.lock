@@ -543,12 +543,8 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
-<<<<<<< 0f483eae02
- "atomos-syscall",
-||||||| 9cf6fc58702b
-=======
  "atomos-statistics",
->>>>>>> caa90019f4
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -582,13 +578,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-feeds",
-<<<<<<< 0f483eae02
- "atomos-frametrace",
  "atomos-git-configuration",
-||||||| 9cf6fc58702b
- "atomos-frametrace",
-=======
->>>>>>> caa90019f4
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-https",
@@ -624,12 +614,8 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
-<<<<<<< 0f483eae02
- "atomos-suite-report",
-||||||| 9cf6fc58702b
-=======
  "atomos-statistics",
->>>>>>> caa90019f4
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-image",
@@ -2371,6 +2357,7 @@ name = "atomos-monitor"
 version = "0.1.0"
 dependencies = [
  "atomos-display-scale",
+ "atomos-hardware",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3813,13 +3800,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
-<<<<<<< 0f483eae02
  "atomos-user-database",
- "atomos-version",
-||||||| 9cf6fc58702b
- "atomos-version",
-=======
->>>>>>> caa90019f4
  "gio",
  "glib",
  "gtk4",

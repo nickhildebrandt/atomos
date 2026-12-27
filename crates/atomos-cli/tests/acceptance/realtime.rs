@@ -22,17 +22,9 @@ use std::process::{Child, Stdio};
 use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
-<<<<<<< 0f483eae02
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
-use super::desktop::{SERVING, a_desktop_machine, asked_as_said};
+use super::desktop::{DesktopMachine, SERVING, a_desktop_machine, asked_as_said};
 use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, said_when};
-||||||| 9cf6fc58702b
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::desktop::a_desktop_machine;
-=======
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
-use super::desktop::{DesktopMachine, a_desktop_machine};
->>>>>>> caa90019f4
 use super::login::logged_in_as;
 
 /// What starts every line that names a part of the readout.
@@ -191,27 +183,15 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
-<<<<<<< 0f483eae02
-    let (machine, port, key) = a_desktop_machine(at);
-    let answered = reported_at(&machine, 0, Timeout::Boot);
-    it_handed_over(&plain(&machine.said()));
-    every_claim_it_makes_about_itself(&answered, &[], 30);
-||||||| 9cf6fc58702b
-    let (machine, port, key) = a_desktop_machine(at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
-=======
     let DesktopMachine {
         machine,
         port,
         key,
         told,
     } = a_desktop_machine(at).session();
-    let said = plain(told.said());
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
->>>>>>> caa90019f4
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    it_handed_over(&plain(&machine.said()));
+    every_claim_it_makes_about_itself(&answered, &[], 30);
     let seated = Seated {
         machine,
         port,

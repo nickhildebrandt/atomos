@@ -1431,92 +1431,10 @@ mod tests {
         }
     }
 
-<<<<<<< 0f483eae02
-    /// The unit `file`, as the image's `systemd-analyze security` --
-    /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
-    /// under a root of its own, beside a stand-in for each program it runs.
-    fn scored(file: &str, unit: &str) -> u32 {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-keyring-unit-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("a tree");
-        std::fs::write(units.join(file), unit).expect("the unit");
-        for line in unit.lines().filter(|line| line.starts_with("Exec")) {
-            let program = line
-                .split_once('=')
-                .and_then(|(_, command)| command.split_whitespace().next())
-                .expect("a program");
-            let program = root.join(program.trim_start_matches('/'));
-            std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
-            std::fs::write(&program, b"").expect("the program");
-        }
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .args(["security", "--offline=true"])
-            .arg(format!("--root={}", root.display()))
-            .arg(file)
-            .env("LANG", "C")
-            .output()
-            .expect("unshare runs; the mechanism stage lays the environment out");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let level = said
-            .lines()
-            .find_map(|line| line.split(&format!("{file}: ")).nth(1))
-            .and_then(|rest| rest.split_whitespace().next())
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        let (whole, tenth) = level.split_once('.').expect("one decimal");
-        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
-    }
-
     /// Verifies: REQ-VAULT-257. Technique: partition.
     /// Oracle: reference (`systemd-analyze security`, systemd's own exposure score).
     ///
     /// Decision 0031 and section 12 -- the keyring and the
-||||||| 9cf6fc58702b
-    /// The unit `file`, as the image's `systemd-analyze security` --
-    /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
-    /// under a root of its own, beside a stand-in for each program it runs.
-    fn scored(file: &str, unit: &str) -> u32 {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-keyring-unit-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("a tree");
-        std::fs::write(units.join(file), unit).expect("the unit");
-        for line in unit.lines().filter(|line| line.starts_with("Exec")) {
-            let program = line
-                .split_once('=')
-                .and_then(|(_, command)| command.split_whitespace().next())
-                .expect("a program");
-            let program = root.join(program.trim_start_matches('/'));
-            std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
-            std::fs::write(&program, b"").expect("the program");
-        }
-        let out = atomos_testkit::run::pinned("systemd-analyze")
-            .args(["security", "--offline=true"])
-            .arg(format!("--root={}", root.display()))
-            .arg(file)
-            .env("LANG", "C")
-            .output()
-            .expect("unshare runs; the mechanism stage lays the environment out");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let level = said
-            .lines()
-            .find_map(|line| line.split(&format!("{file}: ")).nth(1))
-            .and_then(|rest| rest.split_whitespace().next())
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        let (whole, tenth) = level.split_once('.').expect("one decimal");
-        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
-    }
-
-    /// Requirement: decision 0031 and section 12 -- the keyring and the
-=======
-    /// Requirement: decision 0031 and section 12 -- the keyring and the
->>>>>>> caa90019f4
     /// early key are confined under the same ceiling the booted machine is
     /// held to (`hardening:confined/atomos-keyring.service`). Every way the
     /// units are written -- the

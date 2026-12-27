@@ -35,8 +35,7 @@
 
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Seek as _, SeekFrom, Write as _};
 use std::net::IpAddr;
-use std::os::unix::process::CommandExt as _;
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::time::Instant;
 
 use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
@@ -46,7 +45,6 @@ use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::{Pid, Signal};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{
@@ -192,7 +190,8 @@ fn said(card: &KernelLink) -> String {
 pub const ASKED: &str = "transmitting:";
 
 /// `command` -- a script whose own network namespace is the calling
-/// thread's -- run to its end, its standard output read line by line: a
+/// thread's, started as the kit starts every program ([`crate::run::command`])
+/// -- run to its end, its standard output read line by line: a
 /// line [`ASKED`] is answered, once each card it names transmits
 /// ([`transmitting`]), with a line on the script's standard input, which
 /// it reads before it sends out of them --
@@ -209,8 +208,9 @@ pub const ASKED: &str = "transmitting:";
 /// Where the script could not be started or read, or a card it named did
 /// not come to transmit ([`Error`], said whole): the script is then ended
 /// with every process of its group -- its own, which it is the first of --
-/// and reaped.
-pub fn scripted(command: &mut Command) -> Result<Output, std::io::Error> {
+/// and reaped; and, of the kind `TimedOut`, where it had not ended within
+/// an answer's time of closing its standard output.
+pub fn scripted(command: &mut crate::run::Command) -> Result<Output, std::io::Error> {
     // What the script says on its standard error, kept in memory of its own
     // until it ends: read then, with no reader beside the conversation.
     let mut complaints = std::fs::File::from(atomos_syscall::fs::memfd_create(
@@ -223,13 +223,13 @@ pub fn scripted(command: &mut Command) -> Result<Output, std::io::Error> {
         .stderr(complaints.try_clone()?)
         .process_group(0)
         .spawn()?;
-    let (status, stdout) = conversed(&mut child).inspect_err(|_| {
+    let stdout = conversed(&mut child).inspect_err(|_| {
         // The script's group -- it and what it started -- ended whole, and
         // the script reaped: nothing it made outlives the failure.
-        let _ = Pid::from_child(child.id())
-            .map(|group| atomos_syscall_process::process::kill_process_group(group, Signal::KILL));
-        let _ = child.wait();
+        crate::run::stopped(&mut child);
     })?;
+    // Its standard output closed: the script has ended, or is ending.
+    let status = crate::run::reaped(&mut child, Timeout::Answer)?;
     let mut stderr = Vec::new();
     complaints.seek(SeekFrom::Start(0))?;
     complaints.read_to_end(&mut stderr)?;
@@ -240,10 +240,10 @@ pub fn scripted(command: &mut Command) -> Result<Output, std::io::Error> {
     })
 }
 
-/// How `child`, a script [`scripted`] started, ended, and what it said on
-/// its standard output, each line [`ASKED`] answered once its cards
+/// What `child`, a script [`scripted`] started, said on its standard
+/// output to its end, each line [`ASKED`] answered once its cards
 /// transmit.
-fn conversed(child: &mut Child) -> Result<(ExitStatus, Vec<u8>), std::io::Error> {
+fn conversed(child: &mut Child) -> Result<Vec<u8>, std::io::Error> {
     let mut answers = child.stdin.take().ok_or(ErrorKind::BrokenPipe)?;
     let said = child.stdout.take().ok_or(ErrorKind::BrokenPipe)?;
     let mut stdout = Vec::new();
@@ -263,7 +263,7 @@ fn conversed(child: &mut Child) -> Result<(ExitStatus, Vec<u8>), std::io::Error>
         line.clear();
     }
     drop(answers);
-    Ok((child.wait()?, stdout))
+    Ok(stdout)
 }
 
 /// Two cards made in the calling thread's network namespace, the ends of

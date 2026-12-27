@@ -337,36 +337,6 @@ mod tests {
             .collect()
     }
 
-<<<<<<< 0f483eae02
-    /// Runs `context`, the thread's own, until `done` holds, within the
-    /// timeout of an answer, by `atomos_desktop_testkit::main_loop::waited_on`:
-    /// blocked in its poll between looks, woken by the dispatch that changes
-    /// what `done` reads -- the enumeration's and the queries' answers -- or
-    /// by the bound; what is found holding only when the bound woke it fails
-    /// as late.
-    fn until(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-        atomos_desktop_testkit::main_loop::waited_on(context, Timeout::Answer, done)
-            .unwrap_or_else(|missed| panic!("{what} {}", atomos_error::said(&missed)));
-    }
-
-||||||| 9cf6fc58702b
-    /// Runs `context` until `done`, within the timeout of an answer.
-    fn until(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + Timeout::Answer.duration();
-        while !done() {
-            assert!(Instant::now() < deadline, "{what} did not happen");
-            if !context.iteration(false) {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the main context turned, every 5 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(5));
-            }
-        }
-    }
-
-=======
->>>>>>> caa90019f4
     /// What the monitor says of a name while the directory is enumerated
     /// is newer than what the enumeration, begun before, finds of it: an
     /// entry the monitor said was removed is not brought back by the

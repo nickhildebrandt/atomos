@@ -2008,6 +2008,14 @@ const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 /// [`THE_MINIMUM_S_CHECK`] is a wait it called.
 const A_WAIT_ENDED: [&str; 2] = ["the clock is synchronised", "the clock is not synchronised"];
 
+/// The two programs that say [`A_WAIT_ENDED`], as the console names a line
+/// of theirs: `atomos-time[<pid>]:`, `atomos-update[<pid>]:`. Never
+/// systemd's: its line of a unit started carries the unit's description,
+/// and the waiter's -- `Wait until the time service says the clock is
+/// synchronised, however late`, started by `multi-user.target` whatever
+/// the check does -- says the words of a wait that ended, when none did.
+const THE_WAITS_SAYERS: [&str; 2] = ["atomos-time[", "atomos-update["];
+
 /// What [`SAVED_CONFIGURATION`] is given to be a desktop: a person, and a
 /// desktop session for her.
 const A_DESKTOP: &str =
@@ -2056,7 +2064,7 @@ fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, boo
 /// and the desktop's memory and processors where `desktop`. The machine,
 /// and that port.
 fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
-    let own = vault_secret(at, "passphrase_saved");
+    let own = vault_secret(at, "machines/saved/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
             memory: machine::mebibytes(2048),
@@ -2115,7 +2123,8 @@ fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
 
 /// The lines a start's console `said` while [`THE_MINIMUM_S_CHECK`] ran --
 /// from systemd's start of it to its end -- that end a wait for the clock
-/// ([`A_WAIT_ENDED`]), as the program that waited said them: none where
+/// ([`A_WAIT_ENDED`]), as the program that waited said them
+/// ([`THE_WAITS_SAYERS`]): none where
 /// the check called no wait. None as well where the check never ended,
 /// which [`marked_good_without_waiting_for_the_clock`] refuses first.
 fn waits_of_the_check(said: &str) -> Vec<&str> {
@@ -2124,7 +2133,10 @@ fn waits_of_the_check(said: &str) -> Vec<&str> {
     said.lines()
         .skip_while(|line| !line.contains(&started))
         .take_while(|line| !line.contains(&ended))
-        .filter(|line| A_WAIT_ENDED.iter().any(|wait| line.contains(wait)))
+        .filter(|line| {
+            THE_WAITS_SAYERS.iter().any(|sayer| line.contains(sayer))
+                && A_WAIT_ENDED.iter().any(|wait| line.contains(wait))
+        })
         .collect()
 }
 

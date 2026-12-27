@@ -26,15 +26,9 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
-<<<<<<< 0f483eae02
 use atomos_testkit::followed::Followed;
-use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
-use atomos_testkit::run::Command;
-||||||| 9cf6fc58702b
-use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
-=======
 use atomos_testkit::qemu::{ClaimsTold, Machine, asked, booted_from, plain};
->>>>>>> caa90019f4
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -271,7 +265,10 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-<<<<<<< 0f483eae02
+    // Its claims told before her session is acted on: one of them stops
+    // the session and starts it anew. Their answers read from its
+    // daemon's line.
+    let told = machine.claims_told();
     let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
     every_claim_it_makes_about_itself(&answered, &[], 20);
@@ -282,42 +279,6 @@ pub(crate) fn a_desktop_with(
         "nobody could log in, logins open: {said}\n{}",
         tail(&plain(&machine.said()))
     );
-||||||| 9cf6fc58702b
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("ada", port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
-=======
-    let told = machine.claims_told();
-    let said = plain(told.said());
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("ada", port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
->>>>>>> caa90019f4
     let session = atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-i"])
         .arg(&key)

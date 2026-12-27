@@ -743,26 +743,14 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         Display::for_screen(true),
         user_network(),
     );
-<<<<<<< 0f483eae02
-    // Its one start's, every answer its summary counts read; systemd reached
+    // Its claims told before anything is asked of its page: one of them
+    // stops the kiosk's session and starts it anew. Its one start's, every
+    // answer its summary counts read from its daemon's line; systemd reached
     // its target before the daemon, which starts after it, answered.
+    let _told = machine.claims_told();
     let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
-||||||| 9cf6fc58702b
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-=======
-    // Its claims told before anything is asked of its page: one of them
-    // stops the kiosk's session and starts it anew.
-    let told = machine.claims_told();
-    it_handed_over(&plain(told.said()));
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
->>>>>>> caa90019f4
+    it_handed_over(&said);
 
     // systemd greets with the system's name, atomos's (M24.56); the
     // display's description is the machine's name for a person.

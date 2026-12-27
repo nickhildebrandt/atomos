@@ -190,37 +190,15 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
-<<<<<<< 0f483eae02
-    // What its writer still holds written before the daemon ends, within its
-    // bound, whichever way it ends.
-    let _finishing = said::Finishing;
-    let Some(contents) = begun(&arguments, std::path::Path::new(BOOT_ID)) else {
-||||||| 9cf6fc58702b
-    let path = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| CLAIMS.to_owned());
-
-    let Ok(contents) = std::fs::read_to_string(&path) else {
-        // Not a failed claim: a machine with no claims on it is a machine
-        // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
-=======
     // Everything the daemon starts runs at any process's weight, though the
     // daemon itself is out of the out-of-memory killer's reach: started
     // through itself, as `weighed` (the flagship's breaking run of
     // 2026-12-27).
     answer::weighing();
-    let path = arguments
-        .get(1)
-        .cloned()
-        .unwrap_or_else(|| CLAIMS.to_owned());
-
-    let Ok(contents) = std::fs::read_to_string(&path) else {
-        // Not a failed claim: a machine with no claims on it is a machine
-        // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
->>>>>>> caa90019f4
+    // What its writer still holds written before the daemon ends, within its
+    // bound, whichever way it ends.
+    let _finishing = said::Finishing;
+    let Some(contents) = begun(&arguments, std::path::Path::new(BOOT_ID)) else {
         return ExitCode::FAILURE;
     };
 
@@ -471,7 +449,13 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
-<<<<<<< 0f483eae02
+        // A program the daemon starts, at the weight it is given before it
+        // becomes the program: what the daemon starts through itself
+        // (`answer::weighing`).
+        Some(answer::WEIGHED) => exited(
+            answer::WEIGHED,
+            answer::weighed_run(rest).map(|never| match never {}),
+        ),
         _ => return None,
     })
 }
@@ -488,18 +472,6 @@ fn forging(asked: &str, rest: &[String]) -> ExitCode {
             probe::forged::ANSWERED_WITHIN,
         ),
         _ => probe::forged::flood_syns(
-||||||| 9cf6fc58702b
-        Some("flood-syns") => probe::forged::flood_syns(
-=======
-        // A program the daemon starts, at the weight it is given before it
-        // becomes the program: what the daemon starts through itself
-        // (`answer::weighing`).
-        Some(answer::WEIGHED) => exited(
-            answer::WEIGHED,
-            answer::weighed_run(rest).map(|never| match never {}),
-        ),
-        Some("flood-syns") => probe::forged::flood_syns(
->>>>>>> caa90019f4
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
             &probe::forged::FLOOD,

@@ -18,13 +18,9 @@ use atomos_syscall_process::netdevice::{self, InterfaceFlags};
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
-<<<<<<< 0f483eae02
+use atomos_syscall_process::thread::{self, UnshareFlags};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::waited;
-||||||| 9cf6fc58702b
-=======
-use atomos_syscall_process::thread::{self, UnshareFlags};
->>>>>>> caa90019f4
 
 /// What a child of this program is to be: the role it is started in.
 const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
@@ -96,7 +92,9 @@ fn namespaced() {
         "{up:?}"
     );
     let receiver = UdpSocket::bind("127.0.0.1:0").expect("its address once it is up");
-    let to = receiver.local_addr().expect("its port");
+    // Its port, read while the socket stays bound wherever it is moved.
+    let receiving = atomos_testkit::port::Port::of_datagrams(&receiver).expect("its port");
+    let to = receiving.address();
     // The datagram read by a thread of its own and handed over, waited for
     // until the claim's deadline: a process that ends on a failed claim
     // ends the thread with it.
@@ -111,13 +109,17 @@ fn namespaced() {
     });
     let sender = UdpSocket::bind("127.0.0.1:0").expect("its address");
     sender.send_to(b"atomos", to).expect("sent");
-    let (arrived, from) = arrival
-        .recv_timeout(WITHIN)
+    let (arrived, from) = waited::received(&arrival, Timeout::Answer)
         .expect("arrived within the deadline")
         .expect("read");
     assert_eq!(
         (arrived.as_slice(), from),
-        (&b"atomos"[..], sender.local_addr().expect("its port"))
+        (
+            &b"atomos"[..],
+            atomos_testkit::port::Port::of_datagrams(&sender)
+                .expect("its port")
+                .address()
+        )
     );
 
     // And down again, by the set it read: the flag taken away.

@@ -285,6 +285,8 @@ impl Machine {
                 let mut daemon = Daemon::start(places, PACE, &mut journal)?;
                 loop {
                     daemon.serve_once(&mut journal, &mut watching)?;
+                    // Ordering: Relaxed -- a count of rounds whose own value is all a test
+                    // reads; it publishes no other data.
                     rounds.fetch_add(1, Ordering::Relaxed);
                 }
             })

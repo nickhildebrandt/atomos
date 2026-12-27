@@ -15,7 +15,6 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"
-<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -26,16 +25,14 @@ libraries = [
     "libgobject-2.0.so.0",
     "libgraphene-1.0.so.0",
     "libgstbase-1.0.so.0",
+    "libgstpbutils-1.0.so.0",
     "libgstreamer-1.0.so.0",
     "libgstvideo-1.0.so.0",
     "libgtk-4.so.1",
     "libm.so.6",
 ]
-||||||| 9cf6fc58702b
-=======
 # GStreamer, its core and base libraries.
 packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
->>>>>>> caa90019f4
 role = "app"
 set = "utilities"
 

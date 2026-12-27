@@ -24,26 +24,10 @@
 //! never by default (desktop-quality FL-9). A flip sets one property, the
 //! primary plane's framebuffer ([`flip`]).
 
-<<<<<<< 0f483eae02
-use atomos_hardware::edid::Edid;
-||||||| 9cf6fc58702b
-=======
 use atomos_display_scale::Scale;
->>>>>>> caa90019f4
+use atomos_hardware::edid::Edid;
 use atomos_journal::Priority;
-<<<<<<< 0f483eae02
-use atomos_wayland::output::Scale;
-
-use crate::monitor::{self, Candidate, Identity};
-||||||| 9cf6fc58702b
-use atomos_wayland::output::Scale;
-
-use crate::monitor::edid::Edid;
-use crate::monitor::{self, Candidate, Identity};
-=======
-use atomos_monitor::edid::Edid;
 use atomos_monitor::{Candidate, Identity};
->>>>>>> caa90019f4
 
 /// A plane's kind, as its `type` property says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,16 +208,9 @@ pub fn plan(inventory: &Inventory) -> (Vec<Head>, Vec<Unshown>) {
             taken[cursor] = true;
         }
         // Every connector here has a mode: those without were set aside.
-<<<<<<< 0f483eae02
         let preferred = found.edid.as_ref().and_then(Edid::preferred);
-        let mode = monitor::choose_mode(&found.modes, preferred.as_ref()).unwrap_or_default();
-||||||| 9cf6fc58702b
-        let preferred = found.edid.as_ref().and_then(|edid| edid.preferred.as_ref());
-        let mode = monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
-=======
-        let preferred = found.edid.as_ref().and_then(|edid| edid.preferred.as_ref());
-        let mode = atomos_monitor::choose_mode(&found.modes, preferred).unwrap_or_default();
->>>>>>> caa90019f4
+        let mode =
+            atomos_monitor::choose_mode(&found.modes, preferred.as_ref()).unwrap_or_default();
         let (across, down) = size_millimetres(found);
         let size_millimetres = (across > 0 && down > 0).then_some((across, down));
         heads.push(Head {
@@ -748,9 +725,9 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 #[cfg(test)]
 mod tests {
     use atomos_display_scale::Scale;
+    use atomos_hardware::edid::{Edid, HEADER, read};
     use atomos_journal::Priority;
     use atomos_monitor::Candidate;
-    use atomos_monitor::edid::Edid;
     use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
@@ -759,15 +736,44 @@ mod tests {
         hold_point, introduction, kept, link_failed, match_crtcs, modeset, plan, recent_blank,
         resolve, size_millimetres, unchanged,
     };
-<<<<<<< 0f483eae02
-    use crate::monitor::Candidate;
-    use crate::monitor::tests::edid;
-||||||| 9cf6fc58702b
-    use crate::monitor::Candidate;
-    use crate::monitor::edid::Edid;
-=======
     use crate::frame_clock::interval_of;
     use crate::kms::cursor::plan::latch_after;
+
+    /// A monitor's EDID, read: made by `manufacturer` (three capitals), its
+    /// product `product` and serial number `serial`, its screen
+    /// `centimetres` across and down, and in its first descriptors a
+    /// display descriptor of each tag and text of `texts` -- `0xfc` its
+    /// name, `0xff` its serial number as text, twelve characters at most.
+    fn edid(
+        manufacturer: [u8; 3],
+        product: u16,
+        serial: u32,
+        centimetres: (u8, u8),
+        texts: &[(u8, &str)],
+    ) -> Edid {
+        let mut block = [0_u8; 128];
+        block[..8].copy_from_slice(&HEADER);
+        // The letters' five bits each: `A` is 1.
+        let [first, second, third] = manufacturer.map(|letter| u16::from(letter - b'A' + 1));
+        block[8..10].copy_from_slice(&((first << 10) | (second << 5) | third).to_be_bytes());
+        block[10..12].copy_from_slice(&product.to_le_bytes());
+        block[12..16].copy_from_slice(&serial.to_le_bytes());
+        // Structure 1.4.
+        block[18..20].copy_from_slice(&[1, 4]);
+        (block[21], block[22]) = centimetres;
+        for (at, &(tag, text)) in texts.iter().enumerate() {
+            let descriptor = &mut block[54 + 18 * at..72 + 18 * at];
+            descriptor[3] = tag;
+            descriptor[5..].fill(b' ');
+            descriptor[5..5 + text.len()].copy_from_slice(text.as_bytes());
+            descriptor[5 + text.len()] = b'\n';
+        }
+        let total = block[..127]
+            .iter()
+            .fold(0_u8, |total, &byte| total.wrapping_add(byte));
+        block[127] = 0_u8.wrapping_sub(total);
+        read(&block).expect("an EDID")
+    }
 
     #[test]
     fn a_frame_is_committed_half_a_refresh_before_its_blank_s_latch() {
@@ -950,7 +956,6 @@ mod tests {
             );
         }
     }
->>>>>>> caa90019f4
 
     fn mode(width: u16, height: u16, preferred: bool) -> Candidate {
         Candidate {

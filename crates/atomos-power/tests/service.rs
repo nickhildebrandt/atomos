@@ -966,9 +966,7 @@ fn systemd_s_word_to_stop_ends_the_service_said() {
         .stop
         .write_all(b"x")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let told = service
-        .told
-        .recv_timeout(Timeout::Answer.duration())
+    let told = atomos_testkit::waited::received(&service.told, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(told, "STOPPING=1");
     let (code, journal) = service

@@ -16,75 +16,78 @@
 //! from power-on holds it as [`PoweredOn`], which hands the session out
 //! through that wait alone and its machine meanwhile as [`Watched`]: read,
 //! never driven.
+//!
+//! The summary is read where every answer of the daemon's is, on its own
+//! line ([`Machine::until_answered`]), never on the serial console, where
+//! the kernel, systemd and the daemon's journal write into each other.
 
 use std::time::{Duration, Instant};
 
-use super::{Machine, Unheard, Unstopped, plain};
+use super::{Answered, Machine, Unstopped};
 use crate::timeout::Timeout;
 
-/// What a machine says once the claims it runs at boot are all answered:
-/// its daemon's summary.
+/// What a machine's daemon says once the claims it runs at boot are all
+/// answered: its summary.
 const CLAIMS_TOLD: &str = "TESTD summary";
 
-/// That the claims a machine runs at boot were all told: what it said up
-/// to its daemon's summary, `TESTD summary`. Made by
+/// That the claims a machine runs at boot were all told: what its daemon
+/// said on its line up to its summary, `TESTD summary`. Made by
 /// [`Machine::claims_told`] alone, and never copied, so that a session that
 /// holds one was handed out after the claim that restarts it.
 ///
 /// ```compile_fail,E0451
 /// // No test makes one but by the wait: its field is the kit's.
-/// let _ = atomos_testkit::qemu::ClaimsTold { said: String::new() };
+/// let _ = atomos_testkit::qemu::ClaimsTold {
+///     said: atomos_testkit::qemu::Answered::default(),
+/// };
 /// ```
 #[derive(Debug)]
 pub struct ClaimsTold {
-    said: String,
+    said: Answered,
 }
 
 impl ClaimsTold {
-    /// What the machine said up to its summary, as it was said: the
-    /// claims' answers among it.
+    /// What the daemon said on its line up to its summary: the claims'
+    /// answers.
     #[must_use]
-    pub fn said(&self) -> &str {
+    pub fn said(&self) -> &Answered {
         &self.said
     }
 }
 
 impl Machine {
-    /// Waits within a boot's time until the machine has told the claims it
-    /// runs at boot, its daemon's summary said, and answers what it said by then:
-    /// what a test holds before it acts on the machine's session.
+    /// Waits within a boot's time until the machine's daemon has told the
+    /// claims it runs at boot, its summary said on its line, and answers
+    /// what it said by then: what a test holds before it acts on the
+    /// machine's session.
     ///
     /// # Panics
     ///
     /// Where the summary is not said within a boot's time, or the wait ends
-    /// before ([`Unheard`]), naming the claim that restarts the session: a
-    /// test that went on would act on a session about to go, and fail as
-    /// if the session or its program were at fault.
+    /// before -- QEMU ended, or the machine halted -- naming the claim that
+    /// restarts the session: a test that went on would act on a session
+    /// about to go, and fail as if the session or its program were at
+    /// fault.
     #[must_use]
     #[track_caller]
     pub fn claims_told(&self) -> ClaimsTold {
-        told_or_failed(self.try_waiting_for(Timeout::Boot.duration(), |said| {
-            plain(said).contains(CLAIMS_TOLD)
-        }))
+        told_or_failed(self.until_answered(&[CLAIMS_TOLD], Timeout::Boot))
     }
 }
 
-/// [`Machine::claims_told`]'s verdict on its wait, `waited`: what the
-/// machine said, or a failure that names the claim that restarts the
+/// [`Machine::claims_told`]'s verdict on its wait, `answered`: what the
+/// daemon said, or a failure that names the claim that restarts the
 /// session.
 #[track_caller]
-fn told_or_failed(waited: Result<String, Unheard>) -> ClaimsTold {
-    match waited {
-        Ok(said) => ClaimsTold { said },
-        Err(unheard) => panic!(
-            "{}",
-            unheard.told(&format!(
-                "{CLAIMS_TOLD:?}, the end of the claims it runs at boot -- among them \
-                 layers:lower_layers_serve, which stops the person's session and starts it \
-                 anew, so that a test acting on the session now would race it"
-            ))
-        ),
-    }
+fn told_or_failed(answered: Answered) -> ClaimsTold {
+    assert!(
+        answered.contains(CLAIMS_TOLD),
+        "the machine's daemon did not say {CLAIMS_TOLD:?}, the end of the claims it runs at \
+         boot -- among them layers:lower_layers_serve, which stops the person's session and \
+         starts it anew, so that a test acting on the session now would race it; its line \
+         said:\n{answered}"
+    );
+    ClaimsTold { said: answered }
 }
 
 /// A machine with a session, just started, watched from power-on: the
@@ -139,7 +142,7 @@ impl<S> PoweredOn<S> {
     /// [`Self::session`].
     #[must_use]
     pub fn watched(&self) -> Watched<'_> {
-        self.machine.watched()
+        self.machine.as_watched()
     }
 
     /// When the machine was powered on: when this value was made, as its
@@ -157,7 +160,7 @@ impl<S> PoweredOn<S> {
     ///
     /// As [`Machine::power_off`]'s: QEMU could not be asked, or the
     /// machine did not stop in time.
-    pub fn power_off(mut self, patience: Duration) -> Result<String, Unstopped> {
+    pub fn power_off(mut self, patience: Timeout) -> Result<String, Unstopped> {
         self.machine.power_off(patience)
     }
 
@@ -178,7 +181,7 @@ impl<S> PoweredOn<S> {
 /// A machine watched, not driven: what it says on its serial line, what its
 /// screen shows, and QEMU's process -- what a test reads of a boot from
 /// power-on ([`PoweredOn::watched`]), or of a running machine
-/// ([`Machine::watched`]), and nothing that presses a key, moves the
+/// ([`Machine::as_watched`]), and nothing that presses a key, moves the
 /// pointer or reaches the guest.
 #[derive(Debug, Clone, Copy)]
 pub struct Watched<'machine> {
@@ -187,8 +190,10 @@ pub struct Watched<'machine> {
 
 impl Machine {
     /// The machine as it is watched ([`Watched`]): read, never driven.
+    /// Named apart from [`Machine::watched`], its serial line's log watched
+    /// for a wait of a test's own.
     #[must_use]
-    pub fn watched(&self) -> Watched<'_> {
+    pub fn as_watched(&self) -> Watched<'_> {
         Watched { machine: self }
     }
 }
@@ -208,8 +213,32 @@ impl Watched<'_> {
     /// As [`Machine::until`]: where the wait ends without all of them.
     #[must_use]
     #[track_caller]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: Timeout) -> String {
         self.machine.until(markers, patience)
+    }
+
+    /// Everything the machine's test daemon has said on its own line once
+    /// it has said each of `markers` ([`Machine::until_answered`]): a wait
+    /// on what it says, nothing sent to it. What was said either way.
+    #[must_use]
+    pub fn until_answered(&self, markers: &[&str], patience: Timeout) -> Answered {
+        self.machine.until_answered(markers, patience)
+    }
+
+    /// How long after power-on the machine said a line holding `marker`,
+    /// by its own clock ([`crate::timed::reached`]): a wait on what it
+    /// says, nothing sent to it.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::timed::reached`]'s: no such line said within
+    /// `patience`, or before QEMU ended.
+    pub fn reached(
+        &self,
+        marker: &str,
+        patience: Timeout,
+    ) -> Result<Duration, Box<crate::timed::Unreached>> {
+        crate::timed::reached(self.machine, marker, patience)
     }
 
     /// What its screen shows now ([`Machine::screen`]).

@@ -29,12 +29,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-<<<<<<< 0f483eae02
-use atomos_desktop_testkit::main_loop;
-||||||| 9cf6fc58702b
-=======
 use atomos_desktop_testkit::wait::{completed, waited};
->>>>>>> caa90019f4
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::{Document, LARGE, LARGEST, LONG_LINE, LargeFileMode, refusal};
 use atomos_text_editor::messages::{self, translated};
@@ -635,35 +630,11 @@ fn milliseconds(duration: Duration) -> String {
     format!("{:.2}", duration.as_secs_f64() * 1000.0)
 }
 
-<<<<<<< 0f483eae02
-/// Runs the main loop until `done`, within [`STEP`], dispatching nothing
-/// after: blocked in its poll, woken by the dispatch that tells of it
-/// (`atomos_desktop_testkit::main_loop::waited`).
-||||||| 9cf6fc58702b
-/// Runs the main loop until `done`, within [`STEP`].
-=======
 /// Runs the main loop until `done`, within [`STEP`], and dispatches
 /// nothing after: what is pending then is [`idle_after`]'s to measure.
 #[track_caller]
->>>>>>> caa90019f4
 fn within_step(what: &str, done: impl Fn() -> bool) {
-<<<<<<< 0f483eae02
-    if let Err(missed) = main_loop::waited(STEP, done) {
-||||||| 9cf6fc58702b
-    let within = atomos_testkit::own_time::Within::new(STEP.duration());
-    let context = glib::MainContext::default();
-    while !done() {
-        assert!(!within.passed(), "{what} took longer than {STEP:?}'s bound");
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the main context turned, every 1 ms while idle, until it holds; the event it should wait on instead: iteration(true), its timeout a source of the remaining bound"
-            )]
-            std::thread::sleep(Duration::from_millis(1));
-        }
-=======
     if let Err(missed) = waited(STEP, done) {
->>>>>>> caa90019f4
         panic!("{what} {}", said(&missed));
     }
 }
@@ -750,20 +721,9 @@ fn frames_after(window: &Window, action: impl FnOnce()) -> Frames {
     });
     action();
     window.queue_draw();
-<<<<<<< 0f483eae02
-    // The refreshes watched are the case's window: the frames drawn in it
-    // are its subject, the window run on the main loop's own timer.
-    main_loop::ran_for(watched.saturating_sub(start.elapsed()));
-    within_step("a frame", || !painted.borrow().is_empty());
-||||||| 9cf6fc58702b
-    within_step("a frame", || {
-        start.elapsed() >= watched && !painted.borrow().is_empty()
-    });
-=======
     within_step("a frame", || {
         watched_out.get() && !painted.borrow().is_empty()
     });
->>>>>>> caa90019f4
     clock.disconnect(before);
     clock.disconnect(after);
     let painted = painted.borrow();

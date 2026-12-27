@@ -284,8 +284,8 @@ const PRELUDE_BEGINS: &str = "set -u; \
 /// flagship's breaking run of 2026-12-27).
 fn attack_words() -> String {
     format!(
-<<<<<<< 0f483eae02
-        "attack() {{ ending \"$2\"; ended_at=$(($2 + {ENDING})); local \
+        "attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* /dev/shm/atomos-attack-*; \
+         ended_at=$(($2 + {ENDING})); local \
          release=/run/atomos-attack-release.$$; rm -f \"$release\"; mkfifo -m 600 \"$release\" && \
          exec {{released}}<>\"$release\" || fail \"the attack's release could not be set: no FIFO \
          at $release\"; for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
@@ -294,26 +294,6 @@ fn attack_words() -> String {
          --property=\"${{PROPERTY:-RuntimeMaxSec=$ended_at}}\" bash -c 'read -r _ < \"$1\"; exec \
          bash -c \"$2\"' atomos-attack \"$release\" \"$3\" || fail \"the attack's unit $i did not \
          start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; done; }}; "
-||||||| 9cf6fc58702b
-        "attack() {{ ending \"$2\"; local release=/run/atomos-attack-release.$$; rm -f \
-         \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
-         attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
-         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
-         --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
-         SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
-         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; }}; "
-=======
-        "attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* /dev/shm/atomos-attack-*; local \
-         release=/run/atomos-attack-release.$$; rm -f \
-         \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
-         attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
-         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
-         --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
-         SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
-         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; }}; "
->>>>>>> caa90019f4
     )
 }
 

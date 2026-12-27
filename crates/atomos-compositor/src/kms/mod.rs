@@ -114,7 +114,7 @@ use atomos_graphics::{
 };
 use atomos_hardware::edid;
 use atomos_journal::Priority;
-use atomos_monitor::{Candidate, edid};
+use atomos_monitor::Candidate;
 use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
     CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
@@ -126,13 +126,6 @@ use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::drawing::Drawing;
 use crate::logind::DeviceNumber;
-<<<<<<< 0f483eae02
-use crate::monitor::Candidate;
-||||||| 9cf6fc58702b
-use crate::monitor::Candidate;
-use crate::monitor::edid;
-=======
->>>>>>> caa90019f4
 use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
@@ -554,9 +547,11 @@ impl<C: Card> Running<C, GbmTarget> {
 /// frame was shown, and how long the commit took, each rounded up to the
 /// millisecond. The first is how long the mode set showed a picture of its
 /// own -- on QEMU's standard VGA its cleared memory, black
-/// ([`Kms::render`]) --, which the desktop's QEMU test holds to its bound,
-/// by a clock the screen's pictures, taken as fast as QEMU answers on a
-/// loaded machine, are not. From the return, not the beginning: Linux
+/// ([`Kms::render`]) --, which the desktop's QEMU test says beside the
+/// order of the screen's pictures it holds, by a clock those pictures,
+/// taken as fast as QEMU answers on a loaded machine, are not; it judges
+/// no time of a software rasteriser on a gate's VM (CONTRIBUTING rule 45).
+/// From the return, not the beginning: Linux
 /// 6.12's `bochs-drm` pins the frame into video memory before the commit's
 /// hardware part, which shows it where the firmware's picture lay, and
 /// enables the display, which clears it, in that part's last step

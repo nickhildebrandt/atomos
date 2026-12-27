@@ -327,6 +327,12 @@ impl<K: Keeper> Reader<K> {
 
     /// The thread's answer to what it was asked, waited for while every
     /// device it asks for is served.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the compositor's own bound on its reader thread's next word, logind's for one \
+                  call (ANSWER_WAIT), past which the thread is taken for gone -- a product's \
+                  wait, no test's"
+    )]
     fn wait(&mut self) -> Result<(), Error> {
         loop {
             match self.requests.recv_timeout(ANSWER_WAIT) {
@@ -482,6 +488,11 @@ impl<K: Keeper> Devices for Reader<K> {
 impl<K: Keeper> Drop for Reader<K> {
     /// Stops the thread, giving back every device it closes on its way,
     /// and joins it, as long as it keeps talking within [`ANSWER_WAIT`].
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the compositor's own bound on its reader thread's next word as it stops \
+                  (ANSWER_WAIT), past which the thread is left -- a product's wait, no test's"
+    )]
     fn drop(&mut self) {
         self.ask(Command::Stop);
         loop {

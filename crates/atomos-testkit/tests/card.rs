@@ -418,7 +418,7 @@ impl Part {
 }
 
 /// This program, run again as `part`.
-fn scripting(part: Part) -> std::process::Command {
+fn scripting(part: Part) -> atomos_testkit::run::Command {
     let mut command =
         atomos_testkit::run::command(std::env::current_exe().expect("the test's own program"));
     command.env(PART, part.name());

@@ -450,47 +450,6 @@ fn a_power_service_started_for_the_daemon_s_connection_is_waited_for() {
         power: Socket::Held,
         ..Setup::laptop()
     });
-<<<<<<< 0f483eae02
-    // Asked again at doubling intervals, up to the longest.
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.05 s");
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.1 s");
-    let place = machine.directory.path().join("power");
-    machine.power = Some(common::power::Power::start(&place));
-    let subscribed = |machine: &Machine| {
-        // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
-        // service wrote is read on seeing it, the orders going to it by channel.
-        machine
-            .power
-            .as_ref()
-            .expect("the power service")
-            .subscribed
-            .load(std::sync::atomic::Ordering::Relaxed)
-    };
-    awaited("the subscription", || subscribed(&machine) == 1);
-||||||| 9cf6fc58702b
-    // Asked again at doubling intervals, up to the longest.
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.05 s");
-    machine
-        .journal
-        .awaited("the battery is not known, asked again in 0.1 s");
-    let place = machine.directory.path().join("power");
-    machine.power = Some(common::power::Power::start(&place));
-    let subscribed = |machine: &Machine| {
-        machine
-            .power
-            .as_ref()
-            .expect("the power service")
-            .subscribed
-            .load(std::sync::atomic::Ordering::Relaxed)
-    };
-    awaited("the subscription", || subscribed(&machine) == 1);
-=======
     // The daemon says it serves once it subscribed: its connection waits
     // in the socket's queue, as systemd's waits while the service starts.
     let held = machine.held.take().expect("the socket systemd holds");
@@ -585,7 +544,6 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
 #[test]
 fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more() {
     let mut machine = laptop_serving();
->>>>>>> caa90019f4
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::Raw(
         b"{\"parameters\":{\"state\":{}},\"continues\":true}\0".to_vec(),
@@ -1011,16 +969,6 @@ fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
 fn an_error_or_a_last_reply_after_a_state_is_subscribed_to_again_the_battery_kept() {
     let mut machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
-<<<<<<< 0f483eae02
-    // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
-    // service wrote is read on seeing it, the orders going to it by channel.
-    let subscribed = || power.subscribed.load(std::sync::atomic::Ordering::Relaxed);
-    awaited("the subscription", || subscribed() == 1);
-||||||| 9cf6fc58702b
-    let subscribed = || power.subscribed.load(std::sync::atomic::Ordering::Relaxed);
-    awaited("the subscription", || subscribed() == 1);
-=======
->>>>>>> caa90019f4
     power.order(Power::State(laptop(false, 15, false)));
     awaited("the low battery", || summaries(&machine) == ["Low Battery"]);
     // An error, as the service writes one.

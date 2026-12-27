@@ -97,8 +97,7 @@ struct Ended(Child);
 
 impl Drop for Ended {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 
@@ -194,16 +193,16 @@ fn connected(socket: &Path, journal: &mut Journal) -> Connection {
     )
 }
 
+/// Verifies: M22.12, decision 0241. Technique: state-transition (against the real server). Oracle:
+/// reference (the server's own lists and defaults, and its acknowledgement of each request the
+/// shell's change sends -- not the level taken, which a PipeWire without WirePlumber never applies:
+/// that is read back by the QEMU case of follow-up brief 03-quicksettingsqemu (M22.12's trace,
+/// roadmap M22.19's Waits)).
+///
+/// M22.12, the volume through PipeWire's PulseAudio server (decision 0241); the brief's integration
+/// test, the state read through atomos-pulseaudio.
 #[test]
 fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
-    // Requirement: M22.12, the volume through PipeWire's PulseAudio server
-    // (decision 0241); the brief's integration test, the state read
-    // through atomos-pulseaudio. Technique: state transition against the
-    // real server. Oracle: the server's own lists and defaults, and its
-    // acknowledgement of each request the shell's change sends -- not the
-    // level taken, which a PipeWire without WirePlumber never applies: that
-    // is read back by the QEMU case of follow-up brief 03-quicksettingsqemu
-    // (M22.12's trace, roadmap M22.19's Waits).
     let daemon = Daemon::started();
     let mut journal = Journal::default();
     let mut connection = connected(&daemon.socket(), &mut journal);
@@ -275,10 +274,11 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
     );
 }
 
+/// Verifies: M22.12. Technique: partition. Oracle: reference (the server's own list).
+///
+/// M22.12, the submenu offers only the server's devices.
 #[test]
 fn a_device_the_server_does_not_have_is_refused_before_it_is_asked() {
-    // Requirement: M22.12, the submenu offers only the server's devices.
-    // Technique: partition. Oracle: the server's own list.
     let daemon = Daemon::started();
     let mut journal = Journal::default();
     let mut connection = connected(&daemon.socket(), &mut journal);

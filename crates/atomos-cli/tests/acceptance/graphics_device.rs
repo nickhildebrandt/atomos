@@ -26,17 +26,9 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-<<<<<<< 0f483eae02
-use super::desktop::{as_ada, first_screen_that, settled};
-use super::kept::{said_again, times_said};
-use super::login::logged_in_as;
-||||||| 9cf6fc58702b
-use super::desktop::{as_ada, first_screen_that, settled};
-use super::login::logged_in_as;
-=======
 use super::desktop::{SERVING, as_ada, first_screen_that, settled};
+use super::kept::{said_again, times_said};
 use super::login::{handed_as, logged_in_as, ssh_as};
->>>>>>> caa90019f4
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
 /// kernel keeps with each framebuffer it made.
@@ -263,21 +255,6 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
         port,
         root,
         "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
-<<<<<<< 0f483eae02
-       echo \"exe $(readlink /proc/$pid/exe)\" && \
-       echo \"comm $(cat /proc/$pid/comm)\" && \
-       echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
-       grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
-       echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
-       echo \"said $(journalctl -b -o cat _PID=$pid --grep '^the consoles are switched' | head -n 1)\"",
-||||||| 9cf6fc58702b
-         echo \"exe $(readlink /proc/$pid/exe)\" && \
-         echo \"comm $(cat /proc/$pid/comm)\" && \
-         echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
-         grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
-         echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
-         echo \"said $(journalctl -b -o cat _PID=$pid --grep '^the consoles are switched' | head -n 1)\"",
-=======
          holder=$(systemctl show --value -p MainPID atomos-desktop-console.service) && \
          echo \"exe $(readlink /proc/$pid/exe)\" && \
          echo \"comm $(cat /proc/$pid/comm)\" && \
@@ -294,7 +271,6 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
          grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
          echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
          echo \"said $(journalctl -b -o cat _PID=$pid --grep '^the consoles are switched' | head -n 1)\"",
->>>>>>> caa90019f4
     );
     assert!(
         read,
@@ -631,7 +607,7 @@ fn racing(port: u16, key: &Path, seconds: u32, kill: bool) -> std::process::Chil
 /// What `racer` said once it ended, asserted to have run and never taken
 /// the console.
 fn never_took(racer: std::process::Child, when: &str) -> String {
-    let out = racer.wait_with_output().expect("the racer ends");
+    let out = atomos_testkit::run::finished(racer, Timeout::Start).expect("the racer ends");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -663,7 +639,7 @@ fn never_took(racer: std::process::Child, when: &str) -> String {
 fn serving_again(machine: &Machine, before: usize) {
     let said = plain(&machine.waiting_for(
         &format!("{SERVING:?} more than {before} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).matches(SERVING).count() > before,
     ));
     assert!(
@@ -733,11 +709,8 @@ fn a_compositor_taken_over(
     let racer = racing(port, key, 10, false);
     let mark = format!("stand-in {way}: ");
     let done = format!("{mark}done");
-    let console = plain(
-        &machine.waiting_for(&done, Timeout::Boot.duration(), |said| {
-            plain(said).contains(&done)
-        }),
-    );
+    let console =
+        plain(&machine.waiting_for(&done, Timeout::Boot, |said| plain(said).contains(&done)));
     let stood: Vec<String> = console
         .lines()
         .filter_map(|line| line.split_once(&mark).map(|(_, said)| said.to_owned()))
@@ -843,7 +816,7 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     assert!(ended, "the holder could not be ended: {said}");
     let console = plain(&machine.waiting_for(
         &format!("\"Stopped atomos-desktop.service\" more than {stopped} times"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             plain(said)
                 .matches("Stopped atomos-desktop.service")
@@ -856,7 +829,8 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
         "the session outlived its console's holder:\n{}",
         tail(&console)
     );
-    let raced = holder_ended.wait_with_output().expect("the racer ends");
+    let raced =
+        atomos_testkit::run::finished(holder_ended, Timeout::Start).expect("the racer ends");
     println!(
         "ada's racer as the holder ended (the window of 0293's What waits):\n{}{}",
         String::from_utf8_lossy(&raced.stdout),

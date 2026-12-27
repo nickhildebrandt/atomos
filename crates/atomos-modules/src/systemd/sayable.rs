@@ -497,9 +497,9 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, the admission service, which hears the
-        // kernel's announcements beside it, and the one unit that asks the
-        // time service alone ([`asks_the_time_service_alone`]), and only
+        // ask over a local one, the admission service and the power
+        // service, which hear the kernel's announcements beside it, and the
+        // one unit that asks the time service alone ([`asks_the_time_service_alone`]), and only
         // those, each as its case says.
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
@@ -524,34 +524,21 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
-<<<<<<< 0f483eae02
                 && !case.sockets().is_some_and(|network| {
                     service.program.network == network && families.as_slice() == network.families()
                 })
+                && !(case.hears_the_kernel()
+                    && case.sockets() == Some(service.program.network)
+                    && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink])
                 && !(asks_the_time_service_alone(service, *case)
                     && families.as_slice() == Network::Unix.families()) =>
-||||||| 9cf6fc58702b
-                && !(case.local_sockets() && families.as_slice() == Network::Unix.families()) =>
-=======
-                && !(case.local_sockets() && families.as_slice() == Network::Unix.families())
-                && !(case.hears_the_kernel()
-                    && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink]) =>
->>>>>>> caa90019f4
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
-<<<<<<< 0f483eae02
-                 reaches no network, and a local socket only where its case says why or it asks \
-                 the time service alone, a /run of its own showing that socket and nothing \
-                 else, or the service runs as an account of its own (§12b)",
-||||||| 9cf6fc58702b
-                 reaches no network, and a local socket only where its case says why, or the \
-                 service runs as an account of its own (§12b)",
-=======
                  reaches no network, and a local socket or netlink only where its case says \
-                 why, or the service runs as an account of its own (§12b)",
->>>>>>> caa90019f4
+                 why or it asks the time service alone, a /run of its own showing that socket \
+                 and nothing else, or the service runs as an account of its own (§12b)",
                 families
                     .iter()
                     .map(|family| family.word())
@@ -563,15 +550,11 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handler for (pid_namespaces(7)): a program that keeps running and
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
-        // of one, and a case whose program handles `SIGTERM` ends at it.
+        // of one, and a case whose program handles `SIGTERM` ends at it
+        // (`Root::handles_its_stop`).
         User::Root(case)
             if case.shares_processes().is_none()
-<<<<<<< 0f483eae02
                 && !case.handles_its_stop()
-||||||| 9cf6fc58702b
-=======
-                && !case.ends_at_its_stop()
->>>>>>> caa90019f4
                 && !matches!(
                     service.program.kind,
                     Kind::Oneshot | Kind::Standing | Kind::Held
@@ -580,7 +563,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \
-                 root runs what runs to its end, but the case that handles its own stop (§12b)"
+                 root runs what runs to its end, but a case that handles its own stop (§12b)"
                     .to_owned(),
             );
         }

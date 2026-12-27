@@ -148,17 +148,13 @@ unsafe impl Zeroable for libc::rusage {}
 // SAFETY: SC-4 -- as above, integers and an array of them, read only
 // after `fstatfs` wrote them.
 unsafe impl Zeroable for libc::statfs {}
-<<<<<<< 0f483eae02
 // SAFETY: SC-4 -- as above, integers and a union of an integer and a
 // pointer, null when zero, which `timer_create` reads with
 // `SIGEV_THREAD_ID` as the thread's ID set before the call.
 unsafe impl Zeroable for libc::sigevent {}
-||||||| 9cf6fc58702b
-=======
 // SAFETY: SC-4 -- as above, a name of bytes and a union of integers and
 // pointers, null when zero, read only after the call that writes them.
 unsafe impl Zeroable for libc::ifreq {}
->>>>>>> caa90019f4
 
 #[cfg(test)]
 mod tests {
@@ -434,16 +430,12 @@ mod tests {
         "BPF_PROG_TEST_RUN",
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
-<<<<<<< 0f483eae02
         "BPF_PROG_GET_FD_BY_ID",
-||||||| 9cf6fc58702b
-=======
         // a network card's flags set, `SIOCSIFFLAGS`, by which the CI's
         // driver brings up the loopback of a network namespace of its
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
->>>>>>> caa90019f4
     ];
 
     #[test]

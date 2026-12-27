@@ -513,12 +513,6 @@ fn an_unavailable_service_is_said() {
     });
     rig.until_page("people");
     assert!(rig.finished.borrow().is_empty(), "the greeter stays");
-<<<<<<< 0f483eae02
-||||||| 9cf6fc58702b
-    for_a_while(Duration::from_millis(50));
-=======
-    ran_for(Duration::from_millis(50));
->>>>>>> caa90019f4
     assert!(rig.peer.quiet());
 }
 

@@ -459,35 +459,15 @@ pub(crate) fn timed_by_fences(said: &str) {
 /// the test shares (CONTRIBUTING.md §5d rule 45): the wait ends only a boot
 /// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
 /// whole journal as its console carried it.
-<<<<<<< 0f483eae02
-pub(crate) fn served(machine: &Machine) -> Duration {
-    atomos_testkit::timed::reached(machine, SERVING, Timeout::Boot).unwrap_or_else(|unreached| {
-        panic!(
-            "the compositor never served on the screen: {}",
-            atomos_error::said(&*unreached)
-        )
-    })
-||||||| 9cf6fc58702b
-pub(crate) fn served(machine: &Machine) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
-    )
-=======
 pub(crate) fn served(machine: Watched<'_>) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
+    machine
+        .reached(SERVING, Timeout::Boot)
+        .unwrap_or_else(|unreached| {
             panic!(
                 "the compositor never served on the screen: {}",
                 atomos_error::said(&*unreached)
             )
-        },
-    )
->>>>>>> caa90019f4
+        })
 }
 
 /// What a measurement's `times` say, in the statistics every measure is
@@ -634,7 +614,6 @@ const CONSOLE_TAKEN: &str = "Console: switching to colour frame buffer device";
 /// for the logo changing.
 const CELL: usize = 32;
 
-<<<<<<< 0f483eae02
 /// Whether the screen may be black at the compositor's mode set on
 /// `display`, until the compositor's next frame is flipped: on QEMU's
 /// standard VGA, where `bochs-drm` sets a mode by enabling the display
@@ -652,48 +631,11 @@ const CELL: usize = 32;
 /// two frames, three of which took 621 ms on the reference VM (measurement
 /// 0187) -- and a bound on it is a claim on the hardware it holds on, real
 /// hardware's (decision 0269), not on a gate's VM (CONTRIBUTING rule 45). The
-/// pictures' times are said.
+/// pictures' times are said, and so is the compositor's own count of the
+/// black ([`MODE_SET_SHOWN`]).
 fn black_allowed(display: machine::Display) -> bool {
     display == machine::Display::Vga
-||||||| 9cf6fc58702b
-/// The longest the screen may be black at the compositor's mode set, on
-/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
-/// display anew, which QEMU answers by clearing the first screen of video
-/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
-/// that set the mode with it where it lies there; the compositor draws it
-/// again at once (`kms/mod.rs`), and the screen is black until that frame's
-/// flip. Measured from the first black picture to the next that is not:
-/// two frames of the software rasteriser on the reference VM, which drew
-/// three in 621 ms (measurement 0187). A GPU that keeps a buffer through a
-/// mode set shows none: [`black_allowed`].
-const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
-
-/// How long the screen may be black at the compositor's mode set on
-/// `display`: [`BLACK_AT_THE_MODE_SET`] on QEMU's standard VGA, which
-/// clears its video memory there; nothing on a virtio GPU, which scans out
-/// the buffer the compositor drew and clears none.
-fn black_allowed(display: machine::Display) -> Duration {
-    if display == machine::Display::Vga {
-        BLACK_AT_THE_MODE_SET
-    } else {
-        Duration::ZERO
-    }
-=======
-/// The longest the screen may be black at the compositor's mode set, on
-/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
-/// display anew, which QEMU answers by clearing the first screen of video
-/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
-/// that set the mode with it where it lies there; the compositor draws it
-/// again at once (`kms/mod.rs`), and the screen is black until that frame's
-/// flip: two frames of the software rasteriser on the reference VM, which
-/// drew three in 621 ms (measurement 0187). Measured by the compositor's
-/// own clock and the kernel's stamp of that flip, from the mode set's
-/// commit's return, whose last step cleared the screen
-/// ([`MODE_SET_SHOWN`]); not by the pictures: QEMU answers one as rarely as
-/// every 280 ms on a loaded machine, and the picture after the black can
-/// come that much after the black ended. A GPU that keeps a buffer through
-/// a mode set shows none: [`black_allowed`].
-pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
+}
 
 /// What the compositor says at the flip of a head's first frame after its
 /// mode set, before how long after the mode set's commit returned it came,
@@ -701,9 +643,11 @@ pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
 /// first frame since its mode set 276 ms after the mode set's commit
 /// returned, which took 190 ms" -- the black of the mode set, which
 /// `bochs-drm` makes in the commit's last step (`atomos_compositor::kms`),
-/// from the commit's return, and the whole window it can lie in, from the
-/// commit's beginning.
-pub(crate) const MODE_SET_SHOWN: &str = " flipped to its first frame since its mode set ";
+/// from the commit's return, by the compositor's own clock and the
+/// kernel's stamp of the flip, and the whole window it can lie in, from the
+/// commit's beginning. Said for measurement 0187, never judged: it is the
+/// software rasteriser's pace on a gate's VM (CONTRIBUTING rule 45).
+const MODE_SET_SHOWN: &str = " flipped to its first frame since its mode set ";
 
 /// How long after the compositor's mode set's commit returned it showed
 /// its first frame since, and how long that commit took, as it says in
@@ -720,28 +664,12 @@ pub(crate) fn shown_after_the_mode_set(said: &str) -> Option<(Duration, Duration
     ))
 }
 
-/// How long the screen may be black at the compositor's mode set on
-/// `display`: [`BLACK_AT_THE_MODE_SET`] on QEMU's standard VGA, which
-/// clears its video memory there; nothing on a virtio GPU, which scans out
-/// the buffer the compositor drew and clears none.
-fn black_allowed(display: machine::Display) -> Duration {
-    if display == machine::Display::Vga {
-        BLACK_AT_THE_MODE_SET
-    } else {
-        Duration::ZERO
-    }
->>>>>>> caa90019f4
-}
-
 /// One picture after the firmware's logo, as it is judged: when it was
 /// taken, what the compositor had said once it was, whether it was black,
 /// how many pixels of each cell differ from the logo's picture, and how
 /// much of it lies between black and the background.
 #[derive(Debug)]
 pub(crate) struct Taken {
-    /// When it was asked for, after the machine started: the screen showed
-    /// it at some moment between this and [`Taken::at`].
-    pub(crate) asked: Duration,
     /// When, after the machine started: when QEMU had answered it.
     pub(crate) at: Duration,
     /// Whether the compositor had said it serves, read after the picture
@@ -868,7 +796,6 @@ fn the_session_s_lines(said: &str) -> String {
 }
 
 /// Watches the screen of `machine`, started at `started`, from power-on
-<<<<<<< 0f483eae02
 /// until the first picture taken after the compositor's word that the
 /// reveal ended ([`PASSAGE`]) was read: that word comes once the reveal's
 /// last frame was on the screen, so the picture after it shows the session
@@ -878,27 +805,13 @@ fn the_session_s_lines(said: &str) -> String {
 /// not -- is kept in `at`, the test's directory, named by its time, for a
 /// failure's reader. Waited for within a boot's category, a liveness
 /// bound (CONTRIBUTING rule 35).
-pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> FromPowerOn {
-||||||| 9cf6fc58702b
-/// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session. Each picture that differs in kind from the one before -- black
-/// or not, how many cells differ, revealed or not -- is kept in `at`, the
-/// test's directory, named by its time, for a failure's reader.
-pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> FromPowerOn {
-=======
-/// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session. Each picture that differs in kind from the one before -- black
-/// or not, how many cells differ, revealed or not -- is kept in `at`, the
-/// test's directory, named by its time, for a failure's reader.
 pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -> FromPowerOn {
->>>>>>> caa90019f4
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
     let mut taken = Vec::new();
     // Whether the reveal's end had been read before this picture was taken.
     let mut ended = false;
     loop {
-        let asked = started.elapsed();
         let picture = machine
             .screen()
             .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
@@ -914,7 +827,6 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
             None => {}
             Some((first, _)) => {
                 let this = Taken {
-                    asked,
                     at: when,
                     serving: said.contains(SERVING),
                     revealed: revealing,
@@ -1002,7 +914,6 @@ pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
         .and_then(atomos_testkit::timed::kernel_time)
 }
 
-<<<<<<< 0f483eae02
 /// The pictures that were black where the compositor set the mode, where
 /// it may be ([`black_allowed`]): the first black ones in a row after it
 /// said it serves, ended by a picture that is not black -- the frame it drew
@@ -1010,64 +921,14 @@ pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
 /// no frame of it is black. Any other black picture is a black frame, and
 /// so is a run no picture of the compositor's own ends.
 fn black_at_the_mode_set(taken: &[Taken], allowed: bool) -> Vec<Duration> {
-||||||| 9cf6fc58702b
-/// The pictures that were black where the compositor set the mode, for no
-/// longer than `allowed` ([`black_allowed`]): the first black ones in a row after it
-/// said it serves, where the next picture came within the bound of the
-/// first -- a reveal from the first frame is under way by then, and no
-/// frame of it is black. Any other black picture is a black
-/// frame.
-fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
-=======
-/// The pictures that were black where the compositor set the mode, for no
-/// longer than `allowed` ([`black_allowed`]): the first black ones in a row
-/// after it said it serves, a picture not black after them, where the
-/// compositor said in `said` that it showed its first frame since the mode
-/// set within the bound of the mode set's commit's return
-/// ([`MODE_SET_SHOWN`]), by its own clock and the kernel's stamp of the
-/// flip: what of the black the compositor owns, its frame drawn again at
-/// once and flipped, which a late or slow redraw lengthens in full.
-///
-/// The part of the black inside the commit, from the clear to the commit's
-/// return, is the kernel's, and no event userspace has times it: a black
-/// that passes its bound by less than that part is not seen (2026-12-25:
-/// at least some milliseconds under load, the pictures of a run proving a
-/// black longer than its time from the return). The pictures prove the
-/// black lasted at least from the first black one's answer to the last
-/// one's asking; that must fit within the only window the black can lie
-/// in, from the commit's beginning to the flip: a black longer than that
-/// is no mode set's. A reveal from the first frame is under way by then,
-/// and no frame of it is black. Any other black picture is a black frame.
-pub(crate) fn black_at_the_mode_set(
-    taken: &[Taken],
-    allowed: Duration,
-    said: &str,
-) -> Vec<Duration> {
->>>>>>> caa90019f4
     let Some(first) = taken.iter().position(|taken| taken.serving && taken.black) else {
         return Vec::new();
     };
-    let Some(end) = taken[first..]
+    let end = taken[first..]
         .iter()
         .position(|taken| !taken.black)
-<<<<<<< 0f483eae02
         .map_or(taken.len(), |after| first + after);
     if !allowed || end == taken.len() {
-||||||| 9cf6fc58702b
-        .map_or(taken.len(), |after| first + after);
-    let ended = taken.get(end).map_or(Duration::MAX, |taken| taken.at);
-    if allowed.is_zero() || ended.saturating_sub(taken[first].at) > allowed {
-=======
-        .map(|after| first + after)
-    else {
-        return Vec::new();
-    };
-    let Some((after_the_return, commit)) = shown_after_the_mode_set(said) else {
-        return Vec::new();
-    };
-    let proven = taken[end - 1].asked.saturating_sub(taken[first].at);
-    if allowed.is_zero() || after_the_return > allowed || proven > after_the_return + commit {
->>>>>>> caa90019f4
         return Vec::new();
     }
     taken[first..end].iter().map(|taken| taken.at).collect()
@@ -1106,7 +967,7 @@ fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowe
             .as_ref()
             .is_none_or(|cells| covered.iter().any(|cell| cells.get(*cell) != Some(&0)))
     };
-    let cleared = black_at_the_mode_set(&watched.taken, allowed, said);
+    let cleared = black_at_the_mode_set(&watched.taken, allowed);
     let last_held = watched
         .taken
         .iter()
@@ -1170,8 +1031,16 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         .unwrap_or_else(|| panic!("the compositor read no logo\n{}", tail(said)));
     assert!(logo_line.contains("is the handover frame's"), "{logo_line}");
     let allowed = black_allowed(display);
-    let cleared = black_at_the_mode_set(&watched.taken, allowed, said);
-    let shown_after = shown_after_the_mode_set(said);
+    let cleared = black_at_the_mode_set(&watched.taken, allowed);
+    // Said before the verdict, for a failure's reader too; never judged.
+    println!(
+        "{} black picture(s) at the compositor's mode set on {display:?}, which {} its video \
+       memory there: {cleared:?}; by the compositor's own clock, its first frame since was \
+       flipped after the mode set's commit returned, and the commit took: {:?}",
+        cleared.len(),
+        if allowed { "clears" } else { "keeps" },
+        shown_after_the_mode_set(said)
+    );
     let black: Vec<_> = watched
         .taken
         .iter()
@@ -1180,27 +1049,8 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         .collect();
     assert!(
         black.is_empty(),
-        "black pictures after the firmware's logo, at {black:?}; the compositor showed its \
-         first frame since its mode set after the mode set's commit returned, and the commit \
-         took: {shown_after:?}, {allowed:?} allowed\n{}",
+        "black pictures after the firmware's logo, at {black:?}\n{}",
         tail(said)
-    );
-    println!(
-<<<<<<< 0f483eae02
-        "{} black picture(s) at the compositor's mode set on {display:?}, which {} its video \
-       memory there: {cleared:?}",
-        cleared.len(),
-        if allowed { "clears" } else { "keeps" }
-||||||| 9cf6fc58702b
-        "{} black picture(s) at the compositor's mode set on {display:?}, {allowed:?} allowed: \
-         {cleared:?}",
-        cleared.len()
-=======
-        "{} black picture(s) at the compositor's mode set on {display:?}, its first frame since \
-         shown after its commit returned, and the commit took: {shown_after:?}, {allowed:?} \
-         allowed: {cleared:?}",
-        cleared.len()
->>>>>>> caa90019f4
     );
     the_logo_held_until_the_reveal(watched, logo_line, allowed);
     // The reveal is a passage, not a cut: the compositor flipped its first
@@ -1342,20 +1192,10 @@ pub(crate) fn the_compositor_s_cost(machine: &Machine, port: u16, root: &Path) {
         "served at {served:?}, started at {started:?}"
     );
     println!(
-<<<<<<< 0f483eae02
-        "the compositor: started {started:?} after the kernel, its first frame {:?} later \
-       (EGL's display and context within it), {pss} KiB proportional set size once the \
-       session is revealed",
-||||||| 9cf6fc58702b
-        "the compositor: started {started:?} after the kernel, its first frame {:?} later \
-         (EGL's display and context within it), {pss} KiB proportional set size once the \
-         session is revealed",
-=======
         "the compositor ({}): started {started:?} after the kernel, its first frame {:?} later \
          (EGL's display and context within it), {pss} KiB proportional set size once the \
          session is revealed",
         which_start(&said, serving),
->>>>>>> caa90019f4
         served.saturating_sub(started)
     );
 }
@@ -1405,35 +1245,12 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-<<<<<<< 0f483eae02
-    let said = plain(&machine.waiting_for(
-        "whether the handover frame was left",
-        Timeout::Boot,
-        |said| {
-            let said = plain(said);
-            said.contains(LEFT) || said.contains(NOT_LEFT)
-        },
-    ));
-||||||| 9cf6fc58702b
-    let said = plain(&machine.waiting_for(
-        "whether the handover frame was left",
-        Timeout::Boot.duration(),
-        |said| {
-            let said = plain(said);
-            said.contains(LEFT) || said.contains(NOT_LEFT)
-        },
-    ));
-=======
     let said = console_past(
         machine,
         from,
-        (
-            "whether the handover frame was left",
-            Timeout::Boot.duration(),
-        ),
+        ("whether the handover frame was left", Timeout::Boot),
         |said| said.contains(LEFT) || said.contains(NOT_LEFT),
     );
->>>>>>> caa90019f4
     let lines = the_session_s_lines(&said);
     for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
         assert!(
@@ -1467,10 +1284,10 @@ pub(crate) fn console_end(machine: &Machine) -> usize {
 pub(crate) fn console_past(
     machine: &Machine,
     from: usize,
-    (awaited, patience): (&str, Duration),
+    (awaited, patience): (&str, Timeout),
     enough: impl Fn(&str) -> bool,
 ) -> String {
-    let since = |said: &str| plain(said.get(from..).unwrap_or_default());
+    let since = |said: &str| plain(after(said, from));
     since(&machine.waiting_for(awaited, patience, |said| enough(&since(said))))
 }
 
@@ -1531,24 +1348,11 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-<<<<<<< 0f483eae02
-    let said = plain(
-        &machine.waiting_for(&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot, |said| {
-            plain(said).contains(UNLOCKED_AGAIN)
-        }),
-||||||| 9cf6fc58702b
-    let said = plain(&machine.waiting_for(
-        &format!("{UNLOCKED_AGAIN:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).contains(UNLOCKED_AGAIN),
-    ));
-=======
     let said = console_past(
         machine,
         from,
-        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
+        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot),
         |said| said.contains(UNLOCKED_AGAIN),
->>>>>>> caa90019f4
     );
     let lines = the_session_s_lines(&said);
     assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
@@ -1976,24 +1780,6 @@ pub(crate) fn app_units() -> Vec<String> {
 /// then failed to connect has ended, or runs again, by the read after. The
 /// machine's claims are told before (a [`DesktopMachine`]'s are).
 pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -> Vec<String> {
-<<<<<<< 0f483eae02
-    // The image's claims answered first: one of them kills the workload and
-    // starts it again (`layers:lower_layers_serve`), the person's session
-    // among it, which a screen read meanwhile would see go.
-    // That its summary was said is asserted there.
-    crate::acceptance::booted::reported_at(machine, 0, Timeout::Boot);
-||||||| 9cf6fc58702b
-    // The image's claims answered first: one of them kills the workload and
-    // starts it again (`layers:lower_layers_serve`), the person's session
-    // among it, which a screen read meanwhile would see go.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the image's claims were not all answered:\n{}",
-        tail(&said)
-    );
-=======
->>>>>>> caa90019f4
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come
@@ -2052,35 +1838,11 @@ pub(crate) fn unit_property<'a>(block: &'a str, key: &str) -> Option<&'a str> {
 /// The units `said` names active since after the compositor's process
 /// started: `said` is `systemctl show`'s `ExecMainStartTimestampMonotonic`
 /// of the session's unit, then the person's manager's `Id`, `ActiveState`
-<<<<<<< 0f483eae02
-/// and `ActiveEnterTimestampMonotonic` of each unit, a block each.
-pub(crate) fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
-    fn value<'a>(block: &'a str, key: &str) -> Option<&'a str> {
-        block
-            .lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
-            .map(str::trim)
-    }
-    let Some(compositor) =
-        value(said, "ExecMainStartTimestampMonotonic").and_then(|at| at.parse::<u64>().ok())
-||||||| 9cf6fc58702b
-/// and `ActiveEnterTimestampMonotonic` of each unit, a block each.
-fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
-    fn value<'a>(block: &'a str, key: &str) -> Option<&'a str> {
-        block
-            .lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
-            .map(str::trim)
-    }
-    let Some(compositor) =
-        value(said, "ExecMainStartTimestampMonotonic").and_then(|at| at.parse::<u64>().ok())
-=======
 /// and `ActiveEnterTimestampMonotonic` of each unit, a block each
 /// ([`unit_property`]).
-fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
+pub(crate) fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
     let Some(compositor) = unit_property(said, "ExecMainStartTimestampMonotonic")
         .and_then(|at| at.parse::<u64>().ok())
->>>>>>> caa90019f4
     else {
         return Vec::new();
     };
@@ -2595,19 +2357,6 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
         "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
         answered.as_secs_f64()
     );
-<<<<<<< 0f483eae02
-||||||| 9cf6fc58702b
-    // A launcher waits GDBus's default 25 s for the answer (decision 0239).
-    assert!(
-        answered < Duration::from_secs(25),
-        "Files would have given up on the Text Editor"
-    );
-=======
-    assert!(
-        answered < LAUNCHER_WAITS,
-        "Files would have given up on the Text Editor"
-    );
->>>>>>> caa90019f4
     ran_in_its_unit(port, key, EDITOR, &editor);
     let session = format!("~/.local/share/{EDITOR}/session.json");
     as_ada_until(
@@ -2642,161 +2391,6 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     let _ = settled(machine, "the apps gone");
 }
 
-<<<<<<< 0f483eae02
-/// An action an app offers on files, chosen in Files's context menu
-/// (decision 0329): with Files and the Console closed, Files is asked by
-/// its own name to show a folder that holds a folder alone, and started by
-/// the bus; in its window the folder is selected, `Ctrl+A`, and its context
-/// menu opened, `Shift+F10`, which offers the Console's "Open in Console"
-/// from the Console's installed desktop entry -- the menu held to its
-/// reference picture -- and the action chosen with the keys, `Down` and
-/// `Return`, as a person chooses it. Files hands the folder to the
-/// Console's own action; the bus starts the Console by its own unit, which
-/// owns its name -- without the loader's variable set in `ada`'s service
-/// manager's environment -- within the 25 s a launcher waits. The
-/// Console's window is held to no picture: its shell does not start in
-/// the image before M22.24, and a picture would hold that state.
-pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port: u16, key: &Path) {
-    const CONSOLE: &str = "de.ts13.atomos.Console";
-    const FILES: &str = "de.ts13.atomos.Files";
-    let console = format!("app-{CONSOLE}.service");
-    let files = format!("app-{FILES}.service");
-    every_app_stopped(machine, port, key);
-    as_ada(
-        port,
-        key,
-        "mkdir -p ~/Acted/inside && \
-       systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
-        "the folder could not be made",
-    );
-    as_ada(
-        port,
-        key,
-        &format!(
-            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
-           'asa{{sv}}' 1 file:///home/ada/Acted 0",
-            Timeout::Start.duration().as_secs(),
-            atomos_activation::object_path(FILES)
-        ),
-        "Files was not asked to show the folder",
-    );
-    held_to_reference(machine, "files-acted-folder", &[]);
-    held_to_reference(machine, "files-acted-selected", &["ctrl", "a"]);
-    machine
-        .press_together(&["shift", "f10"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    held_to_reference(machine, "files-actions-menu", &[]);
-    let asked = Instant::now();
-    for step in [["down"], ["ret"]] {
-        machine
-            .press_together(&step)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    }
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active {console} || true"),
-        "Files started no Console",
-        |state| state.trim() == "active",
-    );
-    let answered = asked.elapsed();
-    println!(
-        "Files opened the folder in the Console in {:.1} s, the bus starting it",
-        answered.as_secs_f64()
-    );
-    assert!(
-        answered < Duration::from_secs(25),
-        "Files would have given up on the Console"
-    );
-    ran_in_its_unit(port, key, CONSOLE, &console);
-    as_ada(
-        port,
-        key,
-        &format!(
-            "systemctl --user unset-environment LD_PRELOAD && \
-           systemctl --user stop {console} {files}"
-        ),
-        "the apps could not be stopped",
-    );
-    let _ = settled(machine, "the apps gone");
-||||||| 9cf6fc58702b
-/// An action an app offers on files, chosen in Files's context menu
-/// (decision 0329): with Files and the Console closed, Files is asked by
-/// its own name to show a folder that holds a folder alone, and started by
-/// the bus; in its window the folder is selected, `Ctrl+A`, and its context
-/// menu opened, `Shift+F10`, which offers the Console's "Open in Console"
-/// from the Console's installed desktop entry -- the menu held to its
-/// reference picture -- and the action chosen with the keys, `Down` and
-/// `Return`, as a person chooses it. Files hands the folder to the
-/// Console's own action; the bus starts the Console by its own unit, which
-/// owns its name -- without the loader's variable set in `ada`'s service
-/// manager's environment -- within the 25 s a launcher waits. The
-/// Console's window is held to no picture: its shell does not start in
-/// the image before M22.24, and a picture would hold that state.
-pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port: u16, key: &Path) {
-    const CONSOLE: &str = "de.ts13.atomos.Console";
-    const FILES: &str = "de.ts13.atomos.Files";
-    let console = format!("app-{CONSOLE}.service");
-    let files = format!("app-{FILES}.service");
-    every_app_stopped(machine, port, key);
-    as_ada(
-        port,
-        key,
-        "mkdir -p ~/Acted/inside && \
-         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
-        "the folder could not be made",
-    );
-    as_ada(
-        port,
-        key,
-        &format!(
-            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
-             'asa{{sv}}' 1 file:///home/ada/Acted 0",
-            Timeout::Start.duration().as_secs(),
-            atomos_activation::object_path(FILES)
-        ),
-        "Files was not asked to show the folder",
-    );
-    held_to_reference(machine, "files-acted-folder", &[]);
-    held_to_reference(machine, "files-acted-selected", &["ctrl", "a"]);
-    machine
-        .press_together(&["shift", "f10"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    held_to_reference(machine, "files-actions-menu", &[]);
-    let asked = Instant::now();
-    for step in [["down"], ["ret"]] {
-        machine
-            .press_together(&step)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    }
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active {console} || true"),
-        "Files started no Console",
-        |state| state.trim() == "active",
-    );
-    let answered = asked.elapsed();
-    println!(
-        "Files opened the folder in the Console in {:.1} s, the bus starting it",
-        answered.as_secs_f64()
-    );
-    assert!(
-        answered < Duration::from_secs(25),
-        "Files would have given up on the Console"
-    );
-    ran_in_its_unit(port, key, CONSOLE, &console);
-    as_ada(
-        port,
-        key,
-        &format!(
-            "systemctl --user unset-environment LD_PRELOAD && \
-             systemctl --user stop {console} {files}"
-        ),
-        "the apps could not be stopped",
-    );
-    let _ = settled(machine, "the apps gone");
-=======
 /// That the app `name` ran in its own unit `unit`: its name owned from it
 /// without the loader's variable ([`owned_from_its_unit`]), and its
 /// process the app's where a service tells an app by its unit
@@ -2804,7 +2398,6 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
 pub(crate) fn ran_in_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
     owned_from_its_unit(port, key, name, unit);
     told_by_its_unit(port, key, name, unit);
->>>>>>> caa90019f4
 }
 
 /// That the name `name` is owned from the unit `unit`, as its file of the
@@ -2866,206 +2459,6 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
     );
 }
 
-<<<<<<< 0f483eae02
-/// The app ID Chromium names the scope it moves itself into by
-/// (`app-org.chromium.Chromium-<pid>.scope`, Chromium's
-/// `components/dbus/xdg/systemd.cc`).
-const CHROMIUM_APP: &str = "org.chromium.Chromium";
-
-/// Every process of Chromium's where it runs, as `ada`'s manager places
-/// them: a line per process -- the unit, the process and its group file's
-/// unified line -- of Chromium's unit and of every scope of Chromium's own,
-/// the groups a delegated scope makes below it included.
-const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
-   --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
-   group=$(systemctl --user show -P ControlGroup \"$name\"); \
-   for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
-   2>/dev/null); do \
-   printf '%s %s %s\\n' \"$name\" \"$pid\" \"$(grep '^0::' /proc/$pid/cgroup)\"; \
-   done; done";
-
-/// The lines of [`CHROMIUM_PLACES`]'s readout that name a process and its
-/// group: a process that ended between the two reads names none.
-fn chromium_s_processes(readout: &str) -> Vec<(&str, &str)> {
-    readout
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(3, ' ');
-            let unit = parts.next()?;
-            let group = parts.nth(1).filter(|group| group.starts_with("0::/"))?;
-            Some((unit, group))
-        })
-        .collect()
-}
-
-/// Verifies: R22.35. Technique: scenario. Oracle: observation -- the
-/// kernel's `/proc/<pid>/cgroup` of each of Chromium's processes, read
-/// back through `atomos_peer::unit`.
-///
-/// Chromium started as an app in the apps' slice, by the unit the one
-/// writer names for its app ID, keeps that app's identity where it moves
-/// itself: where a person's manager answers on the bus, Chromium asks it
-/// for a scope of its own and moves its browser process there (the
-/// initstudy's finding, read in Chromium's `components/dbus/xdg/systemd.cc`),
-/// which the step waits for; and every process of it, read from the
-/// kernel's group file, is the app `org.chromium.Chromium` to the reader
-/// every service tells an app by (decision 0227 amended 2026-12-23). What
-/// it found is printed: each unit, process and group.
-pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
-    let unit = atomos_peer::unit::app_unit(CHROMIUM_APP);
-    as_ada(
-        port,
-        key,
-        &format!(
-            "rm -rf /tmp/chromium-identity && systemd-run --user --quiet --unit='{unit}' \
-           --slice=app.slice /usr/lib/chromium/chromium --headless=new --no-first-run \
-           --user-data-dir=/tmp/chromium-identity about:blank"
-        ),
-        "Chromium could not be started",
-    );
-    // Moved into its scope, its zygote and a renderer beside it: settled.
-    let placed = as_ada_until(
-        port,
-        key,
-        &format!("id -u && {CHROMIUM_PLACES}"),
-        "Chromium in a scope of its own, with its zygote and a renderer",
-        |said| {
-            let processes = chromium_s_processes(said);
-            processes.len() >= 3
-                && processes.iter().any(|(unit, _)| {
-                    unit.rsplit_once('.')
-                        .is_some_and(|(_, kind)| kind == "scope")
-                })
-        },
-    );
-    println!("Chromium's processes, where they run:\n{placed}");
-    let (uid, readout) = placed
-        .split_once('\n')
-        .unwrap_or_else(|| panic!("no processes:\n{placed}"));
-    let uid: u32 = uid
-        .trim()
-        .parse()
-        .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
-    let app: Result<Option<atomos_peer::unit::AppId>, _> = CHROMIUM_APP.parse().map(Some);
-    for (unit, group) in chromium_s_processes(readout) {
-        let placement = atomos_peer::unit::read(&format!("{group}\n"), uid);
-        assert!(
-            matches!(&placement, Ok(Some(placed)) if placed.app() == app),
-            "{unit} {group}: {placement:?}"
-        );
-    }
-    as_ada(
-        port,
-        key,
-        &format!(
-            "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope' && \
-           rm -rf /tmp/chromium-identity"
-        ),
-        "Chromium could not be stopped",
-    );
-}
-
-||||||| 9cf6fc58702b
-/// The app ID Chromium names the scope it moves itself into by
-/// (`app-org.chromium.Chromium-<pid>.scope`, Chromium's
-/// `components/dbus/xdg/systemd.cc`).
-const CHROMIUM_APP: &str = "org.chromium.Chromium";
-
-/// Every process of Chromium's where it runs, as `ada`'s manager places
-/// them: a line per process -- the unit, the process and its group file's
-/// unified line -- of Chromium's unit and of every scope of Chromium's own,
-/// the groups a delegated scope makes below it included.
-const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
-     --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
-     group=$(systemctl --user show -P ControlGroup \"$name\"); \
-     for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
-     2>/dev/null); do \
-     printf '%s %s %s\\n' \"$name\" \"$pid\" \"$(grep '^0::' /proc/$pid/cgroup)\"; \
-     done; done";
-
-/// The lines of [`CHROMIUM_PLACES`]'s readout that name a process and its
-/// group: a process that ended between the two reads names none.
-fn chromium_s_processes(readout: &str) -> Vec<(&str, &str)> {
-    readout
-        .lines()
-        .filter_map(|line| {
-            let mut parts = line.splitn(3, ' ');
-            let unit = parts.next()?;
-            let group = parts.nth(1).filter(|group| group.starts_with("0::/"))?;
-            Some((unit, group))
-        })
-        .collect()
-}
-
-/// Verifies: R22.35. Technique: scenario. Oracle: observation -- the
-/// kernel's `/proc/<pid>/cgroup` of each of Chromium's processes, read
-/// back through `atomos_peer::unit`.
-///
-/// Chromium started as an app in the apps' slice, by the unit the one
-/// writer names for its app ID, keeps that app's identity where it moves
-/// itself: where a person's manager answers on the bus, Chromium asks it
-/// for a scope of its own and moves its browser process there (the
-/// initstudy's finding, read in Chromium's `components/dbus/xdg/systemd.cc`),
-/// which the step waits for; and every process of it, read from the
-/// kernel's group file, is the app `org.chromium.Chromium` to the reader
-/// every service tells an app by (decision 0227 amended 2026-12-23). What
-/// it found is printed: each unit, process and group.
-pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
-    let unit = atomos_peer::unit::app_unit(CHROMIUM_APP);
-    as_ada(
-        port,
-        key,
-        &format!(
-            "rm -rf /tmp/chromium-identity && systemd-run --user --quiet --unit='{unit}' \
-             --slice=app.slice /usr/lib/chromium/chromium --headless=new --no-first-run \
-             --user-data-dir=/tmp/chromium-identity about:blank"
-        ),
-        "Chromium could not be started",
-    );
-    // Moved into its scope, its zygote and a renderer beside it: settled.
-    let placed = as_ada_until(
-        port,
-        key,
-        &format!("id -u && {CHROMIUM_PLACES}"),
-        "Chromium in a scope of its own, with its zygote and a renderer",
-        |said| {
-            let processes = chromium_s_processes(said);
-            processes.len() >= 3
-                && processes.iter().any(|(unit, _)| {
-                    unit.rsplit_once('.')
-                        .is_some_and(|(_, kind)| kind == "scope")
-                })
-        },
-    );
-    println!("Chromium's processes, where they run:\n{placed}");
-    let (uid, readout) = placed
-        .split_once('\n')
-        .unwrap_or_else(|| panic!("no processes:\n{placed}"));
-    let uid: u32 = uid
-        .trim()
-        .parse()
-        .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
-    let app: Result<Option<atomos_peer::unit::AppId>, _> = CHROMIUM_APP.parse().map(Some);
-    for (unit, group) in chromium_s_processes(readout) {
-        let placement = atomos_peer::unit::read(&format!("{group}\n"), uid);
-        assert!(
-            matches!(&placement, Ok(Some(placed)) if placed.app() == app),
-            "{unit} {group}: {placement:?}"
-        );
-    }
-    as_ada(
-        port,
-        key,
-        &format!(
-            "systemctl --user stop '{unit}' 'app-org.chromium.Chromium-*.scope' && \
-             rm -rf /tmp/chromium-identity"
-        ),
-        "Chromium could not be stopped",
-    );
-}
-
-=======
->>>>>>> caa90019f4
 /// What `script`, run as `ada` once a second, says once `done` holds of
 /// it, within an answer's bound; the test failed as `what`, with the
 /// journal's end, where it does not.
@@ -3551,94 +2944,7 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
-<<<<<<< 0f483eae02
-||||||| 9cf6fc58702b
 
-/// Verifies: R22.35. Technique: example. Oracle: the shell itself --
-/// each name `words` gives a command line reaches the program as the one
-/// writer of an app's unit wrote it, its `\x2d` whole.
-#[test]
-fn a_unit_s_name_reaches_a_command_as_written() {
-    let names = [
-        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
-        atomos_peer::unit::app_unit("org.gnome.Maps"),
-    ];
-    let said = atomos_testkit::run::command("sh")
-        .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])
-        .output()
-        .unwrap();
-    assert!(said.status.success(), "{said:?}");
-    assert_eq!(
-        String::from_utf8(said.stdout).unwrap(),
-        "app-org.example.Sound\\x2dRecorder.service\napp-org.gnome.Maps.service\n"
-    );
-}
-
-#[test]
-fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
-    // GLib 2.84's own bytes of each `a{smv}` (`g_variant_get_data`), the
-    // independent oracle: `{'/org/gnome/desktop/interface/cursor-blink':
-    // <false>}`, the same with `true`, whose one byte differs, and
-    // `{'/de/ts13/atomos/Clocks/panel': <'alarm'>}`.
-    let caret = "/org/gnome/desktop/interface/cursor-blink";
-    let mut caret_off = caret.as_bytes().to_vec();
-    caret_off.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 42, 53]);
-    assert_eq!(changeset(caret, Setting::Boolean(false)), caret_off);
-    let mut caret_on = caret_off.clone();
-    caret_on[48] = 1;
-    assert_eq!(changeset(caret, Setting::Boolean(true)), caret_on);
-    let panel = "/de/ts13/atomos/Clocks/panel";
-    let mut alarms = panel.as_bytes().to_vec();
-    alarms.extend_from_slice(&[0, 0, 0, 0, 97, 108, 97, 114, 109, 0, 0, 115, 0, 29, 42]);
-    assert_eq!(changeset(panel, Setting::String("alarm")), alarms);
-    let page = "/de/ts13/atomos/SystemMonitor/current-tab";
-    let mut disks = page.as_bytes().to_vec();
-    disks.extend_from_slice(&[
-        0, 0, 0, 0, 0, 0, 0, 100, 105, 115, 107, 115, 0, 0, 115, 0, 42, 58,
-    ]);
-    assert_eq!(changeset(page, Setting::String("disks")), disks);
-    // What the test sends is those bytes: the caret off, the Alarms page,
-    // the File Systems.
-    assert_eq!(
-        FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
-        [caret_off, alarms, disks]
-    );
-}
-
-#[test]
-fn an_app_runs_for_the_compositor_that_serves_where_it_came_up_after_it_started() {
-    // As the two managers say it: the compositor's process started at 5 s,
-    // the Calculator came up after it, the Clocks before it (a compositor
-    // before this one served them), the Files are still starting.
-    let said = "ExecMainStartTimestampMonotonic=5000000\n\
-                Id=app-de.ts13.atomos.Calculator.service\n\
-                ActiveState=active\n\
-                ActiveEnterTimestampMonotonic=5300000\n\
-                \n\
-                Id=app-de.ts13.atomos.Clocks.service\n\
-                ActiveState=active\n\
-                ActiveEnterTimestampMonotonic=4900000\n\
-                \n\
-                Id=app-de.ts13.atomos.Files.service\n\
-                ActiveState=activating\n\
-                ActiveEnterTimestampMonotonic=0\n";
-    assert_eq!(
-        came_up_after_the_compositor(said),
-        ["app-de.ts13.atomos.Calculator.service"]
-    );
-    // Without the compositor's start, nothing is known to run for it.
-    assert_eq!(
-        came_up_after_the_compositor(
-            &said.replace("ExecMainStartTimestampMonotonic=5000000\n", "")
-        ),
-        Vec::<&str>::new()
-    );
-}
-=======
-
-/// Verifies: R22.35. Technique: example. Oracle: the shell itself --
-/// each name `words` gives a command line reaches the program as the one
-/// writer of an app's unit wrote it, its `\x2d` whole.
 #[test]
 fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
     // Requirement: the compositor's cost is said of the boot's first,
@@ -3660,82 +2966,3 @@ fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
         which_start(said, again.trim_end())
     );
 }
-
-#[test]
-fn a_unit_s_name_reaches_a_command_as_written() {
-    let names = [
-        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
-        atomos_peer::unit::app_unit("org.gnome.Maps"),
-    ];
-    let said = atomos_testkit::run::command("sh")
-        .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])
-        .output()
-        .unwrap();
-    assert!(said.status.success(), "{said:?}");
-    assert_eq!(
-        String::from_utf8(said.stdout).unwrap(),
-        "app-org.example.Sound\\x2dRecorder.service\napp-org.gnome.Maps.service\n"
-    );
-}
-
-#[test]
-fn a_change_of_a_setting_is_serialised_as_glib_serialises_it() {
-    // GLib 2.84's own bytes of each `a{smv}` (`g_variant_get_data`), the
-    // independent oracle: `{'/org/gnome/desktop/interface/cursor-blink':
-    // <false>}`, the same with `true`, whose one byte differs, and
-    // `{'/de/ts13/atomos/Clocks/panel': <'alarm'>}`.
-    let caret = "/org/gnome/desktop/interface/cursor-blink";
-    let mut caret_off = caret.as_bytes().to_vec();
-    caret_off.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 0, 42, 53]);
-    assert_eq!(changeset(caret, Setting::Boolean(false)), caret_off);
-    let mut caret_on = caret_off.clone();
-    caret_on[48] = 1;
-    assert_eq!(changeset(caret, Setting::Boolean(true)), caret_on);
-    let panel = "/de/ts13/atomos/Clocks/panel";
-    let mut alarms = panel.as_bytes().to_vec();
-    alarms.extend_from_slice(&[0, 0, 0, 0, 97, 108, 97, 114, 109, 0, 0, 115, 0, 29, 42]);
-    assert_eq!(changeset(panel, Setting::String("alarm")), alarms);
-    let page = "/de/ts13/atomos/SystemMonitor/current-tab";
-    let mut disks = page.as_bytes().to_vec();
-    disks.extend_from_slice(&[
-        0, 0, 0, 0, 0, 0, 0, 100, 105, 115, 107, 115, 0, 0, 115, 0, 42, 58,
-    ]);
-    assert_eq!(changeset(page, Setting::String("disks")), disks);
-    // What the test sends is those bytes: the caret off, the Alarms page,
-    // the File Systems.
-    assert_eq!(
-        FOR_THE_PICTURES.map(|(key, value)| changeset(key, value)),
-        [caret_off, alarms, disks]
-    );
-}
-
-#[test]
-fn an_app_runs_for_the_compositor_that_serves_where_it_came_up_after_it_started() {
-    // As the two managers say it: the compositor's process started at 5 s,
-    // the Calculator came up after it, the Clocks before it (a compositor
-    // before this one served them), the Files are still starting.
-    let said = "ExecMainStartTimestampMonotonic=5000000\n\
-                Id=app-de.ts13.atomos.Calculator.service\n\
-                ActiveState=active\n\
-                ActiveEnterTimestampMonotonic=5300000\n\
-                \n\
-                Id=app-de.ts13.atomos.Clocks.service\n\
-                ActiveState=active\n\
-                ActiveEnterTimestampMonotonic=4900000\n\
-                \n\
-                Id=app-de.ts13.atomos.Files.service\n\
-                ActiveState=activating\n\
-                ActiveEnterTimestampMonotonic=0\n";
-    assert_eq!(
-        came_up_after_the_compositor(said),
-        ["app-de.ts13.atomos.Calculator.service"]
-    );
-    // Without the compositor's start, nothing is known to run for it.
-    assert_eq!(
-        came_up_after_the_compositor(
-            &said.replace("ExecMainStartTimestampMonotonic=5000000\n", "")
-        ),
-        Vec::<&str>::new()
-    );
-}
->>>>>>> caa90019f4

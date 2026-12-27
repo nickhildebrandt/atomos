@@ -342,18 +342,14 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
-<<<<<<< 0f483eae02
-# A person's suite's report read as the test daemon reads it (decision 0277
-# §5): every report `atomos test` writes read back by it, a round trip of
-# the writers and the readers; a development dependency only (§5d rule 3).
-atomos-suite-report = { workspace = true }
-||||||| 9cf6fc58702b
-=======
 # The statistics a measurement of the desktop is said in (decision 0343):
 # its time from the kernel's start to the compositor serving, with each
 # percentile's confidence sequence (measurement 0208).
 atomos-statistics = { workspace = true }
->>>>>>> caa90019f4
+# A person's suite's report read as the test daemon reads it (decision 0277
+# §5): every report `atomos test` writes read back by it, a round trip of
+# the writers and the readers; a development dependency only (§5d rule 3).
+atomos-suite-report = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

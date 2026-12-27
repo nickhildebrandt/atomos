@@ -18,7 +18,6 @@ data = ["entry", "icons", "schema", "catalogue"]
 desktop = true
 domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
-<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -31,12 +30,7 @@ libraries = [
     "libm.so.6",
     "libpango-1.0.so.0",
 ]
-needs = ["atomos-picture-loader"]
-||||||| 9cf6fc58702b
-needs = ["atomos-picture-loader"]
-=======
 needs = ["atomos-picture-loader", "atomos-power"]
->>>>>>> caa90019f4
 role = "app"
 # The services its pages ask, which no image carries yet, each with the
 # roadmap row that lays it: the atomos Network Manager and the settings

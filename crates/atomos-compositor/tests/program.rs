@@ -309,63 +309,6 @@ fn a_runtime_directory_that_is_not_there_is_said_by_its_path() {
     );
 }
 
-<<<<<<< 0f483eae02
-/// The program started headless in a runtime directory of its own.
-struct Started {
-    child: Killed,
-    runtime: tempfile::TempDir,
-    /// The socket's name, as its serving line says it.
-    name: String,
-    /// Its serving line.
-    serving: String,
-    /// The lines it said before it.
-    before: String,
-    /// The lines it says after it.
-    lines: BufReader<ChildStderr>,
-}
-
-/// A child that is killed and waited for when it goes, unless it was
-/// waited for before: a test that fails leaves no program behind, holding
-/// the test's output open.
-struct Killed(std::process::Child);
-
-impl Drop for Killed {
-    fn drop(&mut self) {
-        // A child already waited for is not signalled again.
-        run::stopped(&mut self.0);
-    }
-}
-
-||||||| 9cf6fc58702b
-/// The program started headless in a runtime directory of its own.
-struct Started {
-    child: Killed,
-    runtime: tempfile::TempDir,
-    /// The socket's name, as its serving line says it.
-    name: String,
-    /// Its serving line.
-    serving: String,
-    /// The lines it said before it.
-    before: String,
-    /// The lines it says after it.
-    lines: BufReader<ChildStderr>,
-}
-
-/// A child that is killed and waited for when it goes, unless it was
-/// waited for before: a test that fails leaves no program behind, holding
-/// the test's output open.
-struct Killed(std::process::Child);
-
-impl Drop for Killed {
-    fn drop(&mut self) {
-        // A child already waited for is not signalled again.
-        let _killed = self.0.kill();
-        let _waited = self.0.wait();
-    }
-}
-
-=======
->>>>>>> caa90019f4
 fn started() -> Started {
     started_with(&[])
 }

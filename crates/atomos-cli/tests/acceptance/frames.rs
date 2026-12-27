@@ -31,15 +31,7 @@ use std::time::{Duration, Instant};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-<<<<<<< 0f483eae02
-use super::booted::tail;
-use super::desktop::{as_ada, line_said_after, served};
-||||||| 9cf6fc58702b
-use super::booted::tail;
-use super::desktop::{as_ada, served};
-=======
 use super::desktop::{as_ada, console_end, console_past, served};
->>>>>>> caa90019f4
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -60,21 +52,6 @@ const TYPED: [&str; 9] = [
 /// The time between two keys: a person typing fast.
 const KEY_GAP: Duration = Duration::from_millis(120);
 
-<<<<<<< 0f483eae02
-/// The first line of `machine`'s console that `matches`, waited for within
-/// `patience` as the machine says more.
-pub(crate) fn said(machine: &Machine, matches: impl Fn(&str) -> bool, patience: Timeout) -> String {
-    said_after(machine, 0, matches, patience)
-||||||| 9cf6fc58702b
-/// The first line of `machine`'s console that `matches`, waited for within
-/// `patience`.
-pub(crate) fn said(
-    machine: &Machine,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
-    said_after(machine, 0, matches, patience)
-=======
 /// Each output's frame record, which the compositor says after its
 /// statistics as it stops (roadmap M7.75), read from what the console said
 /// past `from`: liveness alone, since QEMU draws in software and its speed
@@ -85,7 +62,7 @@ fn the_frame_record(machine: &Machine, from: usize) {
     let console = console_past(
         machine,
         from,
-        ("the output's frame record", Timeout::Answer.duration()),
+        ("the output's frame record", Timeout::Answer),
         |said| said.lines().any(record_line),
     );
     let record = console
@@ -107,59 +84,12 @@ fn the_frame_record(machine: &Machine, from: usize) {
     {
         println!("{MEASURED}: rate fell: {fell}");
     }
->>>>>>> caa90019f4
 }
 
-<<<<<<< 0f483eae02
-/// [`said`], of what the console said past its first `before` bytes, as
-/// QEMU wrote them ([`Machine::said`]'s length then): a line a program says
-/// again once it is started anew, read of the run that said it last.
-pub(crate) fn said_after(
-    machine: &Machine,
-    before: usize,
-    matches: impl Fn(&str) -> bool,
-    patience: Timeout,
-) -> String {
-    line_said_after(machine, before, patience, matches)
-        .unwrap_or_else(|said| panic!("no such line on the console:\n{}", tail(&said)))
-||||||| 9cf6fc58702b
-/// [`said`], of what the console said past its first `before` bytes (as
-/// [`plain`] gives them): a line a program says again once it is started
-/// anew, read of the run that said it last.
-pub(crate) fn said_after(
-    machine: &Machine,
-    before: usize,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
-    let until = Instant::now() + patience;
-    loop {
-        let said = plain(&machine.said());
-        if let Some(line) = said
-            .get(before..)
-            .unwrap_or_default()
-            .lines()
-            .find(|line| matches(line))
-        {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < until,
-            "no such line on the console:\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the console read every 500 ms for the line; the event it should wait on instead: the console's output, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
-=======
 /// Whether `line` is the compositor's statistics of its frames, which it
 /// says as it stops (`atomos_compositor::statistics`).
 pub(crate) fn statistics_line(line: &str) -> bool {
     line.contains("frames: ") && line.contains(" differing;")
->>>>>>> caa90019f4
 }
 
 /// `signal` sent to the compositor by `ada`, whose session it is, logged in
@@ -190,23 +120,15 @@ pub(crate) fn frames_of_a_session(
     key: &Path,
     checked: bool,
 ) -> String {
-    served(machine.watched());
+    served(machine.as_watched());
     let from = console_end(machine);
     if checked {
         signalled(port, key, CHECK_SIGNAL);
         let _ = console_past(
             machine,
-<<<<<<< 0f483eae02
-            |line| line.contains("the check of every frame against it drawn whole is on"),
-            Timeout::Answer,
-||||||| 9cf6fc58702b
-            |line| line.contains("the check of every frame against it drawn whole is on"),
-            Timeout::Answer.duration(),
-=======
             from,
-            ("the check switched on", Timeout::Answer.duration()),
+            ("the check switched on", Timeout::Answer),
             |said| said.contains("the check of every frame against it drawn whole is on"),
->>>>>>> caa90019f4
         );
     }
     // The apps the session started, drawn and still.
@@ -247,17 +169,9 @@ pub(crate) fn frames_of_a_session(
     signalled(port, key, "TERM");
     let console = console_past(
         machine,
-<<<<<<< 0f483eae02
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer,
-||||||| 9cf6fc58702b
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
-=======
         from,
-        ("the compositor's statistics", Timeout::Answer.duration()),
+        ("the compositor's statistics", Timeout::Answer),
         |said| said.lines().any(statistics_line),
->>>>>>> caa90019f4
     );
     let statistics = console
         .lines()

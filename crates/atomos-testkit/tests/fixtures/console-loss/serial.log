@@ -988,4 +988,4 @@ bounded login: [   23.323749] atomos-testd[680]: TESTD ok ssh:policy [ssh:-]		to
 [   56.012858] atomos-testd[680]: TESTD ok time:synchronised [time.servers:-]		took=10
 [   56.053170] atomos-testd[680]: TESTD ok time:sync_target [time:-]		took=40
 [   56.093795] atomos-testd[680]: TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=40
-[   56.094787] atomos-testd[680]: TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt
+[   56.094787] atomos-testd[680]: TESTD summary 248 answered, 0 failed, 7 elsewhere, 0 unbuilt, 0 unjudged

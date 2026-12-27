@@ -176,20 +176,11 @@ pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     // a PPPoE session's interface is made anew, under the same name, with
     // each session -- and `/sys` says what the network it was mounted in
     // has, which need not be this one.
-<<<<<<< 0f483eae02
-    let Some(index) = indexed(atomos_syscall::net::netdevice::name_to_index(&socket, name))? else {
+    let Some(index) = indexed(atomos_syscall_process::netdevice::name_to_index(
+        &socket, name,
+    ))?
+    else {
         return Ok(Vec::new());
-||||||| 9cf6fc58702b
-    let index = match atomos_syscall::net::netdevice::name_to_index(&socket, name) {
-        Ok(index) => index,
-        Err(atomos_syscall_process::Errno::NODEV) => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-=======
-    let index = match atomos_syscall_process::netdevice::name_to_index(&socket, name) {
-        Ok(index) => index,
-        Err(atomos_syscall_process::Errno::NODEV) => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
->>>>>>> caa90019f4
     };
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     let mut socket = Uninterrupted::new(Netlink(socket), Duration::from_secs(5));

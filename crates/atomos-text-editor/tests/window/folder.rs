@@ -584,18 +584,8 @@ fn followed() {
     place(root.path(), ".gitignore", "b.txt\ninner.txt\n");
     until_rows(&pane, "a rule written applied below too", &["sub", "a.txt"]);
     let rules = root.path().join(".gitignore");
-<<<<<<< 0f483eae02
     atomos_testkit::mode::set(&rules, 0o600).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
-||||||| 9cf6fc58702b
-    std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
-=======
-    std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
->>>>>>> caa90019f4
     assert_eq!(rows(&pane), ["sub", "a.txt"], "a mode changed the rules");
     std::fs::remove_file(&rules).unwrap_or_else(|error| panic!("{}", said(&error)));
     until_rows(

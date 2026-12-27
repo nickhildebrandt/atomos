@@ -458,7 +458,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
-<<<<<<< 0f483eae02
   - `Root::KernelParameters` -- what gives the kernel at every start a
     parameter only the running machine knows: the ARC's most, of its memory,
     and the host ID, of its machine ID ([storage](storage.md#the-arc),
@@ -484,24 +483,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     USB gate where the admission service failed for good (`OnFailure=`):
     the same switches, no capability, no device, no socket, Landlock's
     calls; it runs to its end.
-||||||| 9cf6fc58702b
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
-=======
-  - `Root::Sizing` -- what sizes one of the kernel's tables by the
-    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
-    decision 0054) and the connection table with the SYN proxy's thresholds
-    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
-    and the files of the image's that `systemd-sysctl` and the ruleset read
-    are root's, and none asks a capability of root, so the unit holds none
-    and may write those paths alone (`ReadWritePaths=`, beneath
-    `ProtectKernelTunables=yes`).
   - `Root::ConsoleHolder` -- the holder of a compositor's session's console
     (decision 0293, rule 2): the leader of a session of its own whose
     controlling terminal the console is, in root's name, which no process of
@@ -509,7 +490,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     console go to the person's processes as it ended. It holds the console's
     descriptor and nothing else. Keeps running among the machine's
     processes, so that it is the leader itself, with no socket of any family.
->>>>>>> caa90019f4
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,

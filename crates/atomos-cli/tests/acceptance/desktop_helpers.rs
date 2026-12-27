@@ -2,11 +2,14 @@
 
 //! The desktop's helpers held to their own oracles: a unit's name as a
 //! command line carries it, a setting's change as GLib serialises it, the
-//! apps that came up for the compositor serving, and a console's rest
-//! after a byte.
+//! apps that came up for the compositor serving, a console's rest after
+//! a byte, and the compositor's own count of its mode set's black.
+
+use std::time::Duration;
 
 use super::desktop::{
     FOR_THE_PICTURES, Setting, after, came_up_after_the_compositor, changeset, quoted,
+    shown_after_the_mode_set,
 };
 
 /// Verifies: R22.35. Technique: example. Oracle: the shell itself --
@@ -102,4 +105,24 @@ fn a_console_s_rest_after_a_byte_begins_at_a_whole_character() {
     assert_eq!(after(said, 4), "c\n");
     assert_eq!(after(said, said.len()), "");
     assert_eq!(after(said, said.len() + 1), "");
+}
+
+/// Technique: example over a recorded line -- develop's red run of
+/// 2026-12-25 (clocktwomodes, dev21-03, QEMU's standard VGA), whose
+/// compositor flipped 412 ms after its mode set's commit returned, the
+/// commit taking 190 ms. Oracle: the compositor's own words, as
+/// `atomos_compositor::kms` writes them: both times read back to the
+/// millisecond, said beside the pictures and never judged (CONTRIBUTING
+/// rule 45); none where the compositor said nothing of a mode set.
+#[test]
+fn the_compositor_s_count_of_its_mode_set_s_black_is_read_back() {
+    let said = "serving wayland-1\n\
+                [   14.700000] atomos-compositor[573]: Virtual-1 flipped to its first frame \
+                since its mode set 412 ms after the mode set's commit returned, which took \
+                190 ms\n";
+    assert_eq!(
+        shown_after_the_mode_set(said),
+        Some((Duration::from_millis(412), Duration::from_millis(190)))
+    );
+    assert_eq!(shown_after_the_mode_set("serving wayland-1\n"), None);
 }

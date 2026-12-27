@@ -194,16 +194,8 @@ fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
 /// CONTRIBUTING section 12b: each case of root's says why in its unit,
 /// runs as root by name, and either among the machine's processes, saying
 /// why where the build's audit reads it, or each process the first of a
-<<<<<<< 0f483eae02
-/// PID namespace of its own. The cases: the four cases of root's, each its
+/// PID namespace of its own. The cases: the five cases of root's, each its
 /// whole account compared; decided by systemd.exec(5) --
-||||||| 9cf6fc58702b
-/// PID namespace of its own. Technique: equivalence partitioning over the
-/// four cases, each its whole account compared. Oracle: systemd.exec(5) --
-=======
-/// PID namespace of its own. Technique: equivalence partitioning over the
-/// five cases, each its whole account compared. Oracle: systemd.exec(5) --
->>>>>>> caa90019f4
 /// `User=`, `Group=`, `PrivatePIDs=` (systemd 257) -- and systemd.unit(5),
 /// which reads past a key starting with `X-`.
 #[test]
@@ -264,7 +256,6 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
     }
 }
 
-<<<<<<< 0f483eae02
 /// Verifies: REQ-PERM-20, REQ-PERM-23. Technique: partition. Oracle: specification.
 ///
 /// CONTRIBUTING section 12b: root opens a local socket only where its
@@ -273,32 +264,11 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
 /// socket with a local one, with and without a `/run` of its own, and with
 /// the network beside one; a case of local sockets with the network and
 /// with netlink beside; and a case of its own namespace that keeps running
-/// -- with the sayable boundary beside each; decided by `pid_namespaces(7)`
-/// -- the first process of a namespace is given no signal it has no handler
-/// for -- and systemd.exec(5)'s `RestrictAddressFamilies=`.
-||||||| 9cf6fc58702b
-/// Requirement: section 12b -- root opens a local socket only where its
-/// case says why, never the network, and keeps running only among the
-/// machine's processes. Technique: equivalence partitioning -- a case of
-/// no socket with a local one, a case of local sockets with the network
-/// and with netlink beside, and a case of its own namespace that keeps
-/// running -- with the sayable boundary beside each. Oracle:
-/// `pid_namespaces(7)` -- the first process of a namespace is given no
-/// signal it has no handler for -- and systemd.exec(5)'s
+/// -- with the sayable boundary beside each, the power service's netlink
+/// and its run in a namespace of its own, ended by `SIGTERM`, among them;
+/// decided by `pid_namespaces(7)` -- the first process of a namespace is
+/// given no signal it has no handler for -- and systemd.exec(5)'s
 /// `RestrictAddressFamilies=`.
-=======
-/// Requirement: section 12b -- root opens a local socket only where its
-/// case says why, never the network, and keeps running only among the
-/// machine's processes. Technique: equivalence partitioning -- a case of
-/// no socket with a local one, a case of local sockets with the network
-/// and with netlink beside, and a case of its own namespace that keeps
-/// running -- with the sayable boundary beside each, the power service's
-/// netlink and its run in a namespace of its own, ended by `SIGTERM`,
-/// among them. Oracle:
-/// `pid_namespaces(7)` -- the first process of a namespace is given no
-/// signal it has no handler for -- and systemd.exec(5)'s
-/// `RestrictAddressFamilies=`.
->>>>>>> caa90019f4
 #[test]
 fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
     let root = |case: Root, kind: Kind, network: Network| ProgramManifest {

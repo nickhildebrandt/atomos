@@ -562,40 +562,8 @@ fn sent(
         ),
     )
     .expect("written");
-<<<<<<< 0f483eae02
-    let out = atomos_testkit::run::command("timeout")
-        .args([
-            "900",
-            "unshare",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "sh",
-        ])
-        .arg(&sent)
-        // Its script bounds itself (`timeout 900`), and took 298 s to 392 s
-        // in stage 2 on the build machines (2026-12-25): the scenario's
-        // quarter hour is its bound, not an answer's half minute.
-        .timeout(atomos_testkit::timeout::Timeout::Scenario)
-        .output()
-        .expect("unshare runs");
-||||||| 9cf6fc58702b
-    let out = atomos_testkit::run::command("timeout")
-        .args([
-            "900",
-            "unshare",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "sh",
-        ])
-        .arg(&sent)
-        .output()
-        .expect("unshare runs");
-=======
     let out = atomos_testkit::card::scripted(atomos_testkit::run::command("sh").arg(&sent))
         .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
->>>>>>> caa90019f4
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         out.status.success(),
@@ -633,6 +601,10 @@ fn namespaced(name: &str) {
             "--test-threads=1",
         ])
         .env(INSIDE, "1")
+        // Its run bounds itself (`timeout 900`), and its script took 298 s
+        // to 392 s in stage 2 on the build machines (2026-12-25): the
+        // scenario's quarter hour is its bound, not an answer's half minute.
+        .timeout(atomos_testkit::timeout::Timeout::Scenario)
         .output()
         .expect("unshare runs");
     let said = format!(

@@ -439,11 +439,6 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
     let shown = || windows().iter().any(gtk::prelude::WidgetExt::is_visible);
     let context = glib::MainContext::default();
     if activated.is_ok() {
-<<<<<<< 0f483eae02
-        main_loop::ran_until(Timeout::Answer, shown);
-||||||| 9cf6fc58702b
-        main_loop::ran_until(Instant::now() + Timeout::Answer.duration(), shown);
-=======
         // How the wait ended is what `shown` says below, by its finding: a
         // window found only at the bound is a window shown, which is what
         // this check asks.
@@ -452,7 +447,6 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
             &wait::Bound::on(&context, wait::LIVENESS.duration()),
             shown,
         );
->>>>>>> caa90019f4
     }
     // What the activation left pending, dispatched until nothing is, or
     // for SETTLING at most.

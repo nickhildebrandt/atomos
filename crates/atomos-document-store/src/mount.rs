@@ -33,10 +33,9 @@ use atomos_syscall::mount::{
     MountAttributes, fsconfig_create, fsconfig_set_flag, fsconfig_set_string, fsmount, fsopen,
 };
 use atomos_syscall::process::set_dumpable;
-use atomos_syscall::thread::{
-    CapabilitySet, CapabilitySets, UnshareFlags, set_capabilities, set_no_new_privs, unshare,
-};
+use atomos_syscall::thread::{CapabilitySet, CapabilitySets, set_capabilities, set_no_new_privs};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::thread::{UnshareFlags, unshare};
 
 /// The FUSE device.
 pub const DEVICE: &str = "/dev/fuse";

@@ -783,12 +783,13 @@ mod tests {
         assert_eq!(bounds_of(Stage::Format, &Work::default()), STEP);
     }
 
-    // Requirement: REQ-CI-655 (stage 2's rounds within twenty minutes) and
-    // decision 0051, "a limit in hours is justified where it is set".
-    // Technique: partition over the tier. Oracle: the stage's budgets --
-    // a change's rounds end within their budget, a test step's bound and
-    // the tests' build, a hung first run of them within that and not the
-    // release tier's night; the release tier's are measurement 0154's.
+    /// Verifies: REQ-CI-655, decision 0051. Technique: partition (over the tier). Oracle:
+    /// specification (the stage's budgets -- a change's rounds end within their budget, a test
+    /// step's bound and the tests' build, a hung first run of them within that and not the release
+    /// tier's night; the release tier's are measurement 0154's).
+    ///
+    /// REQ-CI-655 (stage 2's rounds within twenty minutes) and decision 0051, "a limit in hours is
+    /// justified where it is set".
     #[test]
     fn the_flakes_stage_is_bounded_by_its_tier_s_rounds() {
         let release = Work::asked(Tier::Release, |_| None);

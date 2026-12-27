@@ -50,19 +50,12 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-<<<<<<< 0f483eae02
 /// but a local one where its case answers or asks over one -- and, for
-/// the USB admission service alone, the kernel's device announcements on
-/// netlink beside its local ones, in a network namespace of its own -- and
-/// never the network (`Root::sockets`).
-||||||| 9cf6fc58702b
-/// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
-=======
-/// but a local one where its case answers or asks over one, netlink beside
-/// it where its case hears the kernel's announcements, and never the
-/// network (`Root::local_sockets`, `Root::hears_the_kernel`).
->>>>>>> caa90019f4
+/// the USB admission service, the kernel's device announcements on netlink
+/// beside its local ones, in a network namespace of its own; for the power
+/// service, netlink beside its local socket, where it hears the kernel's
+/// announcements of a power supply -- and never the network
+/// (`Root::sockets`, `Root::hears_the_kernel`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -76,13 +69,12 @@ pub enum User {
 /// first of one, a program is given
 /// no signal it has no handler for, which would change how a service that
 /// keeps running is stopped -- so root runs only what runs to its end, but
-/// the one case that handles its own stop (`Root::handles_its_stop`). The
+/// the cases that handle their own stop (`Root::handles_its_stop`). The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads; a case that keeps running in a namespace of its
-/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
+/// the build's audit reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -152,28 +144,6 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
-<<<<<<< 0f483eae02
-    /// What gives the kernel at every start a parameter only the running
-    /// machine knows -- the ARC's most, a share of its memory, and its host
-    /// ID, of its machine ID (decision 0054); the connection table and the
-    /// SYN proxy's thresholds, of its memory (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the host ID's file OpenZFS reads
-    /// and the files of the image's that `systemd-sysctl` and the ruleset
-    /// read, each written in place. None asks a capability of root -- the
-    /// file is the kernel's grant, root's to write -- so the unit holds none,
-    /// and may write those files and nothing else.
-    KernelParameters,
-||||||| 9cf6fc58702b
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
-    Sizing,
-=======
     /// What holds a compositor's session's virtual console for the
     /// session's life (decision 0293, rule 2): the leader of a session of its
     /// own whose controlling terminal the console is, so that no process of
@@ -196,16 +166,16 @@ pub enum Root {
     /// running, among no other process but its own: `SIGTERM`, read from a
     /// descriptor of its own, ends it.
     Power,
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
-    Sizing,
->>>>>>> caa90019f4
+    /// What gives the kernel at every start a parameter only the running
+    /// machine knows -- the ARC's most, a share of its memory, and its host
+    /// ID, of its machine ID (decision 0054); the connection table and the
+    /// SYN proxy's thresholds, of its memory (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the host ID's file OpenZFS reads
+    /// and the files of the image's that `systemd-sysctl` and the ruleset
+    /// read, each written in place. None asks a capability of root -- the
+    /// file is the kernel's grant, root's to write -- so the unit holds none,
+    /// and may write those files and nothing else.
+    KernelParameters,
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
     /// keeps, and nobody else may -- made by a user of the moment they
@@ -278,7 +248,11 @@ impl Root {
                 "it starts every container's processes, and signals and waits for them by their \
                  numbers",
             ),
-<<<<<<< 0f483eae02
+            Self::ConsoleHolder => Some(
+                "it leads the session whose controlling terminal the console is itself, the \
+                 process its unit's stop ends: never one of a PID namespace's that systemd's \
+                 process outside it would lead. It reads no process but its own",
+            ),
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -287,48 +261,23 @@ impl Root {
             | Self::Consoles
             | Self::KernelParameters
             | Self::ClusterAuthorities
+            | Self::Power
             | Self::Peripherals
             | Self::PeripheralsOpening => None,
         }
     }
 
     /// What it may reach beside nothing: local sockets alone (`AF_UNIX`),
-    /// for a case that answers or asks over one; the kernel's announcements
-    /// and local sockets, for the admission service. Never the network.
+    /// for a case that answers or asks over one, the power service's among
+    /// them; the kernel's announcements and local sockets, for the admission
+    /// service. Never the network.
     #[must_use]
     pub fn sockets(self) -> Option<Network> {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => Some(Network::Unix),
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => Some(Network::Unix),
             Self::Peripherals => Some(Network::KernelAndUnix),
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
-||||||| 9cf6fc58702b
-            Self::Storage
-            | Self::JournalRetention
-            | Self::HostKey
-            | Self::Update
-            | Self::VaultPassphrase
-            | Self::Consoles
-            | Self::Sizing
-            | Self::ClusterAuthorities => None,
-        }
-    }
-
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    #[must_use]
-    pub fn local_sockets(self) -> bool {
-        match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
-            // The container host reaches the network by its exception, and
-            // by nothing of its case (Q-550).
-=======
-            Self::ConsoleHolder => Some(
-                "it leads the session whose controlling terminal the console is itself, the \
-                 process its unit's stop ends: never one of a PID namespace's that systemd's \
-                 process outside it would lead. It reads no process but its own",
-            ),
->>>>>>> caa90019f4
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -337,20 +286,21 @@ impl Root {
             | Self::Consoles
             | Self::KernelParameters
             | Self::ClusterAuthorities
-<<<<<<< 0f483eae02
             | Self::ContainerHost
+            | Self::ConsoleHolder
             | Self::PeripheralsOpening => None,
         }
     }
 
     /// Whether it keeps running as the first of a PID namespace of its own,
     /// which no signal reaches that it has no handler for: a program that
-    /// reads systemd's `SIGTERM` itself, and is stopped by it. The one root
-    /// unit that keeps running among none of the machine's processes
-    /// (§12b).
+    /// reads systemd's `SIGTERM` itself, and is stopped by it
+    /// (`pid_namespaces(7)`) -- the admission service and the power service,
+    /// the root units that keep running among none of the machine's
+    /// processes (§12b).
     #[must_use]
     pub fn handles_its_stop(self) -> bool {
-        matches!(self, Self::Peripherals)
+        matches!(self, Self::Peripherals | Self::Power)
     }
 
     /// Whether it reads the kernel's module tables under `/usr/lib/modules`,
@@ -388,53 +338,21 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Power
             | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost => &[],
-||||||| 9cf6fc58702b
-            | Self::ContainerHost => false,
-=======
-            | Self::Power => None,
         }
     }
 
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    #[must_use]
-    pub fn local_sockets(self) -> bool {
-        match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
-            // The container host reaches the network by its exception, and
-            // by nothing of its case (Q-550).
-            Self::Storage
-            | Self::JournalRetention
-            | Self::HostKey
-            | Self::Update
-            | Self::VaultPassphrase
-            | Self::Consoles
-            | Self::ConsoleHolder
-            | Self::Sizing
-            | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
->>>>>>> caa90019f4
-        }
-    }
-
-    /// Whether it hears the kernel's announcements over netlink beside its
-    /// local sockets: the power service, of a power supply's coming and
-    /// going, argued above.
+    /// Whether it opens netlink beside the local sockets of its
+    /// [`Self::sockets`], to hear the kernel's announcements: the power
+    /// service, of a power supply's coming and going, argued above. (The
+    /// admission service's netlink is its network's,
+    /// [`Network::KernelAndUnix`].)
     #[must_use]
     pub fn hears_the_kernel(self) -> bool {
-        self == Self::Power
-    }
-
-    /// Whether its program ends at `SIGTERM`, which it handles -- the
-    /// signal systemd stops a unit with, and the one a first process of a
-    /// PID namespace is given only where it has a handler for it
-    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
-    /// its own.
-    #[must_use]
-    pub fn ends_at_its_stop(self) -> bool {
         self == Self::Power
     }
 
@@ -483,28 +401,16 @@ impl Root {
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
             }
-<<<<<<< 0f483eae02
-            Self::KernelParameters => {
-                "gives the kernel a parameter only the running machine knows: what it writes -- \
-                 a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
-                 is root's, and none asks a capability"
-||||||| 9cf6fc58702b
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
-=======
             Self::ConsoleHolder => {
                 "holds the session's console as the leader of its own session, which no \
                  process of the person's may end: a process in the person's name, as the \
                  compositor is, would let the console go to the person's processes as it ended \
                  (decision 0293)"
             }
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
->>>>>>> caa90019f4
+            Self::KernelParameters => {
+                "gives the kernel a parameter only the running machine knows: what it writes -- \
+                 a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
+                 is root's, and none asks a capability"
             }
             Self::Power => {
                 "writes the power profiles to the processors' and the firmware's settings, root's \

@@ -1391,7 +1391,7 @@ fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() 
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
-    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    use std::os::unix::fs::MetadataExt as _;
 
     let at = |datasets: &str| {
         build(
@@ -1428,11 +1428,8 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         std::fs::create_dir_all(root.join("home")).expect("made");
         if there {
             std::fs::create_dir(root.join("home/ada")).expect("made");
-            std::fs::set_permissions(
-                root.join("home/ada"),
-                std::fs::Permissions::from_mode(0o755),
-            )
-            .expect("opened as ZFS makes a dataset's top");
+            atomos_testkit::mode::set(root.join("home/ada"), 0o755)
+                .expect("opened as ZFS makes a dataset's top");
         }
         let applied = atomos_testkit::run::command("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))

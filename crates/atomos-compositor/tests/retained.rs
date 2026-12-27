@@ -80,14 +80,13 @@ impl Served {
         }
     }
 
-    /// The first line it says that `wanted` holds of, within
-    /// [`Timeout::Start`]: memcheck runs it some twenty times slower.
+    /// The first line it says that `wanted` holds of, each line it says
+    /// waited for within [`Timeout::Start`]: memcheck runs it some twenty
+    /// times slower.
     fn line(&self, wanted: impl Fn(&str) -> bool, what: &str) -> String {
-        let deadline = Instant::now() + Timeout::Start.duration();
         let mut said = String::new();
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.lines.recv_timeout(left) {
+            match atomos_testkit::waited::received(&self.lines, Timeout::Start) {
                 Ok(line) if wanted(&line) => return line,
                 Ok(line) => {
                     said.push_str(&line);
@@ -106,9 +105,12 @@ impl Served {
     fn stopped(mut self) -> bool {
         let pid = Pid::from_child(self.child.0.id()).expect("its process");
         kill_process(pid, Signal::TERM).expect("the signal sent");
-        let ended = run::ended(&self.child.0, Timeout::Start).expect("its end waited for");
-        let status = self.child.0.wait().expect("its status");
-        ended && status.success()
+        match run::reaped(&mut self.child.0, Timeout::Start) {
+            Ok(status) => status.success(),
+            // Killed at the bound, and reaped.
+            Err(error) if error.kind() == std::io::ErrorKind::TimedOut => false,
+            Err(error) => panic!("its end waited for: {}", atomos_error::said(&error)),
+        }
     }
 }
 

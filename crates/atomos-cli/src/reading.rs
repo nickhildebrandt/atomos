@@ -344,20 +344,10 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
         Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
             (named.to_owned(), Only::Every)
         }
-<<<<<<< 0f483eae02
         // An image built already -- a file, or a device that holds one -- is
         // booted as it is, whatever is beside it.
         Some(named) if named.exists() && !configuration(named)? => {
-            return Ok(Located::alone(Place::File(named.to_owned())));
-||||||| 9cf6fc58702b
-        // An image built already is booted as it is, whatever is beside it.
-        Some(named) if named.is_file() && !configuration(named)? => {
-            return Ok(Located::alone(Place::File(named.to_owned())));
-=======
-        // An image built already is booted as it is, whatever is beside it.
-        Some(named) if named.is_file() && !configuration(named)? => {
             return Ok(Given::Alone(Place::File(named.to_owned())));
->>>>>>> caa90019f4
         }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
@@ -367,13 +357,7 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-<<<<<<< 0f483eae02
                 _ => return Err(alone(named)),
-||||||| 9cf6fc58702b
-                _ => return alone(named).map(Located::alone),
-=======
-                _ => return alone(named).map(Given::Alone),
->>>>>>> caa90019f4
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {

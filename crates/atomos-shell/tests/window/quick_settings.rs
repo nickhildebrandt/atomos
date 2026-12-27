@@ -1430,11 +1430,12 @@ fn device_items(menu: &QuickSettingsMenu, item: Item, action: &str) -> Vec<(Stri
         .collect()
 }
 
+/// Verifies: R11.4. Technique: state-transition (a device come, the focused one gone). Oracle:
+/// observation (the window's focus, on the item of the device that had it, or the first where it is
+/// gone).
+///
+/// R11.4, everything reachable by keyboard -- the menu made again under a person in it.
 fn a_menu_of_devices_keeps_its_focus_as_devices_come_and_go() {
-    // Requirement: R11.4, everything reachable by keyboard -- the menu made
-    // again under a person in it. Technique: state transition (a device
-    // come, the focused one gone). Oracle: the window's focus, on the item
-    // of the device that had it, or the first where it is gone.
     let owners = laptop();
     let (state, _) = state();
     let model = followed(&state);

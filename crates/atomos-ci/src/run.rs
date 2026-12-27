@@ -1331,16 +1331,6 @@ mod tests {
         );
     }
 
-<<<<<<< 0f483eae02
-    /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
-    ///
-    /// Decision 0154, a finding names what failed and how; the CI's, the job,
-    /// its deadline, how long it ran and its log. The partition: the outcomes.
-||||||| 9cf6fc58702b
-    // Requirement: decision 0154, a finding names what failed and how;
-    // the CI's, the job, its deadline, how long it ran and its log.
-    // Technique: partition over the outcomes. Oracle: the outcome's words.
-=======
     // Verifies: REQ-CI-785 (decisions 0051 and 0200, every job held to its
     // deadline): a job whose program ended later than its deadline overran
     // it, however late the supervisor's look that learnt its end. Technique: state transition,
@@ -1378,6 +1368,7 @@ mod tests {
             relayed: 0,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
+            records: None,
         };
         let done = ended(&Work::Rules(Set::Lint), &mut slot, false)
             .expect("looked")
@@ -1390,10 +1381,10 @@ mod tests {
         assert!(overrun.ran > deadline.within, "{:?}", overrun.ran);
     }
 
-    // Requirement: decision 0154, a finding names what failed and how;
-    // the CI's, the job, its deadline, how long it ran and its log.
-    // Technique: partition over the outcomes. Oracle: the outcome's words.
->>>>>>> caa90019f4
+    /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
+    ///
+    /// Decision 0154, a finding names what failed and how; the CI's, the job,
+    /// its deadline, how long it ran and its log. The partition: the outcomes.
     #[test]
     fn an_overrun_is_a_failure_said_with_its_deadline_its_time_and_its_log() {
         let overrun = Overrun {

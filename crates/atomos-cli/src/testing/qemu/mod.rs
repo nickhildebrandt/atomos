@@ -73,6 +73,7 @@ use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_ended_by, pidfd_ope
 use atomos_syscall_process::process::Pid;
 
 use super::daemon_line::Line;
+use super::ended::daemon_ended;
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
@@ -470,6 +471,12 @@ pub(crate) struct Running {
     /// Whether a reboot it asks for still starts it again in place: until
     /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
     staged: bool,
+    /// Where in what it said each reboot or stop the test ordered began,
+    /// and where the order ended -- none while it stands: a reboot it asks
+    /// for that starts it again in place ([`Self::reboots_in_place`]), the
+    /// staged start's among them. Its daemon's clean end within one is that
+    /// stop's, never the daemon's death ([`daemon_ended`]).
+    ordered: std::cell::RefCell<Vec<(usize, Option<usize>)>>,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's, as it was written for it (decisions 0063, 0102).
     secure_boot: (Verdict, PathBuf),
@@ -555,6 +562,11 @@ impl Machine<'_> {
             daemon,
             clock: self.clock,
             staged: matches!(self.vault, Some(Opened::Staged(_))),
+            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Staged(_))) {
+                vec![(0, None)]
+            } else {
+                Vec::new()
+            }),
             secure_boot: (self.firmware.secure_boot, readied.variables),
         })
     }
@@ -738,7 +750,19 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<(), Error> {
-        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))
+        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))?;
+        // Where the order begins or ends in what its console said: as much
+        // as it has said, read as [`Self::console`] reads it.
+        let at =
+            String::from_utf8_lossy(&std::fs::read(self.serial.path()).unwrap_or_default()).len();
+        let mut ordered = self.ordered.borrow_mut();
+        match (in_place, ordered.last_mut()) {
+            (true, Some((_, None))) => {}
+            (true, _) => ordered.push((at, None)),
+            (false, Some((_, to @ None))) => *to = Some(at),
+            (false, _) => {}
+        }
+        Ok(())
     }
 
     /// Its hypervisor asked as `asking` asks it, at its socket's address --
@@ -1074,7 +1098,7 @@ impl Running {
                     self.reboots_in_place(false)?;
                     self.staged = false;
                 }
-                let (halted, console) = {
+                let (halted, gone, console) = {
                     let console = self.serial.text();
                     self.held_to_its_verdict(&console)?;
                     if let Some(typing) = &mut self.typing {
@@ -1084,6 +1108,7 @@ impl Running {
                     }
                     (
                         console.contains(HALTED),
+                        daemon_ended(&console, &self.ordered.borrow()),
                         (heard == Heard::Console).then(|| console.into_owned()),
                     )
                 };
@@ -1111,6 +1136,13 @@ impl Running {
                 if halted {
                     bail!(
                         "{} halted before {waiting_for}{}",
+                        self.name,
+                        self.last_words()
+                    );
+                }
+                if let Some(ended) = gone {
+                    bail!(
+                        "{}'s test daemon ended before {waiting_for}: {ended}{}",
                         self.name,
                         self.last_words()
                     );

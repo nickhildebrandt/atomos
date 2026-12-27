@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-<<<<<<< 0f483eae02
+//! Verifies: R22.41. Technique: syntax. Oracle: invariant.
+//!
 //! A display's EDID as `atomos_hardware::edid` reads it -- the one reader,
 //! which the hardware test harness's display capture reads and scrubs a
 //! panel with and the compositor reads a connector's `EDID` property with
@@ -11,37 +12,10 @@
 //! descriptor's text `0`, its extension blocks and all else it says as
 //! they were, and a scrub of it is itself; one with a `DisplayID`
 //! extension, whose own serial is not read, is refused instead.
-||||||| 9cf6fc58702b
-//! A monitor's EDID as the compositor reads it from a connector's `EDID`
-//! property, through `atomos_compositor::monitor::edid::read`
-//! (CONTRIBUTING.md 7: every parser boundary). What is checked: it reads or
-//! refuses, never panics; the base block alone decides what is read, the
-//! bytes after it only counted; the maker is three letters of the PNP
-//! alphabet or `?`; a name and a serial text are printable ASCII of at most
-//! the thirteen bytes a descriptor holds, without padding; a size is of
-//! whole millimetres both ways; a timing's totals reach its picture.
-=======
-//! Verifies: R22.41. Technique: syntax. Oracle: invariant.
-//!
-//! A monitor's EDID as the compositor reads it from a connector's `EDID`
-//! property, through `atomos_monitor::edid::read`
-//! (CONTRIBUTING.md 7: every parser boundary). What is checked: it reads or
-//! refuses, never panics; the base block alone decides what is read, the
-//! bytes after it only counted; the maker is three letters of the PNP
-//! alphabet or `?`; a name and a serial text are printable ASCII of at most
-//! the thirteen bytes a descriptor holds, without padding; a size is of
-//! whole millimetres both ways; a timing's totals reach its picture.
->>>>>>> caa90019f4
 //!
 //! Checksums: the one-byte sum to nought that ends EDID's base block.
 
-<<<<<<< 0f483eae02
 use atomos_hardware::edid::{BLOCK, DISPLAY_ID, Edid, read};
-||||||| 9cf6fc58702b
-use atomos_compositor::monitor::edid;
-=======
-use atomos_monitor::edid;
->>>>>>> caa90019f4
 
 /// What a scrub leaves as it was: all that is read but the serials.
 fn unscrubbed(edid: &Edid) -> impl PartialEq + std::fmt::Debug {

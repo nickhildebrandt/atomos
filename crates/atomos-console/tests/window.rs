@@ -28,16 +28,8 @@ use atomos_console_model::status::Status;
 use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
-<<<<<<< 0f483eae02
-use atomos_desktop_testkit::main_loop::{settled, until};
-use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
-||||||| 9cf6fc58702b
-use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
-use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
-=======
-use atomos_desktop_testkit::wait::{drained, ran_for, until};
+use atomos_desktop_testkit::wait::{drained, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
->>>>>>> caa90019f4
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
@@ -206,7 +198,6 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
-<<<<<<< 0f483eae02
 /// Waits until the host's service has answered a ping of the Console's
 /// own connection, sent now, and what came before it has run. The service
 /// answers on one connection, one call after another, so its answers to
@@ -264,15 +255,6 @@ fn inspected_past(before: usize) {
     host_answered_behind();
 }
 
-||||||| 9cf6fc58702b
-/// Runs the main context for `time`.
-fn waited(time: Duration) {
-    ran_for(time);
-    settled();
-}
-
-=======
->>>>>>> caa90019f4
 /// Every widget under `root`, depth first.
 fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
@@ -1055,13 +1037,7 @@ fn stray_ends() {
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
-<<<<<<< 0f483eae02
     owner_checked_past(before);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(800));
-=======
-    ran_for(Duration::from_millis(800));
->>>>>>> caa90019f4
     assert!(
         !tab.ended(),
         "an end a stranger says, in its form or another"
@@ -1083,13 +1059,7 @@ fn stray_ends() {
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
-<<<<<<< 0f483eae02
     owner_checked_past(before);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(800));
-=======
-    ran_for(Duration::from_millis(800));
->>>>>>> caa90019f4
     assert!(!tab.ended(), "an end said while the owner is no image's");
     let unchecked = journal::awaited(Sought::Failure(
         "an end of a shell said by another name was not checked",
@@ -1131,7 +1101,6 @@ fn restarted() {
     Host::get().restart();
     Host::get().state().status = Status::REMOTE;
     typed(&first, "x");
-<<<<<<< 0f483eae02
     let connection = application
         .dbus_connection()
         .expect("the Console's connection");
@@ -1148,11 +1117,6 @@ fn restarted() {
         Some(None),
         "no inspection from an owner the check refuses"
     );
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(800));
-=======
-    ran_for(Duration::from_millis(800));
->>>>>>> caa90019f4
     assert_eq!(
         first.status(),
         0,
@@ -1194,14 +1158,8 @@ fn closed_while_checked() {
     let view = window.tab_view();
     view.close_page(&view.page(&tab));
     until("the tab closes", || tab.root().is_none());
-<<<<<<< 0f483eae02
     owner_checked_past(before);
     host_answered_behind();
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(200));
-=======
-    ran_for(Duration::from_millis(200));
->>>>>>> caa90019f4
     assert!(
         Host::get().state().opened.is_empty(),
         "no shell for a closed tab"
@@ -1731,24 +1689,12 @@ fn clipboard_without_text() {
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
     act(&tab, "term.paste");
-<<<<<<< 0f483eae02
     read_behind(&clipboard);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(200));
-=======
-    ran_for(Duration::from_millis(200));
->>>>>>> caa90019f4
     clipboard
         .set_content(None::<&gtk::gdk::ContentProvider>)
         .expect("cleared");
     act(&tab, "term.paste");
-<<<<<<< 0f483eae02
     read_behind(&clipboard);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(200));
-=======
-    ran_for(Duration::from_millis(200));
->>>>>>> caa90019f4
     closed();
 }
 
@@ -1794,13 +1740,7 @@ fn refusals() {
         state.inspected
     };
     typed(&tab, "echo refused\n");
-<<<<<<< 0f483eae02
     inspected_past(before);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(800));
-=======
-    ran_for(Duration::from_millis(800));
->>>>>>> caa90019f4
     assert_eq!(tab.status(), 0);
     let before = {
         let mut state = Host::get().state();
@@ -1809,13 +1749,7 @@ fn refusals() {
         state.inspected
     };
     typed(&tab, "echo malformed\n");
-<<<<<<< 0f483eae02
     inspected_past(before);
-||||||| 9cf6fc58702b
-    waited(Duration::from_millis(800));
-=======
-    ran_for(Duration::from_millis(800));
->>>>>>> caa90019f4
     assert_eq!(tab.status(), 0, "an answer of another form is no status");
     let malformed = window.add_tab(None, None, Some("Malformed"));
     until("the malformed answer", || malformed.ended());

@@ -739,6 +739,10 @@ impl Started {
     /// # Errors
     ///
     /// [`Error::Start`], with why `watch` made no thread.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's driver reaps its own child it has just killed with its group, whose end comes at once -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn watched(
         said: String,
         mut child: Child,
@@ -782,10 +786,6 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
     pub fn ended(&mut self) -> Result<bool, std::io::Error> {
         self.ended_at().map(|end| end.is_some())
     }
@@ -797,6 +797,10 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub fn ended_at(&mut self) -> Result<Option<Instant>, std::io::Error> {
         if self.time_of_end.is_none() {
             let ended = match self.group {
@@ -1129,12 +1133,8 @@ impl Started {
 
 #[cfg(test)]
 mod tests {
-<<<<<<< 0f483eae02
-    use std::os::fd::OwnedFd;
-||||||| 9cf6fc58702b
-=======
     use std::ffi::OsStr;
->>>>>>> caa90019f4
+    use std::os::fd::OwnedFd;
     use std::time::{Duration, Instant};
 
     use atomos_syscall::fs::inotify::WatchFlags;
@@ -1482,63 +1482,28 @@ mod tests {
         assert!(spent < Duration::from_millis(100), "{spent:?}");
     }
 
-<<<<<<< 0f483eae02
-    /// Verifies: REQ-CI-13. Technique: state-transition. Oracle: specification (its own
-    /// status).
+    /// Verifies: REQ-CI-13, REQ-CI-785. Technique: state-transition,
+    /// boundary-value. Oracle: specification (its own status, and the time
+    /// of its end as its watcher took it).
     ///
-    /// A program that ended before its deadline is not signalled, nor said to
-    /// have overrun: ended and unreaped, then reaped, as the deadline goes by.
-||||||| 9cf6fc58702b
-    // Requirement: a program that ended before its deadline is not
-    // signalled, nor said to have overrun. Technique: state transition
-    // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
-    // its own status.
-=======
-    // Verifies: REQ-CI-785. A program that ended by its deadline is not
-    // signalled, nor said to have overrun, however late the look that
-    // learnt its end: it is judged by the time of its end. Technique: state transition (ended and unreaped, then
-    // reaped, each look at or past the deadline) and boundary value (a
-    // deadline at its end, and one half as long). Oracle: its own status,
-    // and the time of its end as its watcher took it.
->>>>>>> caa90019f4
+    /// A program that ended by its deadline is not signalled, nor said to
+    /// have overrun, however late the look that learnt its end: it is judged
+    /// by the time of its end. Ended and unreaped, then reaped, each look at
+    /// or past the deadline; a deadline at its end, and one half as long.
     #[test]
     fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
         let (mut started, _directory) = ready("echo ready; exit 5");
-<<<<<<< 0f483eae02
         assert!(
             ended_within(started.child.id(), Timeout::Answer).expect("its end waited for"),
             "it never ended within Timeout::Answer"
         );
         assert!(started.ended().expect("looked"));
-        started.hold_to(Duration::ZERO).expect("held");
-||||||| 9cf6fc58702b
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "it never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        started.hold_to(Duration::ZERO).expect("held");
-=======
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "it never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
         // The deadline it met to the nanosecond, gone by before this look;
         // and one before its end, which it ran past.
         let ended_at = started.time_of_end.expect("its end's time");
         assert!(ended_at <= Instant::now(), "never later than the look");
         let within = ended_at.duration_since(started.began);
         started.hold_to(within).expect("held");
->>>>>>> caa90019f4
         assert!(!started.asked());
         assert!(!started.overran(within));
         assert!(started.overran(within / 2));
@@ -1596,12 +1561,13 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0200, the CI says why a wait failed and never
-    /// makes up an answer: a watcher that panicked passes its panic on to
-    /// whatever learns the program's end, never a time of its own; the
-    /// program is still reaped. Technique: error guessing, the watcher
-    /// replaced by one that panics. Oracle: the panic's own message, caught
-    /// where the end is learnt, and the program's own status.
+    /// Verifies: decision 0200. Technique: fault-injection (the watcher replaced by one that
+    /// panics). Oracle: observation (the panic's own message, caught where the end is learnt, and
+    /// the program's own status).
+    ///
+    /// Decision 0200, the CI says why a wait failed and never makes up an answer: a watcher that
+    /// panicked passes its panic on to whatever learns the program's end, never a time of its own;
+    /// the program is still reaped.
     #[test]
     fn a_watcher_s_panic_reaches_whatever_learns_the_end() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1718,36 +1684,12 @@ mod tests {
             .collect();
         assert_eq!(members.len(), 1, "the deaf child alone");
         started.hold_to(Duration::ZERO).expect("held");
-<<<<<<< 0f483eae02
-        assert!(started.overran());
+        assert!(started.overran(Duration::ZERO));
         assert!(
             ended_within(started.child.id(), Timeout::Answer).expect("its end waited for"),
             "the leader never ended within Timeout::Answer"
         );
         assert!(started.ended().expect("looked"));
-||||||| 9cf6fc58702b
-        assert!(started.overran());
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "the leader never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the leader's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
-=======
-        assert!(started.overran(Duration::ZERO));
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "the leader never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the leader's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
->>>>>>> caa90019f4
         assert!(left_in(group), "the deaf child outlived its leader");
         assert_eq!(
             started.wait(Duration::ZERO, None).expect("waited"),

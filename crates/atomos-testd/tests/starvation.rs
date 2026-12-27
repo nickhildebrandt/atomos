@@ -97,9 +97,8 @@ fn a_flood_of_made_up_clients_is_sent_and_its_offers_counted() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn namespaced(manner: &str) {
-    let ran = atomos_testkit::run::command("timeout")
-        .arg(Timeout::Scenario.duration().as_secs().to_string())
-        .args(["unshare", "--user", "--map-root-user", "--mount", "--net"])
+    let ran = atomos_testkit::run::command("unshare")
+        .args(["--user", "--map-root-user", "--mount", "--net"])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args([
             "--exact",
@@ -109,8 +108,11 @@ fn namespaced(manner: &str) {
             "--test-threads=1",
         ])
         .env(INSIDE, manner)
+        // A flood and its counts, in a namespace of their own: a scenario's
+        // time, not an answer's.
+        .timeout(Timeout::Scenario)
         .output()
-        .expect("unshare runs");
+        .unwrap_or_else(|error| panic!("{manner}: {}", atomos_error::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&ran.stdout),

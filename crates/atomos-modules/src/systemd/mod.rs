@@ -1224,11 +1224,6 @@ impl Module for SystemdUnit {
 pub(crate) mod tests {
     use atomos_program_manifest::BASELINE;
 
-<<<<<<< 0f483eae02
-    /// A generator of atomos's is placed one way, a link of its
-||||||| 9cf6fc58702b
-    /// Requirement: a generator of atomos's is placed one way, a link of its
-=======
     /// The unit `file`, as the image's `systemd-analyze security` --
     /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
     /// under a root of its own, beside a stand-in for each program it runs.
@@ -1267,8 +1262,7 @@ pub(crate) mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
->>>>>>> caa90019f4
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:

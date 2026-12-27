@@ -154,13 +154,7 @@ fn a_daemon_that_answers_late_ends_the_attempt() {
     // the main context is ready now and is run by the settling: nothing a
     // while could add.
     rig.peer.reply(&password());
-<<<<<<< 0f483eae02
-    settled();
-||||||| 9cf6fc58702b
-    for_a_while(Duration::from_millis(50));
-=======
-    ran_for(Duration::from_millis(50));
->>>>>>> caa90019f4
+    drained();
     assert_eq!(rig.message(), "Authentication error");
 }
 

@@ -242,7 +242,10 @@ as a deletion);
 > namespace of the workload that claims it (roadmap M19.29; decision 0148
 > as amended 2026-12-25), each mount is kept as `mount <workload>/<volume>`,
 > and taking that workload out or renaming it is counted. The class's
-> limits are unchanged, 10/20.
+> limits are unchanged, 10/20. (Open since 2026-12-27: where several
+> administrators are trusted, this consent `counted` contradicts the
+> owner's four eyes on deletions above, D-20261224-1452, whose words the
+> coordinator ruled win; queue block `01-deletionconsent` carries it.)
 
 > **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
 > the coordinator's ruling D-20261225-1325): **the brake is judged before

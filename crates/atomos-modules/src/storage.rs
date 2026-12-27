@@ -102,19 +102,9 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
-<<<<<<< 0f483eae02
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, HOSTID_UNIT, Key,
+    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, HOSTID_UNIT, Key, Owner,
     POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
     import_unit, journal_reservation_said, key_unit, reserve_unit,
-||||||| 9cf6fc58702b
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
-    journal_reservation_said, key_unit, reserve_unit,
-=======
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Owner, POOL_PROPERTIES,
-    Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
-    journal_reservation_said, key_unit, reserve_unit,
->>>>>>> caa90019f4
 };
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE,

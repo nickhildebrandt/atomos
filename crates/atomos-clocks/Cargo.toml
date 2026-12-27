@@ -23,6 +23,9 @@ libraries = [
     "libglib-2.0.so.0",
     "libgobject-2.0.so.0",
     "libgraphene-1.0.so.0",
+    "libgstpbutils-1.0.so.0",
+    "libgstreamer-1.0.so.0",
+    "libgstvideo-1.0.so.0",
     "libgtk-4.so.1",
     "libm.so.6",
 ]

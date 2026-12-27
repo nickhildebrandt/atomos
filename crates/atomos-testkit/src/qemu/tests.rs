@@ -20,19 +20,10 @@ use atomos_syscall::fs::inotify::WatchFlags;
 
 use super::workspaces::named_for;
 use super::{
-<<<<<<< 0f483eae02
-    Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-    deeper_than_an_address, described, drained, emulated, enclosing, esp, failing, heard,
-||||||| 9cf6fc58702b
-    Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-    deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-    plain, prepared, serial_number, socket_opened, stopped, user_network, waited, whole_lines,
-=======
     Firmware, Machine, PoweredOn, Served, asked, bench, beside, booted_from, card, connected,
-    credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
->>>>>>> caa90019f4
-    manufactured, plain, prepared, serial_number, socket_opened, stopped, user_network, waited,
-    whole_lines,
+    credential, deeper_than_an_address, described, drained, emulated, enclosing, esp, failing,
+    heard, manufactured, plain, prepared, serial_number, socket_opened, stopped, user_network,
+    waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -901,7 +892,6 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
     assert!(told.contains("before it halted;"), "{told}");
 }
 
-<<<<<<< 0f483eae02
 /// `pieces` appended to the log at `serial`, each by a write of its own,
 /// by a thread of its own, once `begun` says so.
 fn said_when(
@@ -1085,21 +1075,30 @@ fn a_point_of_a_boot_is_reached_as_its_line_is_said() {
     assert!(started.elapsed() < crate::timeout::Timeout::Boot.duration());
     assert_eq!(unreached.marker, "never said");
     assert_eq!(unreached.said, format!("[    1.000000] booting\n{SERVED}"));
-||||||| 9cf6fc58702b
-=======
+}
+
 /// Equivalence classes -- the claims told, the wait ended before them --
-/// with the session watched from power-on in each. Oracle: the serial log
-/// written beforehand, the layers claim's id in the failure, and whether
-/// the session was made.
+/// with the session watched from power-on in each. Oracle: the daemon's
+/// line written beforehand, the layers claim's id in the failure, and
+/// whether the session was made.
 /// Verifies: M0.455
 #[test]
 fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    // Every machine's kernel says what it found of Secure Boot first.
-    let said = "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve 12 ms\n\
-                TESTD summary 1 answered\n";
-    let machine = running_having_said(temporary.path(), said);
-    assert_eq!(machine.claims_told().said(), said);
+    // Every machine's kernel says what it found of Secure Boot first; its
+    // daemon's answers come on its own line.
+    let answers = [
+        "TESTD round 1",
+        "TESTD ok layers:lower_layers_serve [layers:1]",
+        "TESTD summary 1 answered",
+    ];
+    let said = answers.map(|line| format!("{line}\n")).concat();
+    let machine = running(
+        temporary.path(),
+        "[    0.000000] Secure boot enabled\n",
+        &records(&answers),
+    );
+    assert_eq!(machine.claims_told().said(), said.as_str());
     let before = std::time::Instant::now();
     let watched = PoweredOn::new(machine, |machine, told| (machine.pid(), told));
     assert!(watched.powered_on() >= before);
@@ -1111,13 +1110,11 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     );
     assert!(shown.ends_with(", .. }"), "{shown}");
     let (session_s, told) = watched.session();
-    assert_eq!((session_s, told.said()), (pid, said));
+    assert_eq!((session_s, &**told.said()), (pid, said.as_str()));
 
     let ended = tempfile::tempdir().expect("a directory of the test's own");
-    let machine = ended_before_its_line(
-        ended.path(),
-        "[    0.000000] Secure boot enabled\nTESTD ok layers:lower_layers_serve\n",
-    );
+    let machine = ended_before_its_line(ended.path(), "[    0.000000] Secure boot enabled\n");
+    std::fs::write(ended.path().join(super::TESTD_LOG), records(&answers[..2])).expect("its log");
     let made = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let making = std::sync::Arc::clone(&made);
     let watched = PoweredOn::new(machine, move |_, _| {
@@ -1129,10 +1126,10 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     });
     assert!(
         told.starts_with(
-            "the machine did not say \"TESTD summary\", the end of the claims it runs at boot \
-             -- among them layers:lower_layers_serve, which stops the person's session and \
-             starts it anew, so that a test acting on the session now would race it before \
-             QEMU ended;"
+            "the machine's daemon did not say \"TESTD summary\", the end of the claims it runs \
+             at boot -- among them layers:lower_layers_serve, which stops the person's session \
+             and starts it anew, so that a test acting on the session now would race it; its \
+             line said:\nTESTD round 1\nTESTD ok layers:lower_layers_serve [layers:1]\n"
         ),
         "{told}"
     );
@@ -1148,7 +1145,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     });
     assert_eq!(
         watched
-            .power_off(crate::timeout::Timeout::Answer.duration())
+            .power_off(crate::timeout::Timeout::Answer)
             .expect("powered off"),
         serving
     );
@@ -1200,13 +1197,10 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
         }
         asked
     });
-    let watched = machine.watched();
+    let watched = machine.as_watched();
     assert_eq!(watched.said(), said);
     assert_eq!(
-        watched.until(
-            &["serving wayland-1"],
-            crate::timeout::Timeout::Answer.duration()
-        ),
+        watched.until(&["serving wayland-1"], crate::timeout::Timeout::Answer),
         said
     );
     assert_eq!(watched.pid(), machine.pid());
@@ -1217,7 +1211,6 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
         qemu.join().expect("answered"),
         ["qmp_capabilities", "screendump"]
     );
->>>>>>> caa90019f4
 }
 
 #[test]

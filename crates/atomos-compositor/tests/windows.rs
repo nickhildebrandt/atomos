@@ -1984,9 +1984,11 @@ fn after_a_first_frame_drawn_late_each_blank_shows_the_passage_a_refresh_further
 }
 
 proptest! {
-    // Each case is a session of its own; sixteen reach every rate below
-    // and costs across five refreshes.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        16,
+        "Each case is a session of its own; sixteen reach every rate below and costs across five \
+        refreshes."
+    ))]
 
     /// Whatever the first frame drawn costs, up to five refreshes, on any
     /// of the monitors' common rates, each blank from its presentation on

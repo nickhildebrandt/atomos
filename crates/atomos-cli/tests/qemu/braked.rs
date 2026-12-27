@@ -12,9 +12,10 @@
 //! owner, 2026-12-24 14:52). And on the one member of a site's cluster
 //! (decision 0097 as amended 2026-12-25, the machine an executor of
 //! `deletions`): a version that takes out eleven of the entries the running
-//! version keeps its workloads' data in blocked and said, nothing written;
-//! one that takes out ten written, counted and started. Each boots a
-//! machine of `acceptance::slots`.
+//! version keeps its workloads' data in written past the limit, each
+//! deletion named and every administrator alerted, as its signer is an
+//! owner whom no count blocks; one that takes out ten written, counted and
+//! started. Each boots a machine of `acceptance::slots`.
 
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -418,28 +419,44 @@ fn deletions_said(counted: usize) -> String {
     )
 }
 
-/// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
+/// Verifies: REQ-UPDATE-237, REQ-UPDATE-191. Technique: boundary-value.
 /// Oracle: specification.
 #[test]
-fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
+fn a_member_s_version_that_takes_out_eleven_entries_is_written_past_the_limit_and_alerted() {
     // Decision 0097 as amended 2026-12-25, stage 3: the one member of a
     // site's cluster, etcd's data on its pool, runs a version that keeps
     // twelve buckets. A version that takes out eleven of them -- one past
-    // the hour's limit of ten deletions of one administrator -- is pushed:
-    // the publication says the machine refused it, and the machine that
-    // its brake holds the eleven deletions, each named, and keeps the
-    // version it runs, none of the new one's files asked for.
+    // the hour's limit of ten deletions of one administrator -- is pushed.
+    // Its signer, the project's one administrator, is an owner, whom no
+    // count blocks (decision 0097 as amended 2026-12-24, the owner's rule
+    // of 14:52): the machine counts the eleven deletions, each named, says
+    // them past the limit at the highest priority, alerted until a second
+    // person acknowledges them, and writes and starts the version.
     let at = workspace();
     let update = a_member_taking_out(&at, 11);
     let Started { machine, port } = update.started(&at);
     held_as_a_member(&first_reported(&machine), &[]);
-    let blocked = pushed_and_blocked(&update, (&machine, port), &update.after);
+    let publishing = update.publishing(port);
+    let (said, answered) = started_into_the_update(&machine, &update);
     assert!(
-        blocked.contains(&deletions_said(11)),
+        said.contains(&format!(
+            "{} passes the velocity brake past a limit -- {}: it is written, as no count \
+             blocks an owner",
+            update.after,
+            deletions_said(11)
+        )),
         "{}:\n{}",
         deletions_said(11),
-        tail(&blocked)
+        tail(&said)
     );
+    assert!(
+        said.contains("every administrator is alerted until a second acknowledges it"),
+        "{}",
+        tail(&said)
+    );
+    held_as_a_member(&answered, &["updates:blessed"]);
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
 }
 
 /// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
@@ -471,11 +488,12 @@ fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started(
     // The breaker of the eleven's claim, on a machine's own words: these
     // are what a brake that counts ten says -- the words of one that
     // counts one entry too few of the eleven, the eleventh bucket left
-    // out, and writes it -- and the eleven's claim holds a machine to the
-    // eleven, every bucket named, which they never say.
+    // out, and writes it as within the limit -- and the eleven's claim
+    // holds a machine to the eleven, every bucket named and past the
+    // limit, which they never say.
     assert!(!said.contains(&deletions_said(11)), "{}", tail(&said));
     assert!(
-        !said.contains("the velocity brake holds its acts"),
+        !said.contains("passes the velocity brake past a limit"),
         "{}",
         tail(&said)
     );

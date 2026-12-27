@@ -244,16 +244,12 @@ members = [
     "crates/atomos-pam",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
-<<<<<<< 0f483eae02
     "crates/atomos-git-configuration",
     "crates/atomos-suite-report",
     "crates/atomos-operations",
     "crates/atomos-user-database",
-||||||| 9cf6fc58702b
-=======
     "crates/atomos-desktop-entry",
     "crates/atomos-statistics",
->>>>>>> caa90019f4
     "crates/atomos-system-clock",
     "crates/atomos-status",
     "crates/atomos-diff",
@@ -701,14 +697,10 @@ atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
-<<<<<<< 0f483eae02
 atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
 atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0" }
-||||||| 9cf6fc58702b
-=======
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
->>>>>>> caa90019f4
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a

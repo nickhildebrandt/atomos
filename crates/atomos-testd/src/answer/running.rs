@@ -6,6 +6,7 @@
 //! program kept running to be talked to; and `date`, asked of a zone.
 
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_error::said;
 use atomos_test_world::patience::patience_of;
@@ -34,17 +35,20 @@ const ITSELF: &str = "/proc/self/exe";
 /// by the daemon's own run, before it starts any ([`weighing`]). A process
 /// never told, a test of the daemon's parts, starts its programs at its own
 /// weight.
-static WEIGHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WEIGHING: AtomicBool = AtomicBool::new(false);
 
 /// Every program from here on started through [`ITSELF`] as [`WEIGHED`], at
 /// [`WEIGHT`].
 pub(crate) fn weighing() {
-    WEIGHING.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Ordering: Relaxed -- a flag that publishes no other data, stored before the
+    // daemon starts a program or a thread, so a thread's start orders it before every read.
+    WEIGHING.store(true, Ordering::Relaxed);
 }
 
 /// Whether this process was told to weigh what it starts ([`weighing`]).
 fn weighs() -> bool {
-    WEIGHING.load(std::sync::atomic::Ordering::Relaxed)
+    // Ordering: Relaxed -- only the flag's own value is read; it publishes no other data.
+    WEIGHING.load(Ordering::Relaxed)
 }
 
 /// `program` with `arguments`, as the daemon starts it ([`weighed_by`]). An
@@ -265,6 +269,10 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the daemon's own child, a program a claim runs once, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
     use std::io::Read as _;
     use std::process::Stdio;
@@ -347,7 +355,6 @@ pub(super) fn dated(zone: Option<&str>) -> Command {
     date
 }
 
-<<<<<<< 0f483eae02
 /// What `date` says of the zone `zone` names, or of the machine's own
 /// ([`dated`]): run to its end in this module, the daemon's one way to
 /// start a program.
@@ -357,8 +364,8 @@ pub(super) fn dated(zone: Option<&str>) -> Command {
 )]
 pub(super) fn date_of(zone: Option<&str>) -> Result<std::process::Output, std::io::Error> {
     dated(zone).output()
-||||||| 9cf6fc58702b
-=======
+}
+
 #[cfg(test)]
 mod tests {
     /// Requirement: the daemon starts every program through itself as
@@ -405,5 +412,4 @@ mod tests {
             );
         }
     }
->>>>>>> caa90019f4
 }

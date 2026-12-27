@@ -13,6 +13,7 @@ description = "The power service of atomos (decision 0202): the power profiles w
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 domain = "machine"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 serves = ["Power"]
 

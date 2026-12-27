@@ -11,7 +11,6 @@
 //! the compositor reads the device and applies what they answer, and the
 //! Settings' Displays page asks the compositor for the same values.
 //!
-//! - [`edid`]: a monitor's EDID read.
 //! - [`set`]: a set of monitors recognised by who they are, the connector
 //!   only between monitors alike in every other word.
 //! - [`arrangement`]: where the monitors stand beside one another, written
@@ -60,12 +59,10 @@
 //! connected, the first connected monitor in the device's order otherwise
 //! ([`primary`]).
 //!
-<<<<<<< 0f483eae02:crates/atomos-compositor/src/monitor/mod.rs
 //! **Who it is** and what it prefers are its EDID's, read by the one reader
 //! of EDIDs ([`atomos_hardware::edid`], an Apache leaf the hardware test
 //! harness reads a captured panel with too).
-||||||| 9cf6fc58702b:crates/atomos-compositor/src/monitor/mod.rs
-=======
+//!
 //! ```
 //! use atomos_monitor::{choose_scale, primary};
 //!
@@ -76,23 +73,14 @@
 //! // The desktop is shown on the built-in panel, wherever it is connected.
 //! assert_eq!(primary(&[false, true]), Some(1));
 //! ```
->>>>>>> caa90019f4:crates/atomos-monitor/src/lib.rs
 
-<<<<<<< 0f483eae02:crates/atomos-compositor/src/monitor/mod.rs
-use atomos_hardware::edid::{Edid, Timing};
-use atomos_wayland::output::Scale;
-||||||| 9cf6fc58702b:crates/atomos-compositor/src/monitor/mod.rs
-pub mod edid;
-
-use atomos_wayland::output::Scale;
-=======
 #![forbid(unsafe_code)]
 
 use atomos_display_scale::Scale;
+use atomos_hardware::edid::{Edid, Timing};
 
 pub mod arrangement;
 pub mod configuration;
-pub mod edid;
 mod file;
 pub mod layout;
 pub mod places;
@@ -108,7 +96,6 @@ fn to_front<T>(list: &mut Vec<T>, at: Option<usize>) {
         list.insert(0, entry);
     }
 }
->>>>>>> caa90019f4:crates/atomos-monitor/src/lib.rs
 
 /// A monitor connected to a connector: its connector, maker, product and
 /// serial number. Two monitors alike in all but the connector are two
@@ -307,24 +294,14 @@ pub fn primary(connected: &[bool]) -> Option<usize> {
         .or_else(|| (!connected.is_empty()).then_some(0))
 }
 
-/// The monitor's tests, and the EDID the plan's tests describe a monitor by
-/// (`tests::edid`).
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use atomos_hardware::edid::{Edid, HEADER, Timing, read};
     use proptest::prelude::{any, prop, proptest};
 
-<<<<<<< 0f483eae02:crates/atomos-compositor/src/monitor/mod.rs
-    use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
-||||||| 9cf6fc58702b:crates/atomos-compositor/src/monitor/mod.rs
-    use super::edid::{Edid, Timing};
-    use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
-=======
-    use super::edid::{Edid, Timing};
     use super::{
         Candidate, Identity, Scale, choose_mode, choose_scale, density, offered_scales, primary,
     };
->>>>>>> caa90019f4:crates/atomos-monitor/src/lib.rs
 
     fn in_120ths(value: u32) -> Scale {
         Scale::from_120ths(value).expect("a scale")
@@ -335,7 +312,7 @@ pub(crate) mod tests {
     /// `centimetres` across and down, and in its first descriptors a
     /// display descriptor of each tag and text of `texts` -- `0xfc` its
     /// name, `0xff` its serial number as text, twelve characters at most.
-    pub(crate) fn edid(
+    fn edid(
         manufacturer: [u8; 3],
         product: u16,
         serial: u32,
@@ -469,6 +446,7 @@ pub(crate) mod tests {
         assert_eq!(choose_mode(&modes, Some(&field)), Some(1));
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_laptop_panel_is_scaled_to_about_135_pixels_an_inch() {
         // 14 inches of 1920x1080 is 158 dpi, which asks for 1.169: 1.2

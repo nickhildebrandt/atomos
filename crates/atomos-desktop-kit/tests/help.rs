@@ -109,41 +109,7 @@ fn opened() {
         &PROGRAM,
         page.clone(),
     ));
-<<<<<<< 0f483eae02
-    // The browser runs as a process of its own, and writes when it has
-    // started.
-    let runtime =
-        std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
-    let launched = Path::new(&runtime).join("launched");
-    // It moves its file in whole, which the kernel tells the watch of.
-    assert!(
-        atomos_testkit::watched::made(&launched, Timeout::Start),
-        "the browser did not start within a start's bound"
-    );
-    let asked = std::fs::read_to_string(&launched)
-        .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_error::said(&error)));
-    // GIO hands a browser a page on the machine by its path, as the
-    // desktop entry specification allows of `%u`.
-    assert_eq!(Path::new(&asked), page);
-||||||| 9cf6fc58702b
-    // The browser runs as a process of its own, and writes when it has
-    // started.
-    let runtime =
-        std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
-    let launched = Path::new(&runtime).join("launched");
-    // It moves its file in whole, which the kernel tells the watch of.
-    assert!(
-        atomos_testkit::watched::made(&launched, Timeout::Start.duration()),
-        "the browser did not start within a start's bound"
-    );
-    let asked = std::fs::read_to_string(&launched)
-        .unwrap_or_else(|error| panic!("{}: {}", launched.display(), atomos_error::said(&error)));
-    // GIO hands a browser a page on the machine by its path, as the
-    // desktop entry specification allows of `%u`.
-    assert_eq!(Path::new(&asked), page);
-=======
     assert_eq!(Path::new(&asked()), page);
     drop(monitor);
->>>>>>> caa90019f4
     window.destroy();
 }

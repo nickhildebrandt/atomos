@@ -238,11 +238,15 @@ impl Mark {
 
     /// The account begins at `at`.
     pub(crate) fn set(&self, at: Duration) {
+        // Ordering: Relaxed -- the word is all it publishes: a handler that
+        // reads it reads nothing else the deadline's thread wrote before it.
         self.0.store(Self::word(at), Ordering::Relaxed);
     }
 
     /// Where the account begins, once it is kept.
     pub(crate) fn get(&self) -> Option<Duration> {
+        // Ordering: Relaxed -- the word's own value is all that is read: nothing
+        // the deadline's thread wrote before it is read on seeing it.
         match self.0.load(Ordering::Relaxed) {
             Self::UNSET => None,
             nanoseconds => Some(Duration::from_nanos(nanoseconds)),
@@ -577,24 +581,14 @@ impl Slot {
 }
 
 /// The thread: shuts the armed socket once its dispatch used the budget,
-<<<<<<< 0f483eae02
-/// judged so, the dispatching thread's clock read by `read`; sleeps without
-/// a time once no dispatch was armed for as long as one takes to near the
-/// budget ([`Slot::next`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the thread sleeps until the armed dispatch's next look or the budget's end, the deadline the server keeps on each client"
-)]
-||||||| 9cf6fc58702b
-/// judged so, the dispatching thread's clock read by `read`; sleeps without
-/// a time once no dispatch was armed for as long as one takes to near the
-/// budget ([`Slot::next`]).
-=======
 /// judged so, and sets a call's mark once its account is to be kept, the
 /// dispatching thread's clock read by `read`; sleeps without a time once
 /// no call was armed for as long as one takes to be looked at first
 /// ([`Slot::next`]).
->>>>>>> caa90019f4
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the thread sleeps until the armed dispatch's next look or the budget's end, the deadline the server keeps on each client"
+)]
 fn keep(shared: &Shared, bound: Bound, read: ProcessorClock) {
     let mut slot = locked(&shared.slot);
     while !slot.stopping {
@@ -1138,9 +1132,8 @@ mod tests {
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = deadline.arm(Arc::new(ours), false).expect("armed");
         assert_eq!(deadline.disarm(&dispatch).shut, None);
-<<<<<<< 0f483eae02
-        // Awake for the budget less its judged part after the dispatch,
-        // then asleep, which the thread tells as it goes to sleep: a
+        // Awake for as long as a call takes to be looked at first after the
+        // dispatch, then asleep, which the thread tells as it goes to sleep: a
         // dispatch must wake it, and does.
         let (slot, waited) = atomos_testkit::waited::notified(
             &deadline.shared.slept,
@@ -1151,37 +1144,6 @@ mod tests {
         .unwrap_or_else(PoisonError::into_inner);
         assert!(!waited.timed_out(), "the thread never slept");
         drop(slot);
-||||||| 9cf6fc58702b
-        // Awake for the budget less its judged part after the dispatch,
-        // then asleep: a dispatch must wake it, and does.
-        let asleep = Instant::now();
-        while !locked(&deadline.shared.slot).asleep {
-            assert!(
-                asleep.elapsed() < Timeout::Answer.duration(),
-                "the thread never slept"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the deadline thread asleep, its slot looked at every budget; the event it should wait on instead: a condition variable the thread signals as it goes to sleep, waited on within the bound"
-            )]
-            std::thread::sleep(budget);
-        }
-=======
-        // Awake for as long as a call takes to be looked at first after the
-        // dispatch, then asleep: a dispatch must wake it, and does.
-        let asleep = Instant::now();
-        while !locked(&deadline.shared.slot).asleep {
-            assert!(
-                asleep.elapsed() < Timeout::Answer.duration(),
-                "the thread never slept"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the deadline thread asleep, its slot looked at every budget; the event it should wait on instead: a condition variable the thread signals as it goes to sleep, waited on within the bound"
-            )]
-            std::thread::sleep(budget);
-        }
->>>>>>> caa90019f4
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = deadline.arm(Arc::new(ours), false).expect("armed");
         assert!(!locked(&deadline.shared.slot).asleep);

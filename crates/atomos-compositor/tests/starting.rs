@@ -74,12 +74,16 @@ fn asked_once_shown(session: &mut Session<Headless>, asked: &mpsc::Receiver<Mess
         let now_us = session.now_us().expect("the clock");
         session.advance(now_us).expect("a turn");
         let Some(deadline) = session.deadline() else {
-            return asked
-                .recv_timeout(Timeout::Answer.duration())
+            return atomos_testkit::waited::received(asked, Timeout::Answer)
                 .expect("the start asked once the first frame was shown");
         };
         let until = Duration::from_micros(u64::try_from(deadline - now_us).unwrap_or(0));
-        if let Ok(call) = asked.recv_timeout(until) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject: the session's own deadline to its next frame, each turn, which only its turns as time passes reach"
+        )]
+        let call = asked.recv_timeout(until);
+        if let Ok(call) = call {
             return call;
         }
     }
@@ -405,8 +409,7 @@ fn a_session_away_from_the_front_asks_its_start_at_once() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the start said"),
         starts()
     );
 }

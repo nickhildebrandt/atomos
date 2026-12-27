@@ -1220,12 +1220,13 @@ mod tests {
         written.0
     }
 
+    /// Verifies: M22.12. Technique: partition (an application named, none), boundary (a list cut
+    /// anywhere). Oracle: specification (`protocol-native.c`'s `source_output_fill_tagstruct` at
+    /// version 35).
+    ///
+    /// M22.12, the input shown while an application records.
     #[test]
     fn a_list_of_recordings_is_read_whole_with_each_application() {
-        // Requirement: M22.12, the input shown while an application
-        // records. Technique: partition (an application named, none) and
-        // boundary (a list cut anywhere). Oracle: protocol-native.c's
-        // source_output_fill_tagstruct at version 35.
         let mut values = written_recording(Some("org.example.Recorder"));
         values.extend(written_recording(None));
         assert_eq!(

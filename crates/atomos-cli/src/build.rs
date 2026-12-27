@@ -1349,16 +1349,8 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-<<<<<<< 0f483eae02
         Made, archive_said, beside_the_images, files_said, kept, packages_said, placing,
-        ran_because, shown, sized, testable, version_asked, why_ran,
-||||||| 9cf6fc58702b
-        Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, version_asked, why_ran,
-=======
-        Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
-        sized, testable, toolchain, version_asked, why_ran,
->>>>>>> caa90019f4
+        ran_because, shown, sized, testable, toolchain, version_asked, why_ran,
     };
 
     /// Verifies: REQ-BUILD-707. Technique: equivalence partitioning over a

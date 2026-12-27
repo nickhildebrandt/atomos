@@ -591,6 +591,7 @@ mod tests {
         )
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn the_test_laptop_s_captured_base_block_reads_as_au_optronics_1920_by_1080() {
         let edid = read(&ELITEBOOK).expect("an EDID");
@@ -631,6 +632,7 @@ mod tests {
         assert_eq!(scrubbed.into_bytes(), ELITEBOOK.to_vec());
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_laptop_panel_s_descriptors_and_timing_read_as_they_were_written() {
         let edid = read(&panel(0x1234_5678, 0)).expect("an EDID");
@@ -649,6 +651,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_size_falls_back_to_whole_centimetres_and_an_aspect_ratio_is_none() {
         let mut timing = TIMING;
@@ -678,6 +681,7 @@ mod tests {
         assert_eq!(edid.size_millimetres(), None);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_detailed_timing_after_a_display_descriptor_is_not_the_preferred_one() {
         // VESA: the preferred timing is the first descriptor's, or none.
@@ -698,6 +702,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn bit_7_of_the_flags_byte_says_a_timing_is_interlaced_and_its_lines_are_a_field_s() {
         // 1920 by 1080 interlaced at 60 fields a second: 74.25 MHz, 280
@@ -728,6 +733,7 @@ mod tests {
         assert_eq!(NATIVE.frame_lines(), 1600);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn the_first_name_is_the_product_s_and_every_serial_text_is_kept() {
         let descriptors = [
@@ -754,6 +760,7 @@ mod tests {
         assert_eq!(edid.product_name(), None);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_descriptor_s_text_is_its_bytes_from_0x20_to_0x7e_up_to_the_first_line_feed() {
         let cases: [(&[u8], Option<&str>); 8] = [
@@ -785,6 +792,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn a_letter_of_nought_or_above_twenty_six_is_a_question_mark_and_the_top_bit_is_not_read() {
         let code = |first: u16, second: u16, third: u16| (first << 10) | (second << 5) | third;
@@ -802,6 +810,7 @@ mod tests {
         assert_eq!(maker(code(28, 1, 29)), "?A?");
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn the_totals_add_the_blanking_and_the_rate_is_the_clock_over_a_frame() {
         assert_eq!(
@@ -846,6 +855,7 @@ mod tests {
         assert_eq!(largest.refresh_millihertz(), 9770);
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn bytes_that_are_no_edid_are_refused_and_the_refusal_said() {
         assert_eq!(read(&[]), Err(Error::Short(0)));
@@ -897,6 +907,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.41. Technique: partition. Oracle: specification.
     #[test]
     fn more_blocks_than_the_base_block_counts_are_kept_and_counted() {
         // An HDMI Forum EDID Extension Override: the kernel reads as many
@@ -1018,6 +1029,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
+        /// Verifies: R22.41. Technique: property. Oracle: invariant.
         /// Bytes are refused exactly where VESA's rules refuse them, by the
         /// first rule they break, and what reads is what its bytes say.
         #[test]

@@ -23,7 +23,7 @@ mod common {
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -319,14 +319,8 @@ fn a_version_that_was_not_the_person_s_to_read_then_is_counted_and_never_shown()
     let kept = dataset.snapshot(MOMENTS[0]);
     // As they were when the snapshot was taken: the file the same object
     // as the one there was then, the folder the snapshot's own.
-    sure(fs::set_permissions(
-        kept.join("secret.txt"),
-        fs::Permissions::from_mode(0o000),
-    ));
-    sure(fs::set_permissions(
-        kept.join("locked"),
-        fs::Permissions::from_mode(0o000),
-    ));
+    sure(atomos_testkit::mode::set(kept.join("secret.txt"), 0o000));
+    sure(atomos_testkit::mode::set(kept.join("locked"), 0o000));
     sure(fs::remove_file(dataset.at("secret.txt")));
     dataset.save("secret.txt", "open");
     let found = sure(dataset.versions("secret.txt"));
@@ -336,10 +330,7 @@ fn a_version_that_was_not_the_person_s_to_read_then_is_counted_and_never_shown()
     let folder = sure(dataset.versions("locked"));
     assert_eq!((folder.versions.len(), folder.withheld), (0, 1));
     // Open again, so that the scratch folder can be taken away.
-    sure(fs::set_permissions(
-        kept.join("locked"),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(kept.join("locked"), 0o700));
 }
 
 #[test]
@@ -351,10 +342,7 @@ fn a_version_that_is_the_person_s_to_read_is_shown_though_the_file_is_not_now() 
     dataset.save("letter.txt", "readable then");
     dataset.snapshot(MOMENTS[0]);
     dataset.save("letter.txt", "closed now");
-    sure(fs::set_permissions(
-        dataset.at("letter.txt"),
-        fs::Permissions::from_mode(0o000),
-    ));
+    sure(atomos_testkit::mode::set(dataset.at("letter.txt"), 0o000));
     assert_eq!(dataset.contents("letter.txt"), ["readable then"]);
 }
 
@@ -432,16 +420,10 @@ fn versions_are_offered_where_they_would_be_read_without_reading_a_snapshot() {
     // cannot be read, reading the versions fails, and offering them not.
     let snapshots = dataset.at(SNAPSHOTS);
     sure(fs::create_dir_all(&snapshots));
-    sure(fs::set_permissions(
-        &snapshots,
-        fs::Permissions::from_mode(0o000),
-    ));
+    sure(atomos_testkit::mode::set(&snapshots, 0o000));
     let unread = versions::of(&dataset.at("a.txt"), ours, &dataset.mounts);
     let offered = versions::offered(&dataset.at("a.txt"), ours, &dataset.mounts);
-    sure(fs::set_permissions(
-        &snapshots,
-        fs::Permissions::from_mode(0o755),
-    ));
+    sure(atomos_testkit::mode::set(&snapshots, 0o755));
     assert!(matches!(unread, Err(Error::Unread { .. })), "{unread:?}");
     assert!(offered.is_ok(), "{offered:?}");
 }
@@ -712,10 +694,7 @@ fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
     dataset.snapshot(MOMENTS[0]);
     dataset.save("fixed/plan.txt", "now");
     let version = sure(dataset.versions("fixed/plan.txt")).versions.remove(0);
-    sure(fs::set_permissions(
-        dataset.at("fixed"),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(dataset.at("fixed"), 0o500));
     let trash = Trash::home(&dataset.scratch.path().join("data"));
     let refused = versions::replace(
         &version.path,
@@ -727,10 +706,7 @@ fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
         &AtomicBool::new(false),
         &mut |_| {},
     );
-    sure(fs::set_permissions(
-        dataset.at("fixed"),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(dataset.at("fixed"), 0o700));
     assert!(matches!(refused, Err(Unreplaced::Trash(_))), "{refused:?}");
     assert_eq!(
         sure(fs::read_to_string(dataset.at("fixed/plan.txt"))),
@@ -803,9 +779,11 @@ fn nth_moment(index: usize) -> String {
 }
 
 proptest! {
-    // Each case lays a dataset and its snapshots on disk, step by step; a
-    // few dozen runs of steps show the model.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case lays a dataset and its snapshots on disk, step by step; a few dozen runs of \
+        steps show the model."
+    ))]
 
     /// The state model of list, open, restore and replace: a file saved,
     /// deleted, snapshotted and thinned in any order, its versions

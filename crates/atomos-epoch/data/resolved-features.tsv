@@ -6,13 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-<<<<<<< 0f483eae02
-inputs	fb2275d518b382de
-||||||| 9cf6fc58702b
-inputs	85def2d1c465398a
-=======
 inputs	d94171f7b2601056
->>>>>>> caa90019f4
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -88,14 +82,11 @@ workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
-workspace	atomos-document-store 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
-workspace	atomos-ecmascript-pattern 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
 workspace	atomos-engine 0.1.0	-
 workspace	atomos-epoch 0.1.0	-
-workspace	atomos-erasure 0.1.0	-
 workspace	atomos-error 0.1.0	-
 workspace	atomos-escl 0.1.0	-
 workspace	atomos-escl-simulator 0.1.0	-
@@ -109,7 +100,6 @@ workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
 workspace	atomos-giac 0.1.0	-
-workspace	atomos-git-configuration 0.1.0	-
 workspace	atomos-grafana 0.1.0	-
 workspace	atomos-graph 0.1.0	-
 workspace	atomos-graphics 0.1.0	-
@@ -129,7 +119,6 @@ workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
-workspace	atomos-ipp-simulator 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
@@ -162,12 +151,9 @@ workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
-workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
-workspace	atomos-openapi 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
-workspace	atomos-operations 0.1.0	-
 workspace	atomos-output 0.1.0	-
 workspace	atomos-paint 0.1.0	-
 workspace	atomos-palette 0.1.0	-
@@ -182,7 +168,6 @@ workspace	atomos-pgwire 0.1.0	-
 workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
-workspace	atomos-pki 0.1.0	-
 workspace	atomos-places 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
@@ -235,7 +220,6 @@ workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
-workspace	atomos-suite-report 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
 workspace	atomos-system-clock 0.1.0	-
@@ -254,7 +238,7 @@ workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
-workspace	atomos-time-interface 0.1.0	-
+workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
@@ -262,7 +246,6 @@ workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-usb 0.1.0	-
-workspace	atomos-user-database 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -662,14 +645,11 @@ workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
-workspace-tests	atomos-document-store 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
-workspace-tests	atomos-ecmascript-pattern 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
 workspace-tests	atomos-engine 0.1.0	-
 workspace-tests	atomos-epoch 0.1.0	-
-workspace-tests	atomos-erasure 0.1.0	-
 workspace-tests	atomos-error 0.1.0	-
 workspace-tests	atomos-escl 0.1.0	-
 workspace-tests	atomos-escl-simulator 0.1.0	-
@@ -683,7 +663,6 @@ workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
 workspace-tests	atomos-giac 0.1.0	-
-workspace-tests	atomos-git-configuration 0.1.0	-
 workspace-tests	atomos-grafana 0.1.0	-
 workspace-tests	atomos-graph 0.1.0	-
 workspace-tests	atomos-graphics 0.1.0	-
@@ -703,7 +682,6 @@ workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
-workspace-tests	atomos-ipp-simulator 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
@@ -736,12 +714,9 @@ workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
-workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
-workspace-tests	atomos-openapi 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
-workspace-tests	atomos-operations 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
 workspace-tests	atomos-paint 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
@@ -756,7 +731,6 @@ workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
-workspace-tests	atomos-pki 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
@@ -809,7 +783,6 @@ workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
-workspace-tests	atomos-suite-report 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	-
 workspace-tests	atomos-system-clock 0.1.0	-
@@ -828,7 +801,7 @@ workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
-workspace-tests	atomos-time-interface 0.1.0	-
+workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
@@ -836,7 +809,6 @@ workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
-workspace-tests	atomos-user-database 0.1.0	multiplexer
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -1196,7 +1168,6 @@ atomos-cli	atomos-error 0.1.0	-
 atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
-atomos-cli	atomos-git-configuration 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -1225,13 +1196,11 @@ atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
 atomos-cli	atomos-ntp 0.1.0	-
-atomos-cli	atomos-objects 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
-atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -1262,13 +1231,12 @@ atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
-atomos-cli	atomos-time-interface 0.1.0	-
+atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
 atomos-cli	atomos-usb 0.1.0	-
-atomos-cli	atomos-user-database 0.1.0	-
 atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
@@ -1391,7 +1359,6 @@ atomos-manual-build	atomos-escl 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
-atomos-manual-build	atomos-git-configuration 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
@@ -1422,7 +1389,6 @@ atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-ntp 0.1.0	-
-atomos-manual-build	atomos-objects 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
@@ -1431,7 +1397,6 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
-atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
@@ -1465,13 +1430,12 @@ atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
-atomos-manual-build	atomos-time-interface 0.1.0	-
+atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
 atomos-manual-build	atomos-usb 0.1.0	-
-atomos-manual-build	atomos-user-database 0.1.0	-
 atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-

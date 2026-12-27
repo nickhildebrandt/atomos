@@ -39,19 +39,9 @@ use atomos_hardware_harness::claims::gpu;
 use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
-<<<<<<< 0f483eae02
 use super::booted::{it_handed_over, reported_at, tail};
-use super::desktop::{as_ada, line_said_after, quoted, the_session_s_apps_run};
-use super::login::{HeldLogin, logged_in, logged_in_as};
-||||||| 9cf6fc58702b
-use super::booted::{it_handed_over, tail};
-use super::desktop::{as_ada, quoted, the_session_s_apps_run};
-use super::login::{HeldLogin, logged_in, logged_in_as};
-=======
-use super::booted::{it_handed_over, tail};
-use super::desktop::{DesktopMachine, as_ada, quoted, the_session_s_apps_run};
+use super::desktop::{DesktopMachine, as_ada, line_said_after, quoted, the_session_s_apps_run};
 use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
->>>>>>> caa90019f4
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ memory";
@@ -1074,59 +1064,17 @@ pub(crate) fn over_its_start(
     attacked: bool,
     name: &str,
 ) -> MemoryOverStart {
-<<<<<<< 0f483eae02
-    let each_second = format!(
-        "u=/sys/fs/cgroup/user.slice; w=/sys/fs/cgroup/workload.slice; for i in $(seq 1 \
-         {SAMPLED_FOR}); do echo \"sample $(cut -d' ' -f1 /proc/uptime) free=$(awk \
-         '/^MemFree:/{{print $2 * 1024}}' /proc/meminfo) logins=$(cat $u/memory.current) \
-         logins_swap=$(cat $u/memory.swap.current) logins_low=$(awk '/^low /{{print $2}}' \
-         $u/memory.events) workload=$(cat $w/memory.current 2>/dev/null || echo none) \
-         workload_swap=$(cat $w/memory.swap.current 2>/dev/null || echo none) \
-         compressed=$(awk '{{print $3}}' /sys/block/zram0/mm_stat) stalled=$(awk \
-         '/^some /{{sub(\"total=\", \"\", $5); print $5}}' /proc/pressure/memory)\"; sleep 1; \
-         done"
-    );
     // Its first answer, on its daemon's line: the kernel reached atomos's
     // init, and the machine takes logins.
-    let first = machine.until_answered(&["TESTD ok "], Timeout::Boot);
+    let first = powered_on
+        .watched()
+        .until_answered(&["TESTD ok "], Timeout::Boot);
     assert!(
         first.contains("TESTD ok "),
         "{name}: the daemon answered nothing:\n{}",
         tail(&first)
     );
-    it_handed_over(&plain(&machine.said()));
-    let (answered, samples) = std::thread::scope(|scope| {
-        let sampling = scope.spawn(|| logged_in_as("root", port, root, &each_second));
-        // Its start's summary, on its daemon's line.
-        let summary = reported_at(machine, 0, Timeout::Boot);
-||||||| 9cf6fc58702b
-    let each_second = format!(
-        "u=/sys/fs/cgroup/user.slice; w=/sys/fs/cgroup/workload.slice; for i in $(seq 1 \
-         {SAMPLED_FOR}); do echo \"sample $(cut -d' ' -f1 /proc/uptime) free=$(awk \
-         '/^MemFree:/{{print $2 * 1024}}' /proc/meminfo) logins=$(cat $u/memory.current) \
-         logins_swap=$(cat $u/memory.swap.current) logins_low=$(awk '/^low /{{print $2}}' \
-         $u/memory.events) workload=$(cat $w/memory.current 2>/dev/null || echo none) \
-         workload_swap=$(cat $w/memory.swap.current 2>/dev/null || echo none) \
-         compressed=$(awk '{{print $3}}' /sys/block/zram0/mm_stat) stalled=$(awk \
-         '/^some /{{sub(\"total=\", \"\", $5); print $5}}' /proc/pressure/memory)\"; sleep 1; \
-         done"
-    );
-    // Its first answer: the kernel reached atomos's init, and the machine
-    // takes logins.
-    it_handed_over(&plain(
-        &machine.until(&["TESTD ok "], Timeout::Boot.duration()),
-    ));
-    let (answered, samples) = std::thread::scope(|scope| {
-        let sampling = scope.spawn(|| logged_in_as("root", port, root, &each_second));
-        let summary = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-=======
-    // Its first answer: the kernel reached atomos's init, and the machine
-    // takes logins.
-    it_handed_over(&plain(
-        &powered_on
-            .watched()
-            .until(&["TESTD ok "], Timeout::Boot.duration()),
-    ));
+    it_handed_over(&plain(&powered_on.watched().said()));
     let (desktop, samples) = std::thread::scope(|scope| {
         let sampling = scope.spawn(|| {
             files
@@ -1135,18 +1083,15 @@ pub(crate) fn over_its_start(
                 .map(|read| sample(read))
                 .collect::<Vec<String>>()
         });
-        let summary = plain(
-            &powered_on
-                .watched()
-                .until(&["TESTD summary"], Timeout::Boot.duration()),
-        );
->>>>>>> caa90019f4
+        // The session, handed out once its claims are told; its start's
+        // summary, on its daemon's line.
+        let desktop = powered_on.session();
+        let summary = reported_at(&desktop.machine, 0, Timeout::Boot);
         assert!(
             !attacked || summary.contains("TESTD ok exhaustion:"),
             "{name}: the start asked the attack round and made none:\n{}",
             tail(&summary)
         );
-        let desktop = powered_on.session();
         the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
         (desktop, sampling.join().expect("the sampler's thread"))
     });

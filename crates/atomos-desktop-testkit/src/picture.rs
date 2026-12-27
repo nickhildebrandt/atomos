@@ -223,33 +223,6 @@ pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Resu
     Err(Error::Undrawn(bound))
 }
 
-<<<<<<< 0f483eae02
-/// Draws `window` again and runs the main loop until its clock has
-/// painted the frame, or the deadline has passed; whether it painted.
-pub(crate) fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
-    let done = Rc::new(Cell::new(false));
-    let handler = clock.connect_after_paint({
-        let done = Rc::clone(&done);
-        move |_| done.set(true)
-    });
-    window.queue_draw();
-    crate::main_loop::ran_until_by(deadline, || done.get());
-    clock.disconnect(handler);
-    done.get()
-||||||| 9cf6fc58702b
-/// Draws `window` again and runs the main loop until its clock has
-/// painted the frame, or the deadline has passed; whether it painted.
-pub(crate) fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
-    let done = Rc::new(Cell::new(false));
-    let handler = clock.connect_after_paint({
-        let done = Rc::clone(&done);
-        move |_| done.set(true)
-    });
-    window.queue_draw();
-    crate::main_loop::ran_until(deadline, || done.get());
-    clock.disconnect(handler);
-    done.get()
-=======
 /// Draws `window` again and runs `context` until its clock has painted the
 /// frame, or `limit` is out; whether it painted.
 pub(crate) fn painted(
@@ -258,7 +231,6 @@ pub(crate) fn painted(
     limit: &wait::Bound,
 ) -> bool {
     wait::next_frame(window).heard_on(context, limit) == wait::Waited::Held
->>>>>>> caa90019f4
 }
 
 /// Returns once `dialog`, presented, has opened: once it holds the focus of
@@ -293,25 +265,11 @@ pub fn dialog_opened_within(dialog: &impl IsA<adw::Dialog>, bound: Duration) -> 
             .and_then(|window| GtkWindowExt::focus(&window))
             .is_some_and(|focus| focus == *dialog || focus.is_ancestor(dialog))
     };
-<<<<<<< 0f483eae02
-    crate::main_loop::ran_until_by(Instant::now() + bound, holds);
-    if holds() {
-        Ok(())
-    } else {
-        Err(Error::Unopened(bound))
-||||||| 9cf6fc58702b
-    crate::main_loop::ran_until(Instant::now() + bound, holds);
-    if holds() {
-        Ok(())
-    } else {
-        Err(Error::Unopened(bound))
-=======
     let context = glib::MainContext::default();
     let limit = wait::Bound::on(&context, bound);
     match wait::held(&context, &limit, holds) {
         wait::Waited::Held => Ok(()),
         wait::Waited::Late | wait::Waited::Out => Err(Error::Unopened(bound)),
->>>>>>> caa90019f4
     }
 }
 
@@ -427,27 +385,11 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
     let paintable = gtk::WidgetPaintable::new(Some(widget));
     let mut told = wait::Awaited::armed(paintable.upcast_ref(), "invalidate-contents");
     widget.queue_draw();
-<<<<<<< 0f483eae02
-    crate::main_loop::ran_until_by(Instant::now() + bound, || told.get());
-    paintable.disconnect(handler);
-    if told.get() {
-        Ok(paintable)
-    } else {
-        Err(Error::Unpainted(bound))
-||||||| 9cf6fc58702b
-    crate::main_loop::ran_until(Instant::now() + bound, || told.get());
-    paintable.disconnect(handler);
-    if told.get() {
-        Ok(paintable)
-    } else {
-        Err(Error::Unpainted(bound))
-=======
     let context = glib::MainContext::default();
     let limit = wait::Bound::on(&context, bound);
     match told.heard_on(&context, &limit) {
         wait::Waited::Held => Ok(paintable),
         wait::Waited::Late | wait::Waited::Out => Err(Error::Unpainted(bound)),
->>>>>>> caa90019f4
     }
 }
 

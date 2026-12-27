@@ -43,6 +43,7 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots",
             "a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded",
             "a_machine_with_a_pool_loads_the_openzfs_its_build_signed",
+            "a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
             "a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused",
             "a_prober_asks_a_gateway_what_only_its_networks_can_answer",

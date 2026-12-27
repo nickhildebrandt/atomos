@@ -108,7 +108,7 @@ fn strings(answer: &glib::Variant) -> Vec<String> {
 /// passes in which the forecast service was asked nothing new -- the date
 /// menu's own asking (`Held`), which a change of the places or of the
 /// current location sets off, done: the date menu says no end of it
-/// (M0.394) -- and then forgets what it was asked, so that what follows is
+/// (M0.394, carried by M0.514's addendum) -- and then forgets what it was asked, so that what follows is
 /// the search's alone.
 fn quiet() {
     wait::until_quiet(

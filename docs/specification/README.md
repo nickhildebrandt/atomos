@@ -1243,7 +1243,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
-| crates/atomos-hardware/src/edid.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.9; R22.41 | a display's EDID, the one reader the compositor and the hardware test harness's capture use -- input from outside the trust boundary; a fault is a monitor named, sized or shown in a mode wrongly, or a capture refused |
+| crates/atomos-hardware/src/edid.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.9; R22.41, REQ-DISPLAY-1 | a display's EDID, the one reader the compositor and the hardware test harness's capture use -- input from outside the trust boundary; a fault is a monitor named, sized or shown in a mode wrongly, or a capture refused |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
@@ -1355,14 +1355,8 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/esp/medium.rs | critical | REQ-BOOT-87 | every read and write of the ESP editor goes through it |
 | crates/atomos-init/src/esp/mod.rs | critical | REQ-BOOT-65, x72, x73, x74, x80, x81, x82, x84 | the ESP repair's keep rules and the machine ID's format |
 | crates/atomos-init/src/esp/shared.rs | critical | REQ-BOOT-86, x86 | edits an untrusted FAT32 volume in place; a fault corrupts the ESP |
-<<<<<<< 0f483eae02
-| crates/atomos-init/src/host.rs | major | Q-273; REQ-BOOT-78, x78 | a class's device's host name, filled from its machine ID; a wrong name is visible |
-||||||| 9cf6fc58702b
-| crates/atomos-init/src/host.rs | critical | Q-273; REQ-BOOT-78, x78 | the host ID ZFS holds every pool import to |
-=======
 | crates/atomos-init/src/held.rs | critical | [0293](../decisions/0293-the-graphics-device-s-five-rules.md) | the console of a compositor's session held by a process of root's for the session's life; a fault leaves the console to the person's processes, which switch the consoles from it |
-| crates/atomos-init/src/host.rs | critical | Q-273; REQ-BOOT-78, x78 | the host ID ZFS holds every pool import to |
->>>>>>> caa90019f4
+| crates/atomos-init/src/host.rs | major | Q-273; REQ-BOOT-78, x78 | a class's device's host name, filled from its machine ID; a wrong name is visible |
 | crates/atomos-init/src/layers.rs | major | [0152](../decisions/0152-layer-isolation.md); [0140](../measurements/0140-what-protects-the-base.md) | the base's floor of memory and the workload's bounds of memory and tasks worked out of the machine's memory before systemd; a wrong figure starves the base or the workload, or lets a fork bomb outlast its kill, visibly in the claims `layers:floor` and `layers:workload_bounded` |
 | crates/atomos-init/src/lib.rs | critical | Q-102; [0102](../decisions/0102-the-image-s-own-command-line.md); REQ-BOOT-149 | reads the kernel command line as the kernel does, fuzzed; a misread holds a forged line to the image's own |
 | crates/atomos-init/src/machine_id.rs | critical | Q-130; REQ-BOOT-51, x72, x75, x80, x81, x83 | puts the machine's ID from its ESP into the new root; a wrong ID gives the machine another's identity and secrets |
@@ -1580,7 +1574,6 @@ at the rates that measurement assumes.
 | crates/atomos-monitor/ | major | [0341](../decisions/0341-every-set-of-monitors-remembered.md) | the monitors' decisions without a device, which the compositor applies; a fault is a wrong configuration, visible and recoverable |
 | crates/atomos-monitor/src/arrangement.rs | critical | REQ-DISPLAY-4; REQ-DISPLAY-10 | where the monitors stand beside one another, kept without a scale; a fault leaves a monitor apart or overlapping, a window out of reach |
 | crates/atomos-monitor/src/configuration.rs | major | REQ-DISPLAY-7 | the machine's layout and a person's preferences joined, and a configuration asked for checked whole; a fault is a wrong configuration, visible |
-| crates/atomos-monitor/src/edid.rs | major | REQ-DISPLAY-1; CONTRIBUTING §7 | a monitor's EDID read, input from outside the machine; a misread names a monitor wrongly, visibly |
 | crates/atomos-monitor/src/file.rs | major | REQ-DISPLAY-10 | the one form the monitors' files are written and read in; a fault refuses a file, said |
 | crates/atomos-monitor/src/layout.rs | major | REQ-DISPLAY-2; REQ-DISPLAY-9 | the machine's layout of each set, remembered, and the order of fallbacks; a fault shows a set in another layout, visibly |
 | crates/atomos-monitor/src/lib.rs | major | REQ-DISPLAY-1; REQ-DISPLAY-3; REQ-DISPLAY-11 | the crate's surface, a monitor's identity, the mode and scale chosen for it and the scales offered; a fault is a wrong mode or scale, visible |
@@ -2197,14 +2190,8 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
-<<<<<<< 0f483eae02
-| crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7 | a program a test runs to its end |
-||||||| 9cf6fc58702b
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
-=======
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
->>>>>>> caa90019f4
+| crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |

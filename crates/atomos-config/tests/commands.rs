@@ -61,13 +61,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     // Unbound's configuration, as the resolver itself reads it.
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
-<<<<<<< 0f483eae02
-    // systemd's Varlink client: the user database's multiplexer asked.
-||||||| 9cf6fc58702b
-=======
     // systemd's own Varlink client, which calls a service on its socket as
-    // any other client does (`desktop:power/answers`).
->>>>>>> caa90019f4
+    // any other client does: the user database's multiplexer asked, and the
+    // power service (`desktop:power/answers`).
     ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
 ];
