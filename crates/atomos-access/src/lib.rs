@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What every asker of atomos shares ([decision 0297] point 6): the
-//! authority, the keyring, the permission service, the Network Manager,
-//! the Bluetooth agent and the login daemon each decide by tables of their
-//! own -- polkit's actions and the signed administrator list in
-//! `atomos-authority-model`, a person's consent in `atomos-permissions`
-//! (decision 0274) -- and share three things beneath them:
+//! authority, the keyring, the permission service, the Network Manager
+//! and the login daemon each decide by tables of their own -- polkit's
+//! actions and the signed administrator list in `atomos-authority-model`,
+//! a person's consent in `atomos-permissions` (decision 0274) -- and share
+//! three things beneath them:
 //!
 //! - **[`presence`]**: whether the person is there to be asked, one pure
 //!   function over facts its caller read from the kernel, logind and the

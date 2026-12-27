@@ -116,6 +116,8 @@ group:adm:r-x
 hardening:apparmor/every_process_profiled
 hardening:apparmor/nothing_denied
 hardening:blocked/not_squashfs
+hardening:bluetooth/no_controller
+hardening:bluetooth/no_socket
 hardening:confined/{ENGINE_UNIT}@.service
 hardening:confined/{unit}
 hardening:confined_helpers/{layer}
@@ -156,8 +158,6 @@ hardening:unit_masked/{unit}
 hardening:varlink_for_root/{}
 hardening:{facet}
 hardening:{key}
-hardware:bluetooth/codec-{codec}
-hardware:bluetooth/no-{NOT_BUILT}
 hardware:wifi/country
 hardware:wifi/supplicant_callers
 hardware:{name}/installed
