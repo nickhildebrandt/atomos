@@ -111,7 +111,8 @@ fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     assert_eq!(session.logind.calls("PowerOff"), Vec::<Vec<Value>>::new());
     session.journal.awaited(
-        "busy apps hold the logout off (de.ts13.atomos.Files), and no shell is there to ask the person",
+        "busy apps hold the logout off (de.ts13.atomos.Files), and no desktop shell is there to \
+         ask the person",
     );
 }
 
@@ -298,12 +299,14 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
     let dialog = shell(&session, true);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     assert_eq!(refused(session.call("Reboot", Vec::new())), GENERAL_ERROR);
-    session.journal.awaited("the shell did not ask the person");
+    session
+        .journal
+        .awaited("the desktop shell did not ask the person");
     assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
     // A dialog that opened after all is told to close.
     session
         .journal
-        .awaited("the shell's dialog could not be closed");
+        .awaited("the desktop shell's dialog could not be closed");
     assert_eq!(dialog.calls("Close"), [Vec::<Value>::new()]);
 }
 

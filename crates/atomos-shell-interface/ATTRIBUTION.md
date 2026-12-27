@@ -4,9 +4,9 @@
 | --- | --- | --- | --- | --- |
 | gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 9f080c5995282071e9c42c5e1e44ff40330c0cde | - | GPL-2.0-or-later |
 
-This crate, what the shell of the atomos Desktop and its providers share
+This crate, what the desktop shell and its providers share
 (decision 0262), ports nothing of GNOME's: the interfaces
-`de.ts13.atomos.Shell.LiveItems1` and `de.ts13.atomos.Shell.DateMenu1` are
+`de.ts13.atomos.DesktopShell.LiveItems1` and `de.ts13.atomos.DesktopShell.DateMenu1` are
 atomos's own, since no standard covers an app's live items or its entries
 in a date menu. Their shape follows **GNOME Shell**'s own provider
 interface, `org.gnome.Shell.SearchProvider2` (`main` at commit `9f080c59`,

@@ -156,8 +156,10 @@ pub enum Error {
 /// Why the session's end asked for was not made: the call's refusal.
 #[derive(Debug, thiserror::Error)]
 pub enum Unmade {
-    /// Busy apps hold it off, and no shell is there to ask the person.
-    #[error("busy apps hold the {end} off ({apps}), and no shell is there to ask the person")]
+    /// Busy apps hold it off, and no desktop shell is there to ask the person.
+    #[error(
+        "busy apps hold the {end} off ({apps}), and no desktop shell is there to ask the person"
+    )]
     NoShell {
         /// The end, as the journal says it.
         end: &'static str,
@@ -165,7 +167,7 @@ pub enum Unmade {
         apps: String,
     },
     /// The shell did not open its dialog.
-    #[error("the shell did not ask the person")]
+    #[error("the desktop shell did not ask the person")]
     NotAsked(#[source] connection::Error),
     /// logind refused it, or could not be asked.
     #[error("logind refused the {end}")]
@@ -638,7 +640,10 @@ impl Service {
             say(
                 journal,
                 Priority::Warning,
-                format_args!("the shell's dialog could not be closed: {}", said(&error)),
+                format_args!(
+                    "the desktop shell's dialog could not be closed: {}",
+                    said(&error)
+                ),
             );
         }
     }

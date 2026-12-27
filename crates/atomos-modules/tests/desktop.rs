@@ -166,7 +166,7 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
         "NoDisplay=true\n",
         // The shell's provider of the timers' and the alarms' live items
         // (decision 0262).
-        "Implements=de.ts13.atomos.Shell.LiveItems1;\n",
+        "Implements=de.ts13.atomos.DesktopShell.LiveItems1;\n",
     ] {
         assert!(entry.contains(line), "{line:?} in {entry}");
     }
@@ -536,7 +536,10 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
     for part in atomos_programs::SHELL_PARTS {
         let shell = text(
             &image,
-            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+            &format!(
+                "/etc/systemd/system/{}-{part}.service",
+                atomos_programs::SHELL.name
+            ),
         );
         assert!(
             shell.contains(&format!("EnvironmentFile={DRAWING_FILE}\n")),
@@ -681,7 +684,10 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
     for part in atomos_programs::SHELL_PARTS {
         let unit = text(
             &image,
-            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+            &format!(
+                "/etc/systemd/system/{}-{part}.service",
+                atomos_programs::SHELL.name
+            ),
         );
         for place in atomos_programs::SHELL_HOME_PLACES {
             let path = place.path("/home/ada");
@@ -708,7 +714,7 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
     let units = std::iter::once("atomos-desktop".to_owned()).chain(
         atomos_programs::SHELL_PARTS
             .iter()
-            .map(|part| format!("atomos-shell-{part}")),
+            .map(|part| format!("{}-{part}", atomos_programs::SHELL.name)),
     );
     for unit in units {
         let written = text(&image, &format!("/etc/systemd/system/{unit}.service"));
@@ -1207,7 +1213,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
 
 /// Requirement: every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
-/// opening local sockets alone, declared the shell's provider of file
+/// opening local sockets alone, declared the desktop shell's provider of file
 /// results by a hidden entry under Files' name and icon; and the feed of a
 /// home's changes, an instance for each connection to a socket every person
 /// may connect to and none more than twice at once, an account of its own
@@ -1330,7 +1336,7 @@ Type=dbus\n\
 BusName=de.ts13.atomos.Search\n\
 ExecStart=/usr/lib/atomos/atomos-search serve\n\
 # The session's infrastructure: the person's index of names, and the\n\
-# shell's provider of file names (decision 0205, roadmap M22.48).\n\
+# desktop shell's provider of file names (decision 0205, roadmap M22.48).\n\
 Slice=session.slice\n\
 Restart=on-failure\n\
 NoNewPrivileges=yes\n\
@@ -1434,7 +1440,7 @@ Exec=/bin/false\n\
 SystemdService=atomos-search.service\n";
 
 /// The search service's hidden desktop entry.
-const SEARCH_PROVIDER: &str = "# Written by atomos: the search service, the shell's provider \
+const SEARCH_PROVIDER: &str = "# Written by atomos: the search service, the desktop shell's provider \
 of the overview's file results (desktop).\n\
 # Changes here are replaced on the next build; change the configuration instead.\n\
 [Desktop Entry]\n\
@@ -1540,7 +1546,7 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     );
     assert!(
         session.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n")
-            && session.contains("# ada's session slice, the shell's parts'"),
+            && session.contains("# ada's session slice, the desktop shell's parts'"),
         "{session}"
     );
     // An id that is none, and shares no machine is held to, no planner

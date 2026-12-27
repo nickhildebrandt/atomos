@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What any app on the session bus sends the dock of the atomos Desktop's
-//! shell: `com.canonical.Unity.LauncherEntry.Update`, merged by
+//! What any app on the session bus sends the dock of the desktop shell:
+//! `com.canonical.Unity.LauncherEntry.Update`, merged by
 //! `atomos-shell-model`'s `launcher::Launchers` (§7: every parser boundary;
 //! rules R18.2), and the bus's word that a sender left it. The input is a
 //! run of events, each a sender byte (`% SENDERS`: which of the bus names

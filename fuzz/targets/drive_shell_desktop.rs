@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a component of the atomos Desktop's shell hears from the
-//! compositor over `atomos_shell_v1`, held by `atomos-shell-model`'s
+//! What a component of the desktop shell hears from the
+//! compositor over `atomos_desktop_shell_v1`, held by `atomos-shell-model`'s
 //! `desktop::Client` (§7: every state machine; rules R15.1, R18.2). The
 //! input is a run of events, each a byte that says which and what it takes:
 //!
