@@ -3837,7 +3837,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     share at the floor itself mostly runs to forty-five, whose median
     decides it as a coin would. The procedure's evidence is measured: 50
     of 50 runs passed on a loaded machine, every breaker beyond
-    (measurement 0195's appendix of 2026-12-24). A budget of
+    (measurement 0195's appendix of 2026-12-24). The counts a share
+    compares are taken on one processor: one count reads its floor or
+    1.6 to 1.85 times it on a loaded machine, and counts taken on
+    different processors meet different episodes of the load (measurement
+    0343, item 8). The test runs whole in a process started by a thread
+    held there (`atomos_testkit::budget::held::done_on`), whose threads
+    and helpers inherit the hold -- a thread held while it runs holds no
+    helper, which the launcher's own thread starts -- and asserts each
+    process it counts held there (measurement 0427). A budget of
     processor time -- a cost or a share of speed the code is held to, not a
     bound that ends a wait -- is judged in every build but the one measured
     for coverage, whose every counter is processor time of its own: what the
@@ -3858,11 +3866,16 @@ again to write it (`atomos_syscall_process::file::openat2`,
     over the runs whose core's other hardware threads were charged no busy
     tick (`/proc/stat`) and ran a hundredth of their span at the most
     (`/proc/schedstat`, to the nanosecond, but only once a task leaves
-    the processor). Where too few were alone, the statistic of every run
-    within the limit still passes it, and over leaves it not judged, said
-    with its count -- on a shared machine; on the machine the `budgets` stage of stage 3
-    reserves, its last stage, run alone once the machine is quiet, which
-    says so by `ATOMOS_RESERVED_MACHINE=1`, too few runs alone fail it.
+    the processor). Where too few were alone, the statistic is every
+    run's. Within the limit it passes on any machine; over it, it is not
+    judged on a shared machine, enough runs alone or not, said with its
+    count and the figure: other cores' work slows even runs alone, as
+    slower code would, and load only adds time, so there a figure within
+    the limit is proof and one over it is none (measurement 0427). It
+    fails on the machine the `budgets` stage of stage 3 reserves, its last
+    stage, run alone once the machine is quiet, which says so by
+    `ATOMOS_RESERVED_MACHINE=1`: over the limit, or with too few runs
+    alone.
     Each is a row of `ci/absolute-budgets.tsv`, which that stage runs and
     the lint stage holds to the code both ways (C-BUDGET-1). A budget
     written past the judgement is found by what it reads: test code that
