@@ -45,6 +45,20 @@ mod limits {
         limit.and(atomos_oci::fetch::Settings::default().unanswered())
     }
 
+    /// A phase that may wait for snapshot.debian.org's import of the state
+    /// a record or a lock list names, its own work as `limit` sizes it: and
+    /// besides the most a build waits for an import, all told
+    /// ([`Patience::MOST`]). The patience is the build's, over every wait of
+    /// it, so the whole of it may fall into any one of the phases that can
+    /// wait -- the release files' (`Snapshot::locate`, and each release
+    /// file's own import) and the indexes' (an index of an import not yet
+    /// served) -- and each holds all of it. A package is never waited for.
+    ///
+    /// [`Patience::MOST`]: crate::snapshot::Patience::MOST
+    pub(super) fn waiting(limit: Limit) -> Limit {
+        limit.and(crate::snapshot::Patience::MOST)
+    }
+
     /// One sandbox started and asked a question: under a second.
     pub(super) const SANDBOX: Limit = Limit::seconds(30);
     /// The release file, a few hundred kilobytes.
@@ -248,13 +262,21 @@ fn pinned(plan: &Plan) -> Option<(String, Limit)> {
 
 impl Stages {
     /// The stages of a build of this plan, carrying the `programs` of
-    /// atomos's own its modules run, and a vault or not.
-    pub(crate) fn of(plan: &Plan, (programs, vaulted): (&[&str], bool)) -> Self {
+    /// atomos's own its modules run, and a vault or not -- and, where it
+    /// `waits` for snapshot.debian.org's import of the archive's state its
+    /// record or lock list names ([`crate::lock::waits`]), its phases that
+    /// can wait holding the wait ([`limits::waiting`]). A build that names
+    /// no state never waits, and keeps their own limits.
+    pub(crate) fn of(plan: &Plan, (programs, vaulted): (&[&str], bool), waits: bool) -> Self {
         let mut listed = Listed::default();
         let mut next = |name: &str, kind, limit| listed.phase(name.to_owned(), kind, limit);
+        let waiting = |limit| if waits { limits::waiting(limit) } else { limit };
         let [release, indexes] = [
-            ("Verify signed Debian archive release", limits::RELEASE),
-            ("Read package indexes", limits::INDEXES),
+            (
+                "Verify signed Debian archive release",
+                waiting(limits::RELEASE),
+            ),
+            ("Read package indexes", waiting(limits::INDEXES)),
         ]
         .map(|(name, limit)| next(name, Kind::Fetch, limit));
         let downloads = pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limit));
@@ -500,7 +522,7 @@ mod tests {
         // fetches lets the fetcher give such a request up and ask again; a
         // phase that fetches nothing keeps its own limit.
         let plan = crate::plan::Plan { steps: Vec::new() };
-        let stages = Stages::of(&plan, (&[], false));
+        let stages = Stages::of(&plan, (&[], false), false);
         let unanswered = atomos_oci::fetch::Settings::default().unanswered();
         let limited: Vec<(&str, Kind, Duration)> = stages
             .names()
@@ -527,6 +549,37 @@ mod tests {
             ]
         );
         assert_eq!(unanswered, seconds(71), "the fetcher's own patience");
+    }
+
+    #[test]
+    fn a_phase_that_may_wait_for_snapshot_debian_org_holds_the_whole_wait() {
+        // The desktop built twice from its record, 2026-12-27: the archive's
+        // state the record named was an hour old, snapshot.debian.org had
+        // not imported it, and the release files' 101 seconds ended the
+        // build while it waited, as its patience lets it, 30 minutes. Each
+        // phase that can wait holds the whole patience besides its own
+        // limit, derived from it; every other phase keeps its own.
+        let plan = crate::plan::Plan { steps: Vec::new() };
+        let limits = |waits| {
+            let stages = Stages::of(&plan, (&[], false), waits);
+            stages
+                .bounds()
+                .iter()
+                .map(|bound| bound.limit.duration())
+                .collect::<Vec<_>>()
+        };
+        let (own, held) = (limits(false), limits(true));
+        let most = crate::snapshot::Patience::MOST;
+        assert_eq!(
+            held[..2],
+            [
+                super::limits::fetching(super::limits::RELEASE).duration() + most,
+                super::limits::fetching(super::limits::INDEXES).duration() + most,
+            ],
+            "the release files' and the indexes'"
+        );
+        assert_eq!(held[..2], [own[0] + most, own[1] + most]);
+        assert_eq!(held[2..], own[2..], "every other phase as it was");
     }
 
     /// A download's address that names the month, and one that names none.
