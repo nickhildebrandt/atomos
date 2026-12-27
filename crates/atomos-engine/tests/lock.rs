@@ -17,20 +17,20 @@ use std::time::Duration;
 
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
-use atomos_engine::manifest::Archive;
+use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::mirror::Mirrors;
 use atomos_engine::recorded::{Origin, Recorded};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
 use atomos_journal::Priority;
-use atomos_journal::message::build::SNAPSHOT_ASKED;
+use atomos_journal::message::build::{SNAPSHOT_ASKED, SNAPSHOT_IMPORT_AWAITED};
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use common::archive::{
-    SECURITY, SECURITY_AT, TRIXIE, TRIXIE_AT, answered, import, not_found, snapshot, with_debian,
+    SECURITY, TRIXIE, answered, import, mirror_and_snapshot, not_found, record_of, with_debian,
 };
 
 /// Trixie's release file as a lock list was written of it, in July -- and as
@@ -561,25 +561,6 @@ fn locked(trixie: &'static str, mode: Mode) -> Locking {
     }
 }
 
-/// The archive as it is now, its own suite's release file as the fixture
-/// `trixie` -- and snapshot.debian.org as the fixture `then` was: what a
-/// build of a lock list is given to fetch with.
-fn mirror_and_snapshot(
-    trixie: &'static str,
-    then: &'static str,
-) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> {
-    let snapshot = snapshot(then);
-    move |url: &str| match url {
-        TRIXIE_AT => Ok(common::fixture("openpgp", trixie)),
-        SECURITY_AT => Ok(common::fixture("openpgp", "trixie-security.InRelease")),
-        "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb" => {
-            Ok(b"vim, from the mirror".to_vec())
-        }
-        other if other.contains("deb.debian.org") => Err(not_found(other)),
-        other => snapshot(other),
-    }
-}
-
 /// What a build of `locking` hears, installing packages.
 fn heard_by_lock(
     locking: &Locking,
@@ -608,11 +589,40 @@ fn heard_waiting(
         (true, &Mirrors::network()),
         fetch,
         common::then(),
-        // Asked within the hour after the import of 2026-10-07 09:00 began:
-        // an import under way, not one long done.
-        &common::patience(most).telling_time_by(|| common::moment(1_791_363_600 + 3_600)),
+        &under_way(most),
     )
     .map_err(|error| atomos_error::said(&error))
+}
+
+/// A patience of `most` in all, asked within the hour after the import of
+/// 2026-10-07 09:00 began: an import under way, not one long done.
+fn under_way(most: Duration) -> atomos_engine::snapshot::Patience {
+    common::patience(most).telling_time_by(|| common::moment(1_791_363_600 + 3_600))
+}
+
+/// What a build from `recorded` hears, installing packages, waiting for
+/// snapshot.debian.org `most` in all: the archive's state taken as a lock
+/// list's is ([`lock::in_state`]).
+fn heard_by_record(
+    recorded: &Recorded,
+    fetch: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+    most: Duration,
+) -> Result<(upstream::Heard, Origin), String> {
+    atomos_engine::recorded::heard(
+        Some(recorded),
+        (&with_debian(), &Cache::none()),
+        (true, &Mirrors::network()),
+        fetch,
+        common::then(),
+        &under_way(most),
+    )
+    .map_err(|error| atomos_error::said(&error))
+}
+
+/// How long a build that is refused after the wait waits: long enough for a
+/// few questions, and no longer.
+fn briefly() -> Duration {
+    Duration::from_millis(30)
 }
 
 /// The archive moved on from the lock list's state, a moment after it was
@@ -660,12 +670,8 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
 fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wait() {
     let locking = locked(LOCKED, Mode::Kept);
     let asked = AtomicU32::new(0);
-    let why = heard_waiting(
-        &locking,
-        &mid_import(u32::MAX, &asked),
-        Duration::from_millis(30),
-    )
-    .expect_err("never served");
+    let why = heard_waiting(&locking, &mid_import(u32::MAX, &asked), briefly())
+        .expect_err("never served");
     // 1, 2, 4, 8 ms and the 15 left of the 30: six questions at most -- a
     // busy machine sleeps longer than asked, and asks fewer.
     // Ordering: Relaxed -- the count is read once the calls that made it have returned; no other
@@ -880,6 +886,399 @@ fn a_lock_list_s_state_that_cannot_be_had_is_refused() {
     assert!(
         why.starts_with("not as locked: the archive's state the lock list names: "),
         "{why}"
+    );
+}
+
+// The archive in a named state, by both ways that name one (`lock::in_state`):
+// technique, equivalence partitioning over where the state is -- the archive
+// as it is now, snapshot.debian.org, an import not yet served, nowhere --
+// each through a lock list and a record alike. Oracle: the coordinator's
+// ruling on the desktop built twice (2026-12-27) -- one decision of the
+// origin for both, the archive where it is still in the state, and
+// snapshot.debian.org where it has moved on, every file held to the named
+// state either way.
+
+#[test]
+fn a_state_the_archive_is_still_in_is_taken_from_it_by_a_record_as_by_a_lock_list() {
+    // As a build from a record writes it -- each release file from its
+    // import -- and the security suite signed again since, naming every
+    // index as before: the same state, which a build of the record the
+    // evening Debian published it took from the archive.
+    let mut recorded = record_of(&answered("trixie.InRelease"), Vec::new());
+    let archive = recorded.archive.as_mut().expect("an archive");
+    archive.releases[1].date -= 86_400;
+    for release in &mut archive.releases {
+        release.snapshot = Some(import("debian", "20261007T090000Z"));
+    }
+    let named = archive.releases.clone();
+    let mirror = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
+    let fetch = |url: &str| {
+        assert!(!url.contains("snapshot.debian.org"), "asked of {url}");
+        mirror(url)
+    };
+    let (heard, origin) = heard_by_record(&recorded, &fetch, Duration::ZERO).expect("heard");
+    assert_eq!(origin, Origin::Archive(Mirrors::network()));
+    let Asked::Answered { releases, .. } = &heard.asked else {
+        panic!("{:?}", heard.asked);
+    };
+    assert_eq!(
+        *releases,
+        named
+            .iter()
+            .map(|release| ReleaseFile {
+                snapshot: None,
+                ..release.clone()
+            })
+            .collect::<Vec<_>>(),
+        "as the record names them, from no import"
+    );
+    let written = Archive::of(&heard.asked).expect("an archive");
+    assert_eq!(
+        written.state,
+        recorded.archive.as_ref().expect("an archive").state,
+        "one state, one record"
+    );
+    assert_eq!(heard.asked.warning(), None, "nothing to be told");
+    assert_eq!(
+        origin
+            .fetch("debian/pool/main/v/vim/vim-on-the-mirror.deb", &fetch, None)
+            .ok()
+            .map(|(bytes, _)| bytes),
+        Some(b"vim, from the mirror".to_vec())
+    );
+    // A lock list of that state, alike.
+    let locking = locked("trixie.InRelease", Mode::Held);
+    let (by_lock, lock_origin, behind) = heard_by_lock(&locking, &fetch).expect("heard");
+    assert_eq!(
+        (lock_origin, behind),
+        (Origin::Archive(Mirrors::network()), None)
+    );
+    assert_eq!(by_lock.asked.state(), heard.asked.state());
+}
+
+#[test]
+fn a_moved_on_state_is_taken_from_snapshot_debian_org_by_a_record_as_by_a_lock_list() {
+    let locking = locked(LOCKED, Mode::Kept);
+    let recorded = record_of(&answered(LOCKED), Vec::new());
+    let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
+    let (by_lock, lock_origin, behind) = heard_by_lock(&locking, &fetch).expect("heard");
+    let (by_record, origin) =
+        heard_by_record(&recorded, &fetch, Duration::ZERO).expect("as recorded");
+    assert_eq!(by_record.asked, by_lock.asked, "one state, taken alike");
+    assert_eq!(origin, lock_origin);
+    assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
+    // The lock list's build says it is behind; the record's says nothing,
+    // its state named to be had again, not raised.
+    assert_eq!(
+        behind.map(|said| said.id().to_owned()),
+        Some("lock-behind-archive".to_owned())
+    );
+    assert_eq!(by_record.asked.warning(), None);
+    // Each file from the archive first, where it still has it.
+    assert_eq!(
+        origin
+            .fetch("debian/pool/main/v/vim/vim-on-the-mirror.deb", &fetch, None)
+            .ok()
+            .map(|(bytes, _)| bytes),
+        Some(b"vim, from the mirror".to_vec())
+    );
+}
+
+// Which mirror answers never changes what a build of a record builds (the
+// coordinator, 2026-12-28): technique, fault injection -- the build
+// machine's mirror serves Debian's suite as it was before the record's
+// state, then no place has the state at all. Oracle: the record's state,
+// and the dates it names.
+#[test]
+fn a_record_s_build_passes_over_a_mirror_behind_its_state_and_is_refused_where_none_holds_it() {
+    let recorded = record_of(&answered("trixie.InRelease"), Vec::new());
+    let mirrors = Mirrors::network().raced("debian", "http://mirror.test/debian");
+    let behind = "http://mirror.test/debian/dists/trixie/InRelease";
+    let network = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
+    let fetch = |url: &str| {
+        if url == behind {
+            return Ok(common::fixture("openpgp", LOCKED));
+        }
+        assert!(!url.contains("snapshot.debian.org"), "asked of {url}");
+        network(url)
+    };
+    let heard_with = |fetch: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+                      most| {
+        atomos_engine::recorded::heard(
+            Some(&recorded),
+            (&with_debian(), &Cache::none()),
+            (true, &mirrors),
+            fetch,
+            common::then(),
+            &under_way(most),
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    let (heard, origin) = heard_with(&fetch, Duration::ZERO).expect("from Debian's network");
+    assert_eq!(
+        Archive::of(&heard.asked).map(|written| written.state),
+        recorded.archive.as_ref().map(|named| named.state.clone()),
+        "the record's state"
+    );
+    assert_eq!(origin, Origin::Archive(mirrors.clone()));
+    let [passed] = heard.passed_over.as_slice() else {
+        panic!("the mirror, and only it: {:?}", heard.passed_over);
+    };
+    assert_eq!(passed.place, behind);
+    assert!(
+        passed
+            .why
+            .contains(" the record names: a mirror that froze or withholds"),
+        "{}",
+        passed.why
+    );
+    // No place holds it: the mirror behind it, Debian's network unreachable,
+    // and no import of snapshot.debian.org -- refused, nothing built.
+    let nowhere = |url: &str| {
+        if url == behind {
+            return Ok(common::fixture("openpgp", LOCKED));
+        }
+        Err(not_found(url))
+    };
+    let why = heard_with(&nowhere, briefly()).expect_err("no place holds the state");
+    assert!(why.contains("snapshot.debian.org"), "{why}");
+}
+
+#[test]
+fn a_record_s_state_snapshot_debian_org_has_not_served_yet_is_waited_for_as_a_lock_list_s_is() {
+    let recorded = record_of(&answered(LOCKED), Vec::new());
+    let asked = AtomicU32::new(0);
+    let (heard, origin) =
+        heard_by_record(&recorded, &mid_import(3, &asked), Timeout::Start.duration())
+            .expect("served after three waits");
+    assert_eq!(
+        asked.load(Ordering::Relaxed),
+        4,
+        "three 404s, then the file"
+    );
+    assert_eq!(
+        Archive::of(&heard.asked).map(|written| written.state),
+        recorded.archive.as_ref().map(|named| named.state.clone()),
+        "the record's"
+    );
+    assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
+    // Never served: refused once the patience is spent, saying how long it
+    // waited and what it was still answered -- each wait said as it began.
+    let log = atomos_testkit::heard::listen();
+    let asked = AtomicU32::new(0);
+    let why = heard_by_record(&recorded, &mid_import(u32::MAX, &asked), briefly())
+        .expect_err("never served");
+    assert!(asked.load(Ordering::Relaxed) > 1, "asked again: {asked:?}");
+    assert!(
+        why.starts_with(
+            "not as recorded: snapshot.debian.org did not catch up with Debian's archive in "
+        ),
+        "{why}"
+    );
+    let unserved = import("debian-security", "20261007T090000Z");
+    assert!(
+        why.ends_with(&format!(
+            " of waiting: {SECURITY} is in no import of snapshot.debian.org the record's archive \
+             state is in: {unserved}/dists/trixie-security/InRelease answered 404"
+        )),
+        "{why}"
+    );
+    let waits = log
+        .of(&SNAPSHOT_IMPORT_AWAITED)
+        .into_iter()
+        .filter(|line| line.starts_with(&format!("{unserved} does not serve {SECURITY} yet: ")))
+        .count();
+    assert!(waits > 0, "{log}");
+}
+
+#[test]
+fn a_state_served_otherwise_under_its_names_is_refused_by_a_record_as_by_a_lock_list() {
+    // Both name trixie as it was once published; the archive and the import
+    // of snapshot.debian.org its date leads to serve another trixie under
+    // the same name. Neither is taken for it.
+    let locking = locked(LOCKED, Mode::Kept);
+    let recorded = record_of(&answered(LOCKED), Vec::new());
+    let fetch = mirror_and_snapshot(MOVED_ON, MOVED_ON);
+    let differs = format!(
+        "{TRIXIE}, as snapshot.debian.org keeps it at {}/dists/trixie/InRelease, says `{TRIXIE} \
+         main/binary-amd64/Packages \
+         4f2c68d67001d595fbd343f6dbad44468953a51c4d9dec3a4803249f6e295940 56620099` where the \
+         record says `{TRIXIE} main/binary-amd64/Packages \
+         be70297f6ea499e8ef0bd93906719298c795bc3dc4ce72560f13e6c9836bfedb 56561288`: that is not \
+         the state it names",
+        import("debian", "20260912T093000Z")
+    );
+    assert_eq!(
+        heard_by_lock(&locking, &fetch).map(|_| ()),
+        Err(format!(
+            "not as locked: the archive's state the lock list names: {differs}"
+        ))
+    );
+    assert_eq!(
+        heard_by_record(&recorded, &fetch, Duration::ZERO).map(|_| ()),
+        Err(format!("not as recorded: {differs}"))
+    );
+}
+
+#[test]
+fn an_archive_one_release_further_on_is_never_taken_for_the_named_state() {
+    // Technique: equivalence partitioning, the archive's state one
+    // publication later than the named one, through both ways. Oracle: Q-328
+    // as read on 2026-12-27 -- "never the archive as it is now" holds for the
+    // state: its release files and indexes are the named state's, recalled
+    // from the import it is in, and nothing of the newer one is taken.
+    let named = Archive::of(&answered(LOCKED)).expect("an archive").releases;
+    let newer = Archive::of(&answered(MOVED_ON))
+        .expect("an archive")
+        .releases;
+    assert_ne!(named[0].indexes, newer[0].indexes, "another state");
+    let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
+    let locking = locked(LOCKED, Mode::Kept);
+    let (by_lock, by_lock_origin, _) = heard_by_lock(&locking, &fetch).expect("recalled");
+    let (by_record, by_record_origin) = heard_by_record(
+        &record_of(&answered(LOCKED), Vec::new()),
+        &fetch,
+        Duration::ZERO,
+    )
+    .expect("recalled");
+    for (heard, origin) in [(by_lock, by_lock_origin), (by_record, by_record_origin)] {
+        let Asked::Recorded { releases, .. } = &heard.asked else {
+            panic!("{:?}", heard.asked);
+        };
+        // The named release files, each from the import of its own date.
+        let lines =
+            |releases: &[ReleaseFile]| releases.iter().map(ReleaseFile::lines).collect::<Vec<_>>();
+        assert_eq!(lines(releases.as_slice()), lines(named.as_slice()));
+        assert_ne!(lines(releases.as_slice()), lines(newer.as_slice()));
+        assert_eq!(
+            releases
+                .iter()
+                .map(|release| release.snapshot.clone())
+                .collect::<Vec<_>>(),
+            [
+                Some(format!(
+                    "{}/dists/trixie/InRelease",
+                    import("debian", "20260912T093000Z")
+                )),
+                Some(format!(
+                    "{}/dists/trixie-security/InRelease",
+                    import("debian-security", "20261007T090000Z")
+                )),
+            ]
+        );
+        // The named index, by its own hash and size, from the archive while
+        // it keeps it under that hash and else from the named import.
+        let index = heard
+            .indexes
+            .iter()
+            .find(|index| index.dists.ends_with("/dists/trixie"))
+            .expect("trixie's index");
+        let wanted = &named[0].indexes[0];
+        assert_eq!(
+            (Some(&index.sha256), Some(index.size)),
+            (wanted.sha256.as_ref(), wanted.size)
+        );
+        let by_hash = format!(
+            "{}/main/binary-amd64/by-hash/SHA256/{}",
+            index.dists, index.xz_sha256
+        );
+        assert_eq!(
+            origin.addresses(&by_hash),
+            [
+                atomos_engine::mirror::address(&by_hash),
+                format!(
+                    "{}/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
+                    import("debian", "20260912T093000Z"),
+                    index.xz_sha256
+                )
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_archive_in_the_named_state_that_serves_another_index_or_package_is_refused_at_that_file() {
+    // Technique: fault injection -- the archive serves the named release
+    // files, and another index or another package under its name -- through
+    // both ways. Oracle: what is taken is held to the named state's digests
+    // whichever place serves it (`lock::in_state`): refused at the file, and
+    // nothing asked anywhere else for it.
+    let asked = std::sync::Mutex::new(Vec::<String>::new());
+    let mirror = mirror_and_snapshot("trixie.InRelease", "trixie.InRelease");
+    let fetch = |url: &str| {
+        asked.lock().expect("held by nobody").push(url.to_owned());
+        if url.contains("/by-hash/SHA256/") {
+            return Ok(b"another index".to_vec());
+        }
+        mirror(url)
+    };
+    let vim = "debian/pool/main/v/vim/vim-on-the-mirror.deb";
+    let at = "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb";
+    let package = Package {
+        name: "vim".to_owned(),
+        version: "1".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: Some(common::sha256(b"vim")),
+        path: Some(vim.to_owned()),
+        built_from: None,
+        source: None,
+        built_using: Vec::new(),
+        static_built_using: Vec::new(),
+    };
+    let recorded = record_of(&answered("trixie.InRelease"), vec![package]);
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let (by_lock, by_lock_origin, _) = heard_by_lock(&locking, &fetch).expect("heard");
+    let (by_record, by_record_origin) =
+        heard_by_record(&recorded, &fetch, Duration::ZERO).expect("heard");
+    let directory = common::directory("another-package");
+    for ((heard, origin), record) in [
+        ((by_lock, by_lock_origin), None),
+        ((by_record, by_record_origin), Some(&recorded)),
+    ] {
+        assert_eq!(
+            origin,
+            Origin::Archive(Mirrors::network()),
+            "the named state"
+        );
+        let index = atomos_engine::index::read(&heard.indexes, &Cache::none(), &|path: &str| {
+            origin.fetch(path, &fetch, None).map(|(bytes, _)| bytes)
+        })
+        .map(|_| ())
+        .expect_err("another index");
+        let said = atomos_error::said(&index);
+        assert!(
+            said.starts_with("debian")
+                && said.contains("/by-hash/SHA256/")
+                && said.ends_with(" is not the file its release file names"),
+            "{said}"
+        );
+        let download = |url: &str, _: u64| fetch(url);
+        let given = atomos_engine::recorded::Taken::new(record, &origin, &download);
+        let wanted = atomos_oci::fetch::Wanted {
+            sources: vec![vim.to_owned()],
+            sha256: common::sha256(b"vim"),
+            size: 3,
+            into: directory
+                .path()
+                .join(format!("{}.deb", common::sha256(b"vim"))),
+            need: 0,
+        };
+        let package = atomos_error::said(
+            &atomos_engine::pool::Fetcher::have(&given, &wanted).expect_err("another package"),
+        );
+        assert_eq!(
+            package,
+            format!(
+                "{at} is not the file asked for: its SHA-256 is {}, not {}",
+                common::sha256(b"vim, from the mirror"),
+                common::sha256(b"vim")
+            )
+        );
+    }
+    let asked = asked.lock().expect("held by nobody");
+    assert!(
+        !asked.iter().any(|url| url.contains("snapshot.debian.org")),
+        "no other place asked: {asked:?}"
     );
 }
 
