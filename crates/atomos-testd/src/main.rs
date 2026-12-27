@@ -238,7 +238,7 @@ fn main() -> ExitCode {
     // Each attack made once the machine is back as it was before the
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
-    let say = |line: &str| println!("{line}");
+    let say = |lines: &[String]| said::answered(lines);
     let (held, failed) = round(
         1,
         &claims,
@@ -274,19 +274,15 @@ fn main() -> ExitCode {
             rounds += 1;
             // A round on the line is no start: its attacks are not made
             // again.
-<<<<<<< HEAD
             let _ = round(
                 rounds,
                 &claims,
                 (&[], &failing, false),
                 &Monotonic,
-                fixtures::ask,
+                ask,
+                None,
+                &say,
             );
-||||||| 342d21d3e4d
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
-=======
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, ask, None, &say);
->>>>>>> 6465ca1304e
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -579,23 +575,12 @@ fn came_of(word: &str, id: &str, came: Result<(), String>) -> String {
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
-<<<<<<< HEAD
-/// each said to be that round's where not. Which claims held, and how many
-/// did not pass: failed, or not judged.
-||||||| 342d21d3e4d
-/// each said to be that round's where not. Which claims held, and how many
-/// did not pass: failed, or not judged.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-=======
 /// each said to be that round's where not. Where `measuring` is given, what
 /// coming up took is said just before the summary, its readiness read once
-/// every claim is answered ([`measured`]). Each line is said by `say`: the
-/// daemon's standard output, a test's list in tests. Which claims held, and
-/// how many did not pass: failed, or not judged.
->>>>>>> 6465ca1304e
+/// every claim is answered ([`measured`]). Each record of lines is said by
+/// `say`: the daemon's journal and line ([`said::answered`]), a test's list
+/// in tests. Which claims held, and how many did not pass: failed, or not
+/// judged.
 fn round(
     number: u32,
     claims: &[claim::Claim],
@@ -603,17 +588,11 @@ fn round(
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
-    say: &dyn Fn(&str),
+    say: &dyn Fn(&[String]),
 ) -> (Vec<bool>, usize) {
     said::line(&summary::begun(Speaker::Machine, number));
     for bad in unreadable {
-<<<<<<< HEAD
-        said::line(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
-||||||| 342d21d3e4d
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
-=======
-        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
->>>>>>> 6465ca1304e
+        say(&[format!("TESTD failed <line {}>\t{}", bad.line, bad.why)]);
     }
 
     // What a file says does not change while the machine settles; what the
@@ -709,44 +688,16 @@ fn round(
         Speaker::Machine,
         answers
             .iter()
-<<<<<<< HEAD
             .filter_map(|answer| Verdict::named(answer.word())),
         unreadable.len(),
-||||||| 342d21d3e4d
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
-    let unjudged = count("unjudged");
-    println!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
-=======
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
-    let unjudged = count("unjudged");
-    let summary = format!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
->>>>>>> 6465ca1304e
     );
-<<<<<<< HEAD
     let failed = summary.count(Counted::Failed).unwrap_or_default();
     let unjudged = summary.count(Counted::Unjudged).unwrap_or_default();
-    said::line(&summary.written());
-||||||| 342d21d3e4d
-=======
-    for line in measuring.map_or_default(measured::Measuring::said) {
-        say(&line);
+    let readings = measuring.map_or_default(measured::Measuring::said);
+    if !readings.is_empty() {
+        say(&readings);
     }
-    say(&summary);
->>>>>>> 6465ca1304e
+    say(&[summary.written()]);
     evidence::said("the round");
     // What was not judged is not passed: counted with what failed.
     (held, failed + unjudged)
@@ -772,7 +723,7 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = ask(claim);
-            println!("{}", told(claim, &answer, started.elapsed()));
+            said::answered(&told(claim, &answer, started.elapsed()));
         }
         None => said::line(&format!("TESTD failed {id} [-]\tnot asked: no such claim")),
     }
@@ -781,35 +732,16 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
 /// One claim's answer, as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-<<<<<<< HEAD
-fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    said::answered(&answer.lines(
-        atomos_test_world::answer::Speaker::Machine,
-        claim,
-        (None, took),
-    ));
-||||||| 342d21d3e4d
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
-=======
-fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
-    answer.line(
+fn told(
+    claim: &claim::Claim,
+    answer: &answer::Answer,
+    took: std::time::Duration,
+) -> Vec<String> {
+    answer.lines(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took),
     )
->>>>>>> 6465ca1304e
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -968,21 +900,15 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-<<<<<<< HEAD
-        let (held, failed) =
-            super::round(1, &claims, (&unreadable, failing, attacking), &clock, ask);
-||||||| 342d21d3e4d
-        let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
-=======
         let (held, failed) = super::round(
+            1,
             &claims,
             (&unreadable, failing, attacking),
             &clock,
             ask,
             None,
-            &|_: &str| {},
+            &|_: &[String]| {},
         );
->>>>>>> 6465ca1304e
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 
@@ -1017,9 +943,10 @@ mod tests {
         });
         let (claims, unreadable) = crate::claim::read("checks:it\t1\tchecks:-\tfile-exists\t/\n");
         let said = RefCell::new(Vec::<String>::new());
-        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let say = |lines: &[String]| said.borrow_mut().extend(lines.iter().cloned());
         let clock = Moved::new();
         let (held, failed) = super::round(
+            1,
             &claims,
             (&unreadable, "", false),
             &clock,
