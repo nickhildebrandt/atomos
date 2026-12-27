@@ -127,12 +127,6 @@ pub fn cores(told: &Told, available: usize) -> Result<usize, Error> {
     }
 }
 
-/// The total memory `/proc/meminfo`'s text says, in bytes.
-#[must_use]
-pub fn total_memory(meminfo: &str) -> Option<u64> {
-    meminfo_field(meminfo, "MemTotal:")
-}
-
 /// The tightest memory limit of the control group `cgroup` -- the path
 /// `/proc/self/cgroup`'s line `0::` names -- and of those above it, as the
 /// files `memory.max` under `root` say them; none where none is set. A
@@ -161,24 +155,6 @@ pub fn bounding_group(root: &Path, cgroup: &str) -> Option<(PathBuf, u64)> {
                 tightest
             }
         })
-}
-
-/// The memory `/proc/meminfo`'s text says is available, in bytes: what the
-/// kernel can give a program without swapping (`MemAvailable`), its own
-/// reserves already kept back.
-#[must_use]
-pub fn available_memory(meminfo: &str) -> Option<u64> {
-    meminfo_field(meminfo, "MemAvailable:")
-}
-
-/// A field of `/proc/meminfo`'s text in kibibytes, `name` with its colon, in
-/// bytes.
-fn meminfo_field(meminfo: &str, name: &str) -> Option<u64> {
-    meminfo.lines().find_map(|line| {
-        let rest = line.strip_prefix(name)?;
-        let kibibytes: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
-        kibibytes.checked_mul(1024)
-    })
 }
 
 /// The key of the machine the kernel names `name`: the name, in lower case
@@ -243,7 +219,9 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
         path: meminfo.clone(),
         source,
     })?;
-    let total = total_memory(&text).ok_or(Error::NoTotal { path: meminfo })?;
+    // The memory in all by the workspace's one reader of `/proc/meminfo`
+    // (atomos-hardware's `free`).
+    let total = atomos_hardware::free::total(&text).ok_or(Error::NoTotal { path: meminfo })?;
     let cgroup = std::fs::read_to_string(&kernel.cgroup).unwrap_or_default();
     let memory = group_limit(&kernel.groups, &cgroup).map_or(total, |limit| limit.min(total));
     let path = kernel.hostname.display().to_string();
@@ -264,10 +242,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Kernel, Told, available_memory, bounding_group, cores, group_limit, key, measured,
-        measured_by, total_memory,
-    };
+    use super::{Kernel, Told, bounding_group, cores, group_limit, key, measured, measured_by};
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -300,15 +275,6 @@ mod tests {
             );
         }
         assert!(cores(&told(None, Some("x")), 8).is_err());
-    }
-
-    #[test]
-    fn the_memory_is_the_kernel_s_total() {
-        let meminfo = "MemFree:  100 kB\nMemTotal:       131072 kB\nMemAvailable: 5 kB\n";
-        assert_eq!(total_memory(meminfo), Some(131_072 * 1024));
-        assert_eq!(total_memory("MemFree: 1 kB\n"), None);
-        assert_eq!(total_memory("MemTotal: many kB\n"), None);
-        assert_eq!(total_memory("MemTotal: 12 MB\n"), None);
     }
 
     #[test]
@@ -374,16 +340,6 @@ mod tests {
         std::fs::write(scope.join("memory.max"), "512\n").expect("written");
         assert_eq!(bounding_group(root.path(), cgroup), Some((scope, 512)));
         assert_eq!(bounding_group(root.path(), "0::/elsewhere\n"), None);
-    }
-
-    /// Verifies: REQ-CI-641. Technique: partition (the field there, absent,
-    /// not in kibibytes). Oracle: specification: proc(5), `MemAvailable`.
-    #[test]
-    fn the_available_memory_is_the_kernel_s_estimate() {
-        let meminfo = "MemTotal: 131072 kB\nMemAvailable:    65536 kB\n";
-        assert_eq!(available_memory(meminfo), Some(65_536 * 1024));
-        assert_eq!(available_memory("MemTotal: 1 kB\n"), None);
-        assert_eq!(available_memory("MemAvailable: 1 MB\n"), None);
     }
 
     #[test]
