@@ -10,7 +10,7 @@ use gtk::glib;
 use gtk::prelude::*;
 
 /// The bound a window that draws no frame is given: the subject of
-/// `undrawn`, which waits it out once (ci/test-durations.tsv).
+/// `undrawn`, which waits it out once (a pause, §5d rule 35).
 const FRAME: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// A list of `items`, shown in a window of its own beside a drop-down that
