@@ -23,6 +23,76 @@ fn the_inside_takes_nothing_but_its_marks_on_its_command_line() {
     }
 }
 
+/// How many of this process's descriptors are of the socket `inode`, as
+/// proc(5) links them: `socket:[<inode>]`.
+fn held(inode: u64) -> usize {
+    let name = format!("socket:[{inode}]");
+    std::fs::read_dir("/proc/self/fd")
+        .expect("this process's descriptors")
+        .flatten()
+        .filter(|entry| {
+            std::fs::read_link(entry.path()).is_ok_and(|link| link.as_os_str() == name.as_str())
+        })
+        .count()
+}
+
+/// Verifies: REQ-SEC-11 (docs/build/sandbox-security.md, R5). Technique:
+/// scenario (the handover as the part that makes the namespaces does it,
+/// with the network this test runs in, whose loopback is up). Oracle:
+/// proc(5) -- the descriptors of the handed socket this process holds,
+/// counted before and after.
+#[test]
+fn the_build_lets_the_programs_network_go_as_soon_as_their_loopback_is_up() {
+    use atomos_syscall::net::{AddressFamily, SocketType};
+    let (build, sandbox) =
+        atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::STREAM, None)
+            .expect("a pair");
+    let network = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
+        .expect("a socket of this test's network");
+    let inode = atomos_syscall::fs::fstat(&network)
+        .expect("its status")
+        .st_ino;
+    super::action::hand_the_network_out(&sandbox).expect("handed out");
+    // The sender's own; the one in flight the kernel holds.
+    assert_eq!(held(inode), 1);
+    super::action::loopback_raised(&build).expect("raised");
+    assert_eq!(held(inode), 1, "the build kept the programs' network");
+    drop(network);
+    assert_eq!(held(inode), 0);
+}
+
+/// Verifies: REQ-SEC-11. Technique: error guessing (a handover without a
+/// socket; the set refused). Oracle: the sentence the build says, naming
+/// the step and the kernel's refusal.
+#[test]
+fn a_loopback_not_raised_is_said_with_its_step() {
+    use atomos_syscall::net::{AddressFamily, SendFlags, SocketType};
+    let (build, sandbox) =
+        atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::STREAM, None)
+            .expect("a pair");
+    atomos_syscall::net::sendmsg(&sandbox, b"n", &[], SendFlags::NOSIGNAL).expect("sent");
+    let Err(refused) = super::action::loopback_raised(&build) else {
+        panic!("raised with no socket");
+    };
+    assert!(
+        atomos_error::said(&refused).contains("handed the build no socket"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let refused = super::unavailable(
+        "the build could not bring the programs' loopback up",
+        &atomos_syscall::net::netdevice::NotRaised::Setting(atomos_syscall_process::Errno::PERM),
+    );
+    assert!(
+        atomos_error::said(&refused).contains(
+            "the build could not bring the programs' loopback up: the loopback's flags could \
+             not be set (SIOCSIFFLAGS): Operation not permitted (os error 1)"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 #[test]
 fn a_failure_on_the_way_in_is_said_with_what_the_system_said() {
     // A full disk under the tree (2026-12-14): the error's own message is

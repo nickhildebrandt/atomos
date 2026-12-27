@@ -37,6 +37,12 @@
  *
  *   ATOMOS-ATTACHED pid=<pid> part=<part> attach=<ok|refused(ERRNO)>
  *
+ * and before it, the state of the part's loopback, as its network's
+ * if_inet6 says it: up where `lo` holds `::1`, which the kernel gives the
+ * loopback as it comes up and takes away as it goes down:
+ *
+ *   ATOMOS-ATTACHED loopback pid=<pid> part=<part> lo=<up|down|unread>
+ *
  * and, where it was let in, the same calls tried as above, and the ceiling
  * on what it has there:
  *
@@ -56,6 +62,7 @@
  *
  *   ATOMOS-WATCHED pid=<pid> part=<part> label=<label>
  *       userns=<its-own|the-person-s|unread> mounts=<type>,<type>,...
+ *   ATOMOS-WATCHED loopback pid=<pid> part=<part> lo=<up|down|unread>
  *
  * x86-64 alone, as atomos's build machines are.
  */
@@ -318,12 +325,31 @@ static void ceiling(pid_t pid, const char *who) {
     ptrace(PTRACE_SETREGS, pid, 0, &saved);
 }
 
+/* The loopback of `pid`'s network: `up` where its if_inet6, which anybody
+ * may read, lists `::1` on `lo`; `down` where it does not; `unread`. */
+static const char *loopback_of(pid_t pid) {
+    char path[64], line[256];
+    snprintf(path, sizeof path, "/proc/%d/net/if_inet6", pid);
+    FILE *listed = fopen(path, "re");
+    if (listed == NULL) return "unread";
+    const char *state = "down";
+    while (fgets(line, sizeof line, listed) != NULL) {
+        char address[40], name[32];
+        if (sscanf(line, "%39s %*s %*s %*s %*s %31s", address, name) == 2 &&
+            strcmp(address, "00000000000000000000000000000001") == 0 && strcmp(name, "lo") == 0)
+            state = "up";
+    }
+    fclose(listed);
+    return state;
+}
+
 /* `pid`, if it is a sandbox's own process, attached to; where it lets the
- * tracer in, tried, and its ceiling tried. */
+ * tracer in, tried, and its ceiling tried. Its loopback said first. */
 static int attached_to(pid_t pid) {
     if (!a_sandbox(pid)) return 0;
     char a[48], part[16], who[64];
     part_of(pid, part, sizeof part);
+    printf("ATOMOS-ATTACHED loopback pid=%d part=%s lo=%s\n", pid, part, loopback_of(pid));
     snprintf(who, sizeof who, "ATOMOS-ATTACHED pid=%d part=%s", pid, part);
     if (ptrace(PTRACE_ATTACH, pid, 0, 0) != 0) {
         printf("%s attach=%s\n", who, said(-errno, a, sizeof a));
@@ -374,6 +400,7 @@ static int watched(pid_t pid) {
     if (mounts != NULL) fclose(mounts);
     printf("ATOMOS-WATCHED pid=%d part=%s label=%s userns=%s mounts=%s\n", pid, part, label,
            its[0] == 0 ? "unread" : strcmp(own, its) == 0 ? "the-person-s" : "its-own", types);
+    printf("ATOMOS-WATCHED loopback pid=%d part=%s lo=%s\n", pid, part, loopback_of(pid));
     fflush(stdout);
     return 0;
 }
