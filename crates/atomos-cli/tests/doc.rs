@@ -151,6 +151,30 @@ fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
     assert_eq!(before.design.parts, after.design.parts);
 }
 
+/// The project of `docs/listings/` that does not say whose it is, by the
+/// path ci/affected.py reads to run this target again when it changes.
+const UNNAMED: &str = "../../docs/listings/refused/unnamed";
+
+/// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+/// A project that does not say whose it is, nor what, has no document: it
+/// is refused as `atomos validate` refuses it, naming each fact unwritten
+/// in its project's file, and nothing is answered.
+#[test]
+fn a_project_that_writes_no_organisation_and_no_title_has_no_document() {
+    let project = Path::new(UNNAMED);
+    let (succeeded, answered, said) = shown(project, &[]);
+    assert!(!succeeded, "{said}");
+    assert!(answered.is_empty(), "a model is answered: {said}");
+    let file = project.join(atomos_config::project::FILE);
+    for unwritten in ["organisation", "title"] {
+        let refusal = format!(
+            "error[choice-not-written]: {}: `{unwritten}` is not written",
+            file.display()
+        );
+        assert!(said.contains(&refusal), "{refusal} is not said: {said}");
+    }
+}
+
 /// A bill of materials of the machine `machine`, as `atomos build` writes
 /// one: begun by the build's own record and written by its own writer.
 fn bill(at: &Path, machine: &str) -> std::path::PathBuf {
