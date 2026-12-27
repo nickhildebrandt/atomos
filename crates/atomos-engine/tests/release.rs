@@ -1060,7 +1060,7 @@ fn a_crate_is_held_to_its_lock_fetched_once() {
 
 /// The time of every member of [`git_archive`]'s release: its commit's, as
 /// `git archive` gives it.
-const TIME: u64 = 0o15030000000;
+const TIME: u64 = 0o15_030_000_000;
 
 /// A ustar header block for `name`, of the type `flag`, `size` bytes,
 /// `mode` and the time `mtime`, owned by root as `git archive` writes it.
