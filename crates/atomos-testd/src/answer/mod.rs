@@ -1847,6 +1847,25 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UNBOUND-18. Technique: partition. Oracle: specification.
+    ///
+    /// The claim that the machine's resolver answers the world anew
+    /// (docs/boot/testd.md's `answers-anew`) is asked as every claim is, by
+    /// its own module's answer -- here of a name that is none, so that
+    /// neither the resolver nor its control socket is asked, whoever runs
+    /// the test.
+    #[test]
+    fn a_claim_that_the_resolver_answers_anew_is_answered_by_its_own_module() {
+        let Answer::Failed(why) = about(&claim("answers-anew", &["a..example", "192.0.2.7"]))
+        else {
+            panic!("no name is answered");
+        };
+        assert!(
+            why.starts_with("\"a..example\" is no name to ask: "),
+            "{why}"
+        );
+    }
+
     #[test]
     fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
         // Technique: partition of what /proc/meminfo may say. Oracle: proc(5):
