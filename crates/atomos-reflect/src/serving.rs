@@ -90,7 +90,7 @@ impl Protocol {
     #[must_use]
     pub fn port(self) -> u16 {
         match self {
-            Self::Mdns => mdns::PORT,
+            Self::Mdns => atomos_mdns::browse::PORT,
             Self::Ssdp => ssdp::PORT,
         }
     }
@@ -99,7 +99,7 @@ impl Protocol {
     #[must_use]
     pub fn group(self) -> Ipv4Addr {
         match self {
-            Self::Mdns => mdns::GROUP,
+            Self::Mdns => atomos_mdns::browse::GROUP,
             Self::Ssdp => *ssdp::MULTICAST.ip(),
         }
     }
@@ -809,7 +809,7 @@ mod tests {
         let device = Ipv4Addr::new(127, 0, 0, 2);
         let settings = super::Settings {
             protocol: super::Protocol::Mdns,
-            port: crate::mdns::PORT,
+            port: atomos_mdns::browse::PORT,
             tick: Duration::from_millis(10),
             looped: false,
         };
