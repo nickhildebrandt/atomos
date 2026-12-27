@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A document read by `atomos-xml`, atomos's one XML reader, from anyone
-//! -- a scanner's answer, a project file's layer stack or drawing (§7:
-//! every parser boundary): its bounds, its namespaces, its references and
-//! its characters. The reading ends in a tree or a refusal, never in a
+//! -- a scanner's answer, a project file's layer stack or drawing, a
+//! package's definitions of MIME types (§7: every parser boundary): its
+//! bounds, its namespaces, its references, its characters and the
+//! declarations of its type. The reading ends in a tree or a refusal, never in a
 //! panic; a document read is UTF-8 throughout, a tree read holds no
 //! element, attribute, text or comment beyond the bounds it was read
 //! under, and every element and every refusal is placed within the text,
@@ -75,10 +76,17 @@ fn placed(element: &Element<Space>, data: &[u8]) -> bool {
         && element.children.iter().all(|child| placed(child, data))
 }
 
-/// One run: the bytes read, a tree read held to its bounds and its places,
-/// a refusal to its place.
+/// One run: the bytes read as a document of any type and as one declared
+/// `a` -- its internal subset's declarations of element types and
+/// attribute lists skipped -- each tree read held to its bounds and its
+/// places, each refusal to its place.
 fn exercise(data: &[u8]) {
-    let read: Result<Element<Space>, _> = atomos_xml::read(data, &BOUNDS);
+    held(data, atomos_xml::read(data, &BOUNDS));
+    held(data, atomos_xml::read_declared(data, &BOUNDS, "a"));
+}
+
+/// `read`, the reading of `data`, held to its bounds and its places.
+fn held(data: &[u8], read: Result<Element<Space>, atomos_xml::Error>) {
     match read {
         Ok(root) => {
             assert!(
