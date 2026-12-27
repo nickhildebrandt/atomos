@@ -62,8 +62,8 @@ pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
 pub(crate) use test_world::of_the_test_world;
 pub use types::{
-    Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, Site,
-    Tunnelled, image, image_with, read, read_with,
+    Attachment, DEVICE, Entry, FILE, IMAGE_SUFFIX, ImageFile, Instances, Project, ProjectNetwork,
+    Site, Tunnelled, image, image_file, image_with, read, read_with,
 };
 
 /// A refusal of one field of the project file.

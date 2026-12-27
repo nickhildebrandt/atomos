@@ -105,8 +105,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 47           │
-│ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
+│ host name     gw01                            because its name in the project, line 56           │
+│ timezone      Europe/Berlin                   because its site's `timezone`, line 27 of the      │
 │                                               project file                                       │
 │ plane         the project's Management Plane  because the project's `plane`, the one place a     │
 │               runs on files                   managed project writes (Q-511, Q-621)              │
@@ -115,10 +115,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, admin, and its clients  │
 │               the root's keys                 ask it                                             │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 58, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 52, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 61 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, bevtime1.metrologie.at, bevtime2.metrologie.at, deb.debian.org, digicert.com,        │
@@ -164,8 +164,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               there, which atomos's standard bounds; the journal │
 │                                               is security evidence, and the project's            │
 │                                               `retention.security_evidence` says 90 days, line   │
-│                                               41 of its file                                     │
-│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
+│                                               68 of its file                                     │
+│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 66 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
@@ -203,7 +203,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 94: an        │
+│ built         uki                             because `target: installation`, line 9: an         │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
@@ -244,9 +244,9 @@ Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
- --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
+ --> docs/listings/refused/misspelled/gw.atomos.yaml:5:1
   |
-3 | keybord: ********
+5 | keybord: ********
   | ^^^^^^^
   = help: did you mean `keyboard`?
 error: refused: 1 refusal above
@@ -323,18 +323,18 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 151)                             │
+│ workload wiki             runs                   2 copies (line 132)                             │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 149)                      │
+│                                                  nothing runs it (line 130)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 149)                                │
+│                                                  limit (line 130)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  149)                                            │
+│                                                  130)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 137)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 118)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -344,7 +344,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 149)                           │
+│                        (examples/studio/atomos.project.yaml, line 130)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```
