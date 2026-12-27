@@ -2041,6 +2041,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-machine-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-manual-build"
 version = "0.1.0"
 dependencies = [
@@ -2154,7 +2168,9 @@ name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-graph",
+ "atomos-machine-ledger",
  "atomos-modulekit",
  "atomos-testkit",
  "proptest",
