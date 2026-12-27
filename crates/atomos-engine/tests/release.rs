@@ -1346,7 +1346,7 @@ fn measured(directory: &Path) {
     let before = resident("VmRSS:");
     let verified = verify(
         &source,
-        ("v1.0", &signed_here()),
+        ("v1.0", Some(&signed_here())),
         &file,
         presented(&signature, &key),
         SystemTime::now(),
@@ -1456,7 +1456,7 @@ fn a_release_signed_decompressed_whose_last_part_differs_or_whose_stream_breaks_
     let verified = |file: &[u8]| {
         verify(
             &uniform_source(file, "decompressed", &key),
-            ("v1.0", &signed_here()),
+            ("v1.0", Some(&signed_here())),
             file,
             presented(&signature, &key),
             SystemTime::now(),
