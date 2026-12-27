@@ -125,7 +125,7 @@ fn a_service_s_surface_is_its_ports_by_network_its_unit_its_reads_and_their_data
     );
     let fields: Vec<&str> = declared
         .iter()
-        .map(|declared| declared.origin.field.as_str())
+        .map(|declared| declared.origin.field())
         .collect();
     assert_eq!(
         fields,

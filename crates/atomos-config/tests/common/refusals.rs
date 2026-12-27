@@ -60,3 +60,36 @@ fn contradiction(
 pub(crate) fn refused_at(error: &Error) -> String {
     error.field().to_owned()
 }
+
+/// What reading said of `secret`, typed where a vault reference belongs:
+/// refused as it is read, before any check (the type admits nothing else),
+/// in the file and at the line and column it returns, and said without the
+/// secret or its length.
+pub(crate) fn expect_secret_refused<T>(
+    read: Result<T, Error>,
+    secret: &str,
+) -> (String, atomos_config::error::Location) {
+    let (path, location, message) = match read {
+        Err(Error::Parse {
+            path,
+            location: Some(location),
+            message,
+            ..
+        }) => (path, location, message),
+        Err(other) => panic!(
+            "expected the secret refused as it is read, got:\n{}",
+            atomos_error::said(&other)
+        ),
+        Ok(_) => panic!("expected {secret:?} refused where a vault reference belongs"),
+    };
+    assert!(
+        message.starts_with("a value where a vault reference belongs, not repeated here"),
+        "{message}"
+    );
+    let length = secret.chars().count().to_string();
+    assert!(
+        !message.contains(secret) && !message.contains(&length),
+        "the secret or its length was said: {message}"
+    );
+    (path, location)
+}
