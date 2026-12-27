@@ -20,8 +20,10 @@
 //! serves beyond them: `viewporter`, `presentation_time`,
 //! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
 //! `security_context`, `primary_selection` -- the selection a middle
-//! click pastes -- and `ext_data_control`, the clipboard history's view
-//! of both selections:
+//! click pastes -- `ext_data_control`, the clipboard history's view
+//! of both selections, and `atomos_clipboard_history` for atomos's own
+//! `atomos_clipboard_history_v1`, by which the history keeps what was copied
+//! after its program closed:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature

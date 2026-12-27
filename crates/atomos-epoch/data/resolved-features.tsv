@@ -51,6 +51,7 @@ workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
+workspace	atomos-clipboard-history 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
 workspace	atomos-clocks-alarms 0.1.0	-
 workspace	atomos-clocks-interface 0.1.0	-
@@ -638,6 +639,7 @@ workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
+workspace-tests	atomos-clipboard-history 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
 workspace-tests	atomos-clocks-alarms 0.1.0	-
 workspace-tests	atomos-clocks-interface 0.1.0	-

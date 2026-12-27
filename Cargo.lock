@@ -699,6 +699,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-clipboard-history"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "atomos-wayland",
+ "atomos-wayland-protocols",
+ "proptest",
+ "thiserror",
+ "wayland-client",
+ "wayland-server",
+]
+
+[[package]]
 name = "atomos-clocks"
 version = "0.1.0"
 dependencies = [

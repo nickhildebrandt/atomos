@@ -135,15 +135,16 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
 /// The units of a person's session that run in their account's slice,
 /// `user-<uid>.slice`, below no layer: the owner's decision that a person's
 /// session's programs run there (2026-12-23, 07:20 and 08:22; decision
-/// 0209), which decision 0152's table does not place: her session manager
-/// and the four parts of her shell, each a unit of the system run as her;
-/// a kiosk's program, which its seat session runs as the kiosk's
-/// account, counted and bounded as a person's programs are
+/// 0209), which decision 0152's table does not place: her session manager,
+/// the four parts of her shell and her clipboard history, each a unit of
+/// the system run as her; a kiosk's program, which its seat session runs as
+/// the kiosk's account, counted and bounded as a person's programs are
 /// (D-20261223-0720-3); and the login screen, in its account's session
 /// slice, where its compositor and the login daemon know it by its unit
 /// (Q-652, answered 2026-12-25).
-const PERSONAL: [&str; 7] = [
+const PERSONAL: [&str; 8] = [
     "atomos-greeter.service",
+    "atomos-clipboard-history.service",
     "atomos-session-manager.service",
     "atomos-shell-panel.service",
     "atomos-shell-overview.service",

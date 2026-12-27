@@ -806,7 +806,7 @@ fn opened_step(person: &str, declared: Location) -> Step {
     systemd::written_by(&unit(person, None))
         .into_iter()
         .chain(
-            shell_units(person, None)
+            session_services(person, None)
                 .iter()
                 .flat_map(systemd::written_by),
         )
@@ -837,7 +837,7 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
     })?;
     systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
     systemd::install(build.image, ID, &unit(person, Some(uid)))?;
-    for part in shell_units(person, Some(uid)) {
+    for part in session_services(person, Some(uid)) {
         systemd::install(build.image, ID, &part)?;
     }
     Ok(())
@@ -1863,6 +1863,60 @@ fn shell_units(person: &str, uid: Option<u32>) -> Vec<Service> {
         .collect()
 }
 
+/// The services the session upholds for `person`, of the id `uid` where
+/// the account is made: each of the shell's parts ([`shell_units`]) and
+/// the clipboard history ([`clipboard_history_unit`]).
+fn session_services(person: &str, uid: Option<u32>) -> Vec<Service> {
+    shell_units(person, uid)
+        .into_iter()
+        .chain([clipboard_history_unit(person, uid)])
+        .collect()
+}
+
+/// The clipboard history's unit for `person`, of the id `uid` where the
+/// account is made: `atomos-clipboard-history.service`, run as the person
+/// in the person's session slice and started by the system's service
+/// manager with the session, as each part of the shell's is, so that the
+/// compositor grants it the history's role by that unit's name in that
+/// slice (its `shell::grant`); it keeps what was copied after its program
+/// closed (D-20261224-1413-13). It reaches the compositor's socket alone:
+/// no device, no settings of the person's, no file; and none of its memory
+/// leaves it -- no swap, no core -- as what it holds is what the person
+/// copied ("held in memory").
+fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
+    let own = &atomos_programs::CLIPBOARD_HISTORY;
+    let unit = atomos_peer::unit::session_program(own.name);
+    let session = format!("{SESSION}.service");
+    let mut program = ProgramManifest::new(
+        unit.strip_suffix(".service").unwrap_or(&unit),
+        "The atomos Desktop's clipboard history: what was copied kept after its program closed",
+    )
+    .reaching(Network::Unix);
+    program.start = vec![own.path.to_owned()];
+    program.kind = Kind::Exec;
+    program.user = User::Fixed(person.to_owned());
+    // Started again after the shell's waits whenever it ends by itself,
+    // and stopped with the session.
+    program.restart = Restart::Recovering(SHELL_RECOVERY);
+    program.environment = [("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned())]
+        .into_iter()
+        .collect();
+    program.limits.unswapped = true;
+    if let Some(uid) = uid {
+        program.slice = Slice::Session(uid);
+        program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    }
+    let mut service = Service::declared(program);
+    service.bound_to.push(session.clone());
+    service.after.push(session);
+    if let Some(uid) = uid {
+        let runtime = format!("user-runtime-dir@{uid}.service");
+        service.bound_to.push(runtime.clone());
+        service.after.push(runtime);
+    }
+    service
+}
+
 /// How much the kernel weighs the session's own processes -- the
 /// compositor's and the shell's parts' -- when it picks what to kill for
 /// memory, in thousandths of the bound met (`OOMScoreAdjust=`): the system
@@ -2019,7 +2073,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // The shell's parts, each a unit of its own, started with the session
     // -- again with each start of it, and again whenever one is found
     // ended while it serves -- and stopped with it.
-    service.upholds = shell_units(person, uid)
+    service.upholds = session_services(person, uid)
         .iter()
         .map(|part| format!("{}.service", part.program.name))
         .collect();
@@ -2294,8 +2348,9 @@ mod tests {
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of,
-        environment, persons_steps, scans_step, session_manager, shell_units, unit, units,
+        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
+        clipboard_history_unit, entry_of, environment, persons_steps, scans_step, session_manager,
+        shell_units, unit, units,
     };
     use crate::systemd::person::{self, Unit};
 
@@ -2412,7 +2467,7 @@ mod tests {
                 session.upholds
             );
         }
-        assert_eq!(session.upholds.len(), parts.len());
+        assert_eq!(session.upholds.len(), parts.len() + 1);
         // As the plan writes them, before the account's id is known: the
         // same units, by the same names.
         let planned = shell_units("ada", None);
@@ -2431,6 +2486,51 @@ mod tests {
                 .iter()
                 .all(|part| part.program.slice == Slice::Layer)
         );
+    }
+
+    /// Verifies: D-20261224-1413-13 (copied text stays after its program
+    /// is closed, held in memory) and decision 0303, item 6 (the history's
+    /// role granted by its unit). Technique: specification-based, the unit
+    /// as written with and without the account's id. Oracle: the one name
+    /// and slice atomos-peer writes, which the compositor grants by, and the
+    /// decision's "held in memory".
+    #[test]
+    fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_leaves_it() {
+        let session = unit("ada", Some(1000));
+        let history = clipboard_history_unit("ada", Some(1000));
+        assert_eq!(
+            format!("{}.service", history.program.name),
+            atomos_peer::unit::session_program("atomos-clipboard-history")
+        );
+        assert!(
+            session
+                .upholds
+                .contains(&"atomos-clipboard-history.service".to_owned())
+        );
+        assert_eq!(
+            history.program.start,
+            [atomos_programs::CLIPBOARD_HISTORY.path]
+        );
+        assert_eq!(history.program.user, User::Fixed("ada".to_owned()));
+        assert_eq!(history.program.slice, Slice::Session(1000));
+        assert_eq!(history.program.restart, Restart::Recovering(SHELL_RECOVERY));
+        assert_eq!(
+            history.bound_to,
+            ["atomos-desktop.service", "user-runtime-dir@1000.service"]
+        );
+        assert_eq!(history.program.environment["WAYLAND_DISPLAY"], SOCKET);
+        assert_eq!(history.program.environment.len(), 1);
+        // No swap, no compressed swap, no core: what it holds stays in
+        // memory.
+        assert!(history.program.limits.unswapped);
+        // It draws nothing and reads none of the person's places.
+        assert_eq!(history.program.devices, []);
+        assert_eq!(history.program.persons_own, None);
+        assert_eq!(history.program.environment_file, None);
+        // As the plan writes it, before the account's id is known.
+        let planned = clipboard_history_unit("ada", None);
+        assert_eq!(planned.program.name, history.program.name);
+        assert_eq!(planned.program.slice, Slice::Layer);
     }
 
     /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
