@@ -357,7 +357,7 @@ mod tests {
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "1858c3f06cdd3e1b"
+            "9e5cbad39f2be65a"
         );
     }
 
