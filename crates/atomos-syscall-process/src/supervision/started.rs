@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A program started in a process group of its own, followed to its end.
+//! A program started -- in a process group of its own, or held beside its
+//! holder in the holder's -- followed to its end.
 
+use std::ffi::{CString, OsString};
 use std::fs::File;
 use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::unix::ffi::OsStringExt as _;
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::{ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -15,8 +18,9 @@ use crate::Errno;
 use crate::event::{PollFd, poll};
 use crate::process::{
     Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, noted_signal,
-    noted_signals, pidfd_open, wait4, waitid,
+    noted_signals, pid_of, pidfd_open, pidfd_send_signal, wait4, waitid, waitid_pidfd,
 };
+use crate::spawn::{Descriptor, pidfd_spawn};
 
 /// What a caller asks with all a program said on its standard output so
 /// far, each time it says more there ([`Started::output_answered`]).
@@ -48,6 +52,9 @@ pub enum Exit {
     Code(i32),
     /// Ended by this signal.
     Signal(i32),
+    /// Ended by this signal, its memory dumped -- a core the kernel wrote
+    /// or handed its handler, which explains the end.
+    Dumped(i32),
 }
 
 impl Exit {
@@ -55,9 +62,26 @@ impl Exit {
     #[must_use]
     pub fn of(status: std::process::ExitStatus) -> Self {
         status.code().map_or_else(
-            || Self::Signal(status.signal().unwrap_or_default()),
+            || {
+                let signal = status.signal().unwrap_or_default();
+                if status.core_dumped() {
+                    Self::Dumped(signal)
+                } else {
+                    Self::Signal(signal)
+                }
+            },
             Self::Code,
         )
+    }
+
+    /// The signal that ended it, its memory dumped or not; none where it
+    /// exited.
+    #[must_use]
+    pub fn signal(self) -> Option<i32> {
+        match self {
+            Self::Code(_) => None,
+            Self::Signal(signal) | Self::Dumped(signal) => Some(signal),
+        }
     }
 
     /// Whether it ended well: with status 0.
@@ -72,7 +96,7 @@ impl Exit {
     pub fn status(self) -> i32 {
         match self {
             Self::Code(code) => code,
-            Self::Signal(signal) => 128 + signal,
+            Self::Signal(signal) | Self::Dumped(signal) => 128 + signal,
         }
     }
 }
@@ -83,13 +107,14 @@ impl From<Exit> for std::process::ExitStatus {
         Self::from_raw(match exit {
             Exit::Code(code) => (code & 0xff) << 8,
             Exit::Signal(signal) => signal & 0x7f,
+            Exit::Dumped(signal) => (signal & 0x7f) | 0x80,
         })
     }
 }
 
 impl std::fmt::Display for Exit {
     /// As the standard library says an exit status: `exit status: 3`,
-    /// `signal: 9 (SIGKILL)`.
+    /// `signal: 9 (SIGKILL)`, `signal: 6 (SIGABRT) (core dumped)`.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::process::ExitStatus::from(*self).fmt(formatter)
     }
@@ -135,15 +160,21 @@ enum Source {
     Stream(usize),
 }
 
-/// A program started in a process group of its own. Dropped before it was
-/// reaped -- its caller gave up on it, on an error of its own --, its group
-/// is ended and it is reaped: nothing started outlives the value that holds
+/// A program started in a process group of its own ([`Program::start`]),
+/// or held beside its holder in the holder's ([`Program::start_handed`]).
+/// Dropped before it was reaped -- its caller gave up on it, on an error of
+/// its own, or let go of what it held --, it is ended, with its group where
+/// it leads one, and reaped: nothing started outlives the value that holds
 /// it.
 #[derive(Debug)]
 pub struct Started {
     said: String,
-    /// Its group: its own ID, as it leads it.
-    group: Pid,
+    /// Its ID -- and its group's, where it leads one.
+    pid: Pid,
+    /// Whether it leads a process group of its own, which ends with it
+    /// ([`Program::start`]), or is in its holder's, and is signalled by
+    /// itself alone ([`Program::start_handed`]).
+    leads: bool,
     /// Its pidfd, readable once it ended; none once it is reaped.
     pidfd: Option<OwnedFd>,
     began: Instant,
@@ -219,7 +250,7 @@ impl Started {
         // close it.
         drop(command);
         // A child's ID is never nought: an error, never met.
-        let group = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other(NO_ID))?;
+        let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other(NO_ID))?;
         let streams = match merged {
             Some(merged) => [Some(File::from(merged)), None],
             None => [
@@ -236,7 +267,8 @@ impl Started {
         let input = child.stdin.take();
         let mut started = Self {
             said: program.said(),
-            group,
+            pid,
+            leads: true,
             pidfd: None,
             began: Instant::now(),
             exited: false,
@@ -257,12 +289,98 @@ impl Started {
         // and the first look at its end says the kernel refused the wait.
         // Any other refusal is the start's: without its pidfd no wait
         // would hear its end.
-        started.pidfd = pidfd_open(group, 0).map(Some).or_else(unless_gone)?;
+        started.pidfd = pidfd_open(pid, 0).map(Some).or_else(unless_gone)?;
         match (&program.input, input) {
             (Input::Given(bytes), Some(input)) => given(input, bytes.clone())?,
             (_, input) => started.input = input,
         }
         Ok(started)
+    }
+
+    /// `program` started by `pidfd_spawn(3)` with exactly `descriptors`,
+    /// in its holder's group, as [`Program::start_handed`] says.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one runner's start of a program held beside its holder with exactly the descriptors it is handed: QEMU and the tester's TPM (ci/owners.tsv, roadmap M0.502)"
+    )]
+    pub(super) fn handed(
+        program: &Program,
+        descriptors: &[Descriptor<'_>],
+    ) -> Result<Self, std::io::Error> {
+        if program.input != Input::Closed || program.merged || program.cap.is_some() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is handed its descriptors whole, and so has no pipe of the runner's \
+                     for an input given or a stream merged or capped",
+                    program.said()
+                ),
+            ));
+        }
+        if program.leftovers == Leftovers::Ended {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!(
+                    "{} is held in its holder's group, and so leads no group of its own to end",
+                    program.said()
+                ),
+            ));
+        }
+        let path = c_string(program.file.clone())?;
+        let arguments = std::iter::once(program.file.clone())
+            .chain(program.arguments.iter().cloned())
+            .map(c_string)
+            .collect::<Result<Vec<_>, _>>()?;
+        let environment = program
+            .variables()
+            .into_iter()
+            .map(|(mut variable, value)| {
+                variable.push("=");
+                variable.push(value);
+                c_string(variable)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let directory = program
+            .directory
+            .clone()
+            .map(|directory| c_string(directory.into_os_string()))
+            .transpose()?;
+        let pidfd = pidfd_spawn(
+            &path,
+            &arguments.iter().map(CString::as_c_str).collect::<Vec<_>>(),
+            &environment
+                .iter()
+                .map(CString::as_c_str)
+                .collect::<Vec<_>>(),
+            descriptors,
+            directory.as_deref(),
+        )?;
+        // Read while it is not reaped -- nothing here waits for it -- so
+        // that its ID is still its own. Where it cannot be read, the pidfd
+        // alone names it: ended and reaped through it, so that nothing is
+        // left running, and the error says why.
+        let pid = match pid_of(pidfd.as_fd()) {
+            Ok(pid) => pid,
+            Err(why) => return Err(abandoned(&pidfd, why)),
+        };
+        Ok(Self {
+            said: program.said(),
+            pid,
+            leads: false,
+            pidfd: Some(pidfd),
+            began: Instant::now(),
+            exited: false,
+            reaped: None,
+            asked: false,
+            overran: None,
+            account: None,
+            processor: None,
+            input: None,
+            streams: [None, None],
+            heard: [Vec::new(), Vec::new()],
+            cap: None,
+            leftovers: program.leftovers,
+        })
     }
 
     /// Its standard output -- and its errors, where they are merged --
@@ -295,7 +413,7 @@ impl Started {
     pub fn ended(&mut self) -> Result<bool, std::io::Error> {
         if !self.exited && self.reaped.is_none() {
             self.exited = waitid(
-                WaitId::Pid(self.group),
+                WaitId::Pid(self.pid),
                 WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG,
             )?
             .is_some();
@@ -320,14 +438,42 @@ impl Started {
         // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
         // time of its own and of every child it waited for (proc(5)).
         self.account =
-            std::fs::read_to_string(format!("/proc/{}/stat", self.group.as_raw_nonzero())).ok();
-        let reaped = wait4(self.group)?;
+            std::fs::read_to_string(format!("/proc/{}/stat", self.pid.as_raw_nonzero())).ok();
+        let reaped = wait4(self.pid)?;
         self.processor = Some(reaped.processor.total());
         let exit = Exit::of(std::process::ExitStatus::from_raw(reaped.status));
         self.exited = true;
         self.reaped = Some(exit);
         self.pidfd = None;
         Ok(exit)
+    }
+
+    /// How it ended, where it has, asked without waiting -- and then
+    /// reaped, what of its group the runner ends with it ended first: none
+    /// while it runs. A holder that waits for its end beside other things,
+    /// on its [pidfd](Started::pidfd), asks so once the pidfd is ready.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn exited(&mut self) -> Result<Option<Exit>, std::io::Error> {
+        if self.ended()? {
+            self.finish().map(Some)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// One that ended, reaped: where its caller asked it to end, or wants
+    /// it whole ([`Program::ends_its_group`]), what it started may outlive
+    /// it in its group, and is ended too, before it is reaped and its
+    /// group's ID is free. One that ended by itself is otherwise left its
+    /// group.
+    fn finish(&mut self) -> Result<Exit, std::io::Error> {
+        if self.asked || self.leftovers == Leftovers::Ended {
+            self.kill();
+        }
+        self.waited()
     }
 
     /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
@@ -396,12 +542,15 @@ impl Started {
         Ok(())
     }
 
-    /// Its group asked to end, `SIGTERM` to every process in it.
+    /// Its group asked to end, `SIGTERM` to every process in it -- or, held
+    /// beside its holder ([`Program::start_handed`]), the program alone:
+    /// what it started is its own to end.
     pub fn end(&mut self) {
         self.signal(Signal::TERM);
     }
 
-    /// Its group ended at once, `SIGKILL` to every process in it.
+    /// Its group ended at once, `SIGKILL` to every process in it -- or, held
+    /// beside its holder, the program alone.
     pub fn kill(&mut self) {
         self.signal(Signal::KILL);
     }
@@ -412,12 +561,14 @@ impl Started {
             return;
         }
         self.asked |= !self.exited;
-        // A group that is gone already has nothing left to end.
-        let _ = kill_process_group(self.group, signal);
+        if self.leads {
+            // A group that is gone already has nothing left to end.
+            let _ = kill_process_group(self.pid, signal);
+        }
         if !self.exited {
-            // And the program itself, where it left the group it led:
-            // unreaped, its ID is its own.
-            let _ = kill_process(self.group, signal);
+            // And the program itself -- held in its holder's group, or
+            // gone from the group it led: unreaped, its ID is its own.
+            let _ = kill_process(self.pid, signal);
         }
     }
 
@@ -533,10 +684,11 @@ impl Started {
         self.began.elapsed()
     }
 
-    /// Its ID, which leads its group, until it is reaped: none once it is.
+    /// Its ID -- which leads its group, where it has one of its own --
+    /// until it is reaped: none once it is.
     #[must_use]
     pub fn id(&self) -> Option<Pid> {
-        self.reaped.is_none().then_some(self.group)
+        self.reaped.is_none().then_some(self.pid)
     }
 
     /// Its pidfd, readable once it ended, until it is reaped: what a caller
@@ -592,15 +744,8 @@ impl Started {
                 return Ok(Waited::Excess);
             }
             if self.ended()? && self.heard_all() {
-                // Asked to end, what it started may outlive it in its
-                // group: ended too, before it is reaped and its group's ID
-                // is free. One that ended by itself is left its group,
-                // unless its caller wants it whole.
-                if self.asked || self.leftovers == Leftovers::Ended {
-                    self.kill();
-                }
                 let overran = self.overran.is_some();
-                let exit = self.waited()?;
+                let exit = self.finish()?;
                 return Ok(if overran {
                     Waited::Overran
                 } else {
@@ -737,6 +882,37 @@ fn given(mut input: ChildStdin, bytes: Vec<u8>) -> Result<(), std::io::Error> {
             let _ = input.write_all(&bytes);
         })
         .map(drop)
+}
+
+/// A child started whose ID could not be read, `pidfd` naming it alone:
+/// killed and reaped through the pidfd -- which names it whatever has
+/// taken its ID -- so that a start that fails leaves nothing running, and
+/// `why` handed back. Neither call can fail on a child of this process's
+/// that only this process waits for.
+pub(super) fn abandoned(pidfd: &OwnedFd, why: std::io::Error) -> std::io::Error {
+    let _ = pidfd_send_signal(pidfd.as_fd(), Signal::KILL);
+    // Asked again where a signal's handler cut the wait short, which a
+    // killed child's end follows at once.
+    while waitid_pidfd(pidfd.as_fd(), WaitIdOptions::EXITED) == Err(Errno::INTR) {}
+    why
+}
+
+/// `text` as the C string it is handed as.
+///
+/// # Errors
+///
+/// [`std::io::ErrorKind::InvalidInput`] where it holds a zero byte, naming
+/// it.
+fn c_string(text: OsString) -> Result<CString, std::io::Error> {
+    CString::new(text.into_vec()).map_err(|error| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!(
+                "{:?} holds a zero byte, and a program is handed every word as a C string",
+                String::from_utf8_lossy(&error.into_vec())
+            ),
+        )
+    })
 }
 
 /// No pidfd where the process is gone already ([`Errno::SRCH`]); any other

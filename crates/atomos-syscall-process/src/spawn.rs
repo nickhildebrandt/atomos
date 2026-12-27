@@ -19,8 +19,7 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
-use atomos_syscall_process::Errno;
-
+use crate::Errno;
 use crate::raw::spawn::FileAction;
 
 /// One descriptor the child is given: the parent's `source`, borrowed for
@@ -123,13 +122,13 @@ mod tests {
     use std::collections::BTreeMap;
     use std::io::Read as _;
     use std::os::fd::{AsFd as _, AsRawFd as _, RawFd};
+    use std::os::unix::process::ExitStatusExt as _;
 
-    use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::WaitIdOptions;
     use proptest::prelude::{Just, Strategy as _, any, prop, proptest};
 
     use super::{Descriptor, actions, pidfd_spawn};
-    use crate::process::{ChildStatus, waitid_pidfd};
+    use crate::Errno;
+    use crate::process::{pid_of, wait4};
     use crate::raw::spawn::FileAction;
 
     /// A table of descriptors after `actions`, as the kernel keeps one:
@@ -247,29 +246,44 @@ mod tests {
         }
     }
 
-    /// The status of a child that ends on its own, waited for.
-    fn ended(child: &std::os::fd::OwnedFd) -> ChildStatus {
-        waitid_pidfd(child, WaitIdOptions::EXITED)
-            .expect("waited")
-            .expect("ended")
+    /// The status of a child that ends on its own, waited for and reaped
+    /// by the ID its pidfd names: what a shell would report for it.
+    fn ended(child: &std::os::fd::OwnedFd) -> i32 {
+        let reaped = wait4(pid_of(child.as_fd()).expect("its ID")).expect("waited");
+        std::process::ExitStatus::from_raw(reaped.status)
+            .code()
+            .expect("ended by itself")
+    }
+
+    /// Whether `descriptor` is marked close-on-exec, as its information in
+    /// procfs says it: the `O_CLOEXEC` bit of its `flags:` line, in octal
+    /// (`proc_pid_fdinfo(5)`).
+    fn closed_on_exec(descriptor: RawFd) -> bool {
+        let information = std::fs::read_to_string(format!("/proc/self/fdinfo/{descriptor}"))
+            .expect("its information");
+        let flags = information
+            .lines()
+            .find_map(|line| line.strip_prefix("flags:"))
+            .expect("its flags");
+        let flags = u32::from_str_radix(flags.trim(), 8).expect("octal");
+        flags & u32::try_from(libc::O_CLOEXEC).expect("a flag") != 0
     }
 
     /// Verifies: REQ-PERM-125. Technique: partition.
     /// Oracle: observation (the child's own `/proc/self/fd`).
     #[test]
     fn a_child_holds_what_it_is_given_where_it_is_told_and_nothing_else() {
-        use crate::fs::{Mode, OFlags};
-        use crate::io::{FdFlags, fcntl_getfd};
         let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
         // A descriptor the parent left open across `exec`, as a C library
         // may: not close-on-exec, and not given.
-        let leaked = crate::fs::open("/dev/null", OFlags::RDONLY, Mode::from_raw_mode(0))
-            .expect("a descriptor of the parent's");
-        assert!(
-            !fcntl_getfd(&leaked)
-                .expect("its flags")
-                .contains(FdFlags::CLOEXEC)
-        );
+        let leaked = crate::file::openat(
+            crate::file::At::WorkingDirectory,
+            c"/dev/null",
+            u32::try_from(libc::O_RDONLY).expect("a flag"),
+            0,
+        )
+        .expect("a descriptor of the parent's");
+        assert!(!closed_on_exec(leaked.as_raw_fd()));
         let null = std::fs::File::open("/dev/null").expect("opened");
         // The child's own view of its table, written to its descriptor 1,
         // the pair's other end; while it lists the directory, the
@@ -294,7 +308,7 @@ mod tests {
         drop(theirs);
         let mut said = String::new();
         ours.read_to_string(&mut said).expect("read");
-        assert_eq!(ended(&child), ChildStatus::Exited(0));
+        assert_eq!(ended(&child), 0);
         let numbers: Vec<&str> = said.split_whitespace().collect();
         assert_eq!(numbers, ["0", "1", "2"], "{said}");
         assert!(leaked.as_raw_fd() > 2);
@@ -303,9 +317,10 @@ mod tests {
     /// Verifies: REQ-PERM-125. Technique: partition. Oracle: observation (what the child says).
     ///
     /// The child `pidfd_spawn` starts, through its hand-written declaration,
-    /// has exactly the environment and arguments it was handed.
+    /// has exactly the environment and arguments it was handed: both vectors
+    /// read to their null pointer and no further.
     ///
-    /// Verifies: SC-17
+    /// Verifies: SC-9, SC-17
     #[test]
     fn the_environment_and_arguments_are_the_child_s_whole() {
         let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
@@ -330,7 +345,7 @@ mod tests {
         let mut said = String::new();
         ours.read_to_string(&mut said).expect("read");
         assert_eq!(said, "first second [] given\n");
-        assert_eq!(ended(&child), ChildStatus::Exited(0));
+        assert_eq!(ended(&child), 0);
     }
 
     /// A spawn of a program that is not there, made after its file actions and
@@ -398,7 +413,7 @@ mod tests {
             drop(theirs);
             let mut said = String::new();
             ours.read_to_string(&mut said).expect("read");
-            assert_eq!(ended(&child), ChildStatus::Exited(0));
+            assert_eq!(ended(&child), 0);
             said
         };
         let given = CString::new(directory.as_os_str().as_bytes()).expect("no zero in a path");

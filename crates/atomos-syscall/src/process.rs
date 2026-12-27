@@ -223,17 +223,20 @@ pub fn pidfd_getfd(process: impl AsFd, target: RawFd) -> Result<OwnedFd, Errno> 
     raw::process::pidfd_getfd(process.as_fd(), target)
 }
 
-/// `pidfd_send_signal(2)`: `signal` sent to the process a descriptor names.
+/// `pidfd_send_signal(2)`: `signal` sent to the process a descriptor names
+/// -- atomos-syscall-process's `process::pidfd_send_signal`, handed on, so
+/// that the one runner beneath ends a program it holds by its pidfd too.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::SRCH`] for one that has ended.
 pub fn pidfd_send_signal(process: impl AsFd, signal: Signal) -> Result<(), Errno> {
-    raw::process::pidfd_send_signal(process.as_fd(), signal.as_raw())
+    atomos_syscall_process::process::pidfd_send_signal(process.as_fd(), signal)
 }
 
 /// `waitid(2)` for the child a pidfd names (`P_PIDFD`): how it ended, or
-/// `None` where it has not and `options` holds [`WaitIdOptions::NOHANG`].
+/// `None` where it has not and `options` holds [`WaitIdOptions::NOHANG`] --
+/// atomos-syscall-process's `process::waitid_pidfd`, read as an end.
 ///
 /// # Errors
 ///
@@ -244,8 +247,8 @@ pub fn waitid_pidfd(
     process: impl AsFd,
     options: WaitIdOptions,
 ) -> Result<Option<ChildStatus>, Errno> {
-    let waited = raw::process::waitid_pidfd(process.as_fd(), options.bits().cast_signed())?;
-    if waited.pid == 0 {
+    let waited = atomos_syscall_process::process::waitid_pidfd(process.as_fd(), options)?;
+    if waited.pid.is_none() {
         return Ok(None);
     }
     ended(waited.code, waited.status).map(Some)
@@ -265,9 +268,9 @@ pub fn waitid_pidfd(
 /// [`Errno::CHILD`] for a process that is not this one's child, or one
 /// already reaped. [`Errno::INVAL`] for a status the kernel never says.
 pub fn waitid_pidfd_stopped(process: impl AsFd) -> Result<Option<Signal>, Errno> {
-    let waited = raw::process::waitid_pidfd(
+    let waited = atomos_syscall_process::process::waitid_pidfd(
         process.as_fd(),
-        libc::WSTOPPED | libc::WEXITED | libc::WNOWAIT,
+        WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
     )?;
     stopped(waited.code, waited.status)
 }
@@ -617,6 +620,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::{WaitId, WaitIdOptions, ended_by, waitid};
+    use atomos_syscall_process::spawn::pidfd_spawn;
     use atomos_testkit::run::watched;
     use atomos_testkit::timeout::Timeout;
 
@@ -627,7 +631,6 @@ mod tests {
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
-    use crate::spawn::pidfd_spawn;
 
     #[test]
     fn the_ids_are_the_process_s_own() {

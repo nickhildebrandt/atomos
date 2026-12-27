@@ -219,7 +219,7 @@ fn said_left(name: &str) {
 /// and left a process running, or what it left could not be waited for,
 /// which is said.
 fn status(exit: Exit, left: &Result<usize, Errno>) -> u8 {
-    if let Exit::Signal(signal) = exit {
+    if let Some(signal) = exit.signal() {
         atomos_output::answer(&format!(
             "the program was ended by {}\n",
             Signal::from_raw(signal)

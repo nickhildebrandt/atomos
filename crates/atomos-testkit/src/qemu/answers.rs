@@ -5,15 +5,13 @@
 //! what it is told there: every answer whole, never from the serial line
 //! other writers share.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Pid;
 
 use super::unheard::HALTED;
 use super::{Answered, Machine, whole_lines};
@@ -169,7 +167,7 @@ impl Machine {
         let log = self.answers_log();
         // Asked before it is read: what QEMU logged before it ended is all
         // in the file, and a record not whole there never will be.
-        let ended = crate::listening::ended(self.pid());
+        let ended = self.ended();
         let bytes = match std::fs::read(log) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -312,20 +310,13 @@ impl Machine {
         };
         let console = watching(&self.serial);
         // QEMU's end, told by its pidfd as it turns readable: none where it
-        // is gone already, which the first look finds.
-        let pid = i32::try_from(self.pid())
-            .ok()
-            .and_then(Pid::from_raw)
-            .expect("QEMU's process ID");
-        let guest = match pidfd_open(pid, PidfdFlags::empty()) {
-            Err(Errno::SRCH) => None,
-            opened => Some(opened.expect("QEMU's pidfd")),
-        };
+        // is reaped already, which the first look finds.
+        let guest = self.guest.process().pidfd();
         let mut console_from = Instant::now();
         loop {
             // Asked before it is read: what QEMU logged before it ended is
             // all in the file, and nothing more is coming.
-            let ended = crate::listening::ended(self.pid());
+            let ended = self.ended();
             let answered = self.answered();
             if recorded == Recorded::AsWaited {
                 crate::evidence::heard(&self.serial);
@@ -339,9 +330,12 @@ impl Machine {
             }
             let console_due = console.is_some() && Instant::now() >= console_from;
             // The serial line's watch last, where it is waited for.
-            let mut watched: Vec<PollFd<'_>> = std::iter::once(&answers)
-                .chain(guest.iter())
-                .chain(console.iter().filter(|_| console_due))
+            let descriptors: Vec<BorrowedFd<'_>> = std::iter::once(answers.as_fd())
+                .chain(guest)
+                .chain(console.iter().filter(|_| console_due).map(AsFd::as_fd))
+                .collect();
+            let mut watched: Vec<PollFd<'_>> = descriptors
+                .iter()
                 .map(|watch| PollFd::new(watch, PollFlags::IN))
                 .collect();
             let until = if console_due {
@@ -849,7 +843,8 @@ mod tests {
             let gone = tempfile::tempdir().expect("a directory of the test's own");
             let mut reaped = ended_before_its_line(gone.path(), "");
             std::fs::write(gone.path().join(TESTD_LOG), records(&ROUND[..1])).expect("its log");
-            reaped.guest.stopped();
+            reaped.guest.process_mut().kill();
+            reaped.guest.process_mut().waited().expect("reaped");
             for machine in [ended, halted, reaped] {
                 let started = Instant::now();
                 assert_eq!(

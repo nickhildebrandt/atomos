@@ -133,7 +133,7 @@ pub use slots::{Device, Place, Slots};
 /// A process of a test's own held as QEMU is, for the serial line's tests.
 #[cfg(test)]
 pub(crate) use started::tests::running;
-pub use started::{Hypervisor, Unstarted, uninstalled};
+pub use started::{Qemu, Unstarted, uninstalled};
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it: this module's alone,
 /// which starts it ([`Machine::started`]), so that no other side names the

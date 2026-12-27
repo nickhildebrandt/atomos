@@ -17,7 +17,7 @@
 //! machine's serial line -- is its [`Growth`]: each wait for more ends as
 //! the kernel says the file was written to, or its writer ended.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -279,14 +279,6 @@ impl Growth {
     /// cannot go on from.
     #[must_use]
     pub fn watched(file: &Path, writer: Option<u32>) -> Self {
-        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)
-            .expect("an inotify descriptor");
-        inotify::add_watch(
-            &watch,
-            file.parent().expect("a file in a directory"),
-            WatchFlags::CREATE | WatchFlags::MOVED_TO,
-        )
-        .expect("the file's directory watched");
         // A writer whose ID no process has, or that is gone, has ended.
         let (writer, ended) = match writer {
             None => (None, false),
@@ -299,6 +291,45 @@ impl Growth {
                 Some(opened) => (Some(opened.expect("the writer's pidfd")), false),
             },
         };
+        Self::of(file, writer, ended)
+    }
+
+    /// The growth of `file`, watched from now, written by the process
+    /// `writer`'s pidfd names -- a copy of it kept, so that the writer is
+    /// that process whatever takes its ID -- or by one reaped already,
+    /// none: ended, nothing more to be written.
+    ///
+    /// # Panics
+    ///
+    /// Where `file` names nothing in a directory, or the kernel refuses the
+    /// watch or the pidfd's copy: what a test cannot go on from.
+    #[must_use]
+    pub fn written_by(file: &Path, writer: Option<BorrowedFd<'_>>) -> Self {
+        match writer {
+            Some(writer) => Self::of(
+                file,
+                Some(
+                    writer
+                        .try_clone_to_owned()
+                        .expect("the writer's pidfd copied"),
+                ),
+                false,
+            ),
+            None => Self::of(file, None, true),
+        }
+    }
+
+    /// The growth of `file`, watched from now, its writer's pidfd and
+    /// whether it has ended as given.
+    fn of(file: &Path, writer: Option<OwnedFd>, ended: bool) -> Self {
+        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)
+            .expect("an inotify descriptor");
+        inotify::add_watch(
+            &watch,
+            file.parent().expect("a file in a directory"),
+            WatchFlags::CREATE | WatchFlags::MOVED_TO,
+        )
+        .expect("the file's directory watched");
         let mut growth = Self {
             watch,
             file: file.to_owned(),

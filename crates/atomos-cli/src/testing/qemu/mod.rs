@@ -51,10 +51,9 @@
 use std::fs::File;
 use std::io::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
-use std::os::fd::BorrowedFd;
+use std::os::fd::{AsFd as _, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, anyhow, bail};
@@ -62,14 +61,14 @@ use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Hypervisor, Identity, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
+    Identity, Port, Processor, Qemu, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::serial::{Ending, Log};
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
-use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::spawn::Descriptor;
 use atomos_syscall_process::supervision::{
     Deadline, Environment, Program, Started, Streams, Waited,
 };
@@ -438,10 +437,11 @@ struct Readied {
     emulator: Emulator,
 }
 
-/// A machine's TPM running: `swtpm`, and where its state is.
+/// A machine's TPM running: `swtpm`, held by the one runner beside the
+/// tester, and where its state is.
 #[derive(Debug)]
 struct Emulator {
-    process: Child,
+    process: Started,
     tpm: Tpm,
 }
 
@@ -454,8 +454,8 @@ pub(crate) struct Running {
     /// The directory QEMU was started in, held open: every socket below it
     /// is reached through it.
     directory: Directory,
-    /// Its QEMU, held by its pidfd.
-    guest: Hypervisor,
+    /// Its QEMU, held by the one runner beside the tester.
+    guest: Qemu,
     /// Its TPM, stopped after the machine when this is dropped.
     tpm: Emulator,
     /// Its serial console, followed as QEMU writes it: what the kernel,
@@ -529,7 +529,7 @@ impl Machine<'_> {
         // QEMU started by its machine, which alone names it and what it is
         // told (atomos-qemu's start, roadmap M0.265).
         let guest = described
-            .started(std::env::vars_os(), &log)
+            .started(Environment::Machine, &log)
             .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?;
         // Connected at once -- its socket listens from before QEMU starts:
         // the daemon's first word waits for it.
@@ -727,7 +727,7 @@ impl Running {
     /// Whether QEMU has ended: what its daemon's line logged is then all it
     /// ever will.
     fn ended(&mut self) -> bool {
-        matches!(self.guest.ended(), Ok(Some(_)))
+        matches!(self.guest.process_mut().exited(), Ok(Some(_)))
     }
 
     /// Have a reboot it asks for start it again in place, or end it, as it
@@ -1093,16 +1093,16 @@ impl Running {
                 if enough(&said) {
                     return Ok(Watched::Enough(said));
                 }
-                if let Some(status) = self
+                if let Some(exit) = self
                     .guest
-                    .ended()
+                    .process_mut()
+                    .exited()
                     .with_context(|| format!("asking whether {}'s QEMU ended", self.name))?
                 {
                     let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
                     bail!(
-                        "{} stopped ({}) before {waiting_for}{}{}",
+                        "{} stopped ({exit}) before {waiting_for}{}{}",
                         self.name,
-                        ended_as(status),
                         said_last(&qemu, "QEMU said"),
                         self.last_words()
                     );
@@ -1122,20 +1122,10 @@ impl Running {
             woken = due.map_or(deadline, |due| due.min(deadline));
             ending = Some(
                 self.serial
-                    .until(&self.guest, &told, woken)
+                    .until(self.guest.process(), &told, woken)
                     .with_context(unread)?,
             );
         }
-    }
-}
-
-/// How a program ended, as an error says it: its exit status, or the signal
-/// that ended it.
-fn ended_as(status: ChildStatus) -> String {
-    match status {
-        ChildStatus::Exited(code) => format!("exit status: {code}"),
-        ChildStatus::Killed(signal) => format!("signal: {signal}"),
-        ChildStatus::Dumped(signal) => format!("signal: {signal}, its memory dumped"),
     }
 }
 
@@ -1269,21 +1259,19 @@ impl Watched {
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
     fn drop(&mut self) {
-        self.guest.stopped();
+        self.guest.process_mut().kill();
+        let _ = self.guest.process_mut().waited();
         self.tpm.stopped();
     }
 }
 
 impl Emulator {
-    /// Stopped -- or found ended already, as QEMU let go of it -- and its
-    /// state taken away. Once done, done again is nothing.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
+    /// Stopped -- killed, or found ended already, as QEMU let go of it --
+    /// reaped, and its state taken away. Once done, done again is nothing.
     fn stopped(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        self.process.kill();
+        // Reaped once: asked again, the end it said is said again.
+        let _ = self.process.waited();
         let _ = self.tpm.removed();
     }
 }
@@ -1317,16 +1305,32 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     let listening = tpm
         .listening()
         .with_context(|| format!("listening on {}", tpm.socket().display()))?;
+    let null = File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/null")
+        .context("opening /dev/null")?;
+    let log = logged(&tpm)?;
+    // Held beside the tester as QEMU is, in its group, with exactly its
+    // descriptors: its control channel the socket bound for it, which QEMU
+    // can connect to from now on, at 0, as its command line says.
     let process = Program::new(SWTPM, Environment::Machine)
-        .command()
         .args(tpm.emulator())
         .current_dir(tpm.directory())
-        // Its control channel: the socket bound for it, which QEMU can
-        // connect to from now on.
-        .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
-        .stdout(Stdio::null())
-        .stderr(logged(&tpm)?)
-        .spawn()
+        .start_handed(&[
+            Descriptor {
+                source: listening.as_fd(),
+                number: 0,
+            },
+            Descriptor {
+                source: null.as_fd(),
+                number: 1,
+            },
+            Descriptor {
+                source: log.as_fd(),
+                number: 2,
+            },
+        ])
         .with_context(|| format!("starting {SWTPM}"))?;
     Ok(Emulator { process, tpm })
 }

@@ -277,6 +277,25 @@ file in the feature and release tiers, CONTRIBUTING §10.)
   variables' commands), so that nothing it started outlives it. `std::process::Command::new` is
   granted to the runner's module alone, and the runner's `Program::new` to
   each place §3 lets start a program.)
+  (*Amended 2026-12-27*, roadmap M0.502, the brief qemurunner: the
+  tester's QEMU and its TPM emulator are the runner's too, and the
+  harness's QEMU with them: a program held beside its holder for as long
+  as the holder needs it is started by the runner with exactly the
+  descriptors it is handed, `pidfd_spawn(3)`'s, moved beneath into
+  atomos-syscall-process for it (`Program::start_handed`), in its
+  directory and its declared environment, and held by the runner's
+  `Started` -- its pidfd handed to its holder's own waits, its end said
+  by the runner's `Exit`, killed and reaped when it is let go. It stays in
+  its holder's process group rather than leading one: a holder ended by a
+  signal runs no `Drop`, and what ends the holder's group -- `Ctrl-C` at
+  `atomos test`'s terminal, this driver's end of a test's group at its
+  bound -- ends it with the holder, as it ended QEMU before; it is
+  signalled by itself, never as a group -- ratified by the coordinator on
+  2026-12-27 over a group of its own, which `posix_spawn` could end with
+  its holder only by calls it has not (REQ-CI-6107). A start that cannot
+  name the child it made ends and reaps it by its pidfd, so that nothing
+  is left running. atomos-qemu's own pidfd, wait and kill of QEMU and the
+  tester's wait for `swtpm` by the standard library are gone.)
 - **No job outlives the run: a reaper.** Each job leads a process group
   of its own, which neither `Ctrl-C` nor a signal to the driver reaches,
   so a driver that is `SIGKILL`ed, or ends on an error, would leave its

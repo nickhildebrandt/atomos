@@ -706,7 +706,7 @@ fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> Outcome {
                 )
             }),
         Exit::Code(code) => Err(format!("it ended with status {code}")),
-        Exit::Signal(signal) => Err(format!(
+        Exit::Signal(signal) | Exit::Dumped(signal) => Err(format!(
             "it was ended by signal {signal}, which the driver did not send"
         )),
     };
@@ -737,7 +737,7 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
                 .collect(),
         ),
         (Exit::Code(code), _) => Outcome::Failed(format!("it ended with status {code}")),
-        (Exit::Signal(signal), _) => Outcome::Failed(format!(
+        (Exit::Signal(signal) | Exit::Dumped(signal), _) => Outcome::Failed(format!(
             "it was ended by signal {signal}, which the driver did not send"
         )),
     }

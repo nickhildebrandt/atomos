@@ -34,6 +34,7 @@ use std::time::Instant;
 use atomos_syscall::event::{PollFd, PollFlags, poll_until};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::supervision::Started;
 
 /// What ended a wait on a log ([`Log::until`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +116,7 @@ impl Log {
         Ok(true)
     }
 
-    /// Until the log grows, `qemu` -- QEMU's pidfd -- ends, one of `told`
+    /// Until the log grows, `qemu` -- QEMU, by its pidfd -- ends, one of `told`
     /// says something, or `deadline` comes, whichever is first, blocked in
     /// one `poll(2)` on them all: what was appended meanwhile read, and
     /// which ended it. Each of `told` is a descriptor that is readable once
@@ -130,14 +131,20 @@ impl Log {
     /// one of `told`, or the log cannot be read.
     pub fn until(
         &mut self,
-        qemu: impl AsFd,
+        qemu: &Started,
         told: &[BorrowedFd<'_>],
         deadline: Instant,
     ) -> Result<Ending, std::io::Error> {
         loop {
+            // Reaped, it has no pidfd left: it ended, and what it wrote
+            // before is all there is.
+            let Some(pidfd) = qemu.pidfd() else {
+                self.read()?;
+                return Ok(Ending::Ended);
+            };
             let mut asked: Vec<PollFd<'_>> = [
                 PollFd::new(&self.written, PollFlags::IN),
-                PollFd::new(&qemu, PollFlags::IN),
+                PollFd::new(&pidfd, PollFlags::IN),
             ]
             .into_iter()
             .chain(told.iter().map(|other| PollFd::new(other, PollFlags::IN)))
@@ -247,8 +254,10 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::supervision::Started;
+
     use super::{Ending, Log};
-    use crate::machine::{Hypervisor, running};
+    use crate::machine::running;
 
     /// How long a wait that its event ends is given at the most: far beyond
     /// the moment the event comes (the harness's category, §5d rule 35).
@@ -278,8 +287,8 @@ mod tests {
     }
 
     /// A QEMU that runs until it is stopped.
-    fn qemu() -> Hypervisor {
-        running(c"exec sleep 600")
+    fn qemu() -> Started {
+        running("exec sleep 600")
     }
 
     /// A log made empty, as QEMU's is before it starts, and followed.
@@ -298,7 +307,7 @@ mod tests {
     #[test]
     fn a_write_wakes_the_wait_and_is_read_once_and_the_deadline_ends_it() {
         let (_directory, path, mut log) = made();
-        let mut qemu = qemu();
+        let qemu = qemu();
         let (say, written) = writer(&path);
         say.send(b"booting\n".to_vec()).expect("the writer listens");
         let began = Instant::now();
@@ -327,12 +336,12 @@ mod tests {
         assert_eq!(log.text(), "booting\nlogin: ");
         assert_eq!(log.len(), 15);
         assert!(!log.is_empty());
-        qemu.stopped();
     }
 
-    /// State transition, oracle `pidfd_open(2)`: QEMU's end wakes the wait
-    /// at once, what it wrote before it ended read; and a wait after it
-    /// ends at once again, whatever its deadline.
+    /// State transition, oracle `pidfd_open(2)`: QEMU's end, its pidfd
+    /// readable before it is reaped, ends the wait at once, what it wrote
+    /// before it ended read; and a wait once it is reaped, no pidfd
+    /// left, ends at once again, whatever its deadline.
     #[test]
     fn qemu_s_end_ends_the_wait_at_once_with_what_it_wrote_read() {
         let (_directory, path, mut log) = made();
@@ -341,7 +350,14 @@ mod tests {
         say.send(b"reboot: Power down\n".to_vec())
             .expect("the writer listens");
         written.recv().expect("written");
-        qemu.stopped();
+        qemu.kill();
+        // Its end come, and it not reaped: its pidfd readable, as QEMU's is
+        // the moment it ends.
+        let pidfd = qemu.pidfd().expect("killed, not reaped");
+        assert_eq!(
+            atomos_syscall_process::process::ended_by(pidfd, Instant::now() + bound()),
+            Ok(true)
+        );
         let began = Instant::now();
         assert_eq!(
             log.until(&qemu, &[], began + bound()).expect("waited"),
@@ -349,10 +365,13 @@ mod tests {
         );
         assert!(began.elapsed() < bound(), "woken by the end, not the bound");
         assert_eq!(log.text(), "reboot: Power down\n");
+        qemu.waited().expect("reaped");
+        assert!(qemu.pidfd().is_none(), "reaped");
         assert_eq!(
             log.until(&qemu, &[], began + bound()).expect("waited"),
             Ending::Ended
         );
+        assert!(began.elapsed() < bound(), "no pidfd waited on");
     }
 
     /// State transition, oracle `poll(2)` and `unix(7)`: another the wait
@@ -366,7 +385,7 @@ mod tests {
         use std::os::fd::AsFd as _;
 
         let (_directory, path, mut log) = made();
-        let mut qemu = qemu();
+        let qemu = qemu();
         let (said, saying) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
         said.set_nonblocking(true).expect("not blocking");
         saying.send(b"a frame").expect("sent");
@@ -399,7 +418,6 @@ mod tests {
             Ending::Told
         );
         assert_eq!(log.text(), "up\n", "the write beside it read too");
-        qemu.stopped();
     }
 
     /// Fault injection, oracle `poll(2)` and `read(2)`: another the wait is
@@ -410,7 +428,7 @@ mod tests {
         use std::os::fd::AsFd as _;
 
         let (directory, _path, mut log) = made();
-        let mut qemu = qemu();
+        let qemu = qemu();
         let unreadable = std::fs::File::open(directory.path()).expect("the directory");
         assert_eq!(
             log.until(&qemu, &[unreadable.as_fd()], Instant::now() + bound())
@@ -418,7 +436,6 @@ mod tests {
                 .kind(),
             std::io::ErrorKind::IsADirectory
         );
-        qemu.stopped();
     }
 
     /// Equivalence partitioning of a line's end: a line cut by a read is no
@@ -427,7 +444,6 @@ mod tests {
     #[test]
     fn a_line_cut_by_a_read_is_a_line_once_its_end_is_read() {
         let (_directory, path, mut log) = made();
-        let mut qemu = qemu();
         let (say, written) = writer(&path);
         for (piece, ends) in [
             (b"TESTD summary".as_slice(), false),
@@ -445,7 +461,6 @@ mod tests {
         assert_eq!(log.appended(log.len()), b"");
         assert_eq!(log.since(usize::MAX), "");
         assert_eq!(log.path(), path);
-        qemu.stopped();
     }
 
     /// Fault injection: a log that is not there is not followed, saying so.

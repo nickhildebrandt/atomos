@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed, Identity,
-    Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written, mebibytes,
+    Network, Place, Port, Processor, Qemu, Reboot, Serial, Sound, Start, Written, mebibytes,
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
@@ -27,13 +27,19 @@ use super::{
     Watched, said_last,
 };
 
+/// A process of the test's own, running until it is stopped: what stands
+/// for a machine's QEMU and its TPM.
+fn sleeping() -> atomos_syscall_process::supervision::Started {
+    program("sleep")
+        .arg("60")
+        .start(Streams::Discarded, |_| {})
+        .expect("sleep runs")
+}
+
 /// A process to stand for a machine's TPM, its state named in `at`.
 fn stand_in_tpm(at: &Path) -> Emulator {
     Emulator {
-        process: atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
+        process: sleeping(),
         tpm: atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name"),
     }
 }
@@ -54,14 +60,8 @@ fn deep_run(temporary: &tempfile::TempDir) -> PathBuf {
 }
 
 /// A process to stand for QEMU, held as QEMU is.
-fn stand_in_qemu() -> atomos_qemu::machine::Hypervisor {
-    atomos_qemu::machine::Hypervisor::adopted(
-        atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
-    )
-    .expect("held by its pidfd")
+fn stand_in_qemu() -> Qemu {
+    Qemu::standing_in(sleeping())
 }
 
 /// The serial line's log at `serial`, followed as QEMU's is: made where
@@ -1166,13 +1166,11 @@ fn a_machine_whose_qemu_stopped_is_said_with_qemu_s_words_and_both_lines() {
     let at = temporary.path();
     std::fs::write(at.join("qemu.log"), "qemu: could not open the disk\n").expect("written");
     let mut running = heard_on_a_stand_in(at, &at.join("serial.log"));
-    running.guest.stopped();
-    running.guest = atomos_qemu::machine::Hypervisor::adopted(
-        atomos_testkit::run::command("true")
-            .spawn()
+    running.guest = Qemu::standing_in(
+        program("true")
+            .start(Streams::Discarded, |_| {})
             .expect("true runs"),
-    )
-    .expect("held by its pidfd");
+    );
     let said = running
         .until("its summary", Timeout::Answer.duration(), |_| false)
         .expect_err("stopped")
@@ -1301,7 +1299,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
     std::fs::write(state.join("tpm2-00.permall"), earlier).expect("written");
     let super::Readied {
         variables,
-        emulator,
+        mut emulator,
     } = machine.readied(at).expect("readied");
     assert_eq!(variables, at.join("gw.vars.fd"));
     assert_eq!(std::fs::read(&variables).expect("written"), b"the store");
@@ -1325,7 +1323,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
         "swtpm takes connections"
     );
     assert_eq!(emulator.tpm.state(), state);
-    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
+    assert!(!emulator.process.ended().expect("asked"));
     // Another machine of the run: a TPM of its own, made by the same
     // authority.
     let neighbour = named("files").readied(at).expect("readied");
@@ -1337,7 +1335,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
         "one authority a run"
     );
     drop(neighbour);
-    let pid = emulator.process.id();
+    let pid = emulator.process.id().expect("it runs").as_raw_nonzero();
     drop(emulator);
     assert!(
         !state.exists() && !at.join("gw.tpm.sock").exists(),
@@ -1513,7 +1511,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
         variables,
         mut emulator,
     } = machine.readied(&beside).expect("readied");
-    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
+    assert!(!emulator.process.ended().expect("asked"));
     let directory = Directory::open(&run).expect("the run's directory");
     let tpm = emulator.tpm.socket();
     assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
@@ -1719,9 +1717,12 @@ fn a_machine_stopped_takes_its_tpm_with_it() {
     let running = running_on_a_stand_in(at, &at.join("serial.log"));
     let state = running.tpm.tpm.state();
     std::fs::create_dir_all(&state).expect("its state");
-    let (guest, tpm) = (running.guest.pid(), running.tpm.process.id());
+    let (guest, tpm) = (
+        running.guest.process().id().expect("it runs"),
+        running.tpm.process.id().expect("it runs"),
+    );
     drop(running);
-    for pid in [guest, tpm] {
+    for pid in [guest, tpm].map(atomos_syscall_process::process::Pid::as_raw_nonzero) {
         assert!(
             !Path::new(&format!("/proc/{pid}")).exists(),
             "{pid} stopped and waited for"
@@ -1933,13 +1934,12 @@ fn a_watch_ends_at_once_when_qemu_ends_saying_how() {
     let serial = at.join("serial.log");
     std::fs::write(&serial, "qemu: could not load the firmware\n").expect("said");
     let mut running = running_on_a_stand_in(at, &serial);
-    running.guest = atomos_qemu::machine::Hypervisor::adopted(
-        atomos_testkit::run::command("sh")
+    running.guest = Qemu::standing_in(
+        program("sh")
             .args(["-c", "exit 3"])
-            .spawn()
+            .start(Streams::Discarded, |_| {})
             .expect("sh runs"),
-    )
-    .expect("held by its pidfd");
+    );
     let patience = Timeout::Boot.duration();
     let began = std::time::Instant::now();
     let stopped = running

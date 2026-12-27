@@ -23,8 +23,8 @@ use atomos_greeter::program::{self, Settings};
 use atomos_journal::Priority;
 use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
+use atomos_syscall_process::spawn::{Descriptor, pidfd_spawn};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

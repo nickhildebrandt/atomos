@@ -1445,7 +1445,7 @@ fn a_watched_wait_that_answers_in_time_leaves_its_child_as_it_is() {
     use atomos_syscall::process::{ChildStatus, waitid_pidfd, waitid_pidfd_stopped};
     use atomos_syscall_process::process::{Signal, WaitIdOptions};
 
-    let child = atomos_syscall::spawn::pidfd_spawn(
+    let child = atomos_syscall_process::spawn::pidfd_spawn(
         c"/bin/sh",
         &[c"sh", c"-c", c"kill -STOP $$"],
         &[],
@@ -1480,9 +1480,14 @@ fn a_watched_wait_past_its_bound_ends_with_its_child_killed() {
 
     // Never stops: without the watchdog the wait for its stop would
     // last its ten minutes.
-    let child =
-        atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[], None)
-            .expect("started");
+    let child = atomos_syscall_process::spawn::pidfd_spawn(
+        c"/bin/sleep",
+        &[c"sleep", c"600"],
+        &[],
+        &[],
+        None,
+    )
+    .expect("started");
     let started = Instant::now();
     let stopped = super::watched_for(child.as_fd(), Duration::from_millis(100), || {
         waitid_pidfd_stopped(&child)

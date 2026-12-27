@@ -11,9 +11,13 @@
 //! Every function here makes one call into the C library with its
 //! arguments converted, and turns what it returns into a value or the
 //! [`Errno`] it failed with; nothing else. The decisions are in the safe
-//! modules beside it. The preconditions each `SAFETY:` comment names are
-//! atomos-syscall's raw module's, by the same names; this module relies on
-//! these of them:
+//! modules beside it. A few make more than one where a precondition is
+//! theirs together -- `pidfd_spawn`'s file actions and attributes, made,
+//! used and destroyed around its one start (SC-13) -- and say so. The
+//! preconditions each `SAFETY:` comment names are atomos-syscall's raw
+//! module's, by the same names, but for SC-13 and SC-17, which are this
+//! module's alone since `pidfd_spawn` moved here
+//! (2026-12-27); this module relies on these:
 //!
 //! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
 //!   borrowed for the call: it ends with its NUL, holds no other, and
@@ -35,6 +39,14 @@
 //!   non-negative, and by nothing else: the kernel made it for this call.
 //! - **SC-7** An `ioctl` is made only with a request this crate names, and
 //!   handed the argument that request is defined with: a value of its type.
+//! - **SC-9** A vector of pointers the C library reads (`pidfd_spawn`'s
+//!   arguments and environment) ends with a null pointer, and each pointer
+//!   before it is a string of SC-1.
+//! - **SC-13** An object of the C library's that an `_init` function
+//!   initialises (`posix_spawn_file_actions_t`, `posix_spawnattr_t`) is
+//!   owned by one value from that call on, used only while it lives, and
+//!   destroyed once, by its `Drop`; its error is the number the function
+//!   returns, never `errno`.
 //! - **SC-16** A call whose arguments are integers alone -- or that takes
 //!   none, or a null pointer where its definition gives null a meaning of
 //!   its own -- hands the kernel or the C library no memory of the
@@ -48,6 +60,13 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
+//! - **SC-17** A function this crate declares by hand, in an `extern`
+//!   block of its own where `libc` declares none -- glibc's
+//!   `pidfd_spawn` -- is declared as its header declares it: each
+//!   parameter and its result of the header's C type, a pointer `const`
+//!   where the header's is. A declaration that differed would be a call
+//!   with other arguments than the library reads, which the calls' own
+//!   tests see fail against the library.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -65,6 +84,7 @@ pub(crate) mod event;
 pub(crate) mod file;
 pub(crate) mod process;
 pub(crate) mod random;
+pub(crate) mod spawn;
 pub(crate) mod termios;
 
 /// A call's `int` result: the value, or the error number it set.
@@ -90,6 +110,14 @@ fn owned_long(returned: libc::c_long) -> Result<OwnedFd, Errno> {
 /// A call's count of bytes: the count, or the error number it set.
 fn counted(returned: isize) -> Result<usize, Errno> {
     usize::try_from(returned).map_err(|_| Errno::last())
+}
+
+/// A `syscall(2)`'s `long` result: the value, or the error number.
+fn checked_long(returned: libc::c_long) -> Result<libc::c_long, Errno> {
+    if returned == -1 {
+        return Err(Errno::last());
+    }
+    Ok(returned)
 }
 
 /// A call's descriptor, owned (SC-5).
@@ -443,7 +471,10 @@ mod tests {
         // one replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
         // `renameat2`, `fstatfs`, `syncfs` and `getrandom` (decision 0200's
         // amendment of 2026-12-24); with them this crate's own descriptor
-        // taken and `statfs` zeroed, each crate under its own trait.
+        // taken and `statfs` zeroed, each crate under its own trait. And on
+        // 2026-12-27 the spawn of `raw/spawn.rs`, and `pidfd_send_signal`
+        // and `waitid` of a pidfd, which the one runner ends a child it
+        // holds by (roadmap M0.502), each unchanged and so uncounted here.
         let moved_added = ["owned", "Zeroable for statfs"];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

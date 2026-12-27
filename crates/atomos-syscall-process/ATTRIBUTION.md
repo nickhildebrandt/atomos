@@ -45,7 +45,9 @@ License's section 4(b) asks.
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
 - own -> `src/raw/mod.rs` -- `checked`, `owned_long` and `zeroed`, as `rustix:src/backend/libc/conv.rs` converts a call's return, which atomos-syscall lists for its `src/raw/mod.rs`
 - own -> `src/raw/process.rs` -- `kill`, `waitid`, `umask` and `pidfd_open` as `rustix:src/backend/libc/process/syscalls.rs` makes them, which atomos-syscall lists for its `src/raw/process.rs` (`pidfd_open` moved here, the one, which atomos-syscall's calls); the signals noted and the descriptor that says them, `wait4`, the subreaper and the parent's death signal atomos's own
+- own -> `src/raw/spawn.rs` -- rustix starts no program (decision 0139): `pidfd_spawn(3)`, its file actions and attributes; moved here from atomos-syscall's `src/raw/spawn.rs`, unchanged (roadmap M0.502)
 - own -> `src/replacement.rs` -- a file's content replaced whole and a name moved, the one way (§5d rule 52)
+- own -> `src/spawn.rs` -- rustix starts no program (decision 0139): a child started with exactly the descriptors it is given, `pidfd_spawn(3)`; moved here from atomos-syscall's `src/spawn.rs`, unchanged, so that the one runner starts a program held beside its holder (roadmap M0.502)
 - own -> `src/supervision/bound.rs` -- the runner's bound, ending and stop (decision 0200, roadmap M0.294)
 - own -> `src/supervision/mod.rs` -- the one runner of a child program (decision 0200, roadmap M0.294)
 - own -> `src/supervision/started.rs` -- a started program followed to its end: its streams drained, its end heard by its pidfd in one `poll(2)` of `src/event.rs`

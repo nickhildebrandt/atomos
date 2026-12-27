@@ -10,7 +10,13 @@
 //!
 //! - **a process group of its own** ([`Started`]), so that the program and
 //!   everything it starts end as one; its standard input closed, or given
-//!   and closed after it, so that nothing waits for a person;
+//!   and closed after it, so that nothing waits for a person. A program
+//!   held beside its holder for as long as the holder needs it -- a
+//!   machine's hypervisor and its TPM, which `atomos test` and the
+//!   harness start -- is started instead with exactly the descriptors it
+//!   is handed, `pidfd_spawn(3)`'s, and in its holder's group, so that
+//!   whatever ends the holder's group ends it too, a signal no `Drop`
+//!   runs for among it ([`Program::start_handed`]);
 //! - **its output drained as it comes**, both streams -- apart, or merged
 //!   into one pipe as a terminal shows them -- each read as soon as the
 //!   kernel says it holds something, so that a program that says much on
@@ -58,10 +64,13 @@
 mod bound;
 mod started;
 
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use crate::spawn::Descriptor;
 
 pub use bound::{Bound, Clock, Deadline, GRACE, RELAYED, Stop};
 pub use started::{Exit, Said, Started, Streams, Waited};
@@ -351,10 +360,12 @@ impl Program {
     /// The command of this program, its arguments, directory and
     /// environment laid -- and nothing else: its streams and its process
     /// group are its caller's to lay, for a program the caller keeps
-    /// running beside it and ends itself (a test's server, a machine
-    /// emulated, a part of the build sandbox) or turns into
-    /// (`execve(2)`), which no bound of this module's ends. A program run to
-    /// its end is started by [`Program::start`] or [`Program::output`].
+    /// running beside it and ends itself (a test's server, a part of the
+    /// build sandbox) or turns into (`execve(2)`), which no bound of this
+    /// module's ends. A program run to its end is started by
+    /// [`Program::start`] or [`Program::output`]; one held beside its
+    /// holder with exactly the descriptors it is handed, a machine's QEMU or
+    /// its TPM, by [`Program::start_handed`].
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -362,34 +373,41 @@ impl Program {
     )]
     pub fn command(&self) -> Command {
         let mut command = Command::new(&self.file);
-        command.args(&self.arguments);
+        command
+            .args(&self.arguments)
+            .env_clear()
+            .envs(self.variables());
         if let Some(directory) = &self.directory {
             command.current_dir(directory);
         }
-        match &self.environment {
-            Environment::Machine => {}
-            Environment::Fixed => {
-                for name in LOCALE.iter().map(OsStr::new) {
-                    command.env_remove(name);
-                }
-                for (name, _) in std::env::vars_os().filter(|(name, _)| of_the_runner(name)) {
-                    command.env_remove(name);
-                }
-                command.envs(FIXED);
-            }
-            Environment::Only(variables) => {
-                command
-                    .env_clear()
-                    .envs(variables.iter().map(|(name, value)| (name, value)));
-            }
-        }
-        for name in &self.removed {
-            command.env_remove(name);
-        }
-        for (name, value) in &self.set {
-            command.env(name, value);
-        }
         command
+    }
+
+    /// Its whole environment, each variable once, in the order of their
+    /// names: its [`Environment`]'s, and what its caller names over it
+    /// ([`Program::env`], [`Program::env_remove`]). The one reckoning of
+    /// it, whichever way the program starts: [`Self::command`] lays it
+    /// whole, and a program handed its descriptors is given it as it is.
+    fn variables(&self) -> BTreeMap<OsString, OsString> {
+        let mut variables: BTreeMap<OsString, OsString> = match &self.environment {
+            Environment::Machine => std::env::vars_os().collect(),
+            Environment::Fixed => std::env::vars_os()
+                .filter(|(name, _)| {
+                    !LOCALE.iter().any(|locale| name == locale) && !of_the_runner(name)
+                })
+                .chain(
+                    FIXED
+                        .iter()
+                        .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+                )
+                .collect(),
+            Environment::Only(variables) => variables.iter().cloned().collect(),
+        };
+        for name in &self.removed {
+            variables.remove(name);
+        }
+        variables.extend(self.set.iter().cloned());
+        variables
     }
 
     /// Started in a process group of its own, its standard input as
@@ -409,6 +427,43 @@ impl Program {
         command.process_group(0);
         prepared(&mut command);
         Started::spawned(self, command, streams)
+    }
+
+    /// Started by `pidfd_spawn(3)` ([`crate::spawn`]) with exactly
+    /// `descriptors` -- its standard input, output and error among them, at
+    /// 0, 1 and 2 -- and no other descriptor of this process's, by its
+    /// file's path and never along `PATH`, in its directory and its
+    /// environment: a program held beside its holder for as long as the
+    /// holder needs it -- a machine's hypervisor, its TPM -- rather than run
+    /// to its end at once.
+    ///
+    /// It stays in its holder's process group, so that what ends that
+    /// group ends it with its holder: `Ctrl-C` at a terminal, or the end
+    /// the CI's driver gives a test's group at its bound. A program in a
+    /// group of its own would outlive a holder that a signal ended, which
+    /// runs no `Drop`. So it is signalled by itself, never as a group, and
+    /// what it starts is its own to end. No bound holds it until its
+    /// holder asks one ([`Started::wait`]); its pidfd is the holder's to
+    /// wait on beside other things ([`Started::pidfd`]); what it says goes
+    /// where its descriptors say, which the runner reads nothing of.
+    /// Dropped before it was reaped, it is killed and reaped, as every
+    /// program started is.
+    ///
+    /// # Errors
+    ///
+    /// [`std::io::ErrorKind::InvalidInput`] where it was given an input
+    /// ([`Program::input`], [`Program::input_kept`]), its streams were
+    /// [merged](Program::merged) or [capped](Program::capped) -- each is a
+    /// pipe of the runner's, and a program handed its descriptors has none
+    /// --, it was to [end its group](Program::ends_its_group), which it
+    /// does not lead, or a word of its, an argument, a variable or its
+    /// directory, holds a zero byte, which no C string it is handed carries; what the C
+    /// library answered the start with -- [`crate::Errno::NOENT`] where the
+    /// program or its directory is not there; and where its ID cannot be
+    /// read from procfs (`proc_pid_fdinfo(5)`), which no machine without
+    /// it gives.
+    pub fn start_handed(&self, descriptors: &[Descriptor<'_>]) -> Result<Started, std::io::Error> {
+        Started::handed(self, descriptors)
     }
 
     /// Run to its end within `within` by the clock, or until `stop` is set,

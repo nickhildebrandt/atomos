@@ -681,7 +681,7 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
         starting(
             &[(
                 LAUNCHER,
-                "#![expect(clippy::disallowed_methods, reason = \"x\")]\nextern crate alloc;\nextern crate libc as c;\nfn f() {\n    let _ = c::system;\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n}\n"
+                "#![expect(clippy::disallowed_methods, reason = \"x\")]\nextern crate alloc;\nextern crate libc as c;\nfn f() {\n    let _ = c::system;\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n}\n"
             )],
             "names"
         ),
@@ -694,7 +694,7 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
         starting(
             &[(
                 LAUNCHER,
-                "/// Starts.\nfn f() {\n    #[cfg_attr(test, allow(clippy::disallowed_methods))]\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = libc::system;\n}\nfn g() {\n    let _ = libc::system;\n    match 1 {\n        #[expect(clippy::disallowed_methods, reason = \"y\")]\n        _ => std::process::Command::new(\"z\"),\n    };\n}\nfn h() {\n    let _ = std::process::Command::new(\"Clippy's\");\n}\ntrait T {\n    #[expect(clippy::disallowed_methods, reason = \"t\")]\n    fn t() {\n        let _ = libc::system;\n    }\n    fn u() {\n        let _ = libc::system;\n    }\n}\n"
+                "/// Starts.\nfn f() {\n    #[cfg_attr(test, allow(clippy::disallowed_methods))]\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n    let _ = libc::system;\n}\nfn g() {\n    let _ = libc::system;\n    match 1 {\n        #[expect(clippy::disallowed_methods, reason = \"y\")]\n        _ => std::process::Command::new(\"z\"),\n    };\n}\nfn h() {\n    let _ = std::process::Command::new(\"Clippy's\");\n}\ntrait T {\n    #[expect(clippy::disallowed_methods, reason = \"t\")]\n    fn t() {\n        let _ = libc::system;\n    }\n    fn u() {\n        let _ = libc::system;\n    }\n}\n"
             )],
             "names"
         ),
@@ -711,7 +711,7 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
         starting(
             &[(
                 LAUNCHER,
-                "use std::process::{self};\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = process::Command::new(\"a\");\n}\n"
+                "use std::process::{self};\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n    let _ = process::Command::new(\"a\");\n}\n"
             )],
             "names"
         ),
@@ -739,7 +739,7 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
     // An import of an import, a glob of the parent, a type alias, a
     // module's re-export, `<T>::`, `Self` in an impl, a macro of the
     // file's own defined outside the lift; a module of another file.
-    let file = "use libc as l;\nuse l::system as run;\nuse super::*;\ntype Shell = std::process::Command;\ntype Pair = (u8, u8);\nmod m {\n    pub use std::process::Command;\n}\nmacro_rules! sh {\n    () => {\n        std::process::Command::new(\"sh\")\n    };\n}\nimpl Make for std::process::Command {\n    #[expect(clippy::disallowed_methods, reason = \"x\")]\n    fn make() -> Self {\n        Self::new(\"sh\")\n    }\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = run;\n    let _ = <std::process::Command>::new(\"sh\");\n    let _ = Shell::new(\"sh\");\n    let _ = m::Command::new(\"sh\");\n    let _ = system;\n    let _: Pair = (1, 2);\n    let _ = sh!();\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nmod shell;\n";
+    let file = "use libc as l;\nuse l::system as run;\nuse super::*;\ntype Shell = std::process::Command;\ntype Pair = (u8, u8);\nmod m {\n    pub use std::process::Command;\n}\nmacro_rules! sh {\n    () => {\n        std::process::Command::new(\"sh\")\n    };\n}\nimpl Make for std::process::Command {\n    #[expect(clippy::disallowed_methods, reason = \"x\")]\n    fn make() -> Self {\n        Self::new(\"sh\")\n    }\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n    let _ = run;\n    let _ = <std::process::Command>::new(\"sh\");\n    let _ = Shell::new(\"sh\");\n    let _ = m::Command::new(\"sh\");\n    let _ = system;\n    let _: Pair = (1, 2);\n    let _ = sh!();\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nmod shell;\n";
     assert_eq!(
         starting(&[(LAUNCHER, file)], "names"),
         [
@@ -761,7 +761,7 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
         starting(
             &[(
                 LAUNCHER,
-                "use clap::Command;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = Command::new(\"clap's\");\n}\n"
+                "use clap::Command;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n    let _ = Command::new(\"clap's\");\n}\n"
             )],
             "names"
         ),
@@ -795,12 +795,12 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
     assert_eq!(
         starting(
             &[(
-                "crates/atomos-syscall/src/other.rs",
+                "crates/atomos-syscall-process/src/other.rs",
                 "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = crate::spawn::pidfd_spawn;\n    let _ = super::system;\n}\n"
             )],
             "names"
         ),
-        ["crates/atomos-syscall/src/other.rs:3:13"]
+        ["crates/atomos-syscall-process/src/other.rs:3:13"]
     );
     // A module renamed in a group; a glob of the parent module, whose
     // names may be another file's imports, so that a word alone that is
@@ -809,7 +809,7 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
         starting(
             &[(
                 LAUNCHER,
-                "use std::process::{self as spawned, Stdio};\nuse super::*;\nfn g() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = spawned::Command::new(\"a\");\n    let _ = system;\n    let _ = Stdio::null();\n}\n"
+                "use std::process::{self as spawned, Stdio};\nuse super::*;\nfn g() {\n    let _ = atomos_syscall_process::spawn::pidfd_spawn;\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = spawned::Command::new(\"a\");\n    let _ = system;\n    let _ = Stdio::null();\n}\n"
             )],
             "names"
         ),
@@ -1373,4 +1373,60 @@ fn a_timed_wait_of_a_test_s_own_is_refused_and_the_construction_passes() {
         "use std::net::{SocketAddr, TcpStream};\nuse std::sync::mpsc::Receiver;\nuse std::sync::{Condvar, Mutex};\nuse std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"a bound of its own\")]\nfn waits(receiver: &Receiver<()>, condvar: &Condvar, lock: &Mutex<bool>, address: &SocketAddr) {\n    let bound = Duration::from_secs(1);\n    let _ = receiver.recv_timeout(bound);\n    let _ = lock.lock().map(|guard| condvar.wait_timeout(guard, bound));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_while(guard, bound, |held| !*held));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_ms(guard, 1000));\n    let _ = TcpStream::connect_timeout(address, bound);\n}\n",
         6,
     );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// QEMU's machine, `atomos-qemu`'s `machine/started.rs`, is held as the
+/// tester's machine is: the runner's `Program::new` there starts QEMU by
+/// the constant of its module, named from where the file stands --
+/// `super::QEMU`, or `crate::machine::QEMU` -- and nothing else: not a
+/// shell, not a constant of the same name the file or another module of
+/// the crate makes, not another program `atomos-qemu` names.
+#[test]
+fn qemu_s_machine_starts_qemu_and_no_other_program() {
+    const QEMU_MACHINE: &str = "crates/atomos-qemu/src/machine/started.rs";
+    const GRANTED: &str = "method\tatomos_syscall_process::supervision::Program::new\tcrates/atomos-qemu/src/machine/started.rs\twhere-depended\tQEMU's start\n";
+    let starts = |file: &str| {
+        let mut tree = Tree::new();
+        tree.insert(TABLE, GRANTED.as_bytes());
+        tree.insert(QEMU_MACHINE, file.as_bytes());
+        (RULE.check)(&tree)
+            .into_iter()
+            .filter(|finding| finding.message.starts_with("starts"))
+            .map(|finding| format!("{}:{}:{}", finding.path, finding.line, finding.column))
+            .collect::<Vec<_>>()
+    };
+    let lifted = |imports: &str, called: &str| {
+        format!(
+            "use atomos_syscall_process::supervision::{{Environment, Program}};\n{imports}\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn started() -> Program {{\n    Program::new({called}, Environment::Machine)\n}}\n"
+        )
+    };
+    for (imports, called) in [
+        ("use super::{Machine, QEMU};", "QEMU"),
+        ("use super::QEMU as Hypervisor;", "Hypervisor"),
+        ("", "super::QEMU"),
+        ("", "crate::machine::QEMU"),
+    ] {
+        assert_eq!(
+            starts(&lifted(imports, called)),
+            Vec::<String>::new(),
+            "{called} after {imports:?}"
+        );
+    }
+    for (imports, called) in [
+        ("", "\"/bin/sh\""),
+        ("const QEMU: &str = \"/bin/sh\";", "QEMU"),
+        ("const QEMU: &str = \"/bin/sh\";", "self::QEMU"),
+        ("use self::shell::QEMU;", "QEMU"),
+        ("", "crate::shell::QEMU"),
+        ("", "super::super::shell::QEMU"),
+        ("use super::SWTPM;", "SWTPM"),
+        ("", "atomos_qemu::machine::QEMU"),
+    ] {
+        assert_eq!(
+            starts(&lifted(imports, called)),
+            [format!("{QEMU_MACHINE}:5:5")],
+            "{called} after {imports:?}"
+        );
+    }
 }

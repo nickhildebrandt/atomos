@@ -40,10 +40,10 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
+use atomos_syscall_process::spawn::{Descriptor, pidfd_spawn};
 
 /// A helper that could not be started, waited for or ended.
 #[derive(Debug, thiserror::Error)]

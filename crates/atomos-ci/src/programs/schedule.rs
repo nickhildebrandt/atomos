@@ -486,7 +486,9 @@ impl Planned {
                 let own = late.is_none() && !cut_short;
                 let status = match exit {
                     Ok(Exit::Code(code)) if own => Status::Exited(code),
-                    Ok(Exit::Signal(signal)) if own => Status::Exited(-signal),
+                    Ok(Exit::Signal(signal) | Exit::Dumped(signal)) if own => {
+                        Status::Exited(-signal)
+                    }
                     // Past its deadline, ended with the run, or no end the
                     // kernel would say.
                     _ => Status::Hung,

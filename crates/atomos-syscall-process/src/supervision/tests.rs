@@ -14,6 +14,7 @@ use super::{
 };
 use crate::Errno;
 use crate::process::{Pid, pidfd_open};
+use crate::spawn::Descriptor;
 
 /// A bound no test's program comes near unless it hangs.
 const LONG: Duration = Duration::from_secs(60);
@@ -36,6 +37,19 @@ fn shell(script: &str, environment: Environment) -> Program {
 /// `script` run by the shell, given only a path.
 fn sh(script: &str) -> Program {
     shell(script, Environment::only([PATH]))
+}
+
+/// `program` started as a program held beside its holder is, with exactly
+/// `descriptors`: the one place these tests ask it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the runner's own tests hold its start of a program held beside its holder to its words (roadmap M0.502)"
+)]
+fn held(
+    program: &Program,
+    descriptors: &[Descriptor<'_>],
+) -> Result<super::Started, std::io::Error> {
+    program.start_handed(descriptors)
 }
 
 /// Whether the process `pid` ends within [`LONG`]: it is gone, or its
@@ -621,4 +635,384 @@ fn a_program_that_ended_or_was_asked_first_is_not_held_past_its_bound() {
     asked.hold_to(Duration::ZERO).expect("held");
     assert!(!asked.overran());
     assert_eq!(asked.stop().expect("stopped"), Exit::Signal(15));
+}
+
+/// `/dev/null`, open to read and to write: a held program's standard
+/// streams where a test reads none of them.
+fn null() -> std::fs::File {
+    std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open("/dev/null")
+        .expect("/dev/null")
+}
+
+/// `descriptors` as a handed start takes them: each at its number.
+fn handed<'a>(descriptors: &[(std::os::fd::BorrowedFd<'a>, i32)]) -> Vec<Descriptor<'a>> {
+    descriptors
+        .iter()
+        .map(|&(source, number)| Descriptor { source, number })
+        .collect()
+}
+
+/// The process group of the process whose `stat` is `stat`: its fifth
+/// field, after the command's name in parentheses (proc(5)).
+fn group_in(stat: &str) -> String {
+    stat.rsplit_once(") ")
+        .and_then(|(_, rest)| rest.split(' ').nth(2))
+        .expect("a group")
+        .to_owned()
+}
+
+/// Verifies: REQ-CI-6107. Technique: partition. Oracle: observation.
+/// A program handed its descriptors holds exactly them -- a descriptor this
+/// process left open across `exec` not among them -- works in its
+/// directory, with its environment and what is named over it, and is in
+/// its holder's process group. Inputs: one handed start, its three standard
+/// streams given, its own `/proc/self` read. Decided by: what the program
+/// says of itself (`pwd(1)`, its variables, `/proc/self/fd`, its `stat`'s
+/// group) against this process's group.
+#[test]
+fn a_handed_program_holds_its_descriptors_alone_in_its_directory_and_its_holder_s_group() {
+    use std::io::Read as _;
+    use std::os::fd::AsRawFd as _;
+
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+    // Not close-on-exec, and not handed: a C library's leak.
+    let leaked = crate::file::openat(
+        crate::file::At::WorkingDirectory,
+        c"/dev/null",
+        u32::try_from(libc::O_RDONLY).expect("a flag"),
+        0,
+    )
+    .expect("a descriptor of this process's");
+    let null = null();
+    let program = shell(
+        "pwd -P; echo \"$A $C\"; cut -d' ' -f5 /proc/self/stat; cd /proc/self/fd && echo *",
+        Environment::only([PATH, ("A", "a")]),
+    )
+    .env("C", "c")
+    .current_dir(directory.path());
+    let mut started = held(
+        &program,
+        &handed(&[(null.as_fd(), 0), (theirs.as_fd(), 1), (theirs.as_fd(), 2)]),
+    )
+    .expect("started");
+    drop(theirs);
+    let mut said = String::new();
+    ours.read_to_string(&mut said).expect("read");
+    assert_eq!(
+        started
+            .wait(&mut Deadline::within(LONG), None)
+            .expect("waited"),
+        Waited::Exited(Exit::Code(0))
+    );
+    let lines: Vec<&str> = said.lines().collect();
+    let own = std::fs::read_to_string("/proc/self/stat").expect("this process's stat");
+    assert_eq!(
+        lines,
+        [
+            &std::fs::canonicalize(directory.path())
+                .expect("its path")
+                .display()
+                .to_string(),
+            "a c",
+            group_in(&own).as_str(),
+            // The listing's own descriptor of the directory is the lowest
+            // number free: 3.
+            "0 1 2 3",
+        ],
+        "{said}"
+    );
+    assert!(leaked.as_raw_fd() > 3);
+}
+
+/// Verifies: REQ-CI-6107. Technique: state-transition. Oracle: specification.
+/// A program handed its descriptors runs until its holder ends it, lets go
+/// of it, or it ends by itself: no bound holds it, its end is said once
+/// it came, and said again; it is ended by itself, what it started left
+/// its own; one let go of is killed and reaped. Inputs: state transition
+/// over the three ends. Decided by: `pidfd_open(2)` and the program's own
+/// status, each asked once the program said it is where the test looks --
+/// no window of the clock.
+#[test]
+fn a_handed_program_lives_until_its_holder_ends_it_or_it_ends() {
+    use std::io::BufRead as _;
+
+    let null = null();
+    let standard = handed(&[(null.as_fd(), 0), (null.as_fd(), 1), (null.as_fd(), 2)]);
+
+    let mut ending = held(&sh("exit 3"), &standard).expect("started");
+    assert_eq!(
+        readable(&[ending.pidfd().expect("its pidfd")], Some(LONG)),
+        Ok(vec![true]),
+        "its end heard on its pidfd"
+    );
+    assert_eq!(ending.exited().expect("looked"), Some(Exit::Code(3)));
+    assert_eq!(ending.exited().expect("looked"), Some(Exit::Code(3)));
+    assert!(ending.pidfd().is_none() && ending.id().is_none(), "reaped");
+
+    // It says its child's ID once it started it, then becomes a sleep: the
+    // line read, both run.
+    let (said, saying) = std::io::pipe().expect("a pipe");
+    let mut sleeping = held(
+        &sh("sleep 60 >/dev/null 2>&1 & echo $!; exec sleep 60"),
+        &handed(&[(null.as_fd(), 0), (saying.as_fd(), 1), (null.as_fd(), 2)]),
+    )
+    .expect("started");
+    drop(saying);
+    let mut line = String::new();
+    std::io::BufReader::new(said)
+        .read_line(&mut line)
+        .expect("its child's ID");
+    assert_eq!(
+        readable(
+            &[sleeping.pidfd().expect("its pidfd")],
+            Some(Duration::ZERO)
+        ),
+        Ok(vec![false]),
+        "held, it runs on"
+    );
+    assert_eq!(sleeping.exited().expect("looked"), None);
+    sleeping.kill();
+    assert_eq!(
+        sleeping
+            .wait(&mut Deadline::within(LONG), None)
+            .expect("waited"),
+        Waited::Exited(Exit::Signal(9))
+    );
+    // Signalled by itself, never as a group: what it started is its own.
+    let child = Pid::from_raw(line.trim().parse().expect("an ID")).expect("an ID");
+    let pidfd = pidfd_open(child, 0).expect("it runs on");
+    assert_eq!(
+        readable(&[pidfd.as_fd()], Some(Duration::ZERO)),
+        Ok(vec![false])
+    );
+    crate::process::kill_process(child, crate::process::Signal::KILL).expect("killed");
+
+    // Let go of: asked of a pidfd of its own, opened while it ran, which
+    // names it whatever takes its ID once it is reaped.
+    let let_go = held(&sh("exec sleep 60"), &standard).expect("started");
+    let watching = pidfd_open(let_go.id().expect("its ID"), 0).expect("its pidfd");
+    drop(let_go);
+    assert_eq!(
+        readable(&[watching.as_fd()], Some(Duration::ZERO)),
+        Ok(vec![true]),
+        "killed"
+    );
+    assert_eq!(
+        crate::process::pid_of(watching.as_fd())
+            .expect_err("reaped")
+            .kind(),
+        std::io::ErrorKind::InvalidData,
+        "reaped"
+    );
+}
+
+/// Verifies: REQ-CI-368. Technique: decision-table. Oracle: specification
+/// (`wait(2)`'s status word, as the standard library reads it).
+/// How a program ended is said whole -- an exit's status, a signal, and a
+/// signal whose end dumped the program's memory, its core named -- and
+/// read back to the same status word. Inputs: one partition per end.
+/// Decided by: the word, the text and the shell's status of each.
+#[test]
+fn an_end_that_dumped_its_memory_is_said_with_its_core() {
+    use std::os::unix::process::ExitStatusExt as _;
+    for (word, exit, said, status) in [
+        (3 << 8, Exit::Code(3), "exit status: 3", 3),
+        (9, Exit::Signal(9), "signal: 9 (SIGKILL)", 137),
+        (
+            6 | 0x80,
+            Exit::Dumped(6),
+            "signal: 6 (SIGABRT) (core dumped)",
+            134,
+        ),
+    ] {
+        let of = Exit::of(std::process::ExitStatus::from_raw(word));
+        assert_eq!(of, exit, "{said}");
+        assert_eq!(of.to_string(), said);
+        assert_eq!(of.status(), status, "{said}");
+        assert_eq!(
+            std::process::ExitStatus::from(of).into_raw(),
+            word,
+            "{said}"
+        );
+    }
+    assert_eq!(Exit::Code(3).signal(), None);
+    assert_eq!(Exit::Signal(9).signal(), Some(9));
+    assert_eq!(Exit::Dumped(6).signal(), Some(6));
+}
+
+/// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
+/// A command is laid with the program's whole environment, every variable
+/// set and nothing left to the process it starts from -- the one reckoning
+/// a held start is given too -- in each of the three environments. Inputs:
+/// one partition per environment. Decided by: the command's own account of
+/// its variables against the program's.
+#[test]
+fn a_command_is_laid_with_the_program_s_whole_environment() {
+    for environment in [
+        Environment::Machine,
+        Environment::Fixed,
+        Environment::only([PATH, ("TAKEN", "taken")]),
+    ] {
+        let program = shell("true", environment)
+            .env("SET", "set")
+            .env_remove("TAKEN");
+        let laid: std::collections::BTreeMap<_, _> = program
+            .command()
+            .get_envs()
+            .map(|(name, value)| (name.to_owned(), value.map(ToOwned::to_owned)))
+            .collect();
+        let whole: std::collections::BTreeMap<_, _> = program
+            .variables()
+            .into_iter()
+            .map(|(name, value)| (name, Some(value)))
+            .collect();
+        assert_eq!(laid, whole, "{}", program.said());
+        assert_eq!(
+            laid.get(std::ffi::OsStr::new("SET")),
+            Some(&Some("set".into())),
+            "{}",
+            program.said()
+        );
+        assert!(!laid.contains_key(std::ffi::OsStr::new("TAKEN")));
+    }
+}
+
+/// Verifies: REQ-CI-6107. Technique: differential, partition. Oracle:
+/// reference (the runner's own start, beside its held start). A program
+/// handed its descriptors is given the environment the runner's own start
+/// gives it, whole -- in each of the three environments, with a variable
+/// set over it and one taken away -- as `env` says each, sorted. Inputs:
+/// one partition per environment. Decided by: the two outputs, equal.
+#[test]
+fn a_handed_program_is_given_the_environment_the_runner_s_start_gives() {
+    use std::io::Read as _;
+
+    let null = null();
+    for environment in [
+        Environment::Machine,
+        Environment::Fixed,
+        Environment::only([PATH, ("KEPT", "kept"), ("TAKEN", "taken")]),
+    ] {
+        let program = shell("env | sort", environment)
+            .env("SET", "set")
+            .env_remove("TAKEN");
+        let started = program
+            .output(Bound::Within(LONG), None)
+            .expect("the runner's start");
+        let (mut said, saying) = std::io::pipe().expect("a pipe");
+        let mut handed = held(
+            &program,
+            &handed(&[(null.as_fd(), 0), (saying.as_fd(), 1), (null.as_fd(), 2)]),
+        )
+        .expect("the held start");
+        drop(saying);
+        let mut output = Vec::new();
+        said.read_to_end(&mut output).expect("read");
+        assert_eq!(
+            handed
+                .wait(&mut Deadline::within(LONG), None)
+                .expect("waited"),
+            Waited::Exited(Exit::Code(0))
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output),
+            String::from_utf8_lossy(&started.output),
+            "{}",
+            program.said()
+        );
+        assert!(
+            String::from_utf8_lossy(&output).contains("SET=set\n"),
+            "{}",
+            program.said()
+        );
+        assert!(
+            !String::from_utf8_lossy(&output).contains("TAKEN="),
+            "{}",
+            program.said()
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6107. Technique: fault-injection. Oracle: specification.
+/// A held start whose child's ID cannot be read leaves nothing running: the
+/// child, which its pidfd alone names then, is killed and reaped through
+/// it, and the reason is handed back as it was. Inputs: a child running.
+/// Decided by: a second pidfd of the child, readable and naming no process
+/// -- reaped -- once the start gave it up.
+#[test]
+fn a_held_start_that_cannot_name_its_child_leaves_nothing_running() {
+    let child = sh("exec sleep 60").command().spawn().expect("started");
+    let pid = Pid::from_child(child.id()).expect("its ID");
+    let given_up = pidfd_open(pid, 0).expect("its pidfd");
+    let watching = pidfd_open(pid, 0).expect("a second pidfd");
+    let why = super::started::abandoned(
+        &given_up,
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "no Pid: line"),
+    );
+    assert_eq!(why.kind(), std::io::ErrorKind::InvalidData);
+    assert_eq!(why.to_string(), "no Pid: line");
+    assert_eq!(
+        readable(&[watching.as_fd()], Some(Duration::ZERO)),
+        Ok(vec![true]),
+        "ended"
+    );
+    assert_eq!(
+        crate::process::pid_of(watching.as_fd())
+            .expect_err("reaped")
+            .kind(),
+        std::io::ErrorKind::InvalidData
+    );
+    // Reaped already: the standard library's handle is let go of unwaited.
+    drop(child);
+}
+
+/// Verifies: REQ-CI-6107. Technique: fault-injection, partition. Oracle:
+/// specification. A handed start is refused for what it cannot hand -- an
+/// input given or kept, streams merged or capped, each a pipe of the
+/// runner's; a group to end, which it does not lead; a word with a zero
+/// byte, named -- and a program or a
+/// directory that is not there is said by the C library's answer, nothing
+/// left started. Inputs: one partition each. Decided by: the error's kind
+/// and number.
+#[test]
+fn a_handed_start_is_refused_for_what_it_cannot_hand() {
+    let null = null();
+    let standard = handed(&[(null.as_fd(), 0), (null.as_fd(), 1), (null.as_fd(), 2)]);
+    for refused in [
+        sh("true").input("given"),
+        sh("true").input_kept(),
+        sh("true").merged(),
+        sh("true").capped(1),
+        sh("true").ends_its_group(),
+        sh("true").arg("a\0b"),
+        sh("true").env("A", "\0"),
+        sh("true").current_dir("/a\0b"),
+    ] {
+        let said = refused.said();
+        let error = held(&refused, &standard).expect_err("refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput, "{said}");
+    }
+    let zero = held(&sh("true").env("A", "\0"), &standard).expect_err("a zero");
+    assert_eq!(
+        zero.to_string(),
+        "\"A=\\0\" holds a zero byte, and a program is handed every word as a C string"
+    );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the runner's own tests start the programs they hold it to (decision 0200, roadmap M0.294)"
+    )]
+    let missing = Program::new("/nonexistent/program", Environment::only([PATH]));
+    assert_eq!(
+        Errno::from_io_error(&held(&missing, &standard).expect_err("not there")),
+        Some(Errno::NOENT)
+    );
+    let elsewhere = sh("true").current_dir("/nonexistent");
+    assert_eq!(
+        Errno::from_io_error(&held(&elsewhere, &standard).expect_err("not there")),
+        Some(Errno::NOENT)
+    );
 }

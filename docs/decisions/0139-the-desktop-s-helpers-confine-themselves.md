@@ -71,6 +71,12 @@ was given, and the word M22.3's row already uses for the same mechanism --
    child -- `clone3` with `CLONE_VM | CLONE_VFORK | CLONE_PIDFD`, the C
    library's own careful path between fork and exec -- answering a pidfd.
    No `PATH` is searched; the environment is the caller's, whole.
+   *(Amended 2026-12-27, roadmap M0.502: the primitive moved, unchanged,
+   beneath into `atomos-syscall-process`, as
+   `atomos_syscall_process::spawn::pidfd_spawn`, so that the one runner of
+   decision 0200 starts a program held beside its holder -- QEMU, the
+   tester's TPM -- with exactly its descriptors; its preconditions SC-9,
+   SC-13 and SC-17 are named there too.)*
 2. **The map of descriptors is the child's whole table.** The parent hands
    `(source, number)` pairs; the child's file actions first copy every
    source to a free number above the highest target -- one that is no

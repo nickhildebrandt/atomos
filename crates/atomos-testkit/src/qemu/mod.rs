@@ -38,13 +38,13 @@ use std::time::{Duration, Instant};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Hypervisor, Identity, Network, Port, Processor, Reboot, Serial, SerialNumber, Sound, Start,
+    Identity, Network, Port, Processor, Qemu, Reboot, Serial, SerialNumber, Sound, Start,
     TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
-use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::supervision::{Environment, Exit};
 
 use self::heard::Heard;
 use self::unheard::{HALTED, cut};
@@ -82,21 +82,11 @@ pub enum Unstopped {
     /// QEMU, told to quit, ended otherwise than with its status 0: it
     /// failed, killed or aborted, as it read the command or after it, and
     /// what it was to write to its disks may never have been written.
-    #[error("QEMU, told to quit, ended with {}", ended_as(*.status))]
+    #[error("QEMU, told to quit, ended with {status}")]
     Failed {
         /// How it ended.
-        status: ChildStatus,
+        status: Exit,
     },
-}
-
-/// How QEMU ended, as an error says it: its exit status, or the signal
-/// that ended it.
-fn ended_as(status: ChildStatus) -> String {
-    match status {
-        ChildStatus::Exited(code) => format!("exit status: {code}"),
-        ChildStatus::Killed(signal) => format!("signal: {signal}"),
-        ChildStatus::Dumped(signal) => format!("signal: {signal}, its memory dumped"),
-    }
 }
 
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
@@ -476,7 +466,7 @@ pub const TESTD_LOG: &str = "testd.log";
 /// ([`Self::said`]). Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
-    guest: Hypervisor,
+    guest: Qemu,
     serial: PathBuf,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
@@ -557,7 +547,10 @@ impl Machine {
         // QEMU started by its machine, as atomos test starts it: atomos-qemu
         // alone names it and what it is told (roadmap M0.265).
         let guest = shared
-            .started(crate::run::cleared_environment(), &errors)
+            .started(
+                Environment::only(crate::run::cleared_environment()),
+                &errors,
+            )
             .unwrap_or_else(|error| {
                 panic!(
                     "QEMU starts, the effect stage checking that it is installed: {}{}",
@@ -712,7 +705,7 @@ impl Machine {
         let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
         let said = self.ended_within(patience);
-        match self.guest.ended() {
+        match self.guest.process_mut().exited() {
             Ok(Some(_)) => Ok(said),
             _ => Err(Unstopped::Running {
                 patience,
@@ -744,8 +737,8 @@ impl Machine {
     pub(crate) fn quit_by(&mut self, patience: Duration) -> Result<String, Unstopped> {
         monitor::Qmp::connect(&self.qmp)?.quit()?;
         let said = self.finished_by(patience);
-        match self.guest.ended() {
-            Ok(Some(ChildStatus::Exited(0))) => Ok(said),
+        match self.guest.process_mut().exited() {
+            Ok(Some(Exit::Code(0))) => Ok(said),
             Ok(Some(status)) => Err(Unstopped::Failed { status }),
             _ => Err(Unstopped::Unended { patience }),
         }
@@ -771,11 +764,25 @@ impl Machine {
             .expect("the line is typed");
     }
 
-    /// QEMU's process: whose sockets the ports it forwards to the guest
-    /// are, which `listening::started` proves its own.
+    /// QEMU's process ID: whose sockets the ports it forwards to the guest
+    /// are, which `listening::started` proves its own, and whose state a
+    /// test reads in `/proc` -- while it is not reaped, and nought after,
+    /// since its ID may be another process's then. Whether it ended is
+    /// asked of its pidfd, never of an ID.
     #[must_use]
     pub fn pid(&self) -> u32 {
-        self.guest.pid()
+        self.guest
+            .process()
+            .id()
+            .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned())
+    }
+
+    /// Whether QEMU has ended, reaped or not: asked of its pidfd without
+    /// waiting -- reaped, it has none, and has ended.
+    fn ended(&self) -> bool {
+        self.guest.process().pidfd().is_none_or(|pidfd| {
+            atomos_syscall_process::process::ended_by(pidfd, Instant::now()).unwrap_or(true)
+        })
     }
 
     /// Everything the machine has said on its serial line so far: its
@@ -835,14 +842,20 @@ impl Machine {
         let deadline = Instant::now() + patience;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let ended =
-                crate::processes::ended_by(self.guest.pid(), left.min(HEARD_EVERY)).unwrap_or(true);
+            // Reaped, it has no pidfd left, and has ended.
+            let ended = self.guest.process().pidfd().is_none_or(|pidfd| {
+                atomos_syscall_process::process::ended_by(
+                    pidfd,
+                    Instant::now() + left.min(HEARD_EVERY),
+                )
+                .unwrap_or(true)
+            });
             crate::evidence::heard(&self.serial);
             if ended || left.is_zero() {
                 break;
             }
         }
-        if matches!(self.guest.ended(), Ok(Some(_)) | Err(_)) {
+        if matches!(self.guest.process_mut().exited(), Ok(Some(_)) | Err(_)) {
             // Its TPM with it, so that the next machine of the same
             // workspace finds the TPM's state unlocked.
             self.tpm.iter_mut().for_each(stopped);
@@ -1142,7 +1155,7 @@ impl Machine {
     /// it waited for, and all it said: asked after its last look, made after
     /// QEMU's end, the machine's halt or the patience's.
     fn unheard(&self, heard: &Heard, patience: Duration) -> Unheard {
-        let ended = crate::processes::ended_by(self.pid(), Duration::ZERO) == Ok(true);
+        let ended = self.ended();
         Unheard {
             cut: cut(ended, heard.lines(), patience),
             said: heard.text().into_owned(),
@@ -1242,7 +1255,7 @@ impl Machine {
     /// first look.
     #[must_use]
     pub fn watched(&self) -> crate::watched::Growth {
-        crate::watched::Growth::watched(&self.serial, Some(self.pid()))
+        crate::watched::Growth::written_by(&self.serial, self.guest.process().pidfd())
     }
 
     /// Holds what the machine said so far to the Secure Boot its firmware's
@@ -1286,8 +1299,10 @@ fn said_last(errors: &Path) -> String {
 impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
-        // holds a gigabyte of somebody's memory until they notice.
-        self.guest.stopped();
+        // holds a gigabyte of somebody's memory until they notice. Killed
+        // and reaped before its TPM is stopped, which it runs on.
+        self.guest.process_mut().kill();
+        let _ = self.guest.process_mut().waited();
         self.tpm.iter_mut().for_each(stopped);
     }
 }

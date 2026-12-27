@@ -8,6 +8,7 @@
 //! the parent whose end it hears, and its mask of permissions.
 
 use std::num::NonZeroI32;
+use std::os::fd::BorrowedFd;
 
 use bitflags::bitflags;
 
@@ -156,6 +157,50 @@ pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
     raw::process::kill(-group.0.get(), signal.0)
 }
 
+/// `pidfd_send_signal(2)`: `signal` sent to the process a descriptor
+/// names -- that process, whatever has taken its ID since, for as long as
+/// the descriptor is open.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for one that has ended.
+pub fn pidfd_send_signal(process: BorrowedFd<'_>, signal: Signal) -> Result<(), Errno> {
+    raw::process::pidfd_send_signal(process, signal.0)
+}
+
+/// What `waitid(2)` said of the child a pidfd names ([`waitid_pidfd`]):
+/// its ID -- none where [`WaitIdOptions::NOHANG`] found it in no state
+/// asked -- and the kernel's `si_code` and `si_status`, which say whether
+/// it exited, was killed, dumped its memory or stopped, and with what.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PidfdWaited {
+    /// `si_pid`.
+    pub pid: Option<Pid>,
+    /// `si_code`: `CLD_EXITED`, `CLD_KILLED`, `CLD_DUMPED`, `CLD_STOPPED`
+    /// or `CLD_CONTINUED`.
+    pub code: i32,
+    /// `si_status`: the code it exited with, or the signal.
+    pub status: i32,
+}
+
+/// `waitid(2)` for the child a pidfd names (`P_PIDFD`), once it is in a
+/// state `options` asks: reaped where it ended and [`WaitIdOptions::NOWAIT`]
+/// is not asked.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first;
+/// [`Errno::CHILD`] for a process that is not this one's child, or one
+/// already reaped.
+pub fn waitid_pidfd(process: BorrowedFd<'_>, options: WaitIdOptions) -> Result<PidfdWaited, Errno> {
+    let waited = raw::process::waitid_pidfd(process, options.bits().cast_signed())?;
+    Ok(PidfdWaited {
+        pid: Pid::from_raw(waited.pid),
+        code: waited.code,
+        status: waited.status,
+    })
+}
+
 /// `pidfd_open(2)`: a descriptor of a process, which names it for as long
 /// as it is open, whatever reuses its ID, and turns readable once it has
 /// ended -- reaped or not; `flags` are the call's `PIDFD_*` bits, which
@@ -169,6 +214,38 @@ pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
 /// [`Errno::INVAL`] for a flag it does not know.
 pub fn pidfd_open(pid: Pid, flags: u32) -> Result<std::os::fd::OwnedFd, Errno> {
     raw::process::pidfd_open(pid.0.get(), flags)
+}
+
+/// The ID of the process `pidfd` names, as its information in procfs says
+/// it (`proc_pid_fdinfo(5)`): the `Pid:` line of
+/// `/proc/self/fdinfo/<number>` -- what a pidfd `pidfd_spawn(3)` answered
+/// says of its child, which the call answers no ID of.
+///
+/// # Errors
+///
+/// Its information cannot be read, or names no process: none, `-1` -- the
+/// process was reaped -- or `0` -- it is of another namespace of IDs.
+pub fn pid_of(pidfd: std::os::fd::BorrowedFd<'_>) -> Result<Pid, std::io::Error> {
+    use std::os::fd::AsRawFd as _;
+
+    let information = format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd());
+    let text = std::fs::read_to_string(&information)?;
+    pid_in(&text).ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{information} names no process: {text:?}"),
+        )
+    })
+}
+
+/// The ID a pidfd's information says, on its `Pid:` line: none where there
+/// is none, or it is `-1` -- reaped -- or `0` -- of another namespace.
+fn pid_in(information: &str) -> Option<Pid> {
+    information
+        .lines()
+        .find_map(|line| line.strip_prefix("Pid:"))
+        .and_then(|pid| pid.trim().parse::<i32>().ok())
+        .and_then(Pid::from_raw)
 }
 
 /// Whether the process a descriptor names ended by `deadline`, reaped or
@@ -415,6 +492,45 @@ mod tests {
         super::kill_process(pid, Signal::KILL).expect("killed");
         let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
+    }
+
+    /// Fault injection, oracle `proc_pid_fdinfo(5)`: a process's ID is the
+    /// number of the `Pid:` line, and a line that names none -- reaped
+    /// (`-1`), of another namespace (`0`), no number, or none at all -- is
+    /// none.
+    #[test]
+    fn a_process_is_named_by_its_pid_line_and_by_nothing_else() {
+        assert_eq!(
+            super::pid_in("pos:\t0\nflags:\t02000002\nPid:\t4242\nNSpid:\t4242\n"),
+            Pid::from_raw(4242)
+        );
+        for none in ["Pid:\t-1\n", "Pid:\t0\n", "Pid:\tsoon\n", "flags:\t0\n", ""] {
+            assert_eq!(super::pid_in(none), None, "{none:?}");
+        }
+    }
+
+    /// State transition, oracle `proc_pid_fdinfo(5)` against the standard
+    /// library's own ID of its child: a pidfd of a child running names its
+    /// ID; once the child is reaped, it names none, said as such; and a
+    /// descriptor that is no pidfd names none either.
+    #[test]
+    fn a_pidfd_names_its_process_until_it_is_reaped() {
+        use std::os::fd::AsFd as _;
+
+        let mut child = atomos_testkit::run::command("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let pidfd = super::pidfd_open(pid, 0).expect("its pidfd");
+        assert_eq!(super::pid_of(pidfd.as_fd()).expect("named"), pid);
+        super::kill_process(pid, Signal::KILL).expect("killed");
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
+        let reaped = super::pid_of(pidfd.as_fd()).expect_err("reaped");
+        assert_eq!(reaped.kind(), std::io::ErrorKind::InvalidData);
+        let file = std::fs::File::open("/dev/null").expect("opened");
+        let none = super::pid_of(file.as_fd()).expect_err("no pidfd");
+        assert_eq!(none.kind(), std::io::ErrorKind::InvalidData);
     }
 
     /// The state `/proc/<pid>/stat` says `child` is in, once the kernel told

@@ -11,12 +11,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{
-    BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
+    BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Qemu, Serial, Written,
 };
 use atomos_qemu::monitor;
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
 use atomos_syscall::fs::inotify::WatchFlags;
+use atomos_syscall_process::supervision::{Started, Streams};
 
 use super::workspaces::named_for;
 use super::{
@@ -135,13 +136,7 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // The daemon's side of its line: asked, it answers a round on its
     // line, which QEMU logs -- a QEMU of the test's own that runs, so that
     // the answer is waited for.
-    machine.guest = atomos_qemu::machine::Hypervisor::adopted(
-        crate::run::command("sleep")
-            .arg("600")
-            .spawn()
-            .expect("sleep runs"),
-    )
-    .expect("held");
+    machine.guest = Qemu::standing_in(sleeping());
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
     machine.asked = Some(ours);
     let log = workspace.join(super::TESTD_LOG);
@@ -400,20 +395,46 @@ fn ended_at_once() -> std::process::Child {
     child
 }
 
+/// A process of the test's own that waits, standing for a QEMU that runs,
+/// held as QEMU is.
+fn sleeping() -> Started {
+    crate::run::program("sleep")
+        .arg("600")
+        .start(Streams::Discarded, |_| {})
+        .expect("sleep runs")
+}
+
+/// [`ended_at_once`], held as QEMU is: ended, and not yet reaped.
+fn ended_at_once_held() -> Started {
+    let ended = crate::run::program(std::env::current_exe().expect("this binary"))
+        .arg("--list")
+        .start(Streams::Discarded, |_| {})
+        .expect("this binary runs");
+    assert_eq!(
+        atomos_syscall_process::process::ended_by(
+            ended.pidfd().expect("its pidfd"),
+            Instant::now() + crate::timeout::Timeout::Answer.duration()
+        ),
+        Ok(true),
+        "it never ended"
+    );
+    ended
+}
+
 /// A machine whose QEMU ended before it opened its serial line, as
 /// [`Machine::start`] returns one, that said `said` first -- started with
 /// its daemon's line ([`asked`]), whose log QEMU never began.
 pub(super) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
-    having_said(workspace, said, ended_at_once())
+    having_said(workspace, said, ended_at_once_held())
 }
 
 /// A machine whose QEMU is `guest`, that said `said`.
-fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Child) -> Machine {
+fn having_said(workspace: &std::path::Path, said: &str, guest: Started) -> Machine {
     let serial = workspace.join("serial.log");
     std::fs::write(&serial, said).expect("what it said");
     Machine {
         _directory: atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-        guest: atomos_qemu::machine::Hypervisor::adopted(guest).expect("held"),
+        guest: Qemu::standing_in(guest),
         serial,
         errors: workspace.join("qemu.log"),
         secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
@@ -431,11 +452,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
 /// waits, standing for it -- that said `said` on its serial line, and whose
 /// daemon said `answered` on its own line, as QEMU logs it.
 pub(super) fn running(workspace: &std::path::Path, said: &str, answered: &[u8]) -> Machine {
-    let waiting = crate::run::command("sleep")
-        .arg("600")
-        .spawn()
-        .expect("sleep runs");
-    let machine = having_said(workspace, said, waiting);
+    let machine = having_said(workspace, said, sleeping());
     std::fs::write(workspace.join(super::TESTD_LOG), answered).expect("its log");
     machine
 }
@@ -583,11 +600,7 @@ fn a_drained_line_takes_more_than_its_buffer_holds_without_its_writer_waiting() 
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
 fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
-    let sleeping = crate::run::command("sleep")
-        .arg("60")
-        .spawn()
-        .expect("it runs");
-    having_said(workspace, said, sleeping)
+    having_said(workspace, said, sleeping())
 }
 
 /// What a test failed saying, a panic's message.
@@ -598,6 +611,37 @@ fn failed_saying(test: impl FnOnce() -> String) -> String {
         .downcast_ref::<String>()
         .cloned()
         .expect("a message of words")
+}
+
+/// Verifies: REQ-TEST-3. Technique: state-transition. Oracle: specification
+/// (`pidfd_open(2)`: a pidfd names its process whatever takes its ID).
+/// A QEMU reaped is said to have ended by its own pidfd, never by an ID
+/// another process may have taken since: running, it has its ID and has not
+/// ended; reaped, it has no ID -- nought -- and has ended, a wait cut by it
+/// says so, and its serial line is watched as one nothing more is written
+/// to. Inputs: the two states. Decided by: the machine's own answers.
+#[test]
+fn a_reaped_qemu_has_ended_by_its_pidfd_and_is_named_by_no_id() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let mut machine = having_said(temporary.path(), "half a line", sleeping());
+    assert_ne!(machine.pid(), 0, "running, it has its ID");
+    assert!(!machine.ended());
+    machine.guest.process_mut().kill();
+    machine.guest.process_mut().waited().expect("reaped");
+    assert_eq!(machine.pid(), 0, "reaped, its ID may be another's");
+    assert!(machine.ended());
+    assert_eq!(
+        machine.try_waiting_for(crate::timeout::Timeout::Boot, |said| said.contains("TESTD")),
+        Err(super::Unheard {
+            cut: super::Cut::Ended,
+            said: "half a line".to_owned()
+        })
+    );
+    let mut growth = machine.watched();
+    assert!(
+        !growth.awaited(Instant::now()),
+        "nothing more to be written"
+    );
 }
 
 /// State transitions, oracle the serial log written beforehand: a wait
@@ -900,7 +944,8 @@ fn a_prompt_said_again_on_the_open_line_is_counted_as_it_is_said() {
         "woken by the prompt, not the bound"
     );
     writer.join().expect("the writer ended");
-    machine.guest.stopped();
+    machine.guest.process_mut().kill();
+    machine.guest.process_mut().waited().expect("reaped");
     let told = failed_saying(|| machine.until_said_by("Passphrase: ", 3, bound));
     assert!(
         told.starts_with("the machine did not say \"Passphrase: \" 3 times before QEMU ended;"),
@@ -941,7 +986,8 @@ fn a_point_of_a_boot_is_reached_as_its_line_is_said() {
     writer.join().expect("the writer ended");
     // QEMU's stand-in ended: the wait ends at its last look, long before
     // the category's bound, unreached, with all that was said.
-    machine.guest.stopped();
+    machine.guest.process_mut().kill();
+    machine.guest.process_mut().waited().expect("reaped");
     let started = Instant::now();
     let unreached = crate::timed::reached(&machine, "never said", crate::timeout::Timeout::Boot)
         .expect_err("never said");
@@ -1174,14 +1220,14 @@ fn a_machine_still_running_after_its_power_button_fails_quoting_qemu() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         "Power down.\n"
     );
-    let mut running = crate::run::command("/usr/bin/cat")
-        .stdin(std::process::Stdio::piped())
-        .spawn()
+    let mut running = crate::run::program("/usr/bin/cat")
+        .input_kept()
+        .start(Streams::Discarded, |_| {})
         .expect("a process that runs");
-    let _held = running.stdin.take();
+    let _held = running.take_input();
     std::fs::write(deep.join("qemu.log"), "QEMU: terminating on signal\n").expect("said");
     let mut machine = ended_before_its_line(&deep, "");
-    machine.guest = atomos_qemu::machine::Hypervisor::adopted(running).expect("held");
+    machine.guest = Qemu::standing_in(running);
     machine.qmp = qmp;
     let Err(super::Unstopped::Running { qemu, .. }) = machine.power_off_by(Duration::ZERO) else {
         panic!("still running");
@@ -2190,13 +2236,14 @@ mod quitting {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::Shutdown;
     use std::os::unix::net::UnixListener;
-    use std::process::{ChildStdin, Stdio};
+    use std::process::ChildStdin;
     use std::time::Duration;
 
     use atomos_qemu::directory::Directory;
+    use atomos_qemu::machine::Qemu;
     use atomos_qemu::verdict::Verdict;
-    use atomos_syscall::process::ChildStatus;
-    use atomos_syscall_process::process::{Pid, Signal, kill_process};
+    use atomos_syscall_process::process::{Signal, kill_process};
+    use atomos_syscall_process::supervision::{Exit, Streams};
 
     use crate::qemu::{Machine, Unstopped};
     use crate::timeout::Timeout;
@@ -2229,13 +2276,12 @@ mod quitting {
         let serial = directory.path().join("serial.log");
         std::fs::write(&serial, "said\n").expect("its serial line");
         let listener = UnixListener::bind(&socket).expect("bound");
-        let mut qemu = crate::run::command("cat")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()
+        let mut qemu = crate::run::program("cat")
+            .input_kept()
+            .start(Streams::Discarded, |_| {})
             .expect("cat runs");
-        let input = qemu.stdin.take();
-        let pid = Pid::from_child(qemu.id()).expect("a process's ID");
+        let input = qemu.take_input();
+        let pid = qemu.id().expect("a process's ID");
         let monitor = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("connected");
             let mut writer = stream.try_clone().expect("cloned");
@@ -2261,7 +2307,7 @@ mod quitting {
             (taken == Taken::Ignored).then_some(input).flatten()
         });
         let machine = Machine {
-            guest: atomos_qemu::machine::Hypervisor::adopted(qemu).expect("held"),
+            guest: Qemu::standing_in(qemu),
             serial,
             // A machine started on firmware without Secure Boot.
             secure_boot: (Verdict::Disabled, directory.path().join("variables.fd")),
@@ -2297,14 +2343,14 @@ mod quitting {
             matches!(
                 &failed,
                 Unstopped::Failed {
-                    status: ChildStatus::Killed(Signal::KILL)
+                    status: Exit::Signal(9)
                 }
             ),
             "{failed:?}"
         );
         assert_eq!(
             failed.to_string(),
-            "QEMU, told to quit, ended with signal: SIGKILL"
+            "QEMU, told to quit, ended with signal: 9 (SIGKILL)"
         );
         drop(monitor.join().expect("its monitor"));
         // Answered, and running on when the time is up.

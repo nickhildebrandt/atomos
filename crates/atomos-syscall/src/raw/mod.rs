@@ -102,11 +102,6 @@
 //!   error that no caller takes for success (decision 0247 amends 0139 so,
 //!   for `clone3`). A notified call is answered by letting it run, never
 //!   with a value of ours.
-//! - **SC-13** An object of the C library's that an `_init` function
-//!   initialises (`posix_spawn_file_actions_t`, `posix_spawnattr_t`) is
-//!   owned by one value from that call on, used only while it lives, and
-//!   destroyed once, by its `Drop`; its error is the number the function
-//!   returns, never `errno`.
 //! - **SC-14** A list the C library allocates and hands over
 //!   (`if_nameindex(3)`) is checked non-null, then read entry by entry up
 //!   to the one that ends it -- index nought, or a null name -- and never
@@ -134,13 +129,6 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
-//! - **SC-17** A function this crate declares by hand, in an `extern`
-//!   block of its own where `libc` declares none -- glibc's
-//!   `pidfd_spawn` -- is declared as its header declares it: each
-//!   parameter and its result of the header's C type, a pointer `const`
-//!   where the header's is. A declaration that differed would be a call
-//!   with other arguments than the library reads, which the calls' own
-//!   tests see fail against the library.
 //! - **SC-18** A slice the kernel only reads -- a host name's bytes, a list
 //!   of groups -- is borrowed for the call, and the kernel is told its
 //!   length in the slice's own elements, never more; it reads no element
@@ -173,7 +161,6 @@ pub(crate) mod pseudo_terminal;
 pub(crate) mod ptp;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
-pub(crate) mod spawn;
 pub(crate) mod sync_file;
 pub(crate) mod system;
 pub(crate) mod thread;

@@ -156,9 +156,12 @@ pub fn verdict(answered: Result<Said, Error>) -> Result<Option<Failure>, Error> 
     };
     let how = match said.exit {
         Exit::Code(0) => return Ok(None),
-        Exit::Signal(PROCESSOR_EXCEEDED) => return Ok(Some(Failure::Timeout(Bound::Processor))),
+        Exit::Signal(PROCESSOR_EXCEEDED) | Exit::Dumped(PROCESSOR_EXCEEDED) => {
+            return Ok(Some(Failure::Timeout(Bound::Processor)));
+        }
         Exit::Code(code) => format!("exited {code}"),
         Exit::Signal(signal) => format!("was ended by signal {signal}"),
+        Exit::Dumped(signal) => format!("was ended by signal {signal}, its memory dumped"),
     };
     let words = last_words(&String::from_utf8_lossy(&said.errors));
     Ok(Some(Failure::Crashed(if words.is_empty() {
@@ -559,10 +562,17 @@ mod tests {
     #[test]
     fn each_way_a_target_ends_is_its_own_verdict() {
         assert_eq!(verdict(Ok(said(Exit::Code(0), ""))).ok(), Some(None));
-        assert_eq!(
-            verdict(Ok(said(Exit::Signal(super::PROCESSOR_EXCEEDED), ""))).ok(),
-            Some(Some(Failure::Timeout(Bound::Processor)))
-        );
+        // The kernel's end at the processor's bound, its memory dumped or not
+        // -- `SIGXCPU` dumps a core by default.
+        for exceeded in [
+            Exit::Signal(super::PROCESSOR_EXCEEDED),
+            Exit::Dumped(super::PROCESSOR_EXCEEDED),
+        ] {
+            assert_eq!(
+                verdict(Ok(said(exceeded, ""))).ok(),
+                Some(Some(Failure::Timeout(Bound::Processor)))
+            );
+        }
         let overran = Err(Error::Overran {
             program: "prlimit".to_owned(),
             within: CLOCK,
@@ -587,6 +597,12 @@ mod tests {
         assert_eq!(
             verdict(Ok(said(Exit::Signal(6), ""))).ok(),
             Some(Some(Failure::Crashed("was ended by signal 6".to_owned())))
+        );
+        assert_eq!(
+            verdict(Ok(said(Exit::Dumped(6), ""))).ok(),
+            Some(Some(Failure::Crashed(
+                "was ended by signal 6, its memory dumped".to_owned()
+            )))
         );
         // Ended with its job, or never started: no verdict on the input.
         for error in [

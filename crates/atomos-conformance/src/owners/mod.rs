@@ -1214,11 +1214,11 @@ const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv:
 /// runner's `Program::new` -- no `pidfd_spawn`, as QEMU's machine starts
 /// QEMU -- the launcher and the supervisor `pidfd_spawn`, and no file
 /// `libc::system`.
-const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-syscall-process/src/supervision/mod.rs\teverywhere\tthe one runner\nmethod\tatomos_syscall_process::supervision::Program::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\twhere-depended\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-syscall-process/src/supervision/mod.rs\teverywhere\tthe one runner\nmethod\tatomos_syscall_process::supervision::Program::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\twhere-depended\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall_process::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
-const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the one runner\" },\n    { path = \"atomos_syscall_process::supervision::Program::new\", reason = \"the machine's programs\", allow-invalid = true },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the one runner\" },\n    { path = \"atomos_syscall_process::supervision::Program::new\", reason = \"the machine's programs\", allow-invalid = true },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall_process::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The tester's machine (\u{a7}15.9).
 const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
@@ -1242,23 +1242,23 @@ const MACHINE_STARTS: &str = "use atomos_qemu::tpm::SWTPM_SETUP;\nuse atomos_sys
 
 /// The launcher calling the primitive it is granted, among words that
 /// name no row: a local `system`, `Arc::clone`, a method's `clone`.
-const LAUNCHER_STARTS: &str = "use std::sync::Arc;\n\nuse atomos_syscall::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here(map: &Arc<u8>) {\n    let _ = spawn::pidfd_spawn();\n    let system = Arc::clone(map);\n    let _ = system.clone();\n}\n\nfn elsewhere() {\n    let _ = std::process::Command::new(\"refused by Clippy, not this rule\");\n}\n";
+const LAUNCHER_STARTS: &str = "use std::sync::Arc;\n\nuse atomos_syscall_process::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here(map: &Arc<u8>) {\n    let _ = spawn::pidfd_spawn();\n    let system = Arc::clone(map);\n    let _ = system.clone();\n}\n\nfn elsewhere() {\n    let _ = std::process::Command::new(\"refused by Clippy, not this rule\");\n}\n";
 
 /// The supervisor calling the primitive under another name, and naming a
 /// row in a macro's tokens outside its lift.
-const SUPERVISOR_STARTS: &str = "use atomos_syscall::spawn::pidfd_spawn as start;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = start();\n    }\n\n    fn said(&self) {\n        tracing::info!(\"{:?}\", libc::system as usize);\n    }\n}\n";
+const SUPERVISOR_STARTS: &str = "use atomos_syscall_process::spawn::pidfd_spawn as start;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = start();\n    }\n\n    fn said(&self) {\n        tracing::info!(\"{:?}\", libc::system as usize);\n    }\n}\n";
 
 /// The launcher starting a shell, by `Command::new` and by `libc::system`,
 /// inside the lift that grants it `pidfd_spawn`.
-const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here() {\n    let _ = spawn::pidfd_spawn();\n    let _ = std::process::Command::new(\"/bin/sh\");\n    let _ = unsafe { libc::system(c\"true\".as_ptr()) };\n}\n";
+const LAUNCHER_SHELL: &str = "use atomos_syscall_process::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here() {\n    let _ = spawn::pidfd_spawn();\n    let _ = std::process::Command::new(\"/bin/sh\");\n    let _ = unsafe { libc::system(c\"true\".as_ptr()) };\n}\n";
 
 /// The supervisor starting a shell inside its lift: `Command::new` under
 /// another name, `libc::system` by a glob inside a macro's tokens.
-const SUPERVISOR_SHELL: &str = "use std::process::Command as Shell;\n\nuse libc::*;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = atomos_syscall::spawn::pidfd_spawn();\n        let _ = Shell::new(\"/bin/sh\");\n        let _ = format!(\"{:?}\", system as usize);\n    }\n}\n";
+const SUPERVISOR_SHELL: &str = "use std::process::Command as Shell;\n\nuse libc::*;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = atomos_syscall_process::spawn::pidfd_spawn();\n        let _ = Shell::new(\"/bin/sh\");\n        let _ = format!(\"{:?}\", system as usize);\n    }\n}\n";
 
 /// The machine naming `pidfd_spawn`, which no row grants it: handed to its
 /// machine's start, and called itself.
-const MACHINE_SPAWNED: &str = "use atomos_qemu::tpm::SWTPM_SETUP;\nuse atomos_syscall_process::supervision::{Environment, Program};\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM's manufacturer\")]\nfn manufactured() -> Program {\n    Program::new(SWTPM_SETUP, Environment::Machine)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started(atomos_syscall::spawn::pidfd_spawn, (), ());\n}\n\n#[expect(clippy::disallowed_methods, reason = \"a shell\")]\nfn shell() {\n    let _ = atomos_syscall::spawn::pidfd_spawn(c\"/bin/sh\", &[], &[], &[], None);\n}\n";
+const MACHINE_SPAWNED: &str = "use atomos_qemu::tpm::SWTPM_SETUP;\nuse atomos_syscall_process::supervision::{Environment, Program};\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM's manufacturer\")]\nfn manufactured() -> Program {\n    Program::new(SWTPM_SETUP, Environment::Machine)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started(atomos_syscall_process::spawn::pidfd_spawn, (), ());\n}\n\n#[expect(clippy::disallowed_methods, reason = \"a shell\")]\nfn shell() {\n    let _ = atomos_syscall_process::spawn::pidfd_spawn(c\"/bin/sh\", &[], &[], &[], None);\n}\n";
 
 /// The machine starting a fourth program.
 const MACHINE_SHELL: &str = "use atomos_qemu::tpm::SWTPM_SETUP;\nuse atomos_syscall_process::supervision::{Environment, Program};\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn manufactured() -> Program {\n    let _ = Program::new(\"/bin/sh\", Environment::Machine);\n    Program::new(SWTPM_SETUP, Environment::Machine)\n}\n";

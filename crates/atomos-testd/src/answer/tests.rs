@@ -1066,17 +1066,19 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
 
 #[test]
 fn the_machine_s_zone_is_asked_without_the_caller_s() {
-    let named = |zone| {
+    // The zone `date` is given, read from the whole environment its
+    // command is laid with: none of the caller's for the machine's own.
+    let zoned = |zone| {
         super::running::dated(zone)
             .command()
             .get_envs()
-            .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
-            .collect::<Vec<_>>()
+            .find(|(key, _)| *key == "TZ")
+            .and_then(|(_, value)| value.map(ToOwned::to_owned))
     };
-    assert_eq!(named(None), [("TZ".into(), None)]);
+    assert_eq!(zoned(None), None);
     assert_eq!(
-        named(Some("Pacific/Kiritimati")),
-        [("TZ".into(), Some("Pacific/Kiritimati".into()))]
+        zoned(Some("Pacific/Kiritimati")),
+        Some("Pacific/Kiritimati".into())
     );
 }
 

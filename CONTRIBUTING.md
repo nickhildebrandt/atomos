@@ -224,13 +224,9 @@ PAM):
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
   `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
-  one call through the C library and nothing else, but the spawn of
-  `raw/spawn.rs`, which builds the C library's file actions and attributes
-  by the calls that make them before the one that starts the child, each
-  object destroyed on every path (SC-13, [decision
-  0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
-  each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on. The crate is
+  one call through the C library and nothing else, each `SAFETY:` comment
+  naming the preconditions (SC-1 to SC-18, but SC-13 and SC-17, below) it
+  relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -254,7 +250,19 @@ PAM):
   `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
   same way on 2026-12-24, so that the CI's driver replaces and moves as
   every program does (§5d rule 52); `atomos-syscall`'s own functions of
-  those names hand them on.
+  those names hand them on. And on 2026-12-27, unchanged, so that the one
+  runner starts a program held beside its holder -- QEMU, the tester's TPM
+  -- with exactly the descriptors it is handed, and ends one it cannot
+  name by its pidfd (roadmap M0.502): `pidfd_spawn(3)`'s start,
+  `raw/spawn.rs` with its public `spawn` module, whose callers name it
+  there -- a function that makes more than one call, which it says: it
+  builds the C library's file actions and attributes by the
+  calls that make them before the one that starts the child, each object
+  destroyed on every path (SC-13, [decision
+  0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
+  its own `extern` declaration held to glibc's header (SC-17) -- and
+  `pidfd_send_signal(2)` and `waitid(2)` of a pidfd, which
+  `atomos-syscall`'s own functions of those names hand on.
 
   It moved out a second time, and grew by no call: Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`
@@ -567,24 +575,30 @@ started by its absolute path to do one piece of work on input the program
 must not trust -- an archive read, an image decoded -- in a confinement it
 lays itself before it reads a byte of that work. Nothing on the machine is
 hoped for, which is what the ban is about. The clause is as narrow as the
-mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
+mechanism: one primitive starts a helper, `atomos-syscall-process`'s `pidfd_spawn`
 -- the C library's pidfd_spawn(3), an explicit map of descriptors and no
-other, an environment the caller writes whole, no `PATH` -- and two modules
-call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
-caller, `atomos-compositor`'s `shell::greeter`, which in greeter mode
+other, an environment the caller writes whole, no `PATH` -- and three
+modules call it: `atomos-confinement`'s launcher (`launch.rs`); the
+second caller, `atomos-compositor`'s `shell::greeter`, which in greeter mode
 starts the greeter under §15.16 with its two sockets at 3 and 4 and
 nothing else of the compositor's, an interim form until 01-greeterunit
-makes the greeter a unit; in both, `Command` and the `exec` family stay
+makes the greeter a unit; and the one runner's `Program::start_handed`
+(`atomos-syscall-process`'s `supervision`), which holds the tester's
+machine's QEMU and its TPM beside it (§15.9, roadmap M0.502) -- the
+machine's programs §15.9 names, and no other: `ci/owners.tsv` grants
+`Program::start_handed` to atomos-qemu's machine and the tester's
+machine alone, beside the runner's own tests, and C-OWNERS-1 holds each
+of the two to its programs. In the two first, `Command` and the `exec` family stay
 refused -- inside the very function whose `#[expect]` lifts Clippy's
 refusal of `pidfd_spawn` as everywhere else, for the `lint` stage's rule
 of §7a rule 17 holds what a lift names to the rows that grant its file.
 The compositor's `shell::supervisor`, which started the shell's
 components under §15.16 and was to start the input method's front end,
 `/usr/bin/fcitx5`, as well, ended on 2026-12-24 (D-20261222-2030), when
-the shell's components became units of the person's session. It is
-not a way to run a program of the machine's, a shell or another's binary,
-and a third caller is a change to this paragraph and to the check that
-holds it. Which crates may start a
+the shell's components became units of the person's session. Beside
+the runner's held start, it is not a way to run a program of the
+machine's, a shell or another's binary, and a fourth caller is a change
+to this paragraph and to the check that holds it. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
 the start of programs it allows. A helper confines itself before its work, and
@@ -662,8 +676,8 @@ granted to atomos's one runner alone (`atomos_syscall_process::supervision`,
 decision 0200's amendment of 2026-12-26, roadmap M0.294), through whose
 `Program::new`, refused in turn, every place that may start a program starts
 it -- the C library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
-`posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, and `atomos-syscall`'s `execv` and
-`pidfd_spawn`, however a `use` brings them in -- under another name, in a
+`posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, `atomos-syscall`'s `execv` and
+`atomos-syscall-process`'s `pidfd_spawn`, however a `use` brings them in -- under another name, in a
 group, by a glob, through `extern crate` -- or a macro writes them, or a
 function pointer takes them, in a crate's tests as in its code; cargo-deny
 refuses `nix`, whose `exec` family is safe to call. Each refusal is a row of
@@ -1654,7 +1668,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, `openat2(2)`, a file opened beneath a directory through no symbolic link, and `poll(2)`, the one wait on descriptors, which atomos-syscall's calls too, and a process's descriptor, its pidfd, with the one wait for its end; the one runner of a child program, which bounds, drains and ends it with its group; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, `openat2(2)`, a file opened beneath a directory through no symbolic link, and `poll(2)`, the one wait on descriptors, which atomos-syscall's calls too, and a process's descriptor, its pidfd, with the one wait for its end; a child started with exactly the descriptors it is given, `pidfd_spawn(3)`; the one runner of a child program, which bounds, drains and ends it with its group, or holds it beside its holder; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -11623,7 +11637,11 @@ and the fifth narrowed to dpkg when apt left:
    by `atomos_qemu::machine::Machine::started`, where QEMU's start is made
    and its program named (roadmap M0.265), and `SWTPM` and `SWTPM_SETUP` by
    the runner's start (`Program::new`) with their constants, as the `lint`
-   stage's rule of §7a rule 17 holds it. QEMU's path, what it is told of a
+   stage's rule of §7a rule 17 holds it. QEMU and `swtpm` are held beside
+   the tester by the one runner's start of a program with exactly the
+   descriptors it is handed, in the tester's process group, so that what
+   ends the tester's group ends them (`Program::start_handed`, roadmap
+   M0.502); `swtpm_setup` runs to its end within its bound. QEMU's path, what it is told of a
    machine and what `swtpm` and `swtpm_setup` are told of a TPM are named
    once, in `atomos-qemu` (`machine`, `tpm`), by which the acceptance tests'
    harness starts its machines too; and the command says what is missing,

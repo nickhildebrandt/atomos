@@ -24,8 +24,8 @@
 //!   `link_name`, under a `cfg_attr` too -- calls it past the row that
 //!   refuses `libc::execve`. No code declares one, a test's neither.
 //!
-//! The one declaration it grants is atomos-syscall's raw module's of glibc's
-//! `pidfd_spawn`, which the `libc` crate does not declare, for the primitive
+//! The one declaration it grants is atomos-syscall-process's raw module's
+//! of glibc's `pidfd_spawn`, which the `libc` crate does not declare, for the primitive
 //! the owner table grants. A raw identifier is read as the compiler reads
 //! it, `r#fork` as `fork`.
 //! This rule's own file names each as the data it looks for, and is passed.
@@ -103,11 +103,14 @@ const STARTERS: [&str; 24] = [
     "__clone",
 ];
 
-/// The one declaration of a starter the rule grants: atomos-syscall's raw
-/// module declares glibc's `pidfd_spawn`, which the `libc` crate does not,
+/// The one declaration of a starter the rule grants: atomos-syscall-process's
+/// raw module declares glibc's `pidfd_spawn`, which the `libc` crate does not,
 /// for the primitive the owner table grants (\u{a7}3's clause for the
 /// helpers, decision 0139).
-const DECLARED: (&str, &str) = ("crates/atomos-syscall/src/raw/spawn.rs", "pidfd_spawn");
+const DECLARED: (&str, &str) = (
+    "crates/atomos-syscall-process/src/raw/spawn.rs",
+    "pidfd_spawn",
+);
 
 /// Every Rust file under `crates/` and `fuzz/`.
 const PLACES: &[&str] = &["crates/", "fuzz/"];
@@ -382,7 +385,7 @@ pub(crate) const RULE: Rule = Rule {
                    a test, by name, by raw name and written out",
             files: &[
                 (
-                    "crates/atomos-syscall/src/raw/spawn.rs",
+                    "crates/atomos-syscall-process/src/raw/spawn.rs",
                     "fn f() { unsafe { libc::syscall(libc::SYS_clone3, 0, 0) }; }\n",
                 ),
                 (
@@ -420,7 +423,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
             ("crates/atomos-alpha/README.md", "SYS_execve\n"),
             (
-                "crates/atomos-syscall/src/raw/spawn.rs",
+                "crates/atomos-syscall-process/src/raw/spawn.rs",
                 "unsafe extern \"C\" {\n    fn pidfd_spawn(pidfd: *mut i32) -> i32;\n}\n",
             ),
             (
@@ -462,7 +465,7 @@ mod tests {
             [
                 "crates/atomos-alpha/tests/start.rs:2:27",
                 "crates/atomos-alpha/tests/start.rs:2:53",
-                "crates/atomos-syscall/src/raw/spawn.rs:1:39",
+                "crates/atomos-syscall-process/src/raw/spawn.rs:1:39",
             ]
         );
         let declared = (RULE.check)(&RULE.breakers[2].tree());

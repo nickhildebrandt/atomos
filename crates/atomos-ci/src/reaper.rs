@@ -165,7 +165,7 @@ pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
     let left = ended_left();
     let named = left.join(", ");
     let count = left.len();
-    if let Exit::Signal(signal) = exit {
+    if let Some(signal) = exit.signal() {
         output.error(&format!(
             "the driver was ended by signal {signal}; {count} process(es) it left were ended: {named}"
         ));

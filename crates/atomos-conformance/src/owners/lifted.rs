@@ -16,15 +16,17 @@
 //! item invokes is read as part of it, wherever it is defined. A lift over a
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
-//! read with no lift, so the lift is to stand in it. And the tester's
-//! machine, `atomos-cli`'s `testing/qemu/mod.rs`, starts the three programs
-//! §15.9 grants it and no other: QEMU by asking `atomos-qemu`'s machine to
-//! start it, which alone names it (roadmap M0.265), so that no row grants
-//! the file a way to start a program of the image's own; and the TPM's
-//! emulator and its manufacturer by the one runner's `Program::new`
-//! (`atomos_syscall_process::supervision`), each call with one of the
-//! constants `atomos-qemu` names them by, `SWTPM` and `SWTPM_SETUP`,
-//! imported from it.
+//! read with no lift, so the lift is to stand in it. And the two files
+//! granted the one runner's `Program::new`
+//! (`atomos_syscall_process::supervision`) for a machine's programs start
+//! those and no other, each call with a constant `atomos-qemu` names a
+//! program by: the tester's machine, `atomos-cli`'s `testing/qemu/mod.rs`,
+//! the TPM's emulator and its manufacturer, `SWTPM` and `SWTPM_SETUP`,
+//! imported from it -- QEMU, the third program §15.9 grants it, it asks
+//! `atomos-qemu`'s machine to start, so that no row grants the file a way
+//! to start a program of the image's own --; and that machine,
+//! `atomos-qemu`'s `machine/started.rs`, QEMU alone, by `QEMU`, its crate's
+//! own (roadmap M0.265 and M0.502).
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
 //! and type aliases bring it in -- under another name, in a group, by a
@@ -33,9 +35,9 @@
 //! `Command::new` after `use std::process::Command`, `Shell::new` after `use
 //! std::process::Command as Shell`, `<std::process::Command>::new`,
 //! `Self::new` in an `impl` of `Command`, `crate::spawn::pidfd_spawn` within
-//! atomos-syscall, a module's own words (`crate`, `self`, `super`) standing
-//! for the path they are at within the file's crate, and so naming a row of
-//! that crate's alone. A word an import brings in is read as that import
+//! atomos-syscall-process, a module's own words (`crate`, `self`,
+//! `super`) standing for the path they are at within the file's crate, and
+//! so naming a row of that crate's alone. A word an import brings in is read as that import
 //! alone: `Command::new` after `use clap::Command` names no row. A word
 //! alone that no `use` brings in names a local thing, and no row -- but in
 //! a file that globs its parent module (`use super::*`), whose imports are
@@ -82,16 +84,60 @@ const FOLLOWED: usize = 3;
 /// The most paths a name is read as through imports of imports.
 const READINGS: usize = 8;
 
-/// The tester's machine, the file §15.9 grants the start of its programs.
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
+/// How a file of [`MACHINES`] names the programs it starts.
+#[derive(Debug, Clone, Copy)]
+enum Named {
+    /// From a crate of its own: a path of [`MACHINE_CRATE`]'s that ends with
+    /// one of these constants.
+    Imported(&'static [&'static str]),
+    /// Within [`MACHINE_CRATE`]: exactly one of these paths, from where the
+    /// file stands -- not a constant of the same name another module of
+    /// the crate, or the file, makes.
+    Own(&'static [&'static str]),
+}
+
+impl Named {
+    /// Whether `reading`, a path as the file's imports read it, names one of
+    /// the programs.
+    fn names(self, reading: &[String]) -> bool {
+        match self {
+            Self::Imported(constants) => {
+                reading.first().map(String::as_str) == Some(MACHINE_CRATE)
+                    && reading
+                        .last()
+                        .is_some_and(|last| constants.contains(&last.as_str()))
+            }
+            Self::Own(paths) => paths
+                .iter()
+                .any(|path| path.split("::").eq(reading.iter().map(String::as_str))),
+        }
+    }
+
+    /// The programs, as they are named.
+    fn said(self) -> String {
+        let (Self::Imported(names) | Self::Own(names)) = self;
+        names.join(" and ")
+    }
+}
+
+/// The files that start a machine's programs by [`START`], each with how it
+/// names the programs it starts, as `atomos-qemu` names them: the tester's
+/// machine, the file §15.9 grants the start of its programs, the TPM's
+/// emulator and its manufacturer -- the third, QEMU, `atomos-qemu`'s machine
+/// starts --; and that machine, QEMU alone, the constant of its module.
+const MACHINES: [(&str, Named); 2] = [
+    (
+        "crates/atomos-cli/src/testing/qemu/mod.rs",
+        Named::Imported(&["SWTPM", "SWTPM_SETUP"]),
+    ),
+    (
+        "crates/atomos-qemu/src/machine/started.rs",
+        Named::Own(&["super::QEMU", "crate::machine::QEMU"]),
+    ),
+];
 
 /// The crate that names the machine's programs.
 const MACHINE_CRATE: &str = "atomos_qemu";
-
-/// The constants of the two programs it starts by [`START`], as
-/// `atomos-qemu` names them: the TPM's emulator and its manufacturer. The
-/// third, QEMU, `atomos-qemu`'s machine starts.
-const MACHINE_PROGRAMS: [&str; 2] = ["SWTPM", "SWTPM_SETUP"];
 
 /// The function the machine starts them through: atomos's one runner's
 /// (`atomos_syscall_process::supervision`, decision 0200's amendment of
@@ -106,7 +152,7 @@ type Words = Vec<String>;
 pub(super) struct Covered {
     /// Every place where a lift names a function of the table whose row
     /// does not grant the file, or covers a module of another file -- or,
-    /// in the tester's machine, starts a program that is none of its three.
+    /// in a file of [`MACHINES`], starts a program that is none of its own.
     pub(super) findings: Vec<Finding>,
     /// The lines of the table's rows whose function a lift of the file
     /// names, granted or not.
@@ -137,7 +183,10 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
         .map(|row| (row.item.split("::").map(str::to_owned).collect(), row))
         .collect();
     let own = crate_of(path);
-    let started = paths.started(&imports);
+    let machine = MACHINES
+        .iter()
+        .find_map(|(file, named)| (*file == path).then_some(*named));
+    let started = machine.map_or_else(BTreeSet::new, |named| paths.started(&imports, named));
     let mut findings = Vec::new();
     let mut lines = BTreeSet::new();
     let mut found = |span: Span, message: String| {
@@ -187,14 +236,17 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
                         row.item
                     ),
                 );
-            } else if path == MACHINE && row.item == START && !started.contains(&place(*span)) {
+            } else if let Some(named) = machine
+                && row.item == START
+                && !started.contains(&place(*span))
+            {
                 found(
                     *span,
                     format!(
-                        "starts a program by {START} that is none of {}, which \u{a7}15.9 grants \
-                         this file beside QEMU, which {MACHINE_CRATE}'s machine starts: start one \
-                         of them by the constant {MACHINE_CRATE} names it by",
-                        MACHINE_PROGRAMS.join(" and ")
+                        "starts a program by {START} that is none of {}, the programs this file \
+                         starts of a machine's (\u{a7}15.9, roadmap M0.502): start one of them by \
+                         the constant {MACHINE_CRATE} names it by",
+                        named.said()
                     ),
                 );
             }
@@ -528,19 +580,16 @@ impl Paths {
             .filter_map(|(name, lifted)| lifted.then_some(name))
     }
 
-    /// The places of the machine's starts of one of its three programs:
-    /// each call whose argument is one of their constants, as
-    /// [`MACHINE_CRATE`] names it.
-    fn started(&self, imports: &Imports) -> BTreeSet<(usize, usize)> {
+    /// The places of a machine's starts of one of its programs, `named`:
+    /// each call whose argument names one of them.
+    fn started(&self, imports: &Imports, named: Named) -> BTreeSet<(usize, usize)> {
         self.calls
             .iter()
             .filter(|(_, argument)| {
-                imports.read_as(argument).iter().any(|reading| {
-                    reading.first().map(String::as_str) == Some(MACHINE_CRATE)
-                        && reading
-                            .last()
-                            .is_some_and(|last| MACHINE_PROGRAMS.contains(&last.as_str()))
-                })
+                imports
+                    .read_as(argument)
+                    .iter()
+                    .any(|reading| named.names(reading))
             })
             .map(|(place, _)| *place)
             .collect()

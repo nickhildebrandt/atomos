@@ -10,7 +10,9 @@
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, and the
 //! locks it holds on files ([`locked`]) (decision 0200); the one way a
-//! program is started and run to its end within a bound ([`supervision`]);
+//! program is started and run to its end within a bound, or held beside its
+//! holder ([`supervision`]), and the primitive that starts a child with
+//! exactly the descriptors it is given ([`spawn`], decision 0139);
 //! and the one way a file's content is replaced and a name moved ([`replacement`]), with the
 //! calls it makes in a directory and a file opened beneath one through no
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
@@ -41,6 +43,7 @@ pub mod process;
 pub mod random;
 mod raw;
 pub mod replacement;
+pub mod spawn;
 pub mod supervision;
 pub mod temporary;
 pub mod termios;

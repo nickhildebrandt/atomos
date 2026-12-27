@@ -7,10 +7,10 @@
 //! A process's own calls: the signals it sends and notes, the children it
 //! waits for, the parent whose end it hears, and its mask of permissions.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
-use super::{checked, owned_long, zeroed};
+use super::{checked, checked_long, owned_long, zeroed};
 use crate::Errno;
 
 /// `kill(2)`: a process by its ID, or a group by the negated ID.
@@ -109,6 +109,52 @@ pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Opti
     // holds.
     let pid = unsafe { information.si_pid() };
     Ok((pid != 0).then_some(pid))
+}
+
+/// `pidfd_send_signal(2)`, through `syscall(2)`, with no `siginfo`.
+pub(crate) fn pidfd_send_signal(process: BorrowedFd<'_>, signal: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; the `siginfo` pointer is null, which the call takes
+    // as "as kill(2) would send it", and the flags are none.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            process.as_raw_fd(),
+            signal,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    })
+    .map(drop)
+}
+
+/// What `waitid(2)` said of a child: its ID -- nought where it has not
+/// ended and `WNOHANG` was asked -- how it ended (`CLD_*`) and its status:
+/// the code it exited with, or the signal that ended it.
+pub(crate) struct Waited {
+    /// `si_pid`.
+    pub(crate) pid: i32,
+    /// `si_code`.
+    pub(crate) code: i32,
+    /// `si_status`.
+    pub(crate) status: i32,
+}
+
+/// `waitid(2)` for the child a pidfd names (`P_PIDFD`).
+pub(crate) fn waitid_pidfd(process: BorrowedFd<'_>, options: i32) -> Result<Waited, Errno> {
+    let mut information: libc::siginfo_t = zeroed();
+    let id = libc::id_t::try_from(process.as_raw_fd()).map_err(|_| Errno::BADF)?;
+    // SAFETY: SC-2 for the pidfd; SC-4 -- a `siginfo_t` the call writes,
+    // all zero before, so that its ID is nought where no child was waited.
+    checked(unsafe { libc::waitid(libc::P_PIDFD, id, &raw mut information, options) })?;
+    // SAFETY: SC-4 -- the call succeeded, so the union holds the child's
+    // fields `SIGCHLD` carries, or noughts where none ended; integers,
+    // valid for any bits.
+    let (pid, status) = unsafe { (information.si_pid(), information.si_status()) };
+    Ok(Waited {
+        pid,
+        code: information.si_code,
+        status,
+    })
 }
 
 /// `wait4(2)`: the child `pid` waited for to its end and reaped; its wait
