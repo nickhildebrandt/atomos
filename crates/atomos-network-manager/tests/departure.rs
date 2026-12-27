@@ -19,7 +19,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_netlink::route::{KernelKind, KernelRoute, ObservedRule};
+use atomos_netlink::route::{Congestion, KernelKind, KernelRoute, ObservedRule};
 use atomos_network_manager::departure::{Departure, Ending, Held, Planned, Waiting};
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, MAIN, UNICAST};
@@ -113,6 +113,7 @@ fn lan_route(fake: &Fake, protocol: u8) -> KernelRoute {
         metric: 10,
         protocol,
         kind: UNICAST,
+        congestion: None,
     }
 }
 
@@ -140,11 +141,7 @@ fn quiet(fake: &mut Fake, reconciler: &mut Reconciler, passes: usize) {
 
 /// One pass after another's change: it writes nothing, and converges.
 fn after_change(fake: &mut Fake, reconciler: &mut Reconciler) -> Pass {
-    let asked = fake.asked.len();
-    let pass = looked(fake, reconciler, &wanted());
-    assert!(pass.converged, "{pass:?}");
-    assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
-    pass
+    after_change_to(fake, reconciler, &wanted())
 }
 
 #[test]
@@ -976,4 +973,130 @@ fn every_object_of_the_plan_is_planned() {
     );
     let rule = Planned::Rule(wanted.rules[0]);
     assert_eq!(rule.to_string(), "the IPv4 rule of priority 1001");
+}
+
+/// The gateway's intended state on a kernel that has BBR: its way out's
+/// default names it (roadmap M5.26).
+fn with_bbr() -> Intended {
+    let mut facts = leased();
+    facts.congestion_controls = [Congestion::BBR].into();
+    intended(&gateway(), &Layer::default(), &facts)
+}
+
+/// The way out's default route as the fake holds it.
+fn way_out_default(fake: &Fake) -> KernelRoute {
+    *fake
+        .held
+        .routes
+        .iter()
+        .find(|route| route.table == 1001 && route.destination.length() == 0)
+        .expect("the way out's default")
+}
+
+/// Verifies: REQ-NET-811. Technique: state transition. Oracle: specification
+/// (D-20261223-0659-5: written until held, then a change by hand said and
+/// never written back; a route of atomos's under the key replaced in one
+/// write, never taken away first).
+#[test]
+fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_said() {
+    // A kernel the plan was made on without a congestion control, and a
+    // reconciler started anew on it once the kernel has BBR: the default
+    // is atomos's own under the key, replaced in one write -- the write's
+    // words saying what it changes.
+    let (mut fake, _) = converged();
+    assert_eq!(way_out_default(&fake).congestion, None);
+    let wanted_bbr = with_bbr();
+    let mut reconciler = Reconciler::new();
+    let asked = fake.asked.len();
+    let pass = looked(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(
+        fake.asked[asked..]
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "replacing the route to 0.0.0.0/0 in table 1001 by uplink with the congestion control \
+             bbr"
+        ]
+    );
+    let held = way_out_default(&fake);
+    assert_eq!(
+        held.congestion.map(|named| named.to_string()).as_deref(),
+        Some("bbr")
+    );
+    assert!(matches!(
+        fake.asked.last(),
+        Some(Action::ReplaceRoute(route, _)) if *route == held
+    ));
+    // Held: the next pass writes nothing.
+    let asked = fake.asked.len();
+    let pass = looked(&mut fake, &mut reconciler, &wanted_bbr);
+    assert!(pass.converged && pass.begun.is_empty(), "{pass:?}");
+    assert_eq!(fake.asked.len(), asked);
+    // `ip route change default ... table 1001 proto <atomos's> congctl
+    // cubic` (`ip` names its own protocol, `boot`, where none is given, and
+    // a route of another's protocol is a conflict, said apart): said once
+    // as a departure, nothing written, and nothing on the passes after.
+    let cubic = Congestion::named("cubic");
+    fake.held.routes.retain(|route| *route != held);
+    fake.held.routes.push(KernelRoute {
+        congestion: cubic,
+        ..held
+    });
+    let pass = after_change_to(&mut fake, &mut reconciler, &wanted_bbr);
+    assert_eq!(
+        pass.begun
+            .iter()
+            .flat_map(|departure| &departure.departed)
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 \
+             with the congestion control bbr is to be there, and is replaced by one through \
+             203.0.113.1 by uplink of type 1 with the congestion control cubic"
+        ]
+    );
+    for _ in 0..2 {
+        let pass = after_change_to(&mut fake, &mut reconciler, &wanted_bbr);
+        assert!(pass.begun.is_empty() && pass.ended.is_empty(), "{pass:?}");
+    }
+    // Put back by hand: the departure ends, nothing written.
+    fake.held.routes.retain(|route| route.congestion != cubic);
+    fake.held.routes.push(held);
+    let pass = after_change_to(&mut fake, &mut reconciler, &wanted_bbr);
+    assert_eq!(pass.ended.len(), 1, "{pass:?}");
+    // `ip route change default ... table 1001 proto <atomos's>` with no
+    // `congctl`: the route names none, the kernel's default -- said so, and
+    // nothing written.
+    fake.held.routes.retain(|route| *route != held);
+    fake.held.routes.push(KernelRoute {
+        congestion: None,
+        ..held
+    });
+    let asked = fake.asked.len();
+    let pass = after_change_to(&mut fake, &mut reconciler, &wanted_bbr);
+    assert_eq!(
+        pass.begun
+            .iter()
+            .flat_map(|departure| &departure.departed)
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 \
+             with the congestion control bbr is to be there, and is replaced by one through \
+             203.0.113.1 by uplink of type 1 with the kernel's congestion control"
+        ]
+    );
+    assert_eq!(fake.asked.len(), asked);
+}
+
+/// One pass after another's change, towards `wanted`: it writes nothing,
+/// and converges.
+fn after_change_to(fake: &mut Fake, reconciler: &mut Reconciler, wanted: &Intended) -> Pass {
+    let asked = fake.asked.len();
+    let pass = looked(fake, reconciler, wanted);
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
+    pass
 }
