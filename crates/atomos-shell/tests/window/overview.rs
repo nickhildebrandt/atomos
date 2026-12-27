@@ -486,33 +486,7 @@ fn launcher_entries_arrive_on_the_bus() {
         assert_eq!(entry.priority, Priority::Notice);
         assert!(entry.text.contains(named.as_str()), "{}", entry.text);
     }
-    // The app Games sets the entry of the app Music: ignored. Its own next
-    // update, heard after it, shows that it was heard.
-    let music = || {
-        state
-            .dock()
-            .iter::<AppItem>()
-            .filter_map(Result::ok)
-            .find(|item| item.id() == "test.atomos.Music.desktop")
-    };
-    sent(
-        &sender,
-        &launcher_update(
-            "test.atomos.Music",
-            &[
-                ("count", 5_i64.to_variant()),
-                ("count-visible", true.to_variant()),
-            ],
-        ),
-    );
-    sent(
-        &sender,
-        &launcher_update("test.atomos.Games", &[("count", 8_i64.to_variant())]),
-    );
-    until("the Games' next count on the dock", || {
-        item.count_label() == "8"
-    });
-    assert!(music().is_some_and(|item| !item.count_visible()));
+    another_app_s_entry_is_ignored(&state, &sender, &item);
     // A new sender's second update, heard before the bus and the kernel
     // tell who the first's sender is, waits, and is merged after it.
     let another = app_connection();
@@ -531,6 +505,37 @@ fn launcher_entries_arrive_on_the_bus() {
     until("the waiting update merged after the first", || {
         item.count_label() == "10"
     });
+}
+
+/// The app Games, sending as `sender`, sets the entry of the app Music:
+/// ignored. Its own next update, heard after it, shows on `games`, its
+/// item, that it was heard (the owner's Q-629 b).
+fn another_app_s_entry_is_ignored(state: &State, sender: &gio::DBusConnection, games: &AppItem) {
+    let music = || {
+        state
+            .dock()
+            .iter::<AppItem>()
+            .filter_map(Result::ok)
+            .find(|item| item.id() == "test.atomos.Music.desktop")
+    };
+    sent(
+        sender,
+        &launcher_update(
+            "test.atomos.Music",
+            &[
+                ("count", 5_i64.to_variant()),
+                ("count-visible", true.to_variant()),
+            ],
+        ),
+    );
+    sent(
+        sender,
+        &launcher_update("test.atomos.Games", &[("count", 8_i64.to_variant())]),
+    );
+    until("the Games' next count on the dock", || {
+        games.count_label() == "8"
+    });
+    assert!(music().is_some_and(|item| !item.count_visible()));
 }
 
 /// An app's connection to the test's session bus, as an app has one.
