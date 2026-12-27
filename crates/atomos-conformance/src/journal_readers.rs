@@ -726,7 +726,7 @@ fn read_by_the_rule(path: &str) -> bool {
 fn may_select(bytes: &[u8]) -> bool {
     [b"_SYSTEMD_UNIT".as_slice(), b"--unit", b"-u"]
         .iter()
-        .any(|needle| bytes.windows(needle.len()).any(|window| window == *needle))
+        .any(|needle| syntax::holds(bytes, needle))
 }
 
 /// Every selection of a listed unit by its unit in the crates and the fuzz
