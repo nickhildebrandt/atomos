@@ -73,7 +73,7 @@ fn served(config: &Config) -> Vec<Expectation> {
                     breaker: Breaker::Stopped(Stopped::units([SERVER_SOCKET, SERVER_UNIT])),
                     id: format!("time:answers/{}", network.name.value),
                     level: Level::Three,
-                    origin: Origin::declared("networks.role", network.role.defined.line()),
+                    origin: Origin::placed("networks.role", &network.role),
                     check: Check::ClockAnswers {
                         address: address.to_string(),
                     },
@@ -125,7 +125,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
             let name = served_name(config, network)?;
             let (on, origin) = (
                 &network.name.value,
-                Origin::declared("networks.role", network.role.defined.line()),
+                Origin::placed("networks.role", &network.role),
             );
             Some([
                 Expectation {
@@ -184,7 +184,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         breaker: Breaker::OfItsKind,
         id: "time:nts_given".to_owned(),
         level: Level::One,
-        origin: Origin::declared("networks.role", first.role.defined.line()),
+        origin: Origin::placed("networks.role", &first.role),
         check: Check::FileContains {
             path: server_table(),
             needle: format!("\nissue\t{SERVER_UNIT}\tnts.pem\tnts.key\t"),
@@ -199,12 +199,12 @@ fn source(config: &Config) -> Origin {
         return Origin::defaulted("time.servers");
     };
     // The block's own line where it names none, which level one refuses.
-    let line = time
+    let at = time
         .value
         .servers
         .first()
-        .map_or(time.defined.line(), |server| server.defined.line());
-    Origin::in_the_project("time.servers", Some(line))
+        .map_or_else(|| crate::schema::at(time), crate::schema::at);
+    Origin::in_the_project("time.servers", Some(at))
 }
 
 /// Where the machine is built to read its hypervisor's clock -- a virtual
@@ -213,7 +213,7 @@ fn source(config: &Config) -> Origin {
 fn guest(config: &Config) -> Option<Origin> {
     let target = &config.target;
     crate::schema::time::reads_the_hypervisor_clock(config)
-        .then(|| Origin::declared("target", target.defined.line()))
+        .then(|| Origin::placed("target", target))
 }
 
 /// What the time service says it knows, in `$said` -- and, where it cannot
@@ -473,7 +473,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
         let Some(clock) = runs.clock.as_deref() else {
             continue;
         };
-        let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
+        let origin = Origin::in_the_project("machines.name", Some(runs.entered));
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("time:router/{}", network.name.value),

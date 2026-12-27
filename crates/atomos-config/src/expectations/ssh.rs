@@ -20,6 +20,7 @@
 use atomos_cryptography::policy::SSH;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections};
+use crate::error::Location;
 use crate::openings::SSH_PORT;
 use crate::schema::firewall::Port;
 use crate::schema::{Config, SECURITY_KEY, SSH_UNIT};
@@ -435,7 +436,7 @@ const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 /// name, without being asked. Broken by setting the certificate aside and
 /// restarting `sshd`, which then shows the bare key, which the client
 /// refuses.
-fn taken(name: &str, recorded_at: Option<u64>) -> Expectation {
+fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -548,7 +549,7 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
         Some(root) => (
             "ssh:root_by_key_only",
             "without-password",
-            Origin::declared("ssh.users.user", root.user.defined.line()),
+            Origin::placed("ssh.users.user", &root.user),
         ),
         None => ("ssh:root_refused", "no", Origin::defaulted("ssh")),
     };
@@ -688,7 +689,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             },
             id: "ssh:host_key_kept".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("vault.unlock", vault.value.unlock.defined.line()),
+            origin: Origin::placed("vault.unlock", &vault.value.unlock),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
@@ -955,7 +956,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: format!("ssh:reachable/{}", wanted.value),
             level: Level::Four,
-            origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
+            origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::PortReachableFrom {
                 network: wanted.value.clone(),
                 on: wanted.value.clone(),
@@ -969,7 +970,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             breaker: audit_broken(),
             id: format!("ssh:audited/{}", wanted.value),
             level: Level::Four,
-            origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
+            origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::SshAudited {
                 network: wanted.value.clone(),
                 on: wanted.value.clone(),
@@ -983,7 +984,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             breaker: identification_broken(),
             id: format!("ssh:identified/{}", wanted.value),
             level: Level::Four,
-            origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
+            origin: Origin::placed("ssh.reachable_from", wanted),
             check: Check::SshIdentified {
                 network: wanted.value.clone(),
                 on: wanted.value.clone(),
@@ -995,10 +996,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     // "reachable from private" into a statement with content.
     let unnamed = Origin::written(
         "ssh.reachable_from",
-        ssh.reachable_from
-            .value
-            .first()
-            .map(|first| first.defined.line()),
+        ssh.reachable_from.value.first().map(crate::schema::at),
     );
     for network in &config.networks {
         if ssh
@@ -1038,7 +1036,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             breaker: set_aside(),
             id: format!("ssh:allowed/{name}"),
             level: Level::Two,
-            origin: Origin::declared("ssh.users.user", granted.user.defined.line()),
+            origin: Origin::placed("ssh.users.user", &granted.user),
             check: Check::CommandSucceeds {
                 argv: allows(name, true),
             },
@@ -1056,7 +1054,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 breaker: set_aside(),
                 id: format!("ssh:security_key/{name}"),
                 level: Level::Two,
-                origin: Origin::declared("ssh.users.keys", key.defined.line()),
+                origin: Origin::placed("ssh.users.keys", key),
                 check: Check::CommandSucceeds {
                     argv: vec![
                         "sh".to_owned(),
@@ -1077,7 +1075,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 breaker: Breaker::OfItsKind,
                 id: format!("ssh:generated_key/{name}"),
                 level: Level::One,
-                origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
+                origin: Origin::placed("ssh.users.keys", &granted.keys),
                 check: Check::FileContains {
                     path: authorised.clone(),
                     needle: "ssh-ed25519 ".to_owned(),
@@ -1096,7 +1094,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                     },
                     id: format!("ssh:logs_in/{name}"),
                     level: Level::Four,
-                    origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
+                    origin: Origin::placed("ssh.users.keys", &granted.keys),
                     check: Check::LogsIn {
                         network: network.value.clone(),
                         account: name.clone(),
@@ -1113,7 +1111,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         ssh.users
             .value
             .first()
-            .map(|first| first.user.defined.line()),
+            .map(|first| crate::schema::at(&first.user)),
     );
     for account in &config.users {
         if ssh
@@ -1234,7 +1232,7 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: format!("ssh:key/{name}/{index}"),
             level: Level::One,
-            origin: Origin::declared("ssh.users.keys", key.defined.line()),
+            origin: Origin::placed("ssh.users.keys", key),
             check: Check::FileContains {
                 path: authorised_keys(name),
                 needle: key_body(&key.value),

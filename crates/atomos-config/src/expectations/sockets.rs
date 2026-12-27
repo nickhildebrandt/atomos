@@ -108,7 +108,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "sockets:listeners_declared".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("networks.name", first.name.defined.line()),
+            origin: Origin::placed("networks.name", &first.name),
             check: Check::ListenersDeclared {
                 networks: networks
                     .into_iter()
