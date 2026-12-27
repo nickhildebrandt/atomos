@@ -331,14 +331,21 @@ closed on every image ([decision 0337](../decisions/0337-what-a-machine-takes-fr
   root shell at the console unasked), tmpfiles (`tmpfiles.extra`: any file;
   `ssh.authorized_keys.root`), sysusers and firstboot (`passwd.*`: root's
   password), sysctl (`sysctl.extra`: every kernel setting), udev's loader
-  (`udev.rules.*`: a rule whose `RUN` runs as root), journald
-  (`journal.forward_to_socket`), and networkd and its generator
-  (`network.*`). The claims `hardening:credentials_refused/<unit>` ask
+  (`udev.rules.*`: a rule whose `RUN` runs as root), and journald
+  (`journal.forward_to_socket`). networkd and its generator, which would
+  take `network.*`, are not in the image at all: dpkg leaves them out with
+  networkd ([apt](apt.md#what-dpkg-leaves-out); the owner,
+  D-20261226-1707), and the claims `hardening:importer_not_shipped/<unit>`
+  ask systemd that it knows neither. The claims
+  `hardening:credentials_refused/<unit>` ask
   systemd what each imports, and that it loaded the unit at all.
 - **The debug shell**, `debug-shell.service`, masked: a root shell on
   `tty9` without a password, which nothing of atomos's starts and which a
   crafted storage device could start through udev before systemd 261
   (GHSA-m8q3-73v4-wvg7). `hardening:unit_masked/debug-shell.service`.
+  Its file is not in the image either: dpkg leaves it out
+  ([apt](apt.md)), and the mask stays as a second wall, which holds
+  without the file.
 - **The command line** is the image's own: `atomos-init` stops a boot whose
   line differs ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)),
   so `systemd.set_credential=`, `systemd.mask=`, `systemd.wants=`,
@@ -556,7 +563,8 @@ Not taken, each with its reason:
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the three ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
 | `hardening:unit_masked/debug-shell.service` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the debug shell, a device's `SYSTEMD_WANTS` among them. Broken by `systemctl unmask`, mended by `systemctl mask` |
-| `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit -- of `getty@tty1.service` for the template `getty@.service` -- says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
+| `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit -- of `getty@tty1.service` for the template `getty@.service` -- says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
+| `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
 | `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |

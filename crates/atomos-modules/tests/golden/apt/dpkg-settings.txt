@@ -92,6 +92,168 @@ path-exclude /usr/lib/systemd/system/alsa-state.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-restore.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-state.service
 
+# Files of packages that stay which no atomos machine runs, or whose work
+# atomos does itself (the owner, D-20261226-1707). Each package keeps the
+# rest.
+
+# pppd's scripts and the directories Debian's scripts run behind them, with
+# every package's hook in them (ppp's, chrony's): pppd runs ip-pre-up,
+# ip-up, ip-down, ipv6-up and ipv6-down only where they exist, and it is no
+# error where they do not (pppd(8), SCRIPTS). NetworkManager's plugin in
+# pppd takes the session's addresses, routes and name servers itself.
+path-exclude /etc/ppp/ip-*
+path-exclude /etc/ppp/ipv6-*
+
+# The hooks of ifupdown, ifplugd and pm-utils, which no image carries --
+# NetworkManager brings every link up, and the service manager suspends --
+# with every package's hook in them (wpasupplicant's, chrony's), and
+# wpasupplicant's roaming of ifupdown behind its hooks: the scripts they
+# run, the library those read and the program only they call, with its
+# manual page.
+path-exclude /etc/network/if-*.d
+path-exclude /etc/network/if-*.d/*
+path-exclude /etc/ifplugd
+path-exclude /etc/ifplugd/*
+path-exclude /usr/lib/pm-utils
+path-exclude /usr/lib/pm-utils/*
+path-exclude /etc/wpa_supplicant/ifupdown.sh
+path-exclude /etc/wpa_supplicant/action_wpa.sh
+path-exclude /etc/wpa_supplicant/functions.sh
+path-exclude /usr/sbin/wpa_action
+path-exclude /usr/share/man/*/wpa_action.8.gz
+
+# wireguard-tools' wg-quick, a bash script, with its units, its manual
+# page and its completion: a tunnel is NetworkManager's connection, and of
+# wireguard-tools atomos runs only wg.
+path-exclude /usr/bin/wg-quick
+path-exclude /usr/lib/systemd/system/wg-quick@.service
+path-exclude /usr/lib/systemd/system/wg-quick.target
+path-exclude /usr/share/man/*/wg-quick.8.gz
+path-exclude /usr/share/bash-completion/completions/wg-quick
+
+# systemd-networkd, its generator and its wait, which no image starts:
+# NetworkManager configures every link (decisions 0032 and 0121). Their
+# programs and units, networkd's client, bus and polkit files, its settings
+# and the networks Debian ships for it, with their manual pages and
+# completions, go; with the units, the credentials they would import
+# (decision 0337). The links udev reads beside them (*.link) stay, and so
+# do networkd's account and its runtime directories, which systemd's own
+# script makes at the install.
+path-exclude /usr/lib/systemd/systemd-network*
+path-exclude /usr/lib/systemd/system/systemd-network*
+path-exclude /usr/lib/systemd/network/*.network
+path-exclude /usr/lib/systemd/network/*.network.example
+path-exclude /usr/bin/networkctl
+path-exclude /etc/systemd/networkd.conf
+path-exclude /usr/share/dbus-1/system.d/org.freedesktop.network1.conf
+path-exclude /usr/share/dbus-1/system-services/org.freedesktop.network1.service
+path-exclude /usr/share/polkit-1/actions/org.freedesktop.network1.policy
+path-exclude /usr/share/polkit-1/rules.d/systemd-networkd.rules
+path-exclude /usr/share/man/*/networkctl.1.gz
+path-exclude /usr/share/man/*/systemd-networkd.8.gz
+path-exclude /usr/share/man/*/systemd-networkd.service.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online.service.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online@.service.8.gz
+path-exclude /usr/share/man/*/systemd-network-generator.8.gz
+path-exclude /usr/share/man/*/systemd-network-generator.service.8.gz
+path-exclude /usr/share/man/*/networkd.conf.5.gz
+path-exclude /usr/share/man/*/networkd.conf.d.5.gz
+path-exclude /usr/share/man/*/systemd.network.5.gz
+path-exclude /usr/share/man/*/systemd.netdev.5.gz
+path-exclude /usr/share/man/*/org.freedesktop.network1.5.gz
+path-exclude /usr/share/bash-completion/completions/networkctl
+path-exclude /usr/share/zsh/vendor-completions/_networkctl
+
+# systemd's System V compatibility: the generator that makes a unit of an
+# init script, and the helper systemctl hands one to. No image has an init
+# script (above).
+path-exclude /usr/lib/systemd/system-generators/systemd-sysv-generator
+path-exclude /usr/lib/systemd/systemd-sysv-install
+path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
+
+# systemd's debug shell, a root shell on tty9 without a password, which no
+# atomos machine starts: the unit's file goes, and the hardening's mask of
+# it and its claim stay as a second wall (decision 0337; the coordinator,
+# 2026-12-26). A mask needs no file of the unit to hold.
+path-exclude /usr/lib/systemd/system/debug-shell.service
+
+# The example scripts of the packages' documentation -- each file whose
+# first line names its interpreter, by its path or by a pattern that names
+# such files alone in its package -- which teach how to set a machine up
+# by hand, where an atomos machine is set up by its project. The rest of
+# each package's documentation stays, its other examples too: nftables'
+# rulesets and chrony's settings are read, not run.
+path-exclude /usr/share/doc/adduser/examples/adduser.local
+path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm
+path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules
+path-exclude /usr/share/doc/mawk/examples/*
+path-exclude /usr/share/doc/nftables/examples/ct_helpers.nft
+path-exclude /usr/share/doc/nftables/examples/load_balancing.nft
+path-exclude /usr/share/doc/nftables/examples/nat.nft
+path-exclude /usr/share/doc/nftables/examples/overview.nft
+path-exclude /usr/share/doc/nftables/examples/secmark.nft
+path-exclude /usr/share/doc/nftables/examples/sets_and_maps.nft
+path-exclude /usr/share/doc/nftables/examples/sysvinit/nftables.init
+path-exclude /usr/share/doc/nftables/examples/workstation.nft
+path-exclude /usr/share/doc/passwd/examples/passwd.expire.cron
+path-exclude /usr/share/doc/ppp/examples/popp
+path-exclude /usr/share/doc/ppp/examples/scripts/autopppd
+path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-down.sample
+path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-up.sample
+path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_dump
+path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_exporter
+path-exclude /usr/share/doc/ppp/examples/scripts/plog
+path-exclude /usr/share/doc/ppp/examples/scripts/poff
+path-exclude /usr/share/doc/ppp/examples/scripts/pon
+path-exclude /usr/share/doc/ppp/examples/userscripts-down
+path-exclude /usr/share/doc/ppp/examples/userscripts-up
+path-exclude /usr/share/doc/smartmontools/examples/Example*
+path-exclude /usr/share/doc/socat/examples/*
+path-exclude /usr/share/doc/util-linux/examples/getopt-example.bash
+path-exclude /usr/share/doc/wireguard-tools/examples/dns-hatchet/apply.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/extract-handshakes/extract-handshakes.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/json/wg-json
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client-quick.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/server.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/reresolve-dns/reresolve-dns.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-client.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-server.sh
+
+# Helpers no program of an image calls. OpenSSH's session clean-up, which
+# only the example unit of its documentation runs; OpenSSL's Perl scripts of a certificate
+# authority and a timestamp client, with their manual pages; libgcrypt's
+# clean-up of stale libraries, which its package runs at an upgrade alone,
+# and an image is installed whole (Q-319); groff's font generator, run by
+# the makefile beside it when the PostScript fonts are made anew.
+path-exclude /usr/lib/openssh/ssh-session-cleanup
+path-exclude /usr/lib/ssl/misc
+path-exclude /usr/lib/ssl/misc/*
+path-exclude /usr/share/man/*/CA.pl.1ssl.gz
+path-exclude /usr/share/man/*/tsget.1ssl.gz
+path-exclude /usr/share/libgcrypt20
+path-exclude /usr/share/libgcrypt20/*
+path-exclude /usr/share/groff/*/font/devps/generate/afmname
+
+# pam_namespace's script and its helper with the helper's unit: the module
+# runs the script only for a directory its settings do not mark `noinit`,
+# and every line atomos writes does (the memory module); the unit has no
+# [Install], and only the package's script starts it, where systemd runs,
+# which it does not in the build. The module itself stays.
+path-exclude /etc/security/namespace.init
+path-exclude /usr/sbin/pam_namespace_helper
+path-exclude /usr/lib/systemd/system/pam_namespace.service
+
+# man-db's cron jobs, where no image has cron: its index is made with the
+# image, as above.
+path-exclude /etc/cron.daily/man-db
+path-exclude /etc/cron.weekly/man-db
+
+# The packages' hooks of reportbug, which no image carries.
+path-exclude /usr/share/bug
+path-exclude /usr/share/bug/*
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the

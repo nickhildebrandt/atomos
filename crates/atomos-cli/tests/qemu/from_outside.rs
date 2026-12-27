@@ -250,6 +250,8 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
         "hardening:generator_masked/systemd-fstab-generator",
         "hardening:unit_masked/debug-shell.service",
         "hardening:credentials_refused/getty@.service",
+        "hardening:importer_not_shipped/systemd-network-generator.service",
+        "hardening:importer_not_shipped/systemd-networkd.service",
         "hardening:varlink_for_root/systemd-creds.socket",
     ] {
         assert!(

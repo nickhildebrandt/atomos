@@ -10021,7 +10021,14 @@ units no module runs, of work atomos does another way (the coordinator,
 2026-12-23) -- man-db's, OpenZFS's scrub and trim;
 and the scripts of packages that stay which no atomos machine runs: the
 SysV init scripts, the message of the day's and the X session's (no shell
-program ships, the owner, D-20261223-0745). One exception waits: Kea's own
+program ships, the owner, D-20261223-0745); and the files of packages that
+stay which no atomos machine runs, or whose work atomos does itself, each
+proven by a test of real dpkg (the owner, D-20261226-1707) -- pppd's hooks,
+those of ifupdown, ifplugd and pm-utils, `wg-quick`, networkd, systemd's
+System V compatibility and its debug shell, the example scripts of the packages'
+documentation, helpers nothing calls, pam_namespace's script, man-db's
+cron jobs and reportbug's hooks
+([apt](docs/modules/apt.md#what-dpkg-leaves-out)). One exception waits: Kea's own
 units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
 (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID

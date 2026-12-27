@@ -562,7 +562,9 @@ pub const MASKED_GENERATORS: &[(&str, &str)] = &[
 /// storage device udev reads can ask for it in systemd before 261: the
 /// words a SCSI disk gives of itself reach `SYSTEMD_WANTS` unchecked
 /// (GHSA-m8q3-73v4-wvg7, decision 0337). With the debug generator masked
-/// nothing of atomos's asks for it either.
+/// nothing of atomos's asks for it either. dpkg leaves the unit's file out
+/// (`atomos_modules::apt`), and the mask stays as a second wall: a mask
+/// holds without the file, and `systemctl unmask` breaks it all the same.
 pub const MASKED_UNITS: &[(&str, &str)] = &[(
     "debug-shell.service",
     "a root shell on tty9 without a password, which a crafted storage device could start \
@@ -586,7 +588,10 @@ pub struct CredentialImport {
 
 /// Every unit of Debian's `systemd` and `udev` packages of 257.13 that
 /// imports a credential by itself (`ImportCredential=` in its units, read at
-/// v257.13), each closed on every image -- a unit of another package that
+/// v257.13), each closed on every image -- but networkd's and its
+/// generator's, which would take `network.*`, and which dpkg leaves out of
+/// every image with networkd itself (`atomos_modules::apt`; the owner,
+/// D-20261226-1707) -- a unit of another package that
 /// does, `systemd-resolved`'s, `systemd-homed`'s or a unit
 /// `systemd-cryptsetup-generator` writes, is a row here before an image
 /// carries it: atomos hands its programs what they need by `LoadCredential=` from
@@ -660,17 +665,36 @@ pub const CREDENTIAL_IMPORTS: &[CredentialImport] = &[
         asked: "systemd-journald.service",
         takes: "journal.forward_to_socket: the journal sent to a socket of the credential's",
     },
-    CredentialImport {
+];
+
+/// The units of systemd 257.13 that would import credentials by
+/// themselves and that no image carries, each with what it would take:
+/// dpkg leaves them out with the rest of networkd (`atomos_modules::apt`;
+/// the owner, D-20261226-1707), so a credential handed to the machine finds
+/// neither to take it. That absence is the security property, claimed on
+/// the running machine (decision 0337, its note of 2026-12-26).
+pub const CREDENTIAL_IMPORTS_NOT_SHIPPED: &[AbsentImporter] = &[
+    AbsentImporter {
         unit: "systemd-network-generator.service",
-        asked: "systemd-network-generator.service",
         takes: "network.*: networkd's links, devices and networks, beside the image's own",
     },
-    CredentialImport {
+    AbsentImporter {
         unit: "systemd-networkd.service",
-        asked: "systemd-networkd.service",
         takes: "network.wireguard.*: the private key of a WireGuard device of networkd's",
     },
 ];
+
+/// A unit of systemd's that would import credentials the machine was
+/// handed at boot -- with what one would take -- and that no image
+/// carries: claimed absent on the running machine, not closed
+/// ([`CREDENTIAL_IMPORTS_NOT_SHIPPED`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AbsentImporter {
+    /// The unit, as systemd 257's units name it: `systemd-networkd.service`.
+    pub unit: &'static str,
+    /// What a credential it imported would take of the machine.
+    pub takes: &'static str,
+}
 
 /// The drop-in, without `.conf`, that resets a [`CredentialImport`]'s
 /// `ImportCredential=`: read after the unit's file, and before any drop-in
@@ -887,7 +911,8 @@ pub fn researched(unit: &str) -> Option<&'static Researched> {
 /// What the machine takes from outside its image, asked of the running
 /// machine (decision 0337): each of [`MASKED_GENERATORS`] masked, each of
 /// [`MASKED_UNITS`] masked as systemd loads it, each of
-/// [`CREDENTIAL_IMPORTS`] importing nothing as systemd loads it, and each of
+/// [`CREDENTIAL_IMPORTS`] importing nothing as systemd loads it, each of
+/// [`CREDENTIAL_IMPORTS_NOT_SHIPPED`] unknown to systemd, and each of
 /// [`VARLINK_FOR_ROOT`] root's alone. That a credential handed to the machine
 /// changes nothing is the QEMU acceptance's, which hands the machine one of
 /// each.
@@ -995,8 +1020,46 @@ fn from_outside() -> Vec<Expectation> {
         .chain(std::iter::once(effect))
         .chain(units)
         .chain(imports)
+        .chain(importers_absent())
         .chain(sockets)
         .collect()
+}
+
+/// Each of [`CREDENTIAL_IMPORTS_NOT_SHIPPED`] unknown to systemd on the
+/// running machine: no file of it anywhere systemd reads units.
+///
+/// Verifies: REQ-SEC-243. Class S: the absence is the property -- a
+/// credential handed to the machine finds no unit to import it, which no
+/// reading of the units the image carries can show, since the unit is not
+/// among them.
+fn importers_absent() -> impl Iterator<Item = Expectation> {
+    CREDENTIAL_IMPORTS_NOT_SHIPPED
+        .iter()
+        .map(|&AbsentImporter { unit, .. }| {
+            // A unit of its name that imports what it would, added where systemd
+            // reads units before the image's places, and taken away again.
+            let added = AddedUnit::new(unit);
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "{} && systemctl daemon-reload",
+                        added.laid(&[(Section::Service, "ImportCredential=network.*")])
+                    ),
+                    mends: format!("rm {} && systemctl daemon-reload", added.file()),
+                },
+                id: format!("hardening:importer_not_shipped/{unit}"),
+                level: Level::Two,
+                origin: Origin::defaulted("hardening"),
+                // `LoadState=not-found` is what `show` says of a unit no file of
+                // which is anywhere systemd reads units.
+                check: Check::CommandOutputContains {
+                    argv: ["systemctl", "show", "--property=LoadState", unit]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    needle: "LoadState=not-found".to_owned(),
+                },
+            }
+        })
 }
 
 /// No snakeoil pair on the machine (the cryptography standard of

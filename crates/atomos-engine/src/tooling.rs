@@ -117,8 +117,9 @@ const PERL_SECTION: &str = "perl";
 /// What a package keeps beside its own files, which goes with it: dpkg's
 /// database and configuration, its logs (links to nothing, which atomos
 /// makes), deb-systemd-helper's record of what scripts enabled, and what
-/// `reportbug` and `lintian` read of every package; apt's state, settings,
-/// cache and log; debconf's answers; ucf's record of the files it keeps.
+/// `lintian` reads of every package; apt's state, settings, cache and log;
+/// debconf's answers; ucf's record of the files it keeps. What `reportbug`
+/// reads of a package dpkg never unpacks (`atomos_modules::apt`).
 const PLACES: &[(&str, &[&str])] = &[
     (
         "dpkg",
@@ -129,7 +130,6 @@ const PLACES: &[(&str, &[&str])] = &[
             "var/log/alternatives.log",
             "var/lib/systemd/deb-systemd-helper-enabled",
             "var/lib/systemd/deb-systemd-helper-masked",
-            "usr/share/bug",
             "usr/share/lintian",
         ],
     ),
@@ -1316,12 +1316,10 @@ mod tests {
             image.write(path, first.as_bytes(), mode).expect("written");
         }
         image.write("/usr/bin/sh", b"", 0o755).expect("written");
-        // dpkg's state and apt's, and what a package that stays keeps for
-        // reportbug, which go whole.
+        // dpkg's state and apt's, which go whole.
         for path in [
             "/var/lib/dpkg/info/apt.md5sums",
             "/etc/apt/apt.conf.d/99-atomos.conf",
-            "/usr/share/bug/tar/control",
         ] {
             image.write(path, b"", 0o644).expect("written");
         }
@@ -1389,7 +1387,6 @@ mod tests {
             "var/lib/dpkg",
             "etc/apt",
             "var/log/dpkg.log",
-            "usr/share/bug",
         ] {
             assert!(!image.entries().contains_key(gone), "{gone} is still there");
         }
@@ -1405,7 +1402,7 @@ mod tests {
         }
         assert_eq!(
             taken.paths,
-            41,
+            38,
             "{:?}",
             image.entries().keys().collect::<Vec<_>>()
         );

@@ -357,6 +357,10 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("generator_masked/")
                 || rest.starts_with("unit_masked/")
                 || rest.starts_with("credentials_refused/")
+                // That networkd's two units are not in the image: dpkg's
+                // filters leave them out, which apt's tests hold, by real
+                // dpkg too.
+                || rest.starts_with("importer_not_shipped/")
                 || rest.starts_with("varlink_for_root/")
                 // That no socket of sshd's is there but the ssh block's: what
                 // the generator's mask is for, asked of a running machine
