@@ -1461,6 +1461,31 @@ mod tests {
         assert!(!left.exists());
     }
 
+    /// Verifies: REQ-UPDATE-240. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_kept_version_whose_generation_does_not_read_is_passed_over_by_a_publication() {
+        let project = Project::new();
+        let first = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240101T0000Z", "13.1", 1);
+        project.published(&image, &first).expect("published");
+        // Its record kept without the base-files its generation is read from.
+        let kept = project.store().join("20240101T0000Z/record.json");
+        let mut recorded: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&kept).expect("kept")).expect("json");
+        recorded["packages"] = serde_json::Value::Array(Vec::new());
+        std::fs::write(&kept, recorded.to_string()).expect("written");
+        // The next publication says it and goes on past it: the version is
+        // pushed nothing from, and stays where it is.
+        let second = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240201T0000Z", "13.1", 2);
+        assert_eq!(
+            project.published(&image, &second).expect("published"),
+            "20240201T0000Z"
+        );
+        assert_eq!(second.written(), [("20240201T0000Z".to_owned(), None)]);
+        assert!(kept.exists());
+    }
+
     #[test]
     fn a_machine_that_says_it_is_another_is_pushed_nothing_and_one_that_is_refuses() {
         let project = Project::new();
