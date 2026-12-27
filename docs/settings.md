@@ -44,14 +44,14 @@ The words are the configuration's: a network's entry names the `network` it
 binds and the `socket` it is on, a bond lists its `sockets`, and the disks are
 listed under `pools`, as in a machine's file.
 
-`atomos settings check` reads such a file, refuses one that contradicts
-itself, and says what it binds -- what the file *means* rather than what it
-says. A tagged network names the socket it sits on top of, its VLAN's
+`atomos validate --settings` reads such a file, refuses one that
+contradicts itself, and says what it binds -- what the file *means* rather
+than what it says. A tagged network names the socket it sits on top of, its VLAN's
 parent, which is usually the thing being checked. Run on the example above,
 as `tests/documented.rs` runs it and holds it to what the program says:
 
 ```
-$ atomos settings check gw01.settings.yaml
+$ atomos validate --settings gw01.settings.yaml
 Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
