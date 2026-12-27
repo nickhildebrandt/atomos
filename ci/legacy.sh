@@ -197,16 +197,23 @@ seconds_since() {
     awk -v a="$(date +%s.%N)" -v b="$1" 'BEGIN { printf "%.1f", a - b }'
 }
 
+# The first line of every history the driver keeps, its columns
+# (atomos_ci::history::HEADER, which a test of it holds this to): a file
+# whose first line is another is of an older form, left behind -- its rows
+# are read by none of the readers here, and the next row kept moves it aside.
+HISTORY_HEADER=$'# columns:\twhen\ttier\ttree\tseconds\tresult\tname\tprocessor\twork\tload-start\tload-end'
+
 # One run's time of `name`, which came out `result`, kept in `file`, under the
-# tier the run's times are kept under.
+# tier the run's times are kept under: by the driver (`cargo xtask keep`), as
+# it keeps every row of a history, in the one form, a field it does not
+# measure unsaid, a file of an older form left behind.
 keep_time() {
     # Kept under the tree the run gates, by the name the driver gives it
     # (ATOMOS_CI_TREE; decision 0358: two runs of one tree are known as
     # such); `-`, no tree's, outside the driver.
     local file="$1" seconds="$2" result="$3" name="$4"
-    mkdir -p "$(dirname "$file")"
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$KEPT" "${ATOMOS_CI_TREE:--}" "$seconds" \
-        "$result" "$name" >>"$file"
+    "$ATOMOS_CI_DRIVER" keep "$file" "$KEPT" "${ATOMOS_CI_TREE:--}" "$seconds" "$result" "$name" \
+        || fail "the time of $name could not be kept in $(rel "$file"): the driver said why above"
 }
 
 in_list() {
@@ -6405,15 +6412,17 @@ acceptance_tests() {
     # this tier: started last, a test of five minutes ends five minutes after
     # everything else. Never by a run that failed -- a test that stopped in
     # seconds is not a quick one, and started last it is the whole tail. One
-    # not timed yet goes first of all, as it may be the slowest.
+    # not timed yet goes first of all, as it may be the slowest. A history of
+    # an older form, whose first line is not HISTORY_HEADER, times none.
     local history="$TIMES/acceptance-$crate-$name.tsv"
     if [ -f "$history" ]; then
         mapfile -t tests < <(printf '%s\n' "${tests[@]}" \
-            | awk -F '\t' -v tier="$KEPT" '
+            | awk -F '\t' -v tier="$KEPT" -v header="$HISTORY_HEADER" '
                 NR == FNR {
+                    if (FNR == 1) current = ($0 == header)
                     # A run of any of its cases, kept as <test>[<case>].
                     test = $6; sub(/\[[^][]+\]$/, "", test)
-                    if ($2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
+                    if (current && $2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
                         n[test]++; took[test, n[test]] = $4
                     }
                     next
