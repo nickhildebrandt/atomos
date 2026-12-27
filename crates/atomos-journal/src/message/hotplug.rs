@@ -89,15 +89,31 @@ messages! {
         finding: None,
     };
 
+    /// The running kernel's release could not be read, so its modules are
+    /// not found.
+    KERNEL_RELEASE_UNKNOWN = Message {
+        id: 0x1f91_0cfc_9f71_423f_aeff_633a_c96b_069e,
+        name: "usb-kernel-release-unknown",
+        subject: "The running kernel's release is not known",
+        explanation: "The service finds the kernel's modules and their tables by the \
+                      running kernel's release, which the kernel says in \
+                      /proc/sys/kernel/osrelease, and it could not be read or says none. \
+                      No driver is loaded for a device plugged in, and the service ends.",
+        remedy: "Nothing on the machine mends it: the release is the running kernel's own \
+                 word. Report it as a defect of the machine's, with the entry.",
+        finding: None,
+    };
+
     /// The kernel's tables of its modules are not of their form.
     MODULE_TABLES_UNFORMED = Message {
         id: 0x458e_870a_2bcf_4bbe_a5e8_1ada_ac0e_059c,
         name: "usb-module-tables-unformed",
-        subject: "The kernel's tables of its modules are not of their form",
+        subject: "The kernel's tables of its modules are not read",
         explanation: "The service reads the running kernel's tables of its modules \
                       (modules.alias and its siblings, in the directory the entry names) \
-                      to know which driver would take an interface, and they are not of \
-                      the form the kernel writes. No driver counts as one of a family, so \
+                      to know which driver would take an interface, and one of them could \
+                      not be read or is not of the form the kernel writes; the entry says \
+                      which, and why. No driver counts as one of a family, so \
                       a keyboard, mouse or screen plugged in while the machine is locked \
                       is held until it is unlocked.",
         remedy: "Install the kernel's modules again, or update the machine, so that its \

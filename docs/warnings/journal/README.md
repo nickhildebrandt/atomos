@@ -273,7 +273,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-device-ended-the-service`](#usb-device-ended-the-service) | `atomos-hotplug` | A USB device ended the USB service, and is refused |
 | [`usb-service-words-refused`](#usb-service-words-refused) | `atomos-hotplug` | The USB service was started with words it does not take |
 | [`usb-announcements-unheard`](#usb-announcements-unheard) | `atomos-hotplug` | The kernel's announcements of its devices cannot be heard |
-| [`usb-module-tables-unformed`](#usb-module-tables-unformed) | `atomos-hotplug` | The kernel's tables of its modules are not of their form |
+| [`usb-kernel-release-unknown`](#usb-kernel-release-unknown) | `atomos-hotplug` | The running kernel's release is not known |
+| [`usb-module-tables-unformed`](#usb-module-tables-unformed) | `atomos-hotplug` | The kernel's tables of its modules are not read |
 | [`usb-runtime-directory-unusable`](#usb-runtime-directory-unusable) | `atomos-hotplug` | The USB service cannot use its runtime directory |
 | [`usb-memory-not-kept`](#usb-memory-not-kept) | `atomos-hotplug` | The USB service could not keep what it remembers of the lock |
 | [`usb-mark-not-written`](#usb-mark-not-written) | `atomos-hotplug` | A USB device is held, as its mark could not be written |
@@ -746,6 +747,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`weather-kept-places-mended`](#weather-kept-places-mended) | `atomos-weather` | Places kept in the Weather's setting were dropped or merged |
 | [`weather-place-not-kept`](#weather-place-not-kept) | `atomos-weather` | A place could not be added to the Weather's places |
 | [`weather-forecast-not-received`](#weather-forecast-not-received) | `atomos-weather` | The Weather was given no forecast |
+| [`weather-forecast-not-placed`](#weather-forecast-not-placed) | `atomos-weather` | A forecast is not shown: its place's time zone is not known |
 | [`weather-location-unknown`](#weather-location-unknown) | `atomos-weather` | The Weather was told no current location |
 | [`app-toolkit-not-started`](#app-toolkit-not-started) | every app of the atomos Desktop | A program of the desktop could not start GTK and ended |
 | [`app-translations-not-bound`](#app-translations-not-bound) | every app of the atomos Desktop | An app's translations could not be bound, so it speaks English |
@@ -3970,13 +3972,25 @@ The service hears that a USB device came by the kernel's announcements (a netlin
 
 Read the error the entry names: a kernel without netlink's uevents, or a unit that keeps the service from them, cannot run it.
 
-## usb-module-tables-unformed
+## usb-kernel-release-unknown
 
-**The kernel's tables of its modules are not of their form.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
+**The running kernel's release is not known.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f910cfc9f71423faeff633ac96b069e`
 
 ### What it says
 
-The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and they are not of the form the kernel writes. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
+The service finds the kernel's modules and their tables by the running kernel's release, which the kernel says in /proc/sys/kernel/osrelease, and it could not be read or says none. No driver is loaded for a device plugged in, and the service ends.
+
+### What to do
+
+Nothing on the machine mends it: the release is the running kernel's own word. Report it as a defect of the machine's, with the entry.
+
+## usb-module-tables-unformed
+
+**The kernel's tables of its modules are not read.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
+
+### What it says
+
+The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and one of them could not be read or is not of the form the kernel writes; the entry says which, and why. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
 
 ### What to do
 
@@ -9651,6 +9665,18 @@ The Weather asks the machine's forecast service, atomos-forecasts, for the forec
 ### What to do
 
 Read the entries of atomos-forecasts at the same time: they say why MET Norway could not be asked. Where the service could not be reached, see whether atomos-forecasts.socket is active.
+
+## weather-forecast-not-placed
+
+**A forecast is not shown: its place's time zone is not known.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=90d0fa40445e40e29d0aabc628a1a16e`
+
+### What it says
+
+The Weather shows a forecast's hours and days in the time zone of its place, and the place's zone is not in the system's time zone database, or the machine's own zone -- the current location's -- could not be read; the entry names the place and why. Its forecast is not shown, as the Clocks show such a place by its name alone, rather than hours placed in a zone that is not the place's.
+
+### What to do
+
+Where the place's zone is missing, update the machine, whose time zone database is too old for it; where the machine's own zone could not be read, set the machine's time zone in the Settings.
 
 ## weather-location-unknown
 
