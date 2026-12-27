@@ -38,7 +38,9 @@
 //!   (decision 0256);
 //! - `web-protocol`: the browser's seam protocol's Rust and C++, from its
 //!   CDDL schema by `atomos-cddl`, each file carrying the schema's FNV-1a
-//!   of 128 bits.
+//!   of 128 bits;
+//! - `icons`: the icon pack, from the icon theme's release in the tree and
+//!   the applications' icons (`crate::icons`).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -85,6 +87,9 @@ pub(crate) enum Error {
     /// A protocol's code, from its schema.
     #[error("{0}'s code is not generated from its schema")]
     Protocol(&'static str, #[source] atomos_cddl::Error),
+    /// The icon pack.
+    #[error(transparent)]
+    Icons(#[from] crate::icons::Error),
     /// The requirements page holds no mark where its generated part
     /// begins.
     #[error("{0} holds no line `{1}` its generated part begins with")]
@@ -185,6 +190,10 @@ const GENERATORS: &[Generator] = &[
         name: atomos_cddl::protocols::WEB.name,
         writes: Writes::Files(web_protocol),
     },
+    Generator {
+        name: "icons",
+        writes: Writes::Files(icon_pack),
+    },
 ];
 
 /// The browser's seam protocol's Rust and C++, generated from its schema
@@ -203,6 +212,16 @@ fn web_protocol(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
         .into_iter()
         .map(|(path, code)| (path, code.into_bytes()))
         .collect())
+}
+
+/// The icon pack, drawn from the symbolic icons of the icon theme and the
+/// applications, and the list of the groups left out of them.
+fn icon_pack(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let (pack, left_out) = crate::icons::pack(root)?;
+    Ok(vec![
+        (crate::icons::PACK.to_owned(), pack),
+        (crate::icons::LEFT_OUT.to_owned(), left_out),
+    ])
 }
 
 /// The crate the S3 operations' code is generated into, from the
@@ -522,7 +541,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 10] = [
+    const READS: [(&str, &str); 29] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -561,6 +580,143 @@ pub(crate) mod tests {
                 "/../../crates/atomos-wayland-protocols/"
             ),
         ),
+        // The icon pack's inputs: the icon theme's release in
+        // atomos-icon-pack and each icons directory of an application's
+        // data/, every one of which is named here
+        // (`every_icons_directory_of_the_crates_is_read_by_the_check`).
+        (
+            "crates/atomos-icon-pack/theme/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-icon-pack/theme/"
+            ),
+        ),
+        (
+            "crates/atomos-archive-manager/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-archive-manager/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-calculator/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-calculator/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-calculator/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-calculator/data/resources/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-camera/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-camera/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-clocks/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-clocks/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-clocks/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-clocks/data/resources/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-console/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-console/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-console/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-console/data/resources/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-document-scanner/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-document-scanner/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-files/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-files/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-shell/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-shell/data/resources/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-sound-recorder/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-sound-recorder/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-system-monitor/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-system-monitor/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-system-settings/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-system-settings/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-system-settings/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-system-settings/data/resources/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-text-editor/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-text-editor/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-weather/data/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-weather/data/icons/"
+            ),
+        ),
+        (
+            "crates/atomos-weather/data/resources/icons/",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/atomos-weather/data/resources/icons/"
+            ),
+        ),
         (
             "docs/warnings/journal/README.md",
             concat!(
@@ -573,6 +729,45 @@ pub(crate) mod tests {
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/atomos-s3/"),
         ),
     ];
+
+    /// Every icons directory of an application's data/ in the repository
+    /// is one the check of the generated files reads, so that a change to
+    /// an icon runs it and a change elsewhere does not.
+    #[test]
+    fn every_icons_directory_of_the_crates_is_read_by_the_check() {
+        let mut found = Vec::new();
+        for crate_directory in std::fs::read_dir(repository().join("crates")).expect("listed") {
+            let data = crate_directory.expect("an entry").path().join("data");
+            directories_named_icons(&data, &mut found);
+        }
+        let named: Vec<&str> = READS.iter().map(|(name, _)| *name).collect();
+        let unread: Vec<&String> = found
+            .iter()
+            .filter(|directory| !named.contains(&directory.as_str()))
+            .collect();
+        assert!(unread.is_empty(), "{unread:?}");
+        assert_eq!(found.len(), 18);
+    }
+
+    /// Every directory named `icons` beneath `directory`, by its path from
+    /// the repository's root with a slash after it, into `found`.
+    fn directories_named_icons(directory: &Path, found: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            return;
+        };
+        for entry in entries {
+            let path = entry.expect("an entry").path();
+            if !path.is_dir() {
+                continue;
+            }
+            if path.file_name().is_some_and(|name| name == "icons") {
+                let relative = path.strip_prefix(repository()).expect("in the repository");
+                found.push(format!("{}/", relative.display()));
+            } else {
+                directories_named_icons(&path, found);
+            }
+        }
+    }
 
     /// The repository's root: the registry's path, its own name taken off
     /// its end.
@@ -639,6 +834,8 @@ pub(crate) mod tests {
         engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         engine/web/protocol/protocol.cc\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
         engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\tcrates/atomos-web-protocol/protocol.cddl\tthe seam protocol\n\
+        crates/atomos-icon-pack/data/icons.pack\tcargo xtask build generated icons\tcrates/atomos-icon-pack/theme/\tunmarked: binary\tthe pack\n\
+        crates/atomos-icon-pack/data/left-out.tsv\tcargo xtask build generated icons\tcrates/atomos-icon-pack/theme/\tthe groups left out\n\
         docs/host-tools.md\tcargo xtask build generated host-tools\tci/tools.tsv\tthe page\n\
         crates/a/po/a.pot\tcargo xtask build golden --package a --test translations\tcrates/a/\tthe template\n";
 
@@ -660,6 +857,8 @@ pub(crate) mod tests {
             let from = entry.expect("a file of the model").path();
             std::fs::copy(&from, model.join(from.file_name().expect("a name"))).expect("copied");
         }
+        crate::icons::tests::taken_in(root, &crate::icons::tests::members())
+            .expect("the icon theme taken in");
         let registry = root.join(REGISTRY);
         std::fs::create_dir_all(registry.parent().expect("a directory")).expect("made");
         std::fs::write(registry, ROWS).expect("written");
@@ -675,7 +874,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 9);
+        assert_eq!(generators, 10);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -710,7 +909,7 @@ pub(crate) mod tests {
             std::fs::read_to_string(root.join("docs/warnings/journal/README.md")).expect("read"),
             atomos_journal::message::page()
         );
-        assert_eq!(check(root, every()).expect("as generated"), 9);
+        assert_eq!(check(root, every()).expect("as generated"), 10);
         assert_eq!(
             generate(root, every()).expect("nothing to do"),
             Vec::<String>::new()
@@ -743,7 +942,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 9);
+        assert_eq!(check(root, every()).expect("as generated"), 10);
     }
 
     /// Generators named run alone, and a name of none is refused before
@@ -774,7 +973,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask build generated`: requirements, build-host, \
-             vocabulary, outcomes, wayland, every-construct, s3, messages, web-protocol"
+             vocabulary, outcomes, wayland, every-construct, s3, messages, web-protocol, icons"
         );
     }
 
