@@ -810,15 +810,11 @@ impl Broker {
             // when the name is owned (`peer_queue_unicast` in
             // `driver_name_activated`) -- a denied sender would start the
             // unit.
-            let judged = if matches!(message.kind(), Kind::MethodCall | Kind::Signal) {
-                self.judged_between(
-                    &self.end_of(Some(peer)),
-                    &End::started(destination),
-                    &message,
-                )
-            } else {
-                Ok(())
-            };
+            let judged = self.judged_between(
+                &self.end_of(Some(peer)),
+                &End::started(destination),
+                &message,
+            );
             if let Err(refused) = judged {
                 self.watched(&message, sender);
                 self.refuse(peer, &message, ACCESS_DENIED, &atomos_error::said(&refused));
@@ -1146,11 +1142,25 @@ impl Broker {
     }
 
     /// Whether `message` to `destination` is to wait for `destination`'s
-    /// start: a well-known name the bus may start, which nobody owns, and
-    /// a message that does not ask that none be started
+    /// start: a call or a signal to a well-known name the bus may start,
+    /// which nobody owns, that does not ask that none be started
     /// (`NO_AUTO_START`).
+    ///
+    /// A return or an error starts nothing: no call waits for a reply to a
+    /// name nobody owns, and the bus drops every reply no call waits for
+    /// (decision 0228, "The policy": the reply rules). `dbus-daemon` asks
+    /// its send rules before such a start as for any message, a reply
+    /// judged as one not requested (`bus_context_check_security_policy`
+    /// in bus/bus.c leaves `requested_reply` false without a recipient,
+    /// and `bus_client_policy_check_can_send` in bus/policy.c then skips
+    /// every `send_requested_reply` allow, so `system.conf`'s defaults deny
+    /// it before anything starts); `dbus-broker` hands a return or an
+    /// error to `peer_queue_reply` alone (`driver_dispatch_internal` in
+    /// src/bus/driver.c), never to an activation. Routed as a reply to a
+    /// name nobody owns, it is dropped unanswered (`Broker::route`).
     fn starts(&self, destination: &str, message: &Message) -> bool {
-        !destination.starts_with(':')
+        matches!(message.kind(), Kind::MethodCall | Kind::Signal)
+            && !destination.starts_with(':')
             && self.options.activatable.contains(destination)
             && self.names.owner(destination).is_none()
             && !message.flags().contains(Flags::NO_AUTO_START)

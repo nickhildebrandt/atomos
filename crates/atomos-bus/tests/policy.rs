@@ -11,7 +11,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_bus::broker::{Credentials, Limits, Scope};
+use atomos_bus::broker::{BUS_NAME, Credentials, Limits, Scope};
 use atomos_bus::policy::{Accounts, Groups, Policy, Principal, compile_text};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
@@ -476,6 +476,52 @@ fn a_sender_the_policy_denies_starts_nothing_and_one_it_allows_starts_the_name()
         [("Open".to_owned(), Some(serial))],
         "the allowed call alone"
     );
+}
+
+/// Verifies: REQ-PERM-281. Technique: partition, the two kinds of reply sent to an activatable name nobody owns. Oracle: decision 0228's reply rules (every reply no call waits for dropped), with `dbus-broker`'s `driver_dispatch_internal` (src/bus/driver.c), which hands a return or an error to `peer_queue_reply` alone and never to an activation, and `dbus-daemon`'s `bus_context_check_security_policy` (bus/bus.c), which judges it before any start as a reply not requested.
+/// A return or an error sent to an activatable name nobody owns starts
+/// nothing and goes to nobody, unanswered: no call waits for a reply to a
+/// name nobody owns, nor does its owner get it once one comes.
+#[test]
+fn a_reply_to_an_activatable_name_nobody_owns_starts_nothing() {
+    let mut bus = starting("<busconfig></busconfig>\n");
+    let asker = bus.join(1000);
+    let replier = bus.join(1001);
+    bus.send(asker, call_to(&replier.unique_name(), "Ask", Vec::new()))
+        .expect("sent");
+    let call = bus.take(replier).pop().expect("the call");
+    let returned = Message::method_return(&call)
+        .and_then(|reply| reply.with_destination(STARTED))
+        .expect("a return");
+    let failed = Message::error(&call, "org.example.Error.Failed", "it failed")
+        .and_then(|reply| reply.with_destination(STARTED))
+        .expect("an error");
+    bus.send(replier, returned).expect("sent");
+    bus.send(replier, failed).expect("sent");
+    assert_eq!(
+        bus.broker.activations_asked(),
+        Vec::<String>::new(),
+        "a reply starts nothing"
+    );
+    assert!(
+        bus.take(replier).is_empty(),
+        "a reply is answered by nothing"
+    );
+    assert!(bus.take(asker).is_empty(), "nor is it the caller's");
+    // Started by a call, the name's owner gets the call alone.
+    bus.send(asker, call_to(STARTED, "Open", Vec::new()))
+        .expect("sent");
+    assert_eq!(bus.broker.activations_asked(), [STARTED]);
+    let service = bus.join(1002);
+    bus.send(service, bus_call("RequestName", request(STARTED, 0)))
+        .expect("sent");
+    let arrived: Vec<(Kind, String)> = bus
+        .take(service)
+        .iter()
+        .filter(|message| message.sender().map(ToString::to_string).as_deref() != Some(BUS_NAME))
+        .map(|message| (message.kind(), member(message)))
+        .collect();
+    assert_eq!(arrived, [(Kind::MethodCall, "Open".to_owned())]);
 }
 
 /// One rule of a generated file: `send` or `receive`, over the names,
