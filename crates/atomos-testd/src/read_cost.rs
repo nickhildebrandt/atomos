@@ -1780,4 +1780,327 @@ mod tests {
             super::started(&[], 1, &machine).is_err_and(|why| why.contains("named by nothing"))
         );
     }
+
+    // Requirement: what each program is timed to, as docs/boot/testd.md
+    // states the words. Technique: partition (a program run to its end, a
+    // service, a window, each readiness form without its parts). Oracle:
+    // the grammar.
+    #[test]
+    fn a_start_is_read_as_its_end_a_service_s_readiness_or_a_window_s_first_frame() {
+        assert_eq!(
+            Start::read("/bin/a,-V"),
+            Ok(Start::Ended(vec!["/bin/a".to_owned(), "-V".to_owned()]))
+        );
+        assert_eq!(
+            Start::read("service:unbound.service"),
+            Ok(Start::Service("unbound.service".to_owned()))
+        );
+        assert_eq!(
+            Start::read("window:ada:/usr/bin/atomos-files,--new-window"),
+            Ok(Start::Window {
+                person: "ada".to_owned(),
+                argv: vec![
+                    "/usr/bin/atomos-files".to_owned(),
+                    "--new-window".to_owned()
+                ],
+            })
+        );
+        assert!(Start::read("service:").is_err_and(|why| why.contains("names no unit")));
+        for word in ["window:", "window:ada", "window::/bin/a", "window:ada:"] {
+            assert!(
+                Start::read(word).is_err_and(|why| why.contains("no person and program")),
+                "{word}"
+            );
+        }
+        assert!(
+            Asked::read(&arguments(&["/usr", "1", "3", "/r", "service:"]))
+                .is_err_and(|why| why.contains("service: names no unit"))
+        );
+    }
+
+    /// A client's log of its first window shown, in the fewest lines
+    /// ([`atomos_testd::wayland_log::Frames`]): the toplevel's surface 8,
+    /// its frame callback 31 asked, its buffer attached and committed,
+    /// the callback done, and what it says after.
+    const SHOWN: &str = "\
+        [1.000] {Default Queue}  -> xdg_wm_base#5.get_xdg_surface(new id xdg_surface#9, wl_surface#8)\n\
+        [1.000] {Default Queue}  -> xdg_surface#9.get_toplevel(new id xdg_toplevel#10)\n\
+        [1.005] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#31)\n\
+        [1.005] {Default Queue}  -> wl_surface#8.attach(wl_buffer#32, 0, 0)\n\
+        [1.005] {Default Queue}  -> wl_surface#8.commit()\n\
+        [1.020] {Default Queue} wl_callback#31.done(10)\n\
+        [1.021] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#34)\n";
+
+    // Requirement: a window's start says how it came out, and a reader of
+    // its log that ended without a word is said as such, never taken for a
+    // start that timed out. Technique: partition (a frame; an end without
+    // and with last words; nothing within the patience; the reader gone).
+    // Oracle: the report's grammar in docs/boot/testd.md.
+    #[test]
+    fn a_window_s_outcome_is_what_its_reader_told_or_that_it_told_nothing() {
+        use std::sync::mpsc::RecvTimeoutError;
+
+        assert_eq!(told(Ok(Seen::Frame)), "ready");
+        assert_eq!(told(Ok(Seen::Ended(" \n".to_owned()))), "ended");
+        assert_eq!(
+            told(Ok(Seen::Ended(
+                "cannot open display: wayland-0\n".to_owned()
+            ))),
+            "ended: cannot open display: wayland-0"
+        );
+        assert_eq!(told(Err(RecvTimeoutError::Timeout)), "timed-out");
+        assert_eq!(
+            told(Err(RecvTimeoutError::Disconnected)),
+            "failed: the reader of its log ended without a word"
+        );
+    }
+
+    /// A program for [`window_shown`] in `at`: does `first`, then says
+    /// `said` on its standard error where libwayland would log its messages
+    /// -- `WAYLAND_DEBUG` is `client` -- then does `then`.
+    fn app(at: &Path, name: &str, (first, said, then): (&str, &str, &str)) -> String {
+        let path = at.join(name);
+        atomos_testkit::executable::write(
+            &path,
+            format!(
+                "#!/bin/sh\n{first}\nif [ \"$WAYLAND_DEBUG\" = client ]; then printf '%s' '{said}' >&2; fi\n{then}\n"
+            ),
+            0o755,
+        );
+        path.display().to_string()
+    }
+
+    // Requirement: a program of a person's session timed from its start to
+    // its first window's first frame, every app of the session stopped
+    // before and after, and every way it cannot be said said in its line.
+    // Technique: partition (a window shown, a program that ends without
+    // one, one that never shows one, no such person, a person whose apps
+    // cannot be stopped) over a test's machine and managers. Oracle: the
+    // report's grammar in docs/boot/testd.md.
+    #[test]
+    fn a_window_s_start_is_timed_to_its_first_frame_or_says_why_not() {
+        let at = tempfile::TempDir::new().expect("a directory");
+        let machine = machine(at.path(), "x=1\\n");
+        let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
+        let line = window_shown(("ada", std::slice::from_ref(&shows)), (4, 2), &machine)
+            .expect("measured");
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(
+            fields[..3],
+            ["ready", format!("window:ada:{shows}").as_str(), "2"],
+            "{line}"
+        );
+        assert!(
+            fields[3].parse::<u64>().is_ok_and(|took| took > 0),
+            "{line}"
+        );
+        assert_eq!(
+            fields[4..],
+            ["ready", "dm-0=0/0,vda2=0/0,vda3=0/0"],
+            "{line}"
+        );
+        let runtime = at.path().join("run/user/1000").display().to_string();
+        assert_eq!(
+            std::fs::read_to_string(at.path().join("stopped")).expect("the apps stopped"),
+            format!("{runtime}\n{runtime}\n"),
+            "the session's apps stopped before and after, in ada's manager"
+        );
+
+        let ends = app(at.path(), "ends", (":", "", "exit 0"));
+        let line =
+            window_shown(("ada", std::slice::from_ref(&ends)), (0, 1), &machine).expect("measured");
+        assert_eq!(line.split('\t').nth(4), Some("ended"), "{line}");
+        // One that says why it ends: its last line that is no message of
+        // libwayland's, on the report's one line.
+        let complains = app(
+            at.path(),
+            "complains",
+            (
+                "printf 'early\\n\\tcannot open display: wayland-0\\n\\n' >&2",
+                "[1.000]  -> wl_display#1.get_registry(new id wl_registry#2)\n",
+                "exit 1",
+            ),
+        );
+        let line = window_shown(("ada", &[complains]), (0, 1), &machine).expect("measured");
+        assert_eq!(
+            line.split('\t').nth(4),
+            Some("ended: cannot open display: wayland-0"),
+            "{line}"
+        );
+        // A session not yet up: no start is asked of it.
+        std::fs::write(at.path().join("asleep"), "").expect("the session down");
+        let line =
+            window_shown(("ada", std::slice::from_ref(&ends)), (0, 2), &machine).expect("measured");
+        assert!(
+            line.ends_with("\tunstartable: the graphical session of ada is inactive\t-"),
+            "{line}"
+        );
+        std::fs::remove_file(at.path().join("asleep")).expect("the session up again");
+
+        let began = std::time::Instant::now();
+        let silent = app(at.path(), "silent", (":", "", "exec sleep 600"));
+        let line = window_shown(("ada", &[silent]), (0, 1), &machine).expect("measured");
+        assert_eq!(line.split('\t').nth(4), Some("timed-out"), "{line}");
+        assert!(began.elapsed() >= machine.starting, "{line}");
+
+        let line =
+            window_shown(("eve", &["/bin/true".to_owned()]), (0, 3), &machine).expect("measured");
+        assert!(
+            line.starts_with("ready\twindow:eve:/bin/true\t3\t0\tunstartable: ")
+                && line.ends_with(" names no account eve\t-"),
+            "{line}"
+        );
+        let line =
+            window_shown(("bob", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
+        assert!(
+            line.ends_with("\tunstartable: app-*.service not stopped: Access denied\t-"),
+            "{line}"
+        );
+
+        // The apps not stopped after a window was shown: said beside it.
+        let refuse = at.path().join("refuse");
+        let spoils = app(
+            at.path(),
+            "spoils",
+            (
+                &format!("touch {}", refuse.display()),
+                SHOWN,
+                "exec sleep 600",
+            ),
+        );
+        let line = window_shown(("ada", &[spoils]), (0, 1), &machine).expect("measured");
+        assert_eq!(
+            line.split('\t').nth(4),
+            Some("ready, not stopped: app-*.service not stopped: Access denied"),
+            "{line}"
+        );
+        std::fs::remove_file(&refuse).expect("the refusal taken back");
+
+        // The account's changer gone once the apps were stopped: the
+        // program is not started.
+        std::fs::write(at.path().join("vanish"), "").expect("the changer to go");
+        let line = window_shown(("ada", &[shows]), (0, 1), &machine).expect("measured");
+        assert!(
+            line.split('\t')
+                .nth(4)
+                .is_some_and(|outcome| outcome.starts_with("unstartable: ")
+                    && outcome.contains("could not be started")),
+            "{line}"
+        );
+    }
+
+    // Requirement: the account's database that names the person must be
+    // there. Technique: partition (no database). Oracle: the error names
+    // the file.
+    #[test]
+    fn a_person_without_an_accounts_database_is_unstartable() {
+        let at = tempfile::TempDir::new().expect("a directory");
+        let mut machine = machine(at.path(), "x=1\\n");
+        machine.passwd = at.path().join("no-passwd");
+        let line =
+            window_shown(("ada", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
+        assert!(
+            line.contains("\tunstartable: ") && line.contains("no-passwd"),
+            "{line}"
+        );
+    }
+
+    // Requirement: a system service timed from its start to its readiness
+    // as its manager says it, stopped and left stopped first, and a start
+    // or stop its manager refuses, or a unit active again after its stop,
+    // said with the manager's words on the line and not started. Technique:
+    // partition (started, refused to start, refused to stop, active again,
+    // its state unread, a start past its time, the manager's client gone
+    // before the state and before the start, no manager). Oracle:
+    // systemctl(1)'s exit status and `ActiveState`, and the time it is
+    // given.
+    #[test]
+    fn a_service_s_start_is_timed_to_its_readiness_or_says_why_not() {
+        let at = tempfile::TempDir::new().expect("a directory");
+        let machine = machine(at.path(), "x=1\\n");
+        let line = service_started("unbound.service", 2, &machine).expect("measured");
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(
+            fields[..3],
+            ["ready", "service:unbound.service", "2"],
+            "{line}"
+        );
+        assert!(fields[3].parse::<u64>().is_ok(), "{line}");
+        assert_eq!(
+            fields[4..],
+            ["ready", "dm-0=0/0,vda2=0/0,vda3=0/0"],
+            "{line}"
+        );
+        let line = service_started("broken.service", 1, &machine).expect("measured");
+        assert_eq!(
+            line.split('\t').nth(4),
+            Some("failed: Job for broken.service failed."),
+            "{line}"
+        );
+        // Not stopped, active again, its state unread: not started, and
+        // nothing read.
+        for (unit, why) in [
+            ("stuck", "not stopped: Job for stuck.service failed."),
+            ("respawning", "still active after its stop"),
+            (
+                "unreadable",
+                "its state not read after its stop: Failed to connect to bus",
+            ),
+        ] {
+            let line = service_started(&format!("{unit}.service"), 1, &machine).expect("measured");
+            assert_eq!(
+                line.split('\t').collect::<Vec<_>>(),
+                [
+                    "ready",
+                    &format!("service:{unit}.service"),
+                    "1",
+                    "0",
+                    &format!("failed: {why}"),
+                    "-"
+                ],
+                "{line}"
+            );
+        }
+        // A start that does not end within its time.
+        let line = service_started("slow.service", 1, &machine).expect("measured");
+        assert_eq!(line.split('\t').nth(4), Some("timed-out"), "{line}");
+        assert!(
+            line.split('\t')
+                .nth(3)
+                .and_then(|took| took.parse::<u64>().ok())
+                .is_some_and(|took| took >= 2_000_000_000),
+            "{line}"
+        );
+        // A manager whose client is gone once the service stopped: its
+        // state cannot be asked.
+        let line = service_started("vanishing.service", 1, &machine).expect("measured");
+        assert!(
+            line.split('\t')
+                .nth(4)
+                .is_some_and(|outcome| outcome.starts_with("failed: ")
+                    && outcome.contains("could not be run")),
+            "{line}"
+        );
+        // One whose client is gone once the state was read: the start
+        // cannot be.
+        let at = tempfile::TempDir::new().expect("a directory");
+        let mut machine = self::machine(at.path(), "x=1\\n");
+        let line = service_started("fleeting.service", 1, &machine).expect("measured");
+        assert!(
+            line.split('\t')
+                .nth(4)
+                .is_some_and(|outcome| outcome.starts_with("failed: ")
+                    && outcome.contains("could not be started")),
+            "{line}"
+        );
+        machine.systemctl = at.path().join("no-systemctl").display().to_string();
+        let line = service_started("unbound.service", 1, &machine).expect("measured");
+        assert!(
+            line.split('\t')
+                .nth(4)
+                .is_some_and(|outcome| outcome.starts_with("failed: ")
+                    && outcome.contains("could not be run")),
+            "{line}"
+        );
+    }
 }
