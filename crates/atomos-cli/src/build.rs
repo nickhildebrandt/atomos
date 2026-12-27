@@ -7,7 +7,7 @@
 //! putting the files in place. What the reader sees is that route walked, step
 //! by step, and a summary of what came of it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -800,7 +800,7 @@ pub(crate) fn build(
     };
     let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
     let earlier = placed_with_record(
-        &route,
+        (&route, &leg.keys()),
         (steps.recording, steps.placing),
         (placing, &cache),
         (&named, &mut built.manifest, &built.system),
@@ -909,9 +909,9 @@ struct Done<'a> {
 /// record's bytes before the record is put in place: a build killed between
 /// the two leaves the record before it, and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
-/// it.
+/// it, each step of the plan's under its key in `keys`.
 fn placed_with_record(
-    route: &Route,
+    (route, keys): (&Route, &BTreeMap<usize, String>),
     (recording, placing_step): (usize, usize),
     (mut placing, cache): (placing::Placing, &Caching),
     (named, manifest, system): (
@@ -920,7 +920,7 @@ fn placed_with_record(
         &atomos_engine::build::System,
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
-    manifest.durations = durations(route);
+    manifest.durations = durations(route, keys);
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
@@ -937,12 +937,17 @@ fn placed_with_record(
 
 /// How long each step of `route` that ended took, as the record keeps it
 /// (docs/build/manifest.md): the times the steps' lines said, measured once,
-/// in the route's order.
-fn durations(route: &Route) -> Vec<atomos_engine::manifest::Timing> {
+/// in the route's order, each step of the plan's under the key `keys` hold
+/// for its place -- the one clock of a build (REQ-BUILD-17).
+fn durations(
+    route: &Route,
+    keys: &BTreeMap<usize, String>,
+) -> Vec<atomos_engine::manifest::Timing> {
     route
         .timings()
         .into_iter()
         .map(|timing| atomos_engine::manifest::Timing {
+            key: keys.get(&timing.at).cloned(),
             outcome: timing.outcome(),
             phase: timing.timed.phase,
             module: timing.timed.module,
@@ -1060,6 +1065,10 @@ struct Leg<'a> {
     /// Stages that began and have not ended: the one a build fails in is one
     /// of them.
     running: Mutex<Vec<usize>>,
+    /// The key of each step of the plan that ended, by its place on the
+    /// route: what its time in the record is joined with its row by
+    /// (REQ-BUILD-17).
+    keys: Mutex<BTreeMap<usize, String>>,
 }
 
 impl<'a> Leg<'a> {
@@ -1070,7 +1079,17 @@ impl<'a> Leg<'a> {
             route,
             first,
             running: Mutex::new(Vec::new()),
+            keys: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// The key of each step of the plan that ended, by its place on the
+    /// route.
+    fn keys(&self) -> BTreeMap<usize, String> {
+        self.keys
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// What ends the build when a stage is stuck in this process past its
@@ -1108,13 +1127,18 @@ impl Progress for Leg<'_> {
 
     fn ended(&self, stage: usize, how: Ended) {
         self.running().retain(|running| *running != stage);
-        self.route.end(
-            self.first + stage,
-            match how {
-                Ended::Ran => atomos_output::Ended::Done,
-                Ended::FromTheCache => atomos_output::Ended::Cached,
-            },
-        );
+        let (how, key) = match how {
+            Ended::Done => (atomos_output::Ended::Done, None),
+            Ended::Ran { key } => (atomos_output::Ended::Done, Some(key)),
+            Ended::FromTheCache { key } => (atomos_output::Ended::Cached, Some(key)),
+        };
+        if let Some(key) = key {
+            self.keys
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(self.first + stage, key);
+        }
+        self.route.end(self.first + stage, how);
     }
 }
 
@@ -1214,7 +1238,7 @@ fn summary(
     summary.row([
         "Bound",
         &bound_said(
-            &built.manifest.steps,
+            (&built.manifest.steps, &built.manifest.durations),
             (built.report.unmeasured.as_ref(), processors),
         ),
     ]);
@@ -1241,22 +1265,34 @@ fn summary(
 }
 
 /// The least time the steps could take, as the summary says it, with its
-/// basis ([`atomos_engine::accounting::Bound`]): the critical path, what
-/// the programs of the steps that ran spent of the processor spread over
-/// the machine's `processors`, and the most memory a step's programs held
-/// -- or why what was not measured was not.
+/// basis ([`atomos_engine::accounting::Bound`]): the critical path, summed
+/// from the times the record's `durations` keep under each step's key,
+/// what the programs of the steps that ran spent of the processor spread
+/// over the machine's `processors`, and the most memory a step's programs
+/// held -- or why what was not measured was not.
 fn bound_said(
-    steps: &[atomos_engine::manifest::Step],
+    (steps, durations): (
+        &[atomos_engine::manifest::Step],
+        &[atomos_engine::manifest::Timing],
+    ),
     (unmeasured, processors): (
         Option<&atomos_engine::accounting::Unmeasured>,
         std::num::NonZeroUsize,
     ),
 ) -> String {
-    let costs: Vec<_> = steps
+    let took = |key: &str| {
+        durations
+            .iter()
+            .find(|timing| timing.key.as_deref() == Some(key))
+            .map_or(std::time::Duration::ZERO, |timing| {
+                std::time::Duration::from_micros(timing.microseconds)
+            })
+    };
+    let measured: Vec<_> = steps
         .iter()
-        .map(|step| (step.cost, !step.outcome.from_the_cache()))
+        .map(|step| (took(&step.key), step.cost))
         .collect();
-    let bound = atomos_engine::accounting::Bound::of(&costs, processors);
+    let bound = atomos_engine::accounting::Bound::of(&measured, processors);
     let took = format!(
         "at least {}: the steps one after another took {}",
         atomos_output::duration(bound.least()),
@@ -1403,6 +1439,7 @@ fn started(found: &atomos_engine::host::Found, output: &Output) -> Result<(), an
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::time::UNIX_EPOCH;
 
     use atomos_engine::build::Built;
@@ -1479,10 +1516,20 @@ mod tests {
         route.plan();
         let leg = super::Leg::from(&route, first);
         leg.began(0);
-        leg.ended(0, Ended::Ran);
+        leg.ended(
+            0,
+            Ended::Ran {
+                key: "a step".to_owned(),
+            },
+        );
         leg.began(1);
         leg.began(2);
-        leg.ended(1, Ended::FromTheCache);
+        leg.ended(
+            1,
+            Ended::FromTheCache {
+                key: "a step".to_owned(),
+            },
+        );
         assert_eq!(*leg.running(), [2]);
         leg.failed();
         assert!(leg.running().is_empty());
@@ -2129,8 +2176,8 @@ mod tests {
             module: "files",
             summary: summary.to_owned(),
             key: key.to_owned(),
+            cost: (!outcome.from_the_cache()).then(atomos_engine::accounting::Cost::default),
             outcome,
-            cost: atomos_engine::accounting::Cost::default(),
         };
         let outcomes = [Outcome::FromTheCache, Outcome::Ran(Miss::Absent)];
         Built {
@@ -2138,7 +2185,7 @@ mod tests {
                 ran: vec!["Write files".to_owned()],
                 reused: vec!["Add users".to_owned()],
                 outcomes: outcomes.to_vec(),
-                costs: vec![atomos_engine::accounting::Cost::default(); 2],
+                costs: vec![None, Some(atomos_engine::accounting::Cost::default())],
                 unstored: vec![Unstored {
                     summary: "Write files".to_owned(),
                     why: "the disk is full".to_owned(),
@@ -2198,7 +2245,7 @@ mod tests {
                         summary: summary.to_owned(),
                         key: key.to_owned(),
                         outcome: Outcome::Ran(Miss::Absent),
-                        cost: atomos_engine::accounting::Cost::default(),
+                        cost: Some(atomos_engine::accounting::Cost::default()),
                     })
                     .collect(),
                 ..crate::slot::tests::a_record_of("gw")
@@ -2218,33 +2265,49 @@ mod tests {
         use atomos_engine::accounting::{Cost, Unmeasured};
         use atomos_engine::miss::{Miss, Outcome};
 
-        let step = |from_cache: bool, cost: Cost| manifest::Step {
+        // Each step by its key, its time the one its line said, kept in
+        // the record's `durations` under that key; a step from the cache
+        // has no cost.
+        let step = |key: &str, cost: Option<Cost>| manifest::Step {
             module: "files",
             summary: "Write files".to_owned(),
-            key: "k".to_owned(),
-            outcome: if from_cache {
+            key: key.to_owned(),
+            outcome: if cost.is_none() {
                 Outcome::FromTheCache
             } else {
                 Outcome::Ran(Miss::Absent)
             },
             cost,
         };
+        let took = |key: &str, microseconds: u64| manifest::Timing {
+            step: "Write files".to_owned(),
+            key: Some(key.to_owned()),
+            phase: "step",
+            module: Some("files"),
+            outcome: "ran",
+            microseconds,
+        };
         let measured = [
+            step("a", None),
             step(
-                true,
-                Cost {
-                    elapsed_microseconds: 500_000,
-                    ..Cost::default()
-                },
-            ),
-            step(
-                false,
-                Cost {
-                    elapsed_microseconds: 2_000_000,
+                "b",
+                Some(Cost {
                     processor_microseconds: Some(12_000_000),
                     memory_peak_bytes: Some(3 << 30),
-                },
+                }),
             ),
+        ];
+        // The other way round in `durations`, and a line of the command's
+        // own besides: joined by the key, never by place or name.
+        let durations = [
+            took("b", 2_000_000),
+            manifest::Timing {
+                key: None,
+                phase: "check",
+                module: None,
+                ..took("", 7_000_000)
+            },
+            took("a", 500_000),
         ];
         let four = std::num::NonZeroUsize::new(4).expect("four");
         let not_known = "the build's control group is not known".to_owned();
@@ -2253,23 +2316,18 @@ mod tests {
             memory: Some(not_known),
         };
         assert_eq!(
-            super::bound_said(&measured[..1], (Some(&unmeasured), four)),
+            super::bound_said((&measured[..1], &durations), (Some(&unmeasured), four)),
             "at least 0.5 s: the steps one after another took 0.5 s, every one from the cache"
         );
         assert_eq!(
-            super::bound_said(&measured, (Some(&unmeasured), four)),
+            super::bound_said((&measured, &durations), (Some(&unmeasured), four)),
             "at least 3.0 s: the steps one after another took 2.5 s, their programs 12.0 s of \
              the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
         );
-        let only_the_clock = [step(
-            false,
-            Cost {
-                elapsed_microseconds: 1_000_000,
-                ..Cost::default()
-            },
-        )];
+        let only_the_clock = [step("c", Some(Cost::default()))];
+        let durations = [took("c", 1_000_000)];
         assert_eq!(
-            super::bound_said(&only_the_clock, (Some(&unmeasured), four)),
+            super::bound_said((&only_the_clock, &durations), (Some(&unmeasured), four)),
             "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
              time is not known: the build's control group is not known; their memory is not \
              known: the build's control group is not known"
@@ -2281,7 +2339,7 @@ mod tests {
             memory: Some("the build's control group /own is not delegated to it".to_owned()),
         };
         assert_eq!(
-            super::bound_said(&only_the_clock, (Some(&memory_alone), four)),
+            super::bound_said((&only_the_clock, &durations), (Some(&memory_alone), four)),
             "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
              time is not known: a step that ran was not measured; their memory is not known: \
              the build's control group /own is not delegated to it"
@@ -2455,7 +2513,7 @@ mod tests {
         );
         let mut built = built();
         let earlier = super::placed_with_record(
-            &route,
+            (&route, &BTreeMap::new()),
             steps,
             (placing::Placing::default(), &caching),
             (&named, &mut built.manifest, &built.system),
@@ -2491,27 +2549,43 @@ mod tests {
         route.plan();
         route.begin(read);
         route.end(read, Ended::Done);
-        route.begin(installed);
-        route.end(installed, Ended::Cached);
+        // The plan's step, ended by the engine with its key, as the build's
+        // leg hears it.
+        let leg = super::Leg::from(&route, installed);
+        atomos_engine::progress::Progress::began(&leg, 0);
+        atomos_engine::progress::Progress::ended(
+            &leg,
+            0,
+            atomos_engine::progress::Ended::FromTheCache {
+                key: "5f1d".to_owned(),
+            },
+        );
         route.begin(recording);
 
-        let durations = super::durations(&route);
+        let durations = super::durations(&route, &leg.keys());
         let said = route.timings();
         assert_eq!(
             durations
                 .iter()
                 .map(|timing| (
                     timing.step.as_str(),
+                    timing.key.as_deref(),
                     timing.phase,
                     timing.module,
                     timing.outcome
                 ))
                 .collect::<Vec<_>>(),
             [
-                ("Read configuration", "check", None, "ran"),
-                ("Install packages: vim", "step", Some("packages"), "cached"),
+                ("Read configuration", None, "check", None, "ran"),
+                (
+                    "Install packages: vim",
+                    Some("5f1d"),
+                    "step",
+                    Some("packages"),
+                    "cached"
+                ),
             ],
-            "the record's own step, still running, is not among them"
+            "the record's own step, still running, is not among them; the plan's under its key"
         );
         for (timing, line) in durations.iter().zip(&said) {
             assert_eq!(
@@ -2551,7 +2625,7 @@ mod tests {
             route.begin(read);
             route.end(read, atomos_output::Ended::Done);
             super::placed_with_record(
-                &route,
+                (&route, &BTreeMap::new()),
                 steps,
                 (placing::Placing::default(), &caching),
                 (&named, &mut built.manifest, &built.system),
