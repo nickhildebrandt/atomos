@@ -191,17 +191,15 @@ impl Spoken {
     /// Every entry, a line each: its message's name -- `-` for none -- and
     /// its text.
     fn text(&self) -> String {
-        self.recording
-            .entries
-            .iter()
-            .map(|entry| {
-                format!(
-                    "{}: {}\n",
-                    entry.message.map_or("-", |message| message.name),
-                    entry.text
-                )
-            })
-            .collect()
+        let mut text = String::new();
+        for entry in &self.recording.entries {
+            let name = entry.message.map_or("-", |message| message.name);
+            text.push_str(name);
+            text.push_str(": ");
+            text.push_str(&entry.text);
+            text.push('\n');
+        }
+        text
     }
 }
 
