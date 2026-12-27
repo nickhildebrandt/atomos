@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Status, Verdict};
+use crate::Verdict;
 
 /// The unit a measure is counted in, its word kebab case as the harness's
 /// recorded lines write it (`per-mille`).
@@ -190,14 +190,15 @@ impl Conclusion {
 }
 
 /// What a program that said `verdicts` ends with (decision 0263): 1 where
-/// one failed -- a verdict every format calls failed -- else 75
-/// (`EX_TEMPFAIL`) where one was invalid, to be made again, else 0. A claim
-/// unmet, not asked or recorded is said and fails nothing.
+/// one lets no run pass ([`Verdict::passes`]) and is not invalid -- failed,
+/// held while broken, not judged -- else 75 (`EX_TEMPFAIL`) where one was
+/// invalid, to be made again, else 0. A claim unmet, not asked or recorded
+/// is said and fails nothing.
 #[must_use]
 pub fn exit_status(verdicts: &[Verdict]) -> u8 {
     if verdicts
         .iter()
-        .any(|verdict| verdict.status() == Status::Failed)
+        .any(|verdict| !verdict.passes() && *verdict != Verdict::Invalid)
     {
         1
     } else if verdicts.contains(&Verdict::Invalid) {
@@ -350,6 +351,10 @@ mod tests {
         assert_eq!(exit_status(&[Verdict::Held, Verdict::Invalid]), 75);
         assert_eq!(exit_status(&[Verdict::Invalid, Verdict::Failed]), 1);
         assert_eq!(exit_status(&[Verdict::HeldWhileBroken]), 1);
+        // Not judged is no pass, and no measurement to make again
+        // (REQ-BOOT-211).
+        assert_eq!(exit_status(&[Verdict::Held, Verdict::Unjudged]), 1);
+        assert_eq!(exit_status(&[Verdict::Invalid, Verdict::Unjudged]), 1);
     }
 
     proptest! {

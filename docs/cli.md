@@ -2717,7 +2717,7 @@ it, as its summary says. Each entry holds:
 | `measures` | Each number measured, an integer in a named unit (`name`, `value`, `unit`): always there, empty where the claim measures none |
 | `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
 | `asked_by`, `from`, `duration_ms` | Who answered it -- `machine`, its daemon; `prober`, from the network `from` names; `run`, what crossed the wires or what the build wrote -- and how long asking took, where it was measured |
-| `attachments` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: what the daemon said on its line (`<machine>.testd.log`, docs/boot/testd.md, "Said on its line") and the machine's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both daemons' lines and both consoles of the breaking run. A run's directory is kept only when something failed; what each breaker did, `broken/breakers.log`, is written whether it failed or not, and kept where `ATOMOS_TEST_CONSOLES` keeps the consoles ([its machines' consoles](#its-machines-consoles)): a passed run's directory is taken away. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
+| `attachments` | The files kept of what lets no run pass (`failed`, `held_while_broken`, `unjudged`), by their absolute paths: what the daemon said on its line (`<machine>.testd.log`, docs/boot/testd.md, "Said on its line") and the machine's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both daemons' lines and both consoles of the breaking run. A run's directory is kept only when something failed; what each breaker did, `broken/breakers.log`, is written whether it failed or not, and kept where `ATOMOS_TEST_CONSOLES` keeps the consoles ([its machines' consoles](#its-machines-consoles)): a passed run's directory is taken away. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'`. A claim cannot be asked alone yet: that waits for the selection of [filtersets](planning/roadmap.md) (M0.76), and no flag stands in for it |
 | `requirements` | The requirements it verifies, by their ids: always there, empty where it names none; none names one yet |
 
@@ -2729,13 +2729,17 @@ it, as its summary says. Each entry holds:
 | `not_asked` | Nobody asked it -- left out, or no daemon answered -- and why | `skipped` | `skipped` | `ok # SKIP` |
 | `not_built` | It is about what is not built yet | `skipped` | `skipped` | `ok # SKIP` |
 | `not_breakable` | Nothing breaks it, and why | `other` | `skipped` | `ok # SKIP` |
+| `unjudged` | It could not be judged, and why -- an attack not made after one whose units outlived their kill: never a pass | `other` | `error` | `not ok` |
 | `unmet` | What the claim needs is not there, so it was not asked: neither a pass nor a failure | `skipped` | `skipped` | `ok # SKIP` |
-| `invalid` | The measurement could not be trusted, and is to be made again | `other` | `skipped` | `ok # SKIP` |
+| `invalid` | The measurement could not be trusted, and is to be made again | `other` | `error` | `not ok` |
 | `recorded` | Measured and kept, with no bound to hold it to yet | `other` | `skipped` | `ok # SKIP` |
 
 The last three are the hardware test harness's verdicts (decision 0263),
 which `atomos test` does not give: one vocabulary for every runner, each
-word one sense.
+word one sense. Whether a verdict lets a run pass is said once, by the
+record, for every tool that decides it: `failed`, `held_while_broken`,
+`unjudged` and `invalid` do not -- JUnit's `failure` or `error`, TAP's
+`not ok` -- and the rest are said and fail nothing.
 
 - **`ctrf=<file>`**: the [Common Test Report Format](https://ctrf.io) 0.4.0,
   JSON. A test's `testId` is `<machine>/<id>`, and `@<phase>` after it for

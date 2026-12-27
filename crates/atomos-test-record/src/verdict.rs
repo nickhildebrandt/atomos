@@ -39,11 +39,15 @@ pub enum Verdict {
     Invalid,
     /// Measured and kept for the trend, with no bound to hold it to yet.
     Recorded,
+    /// It was asked and could not be judged, and why -- an attack not made
+    /// after one whose units outlived their kill (decision 0152): it
+    /// neither held nor failed, and is never a pass (REQ-BOOT-211).
+    Unjudged,
 }
 
 impl Verdict {
     /// Every verdict.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Held,
         Self::Failed,
         Self::Unmet,
@@ -53,6 +57,7 @@ impl Verdict {
         Self::NotBreakable,
         Self::Invalid,
         Self::Recorded,
+        Self::Unjudged,
     ];
 
     /// Its word, as the record writes it.
@@ -68,6 +73,7 @@ impl Verdict {
             Self::NotBreakable => "not_breakable",
             Self::Invalid => "invalid",
             Self::Recorded => "recorded",
+            Self::Unjudged => "unjudged",
         }
     }
 
@@ -80,14 +86,33 @@ impl Verdict {
     /// What every report format calls it (decision 0277 §6): `held`
     /// passed; `failed` and `held_while_broken` failed; `unmet`,
     /// `not_asked` and `not_built` skipped, with the reason;
-    /// `not_breakable`, `invalid` and `recorded` neither.
+    /// `not_breakable`, `invalid`, `recorded` and `unjudged` neither.
     #[must_use]
     pub const fn status(self) -> Status {
         match self {
             Self::Held => Status::Passed,
             Self::Failed | Self::HeldWhileBroken => Status::Failed,
             Self::Unmet | Self::NotAsked | Self::NotBuilt => Status::Skipped,
-            Self::NotBreakable | Self::Invalid | Self::Recorded => Status::Other,
+            Self::NotBreakable | Self::Invalid | Self::Recorded | Self::Unjudged => Status::Other,
+        }
+    }
+
+    /// Whether a run it is said in may pass: the one answer to that every
+    /// tool that decides a run's pass or failure reads, and every report
+    /// format's pass word is said by. A claim that failed, held while it
+    /// was broken, was not judged or measured nothing to be trusted lets
+    /// no run pass; one unmet, not asked, not built, not breakable or
+    /// recorded is said and fails nothing.
+    #[must_use]
+    pub const fn passes(self) -> bool {
+        match self {
+            Self::Held
+            | Self::Unmet
+            | Self::NotAsked
+            | Self::NotBuilt
+            | Self::NotBreakable
+            | Self::Recorded => true,
+            Self::Failed | Self::HeldWhileBroken | Self::Invalid | Self::Unjudged => false,
         }
     }
 }
@@ -210,11 +235,41 @@ mod tests {
             (Verdict::NotBreakable, Status::Other, "other"),
             (Verdict::Invalid, Status::Other, "other"),
             (Verdict::Recorded, Status::Other, "other"),
+            (Verdict::Unjudged, Status::Other, "other"),
         ];
         assert_eq!(table.len(), Verdict::ALL.len());
         for (verdict, status, word) in table {
             assert_eq!(verdict.status(), status, "{verdict:?}");
             assert_eq!(status.word(), word);
+        }
+    }
+
+    #[test]
+    fn each_verdict_says_whether_a_run_may_pass_explicitly() {
+        // Requirement: decision 0263's exit statuses and REQ-BOOT-211 -- a
+        // claim not judged is never a pass. Technique: decision table over
+        // every verdict. Oracle: the table.
+        let table = [
+            (Verdict::Held, true),
+            (Verdict::Failed, false),
+            (Verdict::Unmet, true),
+            (Verdict::NotAsked, true),
+            (Verdict::NotBuilt, true),
+            (Verdict::HeldWhileBroken, false),
+            (Verdict::NotBreakable, true),
+            (Verdict::Invalid, false),
+            (Verdict::Recorded, true),
+            (Verdict::Unjudged, false),
+        ];
+        assert_eq!(table.len(), Verdict::ALL.len());
+        for (verdict, passes) in table {
+            assert_eq!(verdict.passes(), passes, "{verdict:?}");
+        }
+        // What every format calls failed lets no run pass.
+        for verdict in Verdict::ALL {
+            if verdict.status() == Status::Failed {
+                assert!(!verdict.passes(), "{verdict:?}");
+            }
         }
     }
 }

@@ -214,9 +214,8 @@ impl Verdict {
 
     /// The one record's verdict this answer is (`docs/boot/testd.md`):
     /// `ok` held, `failed` failed, `unbuilt` not built, `skipped` -- a case
-    /// a person's suite did not run -- not asked, `unjudged` failed -- not
-    /// judged is no pass (decision 0152, REQ-BOOT-211), its reason saying
-    /// so where it is recorded; none for `elsewhere`,
+    /// a person's suite did not run -- not asked, `unjudged` not judged --
+    /// never a pass (decision 0152, REQ-BOOT-211); none for `elsewhere`,
     /// which is no answer of whoever said it: whoever asks the claim
     /// answers it. The one mapping of the daemons' words onto the record's
     /// vocabulary, on the answer's side, so that the record knows nothing of
@@ -225,8 +224,8 @@ impl Verdict {
     pub const fn recorded(self) -> Option<atomos_test_record::Verdict> {
         match self {
             Self::Ok => Some(atomos_test_record::Verdict::Held),
-            // Not judged is no pass (decision 0152, REQ-BOOT-211).
-            Self::Failed | Self::Unjudged => Some(atomos_test_record::Verdict::Failed),
+            Self::Failed => Some(atomos_test_record::Verdict::Failed),
+            Self::Unjudged => Some(atomos_test_record::Verdict::Unjudged),
             Self::Unbuilt => Some(atomos_test_record::Verdict::NotBuilt),
             Self::Skipped => Some(atomos_test_record::Verdict::NotAsked),
             Self::Elsewhere => None,
@@ -478,8 +477,7 @@ mod tests {
                 Verdict::Failed => Some(Recorded::Failed),
                 Verdict::Unbuilt => Some(Recorded::NotBuilt),
                 Verdict::Skipped => Some(Recorded::NotAsked),
-                // Not judged is no pass (decision 0152, REQ-BOOT-211).
-                Verdict::Unjudged => Some(Recorded::Failed),
+                Verdict::Unjudged => Some(Recorded::Unjudged),
                 Verdict::Elsewhere => None,
             };
             assert_eq!(said.recorded(), expected, "{said:?}");

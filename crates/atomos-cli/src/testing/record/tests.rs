@@ -703,8 +703,8 @@ mod verdicts {
         ] {
             assert_eq!(subject.heard(Phase::First, line, &kinds), None, "{line}");
         }
-        // Not judged is recorded as what did not hold, and why, heard as it
-        // arrives and from the round alike (decision 0152).
+        // Not judged is recorded as not judged, and why, heard as it arrives
+        // and from the round alike (decision 0152, REQ-BOOT-211).
         let unjudged = subject
             .heard(
                 Phase::First,
@@ -714,19 +714,19 @@ mod verdicts {
             .expect("an entry");
         assert_eq!(
             (unjudged.verdict(), evidence_of(&unjudged)),
-            (Verdict::Failed, "not judged: not made")
+            (Verdict::Unjudged, "not made")
         );
         let recorded = subject.first(&[report::Claim::new(
             "tests:left",
             "tests.left:30:7",
-            report::Answer::not_judged("not made"),
+            report::Answer::unjudged("not made".to_owned()),
         )]);
         assert_eq!(
             recorded
                 .iter()
                 .map(|entry| (entry.verdict(), evidence_of(entry)))
                 .collect::<Vec<_>>(),
-            [(Verdict::Failed, "not judged: not made")]
+            [(Verdict::Unjudged, "not made")]
         );
         // The breaking run's lines, heard as it says them.
         let line = report::broken_line(&BrokenClaim {

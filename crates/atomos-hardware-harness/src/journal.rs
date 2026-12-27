@@ -63,9 +63,11 @@ const RECORD: FieldName = FieldName::new("ATOMOS_RECORD");
 pub const fn priority(verdict: Verdict) -> Priority {
     match verdict {
         Verdict::Held | Verdict::Recorded | Verdict::NotBreakable => Priority::Info,
-        Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::Invalid => {
-            Priority::Warning
-        }
+        Verdict::Unmet
+        | Verdict::NotAsked
+        | Verdict::NotBuilt
+        | Verdict::Invalid
+        | Verdict::Unjudged => Priority::Warning,
         Verdict::Failed | Verdict::HeldWhileBroken => Priority::Error,
     }
 }
@@ -251,9 +253,11 @@ mod tests {
         for verdict in Verdict::ALL {
             let expected = match verdict {
                 Verdict::Held | Verdict::Recorded | Verdict::NotBreakable => Priority::Info,
-                Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::Invalid => {
-                    Priority::Warning
-                }
+                Verdict::Unmet
+                | Verdict::NotAsked
+                | Verdict::NotBuilt
+                | Verdict::Invalid
+                | Verdict::Unjudged => Priority::Warning,
                 Verdict::Failed | Verdict::HeldWhileBroken => Priority::Error,
             };
             assert_eq!(priority(verdict), expected, "{verdict:?}");

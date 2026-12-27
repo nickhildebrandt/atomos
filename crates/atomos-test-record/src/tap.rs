@@ -3,8 +3,10 @@
 //! The record in the Test Anything Protocol, version 14
 //! (<https://testanything.org/tap-version-14-specification.html>): the
 //! version line, the plan, and a test point per entry -- `ok` for what
-//! passed, `not ok` for what failed, and `ok` with the `SKIP` directive and
-//! the reason for what was skipped or neither -- each described as
+//! passed, `not ok` for what failed or lets no run pass otherwise (not
+//! judged, or measured by what could not be trusted), and `ok` with the
+//! `SKIP` directive and the reason for what was skipped or neither and
+//! fails nothing -- each described as
 //! `<machine>/<claim id>` (and `@<phase>` after a first round), `#` and `\`
 //! in it escaped as the specification asks, and each followed by its YAML
 //! diagnostic block: the claim, the machine, the phase, the verdict, the
@@ -46,10 +48,14 @@ pub fn document(record: &Record) -> String {
 fn point(out: &mut String, number: usize, entry: &Entry) {
     let verdict = entry.verdict();
     let reason = entry.conclusion.reason();
-    let (status, directive) = match verdict.status() {
-        Status::Passed => ("ok", String::new()),
-        Status::Failed => ("not ok", String::new()),
-        Status::Skipped | Status::Other => {
+    // TAP has a pass and a failure: what lets no run pass is `not ok`,
+    // whatever else it is ([`crate::Verdict::passes`]).
+    let (status, directive) = match (verdict.status(), verdict.passes()) {
+        (Status::Passed, true) => ("ok", String::new()),
+        (Status::Failed, _) | (Status::Passed | Status::Skipped | Status::Other, false) => {
+            ("not ok", String::new())
+        }
+        (Status::Skipped | Status::Other, true) => {
             let why = match reason.as_str() {
                 "" => verdict.said(),
                 reason => format!("{}: {reason}", verdict.said()),
@@ -170,10 +176,10 @@ mod tests {
             proptest::prop_assert_eq!(read.planned, record.entries.len());
             proptest::prop_assert_eq!(read.points.len(), record.entries.len());
             for (point, entry) in read.points.iter().zip(&record.entries) {
-                let status = entry.verdict().status();
-                proptest::prop_assert_eq!(point.ok, status != Status::Failed);
+                let (status, passes) = (entry.verdict().status(), entry.verdict().passes());
+                proptest::prop_assert_eq!(point.ok, passes);
                 proptest::prop_assert_eq!(&point.description, &entry.test_id());
-                let skipped = matches!(status, Status::Skipped | Status::Other);
+                let skipped = passes && matches!(status, Status::Skipped | Status::Other);
                 proptest::prop_assert_eq!(
                     point.directive.as_ref().map(|(word, _)| word.as_str()),
                     skipped.then_some("SKIP")

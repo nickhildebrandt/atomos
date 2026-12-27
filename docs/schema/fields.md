@@ -225,7 +225,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
 | `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `services.dashboards` | list | list of text | none: the dashboard atomos makes for it alone |
+| `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `pools` | list | list of block | none, and a stateless machine |
@@ -328,7 +328,7 @@ it is one of a closed set, `block` where it holds others.
 | `machines.file` | fact | text | `<name>.atomos.yaml`, the file named after the machine |
 | `machines.site` | fact | text | the project's one site; refused where it has several |
 | `machines.room` | fact | text | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
-| `machines.power_supplies` | fact | count | one: a machine of one supply, or of two on one feed, draws from one feed (D5) |
+| `machines.power_supplies` | fact | count | one supply, the assumption that makes the risk analysis stricter (D5) |
 | `machines.instances` | fact | `one`, `many`, `pair` | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
 | `plane` | choice | text | choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups, or it has two administrators or more (Q-511, Q-515, Q-621) -- the single machine its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
 | `acknowledge` | list | list of block | none |
@@ -537,7 +537,7 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
 | `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `workloads.dashboards` | list | list of text | none: the dashboard atomos makes for it alone |
+| `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `database_clusters` | list | list of block | none |
 | `database_clusters.name` | identity | text | Refused: the cluster's name, which its endpoints and objects carry |
 | `database_clusters.machines` | choice | list of text | choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network (F11) |

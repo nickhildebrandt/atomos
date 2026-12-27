@@ -253,7 +253,8 @@ const fn told_as(verdict: Verdict) -> Option<Outcome> {
     Some(match verdict {
         Verdict::NotAsked => return None,
         Verdict::Held | Verdict::Recorded => Outcome::Held,
-        Verdict::Failed | Verdict::HeldWhileBroken => Outcome::Failed,
+        // Not judged is no pass: told as what did not hold.
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => Outcome::Failed,
         Verdict::NotBuilt => Outcome::Unbuilt,
         Verdict::Unmet | Verdict::NotBreakable | Verdict::Invalid => Outcome::Unchecked,
     })
@@ -264,7 +265,12 @@ const fn told_as(verdict: Verdict) -> Option<Outcome> {
 pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let claim = report::answered(line, speaker)?;
     let outcome = told_as(claim.answer.verdict)?;
-    let why = claim.answer.reason;
+    // What was not judged says so, and why.
+    let why = if claim.answer.verdict == Verdict::Unjudged {
+        format!("not judged: {}", claim.answer.reason)
+    } else {
+        claim.answer.reason
+    };
     Some(Told {
         what: format!("{} [{}]", claim.id, claim.origin),
         id: claim.id,
@@ -328,7 +334,9 @@ mod tests {
             let expected = match verdict {
                 Verdict::NotAsked => None,
                 Verdict::Held | Verdict::Recorded => Some(Outcome::Held),
-                Verdict::Failed | Verdict::HeldWhileBroken => Some(Outcome::Failed),
+                Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => {
+                    Some(Outcome::Failed)
+                }
                 Verdict::NotBuilt => Some(Outcome::Unbuilt),
                 Verdict::Unmet | Verdict::NotBreakable | Verdict::Invalid => {
                     Some(Outcome::Unchecked)

@@ -11,7 +11,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::traffic;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
-use atomos_test_record::{Phase, Verdict};
+use atomos_test_record::Phase;
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary};
@@ -151,7 +151,7 @@ fn asked_and_recorded(
     let first = recorder.first(&claims)?;
     let failed = claims
         .iter()
-        .filter(|claim| claim.answer.verdict == Verdict::Failed)
+        .filter(|claim| !claim.answer.verdict.passes())
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: what the run saw of the surface is

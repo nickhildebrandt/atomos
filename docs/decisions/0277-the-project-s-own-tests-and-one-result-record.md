@@ -555,13 +555,19 @@ r48 and cioneworld) changes §6, §9 and §10:
   and TAP's block the requirements and the measures too, so that a reader
   of any form gets the conclusion back, not only its text.
 - **One vocabulary of verdicts.** The closed set above is widened by the
-  harness's words and no other: `held`, `failed`, `unmet`, `not_asked`,
-  `not_built`, `held_while_broken`, `not_breakable`, `invalid` and
-  `recorded`, each one sense; `unmet` (what the claim needs is not there)
-  and `not_asked` (it was to be asked and nobody did) are two. Every
-  format's words come from it once: CTRF's status, JUnit's
-  `failure`/`skipped` and TAP's `not ok`/`# SKIP` -- `other`, which JUnit
-  and TAP lack a word for, said as skipped. A test daemon's answer words
+  harness's words and the test daemon's `unjudged` (decision 0152), and
+  no other: `held`, `failed`, `unmet`, `not_asked`, `not_built`,
+  `held_while_broken`, `not_breakable`, `invalid`, `recorded` and
+  `unjudged`, each one sense; `unmet` (what the claim needs is not there)
+  and `not_asked` (it was to be asked and nobody did) are two. Whether a
+  verdict lets a run pass is one function of the record, which every tool
+  that decides a run's pass or failure reads: `failed`,
+  `held_while_broken`, `unjudged` and `invalid` do not. Every format's
+  words come from it once: CTRF's status, JUnit's
+  `failure`/`error`/`skipped` and TAP's `not ok`/`# SKIP` -- `other`,
+  which JUnit and TAP lack a word for, said as skipped where it fails
+  nothing, and as JUnit's `error` and TAP's `not ok` where it lets no run
+  pass. A test daemon's answer words
   map onto it in one function (`elsewhere` is no verdict); why a red is
   red -- broken, flaky, quarantined, unrepeated, unnamed -- is the same
   library's vocabulary of classes, which the CI's judging decides.

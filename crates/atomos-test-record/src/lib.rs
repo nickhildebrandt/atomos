@@ -48,7 +48,9 @@
 //! Every runner's words for how a claim came out are the [`Verdict`]'s,
 //! each one sense, and each format's own words are mapped from it once
 //! ([`Verdict::status`]) -- JUnit and TAP have no word for CTRF's
-//! `other`, and say it as skipped:
+//! `other`, and say it as skipped where it fails nothing; what lets no run
+//! pass ([`Verdict::passes`], the one answer every tool that decides a
+//! run's pass or failure reads) is JUnit's `error` and TAP's `not ok`:
 //!
 //! | Verdict | Test daemon's answer | CTRF | JUnit | TAP |
 //! | --- | --- | --- | --- | --- |
@@ -59,8 +61,9 @@
 //! | `not_built` | `unbuilt` | skipped | `skipped` | `ok # SKIP` |
 //! | `held_while_broken` | -- | failed | `failure` | `not ok` |
 //! | `not_breakable` | -- | other | `skipped` | `ok # SKIP` |
-//! | `invalid` | -- | other | `skipped` | `ok # SKIP` |
+//! | `invalid` | -- | other | `error` | `not ok` |
 //! | `recorded` | -- | other | `skipped` | `ok # SKIP` |
+//! | `unjudged` | `unjudged` | other | `error` | `not ok` |
 //!
 //! A daemon's `elsewhere` is no verdict: whoever asks the claim answers it
 //! (`atomos_test_world::answer::Verdict::recorded`). Why a red is red -- broken, flaky, quarantined,

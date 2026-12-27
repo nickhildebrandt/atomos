@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What `atomos test` found, said at its end: how many claims came out how,
-//! and each that did not hold -- a claim not judged among them -- was not
-//! asked, or is about what is not built, with the declaration it came from.
+//! and each that did not hold, was not asked, is about what is not built,
+//! or was not judged, with the declaration it came from.
 
 use atomos_output::Summary;
 use atomos_test_record::Verdict;
@@ -11,9 +11,8 @@ use super::report::Claim;
 
 /// What the test found: how many claims came out how, and each that did not
 /// hold, was not asked, or is about what is not built, with the declaration
-/// it came from. A claim not judged -- an attack not made after one whose
-/// units outlived their kill (decision 0152) -- is one that did not hold,
-/// its reason saying it was not judged (REQ-BOOT-211).
+/// it came from. The test passed where every claim lets a run pass
+/// ([`Verdict::passes`]): one not judged does not (REQ-BOOT-211).
 pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
     let count = |verdict: Verdict| {
         claims
@@ -22,11 +21,9 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
             .count()
     };
     let failed = count(Verdict::Failed);
-    let mut summary = Summary::new(if failed == 0 {
-        "Test passed"
-    } else {
-        "Test FAILED"
-    });
+    let unjudged = count(Verdict::Unjudged);
+    let passed = claims.iter().all(|claim| claim.answer.verdict.passes());
+    let mut summary = Summary::new(if passed { "Test passed" } else { "Test FAILED" });
     summary.row(["Image", display]);
     summary.row([
         "Asked",
@@ -42,10 +39,17 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
     let unbuilt = count(Verdict::NotBuilt);
     summary.row(["Not asked", &unasked.to_string()]);
     summary.row(["Not built", &unbuilt.to_string()]);
+    // Every claim a run makes it judges: a row for what it did not judge
+    // only where there is one, an attack not made after one whose units
+    // outlived their kill (decision 0152).
+    if unjudged > 0 {
+        summary.row(["Not judged", &unjudged.to_string()]);
+    }
     for (verdict, number, section) in [
         (Verdict::Failed, failed, "Failed"),
         (Verdict::NotAsked, unasked, "Not asked"),
         (Verdict::NotBuilt, unbuilt, "Not built"),
+        (Verdict::Unjudged, unjudged, "Not judged"),
     ] {
         if number == 0 {
             continue;
@@ -116,13 +120,12 @@ mod tests {
     #[test]
     fn a_claim_not_judged_is_no_pass_and_is_listed_with_why() {
         // Every other claim held and one not judged: the summary's title
-        // says the test failed, and it is listed with what failed, its
-        // reason saying it was not judged, and why.
+        // says the test failed, and its own section says why.
         let why = "not made: exhaustion:fork_bomb came before it, and its attack's units \
                    outlived their kill, each still holding a process: atomos-attack-3.service";
         let claims = [
             claim("a:held", Answer::held()),
-            claim("exhaustion:log_flood", Answer::not_judged(why)),
+            claim("exhaustion:log_flood", Answer::unjudged(why.to_owned())),
         ];
         let mut expected = Summary::new("Test FAILED");
         expected
@@ -130,15 +133,12 @@ mod tests {
             .row(["Asked", "from inside, by its daemon"])
             .row(["Claims", "2"])
             .row(["Held", "1"])
-            .row(["Failed", "1"])
+            .row(["Failed", "0"])
             .row(["Not asked", "0"])
             .row(["Not built", "0"])
-            .section("Failed")
-            .row([
-                "exhaustion:log_flood",
-                "ssh.reachable_from:20",
-                &format!("not judged: {why}"),
-            ]);
+            .row(["Not judged", "1"])
+            .section("Not judged")
+            .row(["exhaustion:log_flood", "ssh.reachable_from:20", why]);
         assert_eq!(summary("gw.efi", 0, &claims), expected);
     }
 

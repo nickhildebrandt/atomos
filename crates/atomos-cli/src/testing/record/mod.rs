@@ -37,8 +37,8 @@ use anyhow::{Context as _, Error, bail};
 use atomos_config::reach::record::{self as surface, Connection};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_test_record::{
-    Asker, Attachment, Conclusion, Entry, Fault, Kept, Phase, Place, Record, Status, Tool, Verdict,
-    Whose, ctrf, junit, milliseconds, tap,
+    Asker, Attachment, Conclusion, Entry, Fault, Kept, Phase, Place, Record, Tool, Verdict, Whose,
+    ctrf, junit, milliseconds, tap,
 };
 use atomos_test_world::answer::{self, Answer as Line, Speaker};
 
@@ -218,10 +218,11 @@ impl Subject {
         }
     }
 
-    /// The files kept of `entry`, where it failed -- a run is kept only
-    /// then, and a file of one taken away would be named for nothing.
+    /// The files kept of `entry`, where it lets no run pass -- a run is
+    /// kept only then, and a file of one taken away would be named for
+    /// nothing.
     fn attached(&self, entry: Entry) -> Entry {
-        if entry.verdict().status() != Status::Failed {
+        if entry.verdict().passes() {
             return entry;
         }
         Entry {
@@ -395,11 +396,10 @@ impl Subject {
         }
         let said = Line::read(line)?;
         let verdict = said.verdict.recorded()?;
-        let reason = match said.verdict {
-            answer::Verdict::Skipped => report::unasked(&said),
-            // Not judged is no pass: recorded as what did not hold, and why.
-            answer::Verdict::Unjudged => format!("not judged: {}", said.reason),
-            _ => said.reason.clone(),
+        let reason = if said.verdict == answer::Verdict::Skipped {
+            report::unasked(&said)
+        } else {
+            said.reason.clone()
         };
         let entry = self
             .entry((&said.id, &said.origin, kind(&said.id)), phase)
@@ -652,11 +652,11 @@ impl Recording {
         record.entries.is_empty() && record.faults.is_empty() && self.pending.borrow().is_empty()
     }
 
-    /// Whether `machine` has a claim that failed, in the record or as it
-    /// was last heard: what a failed test of it says why by.
+    /// Whether `machine` has a claim that lets no run pass -- failed, or not
+    /// judged -- in the record or as it was last heard: what a failed test
+    /// of it says why by.
     pub(crate) fn failed(&self, machine: &str) -> bool {
-        let failed =
-            |entry: &Entry| entry.machine == machine && entry.verdict().status() == Status::Failed;
+        let failed = |entry: &Entry| entry.machine == machine && !entry.verdict().passes();
         self.record.borrow().entries.iter().any(failed)
             || self
                 .pending

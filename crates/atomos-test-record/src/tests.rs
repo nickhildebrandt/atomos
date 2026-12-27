@@ -152,6 +152,12 @@ pub(crate) fn sample() -> Record {
             measured("wifi", Verdict::Unmet, "no network is configured"),
             measured("rollback", Verdict::Invalid, "the trace lost events"),
             measured("power", Verdict::Recorded, ""),
+            entry(
+                "exhaustion:log_flood",
+                Verdict::Unjudged,
+                "not made: an attack's units outlived their kill",
+                Phase::First,
+            ),
         ],
         faults: vec![Fault {
             machine: "dmz".to_owned(),
@@ -897,12 +903,15 @@ mod formats {
         )
     }
 
-    /// A verdict's status as JUnit and TAP say it, which have no word for
-    /// neither (CTRF's `other`): skipped.
-    fn without_other(verdict: Verdict) -> &'static str {
-        match verdict.status() {
-            Status::Other => Status::Skipped.word(),
-            status => status.word(),
+    /// A verdict's status as JUnit and TAP say it, read back by a suite's
+    /// readers: what lets no run pass failed -- JUnit's `failure` or
+    /// `error`, TAP's `not ok` -- and neither (CTRF's `other`), which they
+    /// have no word for, skipped.
+    fn as_junit_and_tap_say(verdict: Verdict) -> &'static str {
+        match (verdict.status(), verdict.passes()) {
+            (_, false) => Status::Failed.word(),
+            (Status::Other, true) => Status::Skipped.word(),
+            (status @ (Status::Passed | Status::Failed | Status::Skipped), true) => status.word(),
         }
     }
 
@@ -926,7 +935,7 @@ mod formats {
         let expected: Vec<(String, &str)> = record
             .entries
             .iter()
-            .map(|entry| (entry.test_id(), without_other(entry.verdict())))
+            .map(|entry| (entry.test_id(), as_junit_and_tap_say(entry.verdict())))
             .collect();
         proptest::prop_assert_eq!(&cases, &expected);
         proptest::prop_assert_eq!(incomplete, !record.faults.is_empty());
@@ -939,7 +948,7 @@ mod formats {
             .map(|entry| {
                 (
                     format!("{}.{}.{}", entry.machine, entry.family(), entry.name()),
-                    without_other(entry.verdict()),
+                    as_junit_and_tap_say(entry.verdict()),
                 )
             })
             .chain(
@@ -964,8 +973,8 @@ mod formats {
         /// atomos's record writes the same three. Technique: property
         /// over generated records, a round trip. Oracle: the invariant
         /// that each format's own words for a verdict (CTRF's status,
-        /// JUnit's `failure`/`skipped`, TAP's `not ok`/`# SKIP`) are what
-        /// is read back, for every entry and fault.
+        /// JUnit's `failure`/`error`/`skipped`, TAP's `not ok`/`# SKIP`)
+        /// are what is read back, for every entry and fault.
         #[test]
         fn every_report_atomos_writes_reads_back_as_a_suite_s_report(record in records()) {
             round_tripped(&record)?;

@@ -650,13 +650,13 @@
           "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
         },
         "power_supplies": {
-          "description": "How many power supplies of its own this machine draws through -- a fact of the machine, another than its place's `power_feeds`, the two read together (Q-613; decision 0282, one home per key).",
+          "description": "How many power supplies of its own this machine draws through -- a fact of the machine, another than its place's `power_feeds`, the two read together.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
           "x-atomos-value": "count",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "one: a machine of one supply, or of two on one feed, draws from one feed (D5)"
+          "x-atomos-absent": "one supply, the assumption that makes the risk analysis stricter (D5)"
         },
         "instances": {
           "description": "One, many or a pair -- no default (round 15, 1.5).",
@@ -2995,7 +2995,7 @@
           "x-atomos-absent": "none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31)"
         },
         "metrics": {
-          "description": "The endpoint it serves its own metrics at, where it serves any (decision 0278 section 1).",
+          "description": "The endpoint it serves its own metrics at, where it serves any.",
           "allOf": [
             {
               "$ref": "#/definitions/Metrics"
@@ -3005,13 +3005,13 @@
           "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
         },
         "dashboards": {
-          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from the project's file (decision 0278 section 7).",
+          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from the project's file.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
-          "x-atomos-kind": "list",
+          "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         }
       },

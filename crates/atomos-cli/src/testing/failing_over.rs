@@ -167,12 +167,20 @@ fn carried_again(
 
 /// Whether the claim the daemon's `line` answers holds, and why not.
 fn holds(line: &str) -> Result<(), String> {
-    match report::answered(line, Speaker::Machine).map(|claim| claim.answer) {
-        Some(answer) if answer.verdict == Verdict::Held => Ok(()),
-        Some(answer) if matches!(answer.verdict, Verdict::Failed | Verdict::NotBuilt) => {
-            Err(answer.reason)
-        }
-        _ => Err(format!("{line:?} is no answer")),
+    let Some(answer) = report::answered(line, Speaker::Machine).map(|claim| claim.answer) else {
+        return Err(format!("{line:?} is no answer"));
+    };
+    match answer.verdict {
+        Verdict::Held => Ok(()),
+        Verdict::Failed
+        | Verdict::NotBuilt
+        | Verdict::Unjudged
+        | Verdict::Unmet
+        | Verdict::NotAsked
+        | Verdict::HeldWhileBroken
+        | Verdict::NotBreakable
+        | Verdict::Invalid
+        | Verdict::Recorded => Err(answer.reason),
     }
 }
 
@@ -452,10 +460,9 @@ mod tests {
             super::holds("TESTD unbuilt links:carries/a [x:1]\tno tunnel"),
             Err("no tunnel".to_owned())
         );
-        // Not judged is no pass, its reason saying so (REQ-BOOT-211).
         assert_eq!(
             super::holds("TESTD unjudged links:carries/a [x:1]\tnot made"),
-            Err("not judged: not made".to_owned())
+            Err("not made".to_owned())
         );
         assert_eq!(
             super::holds("TESTD way 9.9.9.9 lte"),

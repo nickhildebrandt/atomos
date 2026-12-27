@@ -27,14 +27,15 @@ use serde::{Deserialize, Serialize};
 use crate::json::Unparsed;
 
 /// What `cargo xtask hardware` ends with for a claim's verdict: 0 held or
-/// recorded, 1 failed, 2 unmet, not asked, not built or not breakable --
-/// a skip, as the CI's 2 is -- and 75 (`EX_TEMPFAIL`) invalid, to be run
-/// again.
+/// recorded, 1 failed or not judged, 2 unmet, not asked, not built or not
+/// breakable -- a skip, as the CI's 2 is -- and 75 (`EX_TEMPFAIL`)
+/// invalid, to be run again: a pass, 0 or 2, where the verdict lets a run
+/// pass ([`Verdict::passes`]).
 #[must_use]
 pub const fn status(verdict: Verdict) -> u8 {
     match verdict {
         Verdict::Held | Verdict::Recorded => 0,
-        Verdict::Failed | Verdict::HeldWhileBroken => 1,
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => 1,
         Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::NotBreakable => 2,
         Verdict::Invalid => 75,
     }
@@ -42,14 +43,14 @@ pub const fn status(verdict: Verdict) -> u8 {
 
 /// How `cargo xtask hardware` shows a claim of `verdict`, as every step's
 /// outcome is shown: held where it held or was recorded, failed where it
-/// failed, unbuilt where it is about what is not built yet, and unchecked
+/// failed or was not judged -- no pass -- unbuilt where it is about what is not built yet, and unchecked
 /// -- neither, said why -- where it was not asked, could not be, or its
 /// measurement proves nothing.
 #[must_use]
 pub const fn shown(verdict: Verdict) -> Outcome {
     match verdict {
         Verdict::Held | Verdict::Recorded => Outcome::Held,
-        Verdict::Failed | Verdict::HeldWhileBroken => Outcome::Failed,
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => Outcome::Failed,
         Verdict::NotBuilt => Outcome::Unbuilt,
         Verdict::Unmet | Verdict::NotAsked | Verdict::NotBreakable | Verdict::Invalid => {
             Outcome::Unchecked
@@ -334,11 +335,14 @@ mod tests {
         for verdict in Verdict::ALL {
             let expected = match verdict {
                 Verdict::Held | Verdict::Recorded => 0,
-                Verdict::Failed | Verdict::HeldWhileBroken => 1,
+                Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => 1,
                 Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::NotBreakable => 2,
                 Verdict::Invalid => 75,
             };
             assert_eq!(status(verdict), expected, "{verdict:?}");
+            // A pass of the CI's, 0 or 2, where the record's one answer
+            // lets a run pass.
+            assert_eq!(matches!(expected, 0 | 2), verdict.passes(), "{verdict:?}");
         }
     }
 
@@ -349,7 +353,7 @@ mod tests {
         for verdict in Verdict::ALL {
             let expected = match verdict {
                 Verdict::Held | Verdict::Recorded => Outcome::Held,
-                Verdict::Failed | Verdict::HeldWhileBroken => Outcome::Failed,
+                Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => Outcome::Failed,
                 Verdict::NotBuilt => Outcome::Unbuilt,
                 Verdict::Unmet | Verdict::NotAsked | Verdict::NotBreakable | Verdict::Invalid => {
                     Outcome::Unchecked

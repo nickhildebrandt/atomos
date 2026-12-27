@@ -1298,12 +1298,11 @@ impl Described for Entry {
                     "power_supplies",
                     Kind::Fact,
                     Absence::Assumed(
-                        "one: a machine of one supply, or of two on one feed, draws from one feed \
-                            (D5)",
+                        "one supply, the assumption that makes the risk analysis stricter (D5)",
                     ),
                     "How many power supplies of its own this machine draws through -- a fact of \
                         the machine, another than its place's `power_feeds`, the two read \
-                        together (Q-613; decision 0282, one home per key).",
+                        together.",
                 ),
                 Field::of(
                     instances,

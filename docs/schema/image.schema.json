@@ -1198,7 +1198,7 @@
           "x-atomos-absent": "none"
         },
         "metrics": {
-          "description": "The endpoint it serves its own metrics at, where it serves any (decision 0278 section 1).",
+          "description": "The endpoint it serves its own metrics at, where it serves any.",
           "allOf": [
             {
               "$ref": "#/definitions/Metrics"
@@ -1208,13 +1208,13 @@
           "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
         },
         "dashboards": {
-          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from this file (decision 0278 section 7).",
+          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from this file.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
-          "x-atomos-kind": "list",
+          "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         }
       },

@@ -274,17 +274,15 @@ impl Described for Workload {
                         "none: its folder, dashboard and data sources are there all the same \
                             (decision 0278 section 1)",
                     ),
-                    "The endpoint it serves its own metrics at, where it serves any (decision \
-                        0278 section 1).",
+                    "The endpoint it serves its own metrics at, where it serves any.",
                 ),
                 Field::of(
                     dashboards,
                     "dashboards",
-                    Kind::List,
+                    Kind::Fact,
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
                     "The dashboards people wrote for it, each a file of the project's \
-                        repository, by its path from the project's \
-                        file (decision 0278 section 7).",
+                        repository, by its path from the project's file.",
                 ),
             ],
         }

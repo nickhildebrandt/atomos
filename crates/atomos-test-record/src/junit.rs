@@ -6,7 +6,9 @@
 //! machine and the claim's family, its `name` the claim's id (and the phase
 //! after a first round), its `file` and `line` where the claim was declared,
 //! its `time` how long asking took -- with a `failure` for what did not
-//! hold, a `skipped` for what was skipped or neither -- JUnit has no word
+//! hold, an `error` for what lets no run pass and neither held nor failed
+//! -- not judged, or measured by what could not be trusted -- a `skipped`
+//! for what was skipped or neither and fails nothing -- JUnit has no word
 //! for CTRF's `other` -- and each file kept as `[[ATTACHMENT|<path>]]` in
 //! its `system-out`, the form Jenkins' attachments and GitLab's read. What
 //! stopped a machine's test is a case of its suite's named after the
@@ -73,29 +75,51 @@ pub fn document(record: &Record) -> String {
     out
 }
 
-/// The counts of `entries` and of `errors`, each a case, and the `time`
-/// they took, as a suite's attributes.
-fn counts(entries: &[&Entry], errors: usize, took: u64) -> String {
-    let count =
-        |kind: fn(Verdict) -> bool| entries.iter().filter(|entry| kind(entry.verdict())).count();
+/// The counts of `entries` and of the `stopped` machines' errors, each a
+/// case, and the `time` they took, as a suite's attributes.
+fn counts(entries: &[&Entry], stopped: usize, took: u64) -> String {
+    let count = |said: Element| {
+        entries
+            .iter()
+            .filter(|entry| element(entry.verdict()) == said)
+            .count()
+    };
     format!(
-        "tests=\"{}\" failures=\"{}\" errors=\"{errors}\" skipped=\"{}\" time=\"{}\"",
-        entries.len() + errors,
-        count(failure),
-        count(skipped),
+        "tests=\"{}\" failures=\"{}\" errors=\"{}\" skipped=\"{}\" time=\"{}\"",
+        entries.len() + stopped,
+        count(Element::Failure),
+        stopped + count(Element::Error),
+        count(Element::Skipped),
         seconds(took)
     )
 }
 
-/// Whether a verdict is a JUnit failure.
-fn failure(verdict: Verdict) -> bool {
-    verdict.status() == Status::Failed
+/// What JUnit says a verdict by: a case alone, or a case holding one of
+/// its three elements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Element {
+    /// A case with neither: it passed.
+    Case,
+    /// `failure`: it did not hold.
+    Failure,
+    /// `error`: it neither held nor failed, and lets no run pass
+    /// ([`Verdict::passes`]) -- not judged, or measured by what could not
+    /// be trusted.
+    Error,
+    /// `skipped`: skipped, or neither a pass nor a failure, and failing
+    /// nothing -- JUnit has no other word for it.
+    Skipped,
 }
 
-/// Whether a verdict is skipped: JUnit has no other word for what was
-/// skipped and what is neither a pass nor a failure.
-fn skipped(verdict: Verdict) -> bool {
-    matches!(verdict.status(), Status::Skipped | Status::Other)
+/// The element JUnit says `verdict` by: its status, and whether a run it
+/// is said in may pass.
+const fn element(verdict: Verdict) -> Element {
+    match (verdict.status(), verdict.passes()) {
+        (Status::Failed, _) => Element::Failure,
+        (Status::Passed, true) => Element::Case,
+        (Status::Skipped | Status::Other, true) => Element::Skipped,
+        (Status::Passed | Status::Skipped | Status::Other, false) => Element::Error,
+    }
 }
 
 /// Milliseconds as JUnit's seconds.
@@ -125,21 +149,30 @@ fn case(out: &mut String, entry: &Entry) {
         "" => verdict.said(),
         reason => format!("{}: {reason}", verdict.said()),
     };
-    if failure(verdict) {
-        let mut said = format!("declared at {}", declared(entry));
-        for (word, value) in [("expected", &entry.expected), ("found", &entry.found)] {
-            if let Some(value) = value {
-                let _ = write!(said, "\n{word}: {value}");
+    match element(verdict) {
+        Element::Case => {}
+        said @ (Element::Failure | Element::Error) => {
+            let tag = if said == Element::Failure {
+                "failure"
+            } else {
+                "error"
+            };
+            let mut said = format!("declared at {}", declared(entry));
+            for (word, value) in [("expected", &entry.expected), ("found", &entry.found)] {
+                if let Some(value) = value {
+                    let _ = write!(said, "\n{word}: {value}");
+                }
             }
+            inside.push(format!(
+                "<{tag} message=\"{}\" type=\"{}\">{}</{tag}>",
+                escaped(&reason()),
+                verdict.word(),
+                escaped(&said)
+            ));
         }
-        inside.push(format!(
-            "<failure message=\"{}\" type=\"{}\">{}</failure>",
-            escaped(&reason()),
-            verdict.word(),
-            escaped(&said)
-        ));
-    } else if skipped(verdict) {
-        inside.push(format!("<skipped message=\"{}\"/>", escaped(&reason())));
+        Element::Skipped => {
+            inside.push(format!("<skipped message=\"{}\"/>", escaped(&reason())));
+        }
     }
     if !entry.attachments.is_empty() {
         let kept: Vec<String> = entry
@@ -213,9 +246,9 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{declared, document, escaped, seconds};
+    use super::{Element, declared, document, element, escaped, seconds};
     use crate::tests::{least, records, sample};
-    use crate::{Entry, Place, Record, Status, Verdict};
+    use crate::{Entry, Place, Record, Verdict};
 
     #[test]
     fn a_case_says_where_it_was_declared_and_text_is_held_as_xml_holds_it() {
@@ -285,10 +318,17 @@ mod tests {
             ),
             "{xml}"
         );
+        // What lets no run pass and neither held nor failed: an error.
+        for error in [
+            "<error message=\"invalid: the trace lost events\" type=\"invalid\">",
+            "<error message=\"unjudged: not made: an attack&apos;s units outlived their kill\" \
+             type=\"unjudged\">",
+        ] {
+            assert!(xml.contains(error), "{error}\n{xml}");
+        }
         for skipped in [
             "<skipped message=\"not breakable: nothing\"/>",
             "<skipped message=\"unmet: no network is configured\"/>",
-            "<skipped message=\"invalid: the trace lost events\"/>",
             "<skipped message=\"recorded\"/>",
             "<skipped message=\"not asked: left out by --leave-out tests:left\"/>",
         ] {
@@ -312,11 +352,15 @@ mod tests {
             ),
             "{xml}"
         );
-        assert_eq!(
-            xml.matches("errors=\"1\"").count(),
-            2,
-            "the suite's and the run's"
-        );
+        // The two entries said by an error, and the machine that never
+        // answered: its suite's, its machine's suite's and the run's.
+        for (errors, suites) in [("1", 1), ("2", 1), ("3", 1)] {
+            assert_eq!(
+                xml.matches(&format!("errors=\"{errors}\"")).count(),
+                suites,
+                "{errors}: {xml}"
+            );
+        }
         assert!(xml.contains("time=\"3.500\""), "the run's time: {xml}");
         let verdicts: BTreeSet<Verdict> = record.entries.iter().map(Entry::verdict).collect();
         assert_eq!(verdicts, BTreeSet::from(Verdict::ALL));
@@ -362,12 +406,12 @@ mod tests {
         format!("concat({}, '')", pieces.join(", \"'\", "))
     }
 
-    /// The entries of `record` whose verdict's status is one of `statuses`.
-    fn total(record: &Record, statuses: &[Status]) -> usize {
+    /// The entries of `record` JUnit says by `said`.
+    fn total(record: &Record, said: Element) -> usize {
         record
             .entries
             .iter()
-            .filter(|entry| statuses.contains(&entry.verdict().status()))
+            .filter(|entry| element(entry.verdict()) == said)
             .count()
     }
 
@@ -398,16 +442,13 @@ mod tests {
                     .line
                     .map_or_else(String::new, |line| line.to_string())
             );
-            let (element, expected) = match entry.verdict().status() {
-                Status::Failed => ("failure", "1"),
-                Status::Skipped | Status::Other => ("skipped", "1"),
-                Status::Passed => ("*[self::failure or self::skipped]", "0"),
+            let (said, expected) = match element(entry.verdict()) {
+                Element::Failure => ("failure", "1"),
+                Element::Error => ("error", "1"),
+                Element::Skipped => ("skipped", "1"),
+                Element::Case => ("*[self::failure or self::error or self::skipped]", "0"),
             };
-            assert_eq!(
-                asked(&format!("count({case}/{element})")),
-                expected,
-                "{case}"
-            );
+            assert_eq!(asked(&format!("count({case}/{said})")), expected, "{case}");
             for kept in &entry.attachments {
                 assert_eq!(
                     asked(&format!(
@@ -461,10 +502,11 @@ mod tests {
                  /testsuites/@errors, ' ', /testsuites/@skipped)"
             ),
             format!(
-                "{} {} 1 {}",
+                "{} {} {} {}",
                 record.entries.len() + 1,
-                total(&record, &[Status::Failed]),
-                total(&record, &[Status::Skipped, Status::Other])
+                total(&record, Element::Failure),
+                1 + total(&record, Element::Error),
+                total(&record, Element::Skipped)
             )
         );
         assert_eq!(asked("count(/testsuites/testsuite)"), "2");
@@ -522,15 +564,16 @@ mod tests {
         let counts = format!(
             "{} {} {} {}",
             record.entries.len() + record.faults.len(),
-            total(record, &[Status::Failed]),
-            record.faults.len(),
-            total(record, &[Status::Skipped, Status::Other])
+            total(record, Element::Failure),
+            record.faults.len() + total(record, Element::Error),
+            total(record, Element::Skipped)
         );
         if counted != counts {
             return Err(format!("counted {counted}, recorded {counts}\n{report}"));
         }
         every_case_where_its_entry_says(record, &file);
-        if asked("count(//error)") != record.faults.len().to_string() {
+        let errors = record.faults.len() + total(record, Element::Error);
+        if asked("count(//error)") != errors.to_string() {
             return Err(format!("not every fault an error\n{report}"));
         }
         for fault in &record.faults {

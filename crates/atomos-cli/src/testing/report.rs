@@ -58,10 +58,9 @@ impl Answer {
     }
 
     /// It was not judged, and why: an attack after one whose units outlived
-    /// their kill, not made (decision 0152). Never a pass (REQ-BOOT-211): the
-    /// one record's failed, its reason saying it was not judged.
-    pub(crate) fn not_judged(why: &str) -> Self {
-        Self::failed(format!("not judged: {why}"))
+    /// their kill, not made (decision 0152). Never a pass (REQ-BOOT-211).
+    pub(crate) const fn unjudged(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::Unjudged, why)
     }
 }
 
@@ -151,7 +150,7 @@ pub(crate) fn answers(
                 // A suite not asked, as its daemon says why: the report held
                 // no case.
                 (Some(Verdict::Skipped), _) => Answer::not_asked(reason(said)),
-                (Some(Verdict::Unjudged), _) => Answer::not_judged(&reason(said)),
+                (Some(Verdict::Unjudged), _) => Answer::unjudged(reason(said)),
                 (Some(Verdict::Elsewhere), false) => {
                     Answer::not_asked(format!("{}, and the prober did not ask it", reason(said)))
                 }
@@ -452,7 +451,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
         Verdict::Ok => Answer::held(),
         Verdict::Failed => Answer::failed(said.reason.clone()),
         Verdict::Unbuilt => Answer::not_built(said.reason.clone()),
-        Verdict::Unjudged => Answer::not_judged(&said.reason),
+        Verdict::Unjudged => Answer::unjudged(said.reason.clone()),
         Verdict::Elsewhere | Verdict::Skipped => return None,
     };
     Some(Answered {
@@ -521,14 +520,14 @@ mod tests {
         let why = "not made: an attack's units outlived their kill".to_owned();
         assert_eq!(
             super::answered(line, Speaker::Machine).map(|claim| claim.answer),
-            Some(Answer::not_judged(&why))
+            Some(Answer::unjudged(why.clone()))
         );
         let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
         let said = format!("{line}\n");
         let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
         assert_eq!(
             answer(&answered, "exhaustion:log_flood"),
-            &Answer::not_judged(&why)
+            &Answer::unjudged(why)
         );
     }
 
