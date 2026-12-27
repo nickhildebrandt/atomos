@@ -96,16 +96,20 @@ impl Error {
 /// both [`ACTIVATION_TOKEN`] and [`STARTUP_ID`], as strings, and empty for
 /// none.
 fn platform_data(token: Option<&str>) -> Value {
-    Value::Array(Array::variant_dictionary(carried(token).into_iter().flat_map(
-        |token| {
+    Value::Array(Array::variant_dictionary(
+        carried(token).into_iter().flat_map(|token| {
             [ACTIVATION_TOKEN, STARTUP_ID].map(|key| (key.to_owned(), Value::from(token)))
-        },
-    )))
+        }),
+    ))
 }
 
 /// The call of `request` with `token` to the application owning
 /// `bus_name`: [`INTERFACE`]'s method at the name's [`object_path`].
-fn call(bus_name: &str, request: Request<'_, Value>, token: Option<&str>) -> Result<Message, Error> {
+fn call(
+    bus_name: &str,
+    request: Request<'_, Value>,
+    token: Option<&str>,
+) -> Result<Message, Error> {
     let method = request.method();
     let array = |element: Type, items: Vec<Value>| {
         Array::new(element, items)
@@ -115,7 +119,10 @@ fn call(bus_name: &str, request: Request<'_, Value>, token: Option<&str>) -> Res
     let body = match request {
         Request::Activate => vec![platform_data(token)],
         Request::Open(uris) => vec![
-            array(Type::String, uris.iter().map(|uri| Value::from(uri.as_str())).collect())?,
+            array(
+                Type::String,
+                uris.iter().map(|uri| Value::from(uri.as_str())).collect(),
+            )?,
             platform_data(token),
         ],
         Request::Action { name, parameter } => vec![

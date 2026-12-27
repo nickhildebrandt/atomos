@@ -149,7 +149,11 @@ fn table() -> Vec<Case> {
             name: PLAYED,
             asked: Asked::Action("quit", None),
             token: None,
-            outcome: called(ACTIVATE_ACTION, vec![Value::from("quit"), boxed(None)], None),
+            outcome: called(
+                ACTIVATE_ACTION,
+                vec![Value::from("quit"), boxed(None)],
+                None,
+            ),
         },
         Case {
             name: "not a name",
@@ -161,9 +165,7 @@ fn table() -> Vec<Case> {
             name: PLAYED,
             asked: Asked::Open(WITH_A_NUL),
             token: None,
-            outcome: Outcome::Refused(Refused::Nul(
-                "Open([\"file:///a\\0b\", \"c\"])".to_owned(),
-            )),
+            outcome: Outcome::Refused(Refused::Nul("Open([\"file:///a\\0b\", \"c\"])".to_owned())),
         },
         Case {
             name: PLAYED,
@@ -330,8 +332,8 @@ fn both_halves_ask_alike_and_refuse_alike() {
         &bus,
         &[const { ReverseDomainName::atomos(PLAYED) }],
         |call: &Message| {
-            let refused = call.body().ok().and_then(<[Value]>::first)
-                == Some(&Value::from(REFUSED_ACTION));
+            let refused =
+                call.body().ok().and_then(<[Value]>::first) == Some(&Value::from(REFUSED_ACTION));
             vec![if refused {
                 refusal(call, NOT_SUPPORTED, "the played app does not do it")
             } else {
