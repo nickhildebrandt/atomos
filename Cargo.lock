@@ -3478,7 +3478,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-testkit",
- "atomos-update",
+ "atomos-update-interface",
  "hex",
  "proptest",
  "thiserror",
@@ -4465,6 +4465,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-time-record",
+ "atomos-update-interface",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
@@ -4473,6 +4474,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-update-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "hex",
+ "proptest",
 ]
 
 [[package]]

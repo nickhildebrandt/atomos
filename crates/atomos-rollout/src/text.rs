@@ -187,12 +187,12 @@ pub(crate) fn seconds(text: &str) -> Option<u64> {
 
 /// A name a project gives.
 pub(crate) fn name(text: &str) -> Option<String> {
-    atomos_update::manifest::well_named(text)
+    atomos_update_interface::well_named(text)
 }
 
 /// A version.
 pub(crate) fn version(text: &str) -> Option<String> {
-    atomos_update::manifest::is_version(text).then(|| text.to_owned())
+    atomos_update_interface::is_version(text).then(|| text.to_owned())
 }
 
 /// A machine's three lines.
