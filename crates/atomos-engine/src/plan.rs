@@ -578,6 +578,18 @@ pub fn modules(
     Ok(registry.instances(|id| asked.contains(&id)))
 }
 
+/// A machine's modules as [`modules()`] has them, read from the plan
+/// [`derive()`] made of its configuration: every module a step of the plan
+/// is of, and every module those need on their machine. No module is asked
+/// for its steps again -- asking the firewall proves its ruleset, the most
+/// of what planning a machine costs.
+#[must_use]
+pub fn modules_of(plan: &Plan, registry: &Registry) -> Instances {
+    let planned: std::collections::BTreeSet<ModuleId> =
+        plan.steps.iter().map(|planned| planned.module).collect();
+    registry.instances(|id| planned.contains(&id))
+}
+
 /// The legacy steps `module` plans for `config` ([`Legacy::steps`]): none,
 /// for a module that plans none ([`Module::legacy`]).
 ///
