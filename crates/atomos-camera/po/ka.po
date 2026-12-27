@@ -101,18 +101,6 @@ msgstr "კამერის ვიდეონაკადის დაკვ�
 msgid "Viewfinder"
 msgstr "ვიზირი"
 
-msgid "Code Detected"
-msgstr "აღმოჩენილი კოდი"
-
-msgid "Contents"
-msgstr "შემცველობა"
-
-msgid "Copy to Clipboard"
-msgstr "ბუფერში კოპირება"
-
-msgid "Open Link"
-msgstr "ბმულის გახსნა"
-
 msgid "Picture Mode"
 msgstr "სურათის რეჟიმი"
 
@@ -138,6 +126,18 @@ msgstr "კამერის გადართვა"
 
 msgid "Select Camera"
 msgstr "აირჩიეთ კამერა"
+
+msgid "Code Detected"
+msgstr "აღმოჩენილი კოდი"
+
+msgid "Contents"
+msgstr "შემცველობა"
+
+msgid "Copy to Clipboard"
+msgstr "ბუფერში კოპირება"
+
+msgid "Open Link"
+msgstr "ბმულის გახსნა"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

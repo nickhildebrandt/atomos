@@ -101,18 +101,6 @@ msgstr "Kon camerastream niet afspelen"
 msgid "Viewfinder"
 msgstr "Zoeker"
 
-msgid "Code Detected"
-msgstr "Code gedetecteerd"
-
-msgid "Contents"
-msgstr "Inhoud"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiëren naar klembord"
-
-msgid "Open Link"
-msgstr "Verwijzing openen"
-
 msgid "Picture Mode"
 msgstr "Fotomodus"
 
@@ -138,6 +126,18 @@ msgstr "Wisselen tussen camera’s"
 
 msgid "Select Camera"
 msgstr "Selecteer camera"
+
+msgid "Code Detected"
+msgstr "Code gedetecteerd"
+
+msgid "Contents"
+msgstr "Inhoud"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiëren naar klembord"
+
+msgid "Open Link"
+msgstr "Verwijzing openen"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

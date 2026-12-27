@@ -101,18 +101,6 @@ msgstr "Ne mogu pustiti tok sa kamere"
 msgid "Viewfinder"
 msgstr "Tražilo"
 
-msgid "Code Detected"
-msgstr "Kod je otkriven"
-
-msgid "Contents"
-msgstr "Sadržaj"
-
-msgid "Copy to Clipboard"
-msgstr "Kopirano u klipbord"
-
-msgid "Open Link"
-msgstr "Otvori link"
-
 msgid "Picture Mode"
 msgstr "Režim slike"
 
@@ -138,6 +126,18 @@ msgstr "Promeni kameru"
 
 msgid "Select Camera"
 msgstr "Izaberi kameru"
+
+msgid "Code Detected"
+msgstr "Kod je otkriven"
+
+msgid "Contents"
+msgstr "Sadržaj"
+
+msgid "Copy to Clipboard"
+msgstr "Kopirano u klipbord"
+
+msgid "Open Link"
+msgstr "Otvori link"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

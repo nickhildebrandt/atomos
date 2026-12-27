@@ -91,18 +91,6 @@ msgstr "ਕੈਮਰਾ ਸਟਰੀਮ ਚਲਾਈ ਨਹੀਂ ਜਾ ਸਕ�
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "ਖੋਜਿਆ ਗਿਆ ਕੋਡ"
-
-msgid "Contents"
-msgstr "ਸਮੱਗਰੀ"
-
-msgid "Copy to Clipboard"
-msgstr "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਕਰੋ"
-
-msgid "Open Link"
-msgstr "ਲਿੰਕ ਨੂੰ ਖੋਲ੍ਹੋ"
-
 msgid "Picture Mode"
 msgstr "ਤਸਵੀਰ ਢੰਗ"
 
@@ -127,6 +115,18 @@ msgstr "ਕੈਮਰਾ ਬਦਲੋ"
 
 msgid "Select Camera"
 msgstr "ਕੈਮਰਾ ਚੁਣੋ"
+
+msgid "Code Detected"
+msgstr "ਖੋਜਿਆ ਗਿਆ ਕੋਡ"
+
+msgid "Contents"
+msgstr "ਸਮੱਗਰੀ"
+
+msgid "Copy to Clipboard"
+msgstr "ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਕਰੋ"
+
+msgid "Open Link"
+msgstr "ਲਿੰਕ ਨੂੰ ਖੋਲ੍ਹੋ"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
