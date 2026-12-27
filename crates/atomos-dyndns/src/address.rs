@@ -145,6 +145,10 @@ fn waited_out(error: &std::io::Error) -> bool {
 /// # Errors
 ///
 /// What the kernel said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "asks the kernel's route family for the machine's addresses, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Blocks)?;
