@@ -450,7 +450,7 @@ mod tests {
     /// fails where it skips a line; the reader runs the program where udev
     /// reads it whole.
     #[test]
-    #[ignore = "an oracle: needs udevadm, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned udevadm, and the mechanism stage runs it"]
     fn udevadm_verify_reads_a_line_whole_where_the_reader_does() {
         let directory = tempfile::tempdir().expect("a directory");
         let mut differing = Vec::new();
@@ -477,7 +477,7 @@ mod tests {
         {
             let path = directory.path().join(format!("{case}.rules"));
             std::fs::write(&path, text).expect("written");
-            let out = atomos_testkit::run::command("udevadm")
+            let out = atomos_testkit::run::pinned("udevadm")
                 .args(["verify", "--no-style", "--no-summary"])
                 .arg(&path)
                 .output()
