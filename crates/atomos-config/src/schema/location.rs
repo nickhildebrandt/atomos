@@ -185,19 +185,16 @@ pub fn key(config: &super::Config) -> Option<&Spanned<VaultRef>> {
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] at `google` without a key, at a key beside a service
-/// that takes none, or at a key that is no vault reference.
+/// [`Error::Invalid`] at `google` without a key, or at a key beside a
+/// service that takes none.
 pub fn validate(path: &str, location: &Spanned<Location>) -> Result<(), Error> {
+    // Unwritten, the choice is refused with every other one not written.
     let Some(written) = &location.value.lookup else {
-        // Unwritten, the choice is refused with every other one not
-        // written; a key beside it is a reference all the same.
-        return location.value.key.as_ref().map_or(Ok(()), |key| {
-            super::vault_ref::validate(path, "location.key", key)
-        });
+        return Ok(());
     };
     let lookup = written.value;
     match (&location.value.key, lookup.keyed()) {
-        (Some(key), true) => super::vault_ref::validate(path, "location.key", key),
+        (Some(_), true) | (None, false) => Ok(()),
         (None, true) => Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(written),
@@ -222,7 +219,6 @@ pub fn validate(path: &str, location: &Spanned<Location>) -> Result<(), Error> {
             remedy: "take the key out: it would be sent nowhere".to_owned(),
         }
         .at()),
-        (None, false) => Ok(()),
     }
 }
 
