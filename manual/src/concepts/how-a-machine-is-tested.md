@@ -406,7 +406,7 @@ printed on their serial consoles is kept: under `test/` in the cache. When
 nothing fails, that is removed.
 
 A claim the machine could not judge -- an attack not made, because the one
-before it left units that outlived their kill -- adds a **Not judged** row,
+before it left units that outlived their stop -- adds a **Not judged** row,
 and the summary lists each with why. It is never a pass: the test fails
 with it as with a claim that failed.
 
