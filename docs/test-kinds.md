@@ -124,6 +124,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-debian | yes | yes | yes | yes |
 | atomos-bus | yes | yes | yes | yes |
 | atomos-bus-launch | no -- one line, the launcher's work run, which `atomos-bus`'s unit tests hold | yes | no -- it reads nothing of its own: its arguments and systemd's variables are read by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
+| atomos-bus-policy | yes | no -- a library that reads and writes no file, socket or process: its surface is held by its own unit tests as the bus calls it, and on a running bus by `atomos-bus`'s integration tests of ownership | no -- its one judgement, a listed name's users or the bus's default, is held whole by a decision table | yes |
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
