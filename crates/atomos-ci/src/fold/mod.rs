@@ -541,7 +541,11 @@ mod tests {
         );
         let said = said(
             Merge::Locks,
-            &[Vec::new(), Vec::new(), b"name = \"x\"\n".to_vec()],
+            &[
+                b"version = 4\n".to_vec(),
+                b"version = 4\n".to_vec(),
+                b"name = \"x\"\n".to_vec(),
+            ],
         );
         assert!(
             said.as_ref()
