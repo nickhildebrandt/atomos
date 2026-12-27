@@ -94,6 +94,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # What a failure is said as, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The desktop's widths (R23.7), at which the utility pane changes where it
+# is shown.
+atomos-layout = { workspace = true }
 # How the command search matches what a person types against a command's
 # name: the desktop's one folding, word starts and score; and the desktop's
 # one order of names, which a list's sorter of names orders by (decision 0205).
