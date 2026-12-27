@@ -27,9 +27,12 @@
 //! - **its `build`** ([`system`]): the build system's kind, the kind the
 //!   key, with its switches, each a typed value with where the release's own
 //!   build file says it (`file:line@tag`) and why it is set ([`reason`]);
-//! - **its `profile`** changes ([`profile`]): departures from the one build
-//!   profile, each with its measurement, and the upstream's constraints,
-//!   each with its citation -- nothing else changes how it is compiled;
+//! - **its `profile`** ([`profile`]): its tuning row -- why its project's
+//!   release configuration stands as it is, or its departures from it, each
+//!   with its measurement (M24.55) -- the flags of that release where its
+//!   build system has no option for them, with where, and the upstream's
+//!   constraints, each with its citation -- nothing else changes how it is
+//!   compiled;
 //! - **its `check`**: the release's own tests, or none with the reason;
 //! - **its `outputs`** ([`outputs`]): every file, link and directory it
 //!   installs, with modes and owners.
@@ -114,6 +117,8 @@
 //!   limited_by: openzfs
 //! build:
 //!   headers: {}
+//! profile:
+//!   kept: "nothing of it is compiled: the kernel's headers, installed"
 //! check:
 //!   none: "headers only: nothing of them is compiled that a suite could test"
 //! outputs:
@@ -269,6 +274,40 @@ pub enum Contradiction {
     /// A change of the profile that does not fit it.
     #[error(transparent)]
     Profile(#[from] profile::Unfit),
+    /// No tuning row: neither why its release stands nor a departure.
+    #[error(
+        "every recipe has its tuning row (M24.55): kept, with why its project's release \
+         configuration stands without a departure, or its departures, each with its measurement"
+    )]
+    Untuned,
+    /// A tuning row that says the release stands, beside a departure.
+    #[error(
+        "kept says the project's release configuration stands without a departure, and the \
+         recipe departs from it: its departures are its tuning row"
+    )]
+    KeptBesideDeparture,
+    /// No release flags where the build system has no option for its
+    /// release.
+    #[error(
+        "a {0} build names the flags its project's configuration sets for its release, with \
+         where: that configuration sets them only where the environment names none, and the \
+         line's CFLAGS replace them"
+    )]
+    ReleaseFlagsUnnamed(&'static str),
+    /// Release flags where the build system asks its release by its own
+    /// option, builds by its own profile, or takes no flag of the profile.
+    #[error(
+        "a {0} build names no release flags: its build system is asked for its release by its \
+         own option or profile, or is built by its own configuration"
+    )]
+    ReleaseFlagsNamed(&'static str),
+    /// An optimisation level added where the build system's own option sets
+    /// it: why the option is the one way, said for the kind.
+    #[error(
+        "{1}: a {0} build's optimisation is its build system's option -- {2}: depart by that \
+         option, a switch whose reason is the measurement"
+    )]
+    LevelBesideOption(&'static str, profile::Setting, &'static str),
     /// A directory of a cargo build, which installs nothing itself.
     #[error(
         "{0}: cargo installs nothing itself, so no directory of its build is installed whole: \
@@ -314,6 +353,43 @@ impl TryFrom<RawRecipe> for Recipe {
         raw.profile.fit(language, &profile::PROFILE)?;
         if matches!(raw.check, Check::Targets { .. }) && !matches!(raw.build, Build::Makefile(_)) {
             return Err(Contradiction::CheckTargets);
+        }
+        // A switch a measurement chose departs from the project's release
+        // as a departure of the profile does: either is a tuning row.
+        let measured = !raw.profile.departures.is_empty()
+            || raw
+                .build
+                .switches()
+                .iter()
+                .any(|switch| matches!(switch.reason(), reason::Reason::Measurement(_)));
+        match (raw.profile.kept.is_some(), measured) {
+            (false, false) => return Err(Contradiction::Untuned),
+            (true, true) => return Err(Contradiction::KeptBesideDeparture),
+            _ => {}
+        }
+        let release = raw.build.release();
+        match (
+            release == profile::Release::Flags,
+            raw.profile.release.is_some(),
+        ) {
+            (true, false) => return Err(Contradiction::ReleaseFlagsUnnamed(raw.build.kind())),
+            (false, true) => return Err(Contradiction::ReleaseFlagsNamed(raw.build.kind())),
+            _ => {}
+        }
+        // One way to depart from a build system's own level: its option.
+        if let profile::Release::Option { level: why } = release
+            && let Some(level) = raw
+                .profile
+                .departures
+                .iter()
+                .filter_map(|departure| departure.add.as_ref())
+                .find(|setting| setting.is_level())
+        {
+            return Err(Contradiction::LevelBesideOption(
+                raw.build.kind(),
+                level.clone(),
+                why,
+            ));
         }
         let cargo = matches!(raw.build, Build::Cargo(_));
         // How deep in the release's directory the cargo build runs: so far

@@ -125,6 +125,15 @@ build:
         verified_in: [configure.ac:303-304]
         reason: {open: D-20261220-2110}
         define: ENABLE_NLS
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5101,5107,7497,7503"]
 check:
   command: [make, check]
 outputs:

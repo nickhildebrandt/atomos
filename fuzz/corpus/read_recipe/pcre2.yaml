@@ -104,6 +104,22 @@ build:
       - enable: PCRE2_SYMVERS
         verified_in: [CMakeLists.txt:502-504]
         reason: {row: M24.18}
+profile:
+  # Tuning row (M24.55): CMake's Release. Its JIT is off (above), so the
+  # interpreter is what runs, and its frames start on the heap
+  # (src/pcre2_internal.h:232-240, src/pcre2_match.c:8331-8338), not on the
+  # stack the profile's -ftrivial-auto-var-init=zero fills. What the flag
+  # zero-fills is the match block, a local of every pcre2_match() call
+  # (src/pcre2_match.c:7853): 16 instructions a call, 1.3 % of a grep of
+  # short lines' instructions. Its processor time is not settled
+  # (measurement 0449): the quietest run puts the short matches' cost at
+  # 2.3 %, the loaded runs disagree, the capturing case changes its sign
+  # between runs. So the hardening stays (Q-340) until an interleaved run on
+  # an idle machine decides (basebuildplan section 5.2, row 11). Upstream's
+  # own PCRE2_KEEP_UNINITIALIZED (src/pcre2_internal.h:111-113) is applied
+  # to no variable of 10.50; on the match block it would take the 16
+  # instructions away with no departure.
+  kept: "its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides"
 check:
   command: [ctest, --output-on-failure]
 outputs:

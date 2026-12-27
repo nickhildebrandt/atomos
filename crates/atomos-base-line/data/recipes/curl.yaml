@@ -274,6 +274,17 @@ build:
         reason: {row: M24.18}
         checked: whether to build static libraries
         records: "no"
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it (basebuildplan section 5.2 names none). curl's
+  # own optimiser option keeps an -O level the CFLAGS hold
+  # (m4/curl-compilers.m4:720-737), so the named -O2 stands.
+  kept: "its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5393,5399", "m4/curl-compilers.m4:208,720-737"]
 check:
   command: [make, test, TFLAGS=-n]
 outputs:

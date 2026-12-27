@@ -51,7 +51,7 @@
   },
   {
     "name": "buildtype",
-    "value": "debug",
+    "value": "release",
     "section": "core",
     "machine": "any",
     "choices": [
@@ -75,7 +75,7 @@
   },
   {
     "name": "debug",
-    "value": true,
+    "value": false,
     "section": "core",
     "machine": "any",
     "type": "boolean",
@@ -148,7 +148,7 @@
   },
   {
     "name": "optimization",
-    "value": "0",
+    "value": "3",
     "section": "core",
     "machine": "any",
     "choices": [

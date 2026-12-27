@@ -508,6 +508,111 @@ fn a_meson_recipe_sets_no_auto_features_of_its_own() {
     .expect("a cmake option of that name");
 }
 
+/// Requirement: no switch sets the build type the plan passes and
+/// holds, nor a setting of the build system's own -- the compiler, the
+/// flags, which are the profile's, instrumentation, what the build
+/// system includes; a switch of the release's level, LTO, PGO or
+/// assertions stands only with a measurement for its reason -- else
+/// pcre2 with `set: CMAKE_BUILD_TYPE, value: MinSizeRel`, systemd with
+/// `set: b_lto` or an autotools recipe with `variable: CFLAGS` departed
+/// with no measurement (M24.55; review of fix round 1, finding 2).
+/// Technique: decision table over the options of each kind and each
+/// kind of reason. Oracle: meson's built-in options (`b_`, `_args`,
+/// `build.`), `CMake`'s variables (`CMAKE_`) and Autoconf's precious
+/// variables of the compiler.
+#[test]
+fn the_build_type_and_the_flags_are_no_switch_s_and_the_release_s_options_are_measured() {
+    let reason = |reason: &str| format!("      verified_in: [a:1]\n      reason: {reason}\n");
+    let said = |kind: &str, toggle: &str, reason: &str| {
+        build(&format!("{kind}:\n  switches:\n    - {toggle}\n{reason}"))
+            .map(|_| ())
+            .map_err(|refused| atomos_error::said(&refused))
+    };
+    let row = reason("{row: M24.18}");
+    let measured = reason("{measurement: 449}");
+    for (kind, toggle, says) in [
+        (
+            "meson",
+            "set: buildtype\n      value: minsize",
+            "buildtype: every meson build is configured with --buildtype=release",
+        ),
+        (
+            "cmake",
+            "set: CMAKE_BUILD_TYPE\n      value: MinSizeRel",
+            "CMAKE_BUILD_TYPE: every cmake build is configured with \
+             -DCMAKE_BUILD_TYPE=Release",
+        ),
+    ] {
+        for reason in [&row, &measured] {
+            let why = said(kind, toggle, reason).expect_err(toggle);
+            assert!(why.contains(says), "{toggle}: {why}");
+        }
+    }
+    // The build system's own settings, by the mark of its names: none
+    // stands, with any reason (the review of fix round 1's own review,
+    // items 1 and 3).
+    for (kind, toggle) in [
+        ("meson", "set: c_args\n      value: -O0"),
+        ("meson", "set: objc_args\n      value: -O0"),
+        ("meson", "set: build.c_args\n      value: -O0"),
+        ("meson", "set: b_sanitize\n      value: address"),
+        ("meson", "enable: b_coverage"),
+        ("cmake", "set: CMAKE_C_FLAGS\n      value: -O0"),
+        ("cmake", "set: CMAKE_ASM_FLAGS\n      value: -O0"),
+        (
+            "cmake",
+            "set: CMAKE_C_COMPILER_LAUNCHER\n      value: ccache",
+        ),
+        (
+            "cmake",
+            "set: CMAKE_PROJECT_INCLUDE\n      value: /tmp/x.cmake",
+        ),
+        ("autotools", "variable: CFLAGS\n      value: -O0"),
+        ("autotools", "variable: LDFLAGS\n      value: -Wl,-z,lazy"),
+        ("autotools", "variable: CC\n      value: tcc"),
+    ] {
+        for reason in [&row, &measured] {
+            let why = said(kind, toggle, reason).expect_err(toggle);
+            assert!(
+                why.contains(": a setting of the build system's own, not its project's"),
+                "{toggle}: {why}"
+            );
+        }
+    }
+    for (kind, toggle) in [
+        ("meson", "set: optimization\n      value: s"),
+        ("meson", "enable: debug"),
+        ("meson", "set: b_lto\n      value: \"true\""),
+        ("meson", "set: b_pgo\n      value: use"),
+        ("meson", "set: b_ndebug\n      value: \"true\""),
+        ("cmake", "enable: CMAKE_INTERPROCEDURAL_OPTIMIZATION"),
+        ("cmake", "set: CMAKE_C_FLAGS_RELEASE\n      value: -Os"),
+        (
+            "cmake",
+            "set: CMAKE_EXE_LINKER_FLAGS_RELEASE\n      value: -s",
+        ),
+    ] {
+        let why = said(kind, toggle, &reason("{decision: D-20261210-0000-2}")).expect_err(toggle);
+        assert!(
+            why.contains("departs from its project's release only by a measurement"),
+            "{toggle}: {why}"
+        );
+        said(kind, toggle, &measured).unwrap_or_else(|why| panic!("{toggle}, measured: {why}"));
+    }
+    // An option of the project's own stands with any reason: meson's,
+    // `CMake`'s, and a cache variable of configure's (glibc's).
+    for (kind, toggle) in [
+        ("meson", "set: mode\n      value: release"),
+        ("cmake", "enable: BUILD_SHARED_LIBS"),
+        (
+            "autotools",
+            "variable: libc_cv_slibdir\n      value: /usr/lib\n      output: libc_cv_slibdir",
+        ),
+    ] {
+        said(kind, toggle, &row).unwrap_or_else(|why| panic!("{toggle}: {why}"));
+    }
+}
+
 /// Requirement: an autotools build of the toolchain says how its
 /// project builds it -- a cache variable on configure's command line,
 /// a directory apart, the option of the line's level, releases beside
@@ -1267,7 +1372,9 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "autotools:\n",
             "with: lg-page\n      value: \"12\"\n      output: LG_PAGE",
         ),
-        ("meson:\n", "enable: b_lto"),
+        // A project's own option: `b_lto` is the release's, `b_` the
+        // build system's (the owner's refusals, tested apart).
+        ("meson:\n", "enable: man"),
         ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
         (MAKE, "enable: ssl3-method"),
         (CARGO, "enable: c-allocator"),
