@@ -264,6 +264,10 @@ serde_json = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The archives the Archive Manager extracts in a person's session in the
+# QEMU desktop test -- its members, a set-user-ID one, one that climbs out
+# and a link out -- written by the one tar writer (decision 0135).
+atomos-archive = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }

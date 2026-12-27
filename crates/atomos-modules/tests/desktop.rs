@@ -514,7 +514,16 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
             "Restart=always\nRestartSec=2s\n".to_owned(),
             // All an unprivileged service manager can lay on it.
             "NoNewPrivileges=yes\n".to_owned(),
-            "RestrictSUIDSGID=yes\n".to_owned(),
+            // But set-user-ID programs' refusal, for an app that opens
+            // beneath a directory with openat2(2), which its rule answers
+            // ENOSYS (REQ-PERM-280): its row says which.
+            if app.opens_beneath {
+                "# RestrictSUIDSGID= left out: it opens files beneath a directory with \
+                 openat2(2)"
+                    .to_owned()
+            } else {
+                "RestrictSUIDSGID=yes\n".to_owned()
+            },
             "SystemCallArchitectures=native\n".to_owned(),
             // The manager's environment loads no code into it, as the
             // Console's host service trusts the Console's unit (M22.24).
@@ -1058,10 +1067,11 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
     }
 }
 
-/// Requirement: the feed, whose unit has `RestrictSUIDSGID=` lifted for
-/// `openat2(2)`, writes nowhere -- what makes the lift harmless (decision
-/// 0205 point 6; the coordinator's ruling of 2026-12-24): the file system
-/// read-only to it, no path made writable, no directory of its own, no
+/// Verifies: REQ-PERM-280. The feed, whose unit has `RestrictSUIDSGID=`
+/// left out for the `openat2(2)` its row of the table of programs says it
+/// opens beneath with, writes nowhere -- what makes the lift harmless
+/// (decision 0205 point 6; the coordinator's ruling of 2026-12-24): the
+/// file system read-only to it, no path made writable, no directory of its own, no
 /// user of the moment, and no new privileges. Technique: the unit's
 /// directives read back whole, each that could give it a place to write
 /// looked for. Oracle: systemd.exec(5) -- `ProtectSystem=strict` leaves
@@ -1127,15 +1137,15 @@ Restart=on-failure\n\
 NoNewPrivileges=yes\n\
 LockPersonality=yes\n\
 RestrictRealtime=yes\n\
+# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of \
+RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct \
+(systemd.exec(5)); harmless for a unit of the person's, as a \
+set-user-ID or set-group-ID file it makes grants no more than the person's own user and groups, \
+which any program of theirs may grant so anyway, and NoNewPrivileges=yes keeps whatever it runs \
+from gaining by one.\n\
 SystemCallArchitectures=native\n\
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
 RestrictAddressFamilies=AF_UNIX\n\
-\n\
-# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's \
-files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule \
-answers openat2(2), which it walks the home with beneath a directory and following no link, \
-ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights \
-alone, and NoNewPrivileges=yes.\n\
 \n\
 [Install]\n\
 WantedBy=graphical-session.target\n";
@@ -1195,6 +1205,12 @@ ProtectKernelLogs=yes\n\
 ProtectControlGroups=yes\n\
 ProtectClock=yes\n\
 ProtectHostname=yes\n\
+# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of \
+RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct \
+(systemd.exec(5)); harmless, as it writes nowhere but what is its own \
+unit's alone and gone when it stops -- ProtectSystem=strict, no writable path and no directory \
+of its own -- so that no file it could make set-user-ID is there for another, and \
+NoNewPrivileges=yes keeps whatever it runs from gaining by one.\n\
 RemoveIPC=yes\n\
 RestrictRealtime=yes\n\
 RestrictNamespaces=yes\n\
@@ -1210,10 +1226,8 @@ DevicePolicy=closed\n\
 # Excepted from the baseline (§12, §5a): this unit feeds a person's search service the changes \
 of their home's file system (decision 0205), and therefore makes the fanotify_init and \
 fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to \
-read-only, as it opens each home's mount point where the mount table names it; and has \
-RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it opens them with \
-beneath a directory and following no link, ENOSYS as a whole; harmless, as it writes nowhere \
--- ProtectSystem=strict, no writable path -- and NoNewPrivileges=yes.\n";
+read-only, as it opens each home's mount point where the mount table names it, and writes none \
+of it.\n";
 
 /// The session bus's file of the search service.
 const SEARCH_BUS: &str = "# Written by atomos: the search service started for its name on the \

@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/archive-manager"
 identifier = "de.ts13.atomos.ArchiveManager"
 needs = ["atomos-archive-reader"]
+opens_beneath = true
 role = "app"
 
 [package.metadata.atomos.origin]

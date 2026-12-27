@@ -17,8 +17,14 @@
 //! The baseline of §12 is not theirs: a person's service manager runs as
 //! the person, holds no right the person does not, and confines its units
 //! only as far as an unprivileged manager can -- an app's own confinement
-//! is the sandbox helper's (M22.3). What they are is a closed list of
-//! three, each said by what it is for, never by directive:
+//! is the sandbox helper's (M22.3). What a unit lays on its program is
+//! decided here and by what the program is, never by a caller's directive.
+//! One directive of the baseline is left out, and only by what the program
+//! is: `RestrictSUIDSGID=`, for a program that opens files beneath a
+//! directory with `openat2(2)` (its row of the table of programs,
+//! [`Program::opens_beneath`]), which is harmless in a unit of the
+//! person's. What they are is a closed list of three, each said by what it
+//! is for:
 //!
 //! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
 //!   service of its identifier, which the session bus starts for a
@@ -40,6 +46,8 @@ use std::fmt::Write as _;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_program_manifest::OPENS_BENEATH;
+use atomos_programs::Program;
 
 use crate::systemfile::SystemFile;
 
@@ -67,51 +75,40 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("LockPersonality", "yes"),
     ("RestrictRealtime", "yes"),
-    // Lifted for a case of [`Exception`]'s alone.
+    // Left out for a program that opens beneath a directory alone
+    // ([`baseline_of`]).
     ("RestrictSUIDSGID", "yes"),
     ("SystemCallArchitectures", "native"),
     ("UnsetEnvironment", "LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT"),
 ];
 
-/// What a service of the session's infrastructure cannot live with of the
-/// unprivileged baseline: a closed list of cases, each said by what the
-/// service is, never by directive -- as a system unit's
-/// ([`atomos_program_manifest::Exception`], §5a) -- and written into its unit with its
-/// reason.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exception {
-    /// The person's index of their files' names (decision 0205): it walks
-    /// the home with `openat2(2)`, beneath a directory and following no
-    /// link, which `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its
-    /// seccomp rule cannot read the flags `openat2` holds in a struct
-    /// (systemd.exec(5)) -- so that one is lifted. Harmless for a unit of
-    /// the person's: a set-user-ID file of theirs grants their own rights
-    /// alone, which any program of theirs may make anyway, and
-    /// `NoNewPrivileges=` keeps whatever it runs from gaining by one.
-    NamesIndex,
-}
+/// Why leaving `RestrictSUIDSGID=` out of a unit of the person's takes no
+/// protection away: what it guards against, a set-user-ID or set-group-ID
+/// file that grants its owner's user or group, is one any program of the
+/// person's may make anyway, granting the person's own; and
+/// `NoNewPrivileges=yes` keeps whatever the unit runs from gaining by one.
+const HARMLESS_FOR_THE_PERSON: &str = "harmless for a unit of the person's, as a set-user-ID \
+                                       or set-group-ID file it makes grants no more than the \
+                                       person's own user and groups, which any program of \
+                                       theirs may grant so anyway, and NoNewPrivileges=yes \
+                                       keeps whatever it runs from gaining by one";
 
-impl Exception {
-    /// Whether one directive of the unprivileged baseline is lifted for
-    /// this case.
-    fn lifts(self, directive: &str) -> bool {
-        match self {
-            Self::NamesIndex => directive == "RestrictSUIDSGID",
-        }
-    }
-
-    /// What is lifted and why, in the unit, for whoever reads it there.
-    fn because(self) -> &'static str {
-        match self {
-            Self::NamesIndex => {
-                "indexes the names of the person's files (decision 0205), and therefore has \
-                 RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it \
-                 walks the home with beneath a directory and following no link, ENOSYS as a \
-                 whole; harmless, as a set-user-ID file of the person's grants their own \
-                 rights alone, and NoNewPrivileges=yes"
+/// The unprivileged baseline as `program`'s unit says it, a line each:
+/// every directive of [`UNPRIVILEGED_BASELINE`], but `RestrictSUIDSGID=`
+/// for a program that opens files beneath a directory with `openat2(2)`
+/// ([`Program::opens_beneath`]), which systemd's rule for it answers
+/// `ENOSYS` whole, said as left out and why.
+fn baseline_of(program: &Program) -> Vec<String> {
+    UNPRIVILEGED_BASELINE
+        .iter()
+        .map(|(directive, value)| {
+            if *directive == "RestrictSUIDSGID" && program.opens_beneath {
+                format!("# {directive}= left out: {OPENS_BENEATH}; {HARMLESS_FOR_THE_PERSON}.")
+            } else {
+                format!("{directive}={value}")
             }
-        }
-    }
+        })
+        .collect()
 }
 
 /// A unit of a person's service manager.
@@ -131,8 +128,9 @@ pub enum Unit {
         identifier: String,
         /// What it is, for whoever lists the units.
         description: String,
-        /// Its program, by its absolute path.
-        program: String,
+        /// Its program, by its row of the table of programs: started by its
+        /// path, and walled by what it is.
+        program: &'static Program,
         /// How long after it ended it is started again, as systemd writes
         /// a time span: `2s`.
         restarted_after: String,
@@ -150,8 +148,9 @@ pub enum Unit {
         description: String,
         /// The name it owns on the session bus (`Type=dbus`).
         bus_name: String,
-        /// Its program, by its absolute path.
-        program: String,
+        /// Its program, by its row of the table of programs: started by its
+        /// path, and walled by what it is.
+        program: &'static Program,
         /// The words it is started with after its program, each handed to
         /// it as it stands.
         arguments: Vec<String>,
@@ -159,9 +158,6 @@ pub enum Unit {
         /// bus's among them, and none of a network's: one that reaches no
         /// network.
         local_sockets_only: bool,
-        /// The case it is of what cannot live with the whole unprivileged
-        /// baseline, if it is one.
-        excepted: Option<Exception>,
         /// Why it is part of the session's infrastructure: a comment line
         /// each, above its slice.
         because: Vec<String>,
@@ -220,13 +216,13 @@ impl Unit {
                 let _ = writeln!(
                     out,
                     "ExecStart={}",
-                    super::command_line(std::slice::from_ref(program))
+                    super::command_line(&[program.path.to_owned()])
                 );
                 let _ = writeln!(out, "Slice=app.slice");
                 let _ = writeln!(out, "Restart=always");
                 let _ = writeln!(out, "RestartSec={restarted_after}");
-                for (directive, value) in UNPRIVILEGED_BASELINE {
-                    let _ = writeln!(out, "{directive}={value}");
+                for line in baseline_of(program) {
+                    let _ = writeln!(out, "{line}");
                 }
             }
             Self::Infrastructure {
@@ -235,7 +231,6 @@ impl Unit {
                 program,
                 arguments,
                 local_sockets_only,
-                excepted,
                 because,
                 ..
             } => {
@@ -246,32 +241,23 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={bus_name}");
-                let argv: Vec<String> =
-                    std::iter::once(program).chain(arguments).cloned().collect();
+                let argv: Vec<String> = std::iter::once(program.path.to_owned())
+                    .chain(arguments.iter().cloned())
+                    .collect();
                 let _ = writeln!(out, "ExecStart={}", super::command_line(&argv));
                 for line in because {
                     let _ = writeln!(out, "# {line}");
                 }
                 let _ = writeln!(out, "Slice=session.slice");
                 let _ = writeln!(out, "Restart=on-failure");
-                for (directive, value) in UNPRIVILEGED_BASELINE {
-                    if excepted.is_some_and(|case| case.lifts(directive)) {
-                        continue;
-                    }
-                    let _ = writeln!(out, "{directive}={value}");
+                for line in baseline_of(program) {
+                    let _ = writeln!(out, "{line}");
                 }
                 if *local_sockets_only {
                     // A filter of the system calls, as the baseline's are,
                     // which no new privileges lets an unprivileged manager
                     // lay: a socket of any other family refused.
                     let _ = writeln!(out, "RestrictAddressFamilies=AF_UNIX");
-                }
-                if let Some(case) = excepted {
-                    let _ = writeln!(
-                        out,
-                        "\n# Excepted from the unprivileged baseline (§5a): this unit {}.",
-                        case.because()
-                    );
                 }
             }
             Self::Session {
@@ -319,7 +305,7 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
     if let Unit::App { program, .. } | Unit::Infrastructure { program, .. } = unit {
         // Named by its path, and written escaped as a service's command is
         // ([`super::command_line`]): one word, whatever it holds.
-        if let Some(problem) = super::sayable::not_by_its_path(std::slice::from_ref(program)) {
+        if let Some(problem) = super::sayable::not_by_its_path(&[program.path]) {
             return Err(Error::Unsupported {
                 module: super::ID,
                 problem: format!("{file}: {problem}"),
@@ -348,55 +334,62 @@ mod tests {
     //! is the desktop module's tests'.
 
     use atomos_modulekit::effects::Place;
+    use atomos_programs::Program;
 
-    use super::{Exception, Unit, written_by};
+    use super::{Unit, written_by};
+
+    /// The unprivileged baseline's lines as a unit of a program that opens
+    /// nothing beneath a directory says them.
+    const WHOLE: &str = "NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+                         RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
+                         UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n";
 
     /// Requirement: each unit of a person's says what it is for and nothing
     /// else (decisions 0138, 0205, 0239). Technique: one case per kind, a
     /// service of the session's infrastructure with no words after its
-    /// program and of no case (one with words and a case is the next
-    /// test's). Oracle: systemd.unit(5)'s `%%` for a percent sign, and
-    /// systemd.special(7)'s `session.slice` and `graphical-session.target`.
+    /// program (one with words is the next test's). Oracle: systemd.unit(5)'s
+    /// `%%` for a percent sign, and systemd.special(7)'s `session.slice` and
+    /// `graphical-session.target`.
     #[test]
     fn each_unit_of_a_person_s_is_written_as_what_it_is_for() {
         let app = Unit::App {
             identifier: "de.ts13.atomos.Clocks".to_owned(),
             description: "Clocks, 100%".to_owned(),
-            program: "/usr/bin/atomos-clocks".to_owned(),
+            program: &atomos_programs::CLOCKS,
             restarted_after: "2s".to_owned(),
         };
         assert_eq!(app.file(), "app-de.ts13.atomos.Clocks.service");
         assert_eq!(
             app.render("ada"),
-            "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\nPartOf=graphical-session.target\n\n\
-             [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
-             ExecStart=/usr/bin/atomos-clocks\nSlice=app.slice\nRestart=always\nRestartSec=2s\n\
-             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
-             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n"
+            format!(
+                "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\n\
+                 PartOf=graphical-session.target\n\n\
+                 [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
+                 ExecStart=/usr/bin/atomos-clocks\nSlice=app.slice\nRestart=always\n\
+                 RestartSec=2s\n{WHOLE}"
+            )
         );
         assert_eq!(written_by(&app).len(), 1);
         let infrastructure = Unit::Infrastructure {
             name: "alarms".to_owned(),
             description: "Alarms, 100%".to_owned(),
             bus_name: "de.ts13.Alarms".to_owned(),
-            program: "/usr/lib/atomos/alarms".to_owned(),
+            program: &atomos_programs::CLOCKS_ALARMS,
             arguments: Vec::new(),
             local_sockets_only: false,
-            excepted: None,
             because: vec!["Where the broker looks.".to_owned()],
         };
         assert_eq!(infrastructure.file(), "alarms.service");
         assert_eq!(
             infrastructure.render("ada"),
-            "[Unit]\nDescription=Alarms, 100%%\nConditionUser=ada\n\
-             PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
-             [Service]\nType=dbus\nBusName=de.ts13.Alarms\nExecStart=/usr/lib/atomos/alarms\n\
-             # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
-             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
-             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\n\
-             [Install]\nWantedBy=graphical-session.target\n"
+            format!(
+                "[Unit]\nDescription=Alarms, 100%%\nConditionUser=ada\n\
+                 PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
+                 [Service]\nType=dbus\nBusName=de.ts13.Alarms\n\
+                 ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n\
+                 # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
+                 {WHOLE}\n[Install]\nWantedBy=graphical-session.target\n"
+            )
         );
         assert_eq!(
             written_by(&infrastructure),
@@ -422,45 +415,104 @@ mod tests {
         );
     }
 
-    /// Requirement: a service of the session's infrastructure started with
-    /// words, opening local sockets alone, and of a named case of the
-    /// unprivileged baseline's, has exactly the case's directive lifted and
-    /// says why in its unit (decision 0205; §5a). Technique: one unit with
-    /// words that need escaping, read back whole. Oracle: systemd.service(5)
-    /// -- `ExecStart=`'s quoted words, `$$` for a dollar -- systemd.unit(5)'s
-    /// `%%`, and systemd.exec(5)'s `RestrictAddressFamilies=` and
-    /// `RestrictSUIDSGID=`, whose filter answers `openat2(2)` `ENOSYS`.
+    /// The line a unit of a program that opens beneath a directory says in
+    /// place of `RestrictSUIDSGID=yes`, as the builder is to say it.
+    fn left_out() -> String {
+        format!(
+            "# RestrictSUIDSGID= left out: {}; harmless for a unit of the person's, as a \
+             set-user-ID or set-group-ID file it makes grants no more than the person's own \
+             user and groups, which any program of theirs may grant so anyway, and \
+             NoNewPrivileges=yes keeps whatever it runs from gaining by one.\n",
+            atomos_program_manifest::OPENS_BENEATH
+        )
+    }
+
+    /// Verifies: REQ-PERM-280. Technique: decision table over the property
+    /// of the program's row (opens beneath, or not) and the two kinds of a
+    /// person's unit that run a program -- an app, a service of the
+    /// session's infrastructure started with words that need escaping and
+    /// opening local sockets alone. Oracle: systemd.exec(5):
+    /// `RestrictSUIDSGID=`'s filter answers `openat2(2)` `ENOSYS` whole; and
+    /// systemd.service(5)'s quoted words, `$$` for a dollar, and
+    /// systemd.unit(5)'s `%%`.
     #[test]
-    fn a_service_of_a_named_case_lifts_its_directive_alone_and_says_why() {
+    fn a_program_that_opens_beneath_has_restrict_suid_sgid_left_out_of_its_unit_and_says_why() {
+        const { assert!(atomos_programs::ARCHIVE_MANAGER.opens_beneath) };
+        let archives = Unit::App {
+            identifier: "de.ts13.atomos.ArchiveManager".to_owned(),
+            description: "Archives".to_owned(),
+            program: &atomos_programs::ARCHIVE_MANAGER,
+            restarted_after: "2s".to_owned(),
+        };
+        assert_eq!(
+            archives.render("ada"),
+            format!(
+                "[Unit]\nDescription=Archives\nConditionUser=ada\n\
+                 PartOf=graphical-session.target\n\n\
+                 [Service]\nType=dbus\nBusName=de.ts13.atomos.ArchiveManager\n\
+                 ExecStart=/usr/bin/atomos-archive-manager\nSlice=app.slice\nRestart=always\n\
+                 RestartSec=2s\n\
+                 NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
+                 SystemCallArchitectures=native\n\
+                 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n",
+                left_out()
+            )
+        );
         // One started with words after its program, each as systemd hands
         // it back -- a space quoted, a percent sign and a dollar doubled --
         // that opens local sockets alone.
-        let confined = Unit::Infrastructure {
+        const { assert!(atomos_programs::SEARCH.opens_beneath) };
+        let search = Unit::Infrastructure {
             name: "search".to_owned(),
             description: "Search".to_owned(),
             bus_name: "de.ts13.Search".to_owned(),
-            program: "/usr/lib/atomos/search".to_owned(),
+            program: &atomos_programs::SEARCH,
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
-            excepted: Some(Exception::NamesIndex),
             because: Vec::new(),
         };
         assert_eq!(
-            confined.render("ada"),
+            search.render("ada"),
+            format!(
+                "[Unit]\nDescription=Search\nConditionUser=ada\n\
+                 PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
+                 [Service]\nType=dbus\nBusName=de.ts13.Search\n\
+                 ExecStart=/usr/lib/atomos/atomos-search serve \"a b\" 100%%$$\n\
+                 Slice=session.slice\nRestart=on-failure\n\
+                 NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
+                 SystemCallArchitectures=native\n\
+                 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+                 RestrictAddressFamilies=AF_UNIX\n\n\
+                 [Install]\nWantedBy=graphical-session.target\n",
+                left_out()
+            )
+        );
+        // The same program, were its row to say it opens nothing beneath,
+        // keeps the whole baseline: the row decides, nothing else.
+        let unopened: &'static Program = Box::leak(Box::new(Program {
+            opens_beneath: false,
+            ..atomos_programs::SEARCH
+        }));
+        let kept = Unit::Infrastructure {
+            name: "search".to_owned(),
+            description: "Search".to_owned(),
+            bus_name: "de.ts13.Search".to_owned(),
+            program: unopened,
+            arguments: Vec::new(),
+            local_sockets_only: true,
+            because: Vec::new(),
+        };
+        assert_eq!(
+            kept.render("ada"),
             "[Unit]\nDescription=Search\nConditionUser=ada\n\
              PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Search\n\
-             ExecStart=/usr/lib/atomos/search serve \"a b\" 100%%$$\n\
+             ExecStart=/usr/lib/atomos/atomos-search\n\
              Slice=session.slice\nRestart=on-failure\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             SystemCallArchitectures=native\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
              RestrictAddressFamilies=AF_UNIX\n\n\
-             # Excepted from the unprivileged baseline (§5a): this unit indexes the names of \
-             the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, \
-             because its seccomp rule answers openat2(2), which it walks the home with beneath \
-             a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID \
-             file of the person's grants their own rights alone, and NoNewPrivileges=yes.\n\n\
              [Install]\nWantedBy=graphical-session.target\n"
         );
     }
@@ -476,10 +528,13 @@ mod tests {
         use atomos_modulekit::rootfs::Rootfs;
 
         use super::install;
-        let app = |program: &str| Unit::App {
+        let app = |path: &str| Unit::App {
             identifier: "de.ts13.atomos.Test".to_owned(),
             description: "A test".to_owned(),
-            program: program.to_owned(),
+            program: Box::leak(Box::new(Program {
+                path: path.to_owned().leak(),
+                ..atomos_programs::CLOCKS
+            })),
             restarted_after: "2s".to_owned(),
         };
         for program in ["atomos-clocks", "+/usr/bin/atomos-clocks", ""] {

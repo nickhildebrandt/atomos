@@ -555,6 +555,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-archive",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",

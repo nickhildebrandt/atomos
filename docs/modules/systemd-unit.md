@@ -240,7 +240,7 @@ Every unit gets these, whatever the caller asked for:
 | `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
 | `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` | The kernel is not the service's business |
 | `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | `ProtectClock` is left out for a service granted `CAP_WAKE_ALARM`, which it would take away again, and for one granted the reading of the clock's discipline (`clock: ClockAccess::Read`, `SystemCallFilter=@clock` added), as it refuses even a reading -- with no `CAP_SYS_TIME` in the bounding set the kernel refuses every change; the clock's system calls stay outside `@system-service` and its device behind `DevicePolicy=closed` |
-| `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out |
+| `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out; left out for a program that opens files beneath a directory with `openat2(2)` and writes nowhere (below, "A program that opens beneath a directory") |
 | `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
 | `SystemCallArchitectures` | `native` | |
 | `SystemCallFilter` | `@system-service` | The set a well-behaved service uses, and nothing beyond it |
@@ -468,13 +468,37 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   - `Exception::ChangeFeed` (decision 0205): `fanotify_init` and
     `fanotify_mark` allowed beyond `@system-service` (systemd puts both in
     `@privileged`), which mark a person's home's whole file system for the
-    search's feed of its changes; `ProtectHome` *narrowed* to
+    search's feed of its changes; and `ProtectHome` *narrowed* to
     `read-only` rather than lifted, as the feed opens each home's mount point
-    where the mount table names it and writes none; and `RestrictSUIDSGID`
-    lifted, whose seccomp rule answers `openat2(2)`, the call it opens them
-    with, `ENOSYS` as a whole -- harmless where the unit writes nowhere
-    (`ProtectSystem=strict`, no writable path, `NoNewPrivileges=yes`), as
-    the feed's does and its test holds.
+    where the mount table names it and writes none. That it opens them with
+    `openat2(2)` is its program's, below.
+- **A program that opens beneath a directory** (REQ-PERM-280, roadmap
+  M0.512). systemd's `RestrictSUIDSGID=` cannot read the flags `openat2(2)`
+  holds in a struct, so its seccomp rule answers the call `ENOSYS` as a
+  whole (systemd.exec(5)), and a program that opens beneath a directory
+  through no link has no other way to. Whether a program does is no
+  caller's ask and no case: its crate declares `opens_beneath = true` in
+  `[package.metadata.atomos]`, the table of programs carries it
+  (`atomos_programs::Program::opens_beneath`), and atomos-conformance's
+  C-HARDENING-4 holds the declaration to the code -- declared exactly where
+  a crate the program links names `openat2` outside its tests, the two
+  wrappers of the call aside, each held to name it only within its own
+  `openat2`. A unit that runs such a program -- named by its row
+  (`ProgramManifest::program`) or by its path, as its start, a oneshot's
+  step or what runs before, after or on a reload, all under the one filter
+  -- then has `RestrictSUIDSGID=` left out of its walls, with the reason in
+  a comment where the line would be -- only where that costs no
+  protection: the unit runs as a user fixed in the image, never one of the
+  moment (`DynamicUser=` implies the directive whatever the unit says),
+  under `NoNewPrivileges=yes`, and writes nowhere but what is its own
+  unit's alone and gone when it stops (`ProtectSystem=strict`, no writable
+  path, no state or runtime directory, nothing of a person's or a
+  session's bound in), so that no set-user-ID file it could make is there
+  for another. `install` refuses any other unit of such a program
+  (`Walls::beneath_unlifted`) until the coordinator rules it a case with
+  its reason. The feed of a
+  home's changes is one today; a person's units lift the directive for the
+  same property ([desktop](desktop.md)).
 
 ### Only this module writes a unit
 

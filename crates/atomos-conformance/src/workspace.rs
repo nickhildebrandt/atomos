@@ -34,6 +34,16 @@ impl Member {
     pub(crate) fn path(&self) -> String {
         format!("{}/Cargo.toml", self.directory)
     }
+
+    /// What its `[package.metadata.atomos]` declares under `key`, the facts
+    /// of the program it builds among them (`atomos-programs`).
+    pub(crate) fn fact(&self, key: &str) -> Option<&toml::Value> {
+        self.manifest
+            .get("package")?
+            .get("metadata")?
+            .get("atomos")?
+            .get(key)
+    }
 }
 
 /// The workspace: its root manifest and its members, in the order of
@@ -246,6 +256,7 @@ mod tests {
             Some("atomos-b")
         );
         assert_eq!(workspace.holding("crates/bc/src/lib.rs"), None);
+        assert_eq!(a.fact("role"), None);
     }
 
     /// Verifies: REQ-CI-38. Technique: fault-injection. Oracle: specification

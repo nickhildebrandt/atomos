@@ -1010,6 +1010,7 @@ pub(crate) mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        opens_beneath: false,
     };
 
     #[test]

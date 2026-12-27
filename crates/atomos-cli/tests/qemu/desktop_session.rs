@@ -27,7 +27,9 @@
 //! in the person's home found by the shell's search provider (decision
 //! 0205, roadmap M22.48). In the person's session, a change of the
 //! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331).
+//! 0331); and the Archive Manager extracting beneath a folder of the
+//! person's under its own unit, which leaves `RestrictSUIDSGID=` out for
+//! the `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
 
 use std::path::Path;
 use std::time::Duration;
@@ -375,6 +377,30 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
     an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing(port, &key, &root);
+    nothing_failed_to_start(&plain(&machine.said()));
+}
+
+/// Verifies: REQ-PERM-280. Technique: scenario, with a fault injected (the
+/// baseline's `RestrictSUIDSGID=yes` laid back over the image's unit).
+/// Oracle: specification -- decision 0114's extraction beneath its
+/// destination -- and systemd.exec(5): `RestrictSUIDSGID=`'s rule answers
+/// `openat2(2)` `ENOSYS` whole.
+#[test]
+fn the_archive_manager_extracts_beneath_a_folder_of_its_person_s_under_its_own_unit() {
+    // Roadmap M0.512: the Archive Manager's batch under its app unit as the
+    // image writes it extracts each member's bytes, a set-user-ID member
+    // without its bit, refuses a member that climbs out and never writes
+    // through a link out; with RestrictSUIDSGID= laid back over the unit,
+    // the same extraction fails with ENOSYS.
+    use acceptance::extraction::the_archive_manager_extracts_beneath_its_destination_in_her_session;
+
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    nothing_failed_to_start(&said);
+    let root = at.join("keys/ssh-root");
+    the_archive_manager_extracts_beneath_its_destination_in_her_session(port, &key, &root);
     nothing_failed_to_start(&plain(&machine.said()));
 }
 

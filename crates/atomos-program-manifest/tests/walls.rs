@@ -10,9 +10,9 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_program_manifest::{
-    AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, Prefix, ProgramManifest, RENDER_NODES, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
+    GroupAccess, Helpers, Kind, Mounting, Network, PersonBus, Prefix, ProgramManifest,
+    RENDER_NODES, Restart, Root, Screen, Session, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -453,6 +453,200 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
             .because()
             .contains("ProcSubset=pid stays")
     );
+}
+
+/// The walls' line that leaves `RestrictSUIDSGID=` out for a program that
+/// opens beneath a directory and writes nowhere, as the compiler is to say
+/// it: the reason every such unit says, and why it costs a system unit
+/// nothing.
+fn beneath_left_out() -> String {
+    format!(
+        "# RestrictSUIDSGID= left out: {}; harmless, as it writes nowhere but what is its own \
+         unit's alone and gone when it stops -- ProtectSystem=strict, no writable path and no \
+         directory of its own -- so that no file it could make set-user-ID is there for \
+         another, and NoNewPrivileges=yes keeps whatever it runs from gaining by one.",
+        atomos_program_manifest::OPENS_BENEATH
+    )
+}
+
+/// Whether `program`'s walls hold the baseline's `RestrictSUIDSGID=yes`.
+fn restricts(program: &ProgramManifest) -> bool {
+    program
+        .walls()
+        .decided()
+        .iter()
+        .any(|line| line == "RestrictSUIDSGID=yes")
+}
+
+/// Verifies: REQ-PERM-280. Technique: decision table over the property
+/// and every way a unit writes -- none, a writable path, a state
+/// directory, a runtime directory, a place of the person's bound in, a
+/// session, the person's bus -- the user of the moment, and a case that
+/// lifts `NoNewPrivileges=` (decisions 0114 and 0205, roadmap M0.512).
+/// Oracle: systemd.exec(5): `RestrictSUIDSGID=`'s seccomp rule answers
+/// `openat2(2)` `ENOSYS` whole, and `DynamicUser=` implies it; the lift
+/// costs nothing only where no set-user-ID file the unit makes outlasts it
+/// and `NoNewPrivileges=yes` holds. A unit refused keeps the directive in
+/// its walls where its case does not lift it, as no unit of it is
+/// written.
+#[test]
+fn a_program_that_opens_beneath_writing_nowhere_has_restrict_suid_sgid_left_out_and_says_why() {
+    // The feed of a home's changes opens beneath with openat2 (its row of
+    // the table of programs), as its account of its own.
+    let feed = ProgramManifest {
+        user: User::Fixed("atomos-search-feed".to_owned()),
+        ..plain().program(&atomos_programs::SEARCH_FEED, &[])
+    };
+    const { assert!(atomos_programs::SEARCH_FEED.opens_beneath) };
+    assert!(feed.opens_beneath());
+    assert_eq!(feed.walls().beneath_unlifted(), None);
+    assert_eq!(
+        feed.walls().decided(),
+        baseline_as(|directive, value| match directive {
+            "RestrictSUIDSGID" => vec![beneath_left_out()],
+            _ => kept(directive, value),
+        })
+    );
+    // One that does not open beneath keeps the whole baseline, and has
+    // nothing to be refused: by the table, and as no program of atomos's.
+    for program in [
+        ProgramManifest {
+            user: User::Fixed("atomos-clocks".to_owned()),
+            ..plain().program(&atomos_programs::CLOCKS, &[])
+        },
+        plain().running(&["/usr/sbin/thing"]),
+    ] {
+        assert!(!program.opens_beneath(), "{program:?}");
+        assert_eq!(program.walls().beneath_unlifted(), None);
+        assert_eq!(program.walls().decided(), baseline_as(kept));
+    }
+    // A user of the moment carries the directive whatever its unit says.
+    let dynamic = ProgramManifest {
+        user: User::Dynamic,
+        ..feed.clone()
+    };
+    assert!(
+        dynamic
+            .walls()
+            .beneath_unlifted()
+            .is_some_and(|why| why.contains("a user fixed in the image")),
+        "{dynamic:?}"
+    );
+    assert!(restricts(&dynamic), "{dynamic:?}");
+    // A case that lifts NoNewPrivileges= leaves the lift a gain.
+    let uncontained = ProgramManifest {
+        exception: Some(Exception::ContainerHost),
+        ..feed.clone()
+    };
+    assert!(
+        uncontained
+            .walls()
+            .beneath_unlifted()
+            .is_some_and(|why| why.contains("NoNewPrivileges")),
+        "{uncontained:?}"
+    );
+    // Every way a unit writes somewhere is refused, each alone.
+    let mut writing = Vec::new();
+    let mut with = feed.clone();
+    with.writable = vec!["/var/lib/elsewhere".to_owned()];
+    writing.push(with);
+    let mut with = feed.clone();
+    with.directories.state = vec!["feed".to_owned()];
+    writing.push(with);
+    let mut with = feed.clone();
+    with.directories.runtime = vec!["feed".to_owned()];
+    writing.push(with);
+    let mut with = feed.clone();
+    with.persons_own = Some(atomos_program_manifest::PersonsOwn {
+        uid: 1000,
+        home: "/home/ada".to_owned(),
+        places: &atomos_programs::SHELL_HOME_PLACES,
+    });
+    writing.push(with);
+    let mut with = feed.clone();
+    with.session = Some(session(Screen::Text));
+    writing.push(with);
+    let mut with = feed.clone();
+    with.person_bus = Some(PersonBus {
+        uid: 1000,
+        at: "/run/kiosk/bus".to_owned(),
+    });
+    writing.push(with);
+    for program in writing {
+        assert!(
+            program
+                .walls()
+                .beneath_unlifted()
+                .is_some_and(|why| why.contains("writes somewhere")),
+            "{program:?}"
+        );
+        assert!(restricts(&program), "{program:?}");
+    }
+}
+
+/// Verifies: REQ-PERM-280. Technique: equivalence partitioning of the ways
+/// a manifest names a program its unit runs -- by its row, by its path as
+/// the start, as a oneshot's step, before the start, after it, once it has
+/// stopped and on a reload -- each with a program whose row says it opens
+/// beneath and one whose row does not (roadmap M0.512, review fix 2 of
+/// 2026-12-27). Oracle: the table of programs' rows: every program a unit
+/// runs is under the one seccomp filter, so that the row of each is read
+/// however it is named.
+#[test]
+fn a_program_of_atomos_s_own_named_by_its_path_opens_beneath_as_its_row_says() {
+    let feed = atomos_programs::SEARCH_FEED.path;
+    let clocks = atomos_programs::CLOCKS.path;
+    let fixed = |manifest: ProgramManifest| ProgramManifest {
+        user: User::Fixed("atomos-search-feed".to_owned()),
+        ..manifest
+    };
+    let named = |path: &str| {
+        let line = vec![path.to_owned(), "x".to_owned()];
+        let mut ways = vec![
+            plain().running(&[path, "serve"]),
+            ProgramManifest {
+                kind: Kind::Oneshot,
+                commands: vec![Command::of(&[path, "x"])],
+                ..plain()
+            },
+        ];
+        for field in 0..4 {
+            let mut way = plain().running(&["/usr/bin/true"]);
+            match field {
+                0 => way.start_before = vec![line.clone()],
+                1 => way.start_after = vec![line.clone()],
+                2 => way.stop_after = vec![line.clone()],
+                _ => way.reload.clone_from(&line),
+            }
+            ways.push(way);
+        }
+        ways.into_iter().map(fixed).collect::<Vec<_>>()
+    };
+    for way in named(feed) {
+        assert!(way.opens_beneath(), "{way:?}");
+        assert_eq!(way.walls().beneath_unlifted(), None, "{way:?}");
+        assert!(
+            way.walls().decided().contains(&beneath_left_out()),
+            "{way:?}"
+        );
+        // Started by its path and writing somewhere, it is refused as by
+        // its row.
+        let writing = ProgramManifest {
+            writable: vec!["/var/lib/elsewhere".to_owned()],
+            ..way.clone()
+        };
+        assert!(
+            writing
+                .walls()
+                .beneath_unlifted()
+                .is_some_and(|why| why.contains("writes somewhere")),
+            "{writing:?}"
+        );
+    }
+    for way in named(clocks) {
+        assert!(!way.opens_beneath(), "{way:?}");
+        assert!(restricts(&way), "{way:?}");
+    }
 }
 
 #[test]

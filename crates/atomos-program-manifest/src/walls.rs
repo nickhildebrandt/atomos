@@ -343,6 +343,14 @@ pub enum Mounting {
 /// somebody reading the image finds the exception rather than wondering why
 /// one unit is shorter than the others.
 ///
+/// One directive leaves a unit by what its program is rather than by a
+/// case: `RestrictSUIDSGID=`, for a program that opens files beneath a
+/// directory with `openat2(2)` ([`crate::ProgramManifest::opens_beneath`],
+/// its row of the table of programs, held to its crates' calls), where
+/// that costs no protection ([`crate::Walls::beneath_unlifted`]). It is no
+/// caller's ask either: the program's own code decides it, and the unit
+/// says why beside it.
+///
 /// [§12]: ../../../CONTRIBUTING.md
 /// [§5a]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -403,15 +411,11 @@ pub enum Exception {
     /// `@privileged` holds and `@system-service` leaves out; it opens
     /// each mount point the mount table names beneath `/home`, so
     /// `ProtectHome` is narrowed to `read-only` rather than lifted -- every
-    /// home there, and nothing of it writable; and it opens them with
-    /// `openat2(2)`, beneath a directory and following no link, which
-    /// `RestrictSUIDSGID=` answers `ENOSYS` as a whole -- its seccomp rule
-    /// cannot read the flags `openat2` holds in a struct (systemd.exec(5))
-    /// -- so that one is lifted. Harmless where the unit writes nowhere:
-    /// `ProtectSystem=strict`, no writable path and no directory of its
-    /// own, so no file it could make set-user-ID, and `NoNewPrivileges=`
-    /// keeps whatever it runs from gaining by one -- which its unit's test
-    /// holds.
+    /// home there, and nothing of it writable. That it opens them with
+    /// `openat2(2)`, beneath a directory and following no link, is no part
+    /// of the case: it is the program's, which its unit's walls read from
+    /// the table of programs as every program's
+    /// ([`crate::ProgramManifest::opens_beneath`]).
     ChangeFeed,
 }
 
@@ -427,9 +431,7 @@ impl Exception {
             // The realtime policies it sets, and the other users' processes
             // it reads of.
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
-            // The filter that answers openat2(2) ENOSYS whole.
-            Self::ChangeFeed => directive == "RestrictSUIDSGID",
-            Self::PacketFilter | Self::PacketFilterTable => false,
+            Self::ChangeFeed | Self::PacketFilter | Self::PacketFilterTable => false,
             // Every one, `NoNewPrivileges` with them: each container is
             // held to it by its own admission (`allowPrivilegeEscalation:
             // false` under the restricted standard), not by its host.
@@ -515,11 +517,7 @@ impl Exception {
                                  fanotify_init and fanotify_mark system calls, which \
                                  @system-service leaves out; has ProtectHome narrowed to \
                                  read-only, as it opens each home's mount point where the mount \
-                                 table names it; and has RestrictSUIDSGID lifted, because its \
-                                 seccomp rule answers openat2(2), which it opens them with \
-                                 beneath a directory and following no link, ENOSYS as a whole; \
-                                 harmless, as it writes nowhere -- ProtectSystem=strict, no \
-                                 writable path -- and NoNewPrivileges=yes"
+                                 table names it, and writes none of it"
                 .to_owned(),
         }
     }

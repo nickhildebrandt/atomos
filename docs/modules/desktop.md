@@ -390,12 +390,9 @@ app's Help opens, and **the browser** it opens in, offline.
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
     infrastructure, owning `de.ts13.atomos.Search` on the person's session
     bus, started with the graphical session and by that name, opening local
-    sockets alone (`RestrictAddressFamilies=AF_UNIX`), and a named case of
-    the unprivileged baseline's (`person::Exception::NamesIndex`):
-    `RestrictSUIDSGID=` lifted, which systemd enforces by answering every
-    `openat2(2)` `ENOSYS` -- the call the walk opens each directory beneath
-    the home with -- harmless for a unit of the person's, whose set-user-ID
-    file grants the person's own rights alone, under `NoNewPrivileges=yes`;
+    sockets alone (`RestrictAddressFamilies=AF_UNIX`), with
+    `RestrictSUIDSGID=` left out, as for every program of a person's unit
+    that opens beneath a directory (below);
     its hidden entry,
     `de.ts13.atomos.Search.desktop`, declares it the shell's provider of the
     overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
@@ -408,8 +405,26 @@ app's Help opens, and **the browser** it opens in, offline.
     local socket since systemd 256), 64 at once in all; an account of its
     own, `atomos-search-feed`, whose one capability is `CAP_SYS_ADMIN`,
     reaching no network, with fanotify's two calls beyond `@system-service`,
-    `/home` read-only rather than hidden, and `RestrictSUIDSGID=` lifted for
-    `openat2(2)`.
+    `/home` read-only rather than hidden, and `RestrictSUIDSGID=` left out
+    for the `openat2(2)` it opens them with
+    ([systemd-unit](systemd-unit.md), "A program that opens beneath a
+    directory").
+- **A person's units of programs that open beneath a directory**
+  (REQ-PERM-280, roadmap M0.512): a unit of the person's service manager
+  -- an app's or a service's of the session's infrastructure -- names its
+  program by its row of the table of programs, and where that row says the
+  program opens files beneath a directory with `openat2(2)`
+  (`opens_beneath`, which atomos-conformance's C-HARDENING-4 holds to the
+  program's crates' calls), `RestrictSUIDSGID=` is left out of the unit,
+  with the reason in a comment where its line would be: systemd's rule for
+  it answers that call `ENOSYS` as a whole. Harmless for a unit of the
+  person's: a set-user-ID or set-group-ID file it makes grants no more
+  than the person's own user and groups, which any program of theirs may
+  grant so anyway, and `NoNewPrivileges=yes` keeps whatever it runs from
+  gaining by one. The Archive Manager, which
+  extracts every member beneath its destination by `openat2` alone
+  (decision 0114), and the search service are such programs today; the
+  Archive Manager's reader, a helper it starts, runs in its unit.
 
 ### What the scan service may reach, and why
 
@@ -782,14 +797,16 @@ what not yet -- the stand-in key beside the store until the login daemon
 hands the session's key over -- is decision 0242's.
 
 **The feed of a home's changes** runs under the whole baseline but three
-directives, its case `Exception::ChangeFeed`: an account of its own,
+directives, two its case's (`Exception::ChangeFeed`) and one its
+program's: an account of its own,
 `atomos-search-feed`, never root, whose one capability is `CAP_SYS_ADMIN`,
 ambient and bounding, which alone may mark a whole file system
 (`FAN_MARK_FILESYSTEM`) and which it gives up once the mark is made;
 `fanotify_init` and `fanotify_mark` allowed beyond `@system-service`
 (systemd puts both in `@privileged`); `ProtectHome=read-only` instead of
 `yes`, so that it opens each home's mount point where the mount table names
-it and writes none; and `RestrictSUIDSGID=` lifted, whose seccomp rule
+it and writes none; and, its program's row saying it opens beneath a
+directory, `RestrictSUIDSGID=` left out of its walls, whose seccomp rule
 answers `openat2(2)` -- which it opens them with, beneath a directory and
 following no link -- `ENOSYS` as a whole. A user of the moment would carry
 that rule whatever its unit said (`DynamicUser=` implies it), hence the

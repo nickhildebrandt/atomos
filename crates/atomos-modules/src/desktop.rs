@@ -1210,10 +1210,9 @@ pub fn alarms_unit() -> Unit {
         name: ALARMS_UNIT_NAME.to_owned(),
         description: "The Clocks' alarms and timers, rung while the Clocks are closed".to_owned(),
         bus_name: ALARMS_BUS_NAME.to_owned(),
-        program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
+        program: &atomos_programs::CLOCKS_ALARMS,
         arguments: Vec::new(),
         local_sockets_only: false,
-        excepted: None,
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -1283,10 +1282,9 @@ pub fn secrets_unit() -> Unit {
         name: SECRETS_UNIT_NAME.to_owned(),
         description: "The person's secrets, atomos's own Secret Service".to_owned(),
         bus_name: SECRETS_BUS_NAME.to_owned(),
-        program: atomos_programs::SECRET_SERVICE.path.to_owned(),
+        program: &atomos_programs::SECRET_SERVICE,
         arguments: Vec::new(),
         local_sockets_only: false,
-        excepted: None,
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1359,11 +1357,12 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
 /// [`SEARCH_FEED_NAME`], whose one capability is `CAP_SYS_ADMIN`, ambient,
 /// which alone may mark a whole file system, and which it gives up once the
 /// mark is made; no socket of its own at all, its connection handed to it;
-/// under the baseline, with the calls of fanotify, every home there to be
-/// opened, none written, and `openat2(2)` there to open them with
-/// ([`Exception::ChangeFeed`]). It writes nowhere -- no directory of its
-/// own, no writable path -- which is what makes the lift harmless. One
-/// thread.
+/// under the baseline, with the calls of fanotify and every home there to
+/// be opened, none written ([`Exception::ChangeFeed`]); and, as it opens
+/// them with `openat2(2)` (its row of the table of programs,
+/// [`ProgramManifest::opens_beneath`]), `RestrictSUIDSGID=` left out of its
+/// walls, harmless as it writes nowhere -- no directory of its own, no
+/// writable path -- which the unit writer holds. One thread.
 #[must_use]
 pub fn search_feed() -> Service {
     let program = ProgramManifest {
@@ -1379,13 +1378,14 @@ pub fn search_feed() -> Service {
         restart: Restart::Never,
         // An account of its own rather than a user of the moment: systemd
         // lays `RestrictSUIDSGID=` on every unit of a user of the moment
-        // (`DynamicUser=` implies it), which the case lifts.
+        // (`DynamicUser=` implies it), which its walls leave out for the
+        // openat2(2) it opens the homes with.
         user: User::Fixed(SEARCH_FEED_NAME.to_owned()),
         ..ProgramManifest::new(
             SEARCH_FEED_NAME,
             "Feed a person's search service the changes of their home",
         )
-        .running(&[atomos_programs::SEARCH_FEED.path])
+        .program(&atomos_programs::SEARCH_FEED, &[])
         .reaching(Network::None)
         .excepted(Exception::ChangeFeed)
     };
@@ -1414,10 +1414,9 @@ pub fn search_unit() -> Unit {
         name: SEARCH_UNIT_NAME.to_owned(),
         description: "The person's search of their files' names".to_owned(),
         bus_name: SEARCH_BUS_NAME.to_owned(),
-        program: atomos_programs::SEARCH.path.to_owned(),
+        program: &atomos_programs::SEARCH,
         arguments: vec!["serve".to_owned()],
         local_sockets_only: true,
-        excepted: Some(person::Exception::NamesIndex),
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
             "shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
@@ -1566,7 +1565,7 @@ fn units() -> Vec<Unit> {
     let apps = apps().into_iter().map(|app| Unit::App {
         identifier: app.identifier.unwrap_or_default().to_owned(),
         description: format!("{}, an app of the atomos Desktop", app.name),
-        program: app.path.to_owned(),
+        program: app,
         restarted_after: RESTARTED_AFTER.to_owned(),
     });
     let session = Unit::Session {

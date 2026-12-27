@@ -50,6 +50,10 @@ fn read(path: &Path) -> Manifest {
 }
 
 /// What a package declares of its one program.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each fact of the crate's manifest that is true or false, as it declares them"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Declared {
     name: String,
@@ -65,10 +69,11 @@ struct Declared {
     carried: bool,
     tested_on_machines: bool,
     profile: String,
+    opens_beneath: bool,
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 10] = [
+const FACTS: [&str; 11] = [
     "role",
     "host",
     "identifier",
@@ -79,6 +84,7 @@ const FACTS: [&str; 10] = [
     "tested_on_machines",
     "profile",
     "licence",
+    "opens_beneath",
 ];
 
 /// The program `package` declares, of its one binary `name`, or none for a
@@ -188,6 +194,7 @@ fn declared(
         carried: truth("carried", true)?,
         tested_on_machines: truth("tested_on_machines", false)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
+        opens_beneath: truth("opens_beneath", false)?,
     })
     .map(Some)
 }
@@ -299,7 +306,8 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
              desktop: {desktop},\n    needs: &[{needs}],\n    carried: {carried},\n    \
-             tested_on_machines: {tested_on_machines},\n    profile: {profile:?},\n}};\n",
+             tested_on_machines: {tested_on_machines},\n    profile: {profile:?},\n    \
+             opens_beneath: {opens_beneath},\n}};\n",
             name = declared.name,
             package = declared.package,
             directory = declared.directory,
@@ -311,6 +319,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             carried = declared.carried,
             tested_on_machines = declared.tested_on_machines,
             profile = declared.profile,
+            opens_beneath = declared.opens_beneath,
         );
     }
     text.push_str(
@@ -444,6 +453,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.package, declared.package);
         assert_eq!(program.role, declared.role);
         assert_eq!(program.identifier, declared.identifier.as_deref());
+        assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(
             program
                 .needs
@@ -514,7 +524,7 @@ fn the_facts_of_every_program_hold_together() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 16] = [
+const REFUSALS: [(&str, bool, &str); 17] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -570,6 +580,11 @@ const REFUSALS: [(&str, bool, &str); 16] = [
         "role = \"app\"\ntested_on_machines = \"yes\"\n",
         true,
         "`tested_on_machines`, which is true or false",
+    ),
+    (
+        "role = \"app\"\nopens_beneath = \"yes\"\n",
+        true,
+        "`opens_beneath`, which is true or false",
     ),
     (
         "role = \"app\"\ntested_on_machines = true\n",

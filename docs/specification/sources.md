@@ -132,7 +132,7 @@ entered by the block that adds it.
 | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md) | amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | in force | owed: DESKTOP |
 | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | amended 2026-12-21 | in force in part; superseded in part by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | REQ-DEP-5; owed: DESKTOP, DEP |
 | [0113](../decisions/0113-the-graphics-exception-crate.md) | amended 2026-12-22 | in force | REQ-CI-419, REQ-CI-523, REQ-CI-524, REQ-CI-525; owed: DESKTOP |
-| [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-SEC-25; owed: DESKTOP, FORMAT, SEC |
+| [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-PERM-280, REQ-SEC-25; owed: DESKTOP, FORMAT, SEC |
 | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended 2026-12-24 | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162; owed: RELEASE |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-21 | in force | REQ-PERM-100, REQ-PERM-101; owed: DESKTOP |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
@@ -173,7 +173,7 @@ entered by the block that adds it.
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
 | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | amended 2026-12-24 | in force | owed: DESKTOP, SEC |
-| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
+| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75, REQ-PERM-280; owed: DESKTOP |
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | amended 2026-12-24 | in force | owed: DESKTOP |
@@ -2407,6 +2407,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-PERM-52, REQ-PERM-53; owed: SEC |
 | CONTRIBUTING §12 "Every daemon atomos enables is hardened, by a drop-in" | - | in force | owed: SEC |
 | CONTRIBUTING §12 "Two directives, decided" | - | in force | REQ-PERM-53; owed: SEC |
+| CONTRIBUTING §12 "A directive left out by what the program is" | - | in force | REQ-PERM-280; owed: SEC |
 | CONTRIBUTING §12 "Module loading stays open — a guarantee given up, on purpose" | amended 2026-12-20 | in force | owed: SEC, PERIPHERAL |
 | CONTRIBUTING §12a | - | in force | owed: MODULE, BUILD |
 | CONTRIBUTING §12a "Neutralise, never delete" | amended 2026-12-26 | in force | REQ-BUILD-718; owed: MODULE, BUILD |

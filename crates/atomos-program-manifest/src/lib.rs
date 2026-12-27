@@ -26,7 +26,7 @@
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
-//! | The baseline | [`BASELINE`] |
+//! | The baseline | [`BASELINE`], [`OPENS_BENEATH`] |
 //! | The compiler | [`Walls`] |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
@@ -49,7 +49,7 @@ use std::num::NonZeroU8;
 use atomos_programs::Program;
 
 pub use addresses::{Group, Prefix};
-pub use baseline::BASELINE;
+pub use baseline::{BASELINE, OPENS_BENEATH};
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
@@ -399,6 +399,48 @@ impl ProgramManifest {
             .into_iter()
             .chain(self.start.iter().cloned())
             .collect()
+    }
+
+    /// Whether it opens files beneath a directory with `openat2(2)`: what
+    /// the entry in the table of atomos's programs says
+    /// ([`Program::opens_beneath`], declared with its crate and held to the
+    /// calls its crates make) of any program its unit runs -- its own, by
+    /// its row or by its path, each step of a oneshot's, and what runs
+    /// before, after and on a reload, all under the one filter -- so that
+    /// no way of naming a program of atomos's own passes the property by;
+    /// never for a program that is not atomos's own, whose calls nothing
+    /// here knows. Its walls leave `RestrictSUIDSGID=` out for it
+    /// ([`Walls::decided`]), where that costs no protection
+    /// ([`Walls::beneath_unlifted`]).
+    #[must_use]
+    pub fn opens_beneath(&self) -> bool {
+        self.programs_run().any(|path| {
+            atomos_programs::PROGRAMS
+                .iter()
+                .any(|program| program.path == path && program.opens_beneath)
+        })
+    }
+
+    /// The path of every program its unit runs: its start's, each step's
+    /// of a oneshot, and what runs before it, after it, once it has
+    /// stopped and on a reload -- each line's first word.
+    fn programs_run(&self) -> impl Iterator<Item = &str> {
+        let own = self.own.map(|program| program.path);
+        let started = self.own.is_none().then(|| self.start.first()).flatten();
+        own.into_iter().chain(started.map(String::as_str)).chain(
+            self.commands
+                .iter()
+                .filter_map(|command| command.argv.first())
+                .chain(
+                    self.start_before
+                        .iter()
+                        .chain(&self.start_after)
+                        .chain(&self.stop_after)
+                        .chain(std::iter::once(&self.reload))
+                        .filter_map(|line| line.first()),
+                )
+                .map(String::as_str),
+        )
     }
 
     /// What it may reach.

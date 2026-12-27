@@ -154,6 +154,10 @@ impl Datum {
 
 /// A program of atomos's own: one binary target of the workspace, as its
 /// crate's manifest declares it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each fact of the crate's manifest that is true or false, as it declares them"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
     /// Its name, as it is installed: the binary target's.
@@ -188,6 +192,15 @@ pub struct Program {
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
+    /// Whether it opens files beneath a directory with `openat2(2)`
+    /// (`RESOLVE_BENEATH`, through no link: decisions 0114 and 0205) -- in
+    /// its own crate or in one it links. Declared as `opens_beneath`, and
+    /// held to what its crates' code calls by atomos-conformance's
+    /// C-HARDENING-4: the unit builders read it, as systemd's
+    /// `RestrictSUIDSGID=` answers that call `ENOSYS` whole (its seccomp
+    /// rule cannot read the flags `openat2` holds in a struct,
+    /// systemd.exec(5)).
+    pub opens_beneath: bool,
 }
 
 /// Where the icons of the `hicolor` theme are (the Icon Theme
@@ -427,6 +440,7 @@ mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        opens_beneath: false,
     };
 
     /// Requirement: each kind of data a program carries is laid where the

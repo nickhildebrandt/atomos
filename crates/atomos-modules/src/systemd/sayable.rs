@@ -114,6 +114,12 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_effects(service) {
         return Some(problem);
     }
+    // A program that opens beneath a directory has `RestrictSUIDSGID=`
+    // left out of its walls, which costs a system unit nothing only where
+    // it writes nowhere (REQ-PERM-280).
+    if let Some(problem) = service.program.walls().beneath_unlifted() {
+        return Some(problem.to_owned());
+    }
     if service.program.private_devices
         && (!service.program.devices.is_empty() || service.program.session.is_some())
     {
