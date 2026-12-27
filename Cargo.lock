@@ -536,6 +536,7 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
