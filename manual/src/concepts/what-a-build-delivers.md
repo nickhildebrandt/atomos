@@ -182,8 +182,9 @@ a step or a recipe fails, and says which.
 ## Programs of atomos's own
 
 An image carries programs of atomos's own: `atomos-init`, which becomes the
-first process of the image's system, the time service `atomos-time`, and
-others that a configuration needs, such as `atomos-keyring`, which opens
+first process of the image's system, the time service `atomos-time`,
+atomos Setup, `atomos-setup`, which installs the machine from an installer
+medium, and others that a configuration needs, such as `atomos-keyring`, which opens
 the machine's vault, `atomos-trial-generator`, which lays a version on
 trial's settings over the units that stop the machine, or
 `atomos-connection-table`, which sizes the connection table by the
@@ -196,7 +197,7 @@ which gathers the desktop beside them; lays the manual beside them with
 `. ci/release-flags.sh; release_lay "$PWD" target`; and names the one
 directory they are in with `--programs target/release`.
 
-Every build reads the init and the time service; it asks for each other
+Every build reads the init, the time service and atomos Setup; it asks for each other
 program only where the configuration needs it, and one that is not there
 is named with the directory it was looked for in and the command that
 builds it. Each program is checked
