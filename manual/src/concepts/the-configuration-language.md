@@ -189,7 +189,12 @@ loops, conditions or filters in a configuration. What comes out is a
 configuration with nothing left to look up, and everything after it reads
 that same configuration: the checks, the plan, the keys of the build cache
 and the build record. Nothing is filled on the machine itself: no command
-runs at boot to find something out.
+runs at boot to find something out. Once means once for the command: a
+project is read, its files' variables filled and its machines put together
+once in a run, however many machines it validates or builds, so a command
+whose output moves -- a date, a counter -- gives every machine of the run
+the same value, and a machine's file that is not there is refused at the
+project's line that names it.
 
 This is a phase of its own, not a convenience, because a value looked up
 late can be looked up differently twice in one build. Two modules that read
