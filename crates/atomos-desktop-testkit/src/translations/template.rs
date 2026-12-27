@@ -53,6 +53,16 @@ impl Template {
         &self.domain
     }
 
+    /// The template's file as the blessing writes it: the mark of a
+    /// generated file ([`super::generated_mark`]), then
+    /// [`Template::catalogue`]'s text.
+    #[must_use]
+    pub fn written(&self) -> Vec<u8> {
+        let mut written = super::generated_mark(&self.domain).into_bytes();
+        written.extend(self.catalogue().po());
+        written
+    }
+
     /// The template as a catalogue: its header, as `xgettext` writes one
     /// without dates -- with the `Plural-Forms` line it adds where a message
     /// has a plural -- then its messages, each untranslated.
