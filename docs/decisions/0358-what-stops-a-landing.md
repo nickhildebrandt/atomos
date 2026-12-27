@@ -46,6 +46,39 @@ to REQ-CI-781
 > number of commits: its own block is roadmap M0.440 (00-commitperunit,
 > the coordinator's ruling of 2026-12-25), before the next train's gate.
 
+> **Amended 2026-12-26** (the coordinator's brief commitperunit, roadmap
+> M0.440): **a stage whose work is the change's size is judged for that
+> work.** The commit stage judges each commit since the base and the
+> secrets stage reads each file and version the change wrote, so a train
+> of a hundred commits does a hundred times a lane's work. Such a stage
+> keeps how many units it did beside its times (an eighth field of
+> `stages.tsv`), and rule 3 holds it to its level *for that work*: the
+> times its held runs took at each count they did, never falling as the
+> work grows (the isotonic regression under absolute deviations), read
+> between two counts on the line through them -- a fixed start and a time
+> per unit. More than twice that level in two runs of one tree fails, the
+> owner's rule for the same work -- twice the stage's time for that work,
+> which with a fixed start is more than twice its time per unit. A run of
+> less work than its level's runs did is held to the fewest's level -- less
+> work never takes more time -- and one of more to the line through its
+> lowest and its highest level, never below the highest, up to five spans
+> of its held counts (the most less the fewest) above the most; beyond
+> that the line is extrapolated too far to
+> judge by, and the run is kept, said `new` and judged by nothing, as a
+> fresh machine's run is (the coordinator's ruling of 2026-12-26 on the
+> review of commitperunit, finding 1; [measurement
+> 0437](../measurements/0437-a-stage-s-time-for-its-work.md)). The cause
+> the brief named was also not the whole: of the 43 slow-again verdicts of the commit stage in M0.436's replay, every one
+> matched to its gate's log (30) was a run that judged no commit but a
+> staged change, whose time was the whole working tree's `git status`
+> (1.9 s of the processor on a tree a build VM was just given, measured
+> 2026-12-26) against levels of runs that judged commits; the stage now
+> reads only the language lists' state of the tree, 0.06 s. Replayed over
+> the gates' logs of 2026-12-22 to 26 (measurement 0437), the commit stage's
+> 1,475 runs of commits on sixteen build VMs were slow 257 times by one
+> level and 7 by the level for their work; the secrets stage's 5,188 runs
+> 343 and 98 times.
+
 ## Context
 
 Blocks waited for landing longer than they took to build

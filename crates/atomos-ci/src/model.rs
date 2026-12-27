@@ -220,11 +220,61 @@ impl Stage {
     pub fn compiles(self) -> bool {
         !self.runs_in(Tier::Commit)
     }
+
+    /// What the stage's work is counted in, where its work is the change's
+    /// size: the commit stage judges each commit since the base, the
+    /// secrets stage reads each file and version the change wrote (in the
+    /// release tier every file, which its level there follows) -- a
+    /// train of a hundred commits does a hundred times a lane's work, and
+    /// its time is judged for that work ([`crate::judge::counted`], roadmap
+    /// M0.440). Two stages that compile have work of the change's size too:
+    /// `affected` runs the tests of the crates a block changed and of those
+    /// depending on them, and `flakes` those of what changed since the last
+    /// release. They need no count yet, as a stage that compiles is said
+    /// slow and never failed for its time ([`crate::times::Timed::fails`]);
+    /// before roadmap M0.213 lets their time fail a run, they say what they
+    /// ran and are judged for it, or a train of forty crates is judged
+    /// against a level of one. Every other stage reads, or builds, the
+    /// whole tree whatever the change -- `coverage` too, which builds and
+    /// runs every fixed test and judges the change's lines alone -- and its
+    /// moving level follows the tree's growth.
+    #[must_use]
+    pub fn counted(self) -> Option<Unit> {
+        match self {
+            Self::Commit => Some(Unit {
+                one: "commit",
+                many: "commits",
+            }),
+            Self::Secrets => Some(Unit {
+                one: "file or version",
+                many: "files and versions",
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for Stage {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.word())
+    }
+}
+
+/// What a stage's work is counted in ([`Stage::counted`]), as its words say
+/// one and many of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unit {
+    /// One of it: `commit`.
+    pub one: &'static str,
+    /// Many of it, or none: `commits`.
+    pub many: &'static str,
+}
+
+impl Unit {
+    /// `count` of it, in words: `1 commit`, `40 commits`.
+    #[must_use]
+    pub fn of(self, count: u64) -> String {
+        format!("{count} {}", if count == 1 { self.one } else { self.many })
     }
 }
 
@@ -334,6 +384,48 @@ mod tests {
         assert!(Stage::Fuzz.tiers().is_empty() && Stage::Mutation.tiers().is_empty());
         assert!(!Stage::Docs.compiles() && Stage::Clippy.compiles() && Stage::Fuzz.compiles());
         assert!(Stage::Replay.compiles());
+    }
+
+    // Requirement: a stage whose work is the change's size says what its
+    // work is counted in, and only such a stage (roadmap M0.440): the
+    // commit stage's commits, the secrets stage's files and versions; the
+    // other stages of stage 1 read the whole tree; `affected` and `flakes`,
+    // whose tests are the change's, count nothing yet only because they
+    // compile, and a compiling stage's time is never failed. Technique:
+    // equivalence partitions over every stage. Oracle: the stages' own
+    // work, read in `commits.rs`, `secrets.rs` and `ci/legacy.sh`'s
+    // `affected_crates`, and the review of commitperunit, finding 2.
+    #[test]
+    fn a_stage_whose_work_is_the_change_s_size_says_its_unit() {
+        let counted: Vec<(&str, String, String)> = Stage::ALL
+            .into_iter()
+            .filter_map(|stage| {
+                let unit = stage.counted()?;
+                Some((stage.word(), unit.of(1), unit.of(40)))
+            })
+            .collect();
+        assert_eq!(
+            counted,
+            [
+                ("commit", "1 commit".to_owned(), "40 commits".to_owned()),
+                (
+                    "secrets",
+                    "1 file or version".to_owned(),
+                    "40 files and versions".to_owned()
+                ),
+            ]
+        );
+        let unit = Stage::Commit.counted().expect("counted");
+        assert_eq!(unit.of(0), "0 commits");
+        // Counted by nothing, and so to stay only while their time is said
+        // and never failed: the precondition of roadmap M0.213.
+        for stage in [Stage::Affected, Stage::Flakes] {
+            assert!(
+                stage.counted().is_none() && stage.compiles(),
+                "{}",
+                stage.word()
+            );
+        }
     }
 
     #[test]

@@ -187,6 +187,10 @@ pub const DRIVER: &str = "ATOMOS_CI_DRIVER";
 pub const TREE: &str = "ATOMOS_CI_TREE";
 /// The file a legacy stage writes its skips to, which the driver hands it.
 pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
+/// The file a job of the driver's own writes how many units of work it did
+/// to, where its stage counts them ([`crate::model::Stage::counted`]),
+/// which the driver hands it.
+pub const WORK: &str = "ATOMOS_CI_WORK";
 /// The cores the ledger granted a legacy stage, which the driver hands it.
 pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
 
@@ -202,7 +206,7 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 16] = [
+pub const OF_THE_DRIVER: [&str; 17] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     TIER,
@@ -213,6 +217,7 @@ pub const OF_THE_DRIVER: [&str; 16] = [
     DRIVER,
     TREE,
     SKIPS,
+    WORK,
     JOB_CORES,
     crate::process::REAPER,
     crate::obsolete::VARIABLE,
