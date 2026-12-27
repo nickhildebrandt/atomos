@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, wire as wired};
+use atomos_config::expectations::{derive, fresh_run, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
@@ -120,6 +120,10 @@ const REFUSED_A_STEP: &str = "refused a step of ";
 /// to the console: its program's name and its process's number,
 /// `atomos-time[512]: `.
 const ON_THE_CONSOLE: &str = "atomos-time[";
+
+/// The seconds of `service-manager run`'s one deadline: a run under way
+/// waited out and the test's own, with a loaded host's minute.
+const RUN_WITHIN: u32 = 60;
 
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
@@ -359,8 +363,9 @@ fn kept_for_by_its_unit() -> String {
 ///
 /// The run's lines are the unit's (`_SYSTEMD_UNIT=`) after a cursor taken
 /// before its start, its timer stopped so that no other run is among them,
-/// read once `systemctl start` has seen the run end and `journalctl --sync`
-/// has had journald write what it was sent before. Never by the run's
+/// read once the run of its own begun after the drop-in has ended
+/// (`service-manager run`, [`fresh_run`]) and `journalctl --sync` has had
+/// journald write what it was sent before. Never by the run's
 /// invocation: journald learns `_SYSTEMD_INVOCATION_ID` from the writer's
 /// control group in its `/proc` as it reads the stream's first line, which
 /// a program that ended before journald came to it no longer has, while
@@ -385,6 +390,9 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
              \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
+    // A run of its own, begun after the drop-in, one its timer began before
+    // waited out (`service-manager run`, [`fresh_run`]); read by the unit.
+    let started = fresh_run::started(&unit, RUN_WITHIN);
     let lines = as_root(
         port,
         root,
@@ -392,13 +400,22 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
              '^ExecStart=' >&2; journalctl --sync && cursor=$(journalctl --quiet --lines=0 \
              --show-cursor | sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] || {{ echo 'no \
-             cursor of the journal before the run' >&2; exit 1; }}; systemctl start {unit}; \
-             journalctl --sync && {}",
+             cursor of the journal before the run' >&2; exit 1; }}; {started}; \
+             run=${{run##*InvocationID=}}; printf 'run=%s\\n' \"$run\"; journalctl --sync && {}",
             entries::command(
                 &format!("--after-cursor=\"$cursor\" _SYSTEMD_UNIT={unit}"),
                 &["_PID", "_SYSTEMD_INVOCATION_ID"]
             )
         ),
+    );
+    let run = lines
+        .lines()
+        .find_map(|line| line.strip_prefix("run="))
+        .unwrap_or_default();
+    assert_eq!(
+        run.len(),
+        32,
+        "the retention's unit was not started for a run of its own:\n{lines}"
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
     (result.trim().to_owned(), lines)
