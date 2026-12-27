@@ -25,7 +25,7 @@ fn exercise(data: &[u8]) {
     let ended = loop {
         match tcp::read(&mut stream) {
             Ok(Some(message)) => {
-                assert!(message.len() <= tcp::LONGEST);
+                assert!(message.len() <= atomos_dns::message::LONGEST);
                 tcp::write(&mut again, &message).expect("a message read is one written");
             }
             Ok(None) => break true,
