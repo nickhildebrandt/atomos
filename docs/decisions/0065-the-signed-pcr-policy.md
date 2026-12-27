@@ -75,6 +75,30 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   the vault's passphrase, SSH's sealing units, the update floor's and
 >   brake's -- go with the blocks that replace them.
 
+> **Amended 2026-12-23** (D-20261223-0242, by
+> [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as
+> amended): **the vault's seal is atomos's own object under the moment**,
+> not a `systemd-creds` credential. atomos Setup seals it once, at
+> installation, as a TPM sealed data object whose `authPolicy` is the
+> moment of the machine's next start, through `atomos_tpm::vault::seal`;
+> the keyring's two units open it themselves. So:
+> - The role "early vault opener" is the vault opener, `VaultOpener`: the
+>   keyring's unit and the early unit, each written through it. The
+>   keyring's seal and mark of the vault's passphrase are gone, and with
+>   them two of the units above that opened the TPM without a role.
+> - The check of "every later sealed secret" by its headers (below, the
+>   amendment of 2026-12-21) does not apply to the vault: the keyring loads
+>   the seal under the storage key and holds its kind, attributes and
+>   policy to the vault's seal's before the TPM is asked to open it.
+>   `atomos_init::sealed_key` checks the SSH host key's credential alone.
+> - `PolicyAuthorize` takes a policy reference as a parameter of the
+>   moment (`Moment::referenced`), empty as `systemd-measure` signs; a
+>   later policy -- the minimum version's (M9.19) -- may take approvals
+>   under a reference of its own.
+> - The seal is worked out for PCR 7 and PCR 12 as the next start holds
+>   them, not read from the TPM while Setup runs, and its digest is held
+>   to the TPM's own trial session before anything is sealed.
+
 > **Amended 2026-12-22** by [decision 0260](0260-atomos-setup-the-uki-s-second-profile.md):
 > every UKI carries two profiles, the system's and atomos Setup's; PCR 11
 > is worked out and signed for the first alone, and `.pcrsig` is one of its

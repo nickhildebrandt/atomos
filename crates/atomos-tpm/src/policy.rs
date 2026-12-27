@@ -32,7 +32,7 @@
 //! [`Moment::steps`].
 
 use atomos_cryptography::digest::Sha256;
-use atomos_cryptography::tpm::{Authorization, SHA256_BANK, Step, Tpm, attribute};
+use atomos_cryptography::tpm::{Authorization, SHA256_BANK, Step, Tpm, Trial, attribute};
 use atomos_init::sealed_key::{BOUND, POLICED};
 
 use crate::Error;
@@ -167,21 +167,48 @@ impl PolicyKey {
 }
 
 /// The moment of decision 0065, for one machine: the image's PCR-policy
-/// key, and the values PCR 7 and PCR 12 are bound to.
+/// key, the reference its approvals are made under, and the values PCR 7
+/// and PCR 12 are bound to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Moment {
     /// The image's PCR-policy key.
     key: PolicyKey,
     /// PCR 7's value: the Secure Boot state and db the object is bound to.
     secure_boot: [u8; 32],
+    /// The `policyRef` the key's approvals of PCR 11 are taken under: empty,
+    /// as systemd-measure signs them (`.pcrsig`), unless
+    /// [`Moment::referenced`] names another.
+    reference: Vec<u8>,
 }
 
 impl Moment {
     /// The moment `key` signs PCR 11 for, under PCR 7 at `secure_boot` and
-    /// PCR 12 at noughts.
+    /// PCR 12 at noughts, its approvals taken under the empty reference.
     #[must_use]
     pub fn new(key: PolicyKey, secure_boot: [u8; 32]) -> Self {
-        Self { key, secure_boot }
+        Self {
+            key,
+            secure_boot,
+            reference: Vec::new(),
+        }
+    }
+
+    /// The same moment, the key's approvals taken under `reference` alone:
+    /// an approval made under another reference -- the empty one of a
+    /// `.pcrsig` among them -- satisfies none of it (TPM 2.0 Part 3,
+    /// §23.16).
+    #[must_use]
+    pub fn referenced(self, reference: &[u8]) -> Self {
+        Self {
+            reference: reference.to_vec(),
+            ..self
+        }
+    }
+
+    /// The reference its approvals are taken under.
+    #[must_use]
+    pub fn reference(&self) -> &[u8] {
+        &self.reference
     }
 
     /// The moment as this machine's TPM is in it: PCR 7 as it is now, PCR 12
@@ -227,8 +254,8 @@ impl Moment {
             .collect()
     }
 
-    /// The policy's digest: `PolicyAuthorize` by the key's name, the
-    /// reference empty, then `PolicyPCR` over [`BOUND`] at their values.
+    /// The policy's digest: `PolicyAuthorize` by the key's name under the
+    /// moment's reference, then `PolicyPCR` over [`BOUND`] at their values.
     #[must_use]
     pub fn digest(&self) -> [u8; 32] {
         // PolicyAuthorize: PolicyUpdate(CC, keyName, policyRef) from a
@@ -239,20 +266,39 @@ impl Moment {
         authorised.update(&self.key.name());
         let mut referenced = Sha256::new();
         referenced.update(&authorised.finish());
+        referenced.update(&self.reference);
         let authorised = referenced.finish();
         policy_pcr(&authorised, &pcrs(BOUND), &self.bound())
     }
 
+    /// The same policy as a trial session takes it, every value given: what
+    /// the TPM works [`Moment::digest`] out from by itself
+    /// (`atomos_cryptography::tpm::Tpm::trial`).
+    #[must_use]
+    pub fn trial(&self) -> Vec<Trial> {
+        vec![
+            Trial::Authorise {
+                modulus: self.key.modulus.clone(),
+                reference: self.reference.clone(),
+            },
+            Trial::Pcrs {
+                pcrs: pcrs(BOUND),
+                values: self.bound(),
+            },
+        ]
+    }
+
     /// The steps a session is walked through to satisfy it, with `signed`,
     /// the image's signature of PCR 11: `PolicyPCR` over [`POLICED`],
-    /// `PolicyAuthorize` by the signature, `PolicyPCR` over [`BOUND`]. The
-    /// TPM decides whether they hold.
+    /// `PolicyAuthorize` by the signature under the moment's reference,
+    /// `PolicyPCR` over [`BOUND`]. The TPM decides whether they hold.
     #[must_use]
     pub fn steps(&self, signed: &SignedPolicy) -> Vec<Step> {
         vec![
             Step::Pcrs(pcrs(POLICED)),
             Step::Authorise(Authorization {
                 approved: signed.approved,
+                reference: self.reference.clone(),
                 modulus: self.key.modulus.clone(),
                 signature: signed.signature.clone(),
             }),

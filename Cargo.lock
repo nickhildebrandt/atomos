@@ -2196,6 +2196,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-tpm",
  "atomos-vault",
  "atomos-version",
  "atomos-yaml",
@@ -4241,6 +4242,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-setup"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-secret",
+ "atomos-test-world",
+ "atomos-testkit",
+ "atomos-tpm",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -4475,9 +4492,12 @@ name = "atomos-tpm"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-image",
  "atomos-init",
  "atomos-json",
+ "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
