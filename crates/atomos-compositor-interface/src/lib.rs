@@ -17,7 +17,7 @@
 //!
 //! // A frame dispatched and never shown: every field written, `null` where
 //! // it has no value.
-//! let line = r#"{"output":0,"frame":1,"target_sequence":null,"target_us":null,"deadline_us":null,"dispatch_us":5,"lateness_us":0,"cpu_us":2,"gpu_us":null,"submit_us":null,"presented":null,"missed":null,"planes":null,"rejected":null}"#;
+//! let line = r#"{"output":0,"frame":1,"target_sequence":null,"target_us":null,"deadline_us":null,"dispatch_us":5,"lateness_us":0,"cpu_us":2,"gpu_us":null,"submit_us":null,"drawn_us":null,"presented":null,"missed":null,"planes":null,"rejected":null,"profile":null}"#;
 //! let records = read(line).expect("one record");
 //! assert_eq!(records[0].json(), line);
 //! ```
