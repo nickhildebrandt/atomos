@@ -258,6 +258,37 @@ fn a_row_deleted_on_one_side_and_changed_on_the_other_is_unresolved() {
     assert_eq!(fixture.unmerged(), "README.md\n", "left unstaged");
 }
 
+/// A list's row both blocks appended a sentence to, sharing words: the
+/// kind of row a merge by words mixed (escape ESC-n).
+const DIRECTIONS: [&str; 3] = [
+    "atomos-cli\tlinks: atomos-a\tThe tool. And a coverage run's answers, read by the one reader.\n",
+    "atomos-cli\tlinks: atomos-a atomos-c\tThe tool. And a coverage run's answers, read by the one reader. \
+     And the journal's shipper, read by the one reader of it.\n",
+    "atomos-cli\tlinks: atomos-a atomos-m\tThe tool. And a coverage run's answers, read by the one reader. \
+     And a moment of the backup's, which a restore order names its moments by: a leaf.\n",
+];
+
+/// Verifies: REQ-CI-6098. Technique: scenario. Oracle: the specification:
+/// the base, then ours' sentences, then theirs', each whole. Escape: ESC-n.
+#[test]
+fn sentences_both_blocks_appended_to_a_cell_are_kept_whole_ours_first() {
+    let fixture = Repository::new(&[("ci/directions.tsv", DIRECTIONS[0])]);
+    let (_, applied) = fixture.pick(
+        &[("ci/directions.tsv", DIRECTIONS[1])],
+        &[("ci/directions.tsv", DIRECTIONS[2])],
+    );
+    assert!(!applied, "the case must stop on a conflict");
+    let said = fixture.xtask(&["fold", "rows", "ci/directions.tsv"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(
+        fixture.read("ci/directions.tsv"),
+        "atomos-cli\tlinks: atomos-a atomos-c atomos-m\tThe tool. And a coverage run's answers, \
+         read by the one reader. And the journal's shipper, read by the one reader of it. And a \
+         moment of the backup's, which a restore order names its moments by: a leaf.\n"
+    );
+    assert_eq!(fixture.unmerged(), "", "merged and staged");
+}
+
 #[test]
 fn a_path_whose_two_sides_cannot_be_read_is_refused() {
     let fixture = Repository::new(&[("README.md", &table(&[("1", "a")])), ("other.md", "x\n")]);

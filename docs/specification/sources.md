@@ -207,7 +207,7 @@ entered by the block that adds it.
 | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md) | - | in force | owed: OBSERVE |
 | [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
-| [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-22 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516 |
+| [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-27 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516, REQ-CI-6098 |
 | [0257](../decisions/0257-the-desktop-s-one-motion.md) | - | in force | REQ-PERM-98; owed: DESKTOP |
 | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-24 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-616, REQ-CI-622, REQ-CI-653, REQ-CI-674, REQ-CI-796, REQ-SIMULATION-1, REQ-SYSCALL-103; owed: TEST
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TESTIMAGE-1, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
@@ -1068,6 +1068,7 @@ entered by the block that adds it.
 | M0.182 | - | in force | REQ-CI-8 |
 | M0.189 | - | in force | owed: DESKTOP |
 | M0.408 | - | in force | REQ-CI-785 |
+| M0.510 | - | in force | REQ-CI-509, REQ-CI-6098 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

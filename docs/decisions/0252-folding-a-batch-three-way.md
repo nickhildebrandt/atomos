@@ -56,7 +56,9 @@ test, `fold.py`, `lockmerge.py`, `nummerge.py` and `stackcheck.sh`. On
      on one side and changed on the other is a conflict; a row the base
      never had is an addition, placed after the row it follows on its
      side; a row both changed is merged cell by cell, a cell both changed
-     word by word; a table ordered by its keys on every side stays
+     sentence by sentence -- item by item where it is a list of names --
+     and never word by word (amended 2026-12-27, below); a table ordered by
+     its keys on every side stays
      ordered; lines both sides inserted at one place the base held nothing
      at are kept, ours first; a row the merge would leave in two places is
      a conflict.
@@ -207,3 +209,69 @@ that `atomos-epoch` and the driver both link; a fold reads each side of a
 lock with `atomos_cargo::lock`. The rule of the amendment above stands as
 it is: no program a release ships links `atomos-epoch`
 (`check_epoch_unshipped`), and now nothing but the build scripts does.
+
+## Amended 2026-12-27: a cell is merged sentence by sentence, never word by word
+
+A cell both sides changed was merged word by word against the base. Two
+blocks that each appended a sentence to one cell share words -- "And",
+"the", "by", "of" -- and the longest common subsequence of the three
+versions aligns them: each sentence kept only the words the other did not
+match. Train C's fold of 2026-12-26 (21:10 to 21:25, picks `ac75b093ab`,
+`cd8789057a`, `4dcafd5ef0`, `981c3fca97` and `d42118447e`) left seven rows
+of `ci/dependency-direction.tsv` ending in words without sentences; the
+merge called them resolved, `fold check` passed, and QA found them by
+reading (mended in `8c095e280f`; escape ESC-n of [the
+ledger](../escapes.md#the-entries)). A word is no unit of meaning; a
+sentence is the smallest text a person writes whole.
+
+- **The unit is the sentence** (`atomos_ci::fold::cell`). A cell is
+  sentences, bounded as Unicode's sentence boundaries bound them (UAX #29,
+  rules SB8 to SB11: after `.`, `!` or `?`, the marks closing it and the
+  space after them, unless a small letter comes next) -- or, where every
+  version is names separated by commas or spaces, each one token with a
+  digit or a mark no word of prose holds, the items of a list. Where a
+  side holds the whole base cell and then, after white space, more, the
+  base's end bounds a sentence as well: most amendment notes of the
+  questions and the roadmap follow a source with no full stop (`Owner,
+  voice 2026-12-12 **Amended 2026-12-24** ...`), and each such note is a
+  sentence of its own, not the base's last one grown.
+- **The merge.** The cell is merged by the same three-way merge, over
+  its units keyed by their text: what one side left takes the other's;
+  units both inserted at one place the base held nothing at are a union,
+  ours then theirs, each side's run of sentences kept whole and in its
+  order (a run both inserted alike, or one the other's holds, once; where
+  theirs' run ends with what ours' begins with, joined there, theirs'
+  first); a list's union is ours' items then each of theirs' ours' did
+  not insert. Units both changed or deleted apart, one side's deletion of
+  what the other changed among them, sentences both inserted that no
+  union keeps whole, and a unit both inserted at places of their own are
+  a conflict, both rows whole, left to a person. A cell read again, with
+  the base's end as a bound, must be the units merged, so a sentence a
+  side left unended within what it wrote, or one a small letter begins,
+  never runs into its neighbour.
+- **What holds.** Every unit of the result stands whole in the base,
+  ours or theirs, and every unit a side inserted stands in it as often as
+  that side holds it (property tests, on bases ended and unended, and the
+  seven rows as the fold read them: six merge into QA's mend exactly, and
+  the seventh, whose one sentence both sides changed, is a conflict that
+  QA resolved by hand).
+
+The other unions of the fold keep whole lines -- a row by its key; lines
+that are no rows both sides inserted at one place, each side's run whole
+as a cell's sentences are, a run both inserted alike once, runs that end
+and begin alike joined there, and any other two ours then theirs -- and
+the counts are `numbers`'s; none of them merges inside a line any more.
+Lines that are no rows keep both runs where a cell's sentences would be
+a conflict, because a manifest's stanzas both sides appended share their
+header line (`[[bin]]`) and must both stand. What guards a line so kept
+twice is `fold check`'s rule of doubled lines: a line of more than 12
+characters each side added once to a file other than Rust's, which the
+result holds twice, stops the fold (`atomos_ci::fold::check::doubled`);
+a shorter line -- a header, a blank -- may stand twice, as a stanza's
+does.
+
+The sweep that served this amendment's block read each sentence of the
+tables on develop and on every train's newest pin with the merge's own
+reader, and said those a pick's merge made in a cell both sides changed
+apart. The program ran once and is not kept in the tree; its findings
+stand in the block's report, and those of develop were mended there.
