@@ -230,7 +230,7 @@ mod tests {
         );
         let mut said = Vec::new();
         assert_eq!(answered(Ok(()), &mut said), 0);
-        assert!(said.is_empty());
+        assert_eq!(String::from_utf8_lossy(&said), "");
         assert_eq!(answered(Err(Error::NoBus), &mut said), 1);
         assert_eq!(
             String::from_utf8_lossy(&said),

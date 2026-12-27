@@ -942,7 +942,12 @@ fn a_tool_a_machine_s_test_runs_is_built_for_it_and_in_no_image_s_set() {
         .chain(closure(PROGRAMS))
         .map(|program| program.name)
         .collect();
-    assert!(!TESTED_TOOLS.is_empty());
+    assert!(
+        TESTED_TOOLS
+            .iter()
+            .any(|tool| tool.name == "atomos-hardware-harness"),
+        "{TESTED_TOOLS:?}"
+    );
     for tool in TESTED_TOOLS {
         assert_eq!(tested_tool(tool.name), Some(tool));
         assert_eq!(
