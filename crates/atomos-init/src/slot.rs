@@ -309,6 +309,11 @@ pub fn told_of_the_layer(
 ///
 /// [`Error::Unwritten`] for the directory not made or not moded, or the
 /// file already there or not made, moded or written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the record, new, and its directory, given the modes every process reads \
+              them with whatever the process's mask"
+)]
 pub fn recorded(path: &Path, record: &str) -> Result<(), Error> {
     let unwritten = |at: &Path| {
         let at = at.to_owned();

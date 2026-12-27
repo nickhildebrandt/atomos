@@ -179,6 +179,10 @@ mod tests {
     /// ones above too; found as it is; each other refused with what
     /// differs, the mode left as it was found.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_is_made_the_user_s_alone_or_found_so_and_never_set_again() {
         let directory = tempfile::tempdir().expect("a test's directory");
         let own = geteuid();

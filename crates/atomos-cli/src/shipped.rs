@@ -407,6 +407,10 @@ mod tests {
         let directory = laid(at.path(), &[&INIT]);
         let other = directory.join("atomos-other");
         std::fs::write(&other, b"not a program").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote"
+        )]
         std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o000))
             .expect("unreadable");
         assert_eq!(
@@ -432,6 +436,10 @@ mod tests {
         let program = std::fs::read("/bin/true").expect("a program");
         let copy = directory.join(INIT.name);
         std::fs::write(&copy, &program).expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the copy it just wrote the mode of data"
+        )]
         std::fs::set_permissions(&copy, std::fs::Permissions::from_mode(0o644)).expect("data");
         let programs = Directory::named(&directory);
         assert_eq!(programs.program(&INIT).expect("taken"), program);

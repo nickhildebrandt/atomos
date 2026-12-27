@@ -459,6 +459,10 @@ mod tests {
     /// file counted, and the refusal named by its own path -- a path not
     /// cut back to the level it came up to would name it below the chain.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_deep_chain_of_long_names_is_read_whole_and_a_refusal_after_it_named_by_its_path() {
         use atomos_syscall::fs::{AtFlags, FileType, Mode, OFlags};
         let directory = tempfile::tempdir().expect("a directory");
@@ -590,6 +594,10 @@ mod tests {
     /// byte for byte, beside the data: what a hub altered in a spill block
     /// would fail this read.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn what_a_file_holds_beside_its_data_is_read_too() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("file");
@@ -635,6 +643,10 @@ mod tests {
     /// the walk's own refusal -- a directory that cannot be opened -- as
     /// the kernel answers an account that may not search it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_read_that_fails_names_where() {
         let directory = tempfile::tempdir().expect("a directory");
         let closed = directory.path().join("closed");
@@ -694,6 +706,10 @@ mod tests {
     /// Partition: a marker's directory the reader may not search. Oracle:
     /// the kernel's refusal, said with its place.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_marker_that_cannot_be_read_names_where() {
         if atomos_syscall::process::geteuid().is_root() {
             return;

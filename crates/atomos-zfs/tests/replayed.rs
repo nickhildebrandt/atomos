@@ -158,6 +158,10 @@ impl Acts {
 /// answered done and the trim said of the disk; what the record holds is
 /// the next test's to judge.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test makes its own pool of a file, its datasets and their property"
+)]
 fn a_pool_is_made_changed_act_by_act_trimmed_and_exported_on_the_disk_recorded() {
     let Some(disks) = handed(RECORDED, "the recorded disk") else {
         return;
@@ -625,6 +629,10 @@ fn files_unlogged(zfs: &Zfs, disk: &str, ours: u32) -> Option<Vec<bool>> {
 /// Where it imports and its scrub, its health, its reading or its export
 /// fails, it holds a generation's dataset after one missing, or a file
 /// bytes it was never written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test scrubs the pool of a file it made and replayed"
+)]
 fn seen_at(zfs: &Zfs, disk: &str, ours: u32) -> Result<Option<Seen>, String> {
     let found = zfs
         .search(&[disk], 0)

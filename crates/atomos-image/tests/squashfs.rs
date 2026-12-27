@@ -1299,6 +1299,10 @@ fn read_xattr(path: &Path, name: &str) -> Vec<u8> {
 ///
 /// Where the kernel refused it: its answer said.
 fn write_xattr(path: &Path, name: &str, value: &[u8]) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test marks a file of the tree it laid, as setfattr does"
+    )]
     atomos_syscall::fs::setxattr(path, name, value).unwrap_or_else(|error| {
         panic!(
             "setting {name} on {}: {}",

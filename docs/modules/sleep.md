@@ -197,10 +197,13 @@ Both units are the unit module's own types (`sleep::power::power`,
   announcements of a power supply), no device, and of `/sys` the
   processors' directory and the platform profile alone writable
   (`crates/atomos-power/data/writable`, the program's own list).
-- **Its kept profile** under `/var/lib/atomos-power` (`StateDirectory=`),
-  a gap of the state model, lost at a start until a place on a pool keeps
-  it: the machine is then balanced on battery, and as it found itself on
-  mains.
+- **Its kept profile** under `/var/lib/atomos-power`, a directory the
+  image carries, root's, made once as the image is laid and writable to
+  the service alone (`ReadWritePaths=-`), as the clock's is -- no
+  `StateDirectory=`, which systemd would give its owner and mode again at
+  every start (CONTRIBUTING §3, "A state is set once"): a gap of the state
+  model, lost at a start until a place on a pool keeps it: the machine is
+  then balanced on battery, and as it found itself on mains.
 
 `systemd-analyze security` scores the unit 1.0, held under the ceiling its
 unit says on every running machine (`X-AtomosExposure=`,

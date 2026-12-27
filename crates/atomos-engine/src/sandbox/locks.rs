@@ -66,6 +66,10 @@ pub(super) fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
     // The person building's alone: the tree in it holds files of the
     // subordinate ids, set-user-ID ones among them, and another account of
     // the machine that could reach one could run it as that id.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the build's own directory gets its mode as it is made"
+    )]
     std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .map_err(at)?;
     let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
