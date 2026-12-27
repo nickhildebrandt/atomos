@@ -1,0 +1,1232 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The owner table's tests: its rows read and expanded, each refusal and
+//! grant on a tree of its own, and the evasions it finds -- a module of
+//! their own beside the rule, as they outgrew its file.
+
+use std::collections::BTreeMap;
+
+use proc_macro2::TokenStream;
+
+use super::dependencies::ROOT;
+use super::{
+    ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED, GROUP_LIFTS,
+    HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
+    LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, OTHER_COLUMNS, PASSING_CLIPPY,
+    PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE,
+    SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TEST_CODE, TYPES_ALPHA,
+    TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT,
+    TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING, beyond_place,
+    clippy_entries, deny_entries, expanded, fixed, read, written,
+};
+use crate::Tree;
+
+/// The messages the rule says of `files`, each `path:line: message`.
+fn said(files: &[(&str, &str)]) -> Vec<String> {
+    let mut tree = Tree::new();
+    for (path, text) in files {
+        tree.insert(*path, text.as_bytes());
+    }
+    (RULE.check)(&tree)
+        .into_iter()
+        .map(|finding| format!("{}:{}: {}", finding.path, finding.line, finding.message))
+        .collect()
+}
+
+/// Verifies: REQ-CI-57. Technique: exhaustive. Oracle: specification.
+/// Each row is generated into its file as the table's form says: a path
+/// with its reason, `allow-invalid` where it resolves only where
+/// depended, a crate with its wrappers, the lines of comment above it
+/// carried, a kind without rows an empty list.
+#[test]
+fn each_row_is_written_into_its_file_as_the_form_says() {
+    let (table, unread) = read(PASSING_TABLE);
+    assert_eq!(unread, []);
+    assert_eq!(
+        table.rows.iter().map(|row| row.line).collect::<Vec<_>>(),
+        [6, 7, 8, 9]
+    );
+    assert_eq!(table.rows[0].comments, ["# The one way."]);
+    assert_eq!(table.rows[1].comments, Vec::<String>::new());
+    assert_eq!(
+        written(PASSING_CLIPPY, &clippy_entries(&table)).as_deref(),
+        Some(PASSING_CLIPPY)
+    );
+    assert_eq!(
+        written(PASSING_DENY, &deny_entries(&table)).as_deref(),
+        Some(PASSING_DENY)
+    );
+    assert!(clippy_entries(&table).starts_with(BEGIN));
+    assert!(deny_entries(&table).ends_with(&format!("{END}\n")));
+    // A reason's quotation marks and backslashes are escaped as TOML's.
+    let (quoting, _) = read("crate\tx\t-\t-\ta \"b\" \\ c\n");
+    assert!(deny_entries(&quoting).contains(r#"reason = "a \"b\" \\ c""#));
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// Each way a line is no row is said at its line, and nothing is
+/// generated from a table with one.
+#[test]
+fn each_line_that_is_no_row_is_said_at_its_line() {
+    let (table, unread) = read(
+        "a\tb\n\
+         function\ta::b\t-\teverywhere\twhy\n\
+         method\tnot a path\t-\teverywhere\twhy\n\
+         method\ta::\t-\teverywhere\twhy\n\
+         crate\tTokio\t-\t-\twhy\n\
+         method\ta::b\tsrc/lib.txt\teverywhere\twhy\n\
+         method\ta::b\tsrc/a b.rs\teverywhere\twhy\n\
+         crate\ttokio\tSome One\t-\twhy\n\
+         method\ta::b\t-\tsometimes\twhy\n\
+         crate\ttokio\t-\teverywhere\twhy\n\
+         method\ta::b\t-\teverywhere\t \n\
+         crate\ttokio\t-\t-\twhy\n\
+         crate\ttokio\t-\t-\tagain\n",
+    );
+    let lines: Vec<(usize, &str)> = unread
+        .iter()
+        .map(|finding| {
+            assert_eq!((finding.path.as_str(), finding.rule), (TABLE, RULE.id));
+            (
+                finding.line,
+                finding.message.split(',').next().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (1, "has no column `owners`: write it"),
+            (
+                2,
+                "names the kind \"function\"" // which is none of the four
+            ),
+            (3, "names \"not a path\""),
+            (4, "names \"a::\""),
+            (5, "names \"Tokio\""),
+            (6, "grants \"src/lib.txt\""),
+            (7, "grants \"src/a b.rs\""),
+            (8, "grants \"Some One\""),
+            (
+                9,
+                "says it resolves \"sometimes\": a path resolves `everywhere` or `where-depended`"
+            ),
+            (
+                10,
+                "says it resolves \"everywhere\": a path resolves `everywhere` or `where-depended`"
+            ),
+            (
+                11,
+                "has the column `why` empty: every row writes every column; a row is five \
+                 columns"
+            ),
+            (13, "is a second row of the crate tokio: one row a thing"),
+        ]
+    );
+    assert_eq!(table.rows.len(), 1);
+    let unfixed = fixed("a\tb\n", &[], &[(CLIPPY, PASSING_CLIPPY)]);
+    assert_eq!(unfixed.written, Vec::<(&str, String)>::new());
+    assert_eq!(unfixed.unmended.len(), 1);
+}
+
+/// Verifies: REQ-CI-6087. Technique: partition (the header the reader
+/// reads, one that declares other columns, none). Oracle:
+/// specification -- the table declares in its header the columns its
+/// reader reads (CONTRIBUTING §10), and a table it does not is said at
+/// the table, nothing compared against its entries.
+#[test]
+fn the_table_declares_the_columns_its_reader_reads() {
+    let tree = |table: &'static str| {
+        [
+            (TABLE, table),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ]
+    };
+    assert_eq!(said(&tree(PASSING_TABLE)), Vec::<String>::new());
+    assert_eq!(
+        said(&tree(OTHER_COLUMNS)),
+        [
+            "ci/owners.tsv:0: declares the columns `kind item owners why`, where its reader \
+             reads `kind item owners resolves why`"
+        ]
+    );
+    let headless = PASSING_TABLE.replace(
+        "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
+        "",
+    );
+    let said_headless = said(&[
+        (TABLE, headless.as_str()),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ]);
+    assert_eq!(said_headless.len(), 1, "{said_headless:?}");
+    assert!(
+        said_headless[0].starts_with("ci/owners.tsv:0: line 0 declares no kind"),
+        "{said_headless:?}"
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: state transition. Oracle:
+/// specification. The fix writes each file whose entries are not the
+/// table's, the rest of it as it was, writes nothing of a file already
+/// the table's, and says a file without its one region; once fixed, the
+/// rule finds nothing.
+#[test]
+fn the_fix_writes_the_table_s_entries_and_nothing_else() {
+    let stale_clippy = PASSING_CLIPPY.replace("one way to start a program", "an old reason");
+    let mended = fixed(
+        PASSING_TABLE,
+        &[],
+        &[(CLIPPY, &stale_clippy), (DENY, PASSING_DENY)],
+    );
+    assert_eq!(
+        mended,
+        Fixed {
+            written: vec![(CLIPPY, PASSING_CLIPPY.to_owned())],
+            unmended: Vec::new(),
+        }
+    );
+    let regionless = fixed(PASSING_TABLE, &[], &[(DENY, "[bans]\n")]);
+    assert_eq!(regionless.written, Vec::<(&str, String)>::new());
+    assert_eq!(regionless.unmended[0].path, DENY);
+    // Two regions, an end before its beginning: no one region.
+    let twice = format!("{BEGIN}\n{END}\n{BEGIN}\n{END}\n");
+    assert_eq!(written(&twice, "x\n"), None);
+    assert_eq!(written(&format!("{END}\n{BEGIN}\n"), "x\n"), None);
+    assert_eq!(
+        written(&format!("a\n{BEGIN}\nold\n{END}\nb\n"), "new\n").as_deref(),
+        Some("a\nnew\nb\n")
+    );
+    assert_eq!(
+        said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, &mended.written[0].1),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ]),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-625. Technique: state transition: a technology
+/// table put beside the owner table, the fix run, then an entry changed
+/// by hand. Oracle: specification (deny.toml's entries are what the two
+/// tables generate, the technology table's after the owner table's).
+/// Beside a format whose library is `png`, deny.toml as the owner table
+/// alone writes it is found where the format's entry belongs; the fix
+/// writes that entry, its wrappers the format's owner and its debt's
+/// crate; once fixed the rule finds nothing; and the entry with a
+/// wrapper taken out by hand is found at its line.
+#[test]
+fn deny_toml_holds_the_technology_table_s_packages_beside_the_owner_table_s_crates() {
+    let technologies = "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
+    let debts = "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\npng\tatomos-beta\tuntil: 2027-01-31\trow: M0.317\tits pages\n";
+    let said_with = |deny: &str| {
+        said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, deny),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+            (crate::technologies::TABLE, technologies),
+            (crate::technologies::DEPENDENTS, debts),
+        ])
+    };
+    let departed = |line: usize| {
+        vec![format!(
+            "deny.toml:{line}: is not what ci/owners.tsv and ci/technologies.tsv generate: \
+             change the tables, never the entries, and run cargo xtask fix"
+        )]
+    };
+    assert_eq!(said_with(PASSING_DENY), departed(7));
+    let (refused, unread) = crate::technologies::refusals(technologies, debts, None);
+    assert_eq!(unread, []);
+    let mended = fixed(PASSING_TABLE, &refused, &[(DENY, PASSING_DENY)]);
+    let entry = "    # One owner per core technology (CONTRIBUTING.md \u{a7}4, C-TECHNOLOGIES-1):\n    \
+                 # each library and each replaced package of ci/technologies.tsv is\n    # \
+                 refused to every crate but its technology's owner, the crates the\n    # \
+                 row names and the debts of ci/technology-dependents.tsv.\n    { crate = \
+                 \"png\", wrappers = [\"atomos-alpha\", \"atomos-beta\"], reason = \"PNG's \
+                 pixels: read by its one owner, atomos-alpha (the decode helper); owed by \
+                 atomos-beta until each debt is paid (ci/technology-dependents.tsv) \
+                 (C-TECHNOLOGIES-1)\" },\n";
+    assert_eq!(
+        mended,
+        Fixed {
+            written: vec![(
+                DENY,
+                PASSING_DENY.replace("]\n# END", &format!("{entry}]\n# END"))
+            )],
+            unmended: Vec::new(),
+        }
+    );
+    assert_eq!(said_with(&mended.written[0].1), Vec::<String>::new());
+    let by_hand = mended.written[0]
+        .1
+        .replace("\"atomos-alpha\", \"atomos-beta\"", "\"atomos-alpha\"");
+    assert_eq!(said_with(&by_hand), departed(11));
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// A generated file that is not the table's is found at its first
+/// differing line, a missing file and a missing region at the file.
+#[test]
+fn a_file_that_is_not_the_table_s_is_found_where_it_departs() {
+    let stale = PASSING_DENY.replace("the own client", "an old reason");
+    assert_eq!(
+        said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, &stale),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ]),
+        [format!(
+            "deny.toml:5: is not what {TABLE} and ci/technologies.tsv generate: change the \
+             tables, never the entries, and run cargo xtask fix"
+        )]
+    );
+    // An entry cut short at the end: the first line one lacks.
+    let short = PASSING_DENY.replace(&format!("{END}\n"), "");
+    let found = said(&[
+        (TABLE, PASSING_TABLE),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, &short),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ]);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].starts_with("deny.toml:0: holds no one region"),
+        "{found:?}"
+    );
+    let missing = said(&[
+        (TABLE, PASSING_TABLE),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ]);
+    assert_eq!(
+        missing,
+        ["clippy.toml:0: is not there, and the owner table's refusals are read from it"]
+    );
+    assert_eq!(
+        said(&[(CLIPPY, PASSING_CLIPPY)]),
+        ["ci/owners.tsv:0: is not there, and the owner table's refusals are read from it"]
+    );
+    assert_eq!(
+        super::first_difference("a\nb\n", "a\nb\nc\n"),
+        3,
+        "past the shorter, the line after its last"
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A lift of each of the three lints stands where its kind grants it,
+/// wherever it is written -- an attribute, an inner one, a `cfg_attr`, a
+/// macro's tokens -- and is found where no row of its kind grants it,
+/// at its own line and column; a comment and a string lift nothing.
+#[test]
+fn a_lift_stands_where_its_kind_grants_it_and_is_found_elsewhere() {
+    let base = [
+        (TABLE, PASSING_TABLE),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ];
+    let with = |path: &'static str, text: &'static str| {
+        let mut files = base.to_vec();
+        files.push((path, text));
+        said(&files)
+    };
+    assert_eq!(
+        with(
+            "crates/atomos-beta/src/lib.rs",
+            "fn f() {\n    let _ = 1; #[cfg_attr(test, expect(clippy::disallowed_types, reason = \"x\"))]\n    let _ = 2;\n}\n"
+        ),
+        [
+            "crates/atomos-beta/src/lib.rs:2: lifts clippy::disallowed_types, which no row of \
+          ci/owners.tsv grants this file: call the owner the row names, or add the file to \
+          the row's owners with the reason"
+        ]
+    );
+    let found = with(
+        "crates/atomos-beta/tests/a.rs",
+        "#![expect(clippy::disallowed_macros, reason = \"x\")]\nmacro_rules! m {\n    () => { #[expect(clippy::disallowed_methods, reason = \"y\")] fn g() {} };\n}\n",
+    );
+    let places: Vec<&str> = found
+        .iter()
+        .map(|said| said.split(": lifts").next().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "crates/atomos-beta/tests/a.rs:1",
+            "crates/atomos-beta/tests/a.rs:3"
+        ]
+    );
+    assert!(found[0].contains("clippy::disallowed_macros"));
+    assert!(found[1].contains("clippy::disallowed_methods"));
+    // The granted file's own lift of another kind is not granted by the
+    // method row.
+    let mut other = base.to_vec();
+    other[3] = (
+        "crates/atomos-alpha/src/run.rs",
+        "#[expect(clippy::disallowed_methods, reason = \"a\")]\nfn run() {}\n#[expect(clippy::disallowed_types, reason = \"b\")]\nfn t() {}\n",
+    );
+    let found = said(&other);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].starts_with("crates/atomos-alpha/src/run.rs:3: lifts clippy::disallowed_types")
+    );
+    // Comments, strings, other lints and other files lift nothing.
+    assert_eq!(
+        with(
+            "crates/atomos-beta/src/lib.rs",
+            "// clippy::disallowed_methods\nconst S: &str = \"clippy::disallowed_types\";\n#[expect(clippy::unwrap_used, reason = \"r\")]\nfn f() { clippy::disallowed; }\n"
+        ),
+        Vec::<String>::new()
+    );
+    // A file no Rust can be read from is said, and read no further.
+    let unread = with("crates/atomos-beta/src/lib.rs", "fn f() { \"unclosed }\n");
+    assert_eq!(unread.len(), 1);
+    assert!(unread[0].starts_with("crates/atomos-beta/src/lib.rs:0: is no Rust"));
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A row that grants test code by place lets a lift stand in a test's
+/// file -- a crate's tests/, the fuzz project -- and in an item a test's
+/// attribute makes a test's, below that attribute; one in a crate's
+/// code outside its tests is found, and a place is held to no lift.
+#[test]
+fn a_lift_in_test_code_stands_by_place_and_the_product_s_is_found() {
+    let by_place = PASSING_TABLE.replace("macro\tlog::warn\t-\t", "macro\tlog::warn\ttest-code\t");
+    let with = |table: &str, path: &str, text: &str| {
+        said(&[
+            (TABLE, table),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+            (path, text),
+        ])
+    };
+    let lift = "#[expect(clippy::disallowed_macros, reason = \"a test says what it saw\")]";
+    let in_tests = format!("{lift}\nfn helper() {{}}\n");
+    let in_module = format!(
+        "pub fn product() {{}}\n\n#[cfg(test)]\nmod tests {{\n    {lift}\n    fn helper() {{}}\n}}\n"
+    );
+    let in_test = format!("#[test]\n{lift}\nfn checks() {{}}\n");
+    let whole = format!("#![cfg(test)]\n\n{lift}\nfn helper() {{}}\n");
+    for (path, text) in [
+        ("crates/atomos-beta/tests/a.rs", in_tests.as_str()),
+        ("fuzz/src/lib.rs", in_tests.as_str()),
+        ("crates/atomos-beta/src/lib.rs", in_module.as_str()),
+        ("crates/atomos-beta/src/lib.rs", in_test.as_str()),
+        ("crates/atomos-beta/src/tests.rs", whole.as_str()),
+    ] {
+        assert_eq!(
+            with(&by_place, path, text),
+            Vec::<String>::new(),
+            "{path}: {text}"
+        );
+        assert_eq!(with(PASSING_TABLE, path, text).len(), 1, "{path}: {text}");
+    }
+    // The product's code, and a lift above the test's attribute, which
+    // stands on the item before the attribute makes it a test's.
+    for text in [
+        in_tests.clone(),
+        format!("{lift}\n#[test]\nfn checks() {{}}\n"),
+    ] {
+        assert_eq!(
+            with(&by_place, "crates/atomos-beta/src/lib.rs", &text),
+            [
+                "crates/atomos-beta/src/lib.rs:1: lifts clippy::disallowed_macros, which no row \
+                 of ci/owners.tsv grants this file: call the owner the row names, or add the \
+                 file to the row's owners with the reason"
+            ]
+        );
+    }
+    // A lift the place grants covers what its item invokes, so the file
+    // invokes no macro of a row that grants no test code: found where
+    // it is invoked, whatever path names it; the place's own rows'
+    // macros, and a `!=`, are no such invocation.
+    let (placed, unread) = read(&format!(
+        "{PASSING_TABLE}macro\tstd::eprintln\ttest-code\teverywhere\tthe one say\n"
+    ));
+    assert_eq!(unread, []);
+    let tokens: TokenStream =
+        "fn helper() {\n    eprintln!(\"seen\");\n    tracing::warn!(\"x\");\n    let _ = 1 != 2;\n}\n"
+            .parse()
+            .expect("Rust");
+    let found = beyond_place("crates/atomos-beta/tests/a.rs", tokens, &placed);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((found[0].line, found[0].column), (3, 14));
+    assert!(
+        found[0]
+            .message
+            .starts_with("invokes warn!, which ci/owners.tsv's row 7 refuses"),
+        "{found:?}"
+    );
+    // Only a macro's row grants the place.
+    let (_, unread) = read(&PASSING_TABLE.replace(
+        "\tcrates/atomos-alpha/src/run.rs\teverywhere",
+        "\ttest-code\teverywhere",
+    ));
+    assert_eq!(unread.len(), 1);
+    assert!(
+        unread[0].message.contains("a macro's row alone may"),
+        "{unread:?}"
+    );
+    // A place of another lint grants nothing of this one's.
+    let types = "#[expect(clippy::disallowed_types, reason = \"x\")]\nfn helper() {}\n";
+    assert_eq!(
+        with(&by_place, "crates/atomos-beta/tests/a.rs", types).len(),
+        1
+    );
+    // A crate's code no rule can read, nested past the bound, is the
+    // product's whole.
+    let deep = format!(
+        "fn product() {{ {}{} }}\n\n#[cfg(test)]\nmod tests {{\n    {lift}\n    fn helper() {{}}\n}}\n",
+        "(".repeat(crate::syntax::DEEPEST),
+        ")".repeat(crate::syntax::DEEPEST)
+    );
+    assert!(
+        with(&by_place, "crates/atomos-beta/src/lib.rs", &deep)
+            .iter()
+            .any(|said| said.contains("lifts clippy::disallowed_macros"))
+    );
+    // The place is read as an owner of Clippy's kinds, never as a file.
+    let (table, unread) = read(&by_place);
+    assert_eq!(unread, []);
+    assert!(table.rows.iter().any(|row| row.owners == [TEST_CODE]));
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A grant is held to the code: one whose file lifts nothing of its
+/// lint, and one whose file is not there, are each said at the row that
+/// grants it.
+#[test]
+fn a_grant_the_code_does_not_use_is_said_at_its_row() {
+    assert_eq!(
+        said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", "fn run() {}\n"),
+        ]),
+        [
+            "ci/owners.tsv:6: grants crates/atomos-alpha/src/run.rs clippy::disallowed_methods, \
+          and the file lifts it nowhere: take it off the row"
+        ]
+    );
+    assert_eq!(
+        said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY)
+        ]),
+        [
+            "ci/owners.tsv:6: grants crates/atomos-alpha/src/run.rs, which is not there: take \
+          it off the row"
+        ]
+    );
+    // A free function a ledger's row grants, its file lifting the lint
+    // but naming it nowhere: said at the ledger's row that grants it.
+    assert_eq!(
+        said(&[
+            (TABLE, LEDGER_TABLE),
+            (CLIPPY, LEDGER_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+            (LEDGER, PAUSES),
+            (
+                WAITING,
+                "fn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): the kernel says nothing\")]\n    drop(1);\n}\n",
+            ),
+        ]),
+        [
+            "ci/pauses.tsv:3: grants crates/atomos-alpha/src/wait.rs std::thread::sleep, and its \
+          lifts of clippy::disallowed_methods name it nowhere: take the grant off"
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: example of a file a row names twice,
+/// by its path and through its ledger's column. Oracle: specification
+/// (§7a rule 17: a ledger's column stands for the files its rows name).
+/// The file is one owner of the row, and its grant is the ledger's row.
+#[test]
+fn a_file_a_row_names_and_its_ledger_names_is_one_owner() {
+    let twice = LEDGER_TABLE.replace(
+        "\tci/pauses.tsv:path\t",
+        &format!("\t{WAITING},ci/pauses.tsv:path\t"),
+    );
+    let (table, unread) = read(&twice);
+    assert_eq!(unread, []);
+    let mut tree = Tree::new();
+    tree.insert(LEDGER, PAUSES.as_bytes());
+    let (rows, origins, findings) = expanded(&tree, &table);
+    assert_eq!(findings, []);
+    let sleep = rows
+        .rows
+        .iter()
+        .find(|row| row.item == "std::thread::sleep")
+        .expect("the pause's row");
+    assert_eq!(sleep.owners, [WAITING]);
+    assert_eq!(
+        origins.into_iter().collect::<Vec<_>>(),
+        [((sleep.line, WAITING.to_owned()), (LEDGER, 3))]
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: exhaustive. Oracle: specification.
+/// Each kind is named by its own word and lifted by its own lint, and
+/// cargo-deny's by none.
+#[test]
+fn each_kind_has_its_word_and_its_lint() {
+    let kinds = Kind::ALL.map(|kind| (kind.word(), kind.lint()));
+    assert_eq!(
+        kinds,
+        [
+            ("method", Some("disallowed_methods")),
+            ("type", Some("disallowed_types")),
+            ("macro", Some("disallowed_macros")),
+            ("crate", None),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// Each way around the refusals is found where it is written: a lift of
+/// the group that holds them, Clippy's or rustc's, in an attribute or a
+/// `cfg_attr`, by `allow`, `expect` or `warn`, a raw identifier among
+/// them; a lint named by a macro's variable; and Clippy's configuration
+/// set by a build script.
+#[test]
+fn each_way_around_the_refusals_is_found_where_it_is_written() {
+    let around = |path: &str, text: &str| {
+        let mut found = said(&[
+            (TABLE, PASSING_TABLE),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+            (path, text),
+        ]);
+        found.retain(|said| said.starts_with(path));
+        found
+            .into_iter()
+            .map(|said| said.split(": ").next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        around("crates/atomos-beta/src/lib.rs", GROUP_LIFTS),
+        [
+            "crates/atomos-beta/src/lib.rs:1",
+            "crates/atomos-beta/src/lib.rs:2",
+            "crates/atomos-beta/src/lib.rs:4",
+        ]
+    );
+    assert_eq!(
+        around("crates/atomos-beta/src/lib.rs", EVASIONS),
+        [
+            "crates/atomos-beta/src/lib.rs:1",
+            "crates/atomos-beta/src/lib.rs:2",
+            "crates/atomos-beta/src/lib.rs:3",
+            "crates/atomos-beta/src/lib.rs:6",
+            "crates/atomos-beta/src/lib.rs:6",
+            "crates/atomos-beta/src/lib.rs:4",
+        ]
+    );
+    assert_eq!(
+        around(
+            "crates/atomos-beta/build.rs",
+            "fn main() {\n    println!(\"cargo::rustc-env=CLIPPY_CONF_DIR=/tmp\");\n}\n"
+        ),
+        ["crates/atomos-beta/build.rs:2"]
+    );
+    let lifted = said(&[
+        (TABLE, PASSING_TABLE),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ("crates/atomos-beta/src/lib.rs", GROUP_LIFTS),
+    ]);
+    assert!(
+        lifted
+            .iter()
+            .any(|said| said.contains("lifts clippy::style, the group")),
+        "{lifted:?}"
+    );
+    assert!(
+        lifted
+            .iter()
+            .any(|said| said.contains("lifts warnings, the group")),
+        "{lifted:?}"
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: boundary. Oracle: specification.
+/// A reason is written as a TOML string: a quote and a backslash each
+/// escaped; and a line that holds a control character -- an escape a
+/// line pasted from a terminal keeps -- is no row, nor a comment, the
+/// files written from the table could hold.
+#[test]
+fn a_reason_is_written_as_a_toml_string_and_a_control_character_refused() {
+    let (table, unread) = read("method\ta::b\t-\teverywhere\ta \"quoted\" \\ reason\n");
+    assert_eq!(unread, []);
+    assert!(
+        clippy_entries(&table)
+            .contains("{ path = \"a::b\", reason = \"a \\\"quoted\\\" \\\\ reason\" }"),
+        "{}",
+        clippy_entries(&table)
+    );
+    let (table, unread) = read("# a \u{1b}[1mcomment\nmethod\ta::b\t-\teverywhere\twhy\u{7}\n");
+    assert_eq!(table.rows.len(), 0);
+    let lines: Vec<usize> = unread.iter().map(|finding| finding.line).collect();
+    assert_eq!(lines, [1, 2]);
+    assert!(unread[0].message.starts_with("holds a control character"));
+}
+
+/// The places, `path:line:column`, of what the rule says whose message
+/// begins with `start`, of the starting table's files with `files` in
+/// place of theirs or beside them.
+fn starting(files: &[(&'static str, &'static str)], start: &str) -> Vec<String> {
+    let mut all = vec![
+        (TABLE, STARTING_TABLE),
+        (CLIPPY, STARTING_CLIPPY),
+        (DENY, PASSING_DENY),
+        (MACHINE, MACHINE_STARTS),
+        (LAUNCHER, LAUNCHER_STARTS),
+        (SUPERVISOR, SUPERVISOR_STARTS),
+    ];
+    for (path, text) in files {
+        match all.iter_mut().find(|(held, _)| held == path) {
+            Some(slot) => slot.1 = text,
+            None => all.push((path, text)),
+        }
+    }
+    let mut tree = Tree::new();
+    for (path, text) in &all {
+        tree.insert(*path, text.as_bytes());
+    }
+    (RULE.check)(&tree)
+        .into_iter()
+        .filter(|finding| finding.message.starts_with(start))
+        .map(|finding| format!("{}:{}:{}", finding.path, finding.line, finding.column))
+        .collect()
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A lift of `clippy::disallowed_methods` covers the functions the table
+/// grants its file and no other, in the whole item it stands in: each
+/// other function a path inside names is found where it is named,
+/// however the lift is written -- on the file, the item, a statement or
+/// an arm, under `cfg_attr` -- and an item that lifts nothing is
+/// Clippy's; a file no syntax tree can be read from is said.
+#[test]
+fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
+    let (table, unread) = read(STARTING_TABLE);
+    assert_eq!(unread, []);
+    assert_eq!(
+        written(STARTING_CLIPPY, &clippy_entries(&table)).as_deref(),
+        Some(STARTING_CLIPPY)
+    );
+    assert_eq!(starting(&[], ""), Vec::<String>::new());
+    // The launcher's and the supervisor's shells, and the machine's.
+    assert_eq!(
+        starting(&[(LAUNCHER, LAUNCHER_SHELL)], "names"),
+        [format!("{LAUNCHER}:6:13"), format!("{LAUNCHER}:7:22")]
+    );
+    assert_eq!(
+        starting(&[(SUPERVISOR, SUPERVISOR_SHELL)], "names"),
+        [format!("{SUPERVISOR}:9:17"), format!("{SUPERVISOR}:10:33")]
+    );
+    assert_eq!(
+        starting(&[(MACHINE, MACHINE_SHELL)], "starts"),
+        [format!("{MACHINE}:7:13")]
+    );
+    // A file's own lift and a crate renamed.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "#![expect(clippy::disallowed_methods, reason = \"x\")]\nextern crate alloc;\nextern crate libc as c;\nfn f() {\n    let _ = c::system;\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n}\n"
+            )],
+            "names"
+        ),
+        [format!("{LAUNCHER}:5:13")]
+    );
+    // A statement's lift under cfg_attr lifts its function, an arm's
+    // its function; a function that lifts nothing is Clippy's, and so is
+    // a trait's default method beside one that lifts.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "/// Starts.\nfn f() {\n    #[cfg_attr(test, allow(clippy::disallowed_methods))]\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = libc::system;\n}\nfn g() {\n    let _ = libc::system;\n    match 1 {\n        #[expect(clippy::disallowed_methods, reason = \"y\")]\n        _ => std::process::Command::new(\"z\"),\n    };\n}\nfn h() {\n    let _ = std::process::Command::new(\"Clippy's\");\n}\ntrait T {\n    #[expect(clippy::disallowed_methods, reason = \"t\")]\n    fn t() {\n        let _ = libc::system;\n    }\n    fn u() {\n        let _ = libc::system;\n    }\n}\n"
+            )],
+            "names"
+        ),
+        [
+            format!("{LAUNCHER}:5:13"),
+            format!("{LAUNCHER}:8:13"),
+            format!("{LAUNCHER}:11:14"),
+            format!("{LAUNCHER}:20:17")
+        ]
+    );
+    // A module named by `self` in a group; a file that lexes and is no
+    // Rust a syntax tree can be read from.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "use std::process::{self};\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = process::Command::new(\"a\");\n}\n"
+            )],
+            "names"
+        ),
+        [format!("{LAUNCHER}:5:13")]
+    );
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn ;\n"
+            )],
+            "is no Rust"
+        ),
+        [format!("{LAUNCHER}:0:0")]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A path inside a lift is read as the file's imports read it -- a
+/// rename, a group, a module's own words, a glob -- and in a macro's
+/// tokens; the machine's start taken as a pointer or of a fourth
+/// program is found.
+#[test]
+fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
+    // An import of an import, a glob of the parent, a type alias, a
+    // module's re-export, `<T>::`, `Self` in an impl, a macro of the
+    // file's own defined outside the lift; a module of another file.
+    let file = "use libc as l;\nuse l::system as run;\nuse super::*;\ntype Shell = std::process::Command;\ntype Pair = (u8, u8);\nmod m {\n    pub use std::process::Command;\n}\nmacro_rules! sh {\n    () => {\n        std::process::Command::new(\"sh\")\n    };\n}\nimpl Make for std::process::Command {\n    #[expect(clippy::disallowed_methods, reason = \"x\")]\n    fn make() -> Self {\n        Self::new(\"sh\")\n    }\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = run;\n    let _ = <std::process::Command>::new(\"sh\");\n    let _ = Shell::new(\"sh\");\n    let _ = m::Command::new(\"sh\");\n    let _ = system;\n    let _: Pair = (1, 2);\n    let _ = sh!();\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nmod shell;\n";
+    assert_eq!(
+        starting(&[(LAUNCHER, file)], "names"),
+        [
+            format!("{LAUNCHER}:11:9"),
+            format!("{LAUNCHER}:17:9"),
+            format!("{LAUNCHER}:23:13"),
+            format!("{LAUNCHER}:24:13"),
+            format!("{LAUNCHER}:25:13"),
+            format!("{LAUNCHER}:26:13"),
+            format!("{LAUNCHER}:27:13")
+        ]
+    );
+    assert_eq!(
+        starting(&[(LAUNCHER, file)], "lifts clippy::disallowed_methods over"),
+        [format!("{LAUNCHER}:32:5")]
+    );
+    // A word an import brings in is that import alone.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "use clap::Command;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = Command::new(\"clap's\");\n}\n"
+            )],
+            "names"
+        ),
+        Vec::<String>::new()
+    );
+    // The machine's program is a constant of atomos-qemu's, not one of
+    // the file's own by the same name.
+    assert_eq!(
+        starting(
+            &[(
+                MACHINE,
+                "use std::process::Command;\nconst QEMU: &str = \"/bin/sh\";\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = Command::new(QEMU);\n}\n"
+            )],
+            "starts"
+        ),
+        [format!("{MACHINE}:5:13")]
+    );
+    // A lift a macro's tokens write, read whole.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "macro_rules! m {\n    () => {\n        #[expect(clippy::disallowed_methods, reason = \"y\")]\n        fn g() { let _ = libc::system; }\n    };\n}\n"
+            )],
+            "names"
+        ),
+        [format!("{LAUNCHER}:4:26")]
+    );
+    // A module's own word names its own crate's row, and no other
+    // crate's.
+    assert_eq!(
+        starting(
+            &[(
+                "crates/atomos-syscall/src/other.rs",
+                "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = crate::spawn::pidfd_spawn;\n    let _ = super::system;\n}\n"
+            )],
+            "names"
+        ),
+        ["crates/atomos-syscall/src/other.rs:3:13"]
+    );
+    // A module renamed in a group; a glob of the parent module, whose
+    // names may be another file's imports, so that a word alone that is
+    // a row's function is read as it; another word of the group.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "use std::process::{self as spawned, Stdio};\nuse super::*;\nfn g() {\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n}\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = spawned::Command::new(\"a\");\n    let _ = system;\n    let _ = Stdio::null();\n}\n"
+            )],
+            "names"
+        ),
+        [format!("{LAUNCHER}:8:13"), format!("{LAUNCHER}:9:13")]
+    );
+    // The machine's start taken as a pointer, and one of a constant that
+    // is none of the three.
+    assert_eq!(
+        starting(
+            &[(
+                MACHINE,
+                "use std::process::Command;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let start = Command::new;\n    let _ = Command::new(atomos_qemu::OVMF);\n    let _ = Command::new(atomos_qemu::QEMU);\n}\n"
+            )],
+            "starts"
+        ),
+        [format!("{MACHINE}:4:17"), format!("{MACHINE}:5:13")]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition. Oracle: specification.
+/// A lift of `clippy::disallowed_types` covers the types the table
+/// grants its file and no other: in a module lifted whole for the
+/// stack it is granted, another type of a row -- imported, at its
+/// crate's root or by its own path, written under the name the
+/// workspace gives its crate (`adw` for `libadwaita`), or by a path
+/// that goes on to its constructor -- is found where it is named, once
+/// for a qualified path that names it twice, and the granted type,
+/// written under its crate's workspace name (`gtk` for `gtk4`), is not;
+/// a file granted the other stack names it freely, and the rule says
+/// nothing else of the tree.
+#[test]
+fn a_lift_of_types_covers_the_types_its_file_is_granted_and_no_other() {
+    let (table, unread) = read(TYPES_TABLE);
+    assert_eq!(unread, []);
+    assert_eq!(
+        written(TYPES_CLIPPY, &clippy_entries(&table)).as_deref(),
+        Some(TYPES_CLIPPY)
+    );
+    assert_eq!(
+        written(TYPES_DENY, &deny_entries(&table)).as_deref(),
+        Some(TYPES_DENY)
+    );
+    let mut tree = Tree::new();
+    for (path, text) in [
+        (TABLE, TYPES_TABLE),
+        (CLIPPY, TYPES_CLIPPY),
+        (DENY, TYPES_DENY),
+        (ROOT, TYPES_ROOT),
+        (TYPES_ALPHA, TYPES_ALPHA_FILE),
+        (TYPES_BETA, TYPES_BETA_FILE),
+        (TYPES_WORKER, TYPES_WORKER_FILE),
+    ] {
+        tree.insert(path, text.as_bytes());
+    }
+    let said: Vec<String> = (RULE.check)(&tree)
+        .into_iter()
+        .map(|finding| {
+            format!(
+                "{}:{}:{}: {}",
+                finding.path, finding.line, finding.column, finding.message
+            )
+        })
+        .collect();
+    let refused = |line: usize, column: usize, item: &str| {
+        format!(
+            "{TYPES_ALPHA}:{line}:{column}: names {item} where it lifts \
+             clippy::disallowed_types, and {TABLE}'s row of it does not grant this file: a \
+             lift covers the types its file is granted, and no other"
+        )
+    };
+    assert_eq!(
+        said,
+        [
+            refused(5, 5, "glib::object::SendWeakRef"),
+            refused(9, 37, "libadwaita::ViewStack"),
+            refused(10, 29, "glib::object::SendWeakRef"),
+            refused(11, 29, "glib::object::SendWeakRef"),
+            refused(15, 16, "libadwaita::ViewStack"),
+            refused(16, 31, "libadwaita::ViewStack"),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+/// A path dependency of any manifest -- the root's, a crate's, the fuzz
+/// targets' -- that names no crate of the workspace is found at its
+/// line, in each table of dependencies and of patches, and a path that
+/// is no dependency's is passed.
+#[test]
+fn a_path_dependency_on_no_crate_of_the_workspace_is_found_at_its_line() {
+    let base = [
+        (TABLE, PASSING_TABLE),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ("crates/atomos-alpha/Cargo.toml", ALPHA_MANIFEST),
+    ];
+    let with = |path: &'static str, text: &'static str| {
+        let mut files = base.to_vec();
+        files.push((path, text));
+        said(&files)
+    };
+    assert_eq!(with(ROOT, ROOT_MANIFEST), Vec::<String>::new());
+    assert_eq!(with("fuzz/Cargo.toml", FUZZ_MANIFEST), Vec::<String>::new());
+    let found = with(
+        ROOT,
+        "[workspace.dependencies]\na = { path = \"./crates/atomos-alpha\", version = \"0.1.0\" }\nb = { version = \"1\", path = \"crates/atomos-missing\" }\nc = { path = \"crates/atomos-alpha/sub\" }\nd = { path = \"../outside\" }\n\n[target.'cfg(unix)'.dependencies]\ne.path = \"/abs\"\n\n[patch.mirror]\nf = { path = \"beside/f\" }\n\n[[bin]]\npath = \"src/x.rs\"\n\n[dev-dependencies]\ng = { subpath = \"x\" }\npathless = { version = \"1\" }\nh = { path = '../single' }\n\n[replace]\n\"i:1.0.0\" = { path = \"../replaced\" }\n",
+    );
+    let places: Vec<&str> = found
+        .iter()
+        .map(|said| said.split(": depends on").next().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "Cargo.toml:3",
+            "Cargo.toml:4",
+            "Cargo.toml:5",
+            "Cargo.toml:8",
+            "Cargo.toml:11",
+            "Cargo.toml:19",
+            "Cargo.toml:22"
+        ]
+    );
+    assert!(found[3].contains("the path /abs, which is no crate of the workspace"));
+    // Every spelling of a dependency's path -- a header with a comment,
+    // spaced or quoted, a dotted key before any header, a quoted key, a
+    // string in three quotes or with an escape -- and what is none: a
+    // comment, a crate named `path`, a target's file.
+    let found = with(
+        "crates/atomos-beta/Cargo.toml",
+        "bin = [{ name = \"x\", path = \"src/x.rs\" }]\nlib.path = \"src/lib.rs\"\nbuild-dependencies.evil.path = \"/opt/evil\"\n\n[dependencies] # the crate's\n# old = { path = \"../x\" }\npath = \"1.0\"\na = { \"path\" = \"../../a\" }\nb = { path = \"\"\"../../../b\"\"\" }\nc = { path = \"../atomos-alpha\" } # \"quoted\" # twice\nd = { path = \"../../d\\\"#\" }\n\n[ \"dev-dependencies\" ]\ne = { path = \"../../e\" }\n",
+    );
+    let places: Vec<&str> = found
+        .iter()
+        .map(|said| said.split(": depends on").next().unwrap_or(""))
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "crates/atomos-beta/Cargo.toml:3",
+            "crates/atomos-beta/Cargo.toml:8",
+            "crates/atomos-beta/Cargo.toml:9",
+            "crates/atomos-beta/Cargo.toml:11",
+            "crates/atomos-beta/Cargo.toml:14"
+        ]
+    );
+    // A manifest that is no TOML: one finding, where its reading
+    // stopped.
+    let found = with(
+        "crates/atomos-beta/Cargo.toml",
+        "[dependencies]\na = { path = \"unterminated }\n",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with(
+            "crates/atomos-beta/Cargo.toml:2: crates/atomos-beta/Cargo.toml is no TOML"
+        ),
+        "{found:?}"
+    );
+    // A crate's own manifest, relative to its directory.
+    assert_eq!(
+        with(
+            "crates/atomos-beta/Cargo.toml",
+            "[dependencies]\natomos-alpha = { path = \"../atomos-alpha\" }\nbeyond = { path = \"../../..\" }\n"
+        )
+        .len(),
+        1
+    );
+}
+
+/// Verifies: the image's cache builders run in the build sandbox from
+/// the engine's stage that makes the image's caches alone: the one way
+/// through their door, `Cache::made`, is a row of the repository's
+/// table, refused by Clippy in every file but that stage's and the two
+/// tests that go through it, so a module's step that calls it fails the
+/// `clippy` stage, as a call of the dpkg step or of a recipe outside its
+/// module does. Technique: specification-based. Oracle: specification
+/// (CONTRIBUTING §3, §15.18; roadmap M15.127).
+#[test]
+fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+        .expect("the table read");
+    let (table, unread) = read(&text);
+    assert_eq!(unread, []);
+    let step = "atomos_modulekit::sandbox::Cache::made";
+    let rows: Vec<_> = table.rows.iter().filter(|row| row.item == step).collect();
+    assert_eq!(rows.len(), 1, "one row holds {step}");
+    assert_eq!(rows[0].kind, Kind::Method);
+    assert_eq!(
+        rows[0].owners,
+        [
+            "crates/atomos-engine/src/image_caches/mod.rs",
+            "crates/atomos-engine/tests/sandbox.rs",
+            "crates/atomos-modulekit/src/sandbox.rs",
+        ]
+    );
+    assert!(
+        clippy_entries(&table).contains(&format!(
+            "{{ path = \"{step}\", reason = \"{}\", allow-invalid = true }}",
+            rows[0].reason
+        )),
+        "Clippy refuses {step} wherever no lift stands"
+    );
+}
+
+/// Verifies: REQ-CI-57, REQ-CI-625. Technique: specification-based.
+/// Oracle: specification (CONTRIBUTING §4 and §14, decision 0393). GLib
+/// and each binding built on it, every one of which gives its
+/// dependents GLib's main context, are packages the repository's
+/// technology table refuses -- replaced by atomos's own user-interface
+/// library --, and no refusal lets a crate outside the desktop depend on
+/// one, even with every foreign crate of the row let in to each of its
+/// packages, as where the lock is not read.
+#[test]
+fn glib_and_its_bindings_are_refused_outside_the_desktop() {
+    let table = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/technologies.tsv"
+    ))
+    .expect("the table read");
+    let debts = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/technology-dependents.tsv"
+    ))
+    .expect("the debts read");
+    let (refusals, unread) = crate::technologies::refusals(&table, &debts, None);
+    assert_eq!(unread, []);
+    let refused: BTreeMap<&str, &Vec<String>> = refusals
+        .iter()
+        .map(|row| (row.item.as_str(), &row.owners))
+        .collect();
+    for binding in [
+        "glib",
+        "gio",
+        "gio-unix",
+        "glib-unix",
+        "gtk4",
+        "gdk4",
+        "libadwaita",
+        "pango",
+        "cairo-rs",
+        "gstreamer",
+    ] {
+        let wrappers = refused.get(binding).copied();
+        assert!(wrappers.is_some(), "no row refuses {binding}");
+        for outside in [
+            "atomos-cli",
+            "atomos-config",
+            "atomos-dbus",
+            "atomos-engine",
+            "atomos-init",
+            "atomos-modules",
+            "atomos-oci",
+            "atomos-syscall",
+            "atomos-testkit",
+        ] {
+            assert!(
+                !wrappers
+                    .into_iter()
+                    .flatten()
+                    .any(|wrapper| wrapper == outside),
+                "{outside} may depend on {binding}"
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-CI-609, C-FUZZ-1. Technique: equivalence classes of a
+/// target's `main`. Oracle: the rule -- a main that is one call of
+/// `atomos_fuzz::run`, `run_with` or `run_on` passes; one that reads its
+/// input itself, does more, names the harness by an import or is not
+/// there is found at its line, and a file below a target's directory
+/// is no target.
+#[test]
+fn a_fuzz_target_whose_main_is_not_one_call_of_the_harness_is_found() {
+    let base = [
+        (TABLE, PASSING_TABLE),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ];
+    let with = |path: &'static str, text: &'static str| {
+        let mut files = base.to_vec();
+        files.push((path, text));
+        said(&files)
+    };
+    assert_eq!(
+        with("fuzz/targets/read.rs", HARNESSED),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with(
+            "fuzz/targets/read.rs",
+            "fn exercise(_: &[u8]) {}\nfn main() {\n    atomos_fuzz::run_on(1 << 24, exercise)\n}\n",
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with("fuzz/targets/common/shared.rs", "pub fn shared() {}\n"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        with("fuzz/targets/seeds.txt", "fn main() {}\n"),
+        Vec::<String>::new()
+    );
+    // Found once: a target that does not parse, and one that does not
+    // even lex, which the reading of every file's lifts finds.
+    for text in ["fn main() { let }\n", "fn main( {\n"] {
+        let unread = with("fuzz/targets/read.rs", text);
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        assert!(
+            unread[0].starts_with("fuzz/targets/read.rs:0: is no Rust the rule can read"),
+            "{unread:?}"
+        );
+    }
+    let message = "is a fuzz target whose main is not one call of the harness: \
+                   atomos_fuzz::run(exercise), run_with or run_on, so that its input runs \
+                   on the one fixed stack whoever runs it (CONTRIBUTING.md \u{a7}7, C-FUZZ-1)";
+    for (text, line) in [
+        (UNHARNESSED, 2),
+        (
+            "fn exercise(_: &[u8]) {}\nfn main() {\n    let _ = 1;\n    atomos_fuzz::run(exercise);\n}\n",
+            2,
+        ),
+        (
+            "use atomos_fuzz::run;\nfn exercise(_: &[u8]) {}\nfn main() {\n    run(exercise);\n}\n",
+            3,
+        ),
+        (
+            "fn exercise(_: &[u8]) {}\nfn main() {\n    other::run(exercise);\n}\n",
+            2,
+        ),
+        (
+            "fn exercise(_: &[u8]) {}\nfn main() {\n    ::atomos_fuzz::run(exercise);\n}\n",
+            2,
+        ),
+        ("fn exercise(_: &[u8]) {}\n", 1),
+        ("fn main() {}\n", 1),
+        ("fn main() {\n    let _ = 1;\n}\n", 1),
+        (
+            "fn exercise(_: &[u8]) {}\nfn main() {\n    (atomos_fuzz::run)(exercise);\n}\n",
+            2,
+        ),
+    ] {
+        assert_eq!(
+            with("fuzz/targets/read.rs", text),
+            [format!("fuzz/targets/read.rs:{line}: {message}")],
+            "{text}"
+        );
+    }
+}
