@@ -15,8 +15,8 @@ use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
 use super::{
     BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps,
-    scans_step, session_manager, shell_units, unit, units,
+    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps, scans_step,
+    session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -355,10 +355,11 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             .ends_with(&["--session-target".to_owned(), session.file()])
     );
     assert_eq!(apps.len(), super::apps(&atomos_programs::desktop()).len());
-    // What the session's units write is each one's file alone: no link
-    // has a target start any of them, so the session starts the
-    // graphical session it binds, and with it the infrastructure's
-    // services alone; each app is started when it is used.
+    // What the session's units write is each one's file and, an app's,
+    // its profile (Q-591) alone: no link has a target start any of them,
+    // so the session starts the graphical session it binds, and with it
+    // the infrastructure's services alone; each app is started when it is
+    // used.
     assert_eq!(
         units
             .iter()
@@ -366,7 +367,18 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             .collect::<Vec<_>>(),
         units
             .iter()
-            .map(|unit| Place::path(format!("{}/{}", person::DIRECTORY, unit.file())))
+            .flat_map(|unit| {
+                let profile = match unit {
+                    Unit::App { profile, .. } => Some(Place::path(profile.place())),
+                    _ => None,
+                };
+                std::iter::once(Place::path(format!(
+                    "{}/{}",
+                    person::DIRECTORY,
+                    unit.file()
+                )))
+                .chain(profile)
+            })
             .collect::<Vec<_>>()
     );
     assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
