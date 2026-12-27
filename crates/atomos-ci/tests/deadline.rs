@@ -9,8 +9,14 @@
 //! the two answer the same deadline for every name, under each set of
 //! bounds the script asked with.
 //!
+//! Each history is of the one form (`atomos_ci::history::HEADER`), as the
+//! driver keeps every history now -- the recorded ones given the header and
+//! their unsaid fields, `-`, after the six the script wrote: the script's
+//! awk reads the same first six fields of each line, and its header, whose
+//! tier is the word `when`, as a run of no tier it is asked of.
+//!
 //! What the two answer differently on purpose, and the differential so
-//! leaves out: a line that is not six fields, and seconds that are no
+//! leaves out: a line that is not the ten fields, and seconds that are no
 //! finite, non-negative number, which the script's awk read as a run of
 //! nought seconds and the rule passes over, as the history's reader does.
 //! `keep_time` writes neither. And a name of the form `<test>[<case>]`,
@@ -94,7 +100,7 @@ fn ruled(
     (floor, unmeasured, counted): (u64, u64, &str),
     names: &[Vec<u8>],
 ) -> Vec<u8> {
-    let bytes = history::read(file).expect("the history read");
+    let bytes = history::read(file).expect("the history read").kept;
     deadline::said(
         &history::fields(&bytes),
         tier,
@@ -123,7 +129,7 @@ fn recorded(file: &str) -> PathBuf {
 /// Every name and every tier of the history in `file`, and a name and a
 /// tier it never holds.
 fn named_in(file: &Path) -> (Vec<Vec<u8>>, Vec<String>) {
-    let rows = history::read_file(file).expect("the history read");
+    let rows = history::read_file(file).expect("the history read").kept;
     let mut names: Vec<Vec<u8>> = rows
         .iter()
         .map(|row| row.name.clone().into_bytes())
@@ -161,11 +167,11 @@ fn the_rule_answers_as_the_script_did_on_the_histories_recorded() {
 }
 
 /// A history file of the rows `runs` -- tenths of seconds, a result, a name
-/// and a tier each -- written as `keep_time` writes one, a name's bytes as
-/// they are.
+/// and a tier each -- written as `keep_time` keeps one, its header first, a
+/// name's bytes as they are.
 fn kept_as(directory: &Path, runs: &[(u32, &str, &[u8], &str)]) -> PathBuf {
     let path = directory.join("times.tsv");
-    let mut bytes = Vec::new();
+    let mut bytes = format!("{}\n", history::HEADER).into_bytes();
     for (index, (tenths, result, name, tier)) in runs.iter().enumerate() {
         let (whole, tenth) = (tenths / 10, tenths % 10);
         // Writing to a vector cannot fail.
@@ -174,7 +180,7 @@ fn kept_as(directory: &Path, runs: &[(u32, &str, &[u8], &str)]) -> PathBuf {
             "{index}\t{tier}\tc{index}\t{whole}.{tenth}\t{result}\t"
         );
         bytes.extend_from_slice(name);
-        bytes.push(b'\n');
+        bytes.extend_from_slice(b"\t-\t-\t-\t-\n");
     }
     std::fs::write(&path, bytes).expect("written");
     path
