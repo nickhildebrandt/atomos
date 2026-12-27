@@ -9,6 +9,8 @@
 //! desktop holds it, and as the screen shows it, against golden pictures.
 
 mod common;
+#[path = "windows/costly.rs"]
+mod costly;
 
 use std::path::PathBuf;
 
@@ -16,8 +18,7 @@ use atomos_compositor::desktop::{
     ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US, ShellChange,
     ShownAgain, Side, Snap, Suspension, WindowNumber,
 };
-use atomos_compositor::headless::Headless;
-use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_compositor::session::Screen;
 use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -27,12 +28,12 @@ use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
-use common::clock::Stepped;
 use common::desktop::{active, held, server_id};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
 use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
+use costly::with_costly_screen;
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -1879,199 +1880,6 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
         moving.iter().all(|record| record.submit_us.is_some()),
         "{records:?}"
     );
-}
-
-/// A headless screen on a stepped clock whose drawing of a frame takes the
-/// time `costs` names, frame by frame -- none once they are used up --,
-/// as a GPU slower than a refresh draws: each frame is presented at the
-/// first vertical blank after its drawing ends, as the headless screen
-/// presents, and kept.
-#[derive(Debug)]
-struct Costly {
-    inner: Headless,
-    clock: Stepped,
-    costs: std::collections::VecDeque<i64>,
-    /// When each frame drawn was presented.
-    shown: Vec<i64>,
-    /// Each frame the session asked it to draw -- the overview's progress
-    /// in it and the time it was drawn for -- and when it was presented,
-    /// none where it changed nothing: two frames in one step of the clock,
-    /// which a reading of the desktop after each step misses, are read
-    /// here.
-    asked: Vec<(Frame, Option<i64>)>,
-}
-
-impl Screen for Costly {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
-    }
-
-    fn heads(&self) -> Vec<Head> {
-        self.inner.heads()
-    }
-
-    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
-        self.inner.renderer()
-    }
-
-    fn render(
-        &mut self,
-        head: usize,
-        desktop: &mut atomos_compositor::desktop::Desktop,
-        view: &atomos_compositor::paint::View,
-        interval_us: i64,
-        presentation_us: Option<i64>,
-    ) -> Result<Rendered, atomos_compositor::session::Error> {
-        let frame = Frame {
-            progress: desktop.overview_progress(),
-            at_us: desktop.frame_time_us(),
-            lit: false,
-        };
-        self.clock
-            .advance(self.costs.pop_front().unwrap_or_default());
-        let rendered = self
-            .inner
-            .render(head, desktop, view, interval_us, presentation_us)?;
-        let shown = match rendered {
-            Rendered::Shown(at_us) => Some(at_us),
-            Rendered::Flipping | Rendered::Unchanged => None,
-        };
-        self.shown.extend(shown);
-        self.asked.push((frame, shown));
-        Ok(rendered)
-    }
-
-    fn painted(&self, head: usize) -> atomos_compositor::scene::Painted {
-        self.inner.painted(head)
-    }
-
-    fn is_busy(&self, head: usize) -> bool {
-        self.inner.is_busy(head)
-    }
-
-    fn blank(&mut self) -> Result<(), atomos_compositor::session::Error> {
-        self.inner.blank()
-    }
-
-    fn unblank(&mut self) {
-        self.inner.unblank();
-    }
-}
-
-/// A world as [`with_seat`] makes it on a monitor refreshing at
-/// `refresh_millihertz`, whose screen draws at `costs` ([`Costly`]) from
-/// the frame after the window's first on.
-fn with_costly_screen(refresh_millihertz: u32, costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
-    let (inner, clock) = common::world::stepped_headless(WIDTH, HEIGHT, refresh_millihertz);
-    let screen = Costly {
-        inner,
-        clock: clock.clone(),
-        costs: std::collections::VecDeque::new(),
-        shown: Vec::new(),
-        asked: Vec::new(),
-    };
-    let session = Session::new(screen, common::keyboard::us(), None).expect("a session");
-    let mut world = World::serving_stepped(session, clock);
-    let (seat, _keyboard, _pointer) = world.seat();
-    let window = world.shown(100, 80, RED);
-    settled(&mut world);
-    world.told.take_heard();
-    world.session.screen().costs = costs.iter().copied().collect();
-    world.session.screen().shown.clear();
-    world.session.screen().asked.clear();
-    (world, seat, window)
-}
-
-/// The overview opened on a monitor refreshing at `refresh_millihertz`
-/// whose first frame drawn takes `cost_us` to draw, every other none:
-/// asserts that each blank from that frame's presentation on shows the
-/// passage a refresh further than the blank before -- the very passage of
-/// a session whose frames all came in time -- each frame shown at the
-/// blank it was drawn for, none early and none late; answers each frame
-/// asked and when it was presented, for the caller's own reading.
-fn a_late_first_frame_s_passage(
-    refresh_millihertz: u32,
-    cost_us: i64,
-) -> Vec<(Frame, Option<i64>)> {
-    let (mut world, _seat, _window) = with_costly_screen(refresh_millihertz, &[0, cost_us]);
-    let refresh_us = world.session.clock().refresh_interval_us();
-    super_alone(&mut world);
-    passage_alone(&mut world, 1.0, None);
-    let asked = world.session.screen().asked.clone();
-    let case = format!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
-    let [(start, None), (late, Some(late_shown_us)), after @ ..] = asked.as_slice() else {
-        panic!("a first frame that drew nothing, then one presented: {case}");
-    };
-    // The first frame drawn, a refresh into the passage, was presented
-    // where its drawing ended, as late as that is.
-    assert_eq!(late.at_us - start.at_us, refresh_us, "{case}");
-    assert!(*late_shown_us >= late.at_us, "{case}");
-    // Every frame after it was drawn for the blank after the one before,
-    // and shown there; only the last may change nothing, where the end
-    // looks as the frame before it.
-    let mut blank_us = *late_shown_us;
-    for (index, (frame, shown)) in after.iter().enumerate() {
-        blank_us += refresh_us;
-        assert_eq!(frame.at_us, blank_us, "{case}");
-        assert!(
-            *shown == Some(blank_us) || (shown.is_none() && index + 1 == after.len()),
-            "{case}"
-        );
-    }
-    // So the passage the screen shows is the one of frames all in time:
-    // the late frame's lateness counted out, each blank after it a refresh
-    // further, to its end.
-    let opening: Vec<Frame> = asked.iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(
-        progress(&opening),
-        passage_every(refresh_us, 0.0, 1.0),
-        "{case}"
-    );
-    asked
-}
-
-#[test]
-fn after_a_first_frame_drawn_late_each_blank_shows_the_passage_a_refresh_further() {
-    // The passage's first frame shows its start, which the screen shows
-    // already: it changes nothing. The next draws the overview anew, the
-    // costliest of its frames: here in half a refresh, one and a half, two
-    // and a half and four, at 60 and 144 Hz. Before roadmap M22.358 the
-    // frame clock took that one frame for the minimum an update takes and
-    // aimed the frames after it two refreshes past the blank the screen
-    // showed them at: the overview at 0.2297 at the late frame's
-    // presentation and at 0.7037 a refresh later. Technique: boundary
-    // values on the test's clock; oracle: the passage of frames all in
-    // time, each frame shown at the blank it was drawn for.
-    for refresh_millihertz in [60_000, 144_000] {
-        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
-        for cost_us in [
-            refresh_us / 2,
-            3 * refresh_us / 2,
-            5 * refresh_us / 2,
-            4 * refresh_us,
-        ] {
-            let asked = a_late_first_frame_s_passage(refresh_millihertz, cost_us);
-            println!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
-        }
-    }
-}
-
-proptest! {
-    // Each case is a session of its own; sixteen reach every rate below
-    // and costs across five refreshes.
-    #![proptest_config(atomos_testkit::properties::with_cases(16))]
-
-    /// Whatever the first frame drawn costs, up to five refreshes, on any
-    /// of the monitors' common rates, each blank from its presentation on
-    /// shows the passage a refresh further (M22.358).
-    #[test]
-    fn whatever_a_first_frame_costs_each_blank_after_it_shows_a_refresh_more(
-        refresh_millihertz in proptest::sample::select(vec![50_000_u32, 60_000, 75_000, 120_000, 144_000]),
-        share in 1_i64..5000,
-    ) {
-        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
-        a_late_first_frame_s_passage(refresh_millihertz, refresh_us * share / 1000);
-    }
 }
 
 /// The capture's flash in each frame from the capture on, its time and

@@ -2091,6 +2091,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.26** Dispatch against a deadline from measured CPU and GPU time
   plus a margin; dispatch at once after idle; two frames in flight only
   above one refresh, never with scanout, VRR or tearing (FL-2, FL-19).
+  The desktop's own motion -- the overview, its windows, the switcher,
+  the handover -- is dispatched as the frame before it is shown, for the
+  next blank it can make (roadmap M22.614): during it a client's commit
+  or a pointer's move waits 0 or 1 refresh more than by the deadline,
+  never 2, and, while the frames make their blanks, is shown at the
+  latest at the second blank after it is made (`frame_clock`'s
+  `during_a_passage_asked_ahead_a_change_waits_at_most_a_refresh_more`,
+  for a change the next frame dispatched takes; the pointer's move is
+  one by the cursor plane's own steps, tested in `kms::cursor::plan`).
 - **R22.27** No heap allocation per frame once warm; no file, network or
   D-Bus I/O and no fence waits on the main, render or KMS threads (FL-11,
   FL-12).
