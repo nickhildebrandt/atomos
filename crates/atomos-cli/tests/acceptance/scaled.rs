@@ -62,10 +62,10 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, CLOCK, PARKED, SLACK, as_ada, every_app_stopped_below,
+    BAR_HEIGHT, CLOCK, PARKED, SLACK, as_ada, as_ada_until, every_app_stopped_below,
     her_settings_for_the_pictures, settled,
 };
-use super::desktop_apps::the_session_started;
+use super::desktop_apps::{activations, the_session_started};
 use super::transfer::monitor;
 
 /// A monitor on a desk whose density asks for a scale of 1.5.
@@ -162,14 +162,14 @@ fn pixel(at: usize) -> u32 {
     u32::try_from(at).expect("a pixel of a screen")
 }
 
-/// The Calculator's unit, `app-<identifier>.service`.
-fn calculator_unit() -> String {
-    let identifier = atomos_programs::desktop()
+/// The Calculator's identifier, its name on the session bus.
+fn calculator() -> &'static str {
+    atomos_programs::desktop()
         .into_iter()
         .find(|program| program.name == APP)
         .and_then(|program| program.identifier)
-        .expect("the Calculator, an app of the kit with an identifier");
-    atomos_peer::unit::app_unit(identifier.word())
+        .map(atomos_namespace::ReverseDomainName::word)
+        .expect("the Calculator, an app of the kit with an identifier")
 }
 
 /// The reference of the desktop's apps at `name`.
@@ -284,17 +284,13 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     );
     point(&mut monitor(machine), parked, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = calculator_unit();
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {unit}"),
-        "no Calculator",
-    );
+    let unit = atomos_peer::unit::app_unit(calculator());
+    as_ada(port, key, &activations(&[calculator()]), "no Calculator");
     let _opened = drawn(machine, "the Calculator, opened");
-    // Closed by its close button, which writes the window it keeps, and
-    // opened again by its unit (`Restart=always`), the pointer parked
-    // before it comes back.
+    // Closed by its close button, which writes the window it keeps, its
+    // unit ended -- an app the person closed stays closed (R22.63) -- and
+    // opened again as a launcher opens it, the pointer parked before it
+    // comes back.
     let since = machine.said().lines().count();
     let mut closing = monitor(machine);
     let close = (pixel(scaled(CLOSE.0)), pixel(scaled(CLOSE.1)));
@@ -302,6 +298,19 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         .and_then(|()| point(&mut closing, parked, SCREEN))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(closing);
+    as_ada_until(
+        port,
+        key,
+        &format!("systemctl --user is-active {unit} || true"),
+        "the Calculator's unit, ended once it was closed",
+        |state| state.trim() != "active" && state.trim() != "deactivating",
+    );
+    as_ada(
+        port,
+        key,
+        &activations(&[calculator()]),
+        "the Calculator not opened again",
+    );
     let again = format!("Started {unit}");
     let opened = |said: &str| {
         plain(said)
