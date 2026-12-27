@@ -135,3 +135,35 @@ impl<'a> ArgType<'a> for &State<'_, '_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+    use crate::error::ErrorKind;
+    use crate::value::{Kwargs, Value, from_args};
+
+    /// The state is no value: a function is handed it beside its arguments,
+    /// and a conversion of values alone -- `from_args`, as its
+    /// documentation says, or a keyword argument -- refuses to make one.
+    ///
+    /// Technique: partition (no state given; a value in its place). Oracle:
+    /// specification.
+    #[test]
+    fn the_state_is_refused_where_only_values_are_converted() {
+        let unavailable = from_args::<(&State,)>(&[])
+            .map(|_| ())
+            .expect_err("no state");
+        assert_eq!(unavailable.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(unavailable.detail(), Some("state unavailable"));
+        let kwargs: Kwargs = [("state", Value::from(1))].into_iter().collect();
+        let refused = kwargs
+            .peek::<&State>("state")
+            .map(|_| ())
+            .expect_err("a value");
+        assert_eq!(refused.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(
+            refused.detail(),
+            Some("cannot use state type in this position")
+        );
+    }
+}
