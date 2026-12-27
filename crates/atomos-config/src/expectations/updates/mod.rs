@@ -178,7 +178,8 @@ fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expecta
 /// The claim `updates:recovery`: the image carries the public half of the
 /// project's recovery key, `recovery`, which may give any approval of the
 /// velocity brake alone and which going from one administrator to two needs
-/// (decision 0097).
+/// (decision 0097), and which atomos Setup escrows the machine's own key to
+/// where its TPM opens its vault (decision 0258 as amended 2026-12-24).
 fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
@@ -234,9 +235,32 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         pinned_to_nothing(origin),
     ];
-    let Some(published) = &config.published else {
-        return claims;
-    };
+    let published = config.published.as_ref();
+    if let Some(published) = published {
+        claims.extend(published_claims(config, published));
+    }
+    // Carried by every machine of a project that has one: what Setup
+    // escrows a machine's own key to (decision 0258 as amended 2026-12-24).
+    claims.extend(config.recovery.as_ref().map(recovered));
+    // The wait for the clock last, as it stops the clock's keeper and
+    // starts it again.
+    if let Some(published) = published {
+        claims.extend(waiting::unprivileged(
+            config,
+            Origin::declared("administrators", published.at.line),
+        ));
+    }
+    claims
+}
+
+/// The claims of a machine whose project admits an owner, `published`, who
+/// signs its versions (decision 0098), but the wait for the clock, which
+/// [`derive`] puts last.
+fn published_claims(
+    config: &Config,
+    published: &crate::schema::update::Published,
+) -> Vec<Expectation> {
+    let mut claims = Vec::new();
     let origin = Origin::declared("administrators", published.at.line);
     // What takes a pushed version, where versions are pushed and not taken
     // by stick alone, and the vault gives the receiver its key at boot
@@ -269,8 +293,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
-    claims.extend(published.recovery.as_ref().map(recovered));
-    claims.extend(waiting::unprivileged(config, origin));
     claims
 }
 
@@ -1272,7 +1294,6 @@ mod tests {
             project: "office".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });
@@ -2323,7 +2344,6 @@ mod tests {
             project: "office".to_owned(),
             at: crate::error::Location { line: 7, column: 3 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });

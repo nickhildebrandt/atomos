@@ -931,12 +931,7 @@ mod tests {
         /// lines into its record.
         fn declared(&self) -> String {
             let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
-            config
-                .published
-                .as_ref()
-                .expect("published")
-                .declaration()
-                .lines()
+            config.declaration().expect("published").lines()
         }
 
         fn place(&self) -> reading::Place {
@@ -980,7 +975,7 @@ mod tests {
             )
             .expect("a signer");
             let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
-            let declared = config.published.as_ref().expect("published").declaration();
+            let declared = config.declaration().expect("published");
             let declaration = declared.release_line();
             let uki = db
                 .sign(an_image_released(

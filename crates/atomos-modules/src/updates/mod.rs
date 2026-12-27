@@ -213,11 +213,16 @@ impl Legacy for Updates {
                 .writes(Place::path(ADMINISTRATORS))
                 .writes(Place::path(BRAKE))
                 .writes(Place::path(ENTRIES));
-            if let Some(recovery) = &published.recovery {
-                step = step
-                    .with("recovery", format!("{}\n", recovery.key))
-                    .writes(Place::path(RECOVERY));
-            }
+        }
+        // The project's recovery key, on every machine of a project that has
+        // one, from its `recovery` block alone: the updater's, where it takes
+        // updates, and what atomos Setup escrows the machine's own key to,
+        // where its TPM opens its vault (decision 0258 as amended
+        // 2026-12-24).
+        if let Some(recovery) = &config.recovery {
+            step = step
+                .with("recovery", format!("{}\n", recovery.key))
+                .writes(Place::path(RECOVERY));
         }
         // The receiver's account and its key, where its vault gives it one
         // and versions are pushed, not taken by stick alone (decision 0098).
@@ -244,49 +249,52 @@ impl Legacy for Updates {
         systemd::presets::enable(build.image, ID, CHECK)?;
         let failed = Failed::declared(step)?;
         systemd::boot_check(build.image, ID, &NO_FAILURE_CHECKED, failed)?;
-        let (Some(settings), Some(administrators), Some(brake), Some(floor), Some(entries)) = (
-            step.inputs.get("settings"),
-            step.inputs.get("administrators"),
-            step.inputs.get("brake"),
-            step.inputs.get("floor"),
-            step.inputs.get("entries"),
-        ) else {
-            return Ok(());
-        };
         let recovery = step.inputs.get("recovery").map(|recovery| {
             (
                 RECOVERY,
                 recovery,
                 "the project's recovery key, the one signature that admits a second \
-                 administrator and releases what the velocity brake blocks on its own",
+                 administrator and releases what the velocity brake blocks on its own, and \
+                 the key atomos Setup escrows the machine's own key to",
             )
         });
-        let files = [
-            (SETTINGS, settings, "the project and the machine it is"),
-            (
-                ADMINISTRATORS,
-                administrators,
-                "whose signature the machine takes an update under",
-            ),
-            (
-                BRAKE,
-                brake,
-                "how many acts of each class one administrator and the project may make \
-                 before the velocity brake blocks the next",
-            ),
-            (
-                FLOOR_IN_IMAGE,
-                floor,
-                "the least the configuration alone holds this machine to, which the \
-                 hardware's reader holds it to at every start (Q-513, decision 0099)",
-            ),
-            (
-                ENTRIES,
-                entries,
-                "the entries that keep the workloads' data, each one a newer version no \
-                 longer keeps a deletion the velocity brake counts",
-            ),
-        ];
+        let published = match (
+            step.inputs.get("settings"),
+            step.inputs.get("administrators"),
+            step.inputs.get("brake"),
+            step.inputs.get("floor"),
+            step.inputs.get("entries"),
+        ) {
+            (Some(settings), Some(administrators), Some(brake), Some(floor), Some(entries)) => {
+                vec![
+                    (SETTINGS, settings, "the project and the machine it is"),
+                    (
+                        ADMINISTRATORS,
+                        administrators,
+                        "whose signature the machine takes an update under",
+                    ),
+                    (
+                        BRAKE,
+                        brake,
+                        "how many acts of each class one administrator and the project may make \
+                     before the velocity brake blocks the next",
+                    ),
+                    (
+                        FLOOR_IN_IMAGE,
+                        floor,
+                        "the least the configuration alone holds this machine to, which the \
+                     hardware's reader holds it to at every start (Q-513, decision 0099)",
+                    ),
+                    (
+                        ENTRIES,
+                        entries,
+                        "the entries that keep the workloads' data, each one a newer version no \
+                     longer keeps a deletion the velocity brake counts",
+                    ),
+                ]
+            }
+            _ => Vec::new(),
+        };
         if let Some(entry) = step.inputs.get("receiver") {
             account::install(
                 build.image,
@@ -294,7 +302,7 @@ impl Legacy for Updates {
             )?;
             give_the_key(build.image, entry)?;
         }
-        for (path, contents, because) in files.into_iter().chain(recovery) {
+        for (path, contents, because) in published.into_iter().chain(recovery) {
             systemfile::install(
                 build.image,
                 &SystemFile {

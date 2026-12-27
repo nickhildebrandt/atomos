@@ -662,6 +662,10 @@ networks:
 machines:
   - name: gw01
     instances: one
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 And in the gateway's file what it is on each — on a machine that says it has

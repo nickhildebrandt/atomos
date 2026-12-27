@@ -1605,6 +1605,7 @@ entered by the block that adds it.
 | M8.38 | - | in force | owed: INSTALL, IDENTITY |
 | M8.39 | - | in force | REQ-VAULT-107 |
 | M8.40 | - | in force | owed: PERIPHERAL, INSTALL |
+| M8.48 | - | in force | REQ-VAULT-340, REQ-VAULT-341 |
 | M9.1 | amended 2026-12-22 | in force | REQ-BOOT-56, REQ-UPDATE-1, REQ-UPDATE-2, REQ-UPDATE-6, REQ-UPDATE-183 |
 | M9.2 | amended 2026-12-20 | in force | owed: FLEET |
 | M9.3 | amended 2026-12-20 | in force | REQ-SIGN-88; owed: FLEET |

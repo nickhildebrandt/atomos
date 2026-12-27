@@ -1021,7 +1021,7 @@ fn club_with(entries: &str, threats: &str, acknowledged: bool) -> String {
             project,
             "acknowledge:\n  - warning: threat-feed-left-out\n    digest: {}\n    because: the \
              plant filters names upstream\n",
-            common::threats_left_out(threats)
+            common::threats_left_out("club", threats)
         );
     }
     project

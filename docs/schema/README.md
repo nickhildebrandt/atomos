@@ -633,7 +633,7 @@ machines:
 acknowledge:
   - warning: clients-not-isolated
     subject: visitors
-    digest: aaf28919bee8bdcd32a3e569482bf3f5ce39ca749731995195a0d3663ca653a5
+    digest: 39485fc0b460c59d634fda38a8f97f29b8580c7d5d719a9c9e57b49942b64b2e
     because: the visitors' telephones cast to the lobby's screens directly
 ```
 
@@ -1163,6 +1163,10 @@ networks:
 machines:
   - name: gw01
     instances: one
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 and its end, the machine that provides the network, whose vault keeps the
@@ -1799,6 +1803,10 @@ networks:
 machines:
   - name: gw01
     instances: one
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 ```yaml
@@ -1876,8 +1884,11 @@ machines:
 acknowledge:
   - warning: clients-not-isolated
     subject: phones
-    digest: 49b2a619a12770340e26400cbe69d47e93ef7c78244ca6a0a5e9629c62386918
+    digest: 6ed899f0a7c0daff8ba5b6cd27bbbe88b62577bb1334497a2588d0489e88d1dd
     because: the desk phones send their calls to each other directly
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 Two networks on one VLAN id at one site are refused: one id is one broadcast
@@ -1993,6 +2004,10 @@ networks:
 machines:
   - name: gw01
     instances: one
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 ```yaml
@@ -2044,7 +2059,7 @@ vault:
 | `unlock` | Who opens it | Where |
 | --- | --- | --- |
 | `passphrase` | Somebody typing it at the console, at every boot | Any target |
-| `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine | Any target, a virtual machine's through its virtual TPM (Q-405) |
+| `tpm` | The TPM — atomos Setup seals the vault's unlock key to it once, at installation, on every ESP, bound to the measurements of the machine's own boot, so a changed boot does not open it; the keyring opens it itself before `sysinit.target`, and nothing on the machine seals it again ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); until Setup is built (M8.24), [`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md) holds the build and `atomos install` refuses the machine. Setup makes the machine's own unlock key and escrows it to the project's recovery key, which every image of the project carries: in a project with none, [`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md) holds the build until the project acknowledges that the TPM alone holds the key (roadmap M8.48) | Any target, a virtual machine's through its virtual TPM (Q-405) |
 | `hypervisor` | The hypervisor, which hands the virtual machine its passphrase as the credential `atomos.vault` — QEMU's `-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt's and Proxmox's SMBIOS settings | `target: vm` alone, and never a fallback after another way failed (Q-120) |
 
 The credential holds the **passphrase**, never the master key: a second secret
@@ -2105,6 +2120,10 @@ networks:
 machines:
   - name: laptop
     instances: one
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: an example, never installed
 ```
 
 ```yaml
@@ -2891,7 +2910,14 @@ paper and typed back from it before anything is made
 ([the recovery key](../planning/administrators.md#the-recovery-key)). The
 vault is encrypted to it beside the administrators, so that it opens with
 every administrator gone, and it admits an administrator with `atomos admin
-add --recovery`. Every use is recorded here, signed by the key.
+add --recovery`. Every use is recorded here, signed by the key. Every image of
+the project carries its public half, `/etc/atomos/recovery`, whoever
+administers the project: atomos Setup escrows the unlock key of each machine
+whose TPM opens its vault to it, and a project without one is held at each
+such machine until it acknowledges that the TPM alone holds the key
+([`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md),
+[decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-24).
 
 ```
 recovery:

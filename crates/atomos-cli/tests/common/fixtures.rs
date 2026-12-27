@@ -310,11 +310,19 @@ pub(crate) fn flipped_pushed(fixture: &str) -> String {
 /// its vault (decision 0258): [`VAULTED`] with the TPM's way.
 const SEALED: &str = "vault:\n  unlock: tpm\nupdates:\n  reachable_from: [lan]\n";
 
-/// What [`flipped_sealed`] raises, and why its test builds it anyway.
-pub(crate) const SEALED_ACKNOWLEDGES: &[Acknowledged] = &[Acknowledged {
-    warning: "unbuilt-tpm-staging",
-    because: "the test stands in for atomos Setup, which seals the vault at the first start",
-}];
+/// What [`flipped_sealed`] raises, and why its test builds it anyway --
+/// among them the project's having no recovery key, acknowledged in the
+/// project's file.
+pub(crate) const SEALED_ACKNOWLEDGES: &[Acknowledged] = &[
+    Acknowledged {
+        warning: "unbuilt-tpm-staging",
+        because: "the test stands in for atomos Setup, which seals the vault at the first start",
+    },
+    Acknowledged {
+        warning: "unlock-key-without-escrow",
+        because: "a test's machine keeps nothing past its run, so nothing needs its key back",
+    },
+];
 
 /// The flipped machine taking pushed versions on [`WIRED`]'s network, its
 /// vault the one its TPM opens ([`SEALED`]), which its test acknowledges

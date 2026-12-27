@@ -16,7 +16,6 @@
 use atomos_catalogue::Entry;
 
 use crate::schema::Config;
-use crate::schema::vault::Unlock;
 use crate::warnings::{self, Warning};
 
 /// One part of a configuration that nothing builds yet.
@@ -85,11 +84,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // A vault its TPM opens is sealed to it by atomos Setup alone, as Setup
     // installs the machine (decision 0258): installed any other way, it
     // finds no seal and stops at every start.
-    if config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value == Unlock::Tpm)
-    {
+    if config.tpm_opens_the_vault() {
         out.push(Unbuilt {
             at: None,
             entry: &warnings::UNBUILT_TPM_STAGING,
@@ -141,26 +136,41 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
 /// image's until it is sealed too (D-20261224-0120, Q2 of devicekey).
 #[must_use]
 pub fn key_escrow(config: &Config) -> Option<Unbuilt> {
-    let opened_by_its_tpm = config
-        .vault
-        .as_ref()
-        .is_some_and(|vault| vault.value.unlock.value == Unlock::Tpm);
     let backed_up = config
         .backup
         .as_ref()
         .is_some_and(|backup| backup.to.is_some());
-    (opened_by_its_tpm && backed_up).then_some(Unbuilt {
+    (config.tpm_opens_the_vault() && backed_up).then_some(Unbuilt {
         at: None,
         entry: &warnings::UNBUILT_KEY_ESCROW,
         about: "the escrow of the keys a backup opens with",
-        instead: "each installation's pools are encrypted with keys of its own \
-                  (D-20261224-0120), and nothing escrows them with its backups until the escrow \
-                  of every key is built (M10.16) -- until then a backup opens on the \
-                  installation that made it, or with that installation's key recovered by the \
-                  project's recovery key from the escrow on its disk; a machine installed anew, \
-                  or one lost with its disk, leaves backups that open with nothing",
+        instead: if config.recovery.is_some() {
+            ESCROWED_ON_ITS_DISK
+        } else {
+            ESCROWED_NOWHERE
+        },
     })
 }
+
+/// Why a backup opens with its installation's key alone, where the project
+/// has a recovery key, which the escrow on the machine's disk is wrapped to.
+const ESCROWED_ON_ITS_DISK: &str = "each installation's pools are encrypted with keys of its own \
+                                    (D-20261224-0120), and nothing escrows them with its backups \
+                                    until the escrow of every key is built (M10.16) -- until then \
+                                    a backup opens on the installation that made it, or with that \
+                                    installation's key recovered by the project's recovery key \
+                                    from the escrow on its disk; a machine installed anew, or one \
+                                    lost with its disk, leaves backups that open with nothing";
+
+/// The same, where the project has no recovery key: nothing recovers the
+/// installation's key (`unlock-key-without-escrow`).
+const ESCROWED_NOWHERE: &str = "each installation's pools are encrypted with keys of its own \
+                                (D-20261224-0120), and nothing escrows them with its backups \
+                                until the escrow of every key is built (M10.16) -- until then a \
+                                backup opens on the installation that made it alone, as the \
+                                project has no recovery key to recover that installation's key \
+                                by; a machine installed anew, or one lost with its disk or its \
+                                TPM, leaves backups that open with nothing";
 
 /// Why a journal kept on a pool is not tamper-evident, where the machine
 /// ships it to the project's receiver -- the words of

@@ -228,6 +228,13 @@ pub struct Config {
     /// ([`crate::warnings::said`]).
     pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
 
+    /// The name of the project the machine is of, taken from it as the
+    /// machine is assembled: what every finding raised at a line of the
+    /// project's file names among its facts ([`crate::warnings::Warning::in_the_project`]),
+    /// so that an acknowledgement copied with a project's file into another
+    /// project answers nothing there.
+    pub project: String,
+
     /// The one machine this configuration is built for, when the build is
     /// given its settings: never in the file, which describes a system and
     /// not a machine ([`crate::machine`]).
@@ -265,6 +272,14 @@ pub struct Config {
     /// file, taken from the project's `update` and `administrators` as it is
     /// assembled.
     pub published: Option<update::Published>,
+
+    /// The public half of the project's recovery key (Q-384), where it has
+    /// one: never in a machine's file, taken from the project's `recovery`
+    /// as it is assembled -- whether or not an administrator of it holds
+    /// `full` -- so that every image of the project carries it, and a
+    /// machine whose TPM opens its vault has its own key escrowed to it
+    /// (decision 0258 as amended 2026-12-24, roadmap M8.48).
+    pub recovery: Option<update::RecoveryKey>,
 
     /// How versions reach the machine (decision 0098, amended by 0100):
     /// the networks its receiver answers on, a choice written where it
@@ -466,6 +481,34 @@ impl Config {
     #[must_use]
     pub fn has_a_desktop(&self) -> bool {
         self.desktop.is_some()
+    }
+
+    /// What a version of the machine declares of whom it trusts and how it
+    /// brakes (decision 0097), where its project admits an owner who signs
+    /// one: the administrators, the recovery key, the limits and the entries
+    /// that keep its workloads' data its image carries in `/etc/atomos` --
+    /// what the build digests into its `os-release`, and what `atomos
+    /// publish` declares. None where nobody signs a version.
+    #[must_use]
+    pub fn declaration(&self) -> Option<atomos_brake::declaration::Declaration<'_>> {
+        let published = self.published.as_ref()?;
+        Some(atomos_brake::declaration::Declaration {
+            administrators: &published.administrators,
+            recovery: self.recovery.as_ref().map(|recovery| &recovery.key),
+            limits: &published.brake,
+            entries: &published.entries,
+        })
+    }
+
+    /// Whether its TPM opens its vault (`vault: { unlock: tpm }`): atomos
+    /// Setup makes the machine's own unlock key as it installs it and seals
+    /// it to the TPM, which alone opens it from then on (decision 0258 as
+    /// amended 2026-12-24).
+    #[must_use]
+    pub fn tpm_opens_the_vault(&self) -> bool {
+        self.vault
+            .as_ref()
+            .is_some_and(|vault| vault.value.unlock.value == vault::Unlock::Tpm)
     }
 
     /// Where this machine asks about names (Q-053), derived from its roles,

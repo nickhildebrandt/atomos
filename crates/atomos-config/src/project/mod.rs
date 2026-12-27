@@ -1617,6 +1617,7 @@ fn assemble_one(
         target: chosen.target,
         acknowledge: machine.acknowledge,
         project_acknowledge: project.acknowledge.clone(),
+        project: project.name.value.clone(),
         machine: None,
         from_the_project: Vec::new(),
         written_empty: None,
@@ -1624,6 +1625,7 @@ fn assemble_one(
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
         published: published(project, project_path),
+        recovery: recovery(project, project_path),
         updates: machine.updates,
         threats: project.threats.clone(),
         location: project.location.clone(),
@@ -1680,13 +1682,6 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         project: project.name.value.clone(),
         at: at(&first.name),
         administrators,
-        recovery: project.recovery.as_ref().and_then(|recovery| {
-            let read = crate::schema::recovery::read(project_path, recovery).ok()?;
-            Some(crate::schema::update::RecoveryKey {
-                key: read.key,
-                at: at(&recovery.key),
-            })
-        }),
         // Checked as the project was read (`Project::check`): what does not
         // read was refused there.
         brake: crate::schema::brake::limits(project_path, project.brake.as_ref())
@@ -1694,6 +1689,20 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         // A member of the cluster that runs the workloads is told them as
         // the cluster is (`cluster::clustered`).
         entries: atomos_brake::kept::Kept::default(),
+    })
+}
+
+/// The public half of `project`'s recovery key, read from `project_path`,
+/// where it has one: every machine of it carries it (decision 0258 as
+/// amended 2026-12-24, roadmap M8.48).
+fn recovery(project: &Project, project_path: &str) -> Option<crate::schema::update::RecoveryKey> {
+    let recovery = project.recovery.as_ref()?;
+    // Checked as the project was read (`Project::check`): what does not
+    // read was refused there.
+    let read = crate::schema::recovery::read(project_path, recovery).ok()?;
+    Some(crate::schema::update::RecoveryKey {
+        key: read.key,
+        at: at(&recovery.key),
     })
 }
 

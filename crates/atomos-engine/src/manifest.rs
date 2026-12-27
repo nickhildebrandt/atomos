@@ -440,9 +440,8 @@ impl Manifest {
             built: crate::moment::recorded(moment),
             version: version.to_owned(),
             declaration: config
-                .published
-                .as_ref()
-                .map_or_else(String::new, |published| published.declaration().lines()),
+                .declaration()
+                .map_or_else(String::new, |declared| declared.lines()),
             image,
             outputs,
             release: String::new(),
@@ -1199,16 +1198,10 @@ pub(crate) mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });
-        let lines = config
-            .published
-            .as_ref()
-            .expect("published")
-            .declaration()
-            .lines();
+        let lines = config.declaration().expect("published").lines();
         assert!(lines.starts_with("brake "), "{lines}");
         let system = vec![7; 2 * atomos_image::verity::BLOCK];
         let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");

@@ -17,7 +17,6 @@ fn vaulted_and_signed(target: &str, unlock: &str) -> atomos_config::schema::Conf
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
         administrators: Vec::new(),
-        recovery: None,
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });

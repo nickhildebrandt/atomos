@@ -263,6 +263,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-VAULT-282. Technique: property. Oracle: relation.
         /// Either source changed, the device's unlock key changes, and so
         /// does its fingerprint: neither source alone decides it.

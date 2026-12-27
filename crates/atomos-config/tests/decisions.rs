@@ -299,7 +299,6 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
         project: "home".to_owned(),
         at: atomos_config::error::Location { line: 9, column: 9 },
         administrators: Vec::new(),
-        recovery: None,
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });

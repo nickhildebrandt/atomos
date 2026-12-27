@@ -150,9 +150,9 @@ fn the_studio_s_workloads_are_said_once_with_their_lines() {
         "{stdout}"
     );
     for line in [
-        "\u{2502} workload wiki             runs                   2 copies (line 148)",
+        "\u{2502} workload wiki             runs                   2 copies (line 151)",
         "\u{2502} workload wiki             placement              spread by the scheduler",
-        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 134)",
+        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 137)",
         "\u{2502} bucket wiki-attachments   placement              across the object storage's \
          servers",
     ] {
@@ -191,13 +191,7 @@ fn studio_changed(
 /// write, as a machine's is.
 fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
     let (_at, project) = studio_changed("unacknowledged-workloads", |text| {
-        text.replace(
-            "acknowledge:\n  - warning: unbuilt-workloads\n    digest: \
-             d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640\n    because: the \
-             wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, \
-             M23)\n",
-            "",
-        )
+        without_acknowledgement(text, "unbuilt-workloads")
     });
     let out = atomos()
         .args(["validate"])
@@ -215,6 +209,125 @@ fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
         "{said}"
     );
     assert!(said.contains("the project's file, line"), "{said}");
+}
+
+/// `text`, a project's file, without the item of its `acknowledge` list
+/// that names the finding `warning`, wherever the list is in the file: the
+/// item's lines, from its `- warning:` to the next item or the list's end.
+fn without_acknowledgement(text: &str, warning: &str) -> String {
+    let (before, list) = text
+        .split_once("\nacknowledge:\n")
+        .expect("the file acknowledges");
+    let opening = format!("  - warning: {warning}");
+    let mut within = false;
+    let kept: Vec<&str> = list
+        .lines()
+        .filter(|line| {
+            if line.starts_with("  - ") || !line.starts_with("  ") {
+                within = *line == opening;
+            }
+            !within
+        })
+        .collect();
+    assert!(
+        kept.len() < list.lines().count(),
+        "the file acknowledges {warning}"
+    );
+    // The list's last item taken out: the key goes with it.
+    if kept.first().is_none_or(|line| !line.starts_with("  ")) {
+        format!("{before}\n{}\n", kept.join("\n"))
+    } else {
+        format!("{before}\nacknowledge:\n{}\n", kept.join("\n"))
+    }
+}
+
+/// The office's example copied into a directory of `name`'s, its project
+/// file changed by `change`: the project's directory.
+fn office_changed(
+    name: &str,
+    change: impl Fn(&str) -> String,
+) -> (tempfile::TempDir, std::path::PathBuf) {
+    let at = directory(name);
+    let project = copied(
+        std::path::Path::new("../../examples/office"),
+        &at.path().join("office"),
+        None,
+    );
+    let file = project.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&file).expect("the project");
+    let changed = change(&text);
+    assert_ne!(changed, text, "the change changes the project");
+    std::fs::write(&file, changed).expect("written");
+    (at, project)
+}
+
+/// What `atomos validate` of the project in `project` said, both streams,
+/// held to have been refused.
+fn refused(project: &std::path::Path) -> String {
+    let out = atomos()
+        .args(["validate"])
+        .args([project])
+        .output()
+        .expect("run");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!out.status.success(), "{said}");
+    said
+}
+
+/// The digest of the facts of `unlock-key-without-escrow` in the project
+/// `office`: the framed digest (`digest::framed`, domain "atomos finding
+/// facts") of "unlock-key-without-escrow", no subject, and "vault.unlock:
+/// tpm; recovery: none; project: office", as Python's hashlib over the
+/// length-prefixed fields computes it.
+const OFFICE_ESCROWED_NOWHERE: &str =
+    "91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7";
+
+/// Verifies: REQ-VAULT-340. Technique: equivalence partitioning, end to
+/// end. Oracle: specification -- the office, whose gateway its TPM opens
+/// and which has no recovery key, held by `atomos validate` once its
+/// acknowledgement is taken out: at its machine's entry in the project's
+/// file, with the digest to write.
+fn a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key() {
+    let (_at, project) = office_changed("unacknowledged-escrow", |text| {
+        without_acknowledgement(text, "unlock-key-without-escrow")
+    });
+    let said = refused(&project);
+    let line = std::fs::read_to_string(project.join("atomos.project.yaml"))
+        .expect("the project")
+        .lines()
+        .position(|line| line == "  - name: gw01")
+        .expect("gw01's entry")
+        + 1;
+    for words in [
+        "warning[unlock-key-without-escrow] holds the build until it is acknowledged",
+        &format!("--> the project's file, line {line}, machines.name"),
+        &format!("digest: {OFFICE_ESCROWED_NOWHERE}"),
+    ] {
+        assert!(said.contains(words), "{words}:\n{said}");
+    }
+}
+
+/// Verifies: REQ-VAULT-340. Technique: equivalence partitioning, end to
+/// end. Oracle: the coordinator's rule of 2026-12-26 (fix round 1 of
+/// keyrefusal) -- a finding raised at a line of the project's file names
+/// the project among its facts, so the office's acknowledgement, copied
+/// with its file into a project of another name, answers nothing there:
+/// the finding holds it again, its facts said to have changed.
+fn the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there() {
+    let (_at, project) = office_changed("copied-elsewhere", |text| {
+        text.replacen("\nname: office\n", "\nname: elsewhere\n", 1)
+    });
+    let said = refused(&project);
+    for words in [
+        "warning[unlock-key-without-escrow] holds the build until it is acknowledged",
+        "the facts it was given for have changed",
+    ] {
+        assert!(said.contains(words), "{words}:\n{said}");
+    }
 }
 
 /// Technique: equivalence partitioning of an image reference, end to end.
@@ -1395,10 +1508,11 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
         at.join("atomos.project.yaml"),
         format!(
             // The digest: the framed digest (`digest::framed`, domain "atomos finding facts") of
-            // "clients-not-isolated", "lan", "networks.isolation: none", as an independent
+            // "clients-not-isolated", "lan", "networks.isolation: none; project: office" -- the
+            // project's name among the facts of a finding of its file's line -- as an independent
             // implementation (Python's hashlib over the length-prefixed fields) computes it.
             "{}acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    digest: \
-             dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3\n    because: the \
+             f01a7457a27e5d618fb14a15838d0b5eca0ef3f63cf29f93b1baf128b84dca1d\n    because: the \
              phones of the VLAN call each other\n  - warning: dns-without-dnssec\n    because: \
              the provider's resolvers are trusted here\n",
             project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n")
@@ -1604,6 +1718,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged",
         body: a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged,
+    },
+    Test {
+        name: "a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key",
+        body: a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key,
+    },
+    Test {
+        name: "the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there",
+        body: the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there,
     },
     Test {
         name: "a_workload_s_image_is_pinned_by_its_digest",

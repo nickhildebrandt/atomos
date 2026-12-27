@@ -233,7 +233,6 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 3, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });

@@ -106,6 +106,22 @@ impl Warning {
         }
     }
 
+    /// The same, raised at a line of the file of the project `project`,
+    /// which every machine of it answers to: its facts name the project, so
+    /// that an acknowledgement copied with a project's file -- an example's
+    /// -- into another project answers nothing there, and the finding holds
+    /// it again (the coordinator, fix round 1 of keyrefusal, 2026-12-26).
+    /// Nothing for a finding with no facts.
+    #[must_use]
+    pub fn in_the_project(self, project: &str) -> Self {
+        Self {
+            facts: self
+                .facts
+                .map(|facts| format!("{facts}; project: {project}").into_boxed_str()),
+            ..self
+        }
+    }
+
     /// The same, about `subject`.
     #[must_use]
     pub fn of(self, subject: impl Into<String>) -> Self {
@@ -419,6 +435,13 @@ entries! {
     /// (decision 0278 section 5): the room is the plane's.
     METRICS_SERIES_LIMIT_RAISED = "metrics-series-limit-raised", Reliability, Held(Low), Configuration, Some("workload"),
         "A workload may keep more series than the standard";
+    /// A machine whose TPM opens its vault, in a project with no recovery
+    /// key (decision 0258 as amended 2026-12-24, the coordinator's ruling
+    /// Q3; roadmap M8.48): the unlock key atomos Setup makes for it is
+    /// escrowed to nobody, and a new mainboard or a cleared TPM takes every
+    /// key derived from it -- its encrypted pools' among them -- for good.
+    UNLOCK_KEY_WITHOUT_ESCROW = "unlock-key-without-escrow", Reliability, Held(High), Configuration, None,
+        "The machine's unlock key is escrowed nowhere: its TPM alone holds it";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
@@ -1179,7 +1202,8 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 /// Every finding the configuration raises by itself: its caveats, what it
 /// says that nothing builds yet -- what `validate` and `build` hold it to
 /// before anything is built -- and the information that a test of its own
-/// repeats a derived claim.
+/// repeats a derived claim; each raised at a line of the project's file
+/// with the project named among its facts ([`Warning::in_the_project`]).
 #[must_use]
 pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
     crate::risk::judged(
@@ -1189,12 +1213,25 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
             .chain(
                 crate::unbuilt::derive(config)
                     .iter()
-                    .map(crate::unbuilt::Unbuilt::warning),
+                    .map(|unbuilt| of_its_project(config, unbuilt.warning())),
             )
             .chain(crate::coverage::repeated(config))
             .chain(crate::observation::of_services(config))
             .collect(),
     )
+}
+
+/// `warning` as `config` raises it: where it is raised at a line of the
+/// project's file ([`of_the_project`]), with the project named among its
+/// facts ([`Warning::in_the_project`]) -- what every producer of a machine's
+/// findings hands on.
+#[must_use]
+pub fn of_its_project(config: &crate::schema::Config, warning: Warning) -> Warning {
+    if of_the_project(config, &warning) {
+        warning.in_the_project(&config.project)
+    } else {
+        warning
+    }
 }
 
 #[cfg(test)]

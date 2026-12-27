@@ -2740,3 +2740,12 @@ fn every_page_of_the_manual_with_steps_for_stage_3_is_followed_as_written() {
     // its order, each command as the page writes it (decision 0072).
     every_page_followed();
 }
+
+// --- the documentation beside the code ---------------------------------------
+
+#[test]
+fn every_step_of_the_documentation_marked_for_stage_3_is_followed_as_written() {
+    // Each page of docs/ with a block marked for stage 3, every such block
+    // in its order, each command as the page writes it.
+    acceptance::documented::every_page_of_the_docs_followed();
+}
