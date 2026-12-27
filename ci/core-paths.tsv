@@ -89,6 +89,7 @@ crates/atomos-config/src/decisions.rs	configuration validation -- What follows f
 crates/atomos-config/src/country.rs	configuration validation -- Which country a machine is in, for the one thing that needs to know
 crates/atomos-config/src/inputs.rs	configuration validation -- Level three of the check step
 crates/atomos-config/src/expectations/mod.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- What the configuration claims about the finished system
+crates/atomos-config/src/expectations/origin.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Where an expectation came from: the declaration a failure names, and the one form it is said and read back in
 crates/atomos-config/src/expectations/packages.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `packages` block, and the one every image makes about its package tooling
 crates/atomos-config/src/expectations/system.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the machine's identity
 crates/atomos-config/src/expectations/users.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `users` block
