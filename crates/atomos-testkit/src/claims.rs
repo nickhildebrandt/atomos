@@ -262,8 +262,10 @@ impl Ledger {
     }
 }
 
-/// The record's consoles, numbered as `consoles/` numbers them.
-pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
+/// The record's consoles, numbered as `consoles/` numbers them: the
+/// tests' consoles, as the record numbers its kept ones.
+#[cfg(test)]
+fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
     found
         .iter()
         .enumerate()

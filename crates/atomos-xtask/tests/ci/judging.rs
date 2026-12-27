@@ -737,3 +737,77 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }
+
+/// Verifies: REQ-CI-6106. Technique: partition. Oracle: specification.
+// The store of the landed run's records named to the judge by the run's
+// variable, which it reads itself: a test it calls slow said against it,
+// here a store that holds no landed run, the verdict the judge's; no store
+// named, said once beside the answer, which stays as it was; and an
+// argument after the phases, which is no command line.
+#[test]
+fn the_judge_says_a_slow_test_against_the_landed_run_and_keeps_its_verdict() {
+    let fixture = Fixture::new(TOOLS);
+    let (path, phases, records) = judged_run(&fixture);
+    let phases_file = phases.display().to_string();
+    let store = fixture.directory.path().join("landed");
+    std::fs::create_dir_all(&store).expect("an empty store");
+    let store = store.display().to_string();
+    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let judged = |store: Option<&str>| {
+        let run = fixture.command(&asked).current_dir(fixture.root());
+        let run = match store {
+            Some(store) => run.env("ATOMOS_CI_LANDED_RECORDS", store),
+            None => run,
+        };
+        Said::from(run.stdin(b"t 350 ok\n").output().expect("ran"))
+    };
+    let said = judged(Some(&store));
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.output.starts_with("t\tslow\tslow\t")
+            && said.output.trim_end().ends_with(&format!(
+                "; against no landed run: {store} holds 0 landed runs' records, where it keeps \
+                 one: `cargo xtask records keep` keeps it"
+            )),
+        "{said:?}"
+    );
+    let unnamed = judged(None);
+    assert_eq!(unnamed.code, Some(0), "{unnamed:?}");
+    assert_eq!(
+        Some(unnamed.output.trim_end()),
+        said.output.split("; against").next(),
+        "the answer as it is with no store"
+    );
+    assert!(
+        unnamed
+            .errors
+            .matches("no store of the landed run's records is named (ATOMOS_CI_LANDED_RECORDS)")
+            .count()
+            == 1,
+        "{unnamed:?}"
+    );
+    let mut more = asked.to_vec();
+    more.push(&store);
+    let said = judged_by(&fixture, &more, b"t 350 ok\n");
+    assert_eq!(said.code, Some(3), "{said:?}");
+}
+
+/// Verifies: REQ-CI-6104, REQ-CI-6105. Technique: partition. Oracle: specification.
+// `cargo xtask records` reached by its name: a comparison of two runs that
+// kept no record says nothing and passes; the task with no verb is a
+// misused command line.
+#[test]
+fn the_records_task_is_reached_by_its_name() {
+    let fixture = Fixture::new(TOOLS);
+    let (landed, now) = (
+        fixture.directory.path().join("landed"),
+        fixture.directory.path().join("now"),
+    );
+    std::fs::create_dir_all(&landed).expect("a run of no record");
+    std::fs::create_dir_all(&now).expect("a run of no record");
+    let (landed, now) = (landed.display().to_string(), now.display().to_string());
+    let said = judged_by(&fixture, &["records", "compare", &landed, &now], b"");
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let said = judged_by(&fixture, &["records"], b"");
+    assert_eq!(said.code, Some(3), "{said:?}");
+}
