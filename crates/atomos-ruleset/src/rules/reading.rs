@@ -444,6 +444,7 @@ impl<'t> Reader<'t> {
                         "ipv4_addr" => Key::Ipv4,
                         "ipv6_addr" => Key::Ipv6,
                         "ether_addr" => Key::Ether,
+                        "ifname" => Key::Interface,
                         _ => {
                             return Err(Error::Unmodelled {
                                 line: at,
@@ -484,6 +485,7 @@ impl<'t> Reader<'t> {
                     let field = match kind {
                         Key::Ipv4 => Field::Ipv4Source,
                         Key::Ipv6 => Field::Ipv6Source,
+                        Key::Interface => Field::InputInterface,
                         Key::Ether => {
                             return Err(Error::Unmodelled {
                                 line: token.line,
@@ -491,7 +493,11 @@ impl<'t> Reader<'t> {
                             });
                         }
                     };
-                    elements = Some(self.several(|reader| reader.interval(field))?);
+                    elements = Some(if kind == Key::Interface {
+                        Values::Names(self.several(Self::element_name)?)
+                    } else {
+                        Values::Intervals(self.several(|reader| reader.interval(field))?)
+                    });
                 }
                 other => return Err(unmodelled(token.line, other)),
             }
@@ -732,6 +738,17 @@ impl<'t> Reader<'t> {
                     self.keyword(word)?;
                 }
                 Term::Statement(Statement::ClampSegment)
+            }
+            "exthdr" => {
+                let (header, line) = self.word("an extension header")?;
+                if header != "frag" {
+                    return Err(unmodelled(line, &format!("exthdr {header}")));
+                }
+                let (test, line) = self.word("`exists`")?;
+                if test != "exists" {
+                    return Err(unmodelled(line, &format!("exthdr frag {test}")));
+                }
+                Term::Match(Match::Ipv6Fragment)
             }
             "ip" if self.peek_word("frag-off") => {
                 self.keyword("frag-off")?;
@@ -1124,6 +1141,7 @@ impl<'t> Reader<'t> {
                     ("ip", "daddr") => Field::Ipv4Destination,
                     ("ip6", "saddr") => Field::Ipv6Source,
                     ("ip6", "daddr") => Field::Ipv6Destination,
+                    ("ip6", "hoplimit") => Field::Ipv6HopLimit,
                     ("ether", "saddr") => Field::HardwareSource,
                     _ => return Err(unmodelled(line, &format!("{word} {key}"))),
                 }
@@ -1250,6 +1268,21 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// An interface's name among a set's elements. A pattern there nftables
+    /// takes only in a set of intervals, as a range of names, which atomos
+    /// writes none of: refused, so that a set's elements are names alone.
+    fn element_name(&mut self) -> Result<String, Error> {
+        let line = self.peek().map_or(0, |token| token.line);
+        let name = self.name()?;
+        if crate::space::prefix_of(&name).is_some() {
+            return Err(Error::Unmodelled {
+                line,
+                what: format!("the interfaces' pattern `{name}` among a set's elements"),
+            });
+        }
+        Ok(name)
+    }
+
     /// One value of `field`, a field of numbers, as the interval of the
     /// numbers it stands for.
     fn interval(&mut self, field: Field) -> Result<Interval, Error> {
@@ -1292,6 +1325,7 @@ impl<'t> Reader<'t> {
                 range(&written, 65_535).ok_or_else(|| refused("port"))?
             }
             Field::TcpWindow => range(&written, 65_535).ok_or_else(|| refused("window"))?,
+            Field::Ipv6HopLimit => range(&written, 255).ok_or_else(|| refused("hop limit"))?,
             Field::IcmpType => icmp_type(&written, false).ok_or_else(|| refused("ICMP type"))?,
             Field::Icmpv6Type => icmp_type(&written, true).ok_or_else(|| refused("ICMPv6 type"))?,
             Field::ConnectionState => {
@@ -1405,6 +1439,13 @@ fn ipv6(written: &str) -> Option<Interval> {
         (only, only)
     };
     (first <= last).then_some(Interval { first, last })
+}
+
+/// The number of the `ICMPv6` type nftables names `name`, or writes as
+/// that number: as the reader reads it in a rule.
+#[must_use]
+pub fn icmpv6_type(name: &str) -> Option<u128> {
+    icmp_type(name, true).map(|interval| interval.first)
 }
 
 /// An ICMP type by its name in nftables' language, or its number; of
