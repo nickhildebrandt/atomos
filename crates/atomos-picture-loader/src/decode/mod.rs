@@ -44,8 +44,8 @@ pub enum Description {
     Cicp([u8; 4]),
 }
 
-/// A picture decoded: its pixels, the size it is stored at, and how its
-/// colours are described.
+/// A picture decoded: its pixels, the size it is stored at, how its
+/// colours are described, and whether it is animated.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decoded {
     /// The pixels.
@@ -56,6 +56,9 @@ pub struct Decoded {
     pub stored_height: u32,
     /// How the file describes its colours.
     pub description: Description,
+    /// Whether the picture is animated -- a PNG's `acTL`, its frames
+    /// beside the default picture decoded --, which no save keeps.
+    pub animated: bool,
 }
 
 /// `bytes`, a picture of `format`, decoded for a frame fitted into
