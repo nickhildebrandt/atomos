@@ -357,6 +357,24 @@ pub fn whole(reader: &mut impl std::io::Read, longest: usize) -> Result<Bytes, s
     Ok(Bytes::from(buffer))
 }
 
+/// Standard input read [`whole`], at most `longest` bytes, through a
+/// descriptor of its own -- never through the standard library's `stdin`,
+/// which keeps a buffer of its own for as long as the program runs, whose
+/// last contents would be the secret, unwiped. The one way a secret is
+/// read from standard input: `atomos_tui::Secret` for `-`, and the login
+/// helper for the password PAM hands it.
+///
+/// # Errors
+///
+/// As [`whole`]; where standard input's descriptor cannot be copied, what
+/// the kernel said.
+pub fn standard_input(longest: usize) -> Result<Bytes, std::io::Error> {
+    use std::os::fd::AsFd as _;
+
+    let mut input = std::fs::File::from(std::io::stdin().as_fd().try_clone_to_owned()?);
+    whole(&mut input, longest)
+}
+
 /// The most of [`whole`]'s buffer, or of a [`Bounded`] one, handed to a
 /// reader at once.
 pub const CHUNK: usize = 64 * 1024;

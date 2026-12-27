@@ -305,8 +305,13 @@ owner leaves without handing over.
 
 `atomos init` makes it with the project, and `atomos key create recovery`
 makes one for a project that has none. Its 27 words are shown once, in
-nine numbered rows of three under the title `PROJECT RECOVERY KEY`, or
-written to a file that must not exist yet, and atomos keeps it nowhere
+nine numbered rows of three under the title `PROJECT RECOVERY KEY`, on a
+terminal alone, or written to the file `--recovery-key-output` names,
+which must not exist yet -- never down a pipe: where standard output is no
+terminal and no file is named, the command refuses before its first step.
+A script's run, under `--yes`, writes them to that file and reads them
+back from `--recovery-key-file`; a person's run never reads them back from
+the file they were written to. atomos keeps the key nowhere
 else: not in the vault and not in the project. Write the words on paper by
 hand, word by word as numbered, and keep the paper where you keep other
 documents that must not be lost. Then type them back from the paper: only
@@ -332,9 +337,10 @@ Where no administrator is left to admit anyone, `atomos admin add
 paper shows them, on one line or several, in upper or lower case, with the
 rows' numbers or without; each word is known by its first four letters. A
 word that is none is refused at its place. One word miscopied is corrected
-and said -- "word 14 is probably 'alarm'; correct your paper too" -- and
-two are refused by the check words. The words can be read from a file
-instead, with `--recovery-key-file`. Words that are not the project's
+and said -- "word 14 is probably 'alarm'; correct your paper too" -- on a
+terminal alone, and elsewhere by its place, never the word; two are
+refused by the check words. The words can be read from a file instead,
+with `--recovery-key-file`, `-` for standard input. Words that are not the project's
 recovery key are refused: a code of another kind, or the key of another
 project, as the key is derived for the scope its block records. The
 person's key is vouched for by its fingerprint, as for any

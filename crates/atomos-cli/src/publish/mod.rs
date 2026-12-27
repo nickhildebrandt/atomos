@@ -107,7 +107,7 @@ pub(crate) fn command(
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!("a version is published to a machine of a project: name the machine's file");
     };
-    let asking = vault::Asking::new(yes);
+    let asking = vault::Asking::new(yes, &arguments.unlocking);
     let key = vault::administrator_key(&asking)?;
     let keys = arguments.keys.clone().unwrap_or_else(|| place.keys());
     let administrator = signer(project, &key)?;
@@ -133,7 +133,7 @@ pub(crate) fn command(
         image: arguments.image.as_deref().map_or(
             Image::Built {
                 building: &building,
-                yes,
+                asking: &asking,
             },
             Image::Finished,
         ),
@@ -161,13 +161,13 @@ const fn on_quorum(risked: bool) -> OnQuorum {
 pub(crate) enum Image<'a> {
     /// A finished build, at its UKI.
     Finished(&'a Path),
-    /// Built here first, as `atomos install` builds one, asking without a
-    /// person where `yes` says so.
+    /// Built here first, as `atomos install` builds one, by the command's
+    /// one asker.
     Built {
         /// Where and from what.
         building: &'a crate::program::Where<'a>,
-        /// Whether nobody is asked.
-        yes: bool,
+        /// The command's asker: the key's passphrase asked once.
+        asking: &'a vault::Asking,
     },
 }
 
@@ -344,7 +344,7 @@ pub(crate) fn published(
     }
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
-        Image::Built { building, yes } => install::image(asked.place, building, *yes, output)?,
+        Image::Built { building, asking } => install::image(asked.place, building, asking, output)?,
     };
     let keys = asked.keys.to_path_buf();
     let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
@@ -2370,8 +2370,9 @@ mod tests {
     #[test]
     fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_pushes_nothing()
     {
-        // Built as `atomos install` builds one: here, from settings that
-        // are not there, so the build stops at once and says why.
+        // Built as `atomos install` builds one: here, for a machine whose
+        // vault opens at boot and with no project's vault to make its own
+        // from, so the build stops before its first step and says why.
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
         let place = project.place();
@@ -2402,12 +2403,14 @@ mod tests {
             programs: crate::shipped::Directory::named(&every),
             ..crate::program::Where::default()
         };
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let refused = published(
             &Asked {
                 place: &place,
                 image: Image::Built {
                     building: &building,
-                    yes: true,
+                    asking: &asking,
                 },
                 keys: &keys,
                 key: &project.key,
@@ -2419,9 +2422,9 @@ mod tests {
             &machine,
             &Output::new(false),
         )
-        .expect_err("no settings");
+        .expect_err("no vault");
         let said = atomos_error::said(refused.as_ref());
-        assert!(said.contains("nowhere.settings.yaml"), "{said}");
+        assert!(said.contains("there is no vault to make it from"), "{said}");
         assert_eq!(machine.written(), []);
     }
 
