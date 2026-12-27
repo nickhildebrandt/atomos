@@ -34,15 +34,13 @@
 
 use std::path::PathBuf;
 
+use atomos_peer::admission::Unplaced;
 use atomos_peer::unit;
 use atomos_peer::{Roots, SessionKind};
 
-/// The kind of session the agent belongs to: a person's desktop session,
-/// opened through the PAM service of `atomos-desktop@.service`.
-pub const KIND: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
+/// The kind of session the agent belongs to: a person's desktop session
+/// ([`atomos_peer::DESKTOP_SESSION`]).
+pub const KIND: SessionKind<'static> = atomos_peer::DESKTOP_SESSION;
 
 /// Where the agent reads who is where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +113,16 @@ pub enum Foreign {
         #[source]
         source: unit::Error,
     },
+    /// logind's record of the process's person, which names their display
+    /// session, does not read: where the process is is not told.
+    #[error("process {pid}'s person's record could not be read")]
+    Unrecorded {
+        /// The process.
+        pid: u32,
+        /// What reading it said.
+        #[source]
+        source: Box<atomos_peer::Refusal>,
+    },
     /// The process is of another session, another person, or the system.
     #[error("process {pid} is not of this session")]
     Elsewhere {
@@ -166,7 +174,10 @@ impl Session {
         // person's manager, the display session's (sd_uid_get_display(3)):
         // atomos-peer's one placement, as polkitd makes it.
         let session = atomos_peer::admission::placed_session(&group, self.uid, &places.peer.users)
-            .map_err(|source| Foreign::Unitless { pid, source })?;
+            .map_err(|unplaced| match unplaced {
+                Unplaced::Unit(source) => Foreign::Unitless { pid, source },
+                Unplaced::Record(source) => Foreign::Unrecorded { pid, source },
+            })?;
         if session.as_deref() == Some(self.id.as_str()) {
             Ok(())
         } else {

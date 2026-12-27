@@ -47,6 +47,10 @@ again between them (two runs): hence the one allowed rate.
 - The sound stack as the image carries it: PipeWire 1.4.2 and WirePlumber
   0.5.8 (`pipewire --version`, `wireplumber --version` in the guest),
   Debian 13's.
+- Measured on the person's own service manager's units of them, Debian's;
+  since the sound block of 2026-12-28 they run as the system's units, one a
+  person (`pipewire@<uid>.service`), where the claims `media:sound/clock/<setting>`
+  and `media:sound/suspended_after_silence` and this test hold them anew.
 - PipeWire's own defaults read on a build VM from
   `/usr/share/pipewire/pipewire.conf`: `default.clock.rate = 48000`,
   `allowed-rates = [ 48000 ]`, `quantum = 1024`, `min-quantum = 32`,
