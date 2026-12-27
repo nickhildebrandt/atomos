@@ -1329,9 +1329,9 @@ mod tests {
                 "{case}: its claims"
             );
             assert_eq!(
-                format!("{:?}", atomos_config::coverage::findings(claimed)),
-                format!("{:?}", atomos_config::coverage::findings(&afresh)),
-                "{case}: its coverage"
+                format!("{:?}", atomos_config::reach::findings(claimed)),
+                format!("{:?}", atomos_config::reach::findings(&afresh)),
+                "{case}: its reach"
             );
             assert_eq!(
                 format!(

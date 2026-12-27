@@ -98,9 +98,9 @@ use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
 use crate::memory;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 use crate::starts::{self, App};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "dmabuf";
@@ -160,7 +160,7 @@ const BOUND: &str = "DMA-BUF buffers of an app's drawing are a GPU's";
 /// # Errors
 ///
 /// The claim's record, where the renderer or the GPU leaves it unasked.
-pub fn offer_of(own: &[u32], read: &renderer::Read, gpu: &Gpu) -> Result<Offer, Record> {
+pub fn offer_of(own: &[u32], read: &renderer::Read, gpu: &Gpu) -> Result<Offer, Conclusion> {
     match app_memory::refusal(&renderer::judged(own, read), gpu, BOUND) {
         Some((verdict, why)) => Err(record(verdict, Vec::new(), vec![why])),
         None => Ok(offered(read)),
@@ -301,7 +301,7 @@ fn measures(drawing: &Drawing) -> Vec<Measure> {
 /// # Errors
 ///
 /// The claim's record, where the offer decides it.
-pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Record> {
+pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Conclusion> {
     let said = |message: &atomos_catalogue::Entry, text: &str| {
         format!("the compositor said [{}] {text}", message.id)
     };
@@ -344,7 +344,7 @@ pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Re
 /// `evidence`, the offer's ([`judged_offer`]), its compositor's GPU clients
 /// on `devices`.
 #[must_use]
-pub fn judged_app(mut evidence: Vec<String>, devices: &[String], opened: &Opened) -> Record {
+pub fn judged_app(mut evidence: Vec<String>, devices: &[String], opened: &Opened) -> Conclusion {
     let app = APP.name;
     let (pid, drawing, forced) = match opened {
         Opened::Read {
@@ -431,8 +431,8 @@ fn verdict(drew: &Drawn, forced: &[String]) -> (Verdict, String) {
 }
 
 /// The claim's record.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -443,13 +443,13 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 /// The claim asked of `machine`.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     asked(machine, &starts::kit(), &mut Wall)
 }
 
 /// The claim asked of `machine`, whose image carries the apps `kit`, its
 /// waits `pace`'s.
-fn asked(machine: &Machine, kit: &[App], pace: &mut impl Pace) -> Record {
+fn asked(machine: &Machine, kit: &[App], pace: &mut impl Pace) -> Conclusion {
     let unmet = |why: String| record(Verdict::Unmet, Vec::new(), vec![why]);
     let compositors = session::running(machine, session::COMPOSITOR);
     if compositors.is_empty() {
@@ -490,7 +490,7 @@ fn from_journal(
     pace: &mut impl Pace,
     (uid, app): (u32, &App),
     (own, read): (&[u32], &renderer::Read),
-) -> Record {
+) -> Conclusion {
     let offer = match offer_of(own, read, &app_memory::gpu_of(machine)) {
         Ok(offer) => offer,
         Err(record) => return record,
@@ -512,7 +512,7 @@ fn answered(
     pace: &mut impl Pace,
     (uid, app): (u32, &App),
     (offer, devices): (&Offer, &[String]),
-) -> Record {
+) -> Conclusion {
     match judged_offer(offer, devices) {
         Ok(evidence) => judged_app(evidence, devices, &opened(machine, pace, uid, app)),
         Err(record) => record,
@@ -580,9 +580,9 @@ mod tests {
     use crate::machine::Machine;
     use crate::memory::CGROUP;
     use crate::pace::Pace;
-    use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;
     use crate::starts::{App, apps_slice, kit};
+    use atomos_test_record::{Measure, Unit, Verdict};
 
     /// The laptop's GPU, as `drm-pdev` names it.
     const LAPTOP: &str = "0000:00:02.0";
@@ -602,7 +602,11 @@ mod tests {
     /// The claim judged from the compositor's `offer`, its GPU clients on
     /// `devices`, and what was found of the app, `opened`, as the claim
     /// judges them in turn.
-    fn judged(offer: &Offer, devices: &[String], opened: &Opened) -> crate::record::Record {
+    fn judged(
+        offer: &Offer,
+        devices: &[String],
+        opened: &Opened,
+    ) -> atomos_test_record::Conclusion {
         match judged_offer(offer, devices) {
             Ok(evidence) => judged_app(evidence, devices, opened),
             Err(record) => record,

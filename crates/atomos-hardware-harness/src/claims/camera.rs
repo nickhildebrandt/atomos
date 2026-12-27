@@ -14,9 +14,10 @@
 //! Camera portal and PipeWire (R22.22, decision 0223), which the camera's
 //! path rows measure (roadmap M22.91 to M22.93).
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "camera";
@@ -78,7 +79,7 @@ fn nodes(machine: &Machine) -> Vec<Node> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let nodes = nodes(machine);
     let capturing = nodes
         .iter()
@@ -107,7 +108,7 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
     evidence.push(
         "frames are not asked: the desktop takes them through the Camera portal and PipeWire alone (R22.22), measured by the camera's path rows".to_owned(),
     );
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -129,10 +130,11 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::Verdict;
+
     use super::{NODES, run};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A USB camera laid out as the kernel shows one: the interface's
     /// directory under its device's, holding the ids, with the driver

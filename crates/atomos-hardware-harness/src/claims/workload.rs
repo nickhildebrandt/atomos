@@ -105,9 +105,9 @@ use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
 use crate::overview::{Stroke, pressed, tapped};
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::seat;
 use crate::session;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// What the claims trace to.
 pub const REQUIREMENTS: [&str; 6] = ["SP-20", "SP-11", "M22.750", "M22.33", "0263", "0343"];
@@ -239,8 +239,8 @@ pub struct Played {
 
 /// The claim for `workload` asked of the machine.
 #[must_use]
-pub fn run(workload: Workload, machine: &Machine, settings: &Settings) -> Record {
-    let failed = |verdict, why: String| Record {
+pub fn run(workload: Workload, machine: &Machine, settings: &Settings) -> Conclusion {
+    let failed = |verdict, why: String| Conclusion {
         verdict,
         evidence: vec![why],
         ..begun(workload)
@@ -305,7 +305,7 @@ pub const SAVED_LONGEST: u64 = 1 << 20;
 /// nothing of the typing already -- not recorded, nothing typed, the file
 /// never saved -- is left as it is.
 #[must_use]
-pub fn saved_whole(machine: &Machine, person: &Person, mut record: Record) -> Record {
+pub fn saved_whole(machine: &Machine, person: &Person, mut record: Conclusion) -> Conclusion {
     let keys = record
         .measures
         .iter()
@@ -358,8 +358,8 @@ pub fn saved_whole(machine: &Machine, person: &Person, mut record: Record) -> Re
 }
 
 /// A record of `workload`'s claim with nothing measured yet.
-fn begun(workload: Workload) -> Record {
-    Record {
+fn begun(workload: Workload) -> Conclusion {
+    Conclusion {
         claim: workload.word().to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Recorded,
@@ -530,7 +530,7 @@ pub fn measured(
     pace: &mut impl Pace,
     front: &mut impl FnMut() -> Front,
     profile: &mut impl FnMut() -> Result<String, String>,
-) -> Record {
+) -> Conclusion {
     let mut record = begun(scene.workload);
     record.evidence.push(idle::desktop(machine));
     if let Err(error) = attached(scene, drive) {
@@ -674,7 +674,7 @@ fn ran(
         &mut impl FnMut() -> Front,
         &mut impl FnMut() -> Result<String, String>,
     ),
-    record: &mut Record,
+    record: &mut Conclusion,
 ) {
     let light = idle::backlight(machine);
     let written = idle::brightened(machine, light.as_deref(), record);
@@ -793,7 +793,7 @@ impl Workload {
 /// The frames the display latched new in `trace` between the span's
 /// marks ([`Marker::Span`]), and that count a minute of the time between
 /// them, measured into `record`; why not said.
-fn framed(trace: Result<String, injection::Error>, record: &mut Record) {
+fn framed(trace: Result<String, injection::Error>, record: &mut Conclusion) {
     let counted = trace
         .map_err(|error| atomos_error::said(&error))
         .and_then(|text| trace::read(&text).map_err(|error| atomos_error::said(&error)))
@@ -886,7 +886,7 @@ pub fn conditions(machine: &Machine) -> Vec<(String, String)> {
 
 /// The conditions `before` the run held to those `after` it, into
 /// `record`: said, and the run invalid where one changed or came or went.
-fn held(before: &[(String, String)], after: &[(String, String)], record: &mut Record) {
+fn held(before: &[(String, String)], after: &[(String, String)], record: &mut Conclusion) {
     if before == after {
         let said: Vec<String> = after
             .iter()
@@ -927,7 +927,7 @@ fn judged(
         Result<String, String>,
     ),
     ended: Result<String, String>,
-    record: &mut Record,
+    record: &mut Conclusion,
 ) {
     idle::awake(machine, slept, record);
     match input.and_then(|before| Ok((seat::counted(machine)?, before))) {
@@ -1003,7 +1003,7 @@ mod tests {
     use crate::injection::{self, Blanks, Drive, Placing, Recording, Touching, Typing, Watching};
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::{Record, Unit, Verdict};
+    use atomos_test_record::{Conclusion, Unit, Verdict};
 
     /// Verifies: M22.750's keys. Technique: equivalence classes of
     /// characters. Oracle: `input-event-codes.h`'s letter rows.
@@ -1358,7 +1358,7 @@ mod tests {
         (machine, drive): (&Machine, &mut Scripted),
         fronts: &[Front],
         profiles: &[Result<String, String>],
-    ) -> Record {
+    ) -> Conclusion {
         let clock = Rc::clone(&drive.clock);
         let mut fronts = fronts.iter().cloned();
         let mut profiles = profiles.iter().cloned();
@@ -1383,7 +1383,7 @@ mod tests {
         )
     }
 
-    fn value(record: &Record, name: &str) -> Option<(i64, Unit)> {
+    fn value(record: &Conclusion, name: &str) -> Option<(i64, Unit)> {
         record
             .measures
             .iter()
@@ -1391,7 +1391,7 @@ mod tests {
             .map(|measure| (measure.value, measure.unit))
     }
 
-    fn says(record: &Record, line: &str) -> bool {
+    fn says(record: &Conclusion, line: &str) -> bool {
         record.evidence.iter().any(|said| said == line)
     }
 
@@ -1780,7 +1780,7 @@ mod tests {
         drive.listed = false;
         let record = asked(Workload::Typing, 3, (&machine, &mut drive), &[], &[]);
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
-        assert_eq!(record.measures, Vec::<crate::record::Measure>::new());
+        assert_eq!(record.measures, Vec::<atomos_test_record::Measure>::new());
         assert!(
             record.evidence[1].starts_with("no program listed /home/ada/inputprose.txt within 10 s: Super, the file's name and Return opened it in the text editor"),
             "{record:?}"
@@ -1991,9 +1991,13 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("home/ada")).expect("laid out");
         let machine = Machine::under(directory.path());
         let ada = ours(directory.path(), "/home/ada");
-        let typed = |keys: i64, verdict: Verdict| Record {
+        let typed = |keys: i64, verdict: Verdict| Conclusion {
             verdict,
-            measures: vec![crate::record::Measure::new("keys-typed", keys, Unit::Count)],
+            measures: vec![atomos_test_record::Measure::new(
+                "keys-typed",
+                keys,
+                Unit::Count,
+            )],
             ..super::begun(Workload::Typing)
         };
         machine

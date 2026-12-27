@@ -84,7 +84,7 @@ fn laptop() -> Remote {
 /// A row of a latency claim on `image`, undecided, keeping the
 /// evidence `against_within` and `against_above`.
 fn latency_row(image: &str, against_within: i64, against_above: i64) -> super::Row {
-    use super::record::{Measure, Record, Unit, Verdict};
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     let measure = |name: &str, value| Measure {
         name: name.to_owned(),
         value,
@@ -98,7 +98,7 @@ fn latency_row(image: &str, against_within: i64, against_above: i64) -> super::R
         harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
         status: Some(75),
         renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
-        record: Record {
+        record: Conclusion {
             claim: "pointer-latency".to_owned(),
             requirements: Vec::new(),
             verdict: Verdict::Undecided,
@@ -757,8 +757,9 @@ fn a_rollback_names_the_program_that_arms_and_judges_its_trial() {
 
 #[test]
 fn a_rollback_holds_only_where_the_machine_came_back_and_its_trial_was_judged_held() {
+    use atomos_test_record::Verdict;
+
     use super::joined;
-    use super::record::Verdict;
     assert_eq!(joined(Verdict::Held, Verdict::Held), Verdict::Held);
     assert_eq!(joined(Verdict::Failed, Verdict::Held), Verdict::Failed);
     assert_eq!(joined(Verdict::Held, Verdict::Failed), Verdict::Failed);
