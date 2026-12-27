@@ -561,10 +561,12 @@ mod tests {
     fn a_secret_broken_over_lines_is_masked_on_each() {
         // Plain or quoted, on every line it stands on and wherever the
         // refusal points: where the grammar reads it, as the secret's; where
-        // it stops at it, as what cannot be told apart.
+        // it stops at it, as what cannot be told apart. A block scalar is
+        // read over its lines, an empty one and one of spaces among them.
         for text in [
             "password: hunter2\n  and more\nuser: x\n",
             "password: \"hunter2\n  and more\"\nuser: x\n",
+            "password: |\n  hunter2\n\n   \n  and more\nuser: x\n",
         ] {
             for (line, written) in text.lines().enumerate() {
                 for column in 1..=written.len() + 1 {
