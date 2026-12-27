@@ -327,20 +327,11 @@ pub(super) fn the_time_service_s_every_entry(at: &Path) -> String {
 /// tells the answer it waited for.
 pub(super) fn stepped_soon_after_the_keys(told: &str, every: &str) {
     let (_, stepped_at) = stepped_once_on_the_console(told);
-    let keys: Vec<u64> = told
-        .lines()
-        .filter(|line| line.contains(KEYS_AGREED))
-        .filter_map(monotonic_microseconds)
-        .collect();
-    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
-    // Lines of two processes reach the console in the order journald
-    // forwards them: keys said after the step that followed them count as
-    // no wait at all.
-    let keys_at = keys
-        .iter()
+    // Keys said only after the step that followed them count as no wait
+    // at all.
+    let keys_at = keys_agreed_before(told, stepped_at)
+        .last()
         .copied()
-        .filter(|at| *at <= stepped_at)
-        .max()
         .unwrap_or(stepped_at);
     let after = Duration::from_micros(stepped_at - keys_at);
     assert!(
@@ -350,13 +341,32 @@ pub(super) fn stepped_soon_after_the_keys(told: &str, every: &str) {
     );
 }
 
+/// The monotonic times, in microseconds and in order, at which `told` --
+/// a console's lines or a journal's -- says keys were agreed at or before
+/// the step at `stepped_at`. Lines of two processes reach the console and
+/// the journal in the order journald takes them, so the time service's
+/// keys may be stamped after the step they led to (QEMU run of
+/// 2026-12-26: 0.7 s after it): such keys have no moment of their own
+/// before the step, and are not among these.
+fn keys_agreed_before(told: &str, stepped_at: u64) -> Vec<u64> {
+    let mut keys: Vec<u64> = told
+        .lines()
+        .filter(|line| line.contains(KEYS_AGREED))
+        .filter_map(monotonic_microseconds)
+        .collect();
+    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
+    keys.retain(|at| *at <= stepped_at);
+    keys.sort_unstable();
+    keys
+}
+
 #[cfg(test)]
 mod tests {
     //! What a run of the retention said, told apart: nothing, no
     //! judgement of the running boot, no file removed, or the files it
-    //! removed.
+    //! removed; and the keys a console says were agreed before a step.
 
-    use super::Removal;
+    use super::{Removal, keys_agreed_before};
 
     /// The old file's name, as the run names it.
     const OLD: &str = "system@7bf4b1dfda9d408dad184f6c3d759721-";
@@ -476,6 +486,28 @@ mod tests {
             beside.told().contains(OLD) && beside.told().contains(other),
             "{}",
             beside.told()
+        );
+    }
+
+    /// Verifies: M5.239. Technique: boundary. Oracle: specification.
+    ///
+    /// Keys said before the step are read in order; keys a journal stamped
+    /// after the step are none of them, as run 12 of measurement 0414's
+    /// second round stamped them, where the record then printed a time to
+    /// the first setting the stamps could not give.
+    #[test]
+    fn keys_stamped_after_the_step_they_led_to_are_not_read_as_before_it() {
+        let told = "[  427.094360] atomos-time: keeping the clock from 6 server(s)\n\
+                    [  428.428391] atomos-time: the clock stepped by 1154544935 nanoseconds\n\
+                    [  429.168038] atomos-time: keys agreed with ptbtime1.ptb.de, 8 cookie(s)\n";
+        assert_eq!(keys_agreed_before(told, 428_428_391), [0_u64; 0]);
+        let told = "[  426.500000] atomos-time: keys agreed with sth1.nts.netnod.se, 8 cookie(s)\n\
+                    [  426.250000] atomos-time: keys agreed with ptbtime4.ptb.de, 8 cookie(s)\n\
+                    [  428.428391] atomos-time: the clock stepped by 1154544935 nanoseconds\n\
+                    [  429.168038] atomos-time: keys agreed with ptbtime1.ptb.de, 8 cookie(s)\n";
+        assert_eq!(
+            keys_agreed_before(told, 428_428_391),
+            [426_250_000, 426_500_000]
         );
     }
 }
