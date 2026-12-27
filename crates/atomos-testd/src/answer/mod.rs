@@ -20,7 +20,9 @@ use crate::claim::Claim;
 use running::{dated, output_of};
 
 pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
-pub(crate) use running::{Ran, Running, output_within, ran_once, start, talk_to};
+pub(crate) use running::{
+    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing_by,
+};
 
 mod attack;
 mod command;
