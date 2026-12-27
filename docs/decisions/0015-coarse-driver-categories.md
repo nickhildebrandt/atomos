@@ -9,7 +9,9 @@ sound server moved to the `media` module by
 **Amended by:** [0118](0118-one-consent-for-everything-proprietary.md);
 [0220](0220-the-media-stack-is-a-module-of-its-own.md);
 [0300](0300-the-exit-from-debian.md) (2026-12-24, transitionrecords: the
-kernel and firmware atomos's from stage B2) ·
+kernel and firmware atomos's from stage B2);
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27, D-20261227-1051: no NVIDIA category, nouveau
+refused) ·
 **Superseded in part by:** Q-466 (2026-12-16: drivers and firmware derived
 from the configuration)
 
@@ -173,3 +175,11 @@ And one change from the stable-only decision (§12c): the first version chose
 firmware package names per Debian release, because trixie split
 `firmware-nonfree` per device. With Debian stable the only release, that table is
 gone too.
+
+## Amended 2026-12-27: no NVIDIA category
+
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (the owner, D-20261227-1051): atomos 1.0 supports no NVIDIA
+graphics. The category `nvidia_graphics` goes and is refused at its word;
+nouveau is no longer the driver of an NVIDIA card but a module the kernel
+refuses, with nova's. The graphics categories are `intel_graphics` and
+`amd_graphics`.

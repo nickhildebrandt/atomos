@@ -152,6 +152,30 @@ has such a shell; so has `cage`, a compositor made for nothing else.
 - A kiosk may open the graphics card's render node only when the machine's
   hardware names a graphics category; otherwise the compositor and the
   program draw with Mesa's software renderer.
+- atomos 1.0 draws on Intel's and AMD's graphics cards, with their open
+  drivers, and on any other but NVIDIA's -- a hypervisor's virtual card, a
+  server's management controller's; it supports no NVIDIA graphics
+  (decision 0407). The kernel takes no driver for an NVIDIA card, so a
+  desktop or a graphical kiosk is not installed on a machine whose
+  graphics cards are all NVIDIA's: `atomos install` says so in one
+  sentence, naming each card by its model where the machine's hardware
+  database knows it, before it writes anything. A machine with no graphics
+  card on its PCI bus at all -- a Hyper-V virtual machine, whose screen is
+  a synthetic device -- draws in software on the firmware's framebuffer. A
+  server or a router on a machine of NVIDIA's cards shows its text console
+  on the firmware's framebuffer, which the card the firmware started on
+  keeps.
+- On a laptop with Intel or AMD graphics beside an NVIDIA card, the
+  session draws on the Intel or AMD card, and the NVIDIA card sleeps: the
+  kernel's runtime power management suspends it, having no driver to ask,
+  and where the laptop's firmware can switch the card off -- as hybrid
+  laptops' firmware does, by its ACPI power resources -- it cuts its
+  power; elsewhere the card stays powered at what its firmware set. **A monitor plugged into a
+  port wired to the NVIDIA card stays dark** -- on many laptops the HDMI
+  port or a USB-C port; the laptop's manual says which. Where the
+  firmware's setup offers a graphics mode, choose the hybrid one -- often
+  called *Hybrid*, *Optimus* or *MSHybrid* -- and not the discrete one,
+  which would leave the panel to the NVIDIA card.
 
 ## Specifications
 
@@ -164,6 +188,9 @@ has such a shell; so has `cage`, a compositor made for nothing else.
   DRM and KMS in the Linux kernel's documentation
 - [Buffer Sharing and Synchronization (dma-buf)](https://docs.kernel.org/driver-api/dma-buf.html),
   the Linux kernel's documentation
+- [PCI Power Management](https://docs.kernel.org/power/pci.html), the
+  Linux kernel's documentation: runtime power management of a PCI function
+  and D3cold
 - [org.freedesktop.login1(5)](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.login1.html),
   `TakeDevice` and the seat
 - [X Window System Protocol, X11R7.7](https://www.x.org/releases/X11R7.7/doc/xproto/x11protocol.html),

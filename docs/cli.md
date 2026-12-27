@@ -649,7 +649,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  197                                                                                │
+│ Expectations  199                                                                                │
 │ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
@@ -711,7 +711,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  437                                                                                │
+│ Expectations  439                                                                                │
 │ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -4205,11 +4205,15 @@ As a target it holds the machine to what an image needs of its hardware (Q-318,
 [the requirements](requirements.md), [decision
 0099](decisions/0099-hardware-requirements-per-image.md)): the memory, the
 processors, the capabilities of the processor and the platform, Secure
-Boot's state, the disks and the network ports -- the processor's
-capabilities as CPUID says them, everything else as the kernel does:
-`/sys/devices/system/memory`, `/sys/devices/system/cpu/online`, `kvm`, the
-IOMMU groups, the TPM, the firmware's `SecureBoot` and `SetupMode`
-variables, the disks fixed in the machine and the wired ports. Beside them,
+Boot's state, the disks, the network ports and the graphics cards -- the
+processor's capabilities as CPUID says them, everything else as the kernel
+does: `/sys/devices/system/memory`, `/sys/devices/system/cpu/online`,
+`kvm`, the IOMMU groups, the TPM, the firmware's `SecureBoot` and
+`SetupMode` variables, the disks fixed in the machine, the wired ports and
+the PCI functions of the display class in `/sys/bus/pci/devices` (a
+graphics card other than NVIDIA's, or none in PCI at all, is what a
+desktop or a graphical kiosk needs,
+[decision 0407](decisions/0407-no-nvidia-graphics-in-atomos-1-0.md)). Beside them,
 the image's minimum and its recommended level, read from the record beside
 the build `--image` names. The comparison is the one the installer makes
 before it writes and the machine's updater before it writes a version: what

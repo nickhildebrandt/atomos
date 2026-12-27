@@ -104,11 +104,13 @@ pub enum Claim {
     /// Each app of the kit, alone in the person's session on the GPU,
     /// holds no more memory than its budget.
     AppMemory,
+    /// An NVIDIA card no driver takes sleeps, cut from its power.
+    UndrivenGraphics,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -131,6 +133,7 @@ impl Claim {
         Self::IdleBlanked,
         Self::AttackSurface,
         Self::AppMemory,
+        Self::UndrivenGraphics,
     ];
 
     /// The word the claim is asked by.
@@ -159,6 +162,7 @@ impl Claim {
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
+            Self::UndrivenGraphics => "undriven-graphics",
         }
     }
 }
@@ -189,6 +193,7 @@ impl Claim {
             Self::Rollback => &["tries-done"],
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
+            Self::UndrivenGraphics => &["awake-functions"],
         }
     }
 }
