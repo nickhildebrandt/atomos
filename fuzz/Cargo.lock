@@ -384,6 +384,7 @@ dependencies = [
  "atomos-matching",
  "atomos-palette",
  "atomos-places",
+ "atomos-syscall-process",
  "jiff",
  "thiserror",
 ]
