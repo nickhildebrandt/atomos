@@ -9,7 +9,7 @@
 //! which hands each, kept as a [`Recording`] keeps it, to the test as it is
 //! said.
 
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::mpsc;
 
 use crate::Priority;
 use crate::entry::Entry;
@@ -105,37 +105,11 @@ impl<T: From<Recorded>> Journal for Sending<T> {
     }
 }
 
-/// A [`Recording`] that threads share: each clone says into the one
-/// recording, under its lock, so that a test reads what a program's
-/// threads said -- a serving loop's, a connection's -- while they run.
-#[derive(Debug, Clone, Default)]
-pub struct SharedRecording(Arc<Mutex<Recording>>);
-
-impl SharedRecording {
-    /// What was said so far, as it was said.
-    #[must_use]
-    pub fn recording(&self) -> Recording {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-}
-
-impl Journal for SharedRecording {
-    fn record(&mut self, entry: &Entry<'_>) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .record(entry);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
 
-    use super::{Recorded, Recording, Sending, SharedRecording};
+    use super::{Recorded, Recording, Sending};
     use crate::Priority;
     use crate::entry::{Entry, FieldName};
     use crate::message::hardware_harness::HARDWARE_CLAIM;
@@ -235,26 +209,5 @@ mod tests {
             entries.try_recv().map(|entry| entry.text).as_deref(),
             Ok("plain")
         );
-    }
-
-    /// Requirement: what any clone of a shared recording is told, from
-    /// any thread, is read whole and in order through every other.
-    /// Technique: two threads' clones and the test's own.
-    #[test]
-    fn a_shared_recording_keeps_what_every_clone_was_told() {
-        let shared = SharedRecording::default();
-        assert_eq!(shared.recording(), Recording::default());
-        let mut first = shared.clone();
-        std::thread::spawn(move || {
-            first.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "one"));
-        })
-        .join()
-        .unwrap_or_else(|_| panic!("the thread ran"));
-        let mut second = shared.clone();
-        second.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "two").audited());
-        let said = shared.recording();
-        assert_eq!(said.said(), ["hardware-claim", "entries-left-out"]);
-        assert_eq!(said.entries[1].text, "two");
-        assert!(said.entries[1].audit && !said.entries[0].audit);
     }
 }

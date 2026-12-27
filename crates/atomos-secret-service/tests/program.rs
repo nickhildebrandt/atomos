@@ -12,6 +12,7 @@
 
 mod common;
 
+use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -36,7 +37,7 @@ use atomos_journal::message::secret_service::{
     SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
     SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT, SECRET_SERVICE_SERVING,
 };
-use atomos_journal::{Priority, Recorded, Recording, SharedRecording};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
@@ -139,9 +140,25 @@ impl Monitor {
     }
 }
 
+/// What the provider said, heard as it was said on its own thread, and
+/// kept: each read is everything said so far.
+struct Heard {
+    receiver: mpsc::Receiver<Recorded>,
+    kept: RefCell<Recording>,
+}
+
+impl Heard {
+    /// Everything said so far, in order.
+    fn recording(&self) -> Recording {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        kept.clone()
+    }
+}
+
 /// The provider, serving on its own thread.
 struct Provider {
-    said: SharedRecording,
+    said: Heard,
     ended: mpsc::Receiver<u8>,
     socket: PathBuf,
 }
@@ -183,8 +200,12 @@ impl Provider {
     /// taken, and a call answered -- which the loop does once the socket
     /// listens.
     fn start(places: Places, processes: PathBuf, bus: &Bus, monitor: &mut Monitor) -> Self {
-        let said = SharedRecording::default();
-        let mut journal = said.clone();
+        let (saying, receiver) = mpsc::channel();
+        let said = Heard {
+            receiver,
+            kept: RefCell::default(),
+        };
+        let mut journal = Sending(saying);
         let socket = places.runtime.join(SOCKET);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
