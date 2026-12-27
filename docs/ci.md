@@ -1181,10 +1181,8 @@ ATOMOS_CI_CORES: the cores the run is planned on, exactly (default: the machine'
   set for a machine shared with other runs
 ATOMOS_CI_HISTORY: where the times are kept, which the jobs' deadlines are drawn from (default: $XDG_STATE_HOME/atomos-ci/<machine>)
   set for a test or a machine that keeps its times apart
-ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then not counted
-  set for a machine whose memory the acceptance stage cannot weigh by itself
-ATOMOS_ACCEPTANCE_RESERVE: the memory in megabytes the acceptance stage leaves free (default: 4096)
-  set for a machine that runs more than the acceptance tests
+ATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their machines' memory counted all the same
+  set for a machine whose processors the acceptance stage cannot weigh by itself
 ATOMOS_AFFECTED_BASE: the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
   set for a block judged for its own change, from the base its gate names
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
