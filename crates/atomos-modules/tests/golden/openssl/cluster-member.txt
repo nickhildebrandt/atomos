@@ -1,0 +1,17 @@
+== /etc/ssl/openssl.cnf  file, 0644, 0:0
+# Written by atomos: the TLS every program that speaks it through OpenSSL starts from: TLS 1.3, its suites of 256 bits and the hybrid group first (the cryptography standard, section 3.5).
+# Changes here are replaced on the next build; change the configuration instead.
+openssl_conf = atomos
+
+[atomos]
+ssl_conf = atomos_tls
+
+[atomos_tls]
+system_default = atomos_system_default
+
+[atomos_system_default]
+MinProtocol = TLSv1.3
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256
+Groups = SecP384r1MLKEM1024:*X25519MLKEM768
+Options = -TxCertificateCompression, -RxCertificateCompression
+== /usr/lib/ssl/openssl.cnf  link to /etc/ssl/openssl.cnf, 0777, 0:0

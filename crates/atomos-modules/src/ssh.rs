@@ -133,7 +133,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     AddressFamily, Device, Kind, Limits, Network, Output, ProgramManifest, Restart, Root, Stopped,
-    User,
+    User, Variable,
 };
 
 use crate::apt::{self, Request};
@@ -767,6 +767,12 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     )
 }
 
+/// The variable `ssh-keygen` and `ssh-add` find the agent's socket by.
+const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
+    Ok(variable) => variable,
+    Err(_) => panic!("SSH_AUTH_SOCK is a variable a unit sets"),
+};
+
 /// The host key agent, and `sshd` signing through it.
 ///
 /// An `ssh-agent` of its own, as a user of the moment that owns nothing that
@@ -813,11 +819,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         // Restarted however it ended: sshd signs nothing without it.
         restart: Restart::Always,
         stopped: Stopped::AsAnSshAgent,
-        environment: [(
-            "SSH_AUTH_SOCK".to_owned(),
-            SSH_HOST_KEY_AGENT_SOCKET.to_owned(),
-        )]
-        .into(),
+        environment: [(AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned())].into(),
         credentials: vec![(
             ED25519.to_owned(),
             (if kept { GIVE } else { MADE }).to_owned(),

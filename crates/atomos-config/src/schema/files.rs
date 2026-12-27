@@ -824,7 +824,20 @@ const HARDENING_FILES: &[(&str, HardeningPlace)] = &[
     ("/etc/group", ACCOUNTS),
     ("/etc/shadow", ACCOUNTS),
     ("/etc/gshadow", ACCOUNTS),
+    ("/etc/ssl/openssl.cnf", OPENSSL),
+    ("/usr/lib/ssl/openssl.cnf", OPENSSL),
 ];
+
+/// The machine's OpenSSL configuration, and Debian's link to it where its
+/// libssl reads it: the one policy every program on the machine starts its
+/// TLS from, written from the cryptography standard (its section 3.5,
+/// roadmap M4.25) -- a copy there would decide what TLS the machine speaks.
+const OPENSSL: HardeningPlace = HardeningPlace {
+    place: "the machine's OpenSSL configuration",
+    read_by: "every program that speaks TLS through OpenSSL starts each connection from it, so \
+              a copy decides which versions, suites and groups the whole machine speaks",
+    instead: Instead::Unwritten,
+};
 
 /// The account database, which atomos puts together from the root, the
 /// packages and `users`: a copy of one of its files could give an account a
