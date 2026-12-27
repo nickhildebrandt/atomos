@@ -24,6 +24,7 @@ use std::collections::BTreeSet;
 use atomos_concordance::Kind;
 use atomos_config::schema::desktop::MANUAL;
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_recipe::finished::FILES;
 
 use crate::desktop::Desktop;
 use crate::manifest::{Laid, LaidFile, digest};
@@ -57,6 +58,7 @@ fn program(name: &str, part: Option<&'static str>, files: Vec<LaidFile>, lists: 
         part,
         files,
         crates: lists.get(name).cloned(),
+        version: None,
     }
 }
 
@@ -68,7 +70,80 @@ fn data(name: &str, kind: Kind, files: Vec<LaidFile>) -> Laid {
         part: None,
         files,
         crates: None,
+        version: None,
     }
+}
+
+/// The firmware the kernel's step laid into the finished tree `rootfs`
+/// from each of the base line's finished releases it took any of: the
+/// files the release's licence table names
+/// ([`atomos_recipe::finished::TABLE`]), as the tree holds them, at the
+/// release's version -- the image's own, never the release's every file.
+/// A link is no file of its own: the file it reaches is named.
+///
+/// # Errors
+///
+/// [`Unread`]: a table with a line that is no row of its form
+/// ([`FILES`]), which would leave a file of the bill without its
+/// licence.
+fn firmware(rootfs: &Rootfs) -> Result<Vec<Laid>, Unread> {
+    // The base line's releases are compiled in and read by its own tests: a
+    // line that does not read lays no firmware -- the kernel's step refuses
+    // the build first, saying why -- so there is none to name here.
+    let releases = atomos_base_line::finished().unwrap_or_default();
+    let mut laid = Vec::new();
+    for release in &releases {
+        let path = release.table_laid();
+        let Some(table) = rootfs.read(&path) else {
+            continue;
+        };
+        let mut files = Vec::new();
+        for row in FILES.rows(&String::from_utf8_lossy(table)) {
+            let [file, _licence] = row
+                .map_err(|refused| Unread {
+                    release: release.name.to_string(),
+                    table: path.clone(),
+                    refused,
+                })?
+                .values;
+            match held(rootfs, file.to_owned()) {
+                Some(laid_file) => files.push(laid_file),
+                None => atomos_journal::event!(
+                    Error,
+                    &atomos_journal::message::build::FIRMWARE_FILE_NOT_HELD,
+                    "{}'s table names {file}, which the image does not hold as a file: not \
+                     named in its bill",
+                    release.name
+                ),
+            }
+        }
+        laid.push(Laid {
+            name: release.name.to_string(),
+            kind: Kind::Firmware,
+            part: None,
+            files,
+            crates: None,
+            version: Some(release.version.to_string()),
+        });
+    }
+    Ok(laid)
+}
+
+/// A finished release's licence table, as the image holds it, with a line
+/// that is no row of its form ([`FILES`]): the bill of materials names
+/// every file with its licence, or the build stops.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "{release}'s licence table in the image ({table}): {refused} -- the bill of materials \
+     names every file of it with its licence, so the build stops"
+)]
+pub struct Unread {
+    /// The release.
+    release: String,
+    /// The table's path in the image.
+    table: String,
+    /// Its line, and why it is no row.
+    refused: atomos_tsv::Refused,
 }
 
 /// What atomos laid into the finished tree `rootfs` and the initramfs
@@ -76,12 +151,17 @@ fn data(name: &str, kind: Kind, files: Vec<LaidFile>) -> Laid {
 /// Desktop and the atomos Manual, where the build was handed them, what the
 /// tree holds of each -- each program with the crates `lists` names it
 /// built from.
+///
+/// # Errors
+///
+/// [`Unread`]: a licence table of the firmware the image holds that
+/// is not of its form.
 pub(crate) fn laid(
     rootfs: &Rootfs,
     init: &[u8],
     (desktop, manual): (Option<&Desktop>, Option<&Manual>),
     lists: &Lists,
-) -> Vec<Laid> {
+) -> Result<Vec<Laid>, Unread> {
     let path = format!("/{}", crate::deliver::INIT);
     let init = LaidFile {
         sha256: digest(init),
@@ -127,6 +207,7 @@ pub(crate) fn laid(
             .collect();
         laid.push(data(MANUAL_TREE, Kind::Tree, files));
     }
+    laid.extend(firmware(rootfs)?);
     let unnamed = unnamed_programs(rootfs, &laid);
     laid.extend(
         unnamed
@@ -134,7 +215,7 @@ pub(crate) fn laid(
             .map(|(name, file)| program(&name, None, vec![file], lists)),
     );
     laid.sort_by(|one, other| one.name.cmp(&other.name));
-    laid
+    Ok(laid)
 }
 
 /// Every program the finished tree `rootfs` holds in [`DIRECTORIES`] that
@@ -286,7 +367,7 @@ mod tests {
         // Oracle: SHA-256 (FIPS 180-4) of each file's bytes, as sha256sum
         // gave them.
         let (rootfs, desktop, manual, _directories) = fitted();
-        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists());
+        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists()).expect("laid");
         let names: Vec<&str> = laid.iter().map(|laid| laid.name.as_str()).collect();
         let mut sorted = names.clone();
         sorted.sort_unstable();
@@ -393,6 +474,72 @@ mod tests {
         );
     }
 
+    /// Requirement: the firmware of each release the kernel's step laid is
+    /// named at the release's version by the files its licence table names,
+    /// each with the SHA-256 of the bytes the tree holds -- the image's own
+    /// files, not the release's every one; a table's line of `#` names none,
+    /// a release with no table is not named, and a path the tree does not
+    /// hold as a file is no file of the bill, and is said (the coordinator's
+    /// ruling of 2026-12-27, point 5). Technique: equivalence partitioning of a
+    /// table's lines. Oracle: the tree, by hand.
+    #[test]
+    fn the_firmware_is_named_by_its_tables_with_the_bytes_the_image_holds() {
+        let releases = atomos_base_line::finished().expect("the base line");
+        let firmware = releases
+            .iter()
+            .find(|release| release.name.as_str() == "linux-firmware")
+            .expect("linux-firmware");
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .write("/usr/lib/firmware/e1000e/a.bin", b"a", 0o644)
+            .expect("a file");
+        rootfs
+            .link("/usr/lib/firmware/e1000e/b.bin", "a.bin")
+            .expect("a link");
+        rootfs
+            .write(
+                &firmware.table_laid(),
+                b"# linux-firmware: what was taken\n/usr/lib/firmware/e1000e/a.bin\tGPL-2.0-only\n\
+                  /usr/lib/firmware/e1000e/b.bin\tGPL-2.0-only\n/usr/lib/firmware/gone.bin\tMIT\n",
+                0o644,
+            )
+            .expect("its table");
+        let log = atomos_testkit::heard::listen();
+        let named = laid(&rootfs, b"init", (None, None), &Lists::new()).expect("laid");
+        assert!(
+            log.heard().iter().any(|(_, line)| line.contains(
+                "linux-firmware's table names /usr/lib/firmware/gone.bin, which the image does \
+                 not hold as a file: not named in its bill"
+            )),
+            "{:?}",
+            log.heard()
+        );
+        let laid = named
+            .iter()
+            .find(|laid| laid.kind == Kind::Firmware)
+            .expect("the firmware");
+        assert_eq!(laid.name, "linux-firmware");
+        assert_eq!(laid.version.as_deref(), Some(firmware.version.as_str()));
+        assert_eq!(
+            laid.files
+                .iter()
+                .map(|file| (file.path.as_str(), file.sha256.as_str()))
+                .collect::<Vec<_>>(),
+            [(
+                "/usr/lib/firmware/e1000e/a.bin",
+                "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+            )]
+        );
+        assert_eq!(
+            named
+                .iter()
+                .filter(|laid| laid.kind == Kind::Firmware)
+                .count(),
+            1,
+            "a release with no table is not named"
+        );
+    }
+
     #[test]
     fn a_tree_handed_and_not_in_the_image_is_named_with_none_of_its_files() {
         // Requirement: the record says what the image holds, not what the
@@ -404,7 +551,8 @@ mod tests {
             b"init",
             (Some(&desktop), Some(&manual)),
             &lists(),
-        );
+        )
+        .expect("laid");
         assert_eq!(
             handed
                 .iter()
@@ -417,7 +565,7 @@ mod tests {
             ]
         );
         // A build without a desktop session names its init alone.
-        let alone = laid(&Rootfs::new(), b"init", (None, None), &Lists::new());
+        let alone = laid(&Rootfs::new(), b"init", (None, None), &Lists::new()).expect("laid");
         assert_eq!(alone.len(), 1);
     }
 
@@ -429,7 +577,7 @@ mod tests {
         // each -- a program with a list, one without, a list of a program
         // not laid, an object and a tree. Oracle: the lists, as handed.
         let (rootfs, desktop, manual, _directories) = fitted();
-        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists());
+        let laid = laid(&rootfs, b"init", (Some(&desktop), Some(&manual)), &lists()).expect("laid");
         for (program, name) in [
             ("atomos-init", "thiserror"),
             ("atomos-pools", "libc"),
@@ -470,7 +618,7 @@ mod tests {
         let lists: Lists = [("atomos-reflect".to_owned(), vec![linked("libc")])]
             .into_iter()
             .collect();
-        let laid = laid(&rootfs, b"init", (None, None), &lists);
+        let laid = laid(&rootfs, b"init", (None, None), &lists).expect("laid");
         let reflect = found(&laid, "atomos-reflect");
         assert_eq!((reflect.kind, reflect.part), (Kind::Program, None));
         assert_eq!(
@@ -485,54 +633,104 @@ mod tests {
     }
 
     proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn every_program_in_atomos_s_directories_is_named_once_and_nothing_else_there(
-            files in proptest::collection::btree_map(
-                ("[a-z][a-z0-9-]{0,15}", proptest::bool::ANY),
-                (proptest::bool::ANY, proptest::collection::vec(proptest::num::u8::ANY, 0..8)),
-                0..12,
-            ),
-        ) {
-            // Requirement: no program lies in a directory of atomos's own
-            // programs that the record does not name, and the record names
-            // nothing there that is no program (roadmap M4.102). Technique:
-            // property-based, over any names in either directory, each a
-            // program or a file of data. Oracle: the ELF magic (the System V
-            // ABI's ELFMAG), and SHA-256 of the bytes written.
-            let mut rootfs = Rootfs::new();
-            let mut programs = std::collections::BTreeMap::new();
-            for ((name, libexec), (program, rest)) in &files {
-                let directory = if *libexec { "/usr/libexec/atomos" } else { "/usr/lib/atomos" };
-                let path = format!("{directory}/{name}");
-                let bytes = if *program {
-                    [&b"\x7fELF"[..], rest].concat()
-                } else {
-                    [&b"data "[..], rest].concat()
-                };
-                rootfs.write(&path, &bytes, 0o755).expect("written");
-                if *program {
-                    programs.insert(path, crate::manifest::digest(&bytes));
+            #![proptest_config(atomos_testkit::properties::configuration())]
+            #[test]
+            fn every_program_in_atomos_s_directories_is_named_once_and_nothing_else_there(
+                files in proptest::collection::btree_map(
+                    ("[a-z][a-z0-9-]{0,15}", proptest::bool::ANY),
+                    (proptest::bool::ANY, proptest::collection::vec(proptest::num::u8::ANY, 0..8)),
+                    0..12,
+                ),
+            ) {
+                // Requirement: no program lies in a directory of atomos's own
+                // programs that the record does not name, and the record names
+                // nothing there that is no program (roadmap M4.102). Technique:
+                // property-based, over any names in either directory, each a
+                // program or a file of data. Oracle: the ELF magic (the System V
+                // ABI's ELFMAG), and SHA-256 of the bytes written.
+                let mut rootfs = Rootfs::new();
+                let mut programs = std::collections::BTreeMap::new();
+                for ((name, libexec), (program, rest)) in &files {
+                    let directory = if *libexec { "/usr/libexec/atomos" } else { "/usr/lib/atomos" };
+                    let path = format!("{directory}/{name}");
+                    let bytes = if *program {
+                        [&b"\x7fELF"[..], rest].concat()
+                    } else {
+                        [&b"data "[..], rest].concat()
+                    };
+                    rootfs.write(&path, &bytes, 0o755).expect("written");
+                    if *program {
+                        programs.insert(path, crate::manifest::digest(&bytes));
+                    }
                 }
+                let laid = laid(&rootfs, b"init", (None, None), &Lists::new())
+    .expect("laid");
+                let mut named = std::collections::BTreeMap::new();
+                for laid in laid.iter().filter(|laid| laid.name != "atomos-init") {
+                    proptest::prop_assert_eq!((laid.kind, laid.part), (Kind::Program, None));
+                    proptest::prop_assert_eq!(laid.files.len(), 1);
+                    let file = &laid.files[0];
+                    // Named as its file is, which is the program's name.
+                    proptest::prop_assert_eq!(
+                        file.path.rsplit_once('/').map(|(_, name)| name),
+                        Some(laid.name.as_str())
+                    );
+                    // Each once: a program named twice would be in the bill twice.
+                    proptest::prop_assert_eq!(
+                        named.insert(file.path.clone(), file.sha256.clone()),
+                        None
+                    );
+                }
+                proptest::prop_assert_eq!(named, programs);
             }
-            let laid = laid(&rootfs, b"init", (None, None), &Lists::new());
-            let mut named = std::collections::BTreeMap::new();
-            for laid in laid.iter().filter(|laid| laid.name != "atomos-init") {
-                proptest::prop_assert_eq!((laid.kind, laid.part), (Kind::Program, None));
-                proptest::prop_assert_eq!(laid.files.len(), 1);
-                let file = &laid.files[0];
-                // Named as its file is, which is the program's name.
-                proptest::prop_assert_eq!(
-                    file.path.rsplit_once('/').map(|(_, name)| name),
-                    Some(laid.name.as_str())
-                );
-                // Each once: a program named twice would be in the bill twice.
-                proptest::prop_assert_eq!(
-                    named.insert(file.path.clone(), file.sha256.clone()),
-                    None
-                );
-            }
-            proptest::prop_assert_eq!(named, programs);
+        }
+
+    /// Requirement: the coordinator's ruling on kernelfirmware2 -- the
+    /// bill of materials reads a licence table by its one form
+    /// (`finished::FILES`), and a line that is no row of it -- a file
+    /// without its licence, a column too many -- stops the build, named
+    /// by the release, the table and the line, where a row was passed over
+    /// in silence before. Technique: error guessing over a row's misfits.
+    /// Oracle: the form's rule.
+    #[test]
+    fn a_licence_table_line_that_is_no_row_stops_the_build_named() {
+        let releases = atomos_base_line::finished().expect("the base line");
+        let firmware = releases
+            .iter()
+            .find(|release| release.name.as_str() == "linux-firmware")
+            .expect("linux-firmware");
+        for (line, said) in [
+            ("/usr/lib/firmware/a.bin", "line 2 has no column `licence`"),
+            (
+                "/usr/lib/firmware/a.bin\t",
+                "line 2 has the column `licence` empty",
+            ),
+            (
+                "/usr/lib/firmware/a.bin\tMIT\tmore",
+                "line 2 has more columns than its 2",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .write("/usr/lib/firmware/a.bin", b"a", 0o644)
+                .expect("a file");
+            rootfs
+                .write(
+                    &firmware.table_laid(),
+                    format!("# linux-firmware: what was taken\n{line}\n").as_bytes(),
+                    0o644,
+                )
+                .expect("its table");
+            let refused = laid(&rootfs, b"init", (None, None), &Lists::new())
+                .expect_err("stopped")
+                .to_string();
+            assert!(
+                refused.starts_with(&format!(
+                    "linux-firmware's licence table in the image ({}): {said}",
+                    firmware.table_laid()
+                )),
+                "{refused}"
+            );
         }
     }
 }
