@@ -101,13 +101,14 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
 | `python3-virt-firmware` | Debian 13's | tests, effect | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3) |
 | `nmap` | Debian 13's | tests | the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine |
-| `python3-mpmath` | Debian 13's | mechanism | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
+| `ethtool` | Debian 13's | mechanism, flakes | ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family |
+| `python3-mpmath` | Debian 13's | mechanism, flakes | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
 | `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
 | `chromium` | Debian 13's | docbuild | the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077) |
 | `swtpm` | Debian 13's | tests, effect, measurements, readme, bench | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
 | `swtpm-tools` | Debian 13's | tests, effect, measurements, readme, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
-| `tpm2-tools` | Debian 13's | effect | what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077) |
+| `tpm2-tools` | Debian 13's | effect, mechanism, flakes | what an acceptance test seeds a machine's TPM with before the machine first starts, and what atomos-tpm's and atomos-device-signer's oracles ask a TPM of; the pinned groups ask Debian's pinned (decision 0077) |
 | `openssl` | Debian 13's | tests, bench | OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49) |
 | `socat` | Debian 13's | tests, effect, measurements | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
 | `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |

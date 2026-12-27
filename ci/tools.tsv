@@ -116,13 +116,14 @@ package	bind9-dnsutils	-	tests	dig, delv and nsupdate, the resolver's oracles an
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
 package	python3-virt-firmware	-	tests,effect	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47), and Microsoft's Secure Boot certificates of 2011 and 2023 it carries, which the acceptance test of PCR 7 across the 2023 update enrols (archreview-r28 R28-3)
 package	nmap	-	tests	the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine
-package	python3-mpmath	-	mechanism	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
+package	ethtool	-	mechanism,flakes	ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family
+package	python3-mpmath	-	mechanism,flakes	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
 package	chromium	-	docbuild	the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077)
 package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
 package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
-package	tpm2-tools	-	effect	what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077)
+package	tpm2-tools	-	effect,mechanism,flakes	what an acceptance test seeds a machine's TPM with before the machine first starts, and what atomos-tpm's and atomos-device-signer's oracles ask a TPM of; the pinned groups ask Debian's pinned (decision 0077)
 package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
 package	socat	-	tests,effect,measurements	the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067)
 package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
