@@ -13,7 +13,7 @@
 //!
 //! A string is laid out once a language, whichever apps hold it, and at
 //! the widths a paragraph of theirs is wrapped at: the rulebook's smallest
-//! window ([`atomos_desktop_kit::layout::MINIMUM_WIDTH`]) and the default
+//! window ([`atomos_layout::MINIMUM_SIZE`]) and the default
 //! width each app's main window named in its interface definition, where it
 //! named one; the window tests' strings at the smallest width alone.
 //!
