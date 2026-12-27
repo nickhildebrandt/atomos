@@ -146,7 +146,7 @@ fn system<'a>(
         image,
         verity: &held.partition,
         held: held.verity,
-        version: "20261223T0900Z",
+        version: "20261223t0900z",
         loader: b"systemd-boot",
     }
 }
