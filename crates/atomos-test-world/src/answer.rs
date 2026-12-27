@@ -23,7 +23,8 @@
 //! -- its fields --, the raw answer the verdict was drawn from, and when the
 //! verdict was given, in milliseconds since the Unix epoch by the clock of
 //! whoever answered. What was asked and the raw answer are each said whole
-//! where they are a value of at most [`SHOWN`] bytes, and otherwise by their
+//! where they are a value of at most
+//! [`SHOWN`](atomos_test_record::SHOWN) bytes, and otherwise by their
 //! length and SHA-256 ([`Said`]): a file's contents or a command's output
 //! by those alone, since they may hold a secret beside what was sought.
 //! The reason and every value are escaped as a field of the claims file is
@@ -41,6 +42,8 @@
 //! run from it -- hold it by this one definition (§5d rule 28).
 
 use std::fmt::Write as _;
+
+use atomos_test_record::{DIGEST, Said};
 
 use crate::clock::decimal;
 
@@ -257,6 +260,26 @@ impl Verdict {
     pub fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|verdict| verdict.word() == word)
     }
+
+    /// The one record's verdict this answer is (`docs/boot/testd.md`):
+    /// `ok` held, `failed` failed, `unbuilt` not built, `skipped` -- a case
+    /// a person's suite did not run -- not asked, `unjudged` not judged --
+    /// never a pass (decision 0152, REQ-BOOT-211); none for `elsewhere`,
+    /// which is no answer of whoever said it: whoever asks the claim
+    /// answers it. The one mapping of the daemons' words onto the record's
+    /// vocabulary, on the answer's side, so that the record knows nothing of
+    /// who reports into it.
+    #[must_use]
+    pub const fn recorded(self) -> Option<atomos_test_record::Verdict> {
+        match self {
+            Self::Ok => Some(atomos_test_record::Verdict::Held),
+            Self::Failed => Some(atomos_test_record::Verdict::Failed),
+            Self::Unjudged => Some(atomos_test_record::Verdict::Unjudged),
+            Self::Unbuilt => Some(atomos_test_record::Verdict::NotBuilt),
+            Self::Skipped => Some(atomos_test_record::Verdict::NotAsked),
+            Self::Elsewhere => None,
+        }
+    }
 }
 
 /// A value an answer may carry after its reason, in the order they are
@@ -331,17 +354,6 @@ impl Key {
     }
 }
 
-/// The most bytes a value is said whole in: what was asked of a claim and
-/// a raw answer longer than this are said by their length and digest alone,
-/// so that a round of several hundred claims stays a few hundred kilobytes
-/// on a serial line. A host name, an address, a mode, a symbolic link's
-/// target or a measurement fits; a file or a page does not, and is not
-/// meant to.
-pub const SHOWN: usize = 256;
-
-/// The length of a SHA-256 digest, in bytes.
-pub const DIGEST: usize = 32;
-
 /// The kind of a claim about what is not built, whose fields are its
 /// reason and its claim's kind before that claim's own.
 const UNBUILT: &str = "unbuilt";
@@ -355,110 +367,36 @@ const PAGES: [&str; 4] = ["http", "http-not", "http-node", "http-node-not"];
 /// (`docs/boot/testd.md`, `http` and `http-node`).
 const REQUEST_CONTENT: usize = 8;
 
-/// What a daemon said of a value of an answer -- what was asked, or the raw
-/// answer: the value whole, or its length and SHA-256 (FIPS 180-4), which
-/// prove which bytes it was without holding them.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Said {
-    /// The value whole, at most [`SHOWN`] bytes of UTF-8.
-    Whole(String),
-    /// The value by its length in bytes and its digest.
-    Digest {
-        /// Its length, in bytes.
-        length: u64,
-        /// Its SHA-256.
-        sha256: [u8; DIGEST],
-    },
-}
-
-impl Said {
-    /// A value, said whole where it is text of at most [`SHOWN`] bytes and
-    /// otherwise by its length and the digest `sha256` makes of it: what a
-    /// claim asked, a mode found, a link's target, a measurement.
-    #[must_use]
-    pub fn value(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
-        match std::str::from_utf8(bytes) {
-            Ok(text) if text.len() <= SHOWN => Self::Whole(text.to_owned()),
-            _ => Self::content(bytes, sha256),
-        }
-    }
-
-    /// Content -- a file's, a command's output, a page -- said by its
-    /// length and the digest `sha256` makes of it alone, whatever its
-    /// length: it may hold a secret beside what was sought (decision 0277
-    /// §6, `file-contains`).
-    #[must_use]
-    pub fn content(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
-        Self::Digest {
-            length: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-            sha256: sha256(bytes),
-        }
-    }
-
-    /// Its length in bytes.
-    #[must_use]
-    pub fn length(&self) -> u64 {
-        match self {
-            Self::Whole(text) => u64::try_from(text.len()).unwrap_or(u64::MAX),
-            Self::Digest { length, .. } => *length,
-        }
-    }
-
-    /// The value of its key: the text whole, or `<length> sha256:<digest>`
-    /// in lower-case hexadecimal.
-    #[must_use]
-    pub fn written(&self) -> String {
-        match self {
-            Self::Whole(text) => text.clone(),
-            Self::Digest { length, sha256 } => {
-                format!("{length} sha256:{}", atomos_hexadecimal::encode(sha256))
+/// What a claim of `kind` with `fields` -- the claims file's, after its
+/// kind, unescaped -- asked, as an answer line says it: its fields, a
+/// tab between two, said whole where that is short and by its digest
+/// otherwise ([`Said::value`]) -- and a page claim's request content
+/// among them by its length and the digest `sha256` makes of it alone,
+/// whatever its length, since it is content and may be a password
+/// (roadmap M0.268). An unbuilt claim's fields are its reason and its
+/// claim's kind before that claim's own. The one way both the test
+/// daemon and `atomos test` say what a claim asked, so that neither
+/// says a request's content the other keeps back.
+#[must_use]
+pub fn asked(kind: &str, fields: &[String], sha256: impl Fn(&[u8]) -> [u8; DIGEST]) -> Said {
+    let (kind, before) = match (kind, fields.get(1)) {
+        (UNBUILT, Some(inner)) => (inner.as_str(), 2),
+        (kind, _) => (kind, 0),
+    };
+    let content = PAGES.contains(&kind).then_some(before + REQUEST_CONTENT);
+    let said: Vec<String> = fields
+        .iter()
+        .enumerate()
+        .map(|(at, field)| {
+            if Some(at) == content && field != "-" {
+                // Its digest's written form, never the bytes.
+                Said::content(field.as_bytes(), &sha256).written()
+            } else {
+                field.clone()
             }
-        }
-    }
-
-    /// What a claim of `kind` with `fields` -- the claims file's, after its
-    /// kind, unescaped -- asked, as an answer line says it: its fields, a
-    /// tab between two, said whole where that is short and by its digest
-    /// otherwise ([`Said::value`]) -- and a page claim's request content
-    /// among them by its length and the digest `sha256` makes of it alone,
-    /// whatever its length, since it is content and may be a password
-    /// (roadmap M0.268). An unbuilt claim's fields are its reason and its
-    /// claim's kind before that claim's own. The one way both the test
-    /// daemon and `atomos test` say what a claim asked, so that neither
-    /// says a request's content the other keeps back.
-    #[must_use]
-    pub fn asked(kind: &str, fields: &[String], sha256: impl Fn(&[u8]) -> [u8; DIGEST]) -> Self {
-        let (kind, before) = match (kind, fields.get(1)) {
-            (UNBUILT, Some(inner)) => (inner.as_str(), 2),
-            (kind, _) => (kind, 0),
-        };
-        let content = PAGES.contains(&kind).then_some(before + REQUEST_CONTENT);
-        let said: Vec<String> = fields
-            .iter()
-            .enumerate()
-            .map(|(at, field)| {
-                if Some(at) == content && field != "-" {
-                    // Its digest's written form, never the bytes.
-                    Self::content(field.as_bytes(), &sha256).written()
-                } else {
-                    field.clone()
-                }
-            })
-            .collect();
-        Self::value(said.join("\t").as_bytes(), &sha256)
-    }
-
-    /// The digest form `value` says, where it is one: a length in decimal
-    /// digits, a space, `sha256:` and 64 lower-case hexadecimal digits.
-    fn digest(value: &str) -> Option<Self> {
-        let (length, hex) = value.split_once(" sha256:")?;
-        // Lower case alone, the one form a digest is written in.
-        let sha256: [u8; DIGEST] = atomos_hexadecimal::decode(hex).ok()?;
-        Some(Self::Digest {
-            length: decimal(length)?,
-            sha256,
         })
-    }
+        .collect();
+    Said::value(said.join("\t").as_bytes(), &sha256)
 }
 
 /// What a virtual machine's host took from it while a claim was asked, in
@@ -476,6 +414,15 @@ pub struct Taken {
     pub steal: u64,
     /// The time every processor stood still, steal not among it.
     pub unaccounted: u64,
+}
+
+impl From<Taken> for atomos_test_record::HostTook {
+    fn from(taken: Taken) -> Self {
+        Self {
+            steal_ms: taken.steal,
+            unaccounted_ms: taken.unaccounted,
+        }
+    }
 }
 
 /// The variable of its environment by which the test daemon tells each
@@ -801,9 +748,30 @@ pub fn case(claim: &str, name: &str, occurrence: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::SHOWN;
     use proptest::prelude::*;
 
-    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Taken, Takes, Verdict};
+    use super::{Answer, DIGEST, Key, Said, Speaker, Taken, Takes, Verdict};
+
+    #[test]
+    fn every_answer_word_of_a_daemon_has_its_verdict_and_elsewhere_none() {
+        // Requirement: archreview-r20 R20-14 -- the daemons' answer words
+        // mapped onto the one record's vocabulary. Technique: exhaustive
+        // partition over the answer's closed set. Oracle:
+        // docs/boot/testd.md's meaning of each word.
+        use atomos_test_record::Verdict as Recorded;
+        for said in Verdict::ALL {
+            let expected = match said {
+                Verdict::Ok => Some(Recorded::Held),
+                Verdict::Failed => Some(Recorded::Failed),
+                Verdict::Unbuilt => Some(Recorded::NotBuilt),
+                Verdict::Skipped => Some(Recorded::NotAsked),
+                Verdict::Unjudged => Some(Recorded::Unjudged),
+                Verdict::Elsewhere => None,
+            };
+            assert_eq!(said.recorded(), expected, "{said:?}");
+        }
+    }
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
@@ -1049,7 +1017,7 @@ mod tests {
             .to_vec()
         };
         let digest = Said::content(secret.as_bytes(), stand_in).written();
-        let said = |kind: &str, fields: &[String]| Said::asked(kind, fields, stand_in).written();
+        let said = |kind: &str, fields: &[String]| super::asked(kind, fields, stand_in).written();
         for kind in ["http", "http-not", "http-node", "http-node-not"] {
             let asked = said(kind, &fields(secret));
             assert!(!asked.contains(secret), "{kind}: {asked}");

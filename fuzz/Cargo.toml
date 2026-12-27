@@ -636,6 +636,12 @@ atomos-syscall = { path = "../crates/atomos-syscall" }
 # memory, read by its one parser (`read_meminfo`).
 atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
+# A claim's conclusion as the hardware harness writes it and the CI reads
+# it, read alone (`read_hardware_record`); and the reports people's own
+# suites write -- JUnit's XML, CTRF and TAP -- as the test daemon reads
+# them for their cases (`read_junit_report`, `read_ctrf_report`,
+# `read_tap_report`, decision 0277 §5).
+atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), a
 # test daemon's answer as `atomos test` reads it off a console
@@ -825,10 +831,6 @@ atomos-mime = { path = "../crates/atomos-mime" }
 # and the anchors an image ships (`read_trust_anchors`); with atomos-xml's
 # exclusive canonicalisation (`canonicalise_xml`).
 atomos-trusted-list = { path = "../crates/atomos-trusted-list" }
-# The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
-# the test daemon reads them for their cases (`read_junit_report`,
-# `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
-atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -1690,8 +1692,8 @@ name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 
 [[bin]]
-name = "read_coverage_record"
-path = "targets/read_coverage_record.rs"
+name = "read_reach_record"
+path = "targets/read_reach_record.rs"
 
 [[bin]]
 name = "read_brake_approval"

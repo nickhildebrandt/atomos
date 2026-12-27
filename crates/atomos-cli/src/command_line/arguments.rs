@@ -313,7 +313,7 @@ pub enum Command {
         /// A report for a CI or an agent to read: `sarif=<file>`, the
         /// build's findings as SARIF 2.1.0, each at the line that raised
         /// it; and with `--test`, a report of the test, as `atomos test`
-        /// writes one -- among them `coverage=<file>`, what the run saw of
+        /// writes one -- among them `reach=<file>`, what the run saw of
         /// the machine's surface; never `lcov` or `cobertura`, which only
         /// `atomos test --coverage` writes. Given again for each; a report
         /// of the test is refused without `--test`.
@@ -588,14 +588,14 @@ pub enum Command {
         shell: ShellName,
     },
 
-    /// How much of its declared surface a project's own tests reach.
+    /// How far a project's own tests reach over its declared surface.
     ///
     /// The surface each machine declares for its own software, beside the
     /// claims atomos derives for it (decision 0277 §9).
-    Coverage {
+    Reach {
         /// What to do.
         #[command(subcommand)]
-        what: Coverages,
+        what: Reaches,
     },
 
     /// Each machine's protection matrix: which layer holds each flow
@@ -687,9 +687,9 @@ pub struct DocShowArguments {
     pub bills: Vec<PathBuf>,
 }
 
-/// What can be asked of the coverage of a project's surface.
+/// What can be asked of the reach of a project's tests over its surface.
 #[derive(Debug, Subcommand)]
-pub enum Coverages {
+pub enum Reaches {
     /// Show each part of a machine's declared surface and what asks it.
     ///
     /// The surface is each service's ports, each by every network that
@@ -707,7 +707,7 @@ pub enum Coverages {
     /// a derived claim asks is said beside the claim, as information. Reads
     /// the configuration, bound as `atomos validate` binds it, and the
     /// record, and writes nothing.
-    Show(CoverageShowArguments),
+    Show(ReachShowArguments),
 }
 
 /// The project a command is about, and which of its machines: scope, the
@@ -744,14 +744,14 @@ pub struct DiffArguments {
     pub json: bool,
 }
 
-/// What `atomos coverage show` is told.
+/// What `atomos reach show` is told.
 #[derive(Debug, clap::Args)]
-pub struct CoverageShowArguments {
+pub struct ReachShowArguments {
     /// The project, and which of its machines.
     #[command(flatten)]
     pub scope: Scope,
 
-    /// What a run of `atomos test` saw, as its `--report coverage=<file>`
+    /// What a run of `atomos test` saw, as its `--report reach=<file>`
     /// wrote it: the tests in whose time each port took a connection.
     #[arg(long, value_name = "FILE")]
     pub record: Option<PathBuf>,
@@ -1797,10 +1797,10 @@ pub struct TestArguments {
     /// every claim held or not, all from one record of the run:
     /// `ctrf=<file>` (CTRF 0.4's JSON), `junit=<file>` (JUnit's XML),
     /// `tap=<file>` (TAP 14), `events=<file>` (CTRF Stream's JSON lines,
-    /// each event as it happens) or `coverage=<file>` (what the run saw of
+    /// each event as it happens) or `reach=<file>` (what the run saw of
     /// the machine's surface -- each port of its that took a connection
     /// while a test of the project's was asked -- and, with `--coverage`,
-    /// how much of each service's code ran, for `atomos coverage show
+    /// how much of each service's code ran, for `atomos reach show
     /// --record`); `sarif=<file>` (the findings of what the test built,
     /// SARIF 2.1.0, each at the line that raised it); and with
     /// `--coverage`, `lcov=<file>` (the code that ran, an LCOV tracefile)
@@ -2165,9 +2165,9 @@ pub enum ReportFormat {
     Events,
     /// What the run saw of each machine's surface -- each port of its that
     /// took a connection while a test of the project's was asked -- as
-    /// JSON, which `atomos coverage show --record` reads beside the
-    /// configuration (decision 0277 §9): `coverage`.
-    Coverage,
+    /// JSON, which `atomos reach show --record` reads beside the
+    /// configuration (decision 0277 §9): `reach`.
+    Reach,
     /// A coverage run's code that ran, of the project's own files, as an
     /// LCOV tracefile (decision 0277 §9): `lcov`.
     Lcov,
@@ -2186,7 +2186,7 @@ impl ReportFormat {
         Self::Junit,
         Self::Tap,
         Self::Events,
-        Self::Coverage,
+        Self::Reach,
         Self::Lcov,
         Self::Cobertura,
         Self::Sarif,
@@ -2214,7 +2214,7 @@ impl ReportFormat {
             Self::Junit => "junit",
             Self::Tap => "tap",
             Self::Events => "events",
-            Self::Coverage => "coverage",
+            Self::Reach => "reach",
             Self::Lcov => "lcov",
             Self::Cobertura => "cobertura",
             Self::Sarif => "sarif",
