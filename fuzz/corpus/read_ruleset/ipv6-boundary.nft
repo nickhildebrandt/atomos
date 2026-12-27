@@ -1,0 +1,33 @@
+flush ruleset
+
+table inet atomos {
+	set ipv6.links {
+		type ifname
+		elements = { "home" }
+	}
+	set kept {
+		type ifname
+		flags constant
+		elements = { "home", wan }
+	}
+	chain fragments {
+		type filter hook prerouting priority -450; policy accept;
+		iifname { "home" } exthdr frag exists fib daddr type local counter drop
+	}
+	chain early {
+		type filter hook prerouting priority raw; policy accept;
+		iif lo accept
+		meta nfproto ipv6 iifname != @ipv6.links counter drop
+		ip6 saddr :: ip6 daddr != ff02::/16 counter drop
+		meta nfproto ipv6 fib saddr . mark . iif oif missing counter drop
+	}
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept
+		icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept
+		meta l4proto icmpv6 counter drop
+		iifname @kept tcp dport 80 accept
+	}
+}
