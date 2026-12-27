@@ -55,7 +55,10 @@ fn a_go_recipe_builds_each_program_offline_with_its_go_alone() {
     ] {
         assert_eq!(variable(name), value, "{name}");
     }
-    let compile: Vec<String> = std::iter::once(format!("-march={}", BASE.baseline.word()))
+    // The go command's own release flag for its C, which setting the
+    // variable would otherwise drop, then the profile's C half.
+    let compile: Vec<String> = [format!("-march={}", BASE.baseline.word()), "-O2".to_owned()]
+        .into_iter()
         .chain(PROFILE.compile.iter().map(|flag| (*flag).to_owned()))
         .collect();
     assert_eq!(variable("CGO_CXXFLAGS"), compile.join(" "));
