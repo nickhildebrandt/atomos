@@ -3,7 +3,7 @@
 //! Verifies: REQ-PDF-25, REQ-PDF-17, REQ-PDF-18, REQ-FORMAT-258.
 //!
 //! A JPEG read and decoded by atomos's one JPEG decoder, `atomos-jpeg`
-//! (C-FORMATS-1), as its callers decode one -- the decode helper for a
+//! (C-TECHNOLOGIES-1), as its callers decode one -- the decode helper for a
 //! screen with damage refused, the PDF engine as its components with damage
 //! concealed: the first byte chooses the damage allowed, the output and
 //! whether a size is asked for, the next four bytes that size's width and
@@ -102,6 +102,10 @@ const SLACK_BYTES: u64 = 64 << 20;
 /// then fails to allocate, and the run ends as a crash AFL keeps, where
 /// the budget's own count, which only a reservation moves, would never
 /// see it.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn limit_address_space() {
     let held = std::fs::read_to_string("/proc/self/status")
         .ok()
