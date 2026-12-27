@@ -86,7 +86,7 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
     for name in [
         // The vendor's half.
         "firmware-amd-graphics",
-        // And the half all three share, which is the part a person asking for
+        // And the half both share, which is the part a person asking for
         // "AMD graphics" is not going to think of.
         "mesa-vulkan-drivers",
         "mesa-va-drivers",
@@ -100,11 +100,12 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
 
-    // Not the other vendors': a machine with an AMD card has no use for
-    // nouveau's firmware, and §12c says only what was asked for is added.
+    // Not the other vendor's: a machine with an AMD card has no use for
+    // Intel's firmware, and CONTRIBUTING.md's section 12c says only what was
+    // asked for is added.
     assert!(
-        !asked.iter().any(|word| word == "firmware-nvidia-graphics"),
-        "firmware-nvidia-graphics came along"
+        !asked.iter().any(|word| word == "firmware-intel-graphics"),
+        "firmware-intel-graphics came along"
     );
 }
 
@@ -114,8 +115,7 @@ fn no_graphics_category_brings_a_display_server() {
     // Wayland must not arrive with an X server it never asked for, so no
     // category names one or a driver that is nothing without one. The oracle
     // below checks the same thing against Debian's own dependency graph.
-    let (image, asked) =
-        build_asking("hardware: [amd_graphics, intel_graphics, nvidia_graphics]\n");
+    let (image, asked) = build_asking("hardware: [amd_graphics, intel_graphics]\n");
     for name in THE_X_SERVER {
         assert!(
             !asked.iter().any(|word| word == name),
@@ -131,7 +131,6 @@ fn no_graphics_category_brings_a_display_server() {
         "mesa-va-drivers",
         "firmware-amd-graphics",
         "firmware-intel-graphics",
-        "firmware-nvidia-graphics",
         "intel-media-va-driver-non-free",
         "i965-va-driver",
     ] {
@@ -172,10 +171,6 @@ fn a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing
     assert_eq!(
         packages(&[Hardware::AmdGraphics]),
         with(&["firmware-amd-graphics"])
-    );
-    assert_eq!(
-        packages(&[Hardware::NvidiaGraphics]),
-        with(&["firmware-nvidia-graphics"])
     );
     assert_eq!(
         packages(&[Hardware::IntelGraphics]),
@@ -271,7 +266,7 @@ fn every_category_gets_its_free_parts_its_firmware_and_its_video_decoding() {
     // is free of each category.
     let (_, asked) = build_asking_on(
         &sited_in("Europe/Vienna"),
-        "hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n",
+        "hardware: [amd_graphics, intel_graphics, audio, wifi]\n",
     );
     for name in [
         "libgl1-mesa-dri",
@@ -282,7 +277,6 @@ fn every_category_gets_its_free_parts_its_firmware_and_its_video_decoding() {
         "wireless-regdb",
         "firmware-amd-graphics",
         "firmware-intel-graphics",
-        "firmware-nvidia-graphics",
         "firmware-sof-signed",
         "firmware-intel-sound",
         "firmware-iwlwifi",
