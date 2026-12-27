@@ -207,7 +207,7 @@ fn over_the_private_socket_the_call_is_made_without_a_bus() {
         .expect("a job");
     assert_eq!(job.path().to_string(), JOB);
     assert_eq!(
-        called.recv_timeout(Timeout::Answer.duration()),
+        atomos_testkit::waited::received(&called, Timeout::Answer),
         Ok((
             "StartUnit".to_owned(),
             vec!["poweroff.target".into(), "replace-irreversibly".into()]

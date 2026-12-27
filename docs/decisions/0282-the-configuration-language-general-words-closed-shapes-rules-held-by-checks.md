@@ -404,8 +404,8 @@ The homes of a key, by what it describes:
 | Home | Where | What stands there |
 | --- | --- | --- |
 | **project** | the top of `atomos.project.yaml` | What holds for every image of the project, once: its identity (`name`, `domain`), its places, networks and machines, its policies (passwords, retention, backups, threat feeds, time servers, telemetry, the proprietary consent), the cluster's data, the offers the installer makes |
-| **site** | an entry of the project's `sites` | Facts of a place: its clock until M3.180 moves it (L5), its country, position, rooms, headcount, cluster |
-| **entry** | an entry of the project's `machines` | Where an image stands and how many there are: its name, file, site, room, instances |
+| **site** | an entry of the project's `sites` | Facts of a place: its clock until M3.180 moves it (L5), its country, position, rooms, power feeds, headcount, cluster |
+| **entry** | an entry of the project's `machines` | Where an image stands and how many there are: its name, file, site, room, power supplies, instances |
 | **image** | an image file, `<name>.atomos.yaml` | What one build is and does |
 | **installation** | the installed machine's settings (`atomos install --settings`, atomos-settings' `Settings`) | What differs between the devices installed from one image and only the device in front of the installer knows: its name where it is a single machine, its wiring, its disks, and (L5) its language, keyboard, region and time zone |
 | **runtime** | records of registered kinds (S-DATA-2), changed through the management API and kept in the ledger | People, groups and their membership in roles, devices atomos does not build, and (Q-491, M9.43) the administrators' signed acts |
@@ -496,12 +496,14 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `country` | site | The regulatory domain its radios obey: a fact of the place | |
 | `position` | site | Where the place is | |
 | `rooms` | site | Its failure domains | |
+| `power_feeds` | site | How many independent power feeds supply its machines that name no room: a fact of the building (Q-613) | |
 | `people` | site | Its headcount | |
 | `cluster` | site | One cluster per site at most (Q-361) | |
 | `name` | entry | The machine's identity, or its class's: its entry's first key (S-SHAPE-2) | identity |
 | `file` | entry | Its image file, where it is not named after it | |
 | `site` | entry | Where it stands | |
 | `room` | entry | The room of its site it stands in | |
+| `power_supplies` | entry | How many power supplies of its own the machine draws through: a fact of the machine, read with its place's `power_feeds`, another fact (Q-613) | |
 | `instances` | entry | One, many or a pair | |
 | `description` | image | Of the file it is in: the machine's name for a person | of its file |
 | `variables` | image | Of the file it is in: known in it alone (T4) | of its file |

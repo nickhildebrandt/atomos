@@ -1549,6 +1549,7 @@ mod tests {
             "crates/atomos-ci/src/process",
             "crates/atomos-ci/src/task",
             "crates/atomos-ci/src/model",
+            "crates/atomos-ci/src/modes",
             "crates/atomos-ci/src/toolchain",
             "crates/atomos-ci/src/json",
             "crates/atomos-ci/src/repository",

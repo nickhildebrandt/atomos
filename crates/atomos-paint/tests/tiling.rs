@@ -210,9 +210,11 @@ fn laid(region: Region, tiles: &[Region], drawn: &[Vec<u8>]) -> Vec<u8> {
 }
 
 proptest! {
-    // 48 cases, fewer than the tier's: each draws a region of up to 600
-    // by 600 pixels whole and again as a tiling on a pool of threads.
-    #![proptest_config(atomos_testkit::properties::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        48,
+        "48 cases, fewer than the tier's: each draws a region of up to 600 by 600 pixels \
+        whole and again as a tiling on a pool of threads."
+    ))]
 
     /// Verifies: REQ-PAINT-1, REQ-PAINT-2, REQ-PAINT-7. Technique: metamorphic (any tiling, any count of threads). Oracle: the region drawn whole on one thread.
     #[test]

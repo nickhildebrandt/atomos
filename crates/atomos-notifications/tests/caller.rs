@@ -227,7 +227,11 @@ fn a_number_reused_between_the_bus_s_word_and_the_judgment_names_the_caller_alon
         atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
         "the child ended"
     );
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
     let directory = tempfile::tempdir().expect("a directory");
     let processes = running_in(
         directory.path(),

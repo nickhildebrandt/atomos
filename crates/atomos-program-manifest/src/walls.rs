@@ -129,6 +129,14 @@ pub enum Network {
         /// `224.0.0.251`.
         groups: &'static [Group],
     },
+    /// The kernel's announcements and local sockets, nothing of the network
+    /// itself: a network namespace of its own, netlink -- the kernel's
+    /// announcements of a device that comes or goes
+    /// (`NETLINK_KOBJECT_UEVENT`), which reach every network namespace the
+    /// initial user namespace owns since Linux 4.18 -- and local sockets.
+    /// What the USB admission service reaches (`atomos-modules`'
+    /// `Root::Peripherals`).
+    KernelAndUnix,
 }
 
 /// A capability a service was granted.
@@ -149,6 +157,11 @@ pub enum Capability {
     /// Become another user and group: what a daemon that starts as root needs
     /// to drop to its own account.
     SwitchUser,
+    /// Take capabilities out of its own bounding set: what a daemon that
+    /// starts as root and drops to another user keeping none of root's
+    /// power needs beside [`Capability::SwitchUser`] (systemd's own
+    /// `drop_privileges`, which `systemd-coredump` calls for every crash).
+    DropCapabilities,
     /// Set the clock: what keeping it is. Its unit is written without
     /// `ProtectClock=`, which would take it away again, and with the calls
     /// that set the clock (`@clock`), which `@system-service` leaves out;
@@ -535,6 +548,7 @@ impl Capability {
             Self::RawSocket => "CAP_NET_RAW",
             Self::ChangeOwner => "CAP_CHOWN",
             Self::SwitchUser => "CAP_SETUID CAP_SETGID",
+            Self::DropCapabilities => "CAP_SETPCAP",
             Self::SetClock => "CAP_SYS_TIME",
             Self::OverridePermissions => "CAP_DAC_OVERRIDE",
             Self::SignalOthers => "CAP_KILL",
@@ -578,14 +592,19 @@ impl Network {
                 AddressFamily::Packet,
             ],
             Self::Ipv4 => &[AddressFamily::Unix, AddressFamily::Inet],
+            Self::KernelAndUnix => &[AddressFamily::Unix, AddressFamily::Netlink],
         }
     }
 
     /// Whether it runs in a network namespace of its own, with nothing in
     /// it: one that reaches no network, or local sockets alone, which are
-    /// reached across it.
+    /// reached across it -- or the kernel's announcements beside them, which
+    /// the kernel sends into every network namespace the initial user
+    /// namespace owns (since Linux 4.18), a system unit's own among them,
+    /// while its routes, its sockets and its abstract sockets stay out of
+    /// netlink's and `AF_UNIX`'s reach.
     #[must_use]
     pub fn namespaced(self) -> bool {
-        matches!(self, Self::None | Self::Unix)
+        matches!(self, Self::None | Self::Unix | Self::KernelAndUnix)
     }
 }

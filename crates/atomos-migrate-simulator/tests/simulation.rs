@@ -82,9 +82,11 @@ proptest! {
 }
 
 proptest! {
-    // A run with every kind of fault at its harshest takes longer: a
-    // quarter of the cases holds the same property.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "A run with every kind of fault at its harshest takes longer: a quarter of the cases \
+        holds the same property."
+    ))]
 
     /// Verifies: REQ-MIGRATIONS-36. Technique: property. Oracle: invariant.
     #[test]

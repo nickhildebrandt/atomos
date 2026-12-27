@@ -9,7 +9,6 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt as _;
 
 use atomos_pdf_lab::manifest::{Digest, Entry, Gate};
 use atomos_pdf_lab::store::{Error, Store};
@@ -311,9 +310,9 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     let place = store.place(&one.digest);
     let shard = place.parent().expect("a place in a directory");
     std::fs::create_dir_all(shard).expect("a directory");
-    std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o555)).expect("read-only");
+    atomos_testkit::mode::set(shard, 0o555).expect("read-only");
     let filled = store.fill(&[&one], &scheduler());
-    std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o755)).expect("writable");
+    atomos_testkit::mode::set(shard, 0o755).expect("writable");
     assert!(matches!(
         &filled.failed[..],
         [(

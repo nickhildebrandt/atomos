@@ -11,6 +11,7 @@ description = "The atomos Desktop's central search: every name of a person's hom
 [package.metadata.atomos]
 desktop = true
 domain = "desktop/session/search"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 needs = ["atomos-search-feed"]
 role = "service"
 

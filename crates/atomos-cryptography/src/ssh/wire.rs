@@ -125,6 +125,7 @@ mod tests {
 
     use super::{NAME_LENGTH, Reader, put_string, put_u32, put_u64};
 
+    /// Verifies: REQ-VAULT-220, REQ-VAULT-229. Technique: partition. Oracle: specification.
     #[test]
     fn a_string_is_its_length_in_network_order_then_its_bytes() {
         let mut out = Vec::new();
@@ -136,6 +137,8 @@ mod tests {
         assert!(reader.is_done());
     }
 
+    /// Verifies: REQ-VAULT-220, REQ-VAULT-229. Technique: partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn numbers_are_written_in_network_order_and_read_back() {
         let mut out = Vec::new();
@@ -154,6 +157,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: partition. Oracle: specification.
     #[test]
     fn a_structure_cut_short_reads_as_nothing() {
         // A length that says more than is there, and a number of three bytes.

@@ -74,8 +74,10 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             about: "networks",
             instead: if config.is_persistent() {
                 "a network without `socket:` does not come up: which socket it is on is the \
-                 machine's settings', written by the installer, which is not built -- \
-                 `--settings` builds the image for one machine whose wiring is known"
+                 machine's settings', written by the installer, which is not built -- and which \
+                 switches it reaches cannot be known until it is bound, so no single switch is \
+                 judged of it -- `--settings` builds the image for one machine whose wiring is \
+                 known"
             } else {
                 "a stateless image is built with every network bound, and a network without \
                  `socket:` here is bound by `--settings` or the build refuses it"

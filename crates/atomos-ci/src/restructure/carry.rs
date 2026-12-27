@@ -1146,9 +1146,9 @@ mod tests {
                 ("crates/atomos-delta/run.sh", "#!/bin/sh\n"),
             ],
         );
+        // The script made executable as a test writes a program.
         let run = lane.join("crates/atomos-delta/run.sh");
-        std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .expect("made executable");
+        atomos_testkit::executable::write(&run, "#!/bin/sh\n", 0o755);
         std::os::unix::fs::symlink("src/lib.rs", lane.join("crates/atomos-delta/root.rs"))
             .expect("linked");
         let second = committed(&lane, "feat: delta");

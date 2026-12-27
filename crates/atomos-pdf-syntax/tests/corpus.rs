@@ -213,7 +213,7 @@ fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
             let read = std::panic::catch_unwind(move || read_whole(bytes));
             let _ = sender.send(read);
         });
-        match receiver.recv_timeout(Timeout::Answer.duration()) {
+        match atomos_testkit::waited::received(&receiver, Timeout::Answer) {
             Ok(Ok(Read::Opened {
                 pages,
                 objects,

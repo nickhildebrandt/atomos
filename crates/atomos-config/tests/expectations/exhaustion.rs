@@ -575,9 +575,15 @@ fn an_attack_s_claim_outlasts_its_units_and_the_daemon_outlasts_the_claim() {
             panic!("{id} attacks");
         };
         let script = argv.last().expect("a script");
+        // Every unit is bounded at `$ended_at`, whatever property the
+        // attack sets besides, and `$ended_at` is `$2`, the attack's own
+        // time, and the ending past it.
+        assert!(
+            script.contains("-p RuntimeMaxSec=\"$ended_at\""),
+            "{id}: the units bounded at $ended_at"
+        );
         let ending = number(
-            between(script, "RuntimeMaxSec=\"$(($2 + ", "))\"")
-                .trim_start_matches("RuntimeMaxSec=\"$(($2 + "),
+            between(script, "ended_at=$(($2 + ", "))").trim_start_matches("ended_at=$(($2 + "),
         );
         // The most its attacker is waited for, however large the machine:
         // the outer bound its sizing is held below.

@@ -103,7 +103,7 @@ fn the_kernel_s_simulated_radios_are_read_as_iw_reads_them() {
             ..described(&at)
         },
     );
-    let console = plain(&machine.finished(Timeout::Boot.duration()));
+    let console = plain(&machine.finished(Timeout::Boot));
     drop(machine);
     let verdict = console
         .lines()

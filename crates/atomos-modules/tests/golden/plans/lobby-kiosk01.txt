@@ -5,7 +5,7 @@ hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
-nss	Find the accounts systemd makes up by name (libnss-systemd)
+nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
 keyboard	Set keyboard layout: de

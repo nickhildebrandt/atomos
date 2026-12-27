@@ -213,7 +213,7 @@ fn journalled() {
     assert_eq!(failure.message(), "the test's file could not be read: gone");
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
-        if heard.recv_timeout(Timeout::Answer.duration()).is_ok() {
+        if atomos_testkit::waited::received(&heard, Timeout::Answer).is_ok() {
             atomos_journal::record(
                 &Entry::new(Priority::Notice, "said by a worker").of(&ENTRIES_LEFT_OUT),
             );

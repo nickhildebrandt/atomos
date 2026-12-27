@@ -34,7 +34,8 @@ fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_oth
     // entries name them.
     let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/measured");
     for source in ["greeter.js", "stubborn.js"] {
-        std::fs::copy(sources.join(source), at.join(source)).expect("the service's source");
+        atomos_testkit::mode::copied(sources.join(source), at.join(source))
+            .expect("the service's source");
     }
     let (record_file, lcov_file, cobertura_file) = (
         at.join("coverage.json"),

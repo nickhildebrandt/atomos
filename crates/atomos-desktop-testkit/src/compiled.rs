@@ -103,7 +103,7 @@ fn scratch(under: &Path) -> tempfile::TempDir {
 
 /// `command`, `program`'s, run to its end and held to have succeeded.
 #[track_caller]
-fn ran(mut command: std::process::Command, program: &str) {
+fn ran(mut command: atomos_testkit::run::Command, program: &str) {
     let status = command.status().unwrap_or_else(|error| {
         panic!(
             "{program} could not be started: {}",

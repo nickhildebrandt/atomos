@@ -271,6 +271,7 @@ fn played(role: &OsStr) -> ExitCode {
             layers::confine(&Confinement {
                 limits,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             ExitCode::from(program::serve(
                 handed.remove(0),
@@ -348,7 +349,7 @@ fn played(role: &OsStr) -> ExitCode {
         Some(landlock @ ("landlocked" | "unlandlocked")) => {
             let laid = layers::forbid_privileges().and_then(|()| {
                 if landlock == "landlocked" {
-                    layers::restrict_access()
+                    layers::restrict_access(&[])
                 } else {
                     Ok(())
                 }
@@ -567,37 +568,38 @@ impl Launched {
         if let Some(line) = self.heard.iter().find(|line| line.contains(words)) {
             return line.clone();
         }
+        // One deadline for the whole search; each line is kept, so that a
+        // later wait finds what was said before it.
         let until = Instant::now() + PATIENCE;
         loop {
-            let left = until.saturating_duration_since(Instant::now());
-            match self.said.recv_timeout(left) {
-                Ok(line) => {
-                    self.heard.push(line.clone());
-                    if line.contains(words) {
-                        return line;
-                    }
-                }
-                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
-                    panic!("{words:?} not said within {PATIENCE:?}: {:?}", self.heard)
-                }
+            let Some(line) =
+                atomos_testkit::said_lines::first_matching(&self.said, |_| true, until)
+            else {
+                panic!("{words:?} not said within {PATIENCE:?}: {:?}", self.heard)
+            };
+            self.heard.push(line.clone());
+            if line.contains(words) {
+                return line;
             }
         }
     }
 
     /// How the launcher ended, within the test's patience: waited for on
-    /// its pidfd, which the kernel makes readable once it ends.
+    /// its pidfd, which the kernel makes readable once it ends, and reaped.
     fn ended(&mut self) -> std::process::ExitStatus {
-        let ended = atomos_testkit::processes::ended_within(self.child.id(), PATIENCE)
-            .expect("its end waited for");
-        assert!(ended, "the launcher did not end: {:?}", self.heard);
-        self.child.wait().expect("its status")
+        atomos_testkit::run::reaped(&mut self.child, Timeout::Answer).unwrap_or_else(|error| {
+            panic!(
+                "the launcher did not end: {}: {:?}",
+                atomos_error::said(&error),
+                self.heard
+            )
+        })
     }
 }
 
 impl Drop for Launched {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }
 
@@ -716,8 +718,9 @@ fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
     let mut launched = Launched::start(&["session", PERSON]);
     let mut connection = launched.connect();
     let broker = pidfd(broker_pid(&mut connection));
+    // The launcher alone: the kit's `stopped` would end the broker with it.
     launched.child.kill().expect("the launcher killed");
-    let _ = launched.child.wait();
+    let _ = atomos_testkit::run::reaped(&mut launched.child, Timeout::Answer);
     if !ends(&broker) {
         return Err("the broker outlived its launcher".into());
     }
@@ -1441,7 +1444,7 @@ fn journal_text(journal: &Journal, holds: impl Fn(&str) -> bool) -> String {
     atomos_testkit::watched::until(
         journal.directory.path(),
         atomos_syscall::fs::inotify::WatchFlags::MODIFY,
-        PATIENCE,
+        Timeout::Answer,
         || {
             text = journal.text();
             holds(&text)
@@ -2213,8 +2216,7 @@ fn fixture_service(
     released: mpsc::Receiver<()>,
 ) -> std::thread::JoinHandle<Connection> {
     std::thread::spawn(move || {
-        released
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&released, Timeout::Answer)
             .expect("released within the test's patience");
         let mut connection = Connection::open(&address, PATIENCE).expect("the person's bus");
         connection

@@ -43,10 +43,12 @@
 //! JSON so that a line's severity and identifier are its fields, never its
 //! text.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_user_database::Database;
 
 use crate::answer::{Answer, Ran, ran_once};
 
@@ -850,16 +852,17 @@ fn answered(asking: Asking<'_>, asked: &Logged, logged: bool) -> Answer {
 }
 
 /// What a journal claim asks of the machine: its journal, by `journalctl`;
-/// a unit's user, by `systemctl`; and that user's number, by the accounts'
-/// file -- the machine's ([`Self::machine`]), or a test's stand-ins.
+/// a unit's user, by `systemctl`; and that user's number, by systemd's user
+/// database (decision 0317) -- the machine's ([`Self::machine`]), or a
+/// test's stand-ins.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Asking<'a> {
     /// The program that reads the journal.
     pub(crate) journalctl: &'a str,
     /// The program that asks the service manager of a unit.
     pub(crate) systemctl: &'a str,
-    /// The accounts' file, `/etc/passwd`'s format.
-    pub(crate) passwd: &'a str,
+    /// The user database's multiplexer, at its socket.
+    pub(crate) user_database: &'a Path,
 }
 
 impl Asking<'static> {
@@ -868,17 +871,18 @@ impl Asking<'static> {
         Self {
             journalctl: JOURNALCTL,
             systemctl: "systemctl",
-            passwd: atomos_accounts::Database::Passwd.path(),
+            user_database: Path::new(atomos_user_database::MULTIPLEXER),
         }
     }
 }
 
-/// The number of `unit`'s own user, as its `User=` names it and the
-/// accounts number it, where that is no root's: none for a unit of root's,
-/// or of a user of the moment, whom the accounts do not hold -- the
+/// The number of `unit`'s own user, as its `User=` names it and the user
+/// database numbers it, where that is no root's: none for a unit of
+/// root's, or of a user of the moment the database does not hold -- the
 /// numbers its own lines came from stand for that ([`Whose`]). Asked of
-/// `systemctl show`, given `patience`.
+/// `systemctl show` and then of the database, both within `patience`.
 fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, String> {
+    let started = Instant::now();
     let argv = [asking.systemctl, "show", unit, "--property=User", "--value"];
     let ran = crate::answer::ran_once(&argv, patience)?;
     if !ran.worked {
@@ -893,18 +897,17 @@ fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Op
     if name.is_empty() {
         return Ok(None);
     }
-    let accounts = std::fs::read_to_string(asking.passwd).map_err(|error| {
+    let accounts = Database::at(
+        asking.user_database.to_path_buf(),
+        patience.saturating_sub(started.elapsed()),
+    );
+    let user = accounts.user_by_name(name).map_err(|error| {
         format!(
-            "{} could not be read for the number of the unit's user {name}: {}",
-            asking.passwd,
+            "the number of the unit's user {name} is not known: {}",
             atomos_error::said(&error)
         )
     })?;
-    Ok(atomos_accounts::Database::Passwd
-        .identities(&accounts)
-        .find(|identity| identity.name == name)
-        .map(|identity| identity.id)
-        .filter(|id| *id != 0))
+    Ok(user.map(|user| user.uid).filter(|uid| *uid != 0))
 }
 
 /// `journalctl --sync` at `journalctl`: journald has written every line
@@ -1226,20 +1229,26 @@ fn refused(verb: &str, why: &str) -> ExitCode {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::path::Path;
     use std::time::Duration;
+
+    use atomos_user_database::multiplexer::{Multiplexer, Records, user};
 
     use super::{Line, Logged, READS, answered, read_whole};
     use crate::answer::Answer;
 
     /// What a claim asks of a test: `journalctl` its stand-in, a unit's user
-    /// none -- `true` prints no `User=` --, and no accounts' file it reads.
+    /// none -- `true` prints no `User=` --, and no user database it asks.
     pub(crate) fn asking(journalctl: &str) -> super::Asking<'_> {
         super::Asking {
             journalctl,
             systemctl: "true",
-            passwd: "/nonexistent-atomos/passwd",
+            user_database: Path::new(UNASKED),
         }
     }
+
+    /// Where no user database answers.
+    const UNASKED: &str = "/nonexistent-atomos/io.systemd.Multiplexer";
 
     /// A program at `name` in a directory of its own that counts its runs in
     /// `runs` beside it and, on its `n`th, does what `script` says for `$n`.
@@ -1948,23 +1957,25 @@ pub(crate) mod tests {
 
     /// Review 2's first finding (the coordinator's ruling (b)): a line of
     /// no unit is the unit's where it came from the unit's own user, its
-    /// `User=` as systemd holds it, numbered by the accounts -- a script's
-    /// `logger -t checker`, which ends at once, said as no name of the
-    /// unit's. Equivalence partitions of the user: the unit's, root's, one
-    /// the accounts do not hold, none; and a unit's user systemd cannot be
-    /// asked for fails the claim, saying so.
+    /// `User=` as systemd holds it, numbered by the user database -- a
+    /// script's `logger -t checker`, which ends at once, said as no name of
+    /// the unit's. Equivalence partitions of the user: the unit's, root's,
+    /// one the database does not hold, none; and a unit's user systemd
+    /// cannot be asked for, or the database cannot number, fails the claim,
+    /// saying so.
     #[test]
     fn a_line_of_no_unit_from_the_unit_s_own_user_is_weighed_as_the_unit_s() {
         let (directory, journalctl) = journal_of(WITH_SYSTEMD_S, OF_A_USER, "true");
-        let passwd = directory.path().join("passwd");
-        std::fs::write(
-            &passwd,
-            "root:x:0:0:root:/root:/bin/sh\nreadings:x:1001:1001::/:/usr/sbin/nologin\n",
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("root", 0), user("readings", 1001)],
+                ..Records::default()
+            },
         )
-        .expect("the accounts written");
-        let passwd = passwd.to_str().expect("a path of text");
+        .expect("the multiplexer serving");
         let severe = Logged::of(&["readings.service", "err", "-"]).expect("fields");
-        let user = |name: &str| {
+        let named = |name: &str| {
             let (stand_in, systemctl) = counting(
                 "systemctl",
                 &format!("echo \"$*\" > \"$(dirname \"$0\")/asked\"; echo {name}"),
@@ -1973,7 +1984,7 @@ pub(crate) mod tests {
                 super::Asking {
                     journalctl: &journalctl,
                     systemctl: &systemctl,
-                    passwd,
+                    user_database: multiplexer.socket(),
                 },
                 &severe,
                 false,
@@ -1981,7 +1992,7 @@ pub(crate) mod tests {
             let asked = std::fs::read_to_string(stand_in.path().join("asked")).expect("asked");
             (answer, asked)
         };
-        let (answer, asked) = user("readings");
+        let (answer, asked) = named("readings");
         assert!(
             matches!(&answer, Answer::Failed(why) if why.contains(
                 "1 such line(s) came with no unit, from a process that ended before journald read \
@@ -1992,24 +2003,46 @@ pub(crate) mod tests {
         );
         assert_eq!(asked, "show readings.service --property=User --value\n");
         for name in ["root", "nobody-here", ""] {
-            assert_eq!(user(name).0, Answer::Ok, "{name:?}");
+            assert_eq!(named(name).0, Answer::Ok, "{name:?}");
         }
-        // The user named, the accounts unread: not known, said.
+        // The user named, the database unreached or refusing: not known,
+        // said.
         let (_named, naming) = counting("systemctl", "echo readings");
         let answer = answered(
             super::Asking {
                 journalctl: &journalctl,
                 systemctl: &naming,
-                passwd: "/nonexistent-atomos/passwd",
+                user_database: Path::new(UNASKED),
             },
             &severe,
             false,
         );
         assert!(
-            matches!(&answer, Answer::Failed(why) if why.contains(
-                "/nonexistent-atomos/passwd could not be read for the number of the unit's user \
-                 readings: "
-            )),
+            matches!(&answer, Answer::Failed(why) if why.contains(&format!(
+                "the number of the unit's user readings is not known: the user database at \
+                 {UNASKED} cannot be reached"
+            ))),
+            "{answer:?}"
+        );
+        multiplexer.answer(Records {
+            failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+            ..Records::default()
+        });
+        let answer = answered(
+            super::Asking {
+                journalctl: &journalctl,
+                systemctl: &naming,
+                user_database: multiplexer.socket(),
+            },
+            &severe,
+            false,
+        );
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.contains(&format!(
+                "the number of the unit's user readings is not known: the user database at {} \
+                 answered io.systemd.UserDatabase.ServiceNotAvailable",
+                multiplexer.socket().display()
+            ))),
             "{answer:?}"
         );
         let (_stand_in, failing) =
@@ -2018,7 +2051,7 @@ pub(crate) mod tests {
             super::Asking {
                 journalctl: &journalctl,
                 systemctl: &failing,
-                passwd,
+                user_database: multiplexer.socket(),
             },
             &severe,
             false,

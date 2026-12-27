@@ -81,7 +81,7 @@ pub(super) fn laid(place: &Path, recipe: &Recipe<'_>) -> Result<(), std::io::Err
         if directory == "build" {
             sources_laid(&path, recipe.sources)?;
         }
-        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
+        tree::given_mode(&path, mode)?;
         mount_point(&root, inside.trim_start_matches('/'))?;
     }
     for inside in MOUNTED {
@@ -107,7 +107,7 @@ fn sources_laid(directory: &Path, sources: &[Source<'_>]) -> Result<(), std::io:
         }
         let path = directory.join(name);
         std::fs::write(&path, source.contents)?;
-        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
+        tree::given_mode(&path, 0o644)?;
     }
     Ok(())
 }

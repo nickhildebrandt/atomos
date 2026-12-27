@@ -548,10 +548,15 @@ fn a_walk_reads_each_link_it_follows_and_the_entry_or_the_component_that_ends_it
         ("sbin", link("usr/sbin")),
         ("loop", link("loop")),
     ]);
+    let record = tree.recorded();
     let read = |tree: &mut Rootfs, path: &str| {
-        tree.take_looked_at();
+        record
+            .take_looked_at(tree)
+            .expect("in its record's custody");
         let answered = tree.resolve(path, LastComponent::Follow).is_ok();
-        let looked = tree.take_looked_at();
+        let looked = record
+            .take_looked_at(tree)
+            .expect("in its record's custody");
         assert!(!looked.everything, "{path}: one path, not the tree");
         (answered, looked.paths.into_iter().collect::<Vec<_>>())
     };

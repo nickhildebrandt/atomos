@@ -733,14 +733,16 @@ configuration gives it a way to does: the minimum is unraised there too,
 and "nobody told" holds for it as well, but a raise that cannot come is
 not promised (the coordinator's ruling of 2026-12-26). And
 the raise is wanted by the time module's `atomos-time-synchronised.target`,
-which a path unit reaches once the time service marks the clock
-synchronised: a clock that comes after the wait starts the raise again in
+which its waiter's success reaches once the time service says the clock
+synchronised ([decision 0207](0207-the-time-service.md), amended
+2026-12-26): a clock that comes after the wait starts the raise again in
 the same start, no polling and no privilege. The raise needs the minimum's
 read by `Requisite=` rather than `Requires=`, so that this later start
 never runs a read that failed at the boot again, its verdict and fallback
 given once; and it stays active once it ran (`RemainAfterExit=yes`), as a
-reload starts the target again and with it whatever it wants that is not
-active ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
+target started again -- its waiter started again by hand, or a reload
+under the path unit [measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)
+measured -- starts with it whatever it wants that is not active.
 The 300 s of the wait are unchanged.
 
 **Amended 2026-12-26 (block `trialoffline`, roadmap M9.96), a version

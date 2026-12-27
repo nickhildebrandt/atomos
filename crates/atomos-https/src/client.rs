@@ -761,7 +761,9 @@ mod tests {
     /// request's head and body as it heard them.
     fn answering(answers: Vec<String>) -> (String, JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its address")
+            .number();
         let server = std::thread::spawn(move || {
             let mut heard = Vec::new();
             for answer in answers {
@@ -1071,7 +1073,9 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
         let url = format!(
             "http://127.0.0.1:{}/",
-            listener.local_addr().expect("its address").port()
+            atomos_testkit::port::Port::of_listener(&listener)
+                .expect("its address")
+                .number()
         );
         let client = Client::new(plain(policy::REGISTRY));
         // The listener's backlog takes the connection; nobody answers.

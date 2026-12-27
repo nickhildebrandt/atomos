@@ -36,6 +36,8 @@ pub(crate) const OBJ_PIN: u32 = 6;
 pub(crate) const OBJ_GET: u32 = 7;
 /// `BPF_PROG_TEST_RUN`.
 pub(crate) const PROG_TEST_RUN: u32 = 10;
+/// `BPF_PROG_GET_FD_BY_ID`.
+pub(crate) const PROG_GET_FD_BY_ID: u32 = 13;
 /// `BPF_OBJ_GET_INFO_BY_FD`.
 pub(crate) const OBJ_GET_INFO_BY_FD: u32 = 15;
 /// `BPF_LINK_CREATE`.
@@ -344,6 +346,19 @@ impl<'a> Information<'a> {
     }
 }
 
+/// The command `BPF_PROG_GET_FD_BY_ID`'s part of `union bpf_attr`: the
+/// program's number, integers alone.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ById {
+    /// `prog_id`.
+    pub(crate) prog_id: u32,
+    /// `next_id`: none.
+    pub(crate) next_id: u32,
+    /// `open_flags`: none, the program opened to be read and written.
+    pub(crate) open_flags: u32,
+}
+
 /// The command `BPF_LINK_CREATE`'s part of `union bpf_attr`, for a link of
 /// a program to an interface: integers alone.
 #[repr(C)]
@@ -480,6 +495,22 @@ pub(crate) fn obj_get_info_by_fd(attr: &mut Information<'_>) -> Result<(), Errno
     .map(drop)
 }
 
+/// `bpf(BPF_PROG_GET_FD_BY_ID)`: the program the kernel numbers as `attr`
+/// says, opened.
+pub(crate) fn prog_get_fd_by_id(attr: &ById) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-2, SC-4 -- the kernel's layout of integers alone,
+    // borrowed for the call, and its size. SC-5 for the descriptor it
+    // returns.
+    owned_long(unsafe {
+        libc::syscall(
+            libc::SYS_bpf,
+            PROG_GET_FD_BY_ID,
+            std::ptr::from_ref(attr),
+            std::mem::size_of::<ById>(),
+        )
+    })
+}
+
 /// `bpf(BPF_LINK_CREATE)`: the link `attr` says, made.
 pub(crate) fn link_create(attr: &LinkCreate) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-2, SC-4 -- the kernel's layout of integers alone,
@@ -500,9 +531,10 @@ mod tests {
     use std::mem::{offset_of, size_of};
 
     use super::{
-        Element, Information, LINK_CREATE, LinkCreate, MAP_CREATE, MAP_DELETE_ELEM,
+        ById, Element, Information, LINK_CREATE, LinkCreate, MAP_CREATE, MAP_DELETE_ELEM,
         MAP_GET_NEXT_KEY, MAP_LOOKUP_ELEM, MAP_UPDATE_ELEM, MapCreate, OBJ_GET, OBJ_GET_INFO_BY_FD,
-        OBJ_NAME_LEN, OBJ_PIN, Object, PROG_LOAD, PROG_TEST_RUN, ProgLoad, TestRun,
+        OBJ_NAME_LEN, OBJ_PIN, Object, PROG_GET_FD_BY_ID, PROG_LOAD, PROG_TEST_RUN, ProgLoad,
+        TestRun,
     };
 
     /// Every field's place this module gives the kernel, by the name
@@ -562,6 +594,9 @@ mod tests {
             ("info.bpf_fd", offset_of!(Information<'_>, bpf_fd)),
             ("info.info_len", offset_of!(Information<'_>, info_len)),
             ("info.info", offset_of!(Information<'_>, info)),
+            ("prog_id", offset_of!(ById, prog_id)),
+            ("next_id", offset_of!(ById, next_id)),
+            ("open_flags", offset_of!(ById, open_flags)),
             ("link_create.prog_fd", offset_of!(LinkCreate, prog_fd)),
             (
                 "link_create.target_ifindex",
@@ -608,12 +643,16 @@ mod tests {
             ("test.ctx_in", 48),
             ("test.batch_size", 72),
             ("info.info", 8),
+            ("prog_id", 0),
+            ("next_id", 4),
+            ("open_flags", 8),
             ("link_create.flags", 12),
         ] {
             assert_eq!(places.get(field), Some(&place), "{field}");
         }
         assert_eq!(size_of::<TestRun<'_>>(), 80);
         assert_eq!(size_of::<LinkCreate>(), 16);
+        assert_eq!(size_of::<ById>(), 12);
         assert_eq!(
             [
                 MAP_CREATE,
@@ -625,10 +664,11 @@ mod tests {
                 OBJ_PIN,
                 OBJ_GET,
                 PROG_TEST_RUN,
+                PROG_GET_FD_BY_ID,
                 OBJ_GET_INFO_BY_FD,
                 LINK_CREATE
             ],
-            [0, 1, 2, 3, 4, 5, 6, 7, 10, 15, 28]
+            [0, 1, 2, 3, 4, 5, 6, 7, 10, 13, 15, 28]
         );
         assert_eq!(OBJ_NAME_LEN, 16);
     }
@@ -711,6 +751,7 @@ mod tests {
             ("BPF_OBJ_PIN", OBJ_PIN),
             ("BPF_OBJ_GET", OBJ_GET),
             ("BPF_PROG_TEST_RUN", PROG_TEST_RUN),
+            ("BPF_PROG_GET_FD_BY_ID", PROG_GET_FD_BY_ID),
             ("BPF_OBJ_GET_INFO_BY_FD", OBJ_GET_INFO_BY_FD),
             ("BPF_LINK_CREATE", LINK_CREATE),
             ("BPF_PROG_TYPE_XDP", crate::bpf::PROG_TYPE_XDP),
@@ -730,12 +771,15 @@ mod tests {
         }
         assert(format!("BPF_OBJ_NAME_LEN == {OBJ_NAME_LEN}"));
         // What the information calls read: a map's kind and sizes, a
-        // program's tag, a link's kind, numbers and interface.
+        // program's number, tag and name, a link's kind, numbers and
+        // interface.
         for (structure, field, place) in [
             ("bpf_map_info", "type", 0),
             ("bpf_map_info", "key_size", 8),
             ("bpf_map_info", "value_size", 12),
+            ("bpf_prog_info", "id", 4),
             ("bpf_prog_info", "tag", 8),
+            ("bpf_prog_info", "name", 64),
             ("bpf_link_info", "type", 0),
             ("bpf_link_info", "id", 4),
             ("bpf_link_info", "prog_id", 8),

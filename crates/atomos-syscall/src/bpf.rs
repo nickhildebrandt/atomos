@@ -34,7 +34,8 @@ use atomos_syscall_process::Errno;
 use crate::path::Argument;
 use crate::raw;
 use crate::raw::bpf::{
-    Element, Information, LinkCreate, MapCreate, OBJ_NAME_LEN, Object, ProgLoad, Second, TestRun,
+    ById, Element, Information, LinkCreate, MapCreate, OBJ_NAME_LEN, Object, ProgLoad, Second,
+    TestRun,
 };
 
 /// `BPF_MAP_TYPE_PERCPU_HASH`, `BPF_MAP_TYPE_PERCPU_ARRAY`,
@@ -381,6 +382,41 @@ impl AsFd for Program {
     }
 }
 
+/// What the kernel says of a program: its number, its tag and its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProgramInformation {
+    /// `id`: its number, the kernel's for as long as it is loaded.
+    pub id: u32,
+    /// `tag`: the first eight bytes of the SHA-1 of its instructions with
+    /// the maps' descriptors left out -- the kernel's own name for exactly
+    /// this program.
+    pub tag: u64,
+    /// `name`: the name it was loaded with, up to its NUL.
+    pub name: String,
+}
+
+/// `struct bpf_prog_info` up to the end of its name: its type, its number,
+/// its tag, the lengths and addresses of its instructions, when and by whom
+/// it was loaded, its maps', and its name.
+const PROGRAM_INFORMATION: usize = 64 + OBJ_NAME_LEN;
+
+/// What `information` -- `struct bpf_prog_info`'s first
+/// [`PROGRAM_INFORMATION`] bytes, as the kernel wrote them -- says of a
+/// program: none where it is shorter than the tag's end.
+fn program_information(information: &[u8]) -> Option<ProgramInformation> {
+    let tag: [u8; 8] = information.get(8..16)?.try_into().ok()?;
+    let name = information.get(64..).unwrap_or_default();
+    let name = &name[..name
+        .iter()
+        .position(|byte| *byte == 0)
+        .unwrap_or(name.len())];
+    Some(ProgramInformation {
+        id: word(information, 4),
+        tag: u64::from_be_bytes(tag),
+        name: String::from_utf8_lossy(name).into_owned(),
+    })
+}
+
 /// What a program is loaded as: its type, its name and the attach type it
 /// is made for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -438,6 +474,27 @@ impl Program {
         Ok(Self { fd: opened(path)? })
     }
 
+    /// `bpf(BPF_PROG_GET_FD_BY_ID)`: the program the kernel has loaded
+    /// under the number `id`, opened -- none where it has none of that
+    /// number, one unloaded since its number was read among them.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::PERM`] without
+    /// `CAP_SYS_ADMIN`.
+    #[doc(alias = "BPF_PROG_GET_FD_BY_ID")]
+    pub fn by_id(id: u32) -> Result<Option<Self>, Errno> {
+        match raw::bpf::prog_get_fd_by_id(&ById {
+            prog_id: id,
+            next_id: 0,
+            open_flags: 0,
+        }) {
+            Ok(fd) => Ok(Some(Self { fd })),
+            Err(Errno::NOENT) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `bpf(BPF_OBJ_PIN)`: the program pinned at `path`.
     ///
     /// # Errors
@@ -448,24 +505,26 @@ impl Program {
         pin(self.fd.as_fd(), path)
     }
 
-    /// `bpf(BPF_OBJ_GET_INFO_BY_FD)`: the program's tag, the first eight
-    /// bytes of the SHA-1 of its instructions with the maps' descriptors
-    /// left out -- the kernel's own name for exactly this program.
+    /// `bpf(BPF_OBJ_GET_INFO_BY_FD)`: what the kernel says of the program,
+    /// its number, its tag and its name.
     ///
     /// # Errors
     ///
     /// What the kernel answered: [`Errno::INVAL`] where it is no program.
     #[doc(alias = "BPF_OBJ_GET_INFO_BY_FD")]
+    pub fn information(&self) -> Result<ProgramInformation, Errno> {
+        let mut information = [0_u8; PROGRAM_INFORMATION];
+        let written = information_of(self.fd.as_fd(), &mut information)?;
+        program_information(&information[..written]).ok_or(Errno::INVAL)
+    }
+
+    /// The program's tag, as [`Program::information`] says it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Program::information`].
     pub fn tag(&self) -> Result<u64, Errno> {
-        // `struct bpf_prog_info` up to its tag: its type, its number and
-        // the tag's eight bytes.
-        let mut information = [0_u8; 16];
-        if information_of(self.fd.as_fd(), &mut information)? < 16 {
-            return Err(Errno::INVAL);
-        }
-        let mut tag = [0_u8; 8];
-        tag.copy_from_slice(&information[8..]);
-        Ok(u64::from_be_bytes(tag))
+        self.information().map(|information| information.tag)
     }
 
     /// `bpf(BPF_PROG_TEST_RUN)`: the program run `repeat` times on `data`,
@@ -585,7 +644,10 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{Map, MapDefinition, Program, ProgramDefinition, Update, XdpMode, name};
+    use super::{
+        Map, MapDefinition, Program, ProgramDefinition, ProgramInformation, Update, XdpMode, name,
+        program_information,
+    };
     use crate::raw::bpf::OBJ_NAME_LEN;
 
     /// A hash map of four-byte keys and eight-byte values.
@@ -681,6 +743,7 @@ mod tests {
             fd: std::fs::File::open("/dev/null").expect("/dev/null").into(),
         };
         assert_eq!(program.tag(), Err(Errno::INVAL));
+        assert_eq!(program.information(), Err(Errno::INVAL));
         assert_eq!(program.test_run(&[0; 14], &[0; 24], 1), Err(Errno::INVAL));
         assert!(program.link_xdp(1, XdpMode::Generic).is_err());
         assert_eq!(
@@ -737,6 +800,57 @@ mod tests {
             Program::load(&unnamed, &instructions, (&mut [], 0)).map(drop),
             Err(Errno::INVAL)
         );
+    }
+
+    /// A program is opened by the number the kernel gave it: a number no
+    /// program has is none, and a process without `CAP_SYS_ADMIN` is
+    /// refused whatever the number -- the build machines' tests run so;
+    /// the guests of the acceptance tests open the program an interface
+    /// runs, as root (ci/coverage-machines.tsv).
+    ///
+    /// Verifies: SC-4, SC-5. Technique: partition. Oracle: bpf(2).
+    #[test]
+    fn a_program_is_opened_by_its_number_or_is_none() {
+        let opened = Program::by_id(u32::MAX).map(|program| program.is_some());
+        if crate::process::geteuid().is_root() {
+            assert_eq!(opened, Ok(false));
+        } else {
+            assert_eq!(opened, Err(Errno::PERM));
+        }
+    }
+
+    /// What the kernel writes of a program is read by its places in
+    /// `struct bpf_prog_info`: the number, the tag in its bytes' order and
+    /// the name up to its NUL, or every byte of one that holds none;
+    /// an answer that ends before the tag's end is none, one before the
+    /// name's start names nothing.
+    ///
+    /// Verifies: SC-19. Technique: boundary value. Oracle: bpf(2)'s
+    /// `struct bpf_prog_info`.
+    #[test]
+    fn a_program_s_information_is_read_by_its_places() {
+        let mut written = [0_u8; super::PROGRAM_INFORMATION];
+        written[4..8].copy_from_slice(&42_u32.to_ne_bytes());
+        written[8..16].copy_from_slice(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]);
+        written[64..78].copy_from_slice(b"atomos_ingress");
+        assert_eq!(
+            program_information(&written),
+            Some(ProgramInformation {
+                id: 42,
+                tag: 0x0123_4567_89ab_cdef,
+                name: "atomos_ingress".to_owned(),
+            })
+        );
+        written[64..].copy_from_slice(&[b'x'; OBJ_NAME_LEN]);
+        assert_eq!(
+            program_information(&written).map(|information| information.name),
+            Some("x".repeat(OBJ_NAME_LEN))
+        );
+        assert_eq!(
+            program_information(&written[..16]).map(|information| information.name),
+            Some(String::new())
+        );
+        assert_eq!(program_information(&written[..15]), None);
     }
 
     #[test]
