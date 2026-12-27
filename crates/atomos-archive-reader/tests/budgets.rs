@@ -88,12 +88,29 @@ use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
+use atomos_testkit::budget::held::{self, Count};
+use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::timeout::Timeout;
 
 use common::{created, said, scratch};
 
 /// The first entry's budget at the 95th percentile.
 const FIRST_ENTRY: Duration = Duration::from_millis(10);
+
+/// The first entry's absolute budget, judged as every absolute budget is
+/// (`atomos_testkit::budget`, §5d rule 45): its 95th percentile of forty
+/// opens alone on their core, of 120 at the most, and strictly on a machine
+/// reserved for the budgets.
+const FIRST_ENTRY_BUDGET: Absolute = Absolute {
+    test: "the_first_entry_comes_within_its_budget",
+    what: "the first entry",
+    limit: FIRST_ENTRY,
+    statistic: Statistic::Percentile(95),
+    count: Count {
+        alone: 40,
+        most: 120,
+    },
+};
 
 /// The share of the speed in the engine's own process the reader keeps at
 /// least, in tenths.
@@ -122,38 +139,44 @@ const FILE_BYTES: usize = 16 << 10;
 /// The bytes of the file the first entry's breaker decodes before it.
 const LARGE_BYTES: usize = 64 << 20;
 
-/// Verifies: REQ-CI-619. Technique: measured comparison (forty opens, the
-/// 95th percentile). Oracle: specification -- decision 0114's first entry
-/// within ten milliseconds, as amended 2026-12-20; its breaker a reader
-/// that decodes 64 MiB first.
+/// Verifies: REQ-CI-619, REQ-CI-6086. Technique: measured comparison
+/// (forty opens alone on their core, the 95th percentile). Oracle:
+/// specification -- decision 0114's first entry within ten milliseconds, as
+/// amended 2026-12-20; its breaker a reader that decodes 64 MiB first.
 #[test]
 #[cfg_attr(
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
 fn the_first_entry_comes_within_its_budget() {
+    let since = held::counts();
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    // Each open apart, held to one processor with the reader it starts
+    // (atomos_testkit::budget::held), its archive made there, and counted
+    // in both processes' processor time.
+    let runs = FIRST_ENTRY_BUDGET.runs(
+        since,
+        || {
+            let directory = scratch();
+            let tree = directory.path().join("one");
+            common::lay_out(&tree, &[("one.txt", "one")]);
+            let path = directory.path().join("one.tar");
+            created(&path, tar(Compression::None), &[tree.join("one.txt")]);
+            (directory, path)
+        },
+        |(_, path)| {
+            u64::try_from(spent(|| common::opened(path)).1.total().as_nanos()).unwrap_or(u64::MAX)
+        },
+    );
+    let judged = FIRST_ENTRY_BUDGET
+        .judged(&runs)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    eprintln!("{judged}");
     let directory = scratch();
-    let tree = directory.path().join("one");
-    common::lay_out(&tree, &[("one.txt", "one")]);
-    let path = directory.path().join("one.tar");
-    created(&path, tar(Compression::None), &[tree.join("one.txt")]);
     let large = directory.path().join("large");
     fs::write(&large, vec![0_u8; LARGE_BYTES]).unwrap_or_else(|error| panic!("{}", said(&error)));
     let decoded = directory.path().join("large.tar.gz");
     created(&decoded, tar(Compression::Gzip), &[large]);
-    let mut times: Vec<Spent> = (0..40).map(|_| spent(|| common::opened(&path)).1).collect();
-    times.sort_by_key(|time| time.total());
-    let p95 = times[times.len() * 95 / 100 - 1];
-    eprintln!(
-        "the first entry: {:?} of processor time at the median, {p95:?} at the 95th percentile",
-        times[times.len() / 2]
-    );
-    assert!(
-        p95.total() <= FIRST_ENTRY,
-        "the first entry took {p95:?} of processor time at the 95th percentile, beyond \
-         {FIRST_ENTRY:?}: {times:?}"
-    );
     // The breaker: a reader that decodes 64 MiB before its first entry is
     // counted beyond the budget, its own time the most of it.
     let (_, breaker) = spent(|| common::opened(&decoded));
