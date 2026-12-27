@@ -169,6 +169,7 @@ pub(crate) fn asked_from_vlan(arguments: &[String]) -> ExitCode {
 /// gives -- [`on_the_wire`]'s -- as `asking` says. Said as a line for
 /// each answer to them heard ([`Heard::written`]).
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -216,6 +217,10 @@ pub(crate) fn ask_from_vlan<Card: SocketAddress>(
 /// tagged with `vlan`: every answer to [`Card::Tagged`] in one of the prober's
 /// transactions heard, until a round in which `server` answered the
 /// untagged discovery and a server what was sent tagged is over.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe asks for a lease untagged and tagged on a packet socket, the answers its claim judges (ci/raw-datagram-senders.tsv)"
+)]
 fn asked(
     (socket, card): (&OwnedFd, &impl SocketAddress),
     (vlan, server, address): (u16, Ipv4Addr, Ipv4Addr),
