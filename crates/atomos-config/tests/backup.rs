@@ -460,9 +460,24 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
     // snapshotted at, under a timeout of the claim's own; broken by the
     // oldest snapshot handed to the hub under the newest's name, as a hub
     // that renames one would hand it back.
+    // Snapshotted by a run of its own, begun after any its timer began,
+    // and judged by its unit's lines after a cursor taken before it.
+    let snapshotted = script(&claimed("files", "backup:snapshotted/data")).join(" ");
+    assert!(
+        snapshotted.starts_with(
+            "timeout 120 sh -c cursor=$(/usr/lib/atomos/atomos-testd journal-cursor) && \
+             run=$(/usr/lib/atomos/atomos-testd service-manager run \
+             atomos-backup-snapshot-data.service 60) && run=${run##*InvocationID=} && "
+        ) && snapshotted.contains(
+            "_SYSTEMD_UNIT=atomos-backup-snapshot-data.service --after-cursor=\"$cursor\""
+        ),
+        "{snapshotted}"
+    );
     let moment = claimed("files", "backup:moment/data");
     let argv = script(&moment);
-    assert_eq!(argv[0], "timeout", "{argv:?}");
+    // The hub's catching up, the check's run of its own, the lines of
+    // three runs and the rest.
+    assert_eq!(argv[..2], ["timeout", "510"], "{argv:?}");
     let text = argv.last().expect("a script");
     for needle in [
         "its moment marker names it",
@@ -477,9 +492,12 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
          $(systemctl show --property=ExecMainStatus --value atomos-restore-fetch-data.service)\"",
         "case $status in 'success '*|'exit-code 75') ;;",
         // A check that refuses says why, in its own word: its own error,
-        // waited for, never systemd's that it failed.
-        "systemctl start atomos-restore-check-data.service 2>/dev/null || { \
-         /usr/lib/atomos/atomos-testd journal-says --within",
+        // waited for, never systemd's that it failed. Its run is one of its
+        // own, begun after the fetch (`service-manager run`); where none was
+        // named, the step said so, and the claim fails at once.
+        "{ run=$(/usr/lib/atomos/atomos-testd service-manager run \
+         atomos-restore-check-data.service 60) && run=${run##*InvocationID=} || { case $run in \
+         *InvocationID=*) ;; *) exit 1 ;; esac; /usr/lib/atomos/atomos-testd journal-says --within",
         "--contains '' -- --quiet --output=cat \
          _SYSTEMD_UNIT=atomos-restore-check-data.service --after-cursor=\"$cursor\" \
          --priority=err 2>/dev/null; printf 'the check refused it: %s\\n' \
@@ -549,7 +567,15 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
     let pulled = claimed(&atomos_config::schema::backup::pulled_claim("files"));
     let text = script(&pulled).join(" ");
     assert!(
-        text.contains("systemctl start atomos-backup-pull-files.service")
+        text.starts_with("timeout 120 sh -c was=$(systemctl show ")
+            && text.contains(
+                "systemctl reset-failed atomos-backup-pull-files.service && \
+                 run=$(/usr/lib/atomos/atomos-testd service-manager run \
+                 atomos-backup-pull-files.service 60) && run=${run##*InvocationID=} || "
+            )
+            && text.contains(
+                "_SYSTEMD_UNIT=atomos-backup-pull-files.service --after-cursor=\"$cursor\""
+            )
             && text.contains("--contains 'is backed up as of'"),
         "{text}"
     );
@@ -624,18 +650,18 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
         );
         atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
         // The test daemon's cursor, taken before the start: recorded, and a
-        // cursor answered.
+        // cursor answered; its run of the unit recorded, and failed.
         let daemon = format!(
             "#!/bin/sh\n\
              echo \"testd $*\" >> {asked}\n\
-             echo 's=1;i=2'\n",
+             case \"$*\" in journal-cursor) echo 's=1;i=2' ;; *) exit 1 ;; esac\n",
             asked = at.join("asked").display(),
         );
         atomos_testkit::executable::write(at.join("atomos-testd"), daemon, 0o755);
         let out = atomos_testkit::run::command("/bin/sh")
             .args([
                 "-c",
-                &argv[2]
+                &argv[4]
                     .replace("/run/", &format!("{}/run/", at.display()))
                     .replace(
                         atomos_config::expectations::reading::TESTD,
@@ -762,6 +788,9 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         panic!("a script: {:?}", claim.check);
     };
     let text = argv.join(" ");
+    // Under a timeout of its own: the step's deadline, the lines' and the
+    // rest.
+    assert!(text.starts_with("timeout 120 sh -c "), "{text}");
     for needle in [
         // The earlier generation made first under the later name, and the
         // current one's newest made last under the earliest: the chain's
@@ -769,7 +798,9 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         "zfs create -u -p data/atomos-backups/atomos_thinning/pool/data/atomos-2",
         "zfs create -u data/atomos-backups/atomos_thinning/pool/data/atomos-1",
         "zfs set atomos:backup-received=1 data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-1",
-        "systemctl start 'atomos-backup-thin.service'; ran=$?",
+        // A run of its own, begun after the generations were laid.
+        "run=$(/usr/lib/atomos/atomos-testd service-manager run 'atomos-backup-thin.service' \
+         60) && run=${run##*InvocationID=}; ran=$?",
         "zfs destroy -r data/atomos-backups/atomos_thinning; [ \"$ran\" = 0 ]",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-2*) echo \"the thinning left what is past keeping",
         "*data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-0*) ;;",
