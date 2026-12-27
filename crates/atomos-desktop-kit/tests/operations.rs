@@ -15,6 +15,8 @@
 mod common;
 #[path = "common/language.rs"]
 mod language;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -61,6 +63,7 @@ static PROGRAM: Program = Program {
     keys: &[],
     keyboard: Keyboard::Application,
     window_state: WindowState::Settings,
+    command_line: &line::LINE,
 };
 
 fn main() -> ExitCode {
