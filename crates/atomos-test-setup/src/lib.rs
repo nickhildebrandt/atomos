@@ -23,13 +23,14 @@
 //!
 //! And `atomos-test-setup nv <count>`, on a machine that takes updates:
 //! atomos's NV indices defined in the TPM as Setup defines them at
-//! installation, through `atomos-tpm`'s one function
-//! ([`atomos_tpm::nv::provision`], decision 0094 as amended 2026-12-26) --
-//! the minimum counted to `<count>`, the installed version's day, and the
+//! installation, through the one call Setup makes
+//! ([`atomos_tpm::nv::lay`], decision 0094 as amended 2026-12-26) -- the
+//! minimum counted to `<count>`, the installed version's day, and the
 //! record of the last version marked good written with it under the policy
 //! PCR 7 of this start makes, which a test machine, enrolling nothing,
-//! keeps -- where the TPM holds no minimum yet: a machine installed already
-//! is left as it is, as Setup installs once.
+//! keeps -- where the TPM holds no index at any of atomos's handles: on a
+//! machine installed already, it lays nothing, as Setup installs once and
+//! nothing at run time defines an index.
 //!
 //! And, for the breaker of the claim `updates:recorded`,
 //! `atomos-test-setup nv lower <kept>` and `atomos-test-setup nv restore
@@ -215,10 +216,10 @@ pub const FOREIGN: &str = atomos_test_world::SETUP_NV_FOREIGN;
 /// took the place of.
 pub const OWN: &str = atomos_test_world::SETUP_NV_OWN;
 
-/// `atomos-test-setup nv <count>`: atomos's NV indices defined in the TPM
-/// on `device` as Setup defines them ([`atomos_tpm::nv::provision`]), the
-/// minimum counted to `count`, where the TPM holds no minimum counted yet;
-/// said.
+/// `atomos-test-setup nv <count>`: atomos's NV indices laid in the TPM on
+/// `device` as Setup lays them ([`atomos_tpm::nv::lay`]), the minimum
+/// counted to `count`, where the TPM holds no index at any of atomos's
+/// handles; said.
 fn provisioned(
     device: Device,
     count: &str,
@@ -227,21 +228,31 @@ fn provisioned(
     let installed: u64 = count
         .parse()
         .map_err(|_| Failure::Count(count.to_owned()))?;
-    let (mut tpm, parent, secure_boot) = opened(device)?;
-    // Counted: installed already, as Setup installs once -- what a test
-    // did to the TPM since is left as it is. Defined and never counted: a
-    // definition cut off before it counted, which is done again whole.
-    if let Held::Written(count) = atomos_tpm::nv::held(&mut tpm, &parent, NvIndex::Minimum, &[])? {
-        say(
-            Priority::Info,
-            format!(
-                "{} is counted to {count}: the machine is installed already",
-                NvIndex::Minimum
-            ),
-        );
-        return Ok(());
+    // Setup installs once, and the machine's TPM is what says it was: an
+    // index at the handle of any of atomos's -- in whatever state, or
+    // another program's -- is an installation's, and a later start lays
+    // nothing over it, so that an index a test took away stays missing, as
+    // nothing at run time defines one (decision 0094 as amended
+    // 2026-12-26).
+    let mut tpm = Tpm::open(device).map_err(atomos_tpm::Error::from)?;
+    for index in NvIndex::ALL {
+        if tpm
+            .nv_found(index.handle())
+            .map_err(atomos_tpm::Error::from)?
+            .is_some()
+        {
+            say(
+                Priority::Info,
+                format!(
+                    "the TPM holds an index at the handle of {index}: the machine is installed \
+                     already, and nothing is laid again"
+                ),
+            );
+            return Ok(());
+        }
     }
-    let done = atomos_tpm::nv::provision(&mut tpm, &parent, installed, &secure_boot)?;
+    drop(tpm);
+    let done = atomos_tpm::nv::lay(device, installed, &atomos_monotonic::Monotonic)?;
     say(
         Priority::Info,
         format!(

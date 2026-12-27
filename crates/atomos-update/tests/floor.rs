@@ -5,7 +5,7 @@
 //! (decisions 0078, 0094 and 0097; roadmap M18.4): the program's modes as
 //! the units run them -- `floor read`, `floor held`, `floor record`, `floor
 //! raise`, `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
-//! provisioned (`atomos_tpm::nv::provision`, the one function): read,
+//! provisioned (`atomos_tpm::nv::lay`, the one call): read,
 //! recorded, raised and begun as asked, and never defined, taken away or
 //! lowered; what Setup did not define said, an index of another program's
 //! at atomos's handle refused for what it is and left, the record after a
@@ -138,11 +138,16 @@ fn running() -> Day {
 }
 
 /// `emulator` as atomos Setup leaves it, the machine installed with the
-/// version of `installed`: [`nv::provision`], the one function.
+/// version of `installed`: [`nv::lay`], the one call Setup makes.
 fn provisioned(emulator: &Emulator, installed: Day) -> nv::Provisioned {
-    let pcr_7 = pcr_7(emulator);
-    let (mut tpm, parent) = opened(emulator);
-    nv::provision(&mut tpm, &parent, count(installed.number()), &pcr_7).expect("provisioned")
+    nv::lay(
+        Device::Emulator {
+            port: emulator.port(),
+        },
+        count(installed.number()),
+        &atomos_monotonic::Moved::default(),
+    )
+    .expect("provisioned")
 }
 
 /// What `emulator` holds at `index`, defined with the write policy
@@ -301,14 +306,13 @@ fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
             "ownerread|ownerwrite|no_da",
         ],
     );
-    let (mut tpm, parent) = opened(&emulator);
-    let refused = nv::provision(
-        &mut tpm,
-        &parent,
+    let refused = nv::lay(
+        Device::Emulator {
+            port: emulator.port(),
+        },
         count(running().number()),
-        &pcr_7(&emulator),
+        &atomos_monotonic::Moved::default(),
     );
-    drop(tpm);
     assert!(
         matches!(
             refused,
@@ -744,12 +748,27 @@ fn indices_defined_and_never_written_are_said_for_what_they_are() {
     .expect("opened");
     assert!(matches!(kept.minimum(), Err(Unkept::Uncounted)));
     assert_eq!(kept.proven().expect("read"), Proven::Lost(Lost::Empty));
-    assert!(matches!(
-        kept.anchor(),
-        Err(Unkept::Tpm(atomos_tpm::Error::Missing(
+    let missing = kept
+        .anchor()
+        .expect_err("the record of the begin is missing");
+    assert!(
+        matches!(
+            missing,
+            Unkept::Tpm(atomos_tpm::Error::Missing(NvIndex::AnchorBegun))
+        ),
+        "{missing:?}"
+    );
+    // Said in one line, with the one way to lay it.
+    assert_eq!(
+        atomos_error::said(&missing),
+        format!(
+            "the TPM holds no NV index at the handle of {}: atomos Setup defines it as it \
+             installs the machine, and nothing defines it again at run time -- the machine was \
+             installed otherwise, or the TPM cleared or the index taken away since; installing \
+             the machine with atomos Setup lays it",
             NvIndex::AnchorBegun
-        )))
-    ));
+        )
+    );
     assert!(matches!(kept.anchor_asked(Asked::Nothing), Ok(())));
     assert!(matches!(
         kept.anchor_asked(Asked::Raise(5)),

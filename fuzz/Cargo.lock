@@ -2246,6 +2246,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-tpm-model",

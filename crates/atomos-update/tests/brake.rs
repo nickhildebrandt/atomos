@@ -1355,18 +1355,13 @@ fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
     let device = atomos_cryptography::tpm::Device::Emulator {
         port: emulator.port(),
     };
-    let mut tpm = atomos_cryptography::tpm::Tpm::open(device).expect("the TPM answers");
-    let parent = atomos_tpm::parent::take(&mut tpm).expect("a parent");
-    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
     let installed = atomos_update::floor::day_of(common::RUNNING).expect("a day");
-    atomos_tpm::nv::provision(
-        &mut tpm,
-        &parent,
+    atomos_tpm::nv::lay(
+        device,
         atomos_image::floor::count(installed.number()),
-        &pcr_7,
+        &atomos_monotonic::Moved::default(),
     )
     .expect("provisioned");
-    drop(tpm);
     let machine = Machine::new(None);
     let context = atomos_update::program::Context {
         root: machine.root().to_path_buf(),

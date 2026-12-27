@@ -603,6 +603,9 @@ chrony set:
   manifest beside its UKI is an update an administrator signed for this
   machine and still taken, which records itself once it is marked good: so
   no update is locked out, and a rollback to an older release refused.
+  (Amended 2026-12-27, decision 0094 as amended that day: it records
+  itself where an index of the record's is there to write; nothing at run
+  time defines one taken away.)
   *Amended 2026-12-23* (decision 0094 as amended that day): with no
   manifest beside a UKI, a version passes there where its own signed
   moment is at most 30 days old (`floor::RECENT`), said as a warning

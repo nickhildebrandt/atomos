@@ -266,7 +266,9 @@ without. It is kept in the TPM, beside the minimum's counter:
   record lost in any of its ways and the minimum ahead of the clock, a
   version passes only where the manifest beside its UKI is **signed by an
   administrator for this machine and still taken**, judged by the clock
-  chrony set, and records itself once it is marked good:
+  chrony set, and records itself once it is marked good (amended
+  2026-12-27: where an index of the record's is there to write; one
+  missing stays missing, as nothing at run time defines it):
   - **an update**, `atomos publish`'s (decision 0098), to the day it expires, thirty days
     after its release (decision 0078): so the next update published for
     the machine passes its trial and writes the record again;
@@ -350,6 +352,27 @@ update changed PCR 7 -- is said and left as it is, never taken away
 (archreview-r37 R37-15); the record is held to as lost then, and a version
 to the minimum alone. Whether the record is bound to PCR 7 by value is the
 block dbxappend's to change.
+
+Amended 2026-12-27 (roadmap M18.54, the block tpmprovision): the indices
+are laid by one call, `atomos_tpm::nv::lay` -- the TPM opened, its storage
+parent taken, PCR 7 read, `provision` asked -- which atomos Setup makes as
+it installs a machine that takes updates, and `atomos test`'s stand-in for
+Setup at a test machine's first start -- `atomos test`'s and the
+acceptance tests' alike -- only where the TPM holds no index at any of
+atomos's handles; nothing else makes it. A TPM that limits its rate of NV
+writes (`TPM_RC_NV_RATE`, or another warning that asks for the command
+again later) is waited out by the time it names
+before it accepts another (`TPM_PT_NV_WRITE_RECOVERY`), on the one
+monotonic clock, and the act asked again from where it stood; a TPM busy
+again with nothing written since its last wait is said busy -- a wait
+bounded by the act's progress, never by a time of atomos's. Where the
+record is missing, a start of atomos's writes none: "records itself again"
+in the amendment of 2026-12-23 and "records itself once it is marked good"
+below hold only for an index of the record's that holds no version, and a version passing with the record missing says the record is
+written by nothing on the machine. A missing index is said with the way to
+lay it, installing the machine with Setup; and a storage key missing where
+the owner hierarchy holds an authorization nothing on the machine was given
+(`ownerAuthSet`) is said as another system's authorization.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the

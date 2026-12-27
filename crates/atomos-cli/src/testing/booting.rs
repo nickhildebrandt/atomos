@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::networks::Addressing;
-use atomos_config::schema::update::FLOOR_CLAIM;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
-use atomos_test_image::fitting::{Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup};
+use atomos_test_image::fitting::{
+    Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup, takes_updates,
+};
 use atomos_test_world::answer::Speaker;
 
 use super::building::fitted_for_a_test;
@@ -1054,16 +1055,6 @@ fn laid_for(
     way: Option<atomos_config::schema::vault::Unlock>,
 ) -> Option<&[u8]> {
     setup.filter(|_| stands_in_for_setup(way))
-}
-
-/// Whether a machine whose claims are `claims` -- a line each, its id
-/// first -- takes updates: every such machine, and no other, is held to the
-/// minimum version ([`FLOOR_CLAIM`]).
-pub(super) fn takes_updates(claims: &str) -> bool {
-    claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .any(|id| id == FLOOR_CLAIM)
 }
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices a

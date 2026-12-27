@@ -63,6 +63,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A clock that only its pauses move, which Setup's provisioning of a
+# test's TPM is handed (§5d rule 45).
+atomos-monotonic = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.

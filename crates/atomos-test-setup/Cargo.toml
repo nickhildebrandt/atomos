@@ -18,6 +18,8 @@ atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
 # A line's priority, as the journal reads it.
 atomos-journal = { workspace = true }
+# The one clock Setup's provisioning waits out a busy TPM on.
+atomos-monotonic = { workspace = true }
 # The secret it is handed, wiped once sealed.
 atomos-secret = { workspace = true }
 # What it says once the seal is written, which the test waits for.

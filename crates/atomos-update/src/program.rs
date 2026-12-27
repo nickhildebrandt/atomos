@@ -968,9 +968,9 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
                     format_args!(
                         "no record of the last version marked good holds {running} in the \
                          minimum's place: {lost}. It passes as a version whose own moment, \
-                         signed in its image, is of the last {} days, and records itself once \
-                         it is marked good (decision 0094)",
-                        crate::floor::RECENT
+                         signed in its image, is of the last {} days, and {} (decision 0094)",
+                        crate::floor::RECENT,
+                        lost.afterwards()
                     ),
                 );
             }
@@ -1099,13 +1099,28 @@ fn floor_record(machine: &Machine, context: &Context) -> u8 {
         Err(error) => say(
             Priority::Warning,
             format_args!(
-                "{}: {running} is not recorded as the last version marked good, and a version \
-                 is held to an earlier record while the minimum is ahead of the clock",
-                atomos_error::said(&error)
+                "{}: {running} is not recorded as the last version marked good, and {}",
+                atomos_error::said(&error),
+                unrecorded_since(&error)
             ),
         ),
     }
     0
+}
+
+/// What a version is held to while the minimum is ahead of the clock once
+/// the record was not written for `error`: no record at all where it is
+/// missing or of another Secure Boot state -- a version then passes by its
+/// own moment alone (decision 0094 as amended 2026-12-27) -- and the record
+/// as it stands otherwise.
+fn unrecorded_since(error: &Unkept) -> &'static str {
+    match error {
+        Unkept::Unrecordable(Lost::Absent | Lost::Unbound) => {
+            "while the minimum is ahead of the clock a version is held to no record, only to \
+             its own moment"
+        }
+        _ => "a version is held to the record as it stands while the minimum is ahead of the clock",
+    }
 }
 
 /// `floor raise`: the TPM's counter raised so that the minimum version is

@@ -312,6 +312,8 @@ pub const TPM_CC_NV_INCREMENT: u32 = 0x0000_0134;
 pub const TPM_CC_NV_WRITE: u32 = 0x0000_0137;
 /// `TPM_CC_NV_ReadPublic`.
 pub const TPM_CC_NV_READ_PUBLIC: u32 = 0x0000_0169;
+/// `TPM_CC_GetCapability`.
+pub const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
 /// `TPM_RC_FAILURE`: the TPM is in failure mode (TPM 2.0 Part 2, §6.6.3).
 pub const TPM_RC_FAILURE: u32 = 0x0000_0101;
 /// `TPM_RC_TESTING`: the TPM is testing itself and cannot do the command
@@ -395,17 +397,30 @@ impl Interposed {
         *self.answering.lock().expect("held") = Box::new(answer);
     }
 
-    /// How many commands of `code` it was sent, and forgets them.
+    /// How many commands of `code` it was sent, and forgets every command
+    /// it was sent.
     ///
     /// # Panics
     ///
     /// As [`Self::answering`].
     #[must_use]
     pub fn asked(&self, code: u32) -> usize {
-        let mut asked = self.asked.lock().expect("held");
-        let count = asked.iter().filter(|&&asked| asked == code).count();
-        asked.clear();
+        let [count] = self.asked_each([code]);
         count
+    }
+
+    /// How many commands of each of `codes` it was sent, in their order,
+    /// and forgets every command it was sent.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    #[must_use]
+    pub fn asked_each<const N: usize>(&self, codes: [u32; N]) -> [usize; N] {
+        let mut asked = self.asked.lock().expect("held");
+        let counts = codes.map(|code| asked.iter().filter(|&&asked| asked == code).count());
+        asked.clear();
+        counts
     }
 }
 

@@ -13,7 +13,7 @@
 //! counter of the TPM ever had -- neither `TPM2_Clear` nor a hierarchy's
 //! holder lowers the minimum. atomos Setup defines it and counts it to the
 //! installed version's day as it installs the machine
-//! (`atomos_tpm::nv::provision`); `atomos-update` reads it, held to its
+//! (`atomos_tpm::nv::lay`); `atomos-update` reads it, held to its
 //! Name, and raises it, and nothing at run time defines it.
 //!
 //! **A day is counted, from [`EPOCH_DAY`]**: a count of 1 is that day, 2

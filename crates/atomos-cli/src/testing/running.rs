@@ -73,7 +73,7 @@ fn stand_in(
 ) -> Result<Option<Vec<u8>>, Error> {
     let needs = |way, claims: &str| {
         atomos_test_image::fitting::stands_in_for_setup(way)
-            || super::booting::takes_updates(claims)
+            || atomos_test_image::fitting::takes_updates(claims)
     };
     let neighbours = asked.neighbours.iter();
     sealing(
@@ -613,8 +613,8 @@ mod tests {
             super::stand_in(&asked, (None, &updated)).expect("where it is named"),
             Some(program.clone())
         );
-        assert!(super::super::booting::takes_updates(&updated.claims));
-        assert!(!super::super::booting::takes_updates(&plain.claims));
+        assert!(atomos_test_image::fitting::takes_updates(&updated.claims));
+        assert!(!atomos_test_image::fitting::takes_updates(&plain.claims));
         // A neighbour that takes updates, the machine itself none and its
         // vault not the TPM's: read for the neighbour.
         let project = super::super::tests::a_project_s_directory(&["keeper"]);

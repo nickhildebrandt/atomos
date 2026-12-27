@@ -197,11 +197,11 @@ fn what_keeps_it_from_sealing_is_refused_by_its_kind() {
     );
 }
 
-/// Verifies: REQ-TPM-22. Technique: state transition -- no index, then
-/// every index. Oracle: specification: the first run defines every index of
+/// Verifies: REQ-TPM-22, REQ-TPM-23. Technique: state transition -- no
+/// index, then every index. Oracle: specification: the first run defines every index of
 /// atomos's as Setup does, the minimum counted to the installed day and the
-/// record written; a second run finds the minimum there and leaves it as it
-/// is.
+/// record written; a second run finds an index there and leaves it as it
+/// is, and so does a run after the minimum was taken away: it stays missing.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn the_nv_indices_are_defined_once_as_setup_defines_them() {
@@ -252,10 +252,49 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
         again,
         vec![(
             Priority::Info,
-            "the minimum version's counter, 0x01a70001 is counted to 3: the machine is \
-             installed already"
-                .to_owned()
+            format!(
+                "the TPM holds an index at the handle of {}: the machine is installed already, \
+                 and nothing is laid again",
+                NvIndex::Minimum
+            )
         )]
+    );
+    // The minimum taken away since, as a system holding the owner's empty
+    // authorization takes it: a later start lays nothing, and it stays
+    // missing -- Setup installs once, and nothing at run time defines.
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    opened
+        .nv_undefine(
+            parent.handle(),
+            NvIndex::Minimum.handle(),
+            &NvIndex::Minimum.name(&[], true),
+        )
+        .expect("taken away");
+    drop(opened);
+    let mut later = Vec::new();
+    run(
+        Device::Emulator { port: tpm.port() },
+        &["nv".to_owned(), "9".to_owned()],
+        &mut |priority, line| later.push((priority, line)),
+    )
+    .expect("nothing laid");
+    assert_eq!(
+        later,
+        vec![(
+            Priority::Info,
+            format!(
+                "the TPM holds an index at the handle of {}: the machine is installed already, \
+                 and nothing is laid again",
+                NvIndex::Proven
+            )
+        )]
+    );
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    assert_eq!(
+        atomos_tpm::nv::held(&mut opened, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Absent
     );
 }
 

@@ -29,7 +29,10 @@
 //! own moment, signed in its image, is of the last [`RECENT`] days by the
 //! clock its keeper set ([`held`]): so whoever can take the record away gains a
 //! start of a signed version of the last thirty days and no older, and the
-//! next update, which records itself again, is never locked out. After tomorrow by
+//! next update is never locked out -- it records itself where the record's
+//! index is there, holding no version; a record taken away stays missing,
+//! as only atomos Setup lays it (decision 0094 as amended 2026-12-27).
+//! After tomorrow by
 //! a clock its keeper set ([`Clock`]): a
 //! firmware's clock set back makes any minimum look ahead, so the check of
 //! a trial holds a version below the minimum to it where its keeper did not
@@ -136,9 +139,9 @@ pub struct Ahead {
 /// the minimum (decision 0094): what a version is held to at every start,
 /// and in the minimum's place while the minimum is ahead of the clock.
 /// There is no "none yet": a record of no version is lost
-/// ([`Lost::Absent`], [`Lost::Empty`]), as the first start of a machine and
-/// a start after its counter and record were taken away are one state to
-/// the TPM.
+/// ([`Lost::Absent`], [`Lost::Empty`]), as a machine installed without
+/// atomos Setup, which lays the record, and a start after its record was
+/// taken away are one state to the TPM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Proven {
     /// The day of the last version marked good.
@@ -150,10 +153,10 @@ pub enum Proven {
 /// Why the TPM holds no record a version may be held to (decision 0094).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lost {
-    /// The TPM holds no index at the record's handle: no version was
-    /// marked good on it yet -- the first start of a machine -- or it was
-    /// taken away, by a system that holds the owner's empty authorization,
-    /// or by a TPM cleared.
+    /// The TPM holds no index at the record's handle: atomos Setup, which
+    /// lays it as it installs the machine, did not install this one, or it
+    /// was taken away since, by a system that holds the owner's empty
+    /// authorization, or by a TPM cleared.
     Absent,
     /// An index of the record's shape under this start's Secure Boot state
     /// that holds no version: defined and never written -- its first write
@@ -173,9 +176,10 @@ impl std::fmt::Display for Lost {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::Absent => {
-                "the TPM holds none at its index: no version was marked good on this TPM yet, \
-                 or it was taken away, by a system that holds the owner's empty authorization, \
-                 or with the TPM cleared -- which a TPM does not tell apart"
+                "the TPM holds none at its index, which atomos Setup lays as it installs the \
+                 machine and nothing at run time does: the machine was installed otherwise, \
+                 or it was taken away since, by a system that holds the owner's empty \
+                 authorization, or with the TPM cleared -- which a TPM does not tell apart"
             }
             Self::Empty => {
                 "the index there holds no version's day -- never written, or written as none, \
@@ -190,6 +194,35 @@ impl std::fmt::Display for Lost {
                 "it was not read: the TPM refused, or another program's index is at its handle"
             }
         })
+    }
+}
+
+impl Lost {
+    /// What becomes of the record once the version that runs, held to no
+    /// record, is marked good: an index of the record's shape that holds no
+    /// version is written by that start; one missing, or one of another
+    /// Secure Boot state, by nothing on the machine -- atomos Setup lays
+    /// it, and nothing at run time defines an index or writes over one it
+    /// does not hold to its Name (decision 0094 as amended 2026-12-27); one
+    /// not read, by that start where it reads by then, and never where
+    /// another program's index holds its handle.
+    #[must_use]
+    pub fn afterwards(self) -> &'static str {
+        match self {
+            Self::Empty => "records itself once it is marked good",
+            Self::Absent => {
+                "is recorded by nothing on the machine: atomos Setup lays the record as it \
+                 installs it"
+            }
+            Self::Unbound => {
+                "is recorded by nothing on the machine: an index of another Secure Boot state \
+                 is never written over"
+            }
+            Self::Unread => {
+                "records itself once it is marked good where the record reads by then, and \
+                 never where another program's index holds its handle"
+            }
+        }
     }
 }
 
@@ -711,6 +744,33 @@ mod tests {
                     "{lost:?} {recent}"
                 );
             }
+        }
+        // What becomes of the record once the version is marked good: a
+        // start writes only an index that holds no version.
+        assert_eq!(
+            Lost::Empty.afterwards(),
+            "records itself once it is marked good"
+        );
+        for (lost, told) in [
+            (
+                Lost::Absent,
+                "atomos Setup lays the record as it installs it",
+            ),
+            (
+                Lost::Unbound,
+                "an index of another Secure Boot state is never written over",
+            ),
+            (Lost::Unread, "where the record reads by then"),
+        ] {
+            assert!(lost.afterwards().contains(told), "{lost:?}");
+        }
+        assert!(Lost::Unread.afterwards().starts_with("records itself"));
+        for lost in [Lost::Absent, Lost::Unbound] {
+            assert!(
+                lost.afterwards()
+                    .starts_with("is recorded by nothing on the machine"),
+                "{lost:?}"
+            );
         }
         // Each cause said as itself, and the way the next update takes.
         for (lost, told) in [

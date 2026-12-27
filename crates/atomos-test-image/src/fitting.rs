@@ -525,6 +525,21 @@ pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>)
     unlock == Some(atomos_config::schema::vault::Unlock::Tpm)
 }
 
+/// Whether a machine whose claims are `claims` -- a line each, its id
+/// first, as an image carries them -- takes updates: every such machine,
+/// and no other, is held to the minimum version
+/// ([`atomos_config::schema::update::FLOOR_CLAIM`]), and atomos Setup lays
+/// atomos's NV indices as it installs it, which a test stands in for
+/// ([`TestFitting::provisioning`], decision 0094 as amended 2026-12-27).
+/// Decided here once, for `atomos test` and the acceptance tests alike.
+#[must_use]
+pub fn takes_updates(claims: &str) -> bool {
+    claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .any(|id| id == atomos_config::schema::update::FLOOR_CLAIM)
+}
+
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
 /// the machine starts again: the line after which a test lets a reboot it
 /// asks for end it again.
@@ -782,6 +797,25 @@ mod tests {
         assert!(stands_in_for_setup(Some(Unlock::Tpm)));
         for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
             assert!(!stands_in_for_setup(unlock), "{unlock:?}");
+        }
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: partition -- the minimum's claim
+    /// first on a line, the minimum's id inside another's line or as the
+    /// prefix of another id, no claims. Oracle: specification: a machine
+    /// takes updates exactly where it claims the minimum.
+    #[test]
+    fn a_machine_takes_updates_exactly_where_it_claims_the_minimum() {
+        use atomos_config::schema::update::FLOOR_CLAIM;
+        assert!(super::takes_updates(&format!(
+            "net:up\tip link\n{FLOOR_CLAIM}\tread it\n"
+        )));
+        for claims in [
+            String::new(),
+            format!("net:up\tsays {FLOOR_CLAIM}\n"),
+            format!("{FLOOR_CLAIM}_raised\tread it\n"),
+        ] {
+            assert!(!super::takes_updates(&claims), "{claims:?}");
         }
     }
 
