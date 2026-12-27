@@ -642,7 +642,7 @@ fn pieces(text: &str) -> Result<Pieces<'_>, Malformed> {
         } else if let Some(inner) = rest.strip_prefix("${") {
             let name = inner.find('}').map(|end| &inner[..end]);
             match name {
-                Some(name) if atomos_brake::kept::is_name(name, atomos_brake::kept::NAME) => {
+                Some(name) if atomos_dns::name::is_name(name, atomos_brake::kept::NAME) => {
                     if from < dollar {
                         pieces.push(Piece::Text(&text[from..dollar]));
                     }
