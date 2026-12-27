@@ -43,7 +43,10 @@ use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::desktop::{DesktopMachine, as_ada, quoted, unit_property};
+use super::desktop::{
+    DesktopMachine, app_identifiers, as_ada, every_app_stopped, first_screen_that, quoted, settled,
+    unit_property,
+};
 use super::desktop_apps::every_app_opened;
 use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
 
@@ -882,7 +885,7 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
 /// parked first, away from the screen's left edge the overview is judged
 /// at.
 fn every_part_drawn(machine: &Machine) {
-    use super::desktop::{PARKED, SCREEN, first_screen_that};
+    use super::desktop::{PARKED, SCREEN};
     use super::desktop_overview::{
         desktop_shown, desktop_shown_criterion, overview_open, overview_open_criterion,
         switcher_list_shown,
@@ -1774,11 +1777,199 @@ pub(crate) fn kept_and_weighed(
     }
 }
 
+/// How often every app of the kit is opened and closed again while the
+/// compositor's memory is followed ([`apps_leave_nothing`]).
+const ROUNDS: usize = 20;
+
+/// How much the compositor's memory may grow a round, in KiB, by the
+/// slope of its readings ([`grown_per_round`]): a quarter of one buffer of
+/// the kit's smallest window -- the Calculator's, 1,012 KiB at 360 by 720
+/// pixels --, so that a buffer kept a round fails the judgement; and four
+/// times what a round fills of what the compositor's drawing fills and
+/// starts afresh by itself, some 56 KiB.
+const GROWN_AT_MOST_KIB: i64 = 256;
+
+/// The rounds of the judgement's control, each keeping one more app open
+/// than the one before: the first app of the kit in the first, the first
+/// two in the second, and so on.
+const CONTROL_ROUNDS: usize = 4;
+
+/// The compositor's own memory as the kernel accounts it
+/// (`proc_pid_smaps(5)`'s `smaps_rollup`), in KiB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CompositorHeld {
+    /// Its process, which must be the same in two readings compared.
+    pub(crate) pid: u32,
+    /// What it holds in memory: `Rss`.
+    pub(crate) resident: u64,
+    /// Of that, its anonymous memory: `Anonymous`.
+    pub(crate) anonymous: u64,
+    /// Of that, in transparent huge pages: `AnonHugePages`.
+    pub(crate) huge: u64,
+    /// Its share of the shared memory it maps -- clients' buffers among
+    /// it: `Pss_Shmem`.
+    pub(crate) shared: u64,
+}
+
+/// The compositor's memory, as root reads it: the main process of the
+/// session's unit and its `smaps_rollup`, printed under [`READ`] with
+/// `when`.
+fn compositor_memory(port: u16, root: &Path, when: &str) -> CompositorHeld {
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("p=$({COMPOSITOR_PROCESS}); echo \"compositor $p\"; cat /proc/$p/smaps_rollup"),
+    );
+    assert!(
+        ran,
+        "the compositor's memory could not be read ({when}): {said}"
+    );
+    let held = held_of(&said)
+        .unwrap_or_else(|| panic!("the compositor's memory unread ({when}):\n{said}"));
+    println!(
+        "{READ} the compositor {when}: process {}, {} KiB resident, {} KiB anonymous, {} KiB of \
+         it in huge pages, {} KiB of shared memory",
+        held.pid, held.resident, held.anonymous, held.huge, held.shared
+    );
+    held
+}
+
+/// What [`compositor_memory`]'s script says, read: the compositor's process
+/// on its `compositor` line, then `smaps_rollup`'s fields, each in kB.
+/// `None` where the process or a field is missing.
+pub(crate) fn held_of(said: &str) -> Option<CompositorHeld> {
+    let field = |name: &str| {
+        said.lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
+            .and_then(|value| value.trim().strip_suffix(" kB")?.trim().parse().ok())
+    };
+    Some(CompositorHeld {
+        pid: said
+            .lines()
+            .find_map(|line| line.strip_prefix("compositor "))
+            .and_then(|pid| pid.trim().parse().ok())
+            .filter(|pid| *pid != 0)?,
+        resident: field("Rss")?,
+        anonymous: field("Anonymous")?,
+        huge: field("AnonHugePages")?,
+        shared: field("Pss_Shmem")?,
+    })
+}
+
+/// How much the compositor's resident memory grew a round over
+/// `readings`, one a round, in KiB: the slope of the least squares, in
+/// whole KiB -- or why it may not, where it grew more than `slack` a round,
+/// or the readings are not all of one process. A slope, never two figures
+/// compared, as `atomos_testkit::retained` judges a heap: what the
+/// compositor's drawing fills and then starts afresh by itself -- a buffer
+/// Mesa fills a little each round and takes anew once it is full -- rises
+/// and falls over the rounds; what it keeps of each round only rises.
+pub(crate) fn grown_per_round(readings: &[CompositorHeld], slack: i64) -> Result<i64, String> {
+    let Some(first) = readings.first() else {
+        return Err("no reading".to_owned());
+    };
+    if let Some(other) = readings.iter().find(|reading| reading.pid != first.pid) {
+        return Err(format!(
+            "the compositor is another process, {} where it was {}",
+            other.pid, first.pid
+        ));
+    }
+    let points: Vec<(i128, i128)> = readings
+        .iter()
+        .zip(0_i128..)
+        .map(|(reading, round)| (round, i128::from(reading.resident)))
+        .collect();
+    let count = i128::try_from(points.len()).map_err(|_| "too many readings".to_owned())?;
+    let rounds: i128 = points.iter().map(|(round, _)| round).sum();
+    let held: i128 = points.iter().map(|(_, kib)| kib).sum();
+    let products: i128 = points.iter().map(|(round, kib)| round * kib).sum();
+    let squares: i128 = points.iter().map(|(round, _)| round * round).sum();
+    let spread = count * squares - rounds * rounds;
+    if spread == 0 {
+        return Err(format!("{count} reading(s) have no slope"));
+    }
+    let slope = i64::try_from((count * products - rounds * held) / spread)
+        .map_err(|_| "a slope past any memory".to_owned())?;
+    if slope > slack {
+        return Err(format!(
+            "the compositor's memory grew {slope} KiB a round, past the {slack} KiB it may: \
+             {:?} KiB resident",
+            readings
+                .iter()
+                .map(|reading| reading.resident)
+                .collect::<Vec<_>>()
+        ));
+    }
+    Ok(slope)
+}
+
+/// Every app of the kit opened, drawn and closed [`ROUNDS`] times in the
+/// person's session, the compositor holding nothing of them once they
+/// closed: its memory, read after each round once the screen is still,
+/// grows by at most [`GROWN_AT_MOST_KIB`] a round over the rounds after
+/// the first -- the first pages in what the compositor draws with -- and
+/// none of it is in transparent huge pages at any reading, which the kernel
+/// would fill behind it. Each round's reading printed. And the control:
+/// [`CONTROL_ROUNDS`] more rounds, each keeping one more app open than the
+/// last, their buffers held by the compositor, fail the same judgement.
+pub(crate) fn apps_leave_nothing(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let round = |number: usize, kept: usize| {
+        every_app_opened(machine, port, key);
+        // Waited for, not waited still: the System Monitor's graphs, where
+        // no wider window lies above it, are redrawn each second, and where
+        // the windows fall decides that.
+        let _ = first_screen_that(
+            machine,
+            &format!("every app open, round {number}"),
+            |picture| picture.share_of(atomos_palette::BACKGROUND, 2) < 0.95,
+        );
+        let closed: Vec<String> = app_identifiers()
+            .into_iter()
+            .skip(kept)
+            .map(atomos_peer::unit::app_unit)
+            .collect();
+        as_ada(
+            port,
+            key,
+            &format!("systemctl --user stop {}", quoted(&closed)),
+            &format!("the apps could not be stopped in round {number}"),
+        );
+        let _ = settled(machine, &format!("the apps closed, round {number}"));
+        let held = compositor_memory(port, root, &format!("after round {number}"));
+        assert_eq!(
+            held.huge, 0,
+            "the compositor holds memory in transparent huge pages after round {number}"
+        );
+        held
+    };
+    let readings: Vec<CompositorHeld> = (1..=ROUNDS).map(|number| round(number, 0)).collect();
+    let grown = grown_per_round(&readings[1..], GROWN_AT_MOST_KIB)
+        .unwrap_or_else(|why| panic!("every app opened and closed {ROUNDS} times: {why}"));
+    println!(
+        "every app opened and closed {ROUNDS} times: the compositor's memory grew {grown} KiB a \
+         round after the first"
+    );
+    let control: Vec<CompositorHeld> = (1..=CONTROL_ROUNDS)
+        .map(|kept| round(ROUNDS + kept, kept))
+        .collect();
+    let refused = grown_per_round(&control, GROWN_AT_MOST_KIB);
+    println!("the control, one more app kept open each round: {refused:?}");
+    assert!(
+        refused.is_err(),
+        "the judgement passes the compositor holding one more app's window each round: \
+         {control:?}"
+    );
+    every_app_stopped(machine, port, key);
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_hardware_harness::claims::memory::{Process, Rollup};
 
-    use super::{Device, UNNAMED, every_process, processes};
+    use super::{
+        CompositorHeld, Device, UNNAMED, every_process, grown_per_round, held_of, processes,
+    };
 
     #[test]
     fn every_process_s_line_reads_its_rollup_and_keeps_a_name_with_spaces_and_colons() {
@@ -1851,6 +2042,87 @@ mod tests {
         assert_eq!(read.len(), 1, "{read:?}");
         assert_eq!(read[0].name, "Pss:0\\nevery 1 0");
         assert_eq!(read[0].rollup.proportional, 900);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_compositor_s_memory_is_read_from_its_process_s_rollup_and_none_where_a_field_is_missing()
+    {
+        let rollup = "compositor 812\n\
+                      00400000-7fffd1d4f000 ---p 00000000 00:00 0 [rollup]\n\
+                      Rss:              123456 kB\n\
+                      Pss:              100000 kB\n\
+                      Pss_Anon:          60000 kB\n\
+                      Pss_File:          30000 kB\n\
+                      Pss_Shmem:          2048 kB\n\
+                      Anonymous:         61000 kB\n\
+                      AnonHugePages:         0 kB\n";
+        assert_eq!(
+            held_of(rollup),
+            Some(CompositorHeld {
+                pid: 812,
+                resident: 123_456,
+                anonymous: 61_000,
+                huge: 0,
+                shared: 2048,
+            })
+        );
+        // The unit's main process 0 -- the session's compositor gone -- or a
+        // rollup that ended before its fields is no reading.
+        assert_eq!(
+            held_of(&rollup.replace("compositor 812", "compositor 0")),
+            None
+        );
+        assert_eq!(held_of(&rollup.replace("Pss_Shmem:", "Pss_Shmem_:")), None);
+        assert_eq!(held_of("compositor 812\n"), None);
+    }
+
+    /// Verifies: REQ-COMPOSITOR-10. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_compositor_s_growth_a_round_is_the_slope_of_its_readings_up_to_the_slack() {
+        let at = |resident: &[u64]| -> Vec<CompositorHeld> {
+            resident
+                .iter()
+                .map(|&resident| CompositorHeld {
+                    pid: 812,
+                    resident,
+                    anonymous: 0,
+                    huge: 0,
+                    shared: 0,
+                })
+                .collect()
+        };
+        // Flat, and rising and falling alike: slope 0.
+        assert_eq!(grown_per_round(&at(&[100, 100, 100]), 256), Ok(0));
+        assert_eq!(grown_per_round(&at(&[100, 156, 212, 156, 100]), 256), Ok(0));
+        // A buffer filled a little each round and taken anew once full: what
+        // a round fills, at most.
+        assert_eq!(
+            grown_per_round(&at(&[100, 156, 212, 100, 156, 212]), 256),
+            Ok(12)
+        );
+        // A steady rise of exactly the slack passes; one KiB more a round is
+        // past it, the readings said.
+        assert_eq!(
+            grown_per_round(&at(&[1000, 1256, 1512, 1768]), 256),
+            Ok(256)
+        );
+        let why = grown_per_round(&at(&[1000, 1257, 1514, 1771]), 256)
+            .expect_err("257 KiB a round is past");
+        assert!(why.contains("grew 257 KiB a round"), "{why}");
+        assert!(why.contains("[1000, 1257, 1514, 1771]"), "{why}");
+        // Less a round is no growth past anything.
+        assert_eq!(grown_per_round(&at(&[1000, 900, 800]), 256), Ok(-100));
+        // One reading has no slope, and none is no judgement.
+        assert!(grown_per_round(&at(&[100]), 256).is_err());
+        assert!(grown_per_round(&[], 256).is_err());
+        // Another process is no growth of the compositor's.
+        let mut readings = at(&[100, 100, 100]);
+        if let Some(last) = readings.last_mut() {
+            last.pid = 813;
+        }
+        let why = grown_per_round(&readings, 256).expect_err("another process");
+        assert!(why.contains("another process"), "{why}");
     }
 
     #[test]
