@@ -36,7 +36,7 @@ tests:
       - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo seeded > /var/lib/stepped/seed']
       - restart: answers.service
       - latency: tcp/8080
-        within: 2s
+        within: 1s
         from: lan
       - disturb: dhcp
       - file: /var/lib/stepped/seed
