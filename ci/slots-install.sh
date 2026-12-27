@@ -4,16 +4,20 @@
 # A gate host's slots (CONTRIBUTING §2, `ci/host-setup.sh --slots`) made on
 # a new Debian 13 machine, booted from Debian's own cloud image, twice -- the
 # second run has to leave the first's state as it was -- and then held to
-# what the script promises: the group `lanes`, a system group; the users
-# `lane01` and `lane02` in it, each with one range of subordinate IDs of its
-# own, none overlapping another's, and lingering; each slot's environment,
-# written once; the person's advisory snapshot linked entry by entry, the
-# locks not, and AFL++'s place linked, each reached by the slot without its
-# groups (as the build sandbox runs) through a home and a data directory
-# closed to everyone else; `kill(2)` and `ptrace(2)` of one slot's process
-# by the other refused with EPERM. Last, a slot that makes its cargo home a
-# link to the other's: a third run follows no link of its making, and the
-# other slot's entries stay.
+# what the script promises: the group `lanes`, a system group; 100 slots,
+# `lane01` to `lane100` -- the names of two digits, then of three, each
+# number spelled once -- in it, each with one range of subordinate IDs of
+# its own, none overlapping another's, and lingering; each slot's
+# environment, written once; the person's advisory snapshot linked entry by
+# entry, the locks not, and AFL++'s place linked, each reached by the slot
+# without its groups (as the build sandbox runs) through a home and a data
+# directory closed to everyone else (held for lane01, lane02, lane99 and
+# lane100, where the names pass from two digits to three); each of those
+# four logs in as itself; `kill(2)` and `ptrace(2)` of one slot's process by
+# another refused with EPERM, and a write into another's home with EACCES,
+# between lane01 and lane02 and between lane99 and lane100. Last, a slot
+# that makes its cargo home a link to the other's: a third run follows no
+# link of its making, and the other slot's entries stay.
 #
 #   ci/slots-install.sh
 #
@@ -39,7 +43,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGES="${ATOMOS_DISTRO_IMAGES:-/var/tmp/atomos-distros/images}"
 WORK="${ATOMOS_DISTRO_WORK:-/var/tmp/atomos-distros/work}"
 # A boot and cloud-init in about three minutes (readme-install.sh's
-# measurement); three runs of the setup, one package installed, in seconds.
+# measurement); three runs of the setup for 100 slots and one package
+# installed, with the boot and every check, took 88 seconds on build7
+# (2026-12-27).
 BOOTED_WITHIN=600
 STEPS_WITHIN=900
 MACHINE_WITHIN=$((BOOTED_WITHIN * 2 + STEPS_WITHIN))
@@ -97,6 +103,8 @@ failed=0
 ok() { echo "ok    $*"; }
 no() { echo "FAIL  $*"; failed=1; }
 expect() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1: wanted [$2], got [$3]"; fi; }
+# Past 99, so that the names pass from two digits to three.
+slots=100
 mkdir -p atomos && tar --extract --file atomos-ci.tar --directory atomos && cd atomos || exit 1
 
 # The person's places, stand-ins; the home and the data directory closed to
@@ -142,8 +150,8 @@ grep -qxF '. "$HOME/.cargo/env"' ~/.profile || echo '. "$HOME/.cargo/env"' >>~/.
 sudo apt-get update -q >/dev/null || exit 1
 for run in 1 2; do
     # shellcheck disable=SC2024 # the output is the person's file, on purpose
-    sudo bash ci/host-setup.sh --slots 2 acl subordinate-ids >"$HOME/setup-$run.out" 2>&1
-    expect "host-setup --slots 2, run $run" 0 "$?"
+    sudo bash ci/host-setup.sh --slots "$slots" acl subordinate-ids >"$HOME/setup-$run.out" 2>&1
+    expect "host-setup --slots $slots, run $run" 0 "$?"
 done
 tail -n 5 ~/setup-2.out | sed 's/^/      /'
 
@@ -152,8 +160,12 @@ if [ -n "$gid" ] && [ "$gid" -lt 1000 ]; then ok "lanes is a system group ($gid)
 groups=(lanes); if getent group kvm >/dev/null; then groups=(kvm lanes); fi
 # Without its groups, as the build sandbox runs.
 as_slot() { sudo setpriv --reuid="$slot" --regid="$slot" --clear-groups -- "$@"; }
-for slot in lane01 lane02; do
+expect "the slots are lane01 to lane$slots, each number spelled once" \
+    "$(for n in $(seq 1 "$slots"); do printf 'lane%02d\n' "$n"; done | paste -sd' ')" \
+    "$(getent passwd | cut -d: -f1 | grep -E '^lane[0-9]+$' | sort -V | paste -sd' ')"
+for slot in lane01 lane02 lane99 lane100; do
     home=$(getent passwd "$slot" | cut -d: -f6)
+    expect "$slot logs in as itself" "$slot" "$(sudo runuser -l "$slot" -c 'id -un' 2>&1)"
     expect "$slot is in ${groups[*]}" "$(printf '%s\n' "$slot" "${groups[@]}" | sort | paste -sd' ')" \
         "$(id -nG "$slot" | tr ' ' '\n' | sort | paste -sd' ')"
     for kind in uid gid; do
@@ -179,15 +191,28 @@ expect "no two ranges of subordinate IDs overlap" "" "$(for kind in uid gid; do
 done)"
 expect "nobody else may enter the person's home" "" "$(sudo -u nobody test -x "$HOME" && echo entered)"
 
-# One slot's process, from the other: kill(2) and ptrace(2) refused.
+# One slot's process, from another: kill(2) and ptrace(2) refused, and a
+# write into its home: refused <from> <to>.
 # A session of its own: sudo's terminal hangs up what is left in its own.
-pid=$(sudo -u lane02 bash -c 'setsid sleep 600 </dev/null >/dev/null 2>&1 & echo $!')
-said=$(sudo -u lane01 kill -TERM "$pid" 2>&1; echo "rc=$?")
-case "$said" in *"Operation not permitted"*"rc=1") ok "lane01's kill of lane02's process: EPERM" ;; *) no "lane01's kill said: $said" ;; esac
-expect "lane01's ptrace attach to lane02's process: EPERM" "-1 Operation not permitted" \
-    "$(sudo -u lane01 python3 -c 'import ctypes, os, sys; c = ctypes.CDLL(None, use_errno=True); r = c.ptrace(16, int(sys.argv[1]), 0, 0); print(r, os.strerror(ctypes.get_errno()))' "$pid" 2>&1)"
-expect "lane02's process lives on" alive "$(sudo kill -0 "$pid" && echo alive)"
-sudo kill "$pid"
+refused_between() {
+    local pid said
+    pid=$(sudo -u "$2" bash -c 'setsid sleep 600 </dev/null >/dev/null 2>&1 & echo $!')
+    said=$(sudo -u "$1" kill -TERM "$pid" 2>&1; echo "rc=$?")
+    case "$said" in *"Operation not permitted"*"rc=1") ok "$1's kill of $2's process: EPERM" ;; *) no "$1's kill of $2's process said: $said" ;; esac
+    expect "$1's ptrace attach to $2's process: EPERM" "-1 Operation not permitted" \
+        "$(sudo -u "$1" python3 -c 'import ctypes, os, sys; c = ctypes.CDLL(None, use_errno=True); r = c.ptrace(16, int(sys.argv[1]), 0, 0); print(r, os.strerror(ctypes.get_errno()))' "$pid" 2>&1)"
+    expect "$2's process lives on" alive "$(sudo kill -0 "$pid" && echo alive)"
+    sudo kill "$pid"
+    expect "$1's write into $2's home: EACCES" "1 Permission denied" \
+        "$(sudo -u "$1" python3 -c 'import os, sys
+try:
+    os.close(os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT, 0o600)); print(0)
+except OSError as e:
+    print(1, os.strerror(e.errno))' "$(getent passwd "$2" | cut -d: -f6)/from-$1" 2>&1)"
+}
+refused_between lane01 lane02
+refused_between lane99 lane100
+refused_between lane100 lane99
 
 # A slot's cargo home made a link to the other's: the next run follows it
 # nowhere -- lane02's entries stay as they were -- refuses lane01 and says
@@ -197,7 +222,7 @@ before=$(sudo find /home/lane02/.cargo/advisory-dbs -mindepth 1 -printf '%f>%l\n
 sudo -u lane01 bash -c 'cd && mv .cargo .cargo.own && ln -s /home/lane02/.cargo .cargo'
 sudo -u lane02 rm /home/lane02/.cargo/advisory-dbs/atomos-refreshed
 # shellcheck disable=SC2024
-sudo bash ci/host-setup.sh --slots 2 acl subordinate-ids >"$HOME/setup-3.out" 2>&1
+sudo bash ci/host-setup.sh --slots "$slots" acl subordinate-ids >"$HOME/setup-3.out" 2>&1
 expect "a third run, over lane01's link, fails and names lane01" \
     "1|host-setup: the slot(s) lane01 could not be set up in their homes (above)" \
     "$?|$(tail -n 1 "$HOME/setup-3.out")"
