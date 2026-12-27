@@ -63,7 +63,9 @@ pub struct TimerItem {
 impl Default for TimerItem {
     fn default() -> Self {
         Self {
-            timer: RefCell::new(Timer::new(1, String::new())),
+            // What the item holds before its constructor gives it its
+            // timer: one of no identifier, which tells nobody.
+            timer: RefCell::new(Timer::new(String::new(), 1, String::new())),
             clock: OnceCell::new(),
             identifier: RefCell::default(),
             name: RefCell::default(),

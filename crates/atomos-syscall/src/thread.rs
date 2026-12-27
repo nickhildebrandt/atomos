@@ -126,6 +126,43 @@ pub fn remove_capability_from_bounding_set(capability: CapabilitySet) -> Result<
     .map(drop)
 }
 
+/// Every capability the thread holds given up: taken out of the bounding
+/// set where the thread holds `CAP_SETPCAP`, so that no program it executes
+/// regains one, and its three sets emptied, the ambient set with them --
+/// the one way atomos gives a thread's capabilities up (CONTRIBUTING §5d
+/// rule 28). A thread that holds none is left alone, with no `capset(2)`,
+/// which a unit that refuses `@privileged` ends it for: its ambient set is
+/// empty too where nothing is permitted or inheritable, and the bounding set
+/// is touched only with `CAP_SETPCAP`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn give_up_capabilities() -> Result<(), Errno> {
+    let held = capabilities()?;
+    let none = CapabilitySet::empty();
+    if held.effective == none && held.permitted == none && held.inheritable == none {
+        return Ok(());
+    }
+    if held.effective.contains(CapabilitySet::SETPCAP) {
+        (0..u64::BITS).try_for_each(out_of_bounds)?;
+    }
+    set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+}
+
+/// Capability number `bit` taken out of the bounding set: past the last
+/// capability the kernel knows (`EINVAL`), there is none to take out.
+fn out_of_bounds(bit: u32) -> Result<(), Errno> {
+    match remove_capability_from_bounding_set(CapabilitySet::from_bits_retain(1 << bit)) {
+        Err(Errno::INVAL) => Ok(()),
+        dropped => dropped,
+    }
+}
+
 /// `gettid(2)`: the calling thread's ID, the process's for its first
 /// thread.
 ///
