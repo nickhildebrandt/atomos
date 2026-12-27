@@ -1,0 +1,8 @@
+PUT /examplebucket/chunkObject.txt
+host: s3.amazonaws.com
+content-encoding: aws-chunked
+x-amz-content-sha256: STREAMING-AWS4-HMAC-SHA256-PAYLOAD-TRAILER
+x-amz-date: 20130524T000000Z
+x-amz-decoded-content-length: 66560
+x-amz-trailer: x-amz-checksum-crc32
+authorization: AWS4-HMAC-SHA256 Credential=ATOMOSFUZZTARGET/20130524/us-east-1/s3/aws4_request,SignedHeaders=content-encoding;host;x-amz-content-sha256;x-amz-date;x-amz-decoded-content-length;x-amz-trailer,Signature=0000000000000000000000000000000000000000000000000000000000000000

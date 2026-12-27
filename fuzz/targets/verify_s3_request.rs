@@ -7,13 +7,30 @@
 //! no `Authorization`, no presigned query -- is never answered as signed,
 //! and one that gives any part of a signature -- an `Authorization`, a
 //! query parameter `X-Amz-*` -- is never answered as anonymous.
-//! The one key it knows is AWS's examples', at their time, so that a
-//! seed of AWS's own examples reaches the comparison of signatures.
+//! It knows AWS's examples' key, at their time, so that a seed of AWS's
+//! own examples reaches the comparison of signatures, and a key of its own.
 //!
-//! Checksums: none: its layer is the SigV4 signature, a code under a key,
-//! no checksum.
+//! Checksums: the request's SigV4 signature, HMAC-SHA256 under the key its
+//! credential names over the canonical request, which `verify` compares
+//! before it answers a request as signed, applied by `signed` under the
+//! keys the target knows: each head is verified as it came, and
+//! again with its signature -- in its `Authorization`, or its query's
+//! `X-Amz-Signature` -- written as a client holding the key writes it.
+//! The target signs through the public functions `verify` itself calls --
+//! `header_line`, `canonical_request`, `string_to_sign`, `SigningKey` --
+//! so that a head it signed and `verify` refuses as `Mismatch` is a
+//! rewrite that does not pass the layer: what it holds is that the rewrite
+//! matches `verify`'s reading of the head, not that `verify` reads it as
+//! SigV4 says. A fault of those functions is in both and found by their
+//! own tests against AWS's examples, not here. The body's SHA-256 is not
+//! compared here: `verify` hands its check on.
 
-use atomos_s3::signature::{Keys, Query, Verified, verify};
+use atomos_s3::Parts;
+use atomos_s3::signature::{
+    AmzDate, Authorization, CanonicalRequest, Credential, Error, Keys, Presigned, Query,
+    SignedHeaders, SigningKey, UNSIGNED, Verified, canonical_request, header_line, string_to_sign,
+    verify,
+};
 use atomos_secret::SecretString;
 
 /// The query parameters of a presigned URL, as SigV4 names them.
@@ -27,38 +44,182 @@ const PRESIGNING: [&str; 7] = [
     "X-Amz-Security-Token",
 ];
 
-/// AWS's examples' one key.
+/// What an `Authorization` header's signature follows.
+const AUTHORIZATION_SIGNATURE: &str = "Signature=";
+
+/// What a presigned URL's signature follows.
+const QUERY_SIGNATURE: &str = "X-Amz-Signature=";
+
+/// The keys it knows: AWS's examples' one, and the target's own, which
+/// its seeds signed anew name.
 struct Example;
 
 impl Keys for Example {
     fn secret(&self, access_key: &str) -> Option<SecretString> {
-        (access_key == "AKIAIOSFODNN7EXAMPLE")
-            .then(|| SecretString::new("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into()))
+        match access_key {
+            "AKIAIOSFODNN7EXAMPLE" => Some(SecretString::new(
+                "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
+            )),
+            "ATOMOSFUZZTARGET" => Some(SecretString::new("the fuzz target's own".into())),
+            _ => None,
+        }
     }
 }
 
-/// One run: the head built from the input's lines, then verified.
-fn exercise(data: &[u8]) {
-    let Ok(text) = std::str::from_utf8(data) else {
-        return;
-    };
+/// The head `text` writes: its first line a method and a target, each
+/// other line a header.
+fn head(text: &str) -> Option<Parts> {
     let mut lines = text.split('\n');
-    let Some((method, target)) = lines.next().and_then(|line| line.split_once(' ')) else {
-        return;
-    };
+    let (method, target) = lines.next()?.split_once(' ')?;
     let mut builder = http::Request::builder().method(method).uri(target);
     for line in lines {
         if let Some((name, value)) = line.split_once(": ") {
             builder = builder.header(name, value);
         }
     }
-    let Ok(request) = builder.body(()) else {
-        return;
-    };
-    let (parts, ()) = request.into_parts();
-    let Ok(now) = jiff::Timestamp::from_second(1_369_353_600) else {
-        return;
-    };
+    Some(builder.body(()).ok()?.into_parts().0)
+}
+
+/// The one value of the header `name` of `head`, as text.
+fn value<'a>(head: &'a Parts, name: &str) -> Option<&'a str> {
+    let mut values = head.headers.get_all(name).iter();
+    let first = values.next()?;
+    values.next().is_none().then_some(())?;
+    first.to_str().ok()
+}
+
+/// The signature SigV4 makes of `head` for `credential` at `date`: its
+/// canonical request, each header `signed_headers` names on its line, the
+/// query but `unsigned_parameter`, the payload line `payload`.
+fn signature_of(
+    head: &Parts,
+    credential: &Credential,
+    signed_headers: &SignedHeaders,
+    unsigned_parameter: Option<&str>,
+    payload: &str,
+    date: AmzDate,
+) -> Option<String> {
+    let query = Query::read(head.uri.query().unwrap_or("")).ok()?;
+    let mut lines = Vec::new();
+    for name in signed_headers.names() {
+        let values: Vec<&str> = head
+            .headers
+            .get_all(name)
+            .iter()
+            .map(|value| std::str::from_utf8(value.as_bytes()))
+            .collect::<Result<_, _>>()
+            .ok()?;
+        lines.push((name, header_line(values.into_iter())));
+    }
+    let canonical = canonical_request(&CanonicalRequest {
+        method: head.method.as_str(),
+        path: head.uri.path(),
+        query: &query,
+        unsigned_parameter,
+        headers: &lines,
+        payload,
+    })
+    .ok()?;
+    let secret = Example.secret(credential.access_key())?;
+    let key = SigningKey::derive(&secret, credential.scope()).ok()?;
+    key.sign(string_to_sign(date, credential.scope(), &canonical).as_bytes())
+        .ok()
+        .map(|signature| signature.to_string())
+}
+
+/// Where a head carries its signature.
+#[derive(Debug, Clone, Copy)]
+enum Carrier {
+    /// Its `Authorization` header.
+    Header,
+    /// Its query's `X-Amz-Signature`.
+    Query,
+}
+
+/// The signature a client holding the key its credential names makes of
+/// the head `text` writes, as `verify` holds it -- for its `Authorization`
+/// header where it carries one, for its query otherwise -- the one it
+/// carries, and where. None where it has neither, or neither reads as SigV4's.
+fn signatures(text: &str) -> Option<(String, String, Carrier)> {
+    let head = head(text)?;
+    if let Some(authorization) = value(&head, "authorization") {
+        let read = Authorization::read(authorization).ok()?;
+        let date = AmzDate::read(value(&head, "x-amz-date")?.as_bytes()).ok()?;
+        let payload = value(&head, "x-amz-content-sha256")?;
+        let made = signature_of(
+            &head,
+            &read.credential,
+            &read.signed_headers,
+            None,
+            payload,
+            date,
+        )?;
+        return Some((made, read.signature.to_string(), Carrier::Header));
+    }
+    let query = Query::read(head.uri.query()?).ok()?;
+    let read = Presigned::read(&query).ok()??;
+    let payload = value(&head, "x-amz-content-sha256").unwrap_or(UNSIGNED);
+    let made = signature_of(
+        &head,
+        &read.credential,
+        &read.signed_headers,
+        Some("X-Amz-Signature"),
+        payload,
+        read.date,
+    )?;
+    Some((made, read.signature.to_string(), Carrier::Query))
+}
+
+/// `line` with the value after the last `marker` in it, up to `end` or its
+/// end, made `new`.
+fn replaced(line: &str, marker: &str, end: char, new: &str) -> Option<String> {
+    let from = line.rfind(marker)? + marker.len();
+    let length = line[from..].find(end).unwrap_or(line.len() - from);
+    Some(format!("{}{new}{}", &line[..from], &line[from + length..]))
+}
+
+/// `text` with its signature written as a client holding the key its
+/// credential names signs the head it writes, as `verify` holds it: in the
+/// `Authorization` header's line, or in the query of the first line. None
+/// where the head carries no signature as SigV4 writes one, or where the
+/// signature written is not the one it then carries, the one it is made
+/// over unchanged: so that a head handed on signed is signed as `verify`
+/// reads it, by construction.
+fn signed(text: &str) -> Option<String> {
+    let (made, _, carrier) = signatures(text)?;
+    let written: Vec<String> = text
+        .split('\n')
+        .enumerate()
+        .map(|(number, line)| {
+            let carries = match carrier {
+                Carrier::Header => {
+                    number > 0
+                        && line
+                            .split_once(": ")
+                            .is_some_and(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+                }
+                Carrier::Query => number == 0,
+            };
+            let (marker, end) = match carrier {
+                Carrier::Header => (AUTHORIZATION_SIGNATURE, ','),
+                Carrier::Query => (QUERY_SIGNATURE, '&'),
+            };
+            carries
+                .then(|| replaced(line, marker, end, &made))
+                .flatten()
+                .unwrap_or_else(|| line.to_owned())
+        })
+        .collect();
+    let written = written.join("\n");
+    let (again, carried, _) = signatures(&written)?;
+    (again == made && carried == made).then_some(written)
+}
+
+/// The head `text` writes verified, held to what its signing says; and
+/// how `verify` answered.
+fn verified(text: &str) -> Option<Result<Verified, Error>> {
+    let parts = head(text)?;
+    let now = jiff::Timestamp::from_second(1_369_353_600).ok()?;
     let unsigned = !parts.headers.contains_key(http::header::AUTHORIZATION)
         && !parts
             .uri
@@ -69,7 +230,8 @@ fn exercise(data: &[u8]) {
         .query()
         .and_then(|query| Query::read(query).ok())
         .is_some_and(|query| PRESIGNING.iter().any(|name| query.has(name)));
-    match verify(&parts, &Example, now) {
+    let answer = verify(&parts, &Example, now);
+    match &answer {
         Ok(Verified::Signed { .. }) => {
             assert!(!unsigned, "a request signed in no way is never signed");
         }
@@ -80,6 +242,26 @@ fn exercise(data: &[u8]) {
             );
         }
         Err(_) => {}
+    }
+    Some(answer)
+}
+
+/// One run: the head built from the input's lines and verified, as it came
+/// and signed anew where that changes it -- the rewrite then passing the
+/// comparison of signatures.
+fn exercise(data: &[u8]) {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return;
+    };
+    verified(text);
+    if let Some(written) = signed(text)
+        && written != text
+        && let Some(answer) = verified(&written)
+    {
+        assert!(
+            !matches!(answer, Err(Error::Mismatch)),
+            "a head signed anew passes verify's comparison of signatures"
+        );
     }
 }
 

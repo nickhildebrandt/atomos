@@ -127,8 +127,11 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
-# An object sealed in segments, opened (`read_sealed_object`).
-atomos-cryptography = { path = "../crates/atomos-cryptography" }
+# An object sealed in segments, opened (`read_sealed_object`); and the
+# binder of the link's pre-shared key, written by its fuzz targets' way past
+# it (`read_quic_handshake`), a harness no build of the main workspace
+# turns on (`fuzzing-only`, C-CRYPTO-3).
+atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
@@ -719,8 +722,9 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
-# (`read_s3_signature`); and a root hash and a salt written as the line
-# says them (`read_verity_parameters`), as the workspace takes it.
+# (`read_s3_signature`); and a chunk's signed anew (`decode_s3_chunked`);
+# and a root hash and a salt written as the line says them
+# (`read_verity_parameters`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration

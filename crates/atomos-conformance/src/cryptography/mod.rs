@@ -52,11 +52,13 @@
 //!   which read those columns; a row that matches nothing is a finding of
 //!   this audit's.
 //!
-//! The two fences around the policy are not this audit's but the `deps`
+//! The fences around the policy are not this audit's but the `deps`
 //! stage's rules (`fences`): C-CRYPTO-1, the dependents of
 //! `atomos-openssl`, OpenSSL's binding, are exactly `atomos-cryptography`;
 //! and C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
-//! handshake.
+//! handshake. Beside them, `fuzzing`, C-CRYPTO-3: no build of the main
+//! workspace turns on a feature a crate names `fuzzing-only`, one that
+//! opens a keyed layer for the fuzz targets.
 //!
 //! Ported from `ci/cryptography.py` (decision 0200, slice CI-5c), finding
 //! for finding: what it found is said in its words, in its order -- but its
@@ -65,6 +67,7 @@
 //! atomos's own code debts and grants (roadmap M0.86).
 
 pub(crate) mod fences;
+pub(crate) mod fuzzing;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
