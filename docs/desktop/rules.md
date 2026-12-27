@@ -1,7 +1,7 @@
 # The atomos Desktop's rulebook
 
 This is the rulebook every crate of the atomos Desktop is written by: its
-shell, compositor, services and apps. A new agent should be able to port
+desktop shell, compositor, services and apps. A new agent should be able to port
 one GNOME app from this page and the [porting playbook](porting.md) alone,
 with the kit (`atomos-desktop-kit`) and the harness
 (`atomos-desktop-testkit`) for an app on GTK, and with the library's
@@ -68,7 +68,7 @@ and tests, for apps on GTK),
 
 The owner decided this on 2026-12-18:
 
-- **GNOME rewritten in Rust**: the shell, compositor, services and apps,
+- **GNOME rewritten in Rust**: the desktop shell, compositor, services and apps,
   as crates of this repository.
 - **The same layout, look and feel**: Adwaita's icons, assets, interface
   definitions and translations are taken over.
@@ -148,7 +148,7 @@ says so (§19).
   screen time, parental controls and night light. No crate,
   setting, Settings page, D-Bus name or schema key exists for them; a port
   drops upstream's pages for them and its porting record says so (§19).
-- **R1.7** The shell and Settings are held to the acceptance criteria of
+- **R1.7** The desktop shell and Settings are held to the acceptance criteria of
   §21, and everything that draws to the fluidity rules of §20.
 - **R1.8 GNOME's customisability is the upper bound** *(extends §11b,
   which states the rule: Nick, 2026-12-23 02:51, D-20261223-0251-3; of
@@ -1477,7 +1477,7 @@ GTK's `Center` covers every app.
 - **R18.9 Files handed to an app** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Only an entry the image installed declares an action on files -- its
   file beneath the image's read-only `/usr`, never in the person's own
-  data directory nor in one a process adds to `XDG_DATA_DIRS`, and the
+  data directory nor in one a process adds to `XDG_DATA_DIRS`, and the desktop
   shell's providers likewise -- and only the app's own action
   runs, in its own unit, started by the bus. A person's choice of the
   action in a menu is the consent to hand the app exactly the files
@@ -1514,7 +1514,7 @@ everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
     `GDK_DISABLE`, `GDK_DEBUG`, `GSK_DEBUG` or `GDK_VULKAN_DISABLE`, and no
     code picks a renderer with `gsk::Renderer::realize`.
   - dmabuf import and `GtkGraphicsOffload` stay on (R22.17).
-  - The shell's parts on a machine that draws in software are the one
+  - The desktop shell's parts on a machine that draws in software are the one
     exception in the product: `atomos-drawing.service` starts them with
     `GSK_RENDERER=cairo` where the machine has no GPU Mesa draws on, as
     GSK's GL renderer on softpipe costs each part some 190 MiB and seconds
@@ -1714,10 +1714,10 @@ way to move.
     library with its test, and an app's view that replaces a child in
     place where a kind applies is still the review's to find.
 
-## 21. Acceptance criteria for the shell and Settings
+## 21. Acceptance criteria for the desktop shell and Settings
 
 *(the owner, 2026-12-18: these must work well. Each criterion is a test of
-the shell's or Settings' block before it lands, in the kind named.)*
+the desktop shell's or Settings' block before it lands, in the kind named.)*
 
 - **R21.1 The top bar.**
   - The clock follows the minute on a `timerfd` with
@@ -1732,7 +1732,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
     clipboard history (roadmap M22.161).
   - Everything in it is reachable by keyboard and named (§11).
 - **R21.2 Notifications.**
-  - The shell serves `org.freedesktop.Notifications` and GTK's
+  - The desktop shell serves `org.freedesktop.Notifications` and GTK's
     `org.gtk.Notifications`, and apps send through `gio::Notification` or
     the Notification portal.
   - A notification shows as a banner, with its actions, and stays in the
@@ -1766,7 +1766,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
     2026-12-20); M12.51). On battery at 20 % or less it holds power-saver
     until mains (P-5); the one notification is the settings daemon's low
     battery warning, which says power-saver is on (M22.19), not a second
-    one of the shell's.
+    one of the desktop shell's.
   - Battery: charge, state and time left in the top bar and Settings from
     UPower; warnings at low and critical levels; the critical action is
     UPower's; the charge limit where the firmware offers one.
@@ -1809,17 +1809,17 @@ the shell's or Settings' block before it lands, in the kind named.)*
     picture (R22.37).
   - Recording drops no frame of the desktop it records (R20.3).
 - **R21.6 The apps' providers** ([decision 0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md)).
-  - An app contributes to the shell through one interface per kind,
+  - An app contributes to the desktop shell through one interface per kind,
     declared by its desktop entry's `Implements=`: search
     (`org.gnome.Shell.SearchProvider2`), live items
-    (`de.ts13.atomos.Shell.LiveItems1`), the date menu's entries
-    (`de.ts13.atomos.Shell.DateMenu1`), media (MPRIS 2.2), quick actions
-    (the entry's `Actions=`). The shell trusts the image's entries alone,
+    (`de.ts13.atomos.DesktopShell.LiveItems1`), the date menu's entries
+    (`de.ts13.atomos.DesktopShell.DateMenu1`), media (MPRIS 2.2), quick actions
+    (the entry's `Actions=`). The desktop shell trusts the image's entries alone,
     never one in the person's home.
   - Nothing is polled: the whole list is pushed with `ItemsChanged`; a
-    count is an instant on the boot clock, drawn by the shell, which wakes
+    count is an instant on the boot clock, drawn by the desktop shell, which wakes
     once a second only while one runs (R22.4).
-  - A button is an application action, run by `ActivateAction`; the shell
+  - A button is an application action, run by `ActivateAction`; the desktop shell
     holds no app's state.
   - Each search provider answers within 1 s or is passed over; a narrower
     text is asked within the last results; a section shows as it comes.
@@ -1830,7 +1830,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
   07:42, after using the laptop, D-20261223-0742-2; built by the block
   overviewpolish, roadmap M22.152 and M22.153). The rules are the
   compositor's one model's (`atomos-compositor::input::switcher`,
-  `desktop::overview`): whatever draws the list -- the shell's switcher
+  `desktop::overview`): whatever draws the list -- the desktop shell's switcher
   component, which is told the model's state and reports clicks -- shows
   them and decides none (decision 0232). Built is the model and the
   protocol: the overview's rules show on the next image, the switcher's
@@ -1869,7 +1869,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
     same way, and the bus name its action would be called at is one the
     client claims for itself, no address the compositor can trust. Alt+F6
     (`cycle-group`) and `switch-windows` are not ported. Ctrl+Alt+Tab
-    (`switch-panels`) stays GNOME's, for the shell's components; nothing
+    (`switch-panels`) stays GNOME's, for the desktop shell's components; nothing
     binds it yet (`input::bindings`), roadmap M22.318.
   - **The look:** of the overview's and the switcher's look nothing can
     be set; of the whole look, only the background picture
@@ -1933,7 +1933,7 @@ the shell's or Settings' block before it lands, in the kind named.)*
 
 *(desktop-quality research §15, rules 1 to 59 and the scan service's
 rules. R22.n is the research's rule n. **[A]** marks a rule every app
-applies; the others bind the compositor, the shell, the login stack and
+applies; the others bind the compositor, the desktop shell, the login stack and
 the services. Every question of the research's §14, DQ-1 to DQ-24, is
 answered: by the owner (DQ-1, DQ-2, DQ-8, DQ-10, DQ-15, DQ-22), by the
 confinement architecture (DQ-3, DQ-23; Q-575, Q-576), or by the research's
@@ -2132,9 +2132,9 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   lets the compositor start them is CONTRIBUTING §15.16, granted by the
   owner as Q-641 on 2026-12-21; the clause of CONTRIBUTING §3 that lets the
   host-spawn service have the person's service manager start a shell is
-  written there with the service, roadmap M22.24) (SE-16, SE-17). The
+  written there with the service, roadmap M22.24) (SE-16, SE-17). The desktop
   shell's components speak to the compositor through atomos's private
-  protocol `atomos_shell_v1` (`atomos-wayland`'s `shell` module) on a second
+  protocol `atomos_desktop_shell_v1` (`atomos-wayland`'s `shell` module) on a second
   pre-connected socket, and are GTK `xdg_toplevel`s the compositor places
   and stacks by their role. The compositor offers no layer shell, as
   GNOME's does not (the owner, 2026-12-23 02:51, D-20261223-0251-2).
@@ -2840,7 +2840,7 @@ own test.
   colour is never the only carrier of a meaning: the item keeps its
   name, by which a person and a test know it, and a colour adds to it. The palette is one type,
   `atomos-palette`'s `Accent`, beside each accent's sRGB bytes, which the
-  kit draws by libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
+  kit draws by libadwaita's `--accent-<word>`; an item's live item carries its colour to the desktop shell
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
   alone, held to 3:1 on every fill of the bar's buttons, its text the
   bar's white (amended 2026-12-23; the type 2026-12-25, block onepalette).
@@ -2898,7 +2898,7 @@ own test.
 |---|---|---|
 | R1.2 | §11 | the GPL boundary of the desktop crates (decision 0103) |
 | R1.4 | §8 | later work (isolation, screen capture, audio, displays, power) constrains today's design |
-| R1.5-R1.7 | §7, §8 | accessibility withdrawn (decision 0393); digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
+| R1.5-R1.7 | §7, §8 | accessibility withdrawn (decision 0393); digital wellbeing, parental controls and night light out; the desktop shell's acceptance criteria and fluidity bind |
 | R1.8 | §11b | GNOME's customisability the upper bound: a new setting names the way people differ that it serves and the GNOME setting it matches |
 | R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs`; on the library, the program's run in its `lib.rs` and a component one file |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; on the library, no ViewModel and a view a function of the model's state, by the runtime's thirteen rules; R4.7 withdrawn |
@@ -2920,7 +2920,7 @@ own test.
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |
-| R21.1-R21.8 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use |
+| R21.1-R21.8 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |

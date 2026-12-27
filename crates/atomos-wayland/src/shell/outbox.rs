@@ -36,7 +36,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::Event;
 
 use super::{Switching, Window, captions_event, switcher_event, window_event};
 
@@ -370,7 +370,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use atomos_wayland_protocols::WireString;
-    use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
+    use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::Event;
 
     use super::{Changed, Outbox, State, wire_bytes};
     use crate::shell::{Switching, Window};

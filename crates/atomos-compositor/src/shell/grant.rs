@@ -6,7 +6,7 @@
 //! (`atomos_wayland::access`).
 //!
 //! Each component is a system unit of its own, which the image installs:
-//! `atomos-shell-<word>.service` ([`atomos_peer::unit::session_part`]),
+//! `<program>-<word>.service` ([`atomos_peer::unit::session_part`]),
 //! run as the person in the person's session slice
 //! ([`atomos_peer::unit::session_slice`]) and started by the system's own
 //! service manager with the session -- never by the compositor (decisions
@@ -182,7 +182,7 @@ fn said_of(role: HandedRole) -> String {
     match role {
         HandedRole::Greeter => "the greeter".to_owned(),
         HandedRole::ClipboardHistory => "the clipboard history".to_owned(),
-        _ => format!("the shell's {}", role.word()),
+        _ => format!("the desktop shell's {}", role.word()),
     }
 }
 
@@ -222,7 +222,7 @@ mod tests {
     //! Technique: equivalence partitioning of the places a
     //! process can run in, and the judgment end to end over a real socket
     //! with the process's `cgroup` file written under a directory of the
-    //! test's own. Oracle: the unit's name, `atomos-shell-<word>.service`,
+    //! test's own. Oracle: the unit's name, `<program>-<word>.service`,
     //! and the slice's, `user-<uid>-session.slice`, as written once.
 
     use std::fs;
@@ -252,7 +252,7 @@ mod tests {
             HandedRole::Overview,
             HandedRole::Switcher,
         ]) {
-            let unit = format!("atomos-shell-{word}.service");
+            let unit = format!("{}-{word}.service", atomos_programs::SHELL.name);
             assert_eq!(unit_of(role), Some(unit.clone()));
             assert_eq!(
                 role_of(&placed(&SESSION, &unit), 1000, Served::Desktop),
@@ -293,16 +293,17 @@ mod tests {
             );
         }
         // A role no component has, and a name of no role: no grant.
+        let shell = atomos_programs::SHELL.name;
         for unit in [
-            "atomos-shell-lock.service",
-            "atomos-shell-input-method.service",
-            "atomos-shell.service",
-            "atomos-shell-panel.scope",
-            "app-de.ts13.atomos.Shell.service",
-            "atomos-greeter.service",
+            format!("{shell}-lock.service"),
+            format!("{shell}-input-method.service"),
+            format!("{shell}.service"),
+            format!("{shell}-panel.scope"),
+            "app-de.ts13.atomos.DesktopShell.service".to_owned(),
+            "atomos-greeter.service".to_owned(),
         ] {
             assert_eq!(
-                role_of(&placed(&SESSION, unit), 1000, Served::Desktop),
+                role_of(&placed(&SESSION, &unit), 1000, Served::Desktop),
                 None,
                 "{unit}"
             );
@@ -434,8 +435,9 @@ mod tests {
     #[test]
     fn a_process_of_the_panel_s_unit_is_served_as_the_panel_and_said() {
         let uid = atomos_syscall::process::getuid().as_raw();
+        let shell = atomos_programs::SHELL.name;
         let group = format!(
-            "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/atomos-shell-panel.service\n"
+            "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/{shell}-panel.service\n"
         );
         let (access, said) = judged(Some(&group), uid, Served::Desktop);
         assert_eq!(access, Some(Access::Shell(ShellRole::Panel)));
@@ -444,7 +446,8 @@ mod tests {
         assert_eq!(
             line,
             format!(
-                "the shell's panel is served, process {} of its unit atomos-shell-panel.service",
+                "the desktop shell's panel is served, process {} of its unit \
+                 {shell}-panel.service",
                 std::process::id()
             )
         );
@@ -524,8 +527,9 @@ mod tests {
         // the kernel's word for the connection is no person of this
         // session.
         let other = uid.wrapping_add(1);
+        let shell = atomos_programs::SHELL.name;
         let panel = format!(
-            "0::/user.slice/user-{other}.slice/user-{other}-session.slice/atomos-shell-panel.service\n"
+            "0::/user.slice/user-{other}.slice/user-{other}-session.slice/{shell}-panel.service\n"
         );
         assert_eq!(
             judged(Some(&panel), other, Served::Desktop),
