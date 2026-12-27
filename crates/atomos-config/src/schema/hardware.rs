@@ -18,22 +18,26 @@
 //!
 //! ## Why the categories are shaped like this
 //!
-//! Three graphics vendors, because that is how the free drivers are organised in
-//! Debian: `amdgpu`, `i915`/`xe` and `nouveau` are three kernel drivers with
-//! three firmware packages behind them. (Each also has an Xorg driver, which is
-//! not installed: it would bring an X server with it, and which display server
-//! a machine runs is not a hardware question.) Audio, wireless and Bluetooth
+//! Two graphics vendors, because that is how the free drivers are organised:
+//! `amdgpu` and `i915`/`xe` are two kernel drivers with a firmware package
+//! each behind them. (Each also has an Xorg driver, which is not installed:
+//! it would bring an X server with it, and which display server a machine
+//! runs is not a hardware question.) Audio, wireless and Bluetooth
 //! are one each, because there the vendor is not the question — the question is
 //! whether the machine has a sound card or a radio at all, and the firmware for
 //! every wireless or Bluetooth chipset Debian can distribute is a handful of
 //! packages.
 //!
-//! **NVIDIA means nouveau, and only nouveau** (Q-072). NVIDIA's own driver is
-//! not built and not offered: Debian builds it on the machine with DKMS, and a
-//! module built there loads under §12's signature enforcement only with a
-//! signing key of its own and that key enrolled in each machine's firmware —
-//! which the owner judged not worth it. Nothing forbids the package either: the
-//! claim that failed if it was in an image is gone (Q-065).
+//! **No NVIDIA graphics in atomos 1.0** ([decision 0407], the owner,
+//! 2026-12-27 10:51, D-20261227-1051): `nvidia_graphics` is no category, and
+//! a file that names it is refused at its word, saying why ([`REMOVED`]).
+//! Its open driver, nouveau, offers atomic mode setting only behind a module
+//! parameter on the kernel line atomos builds, and no test card exists;
+//! NVIDIA's own driver was never offered (Q-072, D-20261223-0653-2). An
+//! NVIDIA card a machine has stays without a driver and sleeps
+//! (`atomos_config::expectations::blocklist`).
+//!
+//! [decision 0407]: ../../../../docs/decisions/0407-no-nvidia-graphics-in-atomos-1-0.md
 //!
 //! [the drivers module]: ../../../../docs/modules/README.md
 
@@ -62,8 +66,7 @@ pub const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 /// Ordered as the categories are declared here rather than as a file happens to
 /// list them: the build sorts by this, so two configurations naming the same
 /// categories in different orders are the same build (§13).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hardware {
     /// An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.
     AmdGraphics,
@@ -71,10 +74,6 @@ pub enum Hardware {
     /// Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa
     /// stack.
     IntelGraphics,
-
-    /// An NVIDIA card, through the **open-source** driver: `nouveau`, its
-    /// firmware, and the Mesa stack.
-    NvidiaGraphics,
 
     /// A sound card: the kernel's own drivers need firmware on most modern
     /// machines, and something has to be listening for them.
@@ -101,12 +100,7 @@ pub const BLUETOOTH_ACCOUNT: &str = "atomos-bluetoothd";
 impl Shaped for Hardware {
     const SHAPE: Shape = {
         let (Some(
-            Self::AmdGraphics
-            | Self::IntelGraphics
-            | Self::NvidiaGraphics
-            | Self::Audio
-            | Self::Wifi
-            | Self::Bluetooth,
+            Self::AmdGraphics | Self::IntelGraphics | Self::Audio | Self::Wifi | Self::Bluetooth,
         )
         | None) = None::<Self>;
         Shape::Value(Value::Word(&[
@@ -118,11 +112,6 @@ impl Shaped for Hardware {
                 word: Self::IntelGraphics.word(),
                 help: "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa \
                     stack.",
-            },
-            Word {
-                word: Self::NvidiaGraphics.word(),
-                help: "An NVIDIA card, through the open-source driver: `nouveau`, its firmware, \
-                    and the Mesa stack.",
             },
             Word {
                 word: Self::Audio.word(),
@@ -144,14 +133,31 @@ impl Shaped for Hardware {
     };
 }
 
+/// What `hardware: [nvidia_graphics]` is refused with: atomos 1.0 draws on
+/// no NVIDIA card (decision 0407). Said where the word is written; nothing
+/// takes its place.
+pub const REMOVED: &str = "nvidia_graphics is no hardware category: atomos 1.0 supports no NVIDIA \
+     graphics (decision 0407) -- its open driver offers atomic mode setting only behind a module \
+     parameter, and no card tests it. Delete the word; a machine whose only graphics card is \
+     NVIDIA's runs no desktop or graphical kiosk, and one with Intel or AMD graphics beside it \
+     names `intel_graphics` or `amd_graphics` and draws there";
+
 impl Hardware {
+    /// Every category, in their order.
+    pub const ALL: [Self; 5] = [
+        Self::AmdGraphics,
+        Self::IntelGraphics,
+        Self::Audio,
+        Self::Wifi,
+        Self::Bluetooth,
+    ];
+
     /// The name the configuration spells it with.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::AmdGraphics => "amd_graphics",
             Self::IntelGraphics => "intel_graphics",
-            Self::NvidiaGraphics => "nvidia_graphics",
             Self::Audio => "audio",
             Self::Wifi => "wifi",
             Self::Bluetooth => "bluetooth",
@@ -161,14 +167,38 @@ impl Hardware {
     /// Whether this category needs a graphics stack in the image.
     ///
     /// The Mesa libraries, the Vulkan loader and the video acceleration drivers
-    /// are the same packages for all three vendors — the vendor decides which
+    /// are the same packages for both vendors -- the vendor decides which
     /// kernel driver and which firmware, and nothing else.
     #[must_use]
     pub fn is_graphics(self) -> bool {
-        matches!(
-            self,
-            Self::AmdGraphics | Self::IntelGraphics | Self::NvidiaGraphics
-        )
+        matches!(self, Self::AmdGraphics | Self::IntelGraphics)
+    }
+}
+
+/// Every category's word, in [`Hardware::ALL`]'s order: what a word that
+/// names none is told there is.
+const WORDS: [&str; Hardware::ALL.len()] = {
+    let mut words = [""; Hardware::ALL.len()];
+    let mut at = 0;
+    while at < words.len() {
+        words[at] = Hardware::ALL[at].word();
+        at += 1;
+    }
+    words
+};
+
+/// From its word; [`REMOVED`]'s refusal for `nvidia_graphics`, and any
+/// other word refused naming the categories there are.
+impl<'de> Deserialize<'de> for Hardware {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        if word == "nvidia_graphics" {
+            return Err(serde::de::Error::custom(REMOVED));
+        }
+        Self::ALL
+            .into_iter()
+            .find(|hardware| hardware.word() == word)
+            .ok_or_else(|| serde::de::Error::unknown_variant(&word, &WORDS))
     }
 }
 
