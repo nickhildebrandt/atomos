@@ -353,6 +353,9 @@ atomos-statistics = { workspace = true }
 # variants, a test each, made from their rows as it runs (decision 0104,
 # roadmap M3.224): a development dependency only (§5d rule 3).
 atomos-test-harness = { workspace = true }
+# A client's name the compositor's attribution of frames says, read back
+# whole from atomos's one quoted form of another's text (roadmap M22.616).
+atomos-terminal-text = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,
