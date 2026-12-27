@@ -406,10 +406,14 @@ pub fn seconds(time: SystemTime) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::OwnedFd;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::Path;
     use std::time::{Duration, SystemTime};
 
+    use atomos_syscall::fs::fanotify::{self, EventFlags, InitFlags, MarkFlags};
+    use atomos_syscall::fs::{Mode, OFlags};
+    use atomos_syscall_process::Errno;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
@@ -554,6 +558,25 @@ mod tests {
         );
     }
 
+    /// A notification group of this process's, told of `file`'s opening,
+    /// reading and change of metadata, or what the kernel answered
+    /// instead.
+    fn watched(file: &Path) -> Result<OwnedFd, Errno> {
+        let group = fanotify::init(
+            InitFlags::CLOEXEC | InitFlags::NONBLOCK | InitFlags::REPORT_FID,
+            OFlags::RDONLY | OFlags::CLOEXEC,
+        )?;
+        let target =
+            atomos_syscall::fs::open(file, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())?;
+        fanotify::mark(
+            &group,
+            MarkFlags::ADD,
+            EventFlags::OPEN | EventFlags::ACCESS | EventFlags::ATTRIB,
+            &target,
+        )?;
+        Ok(group)
+    }
+
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
     /// Arming keeps a fingerprint's access and modification times and moves
     /// its change time on; what is gone is not armed, and what is no file
@@ -573,6 +596,19 @@ mod tests {
                 )
             })
             .expect("set");
+        // From here on any read of the file moves its access time, as the
+        // sweep wants it. In some gates' runs, and in 2 of 105 of a lab's
+        // under load, the time moved to the moment of a read, or of a
+        // setting of it, that arming does not make (measurement 0413): a
+        // group of this process's is told of every opening, reading and
+        // change of metadata of the file, and a failure says each with the
+        // process that made it -- this one by its ID, another by none, as
+        // the kernel tells a group made without privilege. Arming's own
+        // opening and setting of times are among them. One reader goes
+        // untold: a fanotify listener reading through its own event's
+        // descriptor, which the kernel opens unnoticed, so a red with no
+        // foreign event does not prove no other reader.
+        let watched = watched(&signal);
         let before = std::fs::metadata(&signal).expect("there");
         #[expect(
             clippy::disallowed_methods,
@@ -581,6 +617,11 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         assert!(armed(&signal));
         let after = std::fs::metadata(&signal).expect("there");
+        let told = watched.and_then(|group| {
+            let mut events = vec![0_u8; 4096];
+            let length = atomos_syscall::io::read(&group, &mut events)?;
+            Ok(fanotify::read(&events[..length]))
+        });
         assert_eq!(
             (
                 after.atime(),
@@ -593,7 +634,10 @@ mod tests {
                 before.atime_nsec(),
                 before.mtime(),
                 before.mtime_nsec()
-            )
+            ),
+            "the file's opening, reading and change of metadata while it was armed, as the \
+             kernel told of them, this process being {}: {told:?}",
+            std::process::id()
         );
         assert!((after.ctime(), after.ctime_nsec()) > (before.ctime(), before.ctime_nsec()));
         assert!(!armed(&directory.path().join("gone")));
