@@ -140,6 +140,8 @@ Restart=no
 User=root
 Group=root
 X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
+# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
+OOMScoreAdjust=-1000
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
@@ -147,8 +149,6 @@ TTYVTDisallocate=yes
 StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
-# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
-OOMScoreAdjust=-1000
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
