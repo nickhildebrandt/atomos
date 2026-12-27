@@ -3,9 +3,12 @@
 //! What the checks of the units around the ingress program ask of the
 //! machine (decision 0086): an interface's index and its port's, a script
 //! of a claim's run, what each network's Kea runs and holds, a network's
-//! statement, what the boot's assessment said, when a unit became active, a
-//! card taken off its bus and found again, and the processes of atomos's
-//! units -- and how the checks that wait pace themselves.
+//! statement, what the boot's assessment said, when a unit became active,
+//! a unit stopped, a unit's run that ended and what it said at the error
+//! level, a card's
+//! unit's runs refused by the kernel, a card taken off its bus and found
+//! again, and the processes of atomos's units -- and how the checks that
+//! wait pace themselves.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -36,6 +39,16 @@ pub(crate) struct Process {
     /// effective set, in the machine's user namespace, where the call asks
     /// for it.
     pub(crate) bpf: bool,
+}
+
+/// A unit whose run ended and left it active (`active`, `exited`): a
+/// oneshot's run done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Ended {
+    /// The run: systemd's invocation, new at every start.
+    pub(crate) invocation: String,
+    /// Its program's exit status.
+    pub(crate) status: i32,
 }
 
 /// What the checks ask of the machine, or a test's stand-in.
@@ -83,6 +96,44 @@ pub(crate) trait Units {
     ///
     /// Why it was not asked.
     fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String>;
+
+    /// The run of `unit` that ended and left it active: none where it is
+    /// not so.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not asked.
+    fn ended(&mut self, unit: &str) -> Result<Option<Ended>, String>;
+
+    /// Whether `unit` is stopped: inactive, or failed.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not asked.
+    fn stopped(&mut self, unit: &str) -> Result<bool, String>;
+
+    /// What the run `invocation` of a unit said at the journal's error
+    /// level or above, a message each.
+    ///
+    /// # Errors
+    ///
+    /// Why the journal was not read.
+    fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String>;
+
+    /// The runs of the cards' units from now on refused by the kernel
+    /// where `refused` -- the pin of a card's link refused, the links'
+    /// pins' directory unwritable for the program's account -- or allowed
+    /// again.
+    ///
+    /// # Errors
+    ///
+    /// Why the directory's permission was not changed.
+    fn refusing(&mut self, refused: bool) -> Result<(), String>;
+
+    /// The card that is the socket `socket` -- a hardware address or a PCI
+    /// slot, as the machine's binding names a card -- by its interface's
+    /// name and index now: none where no card is that socket.
+    fn card(&mut self, socket: &str) -> Option<(String, u32)>;
 
     /// The card the port of `interface` is on taken off its bus.
     ///
@@ -317,7 +368,7 @@ pub(crate) mod tests {
         use std::collections::{BTreeMap, VecDeque};
         use std::time::Duration;
 
-        use crate::ingress::units::{Held, Kea, Pace, Process, Units};
+        use crate::ingress::units::{Ended, Held, Kea, Pace, Process, Units};
 
         /// Looks that end at once: what is not so at the first look fails.
         pub(crate) const AT_ONCE: Pace = Pace {
@@ -377,6 +428,8 @@ pub(crate) mod tests {
             pub(crate) indices: BTreeMap<String, Looks<Option<u32>>>,
             /// The ports' indices, by interface.
             pub(crate) ports: BTreeMap<String, u32>,
+            /// The cards, by socket, a look at a time.
+            pub(crate) cards: BTreeMap<String, Looks<Option<(String, u32)>>>,
             /// Each network's Kea, a look at a time.
             pub(crate) keas: Looks<Result<BTreeMap<String, Kea>, String>>,
             /// The statements, by interface.
@@ -385,6 +438,13 @@ pub(crate) mod tests {
             pub(crate) said: Option<Result<Vec<String>, String>>,
             /// When each unit became active.
             pub(crate) active: BTreeMap<String, Result<Option<u64>, String>>,
+            /// Each unit's run that ended, a look at a time.
+            pub(crate) ended: BTreeMap<String, Looks<Result<Option<Ended>, String>>>,
+            /// The units stopped, a look at a time: stopped where none is
+            /// given.
+            pub(crate) stopped: BTreeMap<String, Looks<Result<bool, String>>>,
+            /// What each run said at the error level, by its invocation.
+            pub(crate) erred: BTreeMap<String, Result<Vec<String>, String>>,
             /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
             /// Whether a Kea logged what it was looked for, a look at a
@@ -431,6 +491,35 @@ pub(crate) mod tests {
 
             fn active_since(&mut self, unit: &str) -> Result<Option<u64>, String> {
                 self.active.get(unit).cloned().unwrap_or(Ok(None))
+            }
+
+            fn ended(&mut self, unit: &str) -> Result<Option<Ended>, String> {
+                self.ended
+                    .get_mut(unit)
+                    .and_then(Looks::next)
+                    .unwrap_or(Ok(None))
+            }
+
+            fn stopped(&mut self, unit: &str) -> Result<bool, String> {
+                self.stopped
+                    .get_mut(unit)
+                    .and_then(Looks::next)
+                    .unwrap_or(Ok(true))
+            }
+
+            fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String> {
+                self.erred
+                    .get(invocation)
+                    .cloned()
+                    .unwrap_or_else(|| Ok(Vec::new()))
+            }
+
+            fn refusing(&mut self, refused: bool) -> Result<(), String> {
+                self.run(if refused { "refuse" } else { "accept" })
+            }
+
+            fn card(&mut self, socket: &str) -> Option<(String, u32)> {
+                self.cards.get_mut(socket).and_then(Looks::next).flatten()
             }
 
             fn unplug(&mut self, interface: &str) -> Result<(), String> {
@@ -548,6 +637,11 @@ pub(crate) mod tests {
         assert_eq!(machine.statement("lan"), Ok(None));
         assert_eq!(machine.said(), Ok(Vec::new()));
         assert_eq!(machine.active_since("x.service"), Ok(None));
+        assert_eq!(machine.ended("x.service"), Ok(None));
+        assert_eq!(machine.erred("a"), Ok(Vec::new()));
+        assert_eq!(machine.stopped("x.service"), Ok(true));
+        assert_eq!(machine.refusing(false), Ok(()));
+        assert_eq!(machine.asked, ["accept"]);
         assert_eq!(machine.processes(), Ok(Vec::new()));
         assert_eq!(machine.rescan(), Ok(()));
         machine.refusing = Some("rescan");

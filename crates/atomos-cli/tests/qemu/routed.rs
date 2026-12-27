@@ -17,8 +17,8 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WORLD_CARD, cables_pulled_and_reset,
-    on_wires_alone, router_client_and_world_built, the_router,
+    CARD_RETURNED, CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WORLD_CARD,
+    cables_pulled_and_reset, on_wires_alone, router_client_and_world_built, the_router,
 };
 use crate::common::fixtures::WAY_OUT;
 
@@ -132,12 +132,14 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
     every_attack_made(&router_said);
-    // REQ-FIREWALL-198's bond half on a real machine: one card of `trunk`
-    // taken off its bus and found again, the program linked on it by the
-    // network's unit reloaded, never started again, and every Kea serving
-    // on -- asked here, where the bond is two cards.
+    // A card of `trunk` taken off its bus and plugged in again, judged by
+    // its own unit (REQ-FIREWALL-219): the program on every card of the
+    // bond again, the network's unit never started again, and every Kea
+    // serving on -- asked by the router's test of its own, the test
+    // daemon's `card-returned`, which no claim an image carries asks, here,
+    // where the bond is two cards.
     assert!(
-        claim_held(&router_said, "ingress:bond_card/private"),
+        claim_held(&router_said, &format!("tests:{CARD_RETURNED}")),
         "a card of the bond came back unprotected:\n{}",
         tail(&router_said)
     );

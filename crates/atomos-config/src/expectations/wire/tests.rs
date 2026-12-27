@@ -1331,16 +1331,6 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
 }
 
 #[test]
-fn a_bond_s_card_plugged_in_again_is_asked_of_its_network_s_interface() {
-    assert!(
-        write(&[claim(Check::IngressBondCard {
-            interface: "private".to_owned(),
-        })])
-        .ends_with("\txdp-bond-card\tprivate\n")
-    );
-}
-
-#[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     let port = crate::schema::firewall::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
@@ -1375,6 +1365,31 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         })
         .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
     );
+    for (flood, written) in [
+        (Flood::MadeUp, "made-up"),
+        (Flood::SpoofedSource, "spoofed-source"),
+        (Flood::DoubleTagged, "double-tagged"),
+    ] {
+        assert!(
+            line(Check::DhcpFloodWithstood {
+                network: "lan".to_owned(),
+                flood,
+            })
+            .ends_with(&format!("\tdhcp-flood-withstood\tlan\t{written}\n"))
+        );
+    }
+    assert!(
+        line(Check::AnsweredAfar {
+            network: "lte".to_owned(),
+            port,
+        })
+        .ends_with("\tanswered-afar\tlte\ttcp/443\n")
+    );
+}
+
+#[test]
+fn the_ingress_program_s_checks_are_their_interface_and_then_what_they_name() {
+    let line = |check: Check| write(&[claim(check)]);
     assert!(line(Check::IngressVerdicts).ends_with("\txdp-verdicts\n"));
     assert!(
         line(Check::IngressAttached {
@@ -1411,26 +1426,6 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         .ends_with("\txdp-judged\tguests\t3\t20\n")
     );
     assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
-    for (flood, written) in [
-        (Flood::MadeUp, "made-up"),
-        (Flood::SpoofedSource, "spoofed-source"),
-        (Flood::DoubleTagged, "double-tagged"),
-    ] {
-        assert!(
-            line(Check::DhcpFloodWithstood {
-                network: "lan".to_owned(),
-                flood,
-            })
-            .ends_with(&format!("\tdhcp-flood-withstood\tlan\t{written}\n"))
-        );
-    }
-    assert!(
-        line(Check::AnsweredAfar {
-            network: "lte".to_owned(),
-            port,
-        })
-        .ends_with("\tanswered-afar\tlte\ttcp/443\n")
-    );
 }
 
 #[test]
@@ -1766,9 +1761,6 @@ fn at_its_ports() -> Vec<Check> {
         Check::IngressVlanRemade {
             interface: String::new(),
             remaking: String::new(),
-        },
-        Check::IngressBondCard {
-            interface: String::new(),
         },
         Check::IngressJudged {
             interface: String::new(),

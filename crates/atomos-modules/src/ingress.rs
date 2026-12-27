@@ -42,13 +42,24 @@
 //!     the program for it and states that it does: the same account and
 //!     capabilities, in the machine's network namespace with no address
 //!     family, bound to its interface's device -- started once it is there,
-//!     stopped whenever it goes -- started again whenever the interface
-//!     appears anew, and reloaded, attached anew in place, whenever a card
-//!     of the bond it is on does ([`FOLLOWING`]). Its stop takes the
-//!     network's entries and statement away. On a bond it attaches to the
-//!     bond's cards, natively where the card's driver can: the kernel hands
-//!     the bond a frame its card has taken in, its VLAN tag taken off
-//!     already.
+//!     stopped whenever it goes -- and started again whenever the interface
+//!     appears anew, which its device upholds. Its stop takes the network's
+//!     statement and entries away, but those its bond's cards' units keep:
+//!     on a card no bond holds, or that a bond is taking -- the sockets of
+//!     those cards are on its command line. On a bond it attaches to the bond's
+//!     cards, natively where the card's driver can: the kernel hands the
+//!     bond a frame its card has taken in, its VLAN tag taken off already.
+//!   - `atomos-ingress-card@<network>-<number>.service`, one for each card
+//!     of a bond the machine's binding names -- named by the first network
+//!     on the bond and the card's number there, as the configuration knows
+//!     them ([`card_name`]), with no escape, the socket looked up by the
+//!     program inside -- judges every network on the bond on the card: the
+//!     same account and capabilities, bound to the card's device, which
+//!     udev finds by the socket and names by the card's name ([`NAMING`])
+//!     and which upholds the unit -- started as the card appears, the
+//!     bond's networks and their Kea running on, and stopped as it goes,
+//!     what it made taken away. Each network on the bond is ordered after
+//!     its cards'.
 //!   - `atomos-ingress-assessment.service` assesses the boot, once every
 //!     network's unit and Kea had their start: as the account, with no
 //!     capability, reading what the kernel runs. A network whose interface
@@ -66,14 +77,12 @@
 //!     once it told the program the first time, and that it is alive at
 //!     every turn after: one that hangs is started again.
 //!
-//!   The loader, the pins' file system and each network's unit hold the
-//!   program on its ports ([`atomos_config::ingress::held`]): each is kept
-//!   on while the machine runs ([`systemd::kept_on`]; decision 0086 as
-//!   amended 2026-12-24) -- a stop by hand refused, root's too, and an
+//!   The loader, the pins' file system, each network's unit and each card's
+//!   hold the program on its ports ([`atomos_config::ingress::held`]): each
+//!   is kept on while the machine runs ([`systemd::kept_on`]; decision 0086
+//!   as amended 2026-12-24) -- a stop by hand refused, root's too, and an
 //!   isolation leaving it running. systemd refuses a restart asked from
-//!   outside as it does a stop, so the rule that answers a bond's card
-//!   plugged in again asks a network's unit to reload, which attaches it
-//!   again in place.
+//!   outside as it does a stop.
 //!
 //!   Once the oneshots are done, no process of atomos holds `CAP_BPF`. Each
 //!   network's Kea is bound to the network's unit ([`crate::kea`]): it
@@ -101,10 +110,12 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
-use atomos_ingress_definition::attachment::{Attachment, Protection};
+use atomos_ingress_definition::attachment::{Attachment, Protection, socket_named};
 use atomos_ingress_definition::layout::{COMPILER, Compiler, OBJECT, PINS, SOURCE, SOURCES};
+use atomos_ingress_definition::protected::CARDS;
 use atomos_ingress_definition::units::{
-    ACCOUNT, ASSESSMENT, CLIENTS, PROGRAM, UNIT, cards, device, instance,
+    ACCOUNT, ASSESSMENT, CARD_REFUSED, CLIENTS, NO_CARD_YET, PROGRAM, UNIT, card_alias,
+    card_device, card_instance, card_name, device, instance, network_words,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -115,7 +126,7 @@ use atomos_modulekit::recipes::XdpIngress;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Exception, Kind, Network, ProgramManifest, Restart, User,
+    Backoff, Capability, Directories, Exception, Kind, Network, ProgramManifest, Restart, User,
 };
 
 use crate::account::{self, Account};
@@ -141,15 +152,13 @@ const VLAN_OFFLOAD_TEXT: &str = "\
 ReceiveVLANCTAGHardwareAcceleration=false
 ";
 
-/// The rule that reloads a network's unit whenever a card of its bond
-/// appears anew while the bond is there: the program, judging the bond's
-/// networks on its cards, is attached to the card in place, and the
-/// network's Kea serves on. An interface made again -- a VLAN or a bond
-/// NetworkManager takes down and makes anew, a card plugged in again -- is
-/// another interface, with another index, which its device answers
-/// ([`systemd::upheld`]): the unit started again on it, and the network's
-/// Kea, bound to the unit, after it.
-pub const FOLLOWING: &str = atomos_ingress_definition::units::RULES;
+/// The rules that find each card of a bond the machine's binding names by
+/// its socket and name it by the card's name ([`card_name`]), as an alias
+/// of its device's unit ([`card_device`]), which upholds the card's
+/// unit: a card plugged in again is judged for the bond's networks by a
+/// unit of its own, and nothing of the bond's is started again. They name
+/// a device; they run nothing. Written where a bond is.
+pub const NAMING: &str = atomos_ingress_definition::units::RULES;
 
 /// How long the clients' teller may go without a sign of life before
 /// systemd takes it for hung: it says one at least every half of it.
@@ -160,6 +169,26 @@ const RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Rec
     first: "1s",
     steps: 6,
     last: "1min",
+};
+
+/// How a card's unit is started again: on its run's finding no card yet
+/// alone ([`NO_CARD_YET`]). A bond taking a card gives it the bond's
+/// address and opens it -- tens to hundreds of milliseconds on a real card
+/// -- before it keeps the card's own (`bond_enslave`, Linux 6.12); a run in
+/// that window finds no card by its socket, and runs again 200 ms after,
+/// the waits growing to 30 s for a card that stays unfound: within
+/// systemd's five starts in ten seconds, and so never given up. Any other
+/// end of a run is not run again: a refusal is the unit's done
+/// ([`CARD_REFUSED`], `SuccessExitStatus=`), as the device's upholding
+/// starts a failed unit again at once, at every turn (decision 0086,
+/// measured on systemd 257). A debt until the network manager attaches the
+/// program to a card itself before it brings the link up (roadmap M21.20),
+/// which retires the card's unit with it.
+const CARD_BACKOFF: Backoff = Backoff {
+    status: NO_CARD_YET,
+    first: "200ms",
+    steps: 5,
+    last: "30s",
 };
 
 /// The name the configuration and the build log use.
@@ -231,6 +260,7 @@ impl Legacy for Ingress {
         if attachments.is_empty() {
             return Ok(Vec::new());
         }
+        let cards = atomos_config::ingress::cards(config);
         let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
         let step = systemd::Failed::carried(
             Step::new(
@@ -249,7 +279,8 @@ impl Legacy for Ingress {
             step.reads(Place::path(file)).writes(Place::path(file))
         });
         let step = systemd::presets::deciding(step);
-        let step = units(&attachments)
+        let devices = card_devices(&attachments, &cards)?;
+        let step = units(&attachments, &cards)?
             .iter()
             .flat_map(systemd::written_by)
             .chain(systemd::written_at_boot(PINS))
@@ -264,17 +295,19 @@ impl Legacy for Ingress {
                     .map(|attachment| systemd::upholding(&device(&attachment.interface))),
             )
             .chain(
-                atomos_config::ingress::held(&attachments)
+                atomos_config::ingress::held(&attachments, &cards)
                     .iter()
                     .map(|held| systemd::keeping(&held.unit)),
             )
+            .chain(devices.iter().map(|device| systemd::upholding(device)))
+            .chain((!cards.is_empty()).then(|| Place::path(NAMING)))
             .fold(step, Step::writes)
             .bounded(ROOM)
             .writes(Place::path(OBJECT))
             .writes(Place::path(VLAN_OFFLOADS[0]))
             .writes(Place::path(VLAN_OFFLOADS[1]))
-            .writes(Place::path(FOLLOWING))
             .with("attachments", said.join(" "))
+            .with("cards", cards.join(" "))
             .with("sources", hex::encode(sources_hash()));
         Ok(vec![step])
     }
@@ -295,6 +328,7 @@ impl Ingress {
     /// so that a kept result is one this record admitted.
     fn laid(step: &Step, build: &mut Build<'_>, compiler: &Compiler<'_>) -> Result<(), Error> {
         let attachments = attachments_of(step)?;
+        let cards = cards_of(step, &attachments)?;
         let Some(facility) = build.sandbox.facility() else {
             return Err(unsupported(
                 "this build gives no build facility, which the XDP program is compiled in \
@@ -344,7 +378,7 @@ impl Ingress {
             (ids.uid, ids.gid),
             "The XDP ingress program's pins",
         )?;
-        for service in units(&attachments) {
+        for service in units(&attachments, &cards)? {
             systemd::install(build.image, ID, &service)?;
         }
         // Each network's unit upheld by its interface's device: started
@@ -357,6 +391,17 @@ impl Ingress {
                 "the ingress program protects a network whenever its interface is there",
             )?;
         }
+        // Each card of a bond's unit upheld by the card's device, by the
+        // name udev gives it: started whenever the card is there and the
+        // unit is not.
+        for socket in &cards {
+            systemd::upheld(
+                build.image,
+                &card_device_of(&attachments, socket)?,
+                &card_instance(&card_name_of(&attachments, socket)?),
+                "the ingress program judges a card of a bond whenever the card is there",
+            )?;
+        }
         // The program loaded, and the boot's assessment passed: what a
         // version on trial falls back without.
         let failed = systemd::Failed::declared(step)?;
@@ -366,15 +411,20 @@ impl Ingress {
         // Nobody takes the program off a port while the machine runs: each
         // unit whose stop would is kept on (decision 0086 as amended
         // 2026-12-24).
-        for held in atomos_config::ingress::held(&attachments) {
+        for held in atomos_config::ingress::held(&attachments, &cards) {
             systemd::kept_on(build.image, &held.unit)?;
+        }
+        if cards.is_empty() {
+            return Ok(());
         }
         systemfile::install(
             build.image,
             &SystemFile {
-                path: FOLLOWING.to_owned(),
-                contents: following(&attachments),
-                because: "the ingress program follows an interface that appears anew".to_owned(),
+                path: NAMING.to_owned(),
+                contents: naming(&attachments, &cards)?,
+                because: "each card of a bond the ingress program judges is found by its socket \
+                          and named by its network and its number"
+                    .to_owned(),
             },
         )
     }
@@ -452,14 +502,49 @@ fn attachments_of(step: &Step) -> Result<Vec<Attachment>, Error> {
         .collect()
 }
 
+/// The cards of bonds the step names, each by its socket: none where the
+/// machine has no bond the program is attached for.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a step with none said, or a card that is no
+/// socket or that no attachment arrives on, which the planner does not
+/// produce.
+fn cards_of(step: &Step, attachments: &[Attachment]) -> Result<Vec<String>, Error> {
+    let Some(said) = step.inputs.get("cards") else {
+        return Err(unsupported(
+            "a step with no cards in it, not even none, which the planner does not produce"
+                .to_owned(),
+        ));
+    };
+    said.split_whitespace()
+        .map(|socket| {
+            let arrives = attachments
+                .iter()
+                .any(|attachment| attachment.sockets.iter().any(|on| on == socket));
+            if socket_named(socket) && arrives {
+                Ok(socket.to_owned())
+            } else {
+                Err(unsupported(format!(
+                    "the card `{socket}`, which is no socket that a network the program is \
+                     attached for arrives on: the planner does not produce it"
+                )))
+            }
+        })
+        .collect()
+}
+
 /// The units of `attachments`: the one that loads the program, one for
-/// each network that attaches it, one for each network the machine's
-/// binding gives a card that waits for its bond's cards before, the one
-/// that assesses the boot, and --
-/// where DHCP is limited -- the one that tells it the clients that hold a
-/// lease.
-#[must_use]
-pub fn units(attachments: &[Attachment]) -> Vec<Service> {
+/// each network that attaches it, one for each card of a bond of `cards`
+/// that judges the bond's networks on it, the one that assesses the boot,
+/// and -- where DHCP is limited -- the one that tells it the clients that
+/// hold a lease.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a card that is no socket, or that no network
+/// of `attachments` arrives on, which names no device ([`card_device`]).
+pub fn units(attachments: &[Attachment], cards: &[String]) -> Result<Vec<Service>, Error> {
     let served: Vec<&Attachment> = attachments
         .iter()
         .filter(|attachment| attachment.protections.contains(&Protection::Dhcp))
@@ -472,18 +557,19 @@ pub fn units(attachments: &[Attachment]) -> Vec<Service> {
         wanted.push(CLIENTS.to_owned());
     }
     let mut out = vec![loader(wanted)];
-    out.extend(attachments.iter().map(attaching));
     out.extend(
         attachments
             .iter()
-            .filter(|attachment| !attachment.sockets.is_empty())
-            .map(joining),
+            .map(|attachment| attaching(attachment, attachments, cards)),
     );
+    for socket in cards {
+        out.push(carding(socket, attachments)?);
+    }
     out.push(assessing(attachments));
     if !served.is_empty() {
         out.push(clients(&served));
     }
-    out
+    Ok(out)
 }
 
 /// What a program of the ingress's that holds `CAP_BPF` is: a oneshot that
@@ -548,28 +634,32 @@ fn loader(wanted: Vec<String>) -> Service {
 /// network's interface is there -- bound to its device, stopped whenever
 /// it goes; its statement in a runtime directory of its own, which systemd
 /// takes away with the unit. Stopped and started again with the program's
-/// loader. Where the machine's binding gives the network a card, it wants
-/// and comes after the network's wait for its bond's cards ([`joining`]),
-/// which holds no capability; it waits for nothing itself, and has no
-/// address family: its links are the `bpf` call's. Its reload attaches the network again in place -- the program
-/// takes away the entries of interfaces its frames no longer arrive on and
-/// links the ones they now do (`reattach`) -- with no moment between a
-/// detach and an attach where the network goes unprotected. A reload that
-/// fails stops nothing, its Kea serving on; the program says so at the
-/// journal's error level, where a failed start fails the unit and leaves
-/// its Kea unstarted.
-fn attaching(attachment: &Attachment) -> Service {
-    let said = attachment.to_string();
+/// loader. On a bond, after the units of its cards among `cards`: where
+/// they start with it, the network is stated, and its Kea started, only
+/// once each card's start has ended -- judged, or failed and to be started
+/// again; `After=` orders the starts and waits for no run that is to come.
+/// Those cards are told it as it starts and as it stops, by their sockets,
+/// so that it leaves what their units judge on them, and nothing on
+/// another card. A failed start fails the unit and leaves its Kea
+/// unstarted.
+fn attaching(attachment: &Attachment, attachments: &[Attachment], cards: &[String]) -> Service {
     let interface = &attachment.interface;
     let name = instance(interface);
-    let joined: Vec<String> = if attachment.sockets.is_empty() {
-        Vec::new()
-    } else {
-        vec![cards(interface)]
-    };
+    let mut after = vec![UNIT.to_owned(), device(interface)];
+    after.extend(
+        cards
+            .iter()
+            .filter(|socket| attachment.sockets.contains(socket))
+            .filter_map(|socket| card_name(attachments, socket))
+            .map(|card| card_instance(&card)),
+    );
+    let attach = network_words("attach", attachment, cards);
+    let argv: Vec<&str> = attach.iter().map(String::as_str).collect();
+    let stop = std::iter::once(PROGRAM.to_owned())
+        .chain(network_words("detach", attachment, cards))
+        .collect();
     let mut service = pinned(ProgramManifest {
-        stop_after: vec![vec![PROGRAM.to_owned(), "detach".to_owned(), said.clone()]],
-        reload: vec![PROGRAM.to_owned(), "reattach".to_owned(), said.clone()],
+        stop_after: vec![stop],
         directories: atomos_program_manifest::Directories {
             runtime: vec![format!(
                 "{}/{interface}",
@@ -580,57 +670,113 @@ fn attaching(attachment: &Attachment) -> Service {
         ..privileged(
             name.trim_end_matches(".service"),
             &format!("Protect {interface} by the XDP ingress program"),
-            &["attach", &said],
+            &argv,
             Network::Interfaces,
         )
     });
     service.requires = vec![UNIT.to_owned()];
     service.bound_to = vec![device(interface)];
-    service.wants.clone_from(&joined);
-    service.after = [vec![UNIT.to_owned(), device(interface)], joined].concat();
+    service.after = after;
     service.part_of = vec![UNIT.to_owned()];
     service
 }
 
-/// The unit that waits for the cards of the bond the network of
-/// `attachment` is on (`atomos-ingress join`), before the network's unit
-/// attaches the program: a oneshot that stays active once it has exited, as
-/// the account that owns the pins, with no capability at all, in the
-/// machine's network namespace with netlink alone -- the kernel's
-/// announcements of its links and their dumps, which need no capability
-/// (decision 0086, REQ-FIREWALL-214). Bound to the interface's device and
-/// after it, as the network's unit is. A card missing at the wait's end is
-/// said; the wait failing fails this unit alone, and the network's unit,
-/// which only wants it, attaches all the same. Part of the network's unit:
-/// a oneshot that stays active is not run again by a `Wants=`, so the
-/// network's restart -- a card plugged in again ([`following`]), a claim's
-/// breaker or mend -- restarts the wait with it, and the attach, ordered
-/// after it, comes once the bond holds its cards again.
-fn joining(attachment: &Attachment) -> Service {
-    let said = attachment.to_string();
-    let interface = &attachment.interface;
-    let name = cards(interface);
-    let mut service = Service::declared(ProgramManifest {
-        kind: Kind::Standing,
-        restart: Restart::Never,
-        user: User::Fixed(ACCOUNT.to_owned()),
-        limits: atomos_program_manifest::Limits {
-            memory: Some("64M".to_owned()),
-            tasks: Some(4),
-            ..atomos_program_manifest::Limits::default()
+/// The unit that judges every network of `attachments` on the bond whose
+/// card is `socket` on the card, named by the card's name ([`card_name`]),
+/// which its program is given and looks the socket up by, in the machine's
+/// network namespace, once
+/// the program is loaded and the card is there -- bound to the card's
+/// device by the name udev gives it ([`NAMING`]), stopped whenever it
+/// goes, what it made taken away as it stops; a run that found no card yet
+/// started again ([`CARD_BACKOFF`]), and a refused one done, its refusal
+/// stated in a runtime directory of its own, which goes with the unit.
+/// The networks' units state their protection. Stopped and started again
+/// with the program's loader.
+fn carding(socket: &str, attachments: &[Attachment]) -> Result<Service, Error> {
+    let on: Vec<String> = attachments
+        .iter()
+        .filter(|attachment| attachment.sockets.iter().any(|named| named == socket))
+        .map(ToString::to_string)
+        .collect();
+    let card = card_name_of(attachments, socket)?;
+    let mut argv = vec!["attach-card", card.as_str()];
+    argv.extend(on.iter().map(String::as_str));
+    let stop = [PROGRAM, "detach-card", card.as_str()]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(on.iter().cloned())
+        .collect();
+    let name = card_instance(&card);
+    let mut service = pinned(ProgramManifest {
+        stop_after: vec![stop],
+        restart: Restart::Backing(CARD_BACKOFF),
+        refused_status: Some(CARD_REFUSED),
+        directories: Directories {
+            runtime: vec![format!("{}/{card}", CARDS.trim_start_matches("/run/"))],
+            ..Directories::default()
         },
-        ..ProgramManifest::new(
+        ..privileged(
             name.trim_end_matches(".service"),
-            format!("Wait for the cards of the bond {interface} is on"),
+            &format!(
+                "Judge the networks on a bond on its card {socket} by the XDP ingress program"
+            ),
+            &argv,
+            Network::Interfaces,
         )
-        .program(&atomos_programs::INGRESS, &["join", &said])
-        .reaching(Network::Kernel)
+    });
+    service.requires = vec![UNIT.to_owned()];
+    let device = card_device_of(attachments, socket)?;
+    service.bound_to = vec![device.clone()];
+    service.after = vec![UNIT.to_owned(), device];
+    service.part_of = vec![UNIT.to_owned()];
+    Ok(service)
+}
+
+/// The units systemd has for the devices of `cards`, in their order
+/// ([`card_device_of`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a card that names no device.
+fn card_devices(attachments: &[Attachment], cards: &[String]) -> Result<Vec<String>, Error> {
+    cards
+        .iter()
+        .map(|socket| card_device_of(attachments, socket))
+        .collect()
+}
+
+/// The name of the card `socket` among `attachments` ([`card_name`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a socket that is none, that no network of
+/// `attachments` arrives on, or whose first network's name makes no card's
+/// name, which the planner does not produce.
+fn card_name_of(attachments: &[Attachment], socket: &str) -> Result<String, Error> {
+    card_name(attachments, socket)
+        .filter(|name| socket_named(socket) && card_device(name).is_some())
+        .ok_or_else(|| {
+            unsupported(format!(
+                "the card `{socket}`, which is no socket a network the program is attached for \
+                 arrives on by a name that makes a card's: the planner does not produce it"
+            ))
+        })
+}
+
+/// The unit systemd has for the device of the card `socket`, by its name
+/// among `attachments` ([`card_device`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] as [`card_name_of`].
+fn card_device_of(attachments: &[Attachment], socket: &str) -> Result<String, Error> {
+    let name = card_name_of(attachments, socket)?;
+    card_device(&name).ok_or_else(|| {
+        unsupported(format!(
+            "the card `{socket}`, whose name `{name}` names no device: the planner does not \
+             produce it"
+        ))
     })
-    .in_layer(Layer::Network);
-    service.bound_to = vec![device(interface)];
-    service.after = vec![device(interface)];
-    service.part_of = vec![instance(interface)];
-    service
 }
 
 /// The unit that assesses the boot (`atomos-ingress assess`): once every
@@ -728,39 +874,41 @@ fn clients(served: &[&Attachment]) -> Service {
     service
 }
 
-/// The rule that reloads a network's unit whenever a card it arrives on
-/// appears while the network's interface is there and is not the card
-/// itself -- by the identity the machine's binding gives the card: its
-/// hardware address, or its PCI slot, an ancestor's. A bond's card plugged
-/// in again is no new interface of the bond's, which stays and keeps the
-/// unit up, and the program, judging the bond's networks on its cards, is
-/// attached to the card anew by the unit's reload, which attaches the
-/// network again in place ([`attaching`]): the unit is kept on while the
-/// machine runs, and systemd refuses it a restart asked from outside as it
-/// refuses a stop ([`systemd::kept_on`]). The interface's own appearance is
-/// its device's to answer ([`systemd::upheld`]): a `systemctl` run from a
-/// rule runs while udev still handles the event, before systemd has the
-/// device, and a start then fails its binding (the router's boot,
-/// 2026-12-16).
-fn following(attachments: &[Attachment]) -> String {
+/// The rules that find each card of `cards` by its socket and name it by
+/// its name among `attachments` ([`card_name`]), as an alias of its
+/// device's unit ([`card_device`]) at every event of the card's but its
+/// going: a card on a PCI slot found by the slot, an ancestor of its device; one
+/// by its hardware address by the address it came with -- the one it has,
+/// while no bond holds it, or the one a bond keeps of it
+/// (`bonding_slave/perm_hwaddr`), since a bond gives each card it holds the
+/// bond's, which is another card's. Only a card is named, an interface with
+/// a device beneath it: a bond and a VLAN take a card's address as theirs.
+/// A rule of udev's names; none of these runs anything.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] as [`card_name_of`].
+fn naming(attachments: &[Attachment], cards: &[String]) -> Result<String, Error> {
     let mut out = String::new();
-    for attachment in attachments {
-        let interface = &attachment.interface;
-        let unit = instance(interface);
-        for socket in &attachment.sockets {
-            let card = socket.strip_prefix("pci-").map_or_else(
-                || format!("ATTR{{address}}==\"{socket}\""),
-                |slot| format!("KERNELS==\"{slot}\""),
-            );
-            let _ = writeln!(
+    for socket in cards {
+        let name = card_name_of(attachments, socket)?;
+        let alias = format!("ENV{{SYSTEMD_ALIAS}}+=\"{}\"", card_alias(&name));
+        let event = "SUBSYSTEM==\"net\", ACTION!=\"remove\"";
+        let _ = match socket.strip_prefix("pci-") {
+            Some(slot) => writeln!(
                 out,
-                "ACTION==\"add\", SUBSYSTEM==\"net\", {card}, NAME!=\"{interface}\", \
-                 TEST==\"/sys/class/net/{interface}\", \
-                 RUN+=\"/usr/bin/systemctl --no-block reload {unit}\""
-            );
-        }
+                "{event}, TEST==\"device\", KERNELS==\"{slot}\", {alias}"
+            ),
+            None => writeln!(
+                out,
+                "{event}, TEST==\"device\", TEST!=\"bonding_slave\", \
+                 ATTR{{address}}==\"{socket}\", {alias}\n\
+                 {event}, TEST==\"device\", ATTR{{bonding_slave/perm_hwaddr}}==\"{socket}\", \
+                 {alias}"
+            ),
+        };
     }
-    out
+    Ok(out)
 }
 
 /// What the sources hash to: the step says it, so that a change to the
@@ -1086,20 +1234,35 @@ mod tests {
         }
     }
 
-    /// A step that attaches as `attachments` says.
+    /// A step that attaches as `attachments` says, on a machine with no
+    /// bond.
     fn step(attachments: Option<&str>) -> Step {
-        // As the planner carries it: what a check of the boot's that fails
-        // for good does.
-        let step = crate::systemd::Failed::Said.carry(Step::new(
-            ID,
-            "Compile the XDP ingress program",
-            LIMIT,
-        ));
+        let step = bare();
         match attachments {
-            Some(attachments) => step.with("attachments", attachments),
+            Some(attachments) => step.with("attachments", attachments).with("cards", ""),
             None => step,
         }
     }
+
+    /// A step that attaches as `attachments` says, with the cards of bonds
+    /// `cards`.
+    fn carded(attachments: &str, cards: &str) -> Step {
+        bare().with("attachments", attachments).with("cards", cards)
+    }
+
+    /// A step as the planner carries it, with nothing said: what a check of
+    /// the boot's that fails for good does.
+    fn bare() -> Step {
+        crate::systemd::Failed::Said.carry(Step::new(ID, "Compile the XDP ingress program", LIMIT))
+    }
+
+    /// The bond `trunk` of a card by its address and one by its slot, its
+    /// own network and a VLAN on it.
+    const TRUNK: &str = "3:trunk+52:54:00:00:00:08+pci-0000:00:09.0=early,storm \
+                         4:guests/20+52:54:00:00:00:08+pci-0000:00:09.0=early";
+
+    /// Its cards.
+    const TRUNK_CARDS: &str = "52:54:00:00:00:08 pci-0000:00:09.0";
 
     /// The SHA-256 of `object`, in hexadecimal.
     fn digest(object: &[u8]) -> String {
@@ -1234,22 +1397,16 @@ mod tests {
         }
         // Each network's: attached for it, after the program and its
         // interface, bound to the interface, stopped and started again with
-        // the program, and attached again in place by a reload.
+        // the program; no reload.
         let attaching = text("/etc/systemd/system/atomos-ingress@voice.service");
         for line in [
             "\nExecStart=/usr/lib/atomos/atomos-ingress attach \
-             2:voice/30+52:54:00:00:00:07=early\n",
-            "\nExecReload=/usr/lib/atomos/atomos-ingress reattach \
              2:voice/30+52:54:00:00:00:07=early\n",
             "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach \
              2:voice/30+52:54:00:00:00:07=early\n",
             "\nRequires=atomos-ingress.service\n",
             "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
-            // After the wait for its bond's cards, which a network the
-            // machine's binding gives a card has (REQ-FIREWALL-214).
-            "\nWants=atomos-ingress-cards@voice.service\n",
-            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device \
-             atomos-ingress-cards@voice.service\n",
+            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-voice.device\n",
             "\nPartOf=atomos-ingress.service\n",
             "\nRuntimeDirectory=atomos-ingress/protected/voice\n",
             "\nRestrictAddressFamilies=none\n",
@@ -1257,6 +1414,7 @@ mod tests {
             assert!(attaching.contains(line), "{line:?} in:\n{attaching}");
         }
         assert!(!attaching.contains("PrivateNetwork=yes"), "{attaching}");
+        assert!(!attaching.contains("ExecReload="), "{attaching}");
         // The pins' file system, the account's, under the name the derivation
         // of what holds the program keeps on.
         let mount = text(&format!(
@@ -1270,10 +1428,9 @@ mod tests {
                 .any(|line| line.starts_with("atomos-ingress:")),
             "the account"
         );
-        let rule = text(super::FOLLOWING);
         // Its interface's appearance is its device's to answer: the device
-        // upholds the unit, and no rule runs a start as udev handles it.
-        assert!(!rule.contains("NAME==\"lan\""), "{rule}");
+        // upholds the unit. No card is a bond's: udev is given no rule.
+        assert_eq!(image.read(super::NAMING), None);
         for interface in ["lan", "voice"] {
             let upholding = text(&atomos_ingress_definition::units::upholding(interface));
             assert!(
@@ -1284,18 +1441,6 @@ mod tests {
                     .ends_with(&format!("\nUpholds=atomos-ingress@{interface}.service\n")),
                 "{upholding}"
             );
-        }
-        // A card a network arrives on, by its slot or its address: the unit
-        // reloaded -- attached again in place, a restart being refused it --
-        // where the network's interface is there and is not the card.
-        for line in [
-            "KERNELS==\"0000:00:03.0\", NAME!=\"lan\", TEST==\"/sys/class/net/lan\", \
-             RUN+=\"/usr/bin/systemctl --no-block reload atomos-ingress@lan.service\"",
-            "ATTR{address}==\"52:54:00:00:00:07\", NAME!=\"voice\", \
-             TEST==\"/sys/class/net/voice\", \
-             RUN+=\"/usr/bin/systemctl --no-block reload atomos-ingress@voice.service\"",
-        ] {
-            assert!(rule.contains(line), "{line:?} in:\n{rule}");
         }
         for path in super::VLAN_OFFLOADS {
             assert_eq!(image.read(path), Some(super::VLAN_OFFLOAD_TEXT.as_bytes()));
@@ -1317,42 +1462,185 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
     #[test]
-    fn a_network_s_wait_for_its_bond_s_cards_holds_no_capability() {
+    fn each_network_on_a_bond_is_ordered_after_its_cards_units_and_told_their_sockets() {
         let workshop = Workshop::default();
         let (done, image) = ran(
             Some(&workshop),
-            &step(Some(
-                "1:lan+pci-0000:00:03.0=early,dhcp@192.168.10.0 \
-                 2:voice/30+52:54:00:00:00:07=early",
-            )),
+            &carded(&format!("1:lan=early {TRUNK}"), TRUNK_CARDS),
         );
         done.expect("the step runs");
         let text = |path: &str| {
             String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
                 .into_owned()
         };
-        // The wait for the bond's cards: no capability, netlink alone, in
-        // the machine's network namespace, bound to the interface.
-        let joining = text("/etc/systemd/system/atomos-ingress-cards@voice.service");
-        for line in [
-            "\nExecStart=/usr/lib/atomos/atomos-ingress join \
-             2:voice/30+52:54:00:00:00:07=early\n",
-            "\nType=oneshot\n",
-            "\nRemainAfterExit=yes\n",
-            "\nUser=atomos-ingress\n",
-            "\nCapabilityBoundingSet=\n",
-            "\nRestrictAddressFamilies=AF_NETLINK\n",
-            "\nBindsTo=sys-subsystem-net-devices-voice.device\n",
-            "\nAfter=sys-subsystem-net-devices-voice.device\n",
-            // Restarted with the network's unit, which a `Wants=` of a
-            // oneshot that stays active would not do.
-            "\nPartOf=atomos-ingress@voice.service\n",
-        ] {
-            assert!(joining.contains(line), "{line:?} in:\n{joining}");
+        // Each network on the bond after its cards' units, and told them as
+        // it starts and stops, so that it leaves what they judge; one on no
+        // bond after none, and told none.
+        for (attachment, network) in TRUNK.split_whitespace().zip(["trunk", "guests"]) {
+            let attaching = text(&format!(
+                "/etc/systemd/system/atomos-ingress@{network}.service"
+            ));
+            for line in [
+                format!(
+                    "\nAfter=atomos-ingress.service sys-subsystem-net-devices-{network}.device \
+                     atomos-ingress-card@trunk-1.service atomos-ingress-card@trunk-2.service\n"
+                ),
+                format!(
+                    "\nExecStart=/usr/lib/atomos/atomos-ingress attach {attachment} \
+                     {TRUNK_CARDS}\n"
+                ),
+                format!(
+                    "\nExecStopPost=/usr/lib/atomos/atomos-ingress detach {attachment} \
+                     {TRUNK_CARDS}\n"
+                ),
+            ] {
+                assert!(attaching.contains(&line), "{line:?} in:\n{attaching}");
+            }
         }
-        assert!(!joining.contains("PrivateNetwork=yes"), "{joining}");
-        assert!(!joining.contains("\nSystemCallFilter=bpf\n"), "{joining}");
+        let lan = text("/etc/systemd/system/atomos-ingress@lan.service");
+        for line in [
+            "\nAfter=atomos-ingress.service sys-subsystem-net-devices-lan.device\n",
+            "\nExecStart=/usr/lib/atomos/atomos-ingress attach 1:lan",
+        ] {
+            assert!(lan.contains(line), "{line:?} in:\n{lan}");
+        }
+        assert!(
+            lan.lines()
+                .filter(|line| line.contains("atomos-ingress attach ")
+                    || line.contains("atomos-ingress detach "))
+                .all(|line| line.split_whitespace().count() == 3),
+            "{lan}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn each_card_of_a_bond_is_judged_by_a_unit_of_its_own_that_its_device_upholds() {
+        let workshop = Workshop::default();
+        let (done, image) = ran(
+            Some(&workshop),
+            &carded(&format!("1:lan=early {TRUNK}"), TRUNK_CARDS),
+        );
+        done.expect("the step runs");
+        let text = |path: &str| {
+            String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}")))
+                .into_owned()
+        };
+        // Each card's, named by the bond's first network and the card's
+        // number there: the bond's networks judged on it, bound to the
+        // card's device by the name udev gives it, stopped and started
+        // again with the program.
+        let card = text("/etc/systemd/system/atomos-ingress-card@trunk-2.service");
+        let trunk = TRUNK.split_whitespace().collect::<Vec<_>>().join(" ");
+        for line in [
+            format!("\nExecStart=/usr/lib/atomos/atomos-ingress attach-card trunk-2 {trunk}\n"),
+            format!("\nExecStopPost=/usr/lib/atomos/atomos-ingress detach-card trunk-2 {trunk}\n"),
+            "\nType=oneshot\n".to_owned(),
+            "\nRemainAfterExit=yes\n".to_owned(),
+            "\nUser=atomos-ingress\n".to_owned(),
+            "\nRequires=atomos-ingress.service\n".to_owned(),
+            "\nBindsTo=sys-subsystem-net-atomos\\x2dcards-trunk\\x2d2.device\n".to_owned(),
+            "\nAfter=atomos-ingress.service sys-subsystem-net-atomos\\x2dcards-trunk\\x2d2.device\n"
+                .to_owned(),
+            "\nPartOf=atomos-ingress.service\n".to_owned(),
+            // The `bpf` call its one way to the kernel: no address family,
+            // netlink none, beside its capabilities (decision 0086).
+            "\nRestrictAddressFamilies=none\n".to_owned(),
+            // A run inside a bond's taking of the card, which finds no card
+            // by its socket, alone is started again, within systemd's limit;
+            // a refused one is done, its refusal stated where it lasts as
+            // long as the unit.
+            "\nRestart=no\n".to_owned(),
+            "\nRestartForceExitStatus=75\n".to_owned(),
+            "\nRestartSec=200ms\n".to_owned(),
+            "\nRestartSteps=5\n".to_owned(),
+            "\nRestartMaxDelaySec=30s\n".to_owned(),
+            "\nSuccessExitStatus=3\n".to_owned(),
+            // Its directory by its name, which needs no escape.
+            "\nRuntimeDirectory=atomos-ingress/cards/trunk-2\n".to_owned(),
+        ] {
+            assert!(card.contains(&line), "{line:?} in:\n{card}");
+        }
+        // No start limit of its own, and the loader does not want it: its
+        // device upholds it, where the card is there.
+        assert!(!card.contains("StartLimitIntervalSec="), "{card}");
+        let loader = text("/etc/systemd/system/atomos-ingress.service");
+        assert!(!loader.contains("atomos-ingress-card@"), "{loader}");
+        for name in ["trunk-1", "trunk-2"] {
+            let upholding =
+                text(&atomos_ingress_definition::units::card_upholding(name).expect("a name"));
+            assert!(
+                upholding.starts_with(
+                    "# Written by atomos: the ingress program judges a card of a bond whenever \
+                     the card is there.\n"
+                ) && upholding
+                    .ends_with(&format!("\nUpholds=atomos-ingress-card@{name}.service\n")),
+                "{upholding}"
+            );
+            // Its stop takes the program off the card: kept on, as every
+            // unit whose stop does (decision 0086 as amended 2026-12-24).
+            let kept = text(&format!(
+                "/etc/systemd/system/atomos-ingress-card@{name}.service.d/10-atomos-kept-on.conf"
+            ));
+            assert!(
+                kept.ends_with("\nRefuseManualStop=yes\nIgnoreOnIsolate=yes\n"),
+                "{kept}"
+            );
+        }
+        // udev finds each card by its socket and names it by its name, and
+        // runs nothing: by its slot; by its address, its own while no bond
+        // holds it, the one it came with once one does.
+        let rules = text(super::NAMING);
+        let alias = |name: &str| {
+            format!("ENV{{SYSTEMD_ALIAS}}+=\"/sys/subsystem/net/atomos-cards/{name}\"")
+        };
+        assert_eq!(
+            rules
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .collect::<Vec<_>>(),
+            [
+                format!(
+                    "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
+                     TEST!=\"bonding_slave\", ATTR{{address}}==\"52:54:00:00:00:08\", {}",
+                    alias("trunk-1")
+                ),
+                format!(
+                    "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
+                     ATTR{{bonding_slave/perm_hwaddr}}==\"52:54:00:00:00:08\", {}",
+                    alias("trunk-1")
+                ),
+                format!(
+                    "SUBSYSTEM==\"net\", ACTION!=\"remove\", TEST==\"device\", \
+                     KERNELS==\"0000:00:09.0\", {}",
+                    alias("trunk-2")
+                ),
+            ],
+            "{rules}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_step_whose_cards_are_unsaid_or_arrive_nowhere_is_refused() {
+        let workshop = Workshop::default();
+        let unsaid = bare().with("attachments", "1:lan=early");
+        assert!(said(ran(Some(&workshop), &unsaid).0).contains("no cards in it"));
+        for card in ["52:54:00:00:00:09", "trunk"] {
+            assert!(
+                said(ran(Some(&workshop), &carded(TRUNK, card)).0)
+                    .contains(&format!("the card `{card}`, which is no socket")),
+                "{card}"
+            );
+        }
+        // Nor does what is no socket name a card's device.
+        assert!(super::card_device_of(&[], "trunk").is_err_and(|error| {
+            error
+                .to_string()
+                .contains("which is no socket a network the program is attached for arrives on")
+        }));
     }
 
     #[test]
@@ -1754,14 +2042,22 @@ mod tests {
         /// What holds the program (`atomos_config::ingress::held`) is,
         /// for any networks it is attached for, every unit of the module's
         /// whose stop runs what takes the program off a port -- the
-        /// loader's unload, each network's detach -- and the file system
+        /// loader's unload, each network's detach, each card's of a bond
+        /// `detach-card` -- and the file system
         /// the pins are in, whose unmount takes every pin; no other unit,
         /// and none twice.
         #[test]
         fn what_holds_the_program_is_every_unit_whose_stop_takes_it_away(
             interfaces in proptest::collection::btree_set("[a-z][a-z0-9]{0,8}", 1..6),
             served in proptest::collection::vec(proptest::bool::ANY, 6),
+            bonded in proptest::bool::ANY,
         ) {
+            // The first network on a bond of two cards, or none.
+            let cards: Vec<String> = if bonded {
+                vec!["52:54:00:00:00:01".to_owned(), "pci-0000:00:09.0".to_owned()]
+            } else {
+                Vec::new()
+            };
             let attachments: Vec<atomos_ingress_definition::attachment::Attachment> = interfaces
                 .iter()
                 .zip(1_u32..)
@@ -1772,11 +2068,16 @@ mod tests {
                     } else {
                         String::new()
                     };
-                    atomos_ingress_definition::attachment::read(&format!("{number}:{interface}=early{dhcp}"))
-                        .expect("an attachment")
+                    let on = if number == 1 {
+                        cards.iter().fold(String::new(), |on, socket| on + "+" + socket)
+                    } else {
+                        String::new()
+                    };
+                    let written = format!("{number}:{interface}{on}=early{dhcp}");
+                    atomos_ingress_definition::attachment::read(&written).expect("an attachment")
                 })
                 .collect();
-            let held: Vec<String> = atomos_config::ingress::held(&attachments)
+            let held: Vec<String> = atomos_config::ingress::held(&attachments, &cards)
                 .into_iter()
                 .map(|held| held.unit)
                 .collect();
@@ -1784,7 +2085,8 @@ mod tests {
             unique.sort();
             unique.dedup();
             proptest::prop_assert_eq!(unique.len(), held.len());
-            let mut taking: Vec<String> = super::units(&attachments)
+            let mut taking: Vec<String> = super::units(&attachments, &cards)
+                .expect("the units")
                 .into_iter()
                 .filter(|service| !service.program.stop_after.is_empty())
                 .map(|service| format!("{}.service", service.program.name))
@@ -1793,7 +2095,7 @@ mod tests {
             taking.sort();
             proptest::prop_assert_eq!(unique, taking);
             // Where it is attached nowhere, nothing of it runs to hold.
-            proptest::prop_assert!(atomos_config::ingress::held(&[]).is_empty());
+            proptest::prop_assert!(atomos_config::ingress::held(&[], &[]).is_empty());
         }
     }
 }

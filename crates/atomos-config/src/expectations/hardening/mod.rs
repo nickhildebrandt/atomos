@@ -335,17 +335,13 @@ pub const THREATS_SETS_EXPOSURE: u32 = 20;
 pub const INGRESS_EXPOSURE: u32 = 15;
 
 /// The ceiling for `atomos-ingress@<network>.service`, which attaches the
-/// program for a network: as the loader's, in the machine's network
-/// namespace with no address family, scoring 1.6; 1.9 the ceiling.
+/// program for a network, and for `atomos-ingress-card@<network>-<number>.service`,
+/// which judges a bond's networks on its card: as the loader's, in the
+/// machine's network namespace with no address family, scoring 1.6; 1.9
+/// the ceiling. The two are confined alike, every directive
+/// `systemd-analyze security` weighs the same (the unit module's
+/// `privileged` shape, `crates/atomos-modules/src/ingress.rs`).
 pub const INGRESS_ATTACH_EXPOSURE: u32 = 19;
-
-/// The ceiling for `atomos-ingress-cards@<network>.service`, which waits
-/// for the cards of the bond a network is on before its unit attaches the
-/// program (REQ-FIREWALL-214): the account that owns the pins with no
-/// capability, in the machine's network namespace with netlink alone,
-/// scoring 1.2 (systemd 257, `systemd-analyze security --offline`,
-/// 2026-12-25); 1.5 the ceiling.
-pub const INGRESS_CARDS_EXPOSURE: u32 = 15;
 
 /// The ceiling for `atomos-ingress-clients.service`, which tells the
 /// program the clients that hold a lease: a user of the moment with no
@@ -1684,6 +1680,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-feeds-sets.service"),
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
+    unprofiled("atomos-ingress-card@*.service"),
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
@@ -2157,20 +2154,19 @@ const ONCE: [&str; 4] = [
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
-/// XDP ingress program's that loads or attaches it and is done (decision
-/// 0086), which `ingress:privilege_unheld` holds to having no process left,
-/// or that waits for a network's bond's cards before it is attached and is
-/// done as well (REQ-FIREWALL-214); or the journal's retention, which its
-/// timer starts every hour; or the unit that lays a cluster's authorities
-/// down before k3s starts, which k3s is part of: stopped, it would stop k3s
-/// with it.
+/// XDP ingress program's that loads or attaches it -- for a network or on a
+/// card of a bond -- and is done (decision 0086), which
+/// `ingress:privilege_unheld` holds to having no process left; or the
+/// journal's retention, which its timer starts every hour; or the unit that
+/// lays a cluster's authorities down before k3s starts, which k3s is part
+/// of: stopped, it would stop k3s with it.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == crate::project::AUTHORITIES_UNIT
         || unit == retention_unit()
         || unit == units::UNIT
         || unit.starts_with("atomos-ingress@")
-        || unit.starts_with("atomos-ingress-cards@")
+        || unit.starts_with("atomos-ingress-card@")
 }
 
 /// The time service's units on a machine of `config` and their ceilings
@@ -2196,10 +2192,9 @@ fn timekeeping(config: &Config) -> Vec<(String, u32)> {
 
 /// The units of the XDP program and the ceiling each is held under, where
 /// there is an interface to attach it to (decision 0086): the one that
-/// loads it, each network's that attaches it, and the one that tells it
-/// the clients that hold a lease, where DHCP is limited; and each
-/// network's wait for its bond's cards, where the machine's binding gives
-/// it one.
+/// loads it, each network's that attaches it, each card's of a bond that
+/// judges the bond's networks on it, and the one that tells it the clients
+/// that hold a lease, where DHCP is limited.
 fn ingress(config: &Config) -> Vec<(String, u32)> {
     let attachments = crate::ingress::attachments(config);
     let mut held = Vec::new();
@@ -2212,10 +2207,10 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
             )
         }));
         held.extend(
-            attachments
+            crate::ingress::cards(config)
                 .iter()
-                .filter(|attachment| !attachment.sockets.is_empty())
-                .map(|attachment| (units::cards(&attachment.interface), INGRESS_CARDS_EXPOSURE)),
+                .filter_map(|socket| units::card_name(&attachments, socket))
+                .map(|name| (units::card_instance(&name), INGRESS_ATTACH_EXPOSURE)),
         );
     }
     if attachments

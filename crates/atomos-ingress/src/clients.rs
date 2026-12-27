@@ -520,9 +520,8 @@ mod tests {
             pins: root.join("bpf"),
             interfaces: root.join("net"),
             protected: root.join("protected"),
+            cards: root.join("cards"),
             packets: root.join("packet"),
-            settling: std::time::Duration::ZERO,
-            links: Context::of_the_machine().links,
             kea: root.join("kea"),
         }
     }

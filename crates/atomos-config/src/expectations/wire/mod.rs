@@ -1030,9 +1030,6 @@ fn check(check: &Check) -> Vec<String> {
             interface,
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
-        Check::IngressBondCard { interface } => {
-            vec!["xdp-bond-card".to_owned(), interface.clone()]
-        }
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),

@@ -349,6 +349,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // held back from it, and to serve again once released: a test of
         // the machine's own runs it, in the QEMU test of the gateway alone.
         Some(ingress::HELD_BACK) => exited(ingress::HELD_BACK, ingress::held_back(rest)),
+        // A card of a bond taken off its bus and found again, judged by its
+        // own unit -- first while the kernel refuses the unit's run: a test
+        // of the machine's own runs it, in the QEMU test of the router alone.
+        Some(ingress::CARD_RETURNED) => {
+            exited(ingress::CARD_RETURNED, ingress::card_returned(rest))
+        }
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
