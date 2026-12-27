@@ -272,6 +272,7 @@ fn an_image_is_no_machine_to_install_and_is_said_so_before_anything_is_built() {
         for_another_machine: false,
         image: None,
         sector_size: None,
+        unlocking: crate::command_line::arguments::Unlocking::default(),
     };
     let refused =
         super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no machine");
@@ -385,6 +386,7 @@ fn an_installation_beside_another_system_is_refused_before_its_build_where_its_d
         for_another_machine: false,
         image: None,
         sector_size: None,
+        unlocking: crate::command_line::arguments::Unlocking::default(),
     };
     let refused =
         super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
@@ -439,6 +441,7 @@ fn an_installation(
         for_another_machine: false,
         image,
         sector_size: None,
+        unlocking: crate::command_line::arguments::Unlocking::default(),
     }
 }
 
@@ -533,6 +536,7 @@ fn a_finished_build_is_installed_as_it_was_built_and_nothing_is_built() {
             for_another_machine: false,
             image: Some(image),
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         }
     };
     let output = atomos_output::Output::new(false);
@@ -655,6 +659,7 @@ fn installed_onto_two(
         for_another_machine: false,
         image: Some(gw.to_path_buf()),
         sector_size: None,
+        unlocking: crate::command_line::arguments::Unlocking::default(),
     };
     super::command(&asked, true, &atomos_output::Output::new(false))
         .map_err(|error| atomos_error::said(error.as_ref()))
