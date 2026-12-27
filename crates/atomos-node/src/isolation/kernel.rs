@@ -19,15 +19,12 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::time::Duration;
 
 use atomos_netlink::route::KernelNeighbour;
-use atomos_netlink::{Answer, Heard, Requests};
+use atomos_netlink::{Answer, Heard, NLM_F_DUMP, NeighbourMessage, Requests, RouteNetlinkMessage};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use netlink_packet_core::NLM_F_DUMP;
-use netlink_packet_route::RouteNetlinkMessage;
-use netlink_packet_route::neighbour::NeighbourMessage;
 
 /// `RTMGRP_NEIGH`: the group the kernel announces each neighbour added,
 /// changed or removed to (rtnetlink(7)).
@@ -263,15 +260,12 @@ mod tests {
     use std::ops::ControlFlow;
     use std::time::Duration;
 
-    use atomos_netlink::NeighbourState;
-    use atomos_netlink::Requests;
-    use atomos_syscall_process::Errno;
-    use netlink_packet_core::{
-        DoneMessage, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    use atomos_netlink::{
+        AddressFamily, DoneMessage, LinkMessage, NLM_F_DUMP, NLM_F_MULTIPART, NeighbourAddress,
+        NeighbourAttribute, NeighbourMessage, NeighbourState, NetlinkHeader, NetlinkMessage,
+        NetlinkPayload, Requests, RouteNetlinkMessage,
     };
-    use netlink_packet_route::link::LinkMessage;
-    use netlink_packet_route::neighbour::{NeighbourAddress, NeighbourAttribute, NeighbourMessage};
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+    use atomos_syscall_process::Errno;
 
     use super::{Announcements, Error, drained, indexed, neighbours, polled, read, received};
 

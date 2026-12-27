@@ -21,7 +21,12 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 
 use atomos_netlink::route::KernelNeighbour;
-use atomos_netlink::{Heard, NeighbourState, Requests};
+use atomos_netlink::{
+    AddressFamily, Heard, InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo,
+    LinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NeighbourAddress,
+    NeighbourAttribute, NeighbourFlags, NeighbourMessage, NeighbourState, Requests,
+    RouteNetlinkMessage,
+};
 use atomos_node::isolation::evidence::{self, Change, Findings};
 use atomos_node::isolation::kernel::{self, Announcements};
 use atomos_node::isolation::program::{Machine, Observer};
@@ -31,14 +36,6 @@ use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::thread::UnshareFlags;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
-use netlink_packet_route::link::{
-    InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo, LinkMessage,
-};
-use netlink_packet_route::neighbour::{
-    NeighbourAddress, NeighbourAttribute, NeighbourFlags, NeighbourMessage,
-};
-use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 /// The provider's address on every test's network.
 const PROVIDER: Ipv4Addr = Ipv4Addr::new(192, 168, 10, 1);

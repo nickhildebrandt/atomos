@@ -2822,8 +2822,6 @@ dependencies = [
  "hex",
  "liblzma",
  "libtest-mimic",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "tempfile",
  "thiserror",
