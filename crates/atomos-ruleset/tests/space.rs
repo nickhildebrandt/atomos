@@ -13,6 +13,7 @@ use proptest::prelude::*;
 
 fn space() -> Space {
     Space::new(&Boundaries {
+        accounts: Vec::new(),
         names: vec![
             "a".to_owned(),
             "b".to_owned(),
@@ -129,7 +130,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(DIMENSIONS.len(), 21);
+    assert_eq!(DIMENSIONS.len(), 22);
     for (index, dimension) in DIMENSIONS.iter().enumerate() {
         assert_eq!(dimension.index(), index);
         assert_eq!(
@@ -169,6 +170,7 @@ fn atoms_are_a_set_of_atoms_across_words() {
 #[test]
 fn a_pattern_is_every_interface_its_prefix_begins_and_the_atoms_part_them() {
     let space = Space::new(&Boundaries {
+        accounts: Vec::new(),
         names: vec![
             "veth*".to_owned(),
             "eth0".to_owned(),
@@ -255,6 +257,7 @@ proptest! {
     ) {
         let patterns: Vec<String> = prefixes.iter().map(|prefix| format!("{prefix}*")).collect();
         let space = Space::new(&Boundaries {
+        accounts: Vec::new(),
             names: named.iter().chain(&patterns).cloned().collect(),
             intervals: Vec::new(),
         });
@@ -367,6 +370,7 @@ fn point(space: &Space, points: &[(Dimension, u128)]) -> Class {
 /// and a range, each protocol and a port.
 fn speaking() -> Space {
     Space::new(&Boundaries {
+        accounts: Vec::new(),
         names: vec!["private".to_owned(), "uplink".to_owned()],
         intervals: vec![
             (
@@ -459,7 +463,58 @@ fn a_connection_is_said_as_one_packet_a_person_reads() {
         Dimension::Flags,
         space.covering(Dimension::Flags, &[Interval::of(0)]),
     );
-    assert!(said(&space, &flagless).ends_with("(untracked, flags none), in on none"));
+    // What arrives on no interface -- what the machine sends -- says none.
+    assert!(said(&space, &flagless).ends_with("(untracked, flags none)"));
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, no socket,
+/// an account no name is, and each account named, twice and in order.
+/// Oracle: specification (`meta skuid`: the owner of the socket a packet
+/// leaves by, of none where no process opened it).
+#[test]
+fn the_owners_of_sockets_are_atoms_of_their_own_and_a_sent_packet_says_its_owner() {
+    use atomos_ruleset::space::{NO_SOCKET, Owner, UNNAMED_ACCOUNT};
+    let space = Space::new(&Boundaries {
+        accounts: vec![
+            "unbound".to_owned(),
+            "root".to_owned(),
+            "unbound".to_owned(),
+        ],
+        ..Boundaries::default()
+    });
+    assert_eq!(space.size(Dimension::SocketUser), 4);
+    assert_eq!(space.account("unbound"), 2);
+    assert_eq!(space.account("root"), 3);
+    assert_eq!(space.account("nobody"), UNNAMED_ACCOUNT);
+    assert_eq!(space.owner_at(NO_SOCKET), Owner::None);
+    assert_eq!(space.owner_at(UNNAMED_ACCOUNT), Owner::Unnamed);
+    assert_eq!(space.owner_at(2), Owner::Named("unbound".to_owned()));
+    let sent = |atom: usize| {
+        space
+            .everything()
+            .narrowed(
+                Dimension::InputInterface,
+                &Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE),
+            )
+            .narrowed(
+                Dimension::OutputInterface,
+                &Atoms::only(space.size(Dimension::OutputInterface), UNNAMED_INTERFACE),
+            )
+            .narrowed(
+                Dimension::SocketUser,
+                &Atoms::only(space.size(Dimension::SocketUser), atom),
+            )
+            .packet(&space)
+            .to_string()
+    };
+    assert!(
+        sent(2).ends_with("out on an interface the plan does not name, sent by unbound"),
+        "{}",
+        sent(2)
+    );
+    assert!(sent(UNNAMED_ACCOUNT).ends_with(", sent by an account the plan does not name"));
+    assert!(sent(NO_SOCKET).ends_with("out on an interface the plan does not name"));
+    assert_eq!(Owner::None.to_string(), "no process's socket");
 }
 
 /// Verifies: REQ-FIREWALL-3. Technique: equivalence classes, each other

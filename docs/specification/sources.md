@@ -1338,6 +1338,7 @@ entered by the block that adds it.
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
 | M4.199 | - | in force | owed: SCAN, CONTAINER |
 | M4.205 | - | in force | REQ-FIREWALL-215 |
+| M4.215 | - | in force | REQ-FIREWALL-217 |
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |

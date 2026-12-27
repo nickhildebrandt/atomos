@@ -16,6 +16,20 @@ component)
 > among them. `ci/oracles/packages.lock` keeps only those host tools once
 > the image's components come from recipes.
 
+> **Amended 2026-12-27** (block routerplainwall, roadmap M4.215; the
+> coordinator's ruling on its review's first finding): the environment
+> carries the accounts and groups its packages make, as an image that
+> installs them has them -- Unbound's, which the router's ruleset names by
+> `meta skuid`, and nft refuses to load a rule naming an account no
+> `/etc/passwd` line has. The lay step writes them from decision 0026's
+> table of the packages' accounts, for the packages the list pins, into
+> the environment's `accounts` directory, ids given as `adduser --system`
+> gives them; the directory is named by the digest of the list and of
+> decision 0026's tables. They are added after the machine's own
+> accounts in the namespace, not laid over them: an overlay lays a file
+> whole, and an `/etc/passwd` of the environment's would take the person
+> who runs the test out of it.
+
 ## Context
 
 An oracle test asks a real program about what atomos writes for it:
@@ -51,17 +65,21 @@ where they cannot be had.**
 - **Laid out** (`cargo xtask oracles lay`): each package fetched from the
   archive, or from snapshot.debian.org at the list's state once the archive
   has moved on, held to its size and SHA-256, and unpacked by the engine's
-  own extractor into `target/oracles/<digest of the list>`. No maintainer
-  script runs -- the one alternative a claim runs by name, `awk`, is made
-  as mawk's script makes it (the last bullet) -- nothing is set-user-ID,
-  and an unchanged list is laid out once. Everything is the engine's -- the upstream signature check, the
+  own extractor into `target/oracles/<digest of the list and of decision
+  0026's tables>`. No maintainer script runs -- the one alternative a
+  claim runs by name, `awk`, is made as mawk's script makes it (the last
+  bullet), and the accounts and groups the packages make are written
+  from decision 0026's table into the environment's `accounts` -- nothing
+  is set-user-ID, and an unchanged list is laid out once. Everything is the engine's -- the upstream signature check, the
   resolver, the snapshot lookup, the extractor -- so no program is run for
   it (§3).
 - **Laid over** (`atomos_testkit::oracle::laid_over`): a test runs its
   script in `unshare --user --map-root-user --mount`, with the pinned `usr`
-  and `etc` as overlay lower layers above the machine's. The program a test
-  starts is the image's version; the kernel, the test's own files and the
-  machine's other programs are as they were.
+  and `etc` as overlay lower layers above the machine's, and the
+  environment's accounts and groups added after the machine's own
+  `/etc/passwd` and `/etc/group`. The program a test starts is the image's
+  version; the kernel, the test's own files and the machine's other
+  programs are as they were.
 - **Stage 2** (`ci/run-all.sh`): an oracle group marked `pinned` lays the
   list out first, fails where that fails, checks each tool in the pinned
   root, and hands the root to the tests as `ATOMOS_ORACLES`. A test whose
