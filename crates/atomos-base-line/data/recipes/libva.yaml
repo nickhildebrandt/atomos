@@ -21,6 +21,7 @@
 # too (lab, 2026-12-28); the renewal is what names the key's true end,
 # 2028-12-23, by which the watch says when a new key is due.
 name: libva
+project: libva
 version: 2.24.1
 tag: "2.24.1"
 released: 2026-07-08T08:15:58Z
