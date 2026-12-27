@@ -17,9 +17,10 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::Config;
+use crate::error::Location;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
+use crate::schema::{Config, at};
 
 /// Where a client finds the authorities it trusts: the bundle of the
 /// machine's roots, which Debian's `ca-certificates` makes and the trust
@@ -132,11 +133,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// A claim as a kind asked from a machine makes it: the field it is written
-/// under and its line, how much it proves, the script and its arguments,
+/// under and its place, how much it proves, the script and its arguments,
 /// and how it is broken.
 type Made = (
     &'static str,
-    u64,
+    Location,
     Level,
     (&'static str, Vec<String>),
     Breaker,
@@ -144,7 +145,7 @@ type Made = (
 
 /// One test's claim, asked on this machine.
 fn asked(config: &Config, test: &Test) -> Option<Expectation> {
-    let (field, line, level, (script, arguments), breaker) = match test.kind()? {
+    let (field, place, level, (script, arguments), breaker) = match test.kind()? {
         Kind::Port(written) => port(config, test, written)?,
         Kind::Tls(site) => certificate(test, site),
         Kind::Http(url, contains) => browsed(test, url, contains)?,
@@ -176,7 +177,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
     };
     let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
     argv.extend(arguments);
-    let origin = Origin::in_the_project(field, Some(line));
+    let origin = Origin::in_the_project(field, Some(place));
     Some(Expectation {
         id: super::operators_test(&test.name.value),
         level,
@@ -202,7 +203,7 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
     let (seconds, flag) = given(test);
     Some((
         "tests.port",
-        written.defined.line(),
+        at(written),
         Level::Three,
         (PORT, vec![host, number.to_string(), seconds, flag]),
         if test.negated() {
@@ -223,7 +224,7 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
     let (seconds, flag) = given(test);
     (
         "tests.tls",
-        site.defined.line(),
+        at(site),
         Level::Four,
         (
             CERTIFICATE,
@@ -253,7 +254,7 @@ fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>
     let (seconds, flag) = given(test);
     Some((
         "tests.http",
-        url.defined.line(),
+        at(url),
         Level::Four,
         (
             PAGE,
@@ -297,7 +298,7 @@ fn named(test: &Test, name: &Spanned<String>) -> Made {
     let (seconds, flag) = given(test);
     (
         "tests.resolves",
-        name.defined.line(),
+        at(name),
         Level::Four,
         (NAME, vec![name.value.clone(), address, seconds, flag]),
         breaker,
