@@ -2177,8 +2177,17 @@ mod tests {
             super::configuration(&config("")),
             Configuration { microcode: true }
         );
-        // A list that could not be read: warned of, operational, never held
-        // (decision 0308, detect and warn).
+    }
+
+    /// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
+    /// warn) -- a list of the processor's flaws that could not be read is
+    /// warned of as operational, and never held. Technique: one case, the
+    /// list unread. Oracle: the catalogue's `hardware-unread` entry.
+    #[test]
+    fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
+        use atomos_hardware::judged::{held, judged};
+
+        let needs = derived(&config(""), &image());
         let unread = recorded(
             4 * GIB,
             8,
