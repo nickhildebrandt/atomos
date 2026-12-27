@@ -112,6 +112,13 @@ pub struct Name(String);
 text_of!(Name);
 
 impl Name {
+    /// The name `text` is, a literal of this crate's own that
+    /// [`Name::read`] reads as itself: a name by construction, each such
+    /// literal held to it by a test.
+    pub(crate) fn built(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
     /// The name `text` is.
     ///
     /// # Errors
@@ -520,6 +527,13 @@ pub struct ModuleName(String);
 text_of!(ModuleName);
 
 impl ModuleName {
+    /// The module `text` names, a literal of this crate's own that
+    /// [`ModuleName::read`] reads as itself: a name by construction, each
+    /// such literal held to it by a test.
+    pub(crate) fn built(text: &str) -> Self {
+        Self(text.to_owned())
+    }
+
     /// The module `text` names.
     ///
     /// # Errors
