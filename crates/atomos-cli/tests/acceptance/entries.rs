@@ -171,7 +171,7 @@ pub(crate) fn texts(written: &str, messages: &[&Message]) -> Vec<String> {
 mod tests {
     use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
 
-    use super::{command, of, texts};
+    use super::{Said, command, instances, texts};
 
     /// Requirement: an entry of a message found whether it was said
     /// natively or on its stream, and a foreign program's bracketed text
@@ -195,11 +195,11 @@ mod tests {
         );
         let found = instances(&written, &[&KEYRING_PERIODS]);
         assert_eq!(
-            found.iter().map(super::Said::text).collect::<Vec<_>>(),
+            found.iter().map(Said::text).collect::<Vec<_>>(),
             ["by its field", "by its text"]
         );
         assert_eq!(
-            found.iter().map(super::Said::at).collect::<Vec<_>>(),
+            found.iter().map(Said::at).collect::<Vec<_>>(),
             [Some(1.5), Some(3.0)]
         );
         assert_eq!(found[1].field("ATOMOS_THING"), Some("a"));
