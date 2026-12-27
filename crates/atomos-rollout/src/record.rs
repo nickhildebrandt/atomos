@@ -296,7 +296,7 @@ pub fn read(bytes: &[u8]) -> Result<Record, Error> {
         return Err(lines.refused("the format's name, `atomos rollout record`"));
     }
     let refused = lines.refused("the plan's digest, `plan <64 hexadecimal digits>`");
-    let plan = atomos_update::manifest::sha256(lines.after("plan", "the plan's digest")?)
+    let plan = atomos_update_interface::sha256(lines.after("plan", "the plan's digest")?)
         .ok_or(refused)?;
     let refused = lines.refused("the moment it began, `begun <seconds>`");
     let begun = seconds(lines.after("begun", "the moment it began")?).ok_or(refused)?;
