@@ -178,6 +178,11 @@ instead.
   remove it.
 - **Changes are slow.** Every record is cached for its TTL, and some
   resolvers keep records longer than they are allowed to.
+- **Failures are remembered too.** A resolver keeps what it learnt of its
+  servers: one that timed out is asked later and later, and one it counts
+  out of reach is left alone for minutes, so a line that drops can leave a
+  resolver failing every name after the line is back. Failed answers are
+  kept a few seconds as well.
 - **An open resolver is a weapon.** A resolver that answers anybody can be
   sent small questions with a forged sender, and answers the victim, many
   times larger. A resolver answers only its own networks.
@@ -199,6 +204,9 @@ instead.
 - Unbound forwards what it cannot answer to the resolvers the project
   names, each over DNS over TLS on port 853 and proven by its certificate,
   and never walks the tree by itself to servers nobody named.
+- When an uplink comes back, Unbound answers again within seconds, as it
+  keeps asking a server it counts out of reach, one question at a time,
+  as [Internet uplinks](../networking/internet-uplinks.md) describes.
 - The names of a network's clients come from their DHCP leases and are
   answered under the network's own subdomain, so that a client cannot take
   a machine's name or shadow a public one, as [DHCP](dhcp.md) describes.
