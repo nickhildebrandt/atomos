@@ -173,7 +173,7 @@ entered by the block that adds it.
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
 | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | amended 2026-12-24 | in force | owed: DESKTOP, SEC |
-| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
+| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75, REQ-TEXT-1; owed: DESKTOP |
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | amended 2026-12-24 | in force | owed: DESKTOP |
@@ -232,6 +232,7 @@ entered by the block that adds it.
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
+| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3 |
 
 ## Settled questions
 
