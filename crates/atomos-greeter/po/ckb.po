@@ -33,15 +33,6 @@ msgstr "ببورە، ئەوە کاری نەکرد. تکایە هەوڵبدە ر�
 msgid "Login Window"
 msgstr "پەنجەرەی چوونەژوورەوە"
 
-msgid "Accessibility"
-msgstr "دەستپێگەیشتن"
-
-msgid "Large Text"
-msgstr "دەقی گەورە"
-
-msgid "High Contrast"
-msgstr ""
-
 msgid "Power Off"
 msgstr ""
 

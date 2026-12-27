@@ -2,11 +2,11 @@
 
 //! The three pages as a person and a screen reader meet them: drawn at
 //! the window's own size and at the smallest, in English, in German and in
-//! the dark and high-contrast styles; every graph in a tall window, the
-//! search with its matches and the question before ending a process; each
-//! named for a screen reader and reached by keyboard; the pages
-//! crossfading as the switcher's choice changes; and the window held to
-//! the rulebook's interaction patterns (§23).
+//! the dark style; every graph in a tall window, the search with its
+//! matches and the question before ending a process; each named for a
+//! screen reader and reached by keyboard; the pages crossfading as the
+//! switcher's choice changes; and the window held to the rulebook's
+//! interaction patterns (§23).
 
 #![expect(
     clippy::disallowed_types,
@@ -43,7 +43,6 @@ pub(crate) fn pages_tests() -> Vec<Test> {
         Test::new("switching_pages_crossfades", crossfaded),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
-        Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new("the_primary_menu_chooses_whose_processes", primary_menu),
         Test::new("a_window_without_a_source_stays_empty", sourceless),
@@ -193,22 +192,6 @@ fn dark() {
     compared(&window, "resources", "dark");
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-}
-
-/// The high contrast style.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    let window = scripted_half_minute();
-    compared(&window, "resources", "high-contrast");
-    window.destroy();
-    settings.reset("high-contrast");
     drained();
 }
 

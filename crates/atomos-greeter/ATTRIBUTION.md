@@ -37,8 +37,8 @@ catalogue's header.
 - **Code**: the login screen's behaviour -- `LoginDialog` (the list, "Not
   listed?", the list and the prompt in turn), `AuthPrompt` (the entry, its
   hint, the spinner, the message, the cancel button), `UserWidget` (the
-  person's picture and name), the top bar's clock, accessibility menu and
-  the system menu's restart and power off -- ported to Rust in
+  person's picture and name), the top bar's clock and the system menu's
+  restart and power off -- ported to Rust in
   `src/window/`, `src/clock.rs` and `src/power.rs`; the prompt in the
   library `atomos-login-client`, which the lock screen shares, and the
   decisions without GTK in the sibling crate `atomos-greeter-model`, each
@@ -61,7 +61,8 @@ catalogue's header.
   has no shake.
 - The person's picture: AccountsService waits for roadmap M12.1; the
   avatar is the name's initials.
-- The accessibility menu's switches that start programs of the greeter's
-  session, and suspend: section 5 of the port.
+- The accessibility menu, as nothing for blind, deaf or otherwise
+  disabled people is built (the owner, 2026-12-26, D-20261226-1638):
+  section 5 of the port, D3. Suspend in the power menu: section 4.
 - A program has an about dialog where it names its origin; the login
   screen has none, so the origin is named here and in the manual.

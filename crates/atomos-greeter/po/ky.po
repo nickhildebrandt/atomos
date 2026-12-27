@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Кирүү терезеси"
 
-msgid "Accessibility"
-msgstr "Жеткиликтүүлүк"
-
-msgid "Large Text"
-msgstr "Ири текст"
-
-msgid "High Contrast"
-msgstr "Карама-каршы тема"
-
 msgid "Power Off"
 msgstr ""
 

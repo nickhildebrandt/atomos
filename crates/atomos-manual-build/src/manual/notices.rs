@@ -24,7 +24,7 @@ use mdbook_markdown::pulldown_cmark::Event;
 use mdbook_markdown::{MarkdownOptions, new_cmark_parser};
 
 use super::book::MARK;
-use super::contrast::uncommented;
+use super::theme::uncommented;
 
 /// The page of third-party notices, in the manual's directory.
 pub(super) const PAGE: &str = "src/reference/third-party-notices.md";

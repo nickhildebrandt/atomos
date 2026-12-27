@@ -33,15 +33,6 @@ msgstr "Nažalost, to ne radi. Pokušajte ponovno."
 msgid "Login Window"
 msgstr "Prozor prijave"
 
-msgid "Accessibility"
-msgstr "Pristupačnost"
-
-msgid "Large Text"
-msgstr "Velik tekst"
-
-msgid "High Contrast"
-msgstr "Visok kontrast"
-
 msgid "Power Off"
 msgstr "Isključivanje"
 
