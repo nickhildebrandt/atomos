@@ -94,7 +94,8 @@ atomos-archive-decoder = { workspace = true }
 # between the units and the program.
 atomos-brake = { workspace = true }
 # The resources the base modules' constructors declare, in the one
-# vocabulary (decision 0275, roadmap M3.137).
+# vocabulary (decision 0275, roadmap M3.137); and what a module's work
+# uses, stated as typed needs on interfaces (decision 0264; roadmap M15.65).
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
