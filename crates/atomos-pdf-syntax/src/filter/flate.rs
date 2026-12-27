@@ -6,7 +6,7 @@
 //!
 //! `FlateDecode` (ISO 32000-2 section 7.4.4) on `atomos-archive-decoder`'s
 //! inflater, zlib (decision 0039 as amended by decision 0300), the one
-//! decoder of every compressed stream of atomos (C-FORMATS-1, decision
+//! decoder of every compressed stream of atomos (C-TECHNOLOGIES-1, decision
 //! 0254).
 //!
 //! The zlib wrapper (RFC 1950) is read here and the deflate data (RFC

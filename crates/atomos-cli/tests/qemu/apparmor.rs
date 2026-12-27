@@ -163,6 +163,10 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// writes it in); and every path the trace adds to a profile of
 /// [`DEBIAN_S`] one Debian's own allows, its profiles in `debian_s`, the
 /// pinned environment's `/etc/apparmor.d`.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str) {
     let journal = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).expect("the journal");
     let journal = atomos_testkit::held_journald::exported(&String::from_utf8_lossy(&journal));
