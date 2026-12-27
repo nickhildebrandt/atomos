@@ -2,7 +2,7 @@
 
 //! The owner's questions, whose settled answers are a list's grants. The
 //! other record a list points into, the roadmap's rows that end its debts,
-//! is read by [`crate::roadmap`], as every rule reads it.
+//! is read by [`atomos_roadmap`], as every rule reads it.
 
 use std::collections::BTreeMap;
 
