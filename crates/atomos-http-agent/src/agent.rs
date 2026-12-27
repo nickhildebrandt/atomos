@@ -36,7 +36,7 @@ use std::time::{Duration, Instant};
 
 use atomos_http::client::{Downloaded, Heard, Idle, Requesting, Sent, Uploading};
 use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, RequestLine, Response};
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 
 use crate::body::{Body, Incoming};
 use crate::client::{Address, Reached};
@@ -301,7 +301,7 @@ pub trait Forward: std::fmt::Display {
     /// # Errors
     ///
     /// [`Failure`]: a request the proxy is not asked.
-    fn forwarded(&self, head: &[u8], origin: &str) -> Result<SecretBox<Vec<u8>>, Failure>;
+    fn forwarded(&self, head: &[u8], origin: &str) -> Result<Buffer, Failure>;
 
     /// What an answer of the proxy's whose head does not read is said as.
     fn unheard(&self, why: atomos_http::Error) -> Failure;
@@ -1007,7 +1007,7 @@ const TUNNEL: MessageLimits = MessageLimits {
 pub fn tunnelled(
     stream: &mut dyn Stream,
     target: &str,
-    credited: impl FnOnce(&[u8]) -> SecretBox<Vec<u8>>,
+    credited: impl FnOnce(&[u8]) -> Buffer,
     bounded: &Bounded,
 ) -> Result<Response, Failure> {
     let line = RequestLine::new("CONNECT", target)
@@ -1747,8 +1747,8 @@ mod tests {
 
     /// `head` as it was written, held as a secret as a proxy's credentials
     /// are.
-    fn held_secret(head: &[u8]) -> atomos_secret::SecretBox<Vec<u8>> {
-        atomos_secret::SecretBox::new(Box::new(head.to_vec()))
+    fn held_secret(head: &[u8]) -> atomos_secret::Buffer {
+        atomos_secret::Buffer::from(head)
     }
 
     // Requirement: a connection reads a large body in ever larger pieces,

@@ -42,7 +42,7 @@ fn asked_of(at: &Path, script: &str) -> bool {
 #[ignore = "an oracle: needs the pinned sh, grep, sed, cut, tr and cp, and the mechanism stage runs it"]
 fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     use atomos_config::expectations::{Breaker, Check, derive};
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
 
     // A machine of a project whose vault is its own: what it refers to, as
     // its build makes it.
@@ -63,9 +63,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     let mut vault =
         atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::DEFAULT)
             .expect("a vault");
-    vault
-        .put("isp", &SecretBox::new(Box::new(b"line".to_vec())))
-        .expect("put");
+    vault.put("isp", &Buffer::from(&b"line"[..])).expect("put");
     std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
 
     for claim in &claims {
@@ -89,9 +87,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
         assert!(asked_of(&at, &asked), "{} does not hold mended", claim.id);
     }
     // And a vault that holds another machine's secret is not this one's.
-    vault
-        .put("tsig", &SecretBox::new(Box::new(b"zone".to_vec())))
-        .expect("put");
+    vault.put("tsig", &Buffer::from(&b"zone"[..])).expect("put");
     std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
     let Check::CommandSucceeds { argv } = &claims[1].check else {
         panic!("a command");

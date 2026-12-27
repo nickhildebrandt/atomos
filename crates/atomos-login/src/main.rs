@@ -131,11 +131,14 @@ fn asked(arguments: &[String]) -> Result<Asked, Error> {
     reason = "the login helper answers PAM's caller on its standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 fn verified(socket: &std::path::Path) -> ExitCode {
-    // One byte more than is ever a password, read into a buffer made once
-    // at that bound: never moved, so no copy of the password is left behind.
+    // One byte more than is ever a password, read through standard input's
+    // own descriptor straight into secret memory: no buffer of the standard
+    // library's in ordinary memory holds it on its way, and a buffer that
+    // grows copies it into its new room and wipes the old.
     let longest = verify::LONGEST_WRITTEN + 1;
     let account = std::env::var("PAM_USER").ok();
-    let read = atomos_secret::whole(&mut std::io::stdin().take(longest as u64), longest);
+    let read = atomos_secret::standard_input()
+        .and_then(|input| atomos_secret::whole(&mut input.take(longest as u64), longest));
     let verdict = match (account, read) {
         (Some(account), Ok(written)) => match verify::password(&written) {
             Some(password) => verify::verify(

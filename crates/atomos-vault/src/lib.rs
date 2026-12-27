@@ -53,7 +53,7 @@ use std::collections::BTreeMap;
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::{derive, random, seal};
-use atomos_secret::{KEY, Key, SecretBox};
+use atomos_secret::{Buffer, KEY, Key, SecretBox};
 
 use format::Half;
 
@@ -326,7 +326,7 @@ impl Vault {
     ///
     /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
     /// the machine cannot produce a nonce.
-    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+    pub fn put(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
         self.keyed.put(name, secret)
     }
 
@@ -337,7 +337,7 @@ impl Vault {
     /// [`Error::Missing`] when there is no such entry, [`Error::Damaged`] when
     /// there is one and it does not open — which means the file was edited,
     /// since the name it was sealed against is part of the seal.
-    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+    pub fn get(&self, name: &str) -> Result<Buffer, Error> {
         self.keyed.get(name)
     }
 
@@ -547,7 +547,7 @@ impl DeviceVault {
     /// unchanged then, as always.
     pub fn with_entries<'a, N: AsRef<str>>(
         &self,
-        entries: impl IntoIterator<Item = (N, &'a SecretBox<Vec<u8>>)>,
+        entries: impl IntoIterator<Item = (N, &'a Buffer)>,
     ) -> Result<Self, Error> {
         let mut next = Self {
             wrapping: DeviceVaultKey(copied(&self.wrapping.0)),
@@ -564,7 +564,7 @@ impl DeviceVault {
     /// # Errors
     ///
     /// As [`Vault::get`].
-    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+    pub fn get(&self, name: &str) -> Result<Buffer, Error> {
         self.keyed.get(name)
     }
 
@@ -646,14 +646,14 @@ impl Keyed {
         }
     }
 
-    fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+    fn put(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
         format::usable_name(name)?;
         let sealed = seal::seal(&self.master, secret.expose_secret(), name.as_bytes())?;
         self.entries.insert(name.to_owned(), sealed);
         Ok(())
     }
 
-    fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+    fn get(&self, name: &str) -> Result<Buffer, Error> {
         let sealed = self.entries.get(name).ok_or_else(|| Error::Missing {
             name: name.to_owned(),
         })?;
@@ -684,7 +684,7 @@ mod tests {
 
     use atomos_cryptography::password::Cost;
     use atomos_cryptography::{derive, random, seal};
-    use atomos_secret::{KEY, Key, SecretBox};
+    use atomos_secret::{Buffer, KEY, Key, SecretBox};
 
     use crate::format::{self, Half};
     use crate::{Error, Vault};
@@ -843,7 +843,7 @@ mod tests {
         // Metamorphic: opening with the passphrase and opening with the
         // unlock key it derives give one vault -- its entries, its early key.
         let mut made = Vault::create(&phrase("the passphrase"), Cost::FLOOR).expect("made");
-        made.put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
+        made.put("isp", &Buffer::from(&b"hunter2"[..]))
             .expect("put");
         let written = made.written().expect("written");
         let derived =

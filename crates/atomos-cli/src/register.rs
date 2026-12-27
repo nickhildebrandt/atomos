@@ -69,7 +69,7 @@ use atomos_register::checkpoint::origin;
 use atomos_register::identity::{Id, Subject};
 use atomos_register::kept::{self, Kept};
 use atomos_register::standing::{Administrator, Held, Register, Standing};
-use atomos_secret::{KEY, SecretBox};
+use atomos_secret::{Buffer, KEY};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{PrivateKey, PublicKey};
 
@@ -218,7 +218,8 @@ fn seed(project: &Path, key: &PrivateKey) -> Result<atomos_secret::Key, Error> {
     let path = vault::beside(project);
     let mut opened = vault::opened_with(project, key)?;
     if !opened.holds(SEED) {
-        let mut made = SecretBox::new(Box::new(vec![0; KEY]));
+        let mut made = Buffer::with_capacity(KEY);
+        made.resize(KEY);
         atomos_cryptography::random::private(made.expose_secret_mut())
             .context("making the register's checkpoint key")?;
         opened

@@ -612,7 +612,7 @@ mod tests {
         // a keyed feed with no copy of the vault to read it from refused.
         use atomos_config::expectations::wire::Fed;
         use atomos_feeds::feed::Feed;
-        use atomos_secret::SecretBox;
+        use atomos_secret::{Buffer, SecretBox};
         let mut carried = super::super::tests::wired("", "", Vec::new());
         assert_eq!(fed(&carried, None, "gw").expect("none"), None);
         carried.feeds = vec![
@@ -653,7 +653,7 @@ mod tests {
             atomos_error::said(missing.as_ref())
         );
         vault
-            .put("abuse-ch", &SecretBox::new(Box::new(b"sesame\n".to_vec())))
+            .put("abuse-ch", &Buffer::from(&b"sesame\n"[..]))
             .expect("kept");
         let shadow = super::Shadow { vault, ..shadow };
         let pages = fed(&carried, Some(&shadow), "gw")
@@ -680,10 +680,10 @@ mod tests {
 
     /// A key that is not text is said as such.
     fn vault_with_bytes(carried: &super::Carried, mut shadow: super::Shadow) {
-        use atomos_secret::SecretBox;
+        use atomos_secret::Buffer;
         shadow
             .vault
-            .put("abuse-ch", &SecretBox::new(Box::new(vec![0xff, 0xfe])))
+            .put("abuse-ch", &Buffer::from(&[0xff_u8, 0xfe][..]))
             .expect("kept");
         let said = fed(carried, Some(&shadow), "gw").expect_err("bytes");
         assert!(
@@ -812,7 +812,7 @@ mod tests {
         // opens its vault at boot and is not fitted for a test, opened with
         // the build's passphrase, refused naming what is missing otherwise.
         use atomos_config::schema::vault::Unlock;
-        use atomos_secret::SecretBox;
+        use atomos_secret::{Buffer, SecretBox};
 
         use crate::testing::qemu::Opened;
         use crate::vault::Asking;
@@ -822,7 +822,7 @@ mod tests {
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
                 .expect("a vault");
         built
-            .put("dyndns-key", &SecretBox::new(Box::new(b"sesame".to_vec())))
+            .put("dyndns-key", &Buffer::from(&b"sesame"[..]))
             .expect("kept");
         let directory = tempfile::Builder::new()
             .prefix("atomos-cli-copied-")
@@ -1351,15 +1351,13 @@ mod tests {
 
     /// A copy of a vault for a test, holding `entries`.
     fn shadow_holding(entries: &[(&str, &[u8])]) -> super::Shadow {
-        use atomos_secret::SecretBox;
+        use atomos_secret::{Buffer, SecretBox};
         let passphrase: SecretBox<str> = SecretBox::from(String::from("a test's own"));
         let mut vault =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
                 .expect("a vault");
         for (entry, secret) in entries {
-            vault
-                .put(entry, &SecretBox::new(Box::new(secret.to_vec())))
-                .expect("kept");
+            vault.put(entry, &Buffer::from(&secret[..])).expect("kept");
         }
         super::Shadow {
             copy: super::super::VaultCopy::new(String::new(), passphrase),

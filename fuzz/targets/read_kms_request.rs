@@ -62,7 +62,7 @@ fn exercise(plugin: &Plugin, data: &[u8]) {
                 })
                 .expect("what is sealed opens");
             assert_eq!(
-                opened.plaintext.expose_secret().as_slice(),
+                opened.plaintext.expose_secret(),
                 asked.plaintext.expose_secret()
             );
         }
