@@ -1023,6 +1023,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pki",
+ "atomos-printd-interface",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
@@ -3078,6 +3079,7 @@ dependencies = [
  "atomos-pool-members",
  "atomos-pools-model",
  "atomos-power",
+ "atomos-printd-interface",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-realtime",
@@ -3928,6 +3930,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mdns",
  "atomos-peer",
+ "atomos-printd-interface",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3939,6 +3942,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-printd-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-program-manifest"
@@ -5165,6 +5172,8 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-ip-address",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-json",
  "atomos-jsonpath",

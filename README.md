@@ -166,7 +166,7 @@ the checkout installs the Rust release that `rust-toolchain.toml` pins:
 <!-- debian-13: build -->
 ```sh
 cargo xtask release programs
-    -p atomos-node -p atomos-node-health -p atomos-reflect -p atomos-time \
+    -p atomos-node -p atomos-node-health -p atomos-reflect -p atomos-printd -p atomos-time \
     -p atomos-trial-generator -p atomos-connection-table -p atomos-setup \
     -p atomos-power -p atomos-disk-self-test
 target/release/atomos --version
