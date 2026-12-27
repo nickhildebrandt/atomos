@@ -17,7 +17,7 @@ configuration the line's kernel starts from (roadmap M24.13, the recipe
 `GPL-2` ("version 2 as published by the Free Software Foundation"); the
 file is a record of Kconfig's answers, written by Kconfig. It is carried
 in the repository as the line's data and read when the kernel is built
-(`atomos_recipe::line::configuration`), held to its pin: it is compiled
+(`atomos_base_line::configuration`), held to its pin: it is compiled
 into no program of atomos's.
 
 ## What the line's kernel took

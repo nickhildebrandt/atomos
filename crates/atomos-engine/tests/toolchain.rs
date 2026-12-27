@@ -14,7 +14,6 @@ use atomos_engine::contamination::{
 };
 use atomos_engine::requirement::unmet;
 use atomos_image::elf;
-use atomos_recipe::line;
 use atomos_testkit::elf::Builder;
 use proptest::prelude::*;
 
@@ -33,7 +32,7 @@ fn as_pairs(versions: &[(String, String)]) -> Vec<(&str, &str)> {
 /// requirements as the toolchain's file writes them.
 #[test]
 fn the_environment_meets_what_the_releases_ask_or_is_told_so() {
-    let toolchain = line::toolchain().expect("the line's toolchain");
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
     let requires = &toolchain.environment.requires;
     assert_ne!(requires.as_slice(), []);
     // Every package at exactly the most any release asks of it, with an
@@ -103,8 +102,11 @@ const RUNPATH: u64 = 29;
 
 /// What the line's own toolchain makes may name.
 fn own() -> Own {
-    let toolchain = line::toolchain().expect("the line's toolchain");
-    Own::of(&toolchain, &line::toolchain_recipes().expect("its recipes"))
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
+    Own::of(
+        &toolchain,
+        &atomos_base_line::toolchain_recipes().expect("its recipes"),
+    )
 }
 
 /// Requirement: what the toolchain's own files may name is the line's

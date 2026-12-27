@@ -292,7 +292,7 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
 /// no gadget's controller).
 #[test]
 fn the_tests_modules_are_built_and_moved_apart_from_the_image_s() {
-    let linux = atomos_recipe::line::recipes()
+    let linux = atomos_base_line::recipes()
         .expect("the line's recipes")
         .into_iter()
         .find(|recipe| recipe.name.as_str() == "linux")
