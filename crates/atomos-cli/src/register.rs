@@ -509,7 +509,7 @@ fn identity(file: &Path, subject: Subject) -> Result<Vec<u8>, Error> {
         let written = written.trim();
         return atomos_cryptography::base64::decode(written)
             .ok()
-            .filter(|key| key.len() == 32 && atomos_cryptography::base64::encode(key) == written)
+            .filter(|key| key.len() == 32)
             .with_context(|| {
                 format!(
                     "{} holds no WireGuard key: 32 bytes in base64, as `wg pubkey` writes it",
