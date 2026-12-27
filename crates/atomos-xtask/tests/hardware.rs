@@ -1465,16 +1465,16 @@ fn the_headless_compositor_is_started_as_a_unit_and_held_where_it_serves_its_nod
              --unit=atomos-desktop.service --output=cat",
         ]
     );
-    let rows: Vec<serde_json::Value> = std::fs::read_to_string(&trend)
+    let rows: Vec<atomos_json::Value> = std::fs::read_to_string(&trend)
         .expect("the trend")
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a row"))
+        .map(|line| atomos_json::from_str(line).expect("a row"))
         .collect();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["record"]["claim"], "headless-node");
     assert_eq!(rows[0]["record"]["verdict"], "held");
-    assert_eq!(rows[0]["harness"], serde_json::Value::Null);
-    assert_eq!(rows[0]["status"], serde_json::Value::Null);
+    assert_eq!(rows[0]["harness"], atomos_json::Value::Null);
+    assert_eq!(rows[0]["status"], atomos_json::Value::Null);
     assert_eq!(rows[0]["boot"], OLD);
     assert!(
         errors.contains("headless-node held: render-node-minor 128 count, dmabuf-version 5 count"),
@@ -1538,7 +1538,7 @@ fn a_headless_compositor_that_names_no_node_or_does_not_start_does_not_hold() {
         let (status, _, errors) = headless(&case, &[]);
         assert!(matches!(status, Some(1 | 75)), "{boots} {step}: {errors}");
         assert!(errors.contains(said), "{boots} {step}: {errors}");
-        assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+        assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
     }
     let (status, _, errors) = Case::new("old").run(&["headless"]);
     assert_eq!(status, Some(3));
