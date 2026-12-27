@@ -114,7 +114,7 @@ mod tests {
         assert!(registry.is_empty());
         registry.add(global(31, "PipeWire:Interface:Node"));
         registry.add(global(30, "PipeWire:Interface:Client"));
-        registry.add(global(32, "PipeWire:Interface:Metadata"));
+        registry.add(global(32, "PipeWire:Interface:Profiler"));
         assert_eq!(registry.len(), 3);
         let ids: Vec<u32> = registry.iter().map(|global| global.id).collect();
         assert_eq!(ids, [30, 31, 32]);
