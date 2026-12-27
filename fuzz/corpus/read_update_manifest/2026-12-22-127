@@ -1,7 +1,7 @@
 atomos-proof 1
 project office
 machine gw
-version 20240307T1200Z
+version 20240307t1200z
 requires none
 root-hash 9f45b140525b2e377c4bcde1f43ff107d2fd8a0a7c1f633db08b5f08f1b10a08
 system 73400 2c26c93a34cad86eb72f847e0a91908206796f212229ebf1a75e4d242743d7ae

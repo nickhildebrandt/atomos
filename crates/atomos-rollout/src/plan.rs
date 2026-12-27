@@ -201,7 +201,7 @@ impl WavePlan {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// The version's name is not a build's moment.
-    #[error("{0:?} is no version: a version is its build's moment, `20261225T0600Z`")]
+    #[error("{0:?} is no version: a version is its build's moment, `20261225t0600z`")]
     Version(String),
     /// A name that is not one a project gives.
     #[error("{0:?} is no name a project gives: lowercase letters, digits and dashes")]

@@ -1,9 +1,9 @@
-laptop, answering here                                     atomos 20261223T0130Z
+laptop, answering here                                     atomos 20261223t0130z
 No verdict without atomos-node.              read 2026-12-26 14:02 UTC as anyone
 atomos-node is not answering
 
   Machine      role laptop, installed yes
-  Image        version 20261223T0130Z, secure boot on, up 3 d 2 h
+  Image        version 20261223t0130z, secure boot on, up 3 d 2 h
   Update       newest running
   Project      claims holding 214, running changes 0
   Network      networks up 1, internet reachable

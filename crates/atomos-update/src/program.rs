@@ -2184,7 +2184,7 @@ mod tests {
             ..Passed::default()
         };
         let mut said = Recording::default();
-        passed_the_brake("20261216T0100Z", &quiet, &mut said);
+        passed_the_brake("20261216t0100z", &quiet, &mut said);
         assert_eq!(said.said(), Vec::<&str>::new());
         let alerted = Passed {
             judgements: vec![judgement(Stage::Passed, 2), judgement(Stage::Alerted, 3)],
@@ -2196,7 +2196,7 @@ mod tests {
             ..Passed::default()
         };
         let mut said = Recording::default();
-        passed_the_brake("20261216T0100Z", &alerted, &mut said);
+        passed_the_brake("20261216t0100z", &alerted, &mut said);
         assert_eq!(
             identities(&said),
             [
@@ -2207,7 +2207,7 @@ mod tests {
         );
         assert!(said.entries[0].text.contains("no clock"), "{said:?}");
         assert!(said.entries[1].text.contains("no anchor"), "{said:?}");
-        assert!(said.entries[2].text.contains("20261216T0100Z"), "{said:?}");
+        assert!(said.entries[2].text.contains("20261216t0100z"), "{said:?}");
         // Approved by the recovery key: said at the highest priority.
         let recovered = Passed {
             approvers: Some(Approvers {
@@ -2218,7 +2218,7 @@ mod tests {
             ..Passed::default()
         };
         let mut said = Recording::default();
-        passed_the_brake("20261216T0100Z", &recovered, &mut said);
+        passed_the_brake("20261216t0100z", &recovered, &mut said);
         assert_eq!(
             identities(&said),
             [
@@ -2229,7 +2229,7 @@ mod tests {
         assert!(
             said.entries
                 .iter()
-                .all(|entry| entry.text.contains("20261216T0100Z")),
+                .all(|entry| entry.text.contains("20261216t0100z")),
             "{said:?}"
         );
         // By four eyes: one entry, naming both, no use of the recovery key
@@ -2243,7 +2243,7 @@ mod tests {
             ..Passed::default()
         };
         let mut said = Recording::default();
-        passed_the_brake("20261216T0100Z", &approved, &mut said);
+        passed_the_brake("20261216t0100z", &approved, &mut said);
         assert_eq!(said.said(), [update::BRAKE_APPROVED.name]);
         let text = &said.entries[0].text;
         assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
@@ -2267,13 +2267,13 @@ mod tests {
             kept: Kept::default(),
         };
         let mut said = Recording::default();
-        blocked_by_the_brake("20261216T0100Z", "nick", &blocked, &mut said);
+        blocked_by_the_brake("20261216t0100z", "nick", &blocked, &mut said);
         assert_eq!(
             identities(&said),
             [(update::BRAKE_BLOCKED.name, Priority::Critical)]
         );
         let text = &said.entries[0].text;
-        for data in ["20261216T0100Z", "nick", &"ab".repeat(32)] {
+        for data in ["20261216t0100z", "nick", &"ab".repeat(32)] {
             assert!(text.contains(data), "{data}: {said:?}");
         }
         let again = Blocked {
@@ -2288,7 +2288,7 @@ mod tests {
             ..blocked
         };
         let mut said = Recording::default();
-        blocked_by_the_brake("20261216T0100Z", "nick", &again, &mut said);
+        blocked_by_the_brake("20261216t0100z", "nick", &again, &mut said);
         assert_eq!(
             identities(&said),
             [
@@ -2304,7 +2304,7 @@ mod tests {
             "{said:?}"
         );
         assert!(
-            said.entries[3].text.contains("20261216T0100Z")
+            said.entries[3].text.contains("20261216t0100z")
                 && said.entries[3].text.contains("signed by a stranger"),
             "{said:?}"
         );
@@ -2413,7 +2413,7 @@ mod tests {
     fn a_refusal_is_said_by_the_message_of_its_cause() {
         use crate::judged::Refusal;
         use crate::written::Error;
-        let version = || "20261216T0100Z".to_owned();
+        let version = || "20261216t0100z".to_owned();
         for (error, message) in [
             (
                 Error::Refused(Refusal::Schemes {
@@ -2476,7 +2476,7 @@ mod tests {
     fn a_version_not_held_is_said_by_the_message_of_its_cause() {
         use crate::floor::{Ahead, Error};
         let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
-        let version = || "20261216T0100Z".to_owned();
+        let version = || "20261216t0100z".to_owned();
         for (error, message) in [
             (
                 Error::Unversioned { version: version() },
@@ -2524,7 +2524,7 @@ mod tests {
         let raised = atomos_image::floor::Floor {
             count: atomos_image::floor::count(today.number()),
         };
-        let running = "20261226T0800Z";
+        let running = "20261226t0800z";
         let held = |floor| move || Some((floor, running.to_owned()));
         let floor: atomos_vault::administrator::Day = "2026-01-01".parse().expect("a day");
         // No clock, marked good, the minimum below the version: said --
