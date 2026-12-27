@@ -170,8 +170,9 @@ fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
 #[test]
 fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     // Run as they are written, against a copy of the four files: the account
-    // gone, or its id or its home made another -- and every file put back
-    // byte for byte. Nothing but the account named is touched.
+    // gone, or its id or its home made another, and the time service's
+    // steerer given another number -- and every file put back byte for
+    // byte. Nothing but the account named is touched.
     let config =
         common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
     let temporary = tempfile::Builder::new()
@@ -182,14 +183,18 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     let files = [
         (
             "passwd",
-            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n\
+             atomos-time-steer:x:469:469::/nonexistent:/usr/sbin/nologin\n",
         ),
         (
             "shadow",
-            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\n",
+            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\natomos-time-steer:!:20000::::::\n",
         ),
-        ("group", "root:x:0:\nkeeper:x:998:\n"),
-        ("gshadow", "root:*::\nkeeper:!::\n"),
+        (
+            "group",
+            "root:x:0:\nkeeper:x:998:\natomos-time-steer:x:469:\n",
+        ),
+        ("gshadow", "root:*::\nkeeper:!::\natomos-time-steer:!::\n"),
     ];
     let run = |command: &str| {
         let command = command
@@ -202,6 +207,12 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         assert!(status.success(), "{command}");
     };
     let passwd = || std::fs::read_to_string(at.join("etc/passwd")).expect("readable");
+    let line_of = |name: &str| {
+        passwd()
+            .lines()
+            .find(|line| line.starts_with(&format!("{name}:")))
+            .map(str::to_owned)
+    };
     let mut seen = BTreeSet::new();
     for claim in derive(&config) {
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
@@ -218,21 +229,23 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
             std::fs::write(at.join("etc").join(name), text).expect("written");
         }
         run(breaks);
-        let keeper = passwd()
-            .lines()
-            .find(|line| line.starts_with("keeper:"))
-            .map(str::to_owned);
-        let expected = match claim.id.as_str() {
-            "users:exists/keeper" | "users:runs_as/keeper" => None,
-            "users:service_id/keeper" => {
-                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin".to_owned())
-            }
-            "users:service_home/keeper" => {
-                Some("keeper:x:998:998::/broken:/usr/sbin/nologin".to_owned())
-            }
+        let (account, expected) = match claim.id.as_str() {
+            "users:exists/keeper" | "users:runs_as/keeper" => ("keeper", None),
+            "users:service_id/keeper" => (
+                "keeper",
+                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin"),
+            ),
+            "users:service_home/keeper" => (
+                "keeper",
+                Some("keeper:x:998:998::/broken:/usr/sbin/nologin"),
+            ),
+            "time:steerer_numbered" => (
+                "atomos-time-steer",
+                Some("atomos-time-steer:x:470:469::/nonexistent:/usr/sbin/nologin"),
+            ),
             other => panic!("{other} breaks the account database: {breaks}"),
         };
-        assert_eq!(keeper, expected, "{}", claim.id);
+        assert_eq!(line_of(account).as_deref(), expected, "{}", claim.id);
         assert!(
             passwd().starts_with("root:x:0:0:root:/root:/bin/bash\n"),
             "{}",
@@ -249,7 +262,7 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         }
         seen.insert(claim.id);
     }
-    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(seen.len(), 5, "{seen:?}");
 }
 
 /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.

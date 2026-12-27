@@ -391,6 +391,7 @@ time:router/{}
 time:router_reached/{}
 time:server_unprivileged
 time:steerer_alone
+time:steerer_numbered
 time:sync_target
 time:synchronised
 time:synchronised_target
