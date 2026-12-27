@@ -918,6 +918,11 @@ pub(crate) fn platform(project: ProjectRead) -> Result<Platform, Error> {
     ) {
         atomos_config::observation::dashboards::read(&observed, "workloads", base, domain)?;
     }
+    // Each workload's security documents, held to the digest its image is
+    // pinned by (decision 0281, R3), read beside the project's file.
+    for workload in &project.project.workloads {
+        atomos_config::inputs::workload_documents(&project.display, base, workload)?;
+    }
     let observation =
         atomos_config::observation::of_project(&project.project, &project.display, &read)?.map(
             |plans| {

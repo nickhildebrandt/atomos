@@ -325,6 +325,74 @@ exactly, never a pattern:
   kept by hand: the conflict detection derives them (evening item 3.7), and
   the list is the slot its answer takes; it names nothing yet.
 
+### A supplier's documents
+
+A program a project brings by a copy may carry what its supplier says of it
+-- its bill of materials, its statements on vulnerabilities -- attached to
+the copy with `security_documents`
+([files](../modules/files.md#a-suppliers-documents); [decision
+0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md),
+R3, R4 and R7). The image's bill names the copy and refers from it to each
+document by its SHA-256; the step reads each one where the machine's
+configuration names it, held to that digest -- any other bytes are not the
+document the image was built with -- and joins it:
+
+- **What a supplier declares** its copy holds enters the step's inventory
+  as the copy's, beside what atomos measured, and never into the image's
+  own bill: a crate of `crates.io` is matched as every crate is, declared by
+  the copy's document (`declared_by`) and carried by nothing atomos
+  measured -- what atomos measured and what a supplier declared are never
+  one statement (R1): a crate both hold is one finding naming both origins
+  apart --, a `repository_url` of another registry honoured before any of
+  `crates.io`'s records is held to it; a Debian package a supplier's bill
+  names is passed over, and said -- atomos inventories the image's Debian
+  packages itself; a component scoped `excluded` is no part of it.
+- **What a supplier declares and no feed can be held to** -- a package of an
+  ecosystem the step has no feed for yet, a component named by no package
+  URL -- and a document the bill refers to that the step cannot read, are
+  each a finding of the document's,
+  [`supplier-document-unassessed`](../warnings/supplier-document-unassessed.md),
+  held until acknowledged: a document that alone would hold the image at no
+  verdict is a finding of its own (R7), and the image's verdict stays what
+  atomos measured.
+- **What a supplier states** is said beside the finding it speaks of, in
+  the report's `statements`: a statement of the copy's documents on the
+  vulnerability the feeds identify the finding by -- its identifier, or an
+  alias the feeds give it; never the document's own aliases (decision 0075)
+  -- and for the node of the copy the finding is on: the copy, by its
+  SHA-256, or a component one of its bills declares, by its package URL or
+  its SHA-256, and never another part of the image that shares a package
+  URL (R4): it is said beside a finding on a crate the copy's supplier
+  declares, never beside one atomos measured alone. Of a copy of a tree of
+  several files, a product named by one file's SHA-256 is that file, not
+  the tree: no bill maps a component to a file, so it scopes no finding,
+  and is said as kept out. Each says who the document says wrote it, "author
+  unverified" -- no signature is checked yet (roadmap M4.111) -- and
+  whether the document is bound to the copy's bytes. **No statement lowers
+  a finding** here, whatever it says: a lowering statement counts only as
+  R5 says (roadmap M4.108). A statement that names no node of its copy is
+  kept out, and said.
+
+The table says both after the findings: **What suppliers state, beside the
+findings: lowering none** -- each finding, what the statement says of it,
+and whose word it is -- and **Held by a supplier's document: not assessed**
+-- each document, and what it leaves unassessed or why it was not read.
+The documents are found only where `--machine` names the image's machine,
+whose file names them; without it the report says each unread. The step,
+which runs with `--machine`, holds the image by every document it could
+not read as by one it read.
+
+**A bill is read as atomos's only where the record of the build beside it
+names its digest** (`gw.manifest.json`'s `documents` beside `gw.cdx.json`):
+what atomos writes in its own namespace -- where a copy is, how a package
+came from its source -- is read from it then, and from no other. Any other
+bill is a third party's, scanned as it says, with that namespace stripped
+and no document of a copy's read from it, and the scan says so. This holds
+a bill to the record its build left beside it -- the pair checked as the
+build wrote it -- and proves nothing of who wrote either: whoever can write
+both can write a pair that agrees. That is a signature's to prove (roadmap
+M4.111).
+
 **A scan that holds no verdict says so**, and exits with 3 -- never 0:
 
 - any of an image's packages could not be assessed, or nothing of an image
@@ -481,7 +549,7 @@ GitHub's gives it, `description` and `sources` -- and what is
 | --- | --- |
 | `id` | Its CVE, else RustSec's name, else GitHub's, else OSV's record's |
 | `aliases` | Debian's, RustSec's, GitHub's and OpenSSF's advisories and other names of it |
-| `package` | The source package or the crate: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs built from it; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
+| `package` | The source package or the crate: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs atomos measured built from it; `declared_by`, for a crate a copy's supplier declares, each declaration apart by its copy (`subject`) and the SHA-256 of the document (`document`) -- what a supplier declared, never what atomos measured, a crate both holds naming both; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
 | `status` | `fixable`, `unfixed` or `undetermined` |
 | `fixed` | The version that fixes it, where one does: for an upstream release, the release |
 | `rating` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown`, as its sources say it |
@@ -508,4 +576,7 @@ them (M4.82); the feeds of the base -- endoflife.date, the projects' own
 advisories, the upstream map -- moved into the one feed catalogue with one
 matcher (M24.10, the brief 02-basefeed); the list "provided by atomos",
 which the conflict detection derives (02-conflictadvisory); pip, npm and
-Go components and loose binaries, which no bill names yet.
+Go components and loose binaries, which no bill names yet; a supplier's
+statement that lowers a finding (M4.108), a signature over a supplier's
+document (M4.111), SPDX and what a foreign image carries (M4.110), and the
+documents of a workload's image, which no step scans yet (M5.35).

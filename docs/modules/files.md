@@ -20,6 +20,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
 | `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
 | `files[].replaces_atomos` | boolean | `false` | no | That this copy replaces a file atomos writes of its own accord — the one way past "one file, one writer", and only for one named file (Q-099). Refused where the hardening lives, over a file another block describes, with `recursive`, and where atomos writes nothing |
+| `files[].security_documents` | list of paths | none | no | What the supplier of what this copy brings in says of it ([decision 0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md), R3): its bill of materials and its statements on vulnerabilities, each a path resolved as `from` is and read by its content -- CycloneDX's JSON 1.4 to 1.7, or OpenVEX 0.2.0. Each named once. [Below](#a-suppliers-documents) |
 
 What a copy carries:
 
@@ -110,6 +111,67 @@ tree lands where the hardening lives, and a copy without a `mode` is neither
 outside the project nor private on disk — and the step reads it into
 its cache key, so editing the file runs the step again rather than serving what
 the last build produced ([the cache key](../build/plan.md#the-cache-key)).
+
+## A supplier's documents
+
+A program the project brings by a copy -- its own, or a supplier's -- may
+carry what its supplier says of it: the bill of materials its build wrote
+(cargo-cyclonedx, cyclonedx-gomod, Syft) and its statements on
+vulnerabilities, VEX. `security_documents` attaches them to the copy that
+brings the program in ([decision
+0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md),
+R3). A supplier's program is never refused for having come by `files`
+(Q11).
+
+```yaml
+# web.atomos.yaml
+files:
+  - from: ./vendor/shop
+    to: /usr/local/bin/shop
+    security_documents:
+      - ./vendor/shop.cdx.json
+      - ./vendor/shop.openvex.json
+```
+
+The check step's third level reads each one, and refuses at its line:
+
+| Refused | Why |
+| --- | --- |
+| a file of no format read | the accepted ones are named: CycloneDX's JSON 1.4 to 1.7, OpenVEX 0.2.0. SPDX is read once roadmap M4.110 does |
+| a document naming another SHA-256 than the copy's, and not the copy's -- of a tree, none of its files' | it describes other bytes, the release before, typically: both digests are named |
+| a document naming a SHA-256, of a copy that holds no file -- a link, copied as a link, or a tree of no file | no bytes of the copy's are any digest's |
+| a CycloneDX bill without `metadata.component` | it says of nothing what it describes |
+| statements none of which names the copy -- by its SHA-256 -- or a component one of its bills declares | a statement speaks for what it names and nothing else (R4) |
+| a document named twice -- `./a.json` and `a.json` are one | |
+
+A document that names no digest at all is taken, and said **unbound** beside
+every statement of it; one naming the copy's is **bound**. The build holds
+each document again to the bytes the finished image holds of its copy, and
+refuses one about others -- the document or the copy changed since the
+check. A product of a statement that names a SHA-256 names those bytes
+alone: a statement of another build of the same release speaks for no node
+of this copy, whatever package URL it gives; of a tree of several files,
+one naming one file's SHA-256 speaks for that file, never the tree. A
+document named through a link is the file the link leads to, wherever it
+is read -- the check, the build and the advisory step read it alike.
+Neither says who
+wrote it: every one is "author unverified" until a signature is checked
+against a root atomos carries (roadmap M4.111).
+
+The image's bill of materials names the copy as a component of the SHA-256
+the image holds at its place -- a link copied as a link by its target
+(`atomos:target`), with no hash: it has no bytes of its own --, and refers
+from it to each document by its
+SHA-256 -- `externalReferences` of the type `bom` for a bill,
+`exploitability-statement` for statements -- never nesting what a supplier
+says into what atomos measured. Its serial number covers those digests:
+another document attached is another bill (decision 0046 as 0281 amends it).
+The software-advisory step ([the scan](../build/scan.md#a-suppliers-documents))
+reads the documents the bill refers to where the machine's configuration
+names them, matches what a supplier's bill declares as declared by the
+copy's document -- apart from what atomos measured --, and says
+each statement beside the finding it speaks of; no statement lowers a
+finding there (R5, roadmap M4.108).
 
 ## Declared ports
 

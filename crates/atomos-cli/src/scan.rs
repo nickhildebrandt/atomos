@@ -26,6 +26,7 @@
 //! 0075](../../../docs/decisions/0075-the-vulnerability-scan.md), [decision
 //! 0147](../../../docs/decisions/0147-a-feed-is-current-by-its-content.md)).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -42,8 +43,11 @@ use atomos_scan::finding::{Affected, Maintenance, Status, Vulnerability};
 use atomos_scan::level::{self, Weighing};
 use atomos_scan::report::{self, Image, Report};
 use atomos_scan::scanning::{self, Scanned};
+use atomos_scan::supplied::{self, Found};
 use atomos_scan::verdict::{self, Verdict};
 use atomos_scan::{principles, step};
+use atomos_security_documents::attachment;
+use atomos_security_documents::evidence::{Digest, Writer};
 
 use crate::command_line::arguments::ScanArguments;
 use crate::reading::Reading;
@@ -83,12 +87,17 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
         Addresses::default(),
     )
     .context("opening where the feeds are kept")?;
-    let (scanned, report, taken) = scanned(&arguments.bills, &keeper, &taking, output)?;
+    let (scanned, report, taken) = scanned(
+        (&arguments.bills, machine.as_ref()),
+        &keeper,
+        &taking,
+        output,
+    )?;
     crate::cache::registered(&root, &anchor, &usage.used(), Registration::Replacing)?;
     let collected = atomos_cache::places::domain(&root).collect(&Policy::reached(cap));
     let weighing = machine
         .as_ref()
-        .map_or(Weighing::UNKNOWN, |(_, config)| Weighing::of(config));
+        .map_or(Weighing::UNKNOWN, |machine| Weighing::of(&machine.config));
     let raised: Vec<Warning> = report
         .images
         .iter()
@@ -101,7 +110,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let now = std::time::SystemTime::now();
     let every = whole(&taking, verdict::judged(&report, &taken, now, &[]).verdict);
     let stepped = match &machine {
-        Some((_, config)) => {
+        Some(Machine { config, .. }) => {
             let kept = warnings::unanswered_of_the_image(config, &raised);
             if !every && kept > 0 {
                 output.note(&format!(
@@ -153,6 +162,16 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     })
 }
 
+/// A machine `--machine` names.
+struct Machine {
+    /// How it is named.
+    display: String,
+    /// Its configuration, read and checked as a build reads it.
+    config: atomos_config::schema::Config,
+    /// Its file: what the documents attached to its copies are relative to.
+    file: PathBuf,
+}
+
 /// The machine `--machine` names of the project, read and checked as a
 /// build reads it, and how it is named: none where none is named.
 ///
@@ -160,10 +179,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
 ///
 /// A machine named for more than one image, a name that is no machine's of
 /// the project, or a project or machine's file that does not read.
-fn machine(
-    arguments: &ScanArguments,
-    output: &Output,
-) -> Result<Option<(String, atomos_config::schema::Config)>, Error> {
+fn machine(arguments: &ScanArguments, output: &Output) -> Result<Option<Machine>, Error> {
     let Some(name) = &arguments.machine else {
         return Ok(None);
     };
@@ -181,7 +197,144 @@ fn machine(
     let route = output.route(format!("Read {}", place.file().display()));
     let reading = Reading::on(&route);
     let (display, read) = crate::reading::checked(&place, &route, &reading)?;
-    Ok(Some((display, read.config)))
+    Ok(Some(Machine {
+        display,
+        config: read.config,
+        file: place.file().to_path_buf(),
+    }))
+}
+
+/// The digests of the bills of materials the record of the build beside
+/// the bill at `path` names as that build wrote them -- the record of the
+/// same name, `gw.manifest.json` beside `gw.cdx.json` -- and none where no
+/// record is there or it names none: what a bill is read as atomos's by
+/// (roadmap M4.105).
+fn written_beside(path: &Path) -> BTreeSet<Digest> {
+    /// The most of a build's record read: some megabytes, for an image of
+    /// thousands of packages.
+    const RECORD: usize = 64 << 20;
+    let Some(named) = crate::placing::Named::of_the_bill(path) else {
+        return BTreeSet::new();
+    };
+    atomos_config::inputs::read_at_most(&named.record(), RECORD)
+        .ok()
+        .and_then(|text| atomos_engine::manifest::bills_written(&text).ok())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|written| written.parse().ok())
+        .collect()
+}
+
+/// Each document a copy of `copies` refers to, as found where `machine`'s
+/// configuration names the documents attached to its copies -- relative to
+/// its file, as `files.from` is -- by the SHA-256 the bill names it by: read
+/// by its one reader where a file of those bytes is named, and else unread,
+/// with why (decision 0281, R3 and R7; roadmap M4.105).
+fn documents(copies: &[supplied::Subject], machine: Option<&Machine>) -> BTreeMap<Digest, Found> {
+    let wanted: BTreeSet<Digest> = copies
+        .iter()
+        .flat_map(|copy| &copy.documents)
+        .map(|document| document.sha256)
+        .collect();
+    let Some(machine) = machine else {
+        return wanted
+            .into_iter()
+            .map(|digest| {
+                (
+                    digest,
+                    Found::Unread(
+                        "no machine is named, whose configuration names its documents: name the \
+                         image's machine with --machine"
+                            .to_owned(),
+                    ),
+                )
+            })
+            .collect();
+    };
+    let base = machine
+        .file
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut found = BTreeMap::new();
+    let mut unreadable = Vec::new();
+    let named = machine
+        .config
+        .files
+        .iter()
+        .flat_map(|file| &file.security_documents);
+    for document in named {
+        let path = atomos_config::inputs::security_document(base, &document.value);
+        let bytes = match atomos_config::inputs::read_at_most(&path, attachment::BYTES) {
+            Ok(bytes) => bytes,
+            Err(unread) => {
+                unreadable.push(format!(
+                    "{}: {}",
+                    path.display(),
+                    atomos_error::said(&unread)
+                ));
+                continue;
+            }
+        };
+        let digest = Digest::of(&bytes);
+        if wanted.contains(&digest) && !found.contains_key(&digest) {
+            let read = attachment::read(&bytes).map_or_else(
+                |error| {
+                    Found::Unread(format!(
+                        "{} does not read: {}",
+                        path.display(),
+                        atomos_error::said(&error)
+                    ))
+                },
+                Found::Read,
+            );
+            found.insert(digest, read);
+        }
+    }
+    // A document not found among those that could be read may be one of
+    // those that could not: said, not taken for one the file never named.
+    if !unreadable.is_empty() {
+        for digest in wanted {
+            found.entry(digest).or_insert_with(|| {
+                Found::Unread(format!(
+                    "none of the documents the machine's configuration names that could be \
+                     read is of this digest, and these could not be read: {}",
+                    unreadable.join("; ")
+                ))
+            });
+        }
+    }
+    found
+}
+
+/// What the scan of `one` says beside its findings: that its bill is read as
+/// a third party's, where no record of a build names it; each component a
+/// supplier declares that is passed over, of a type atomos inventories
+/// itself; and each statement that speaks for no node of its copy
+/// (decision 0281, R4).
+fn noted(one: &Scanned, output: &Output) {
+    if one.bill.origin.writer == Writer::ThirdParty {
+        output.note(&format!(
+            "{} is read as a third party's bill: no record of a build beside it names its \
+             digest, so what it says in atomos's namespace is passed over and no document of a \
+             copy's is read from it",
+            one.named
+        ));
+    }
+    for passed in &one.supplied.passed_over {
+        output.note(&format!(
+            "{}: the supplier's document {} of {} names the Debian package {}, passed over: \
+             atomos inventories Debian's packages itself, from the image",
+            one.named, passed.document, passed.subject, passed.named
+        ));
+    }
+    for unscoped in &one.supplied.unscoped {
+        output.note(&format!(
+            "{}: the supplier's document {} of {} states {}, which is no node of the copy: \
+             kept out",
+            one.named, unscoped.document, unscoped.subject, unscoped.named
+        ));
+    }
 }
 
 /// Whether a scan that took its feeds as `taking` says and judged its
@@ -206,12 +359,11 @@ fn unanswered(warning: Warning) -> Said {
 /// back: each with the acknowledgement to copy into the machine's file,
 /// where one is named -- as a build says it (decision 0154) -- and else
 /// each as it is, with how to name the file that acknowledges it.
-fn withheld(
-    machine: Option<&(String, atomos_config::schema::Config)>,
-    stepped: &[Said],
-    output: &Output,
-) {
-    if let Some((display, config)) = machine {
+fn withheld(machine: Option<&Machine>, stepped: &[Said], output: &Output) {
+    if let Some(Machine {
+        display, config, ..
+    }) = machine
+    {
         // Withheld: a stop is among them, so the build's own words hold it.
         let stops = warnings::held(display, config, stepped)
             .err()
@@ -273,11 +425,12 @@ fn taking(feeds: Option<&Path>) -> Result<Taking, Error> {
     Ok(Taking::Pinned(pinned))
 }
 
-/// The bills `bills` read, the report of their scan, the feeds taken from
-/// `keeper` as `taking` says, each step on the route; and every feed as it
-/// was taken.
+/// The bills `bills` read -- each with what the suppliers of its copies
+/// declare and state, read where `machine`'s configuration names their
+/// documents -- the report of their scan, the feeds taken from `keeper` as
+/// `taking` says, each step on the route; and every feed as it was taken.
 fn scanned(
-    bills: &[PathBuf],
+    (bills, machine): (&[PathBuf], Option<&Machine>),
     keeper: &Keeper,
     taking: &Taking,
     output: &Output,
@@ -295,11 +448,17 @@ fn scanned(
                 .map(|path| {
                     let text = std::fs::read(path)
                         .with_context(|| format!("reading {}", path.display()))?;
-                    Ok(Scanned::read(&path.display().to_string(), &text)?)
+                    let one =
+                        Scanned::read(&path.display().to_string(), &text, &written_beside(path))?;
+                    let found = documents(&one.copies(), machine);
+                    Ok(one.supplied(&found))
                 })
                 .collect()
         },
     )?;
+    for one in &scanned {
+        noted(one, output);
+    }
     let verb = verb(taking);
     let feeds = route.step(
         format!("{verb} Debian's tracker, OSV, CISA's KEV and FIRST's EPSS"),
@@ -351,7 +510,8 @@ fn plural(count: usize, word: &str) -> String {
 /// finding most severe first -- each at its level and of its severity on
 /// the machine `weighing` weighs, the rating its sources give it beside --
 /// the packages they are of, the advisories of its crates that are no
-/// vulnerability, and what could not be assessed. The version that fixes a
+/// vulnerability, what its copies' suppliers say, and what could not be
+/// assessed. The version that fixes a
 /// finding is last, where a long one has the room the rest leave.
 fn table(image: &Image, weighing: Weighing) -> Summary {
     let name = image
@@ -436,6 +596,7 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
             summary.row(maintained(advised));
         }
     }
+    supplied_sections(&mut summary, image);
     if !image.unassessed.is_empty() {
         summary.section("Not assessed");
         for unassessed in &image.unassessed {
@@ -446,8 +607,9 @@ fn table(image: &Image, weighing: Weighing) -> Summary {
 }
 
 /// Which of the image's packages hold `package`, as its row says it: built
-/// from it or carrying it -- nothing where the bill names none, a crate of
-/// no program's.
+/// from it or carrying it, as atomos measured -- nothing where the bill
+/// names none, a crate of no program's -- and, apart, which copies'
+/// suppliers declare it, each copy by its place (decision 0281, R1).
 fn held_by(package: &Affected) -> String {
     let held: Vec<&str> = package
         .binaries
@@ -455,10 +617,25 @@ fn held_by(package: &Affected) -> String {
         .chain(&package.carried_by)
         .map(String::as_str)
         .collect();
-    if held.is_empty() {
+    let declared: Vec<&str> = package
+        .declared_by
+        .iter()
+        .map(|by| by.subject.as_str())
+        .collect();
+    let mut parts = Vec::new();
+    if !held.is_empty() {
+        parts.push(format!("held by {}", held.join(", ")));
+    }
+    if !declared.is_empty() {
+        parts.push(format!(
+            "declared by the supplier of {}",
+            declared.join(", ")
+        ));
+    }
+    if parts.is_empty() {
         String::new()
     } else {
-        format!(", held by {}", held.join(", "))
+        format!(", {}", parts.join(", "))
     }
 }
 
@@ -513,6 +690,89 @@ fn row(vulnerability: &Vulnerability, weighing: Weighing) -> [String; 8] {
 fn excepted(vulnerability: &Vulnerability) -> Option<[String; 2]> {
     let why = vulnerability.exception()?;
     Some([vulnerability.id.clone(), why])
+}
+
+/// What the suppliers of `image`'s copies say, as sections of its table
+/// `summary`: each statement beside the finding it speaks of, and each
+/// document that holds part of the image from every feed (decision 0281,
+/// R4, R5 and R7).
+fn supplied_sections(summary: &mut Summary, image: &Image) {
+    let stated: Vec<[String; 2]> = image
+        .vulnerabilities
+        .iter()
+        .flat_map(|vulnerability| {
+            vulnerability
+                .statements
+                .iter()
+                .map(move |one| stated_row(vulnerability, one))
+        })
+        .collect();
+    if !stated.is_empty() {
+        summary.section("What suppliers state, beside the findings: lowering none");
+        for row in stated {
+            summary.row(row);
+        }
+    }
+    if !image.supplied.is_empty() {
+        summary.section("Held by a supplier's document: not assessed");
+        for unheld in &image.supplied {
+            summary.row(supplied_row(unheld));
+        }
+    }
+}
+
+/// What a supplier states of `vulnerability`, `stated`, as a row of the
+/// table: the finding, what the statement says of it, and whose word it is
+/// -- the document of the copy, its declared authors, "author unverified",
+/// and whether it is bound to the copy's bytes (decision 0281, R4 and R5).
+fn stated_row(
+    vulnerability: &Vulnerability,
+    stated: &atomos_scan::supplied::Stated,
+) -> [String; 2] {
+    let why = stated
+        .justification
+        .map(str::to_owned)
+        .or_else(|| stated.impact.clone())
+        .or_else(|| stated.action.clone())
+        .map_or_else(String::new, |why| format!(": {why}"));
+    let authors = if stated.authors.is_empty() {
+        "no author declared".to_owned()
+    } else {
+        format!("by {}", stated.authors.join(", "))
+    };
+    [
+        format!(
+            "{} {} {}",
+            vulnerability.id, vulnerability.package.name, vulnerability.package.version
+        ),
+        format!(
+            "{} says {}{why} -- {} of {}, {authors}, {}, {}",
+            stated.vulnerability,
+            stated.status,
+            stated.document,
+            stated.subject,
+            stated.authorship,
+            stated.integrity
+        ),
+    ]
+}
+
+/// A supplier's document that holds part of the image from every feed, as a
+/// row of the table: the document of its copy, and what it leaves
+/// unassessed or why it was not read (decision 0281, R7).
+fn supplied_row(unheld: &atomos_scan::supplied::Unheld) -> [String; 2] {
+    let what = unheld.unread.as_ref().map_or_else(
+        || {
+            unheld
+                .components
+                .iter()
+                .map(|one| format!("{}: {}", one.component, one.why))
+                .collect::<Vec<_>>()
+                .join("; ")
+        },
+        |why| format!("unread: {why}"),
+    );
+    [format!("{} of {}", unheld.document, unheld.subject), what]
 }
 
 /// One advisory of maintenance, as a row of the table: what it is, its
@@ -575,8 +835,8 @@ mod tests {
     use atomos_scan::verdict::Verdict;
 
     use super::{
-        anchored, excepted, held_by, maintained, plural, reproduced, reproduction, row, taking,
-        verb, whole,
+        Machine, anchored, documents, excepted, held_by, maintained, plural, reproduced,
+        reproduction, row, stated_row, supplied_row, taking, verb, whole,
     };
 
     fn found(status: Status, fixed: Option<&str>) -> Vulnerability {
@@ -590,6 +850,7 @@ mod tests {
                 upstream: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             status,
             fixed: fixed.map(str::to_owned),
@@ -601,6 +862,7 @@ mod tests {
             advisory: None,
             description: String::new(),
             sources: BTreeSet::new(),
+            statements: Vec::new(),
         }
     }
 
@@ -614,6 +876,24 @@ mod tests {
         package.binaries.clear();
         package.carried_by.clear();
         assert_eq!(held_by(&package), "");
+        // A crate measured in a program and declared by a copy's supplier:
+        // both origins, apart.
+        let by = |subject: &str| atomos_scan::matching::Declaration {
+            subject: subject.to_owned(),
+            document: "06".repeat(32),
+        };
+        package.carried_by = BTreeSet::from(["a-program".to_owned()]);
+        package.declared_by = BTreeSet::from([by("/opt/shop")]);
+        assert_eq!(
+            held_by(&package),
+            ", held by a-program, declared by the supplier of /opt/shop"
+        );
+        package.carried_by.clear();
+        package.declared_by.insert(by("/srv/site"));
+        assert_eq!(
+            held_by(&package),
+            ", declared by the supplier of /opt/shop, /srv/site"
+        );
     }
 
     #[test]
@@ -839,5 +1119,166 @@ mod tests {
             .collect(&Policy::reached(None))
             .expect("collected");
         assert!(store.get(&then).expect("asked").is_none());
+    }
+
+    #[test]
+    fn a_supplier_s_word_is_said_beside_its_finding_with_whose_it_is() {
+        // Requirement: a statement is shown beside its finding, attributed
+        // and scoped; a supplier's document that holds part of the image is
+        // said with what it leaves unassessed or why it was not read
+        // (decision 0281, R4, R5 and R7). Technique: partitions -- a
+        // justification, an impact, an action, none; declared authors or
+        // none; unread or not. Oracle: the rule's text.
+        use atomos_scan::matching::{Reason, Unassessed};
+        use atomos_scan::supplied::{Stated, Unheld};
+        let finding = found(Status::Fixable, Some("1:9.7p1-7"));
+        let stated =
+            |justification, impact: Option<&str>, action: Option<&str>, authors: &[&str]| Stated {
+                subject: "/usr/local/bin/shop".to_owned(),
+                document: "./vendor/shop.vex.json".to_owned(),
+                sha256: "ab".repeat(32),
+                vulnerability: "CVE-2024-6387".to_owned(),
+                status: "not_affected",
+                justification,
+                impact: impact.map(str::to_owned),
+                action: action.map(str::to_owned),
+                authors: authors.iter().map(|one| (*one).to_owned()).collect(),
+                authorship: "author unverified".to_owned(),
+                integrity: "bound",
+            };
+        let said = |one: &Stated| stated_row(&finding, one)[1].clone();
+        assert_eq!(
+            stated_row(&finding, &stated(None, None, None, &[]))[0],
+            "CVE-2024-6387 openssh 1:9.2p1-2"
+        );
+        assert_eq!(
+            [
+                said(&stated(
+                    Some("vulnerable_code_not_in_execute_path"),
+                    None,
+                    None,
+                    &["Supplier"]
+                )),
+                said(&stated(None, Some("never called"), None, &["A", "B"])),
+                said(&stated(None, None, Some("update"), &[])),
+                said(&stated(None, None, None, &[])),
+            ],
+            [
+                "CVE-2024-6387 says not_affected: vulnerable_code_not_in_execute_path -- \
+                 ./vendor/shop.vex.json of /usr/local/bin/shop, by Supplier, author unverified, \
+                 bound",
+                "CVE-2024-6387 says not_affected: never called -- ./vendor/shop.vex.json of \
+                 /usr/local/bin/shop, by A, B, author unverified, bound",
+                "CVE-2024-6387 says not_affected: update -- ./vendor/shop.vex.json of \
+                 /usr/local/bin/shop, no author declared, author unverified, bound",
+                "CVE-2024-6387 says not_affected -- ./vendor/shop.vex.json of \
+                 /usr/local/bin/shop, no author declared, author unverified, bound",
+            ]
+        );
+        let unheld = |unread: Option<&str>, components: &[&str]| Unheld {
+            subject: "/usr/local/bin/shop".to_owned(),
+            document: "./vendor/shop.cdx.json".to_owned(),
+            sha256: "ab".repeat(32),
+            unread: unread.map(str::to_owned),
+            components: components
+                .iter()
+                .map(|one| Unassessed {
+                    component: (*one).to_owned(),
+                    reason: Reason::NoFeed,
+                    why: "no feed".to_owned(),
+                })
+                .collect(),
+        };
+        assert_eq!(
+            [
+                supplied_row(&unheld(Some("it does not read"), &[])),
+                supplied_row(&unheld(None, &["a", "b"])),
+            ],
+            [
+                [
+                    "./vendor/shop.cdx.json of /usr/local/bin/shop".to_owned(),
+                    "unread: it does not read".to_owned()
+                ],
+                [
+                    "./vendor/shop.cdx.json of /usr/local/bin/shop".to_owned(),
+                    "a: no feed; b: no feed".to_owned()
+                ],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_document_is_found_by_its_digest_where_the_machine_s_file_names_it() {
+        // Requirement: the step reads a document the image's bill refers
+        // to where the machine's file names it, by its digest; one it
+        // cannot find is said unread, with every named document that could
+        // not be read -- never as one the file does not name; without a
+        // machine none is found; a bill of another ending, or with no record
+        // beside it, is held to no record (roadmap M4.105). Technique:
+        // partitions -- found, not among those read beside one that is no
+        // file, one of the digest that does not read, one named the bill
+        // does not refer to, no machine; a bill's ending. Oracle: the rule's
+        // text.
+        use atomos_scan::supplied::{Found, Referred, Subject};
+        use atomos_security_documents::evidence::Digest;
+        let at = tempfile::tempdir().expect("a directory");
+        let bill = br#"{"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+            "metadata": {"component": {"type": "application", "name": "shop"}}}"#;
+        std::fs::create_dir_all(at.path().join("vendor/gone.cdx.json")).expect("a directory");
+        std::fs::write(at.path().join("vendor/shop.cdx.json"), bill).expect("the bill");
+        // Named, and of a digest the bill refers to, but no document; named,
+        // and of a digest it does not refer to.
+        let junk = b"no document".as_slice();
+        std::fs::write(at.path().join("vendor/junk.json"), junk).expect("junk");
+        std::fs::write(at.path().join("vendor/other.json"), b"{}").expect("another");
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "files:\n  - from: ./shop\n    to: /usr/local/bin/shop\n    security_documents:\n      \
+             - ./vendor/shop.cdx.json\n      - ./vendor/gone.cdx.json\n      \
+             - ./vendor/junk.json\n      - ./vendor/other.json\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let machine = Machine {
+            display: "gw".to_owned(),
+            config,
+            file: at.path().join("gw.atomos.yaml"),
+        };
+        let (read, missing) = (Digest::of(bill), Digest::of(b"another document"));
+        let copies = [Subject {
+            place: "/usr/local/bin/shop".to_owned(),
+            digests: BTreeSet::new(),
+            documents: [read, missing, Digest::of(junk)]
+                .map(|sha256| Referred {
+                    url: "vendor/shop.cdx.json".to_owned(),
+                    sha256,
+                })
+                .into(),
+        }];
+        let found = documents(&copies, Some(&machine));
+        assert!(
+            matches!(found.get(&read), Some(Found::Read(_))),
+            "{found:?}"
+        );
+        assert!(
+            matches!(found.get(&missing), Some(Found::Unread(why))
+                if why.starts_with("none of the documents the machine's configuration names")
+                    && why.ends_with("gone.cdx.json: no regular file")),
+            "{found:?}"
+        );
+        assert!(
+            matches!(found.get(&Digest::of(junk)), Some(Found::Unread(why))
+                if why.contains("junk.json does not read: it is no document of a format")),
+            "{found:?}"
+        );
+        assert_eq!(found.len(), 3, "only what the bill refers to: {found:?}");
+        // A bill of another ending names no build's record beside it.
+        assert!(super::written_beside(std::path::Path::new("gw.json")).is_empty());
+        assert!(super::written_beside(&at.path().join("gw.cdx.json")).is_empty());
+        assert!(
+            documents(&copies, None).values().all(|one| matches!(one,
+                Found::Unread(why) if why.starts_with("no machine is named"))),
+            "without a machine"
+        );
     }
 }

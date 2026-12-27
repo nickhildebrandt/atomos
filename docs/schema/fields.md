@@ -116,6 +116,7 @@ row of each.
 | `files.owner` | fact | root |
 | `files.recursive` | fact | false, one file |
 | `files.replaces_atomos` | opening | none: nothing atomos writes is replaced |
+| `files.security_documents` | fact | none: the copy brings no supplier's documents, and the advisory step knows of it what the image holds |
 | `files.to` | fact | Refused: where it goes in the image; nothing else says it |
 | `firewall` | settings | nothing is permitted |
 | `firewall.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
@@ -567,6 +568,7 @@ row of each.
 | `workloads.name` | identity | Refused: the workload's name, <name>.<domain> and its identity's last part |
 | `workloads.own_access` | fact | assumed that it keeps access rules of its own, the conservative answer |
 | `workloads.replicas` | choice | choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one |
+| `workloads.security_documents` | fact | none: the image brings no supplier's documents; each a file of the project's repository, by its path from the project's file, held to the digest `image` is pinned by (decision 0281) |
 | `workloads.uses` | list | none |
 | `workloads.uses.restore` | choice | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
 | `workloads.uses.workload` | fact | Refused: the workload it calls, by its name |

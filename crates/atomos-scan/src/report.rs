@@ -55,6 +55,13 @@ pub struct Image {
     pub maintenance: Vec<Maintenance>,
     /// What of it could not be assessed, and why.
     pub unassessed: Vec<Unassessed>,
+    /// Each document a supplier attached to a copy of it that holds
+    /// something from every feed: what it declares and could not be
+    /// assessed, or the document itself, unread -- a finding of its own,
+    /// `supplier-document-unassessed`, and never the image's no verdict
+    /// (decision 0281, R7).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub supplied: Vec<crate::supplied::Unheld>,
 }
 
 /// How much of an image a scan held to the feeds, by what a feed knows its
@@ -208,6 +215,7 @@ mod tests {
                 upstream: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             status: Status::Unfixed,
             fixed: None,
@@ -223,6 +231,7 @@ mod tests {
             advisory: None,
             description: String::new(),
             sources: ["osv-debian-13".to_owned()].into(),
+            statements: Vec::new(),
         }
     }
 
@@ -310,6 +319,7 @@ mod tests {
                         reason: Reason::NoFeed,
                         why: "no feed".to_owned(),
                     }],
+                    supplied: Vec::new(),
                 },
                 Image {
                     bill_of_materials: "empty.cdx.json".to_owned(),
@@ -320,6 +330,7 @@ mod tests {
                     vulnerabilities: Vec::new(),
                     maintenance: Vec::new(),
                     unassessed: Vec::new(),
+                    supplied: Vec::new(),
                 },
             ],
         }

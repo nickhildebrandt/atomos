@@ -42,7 +42,40 @@ impl Digest {
     pub fn of(bytes: &[u8]) -> Self {
         Self(atomos_cryptography::digest::sha256(bytes))
     }
+
+    /// The SHA-256 of everything `reader` holds, read through it a piece at
+    /// a time: a file of any size, never in memory at once.
+    ///
+    /// # Errors
+    ///
+    /// The reader's error.
+    pub fn read(mut reader: impl std::io::Read) -> Result<Self, std::io::Error> {
+        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        std::io::copy(&mut reader, &mut hasher)?;
+        Ok(Self(hasher.finish()))
+    }
 }
+
+/// A digest as a document writes one: 64 hexadecimal digits, lowercase or
+/// uppercase -- what a document names its subject by, its integrity judged
+/// by it (decision 0281, R1).
+impl std::str::FromStr for Digest {
+    type Err = Unwritten;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let mut bytes = [0; atomos_cryptography::digest::SHA256];
+        if text.len() != 2 * bytes.len() {
+            return Err(Unwritten(text.to_owned()));
+        }
+        hex::decode_to_slice(text, &mut bytes).map_err(|_| Unwritten(text.to_owned()))?;
+        Ok(Self(bytes))
+    }
+}
+
+/// Why a text is no SHA-256.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("`{0}` is no SHA-256: 64 hexadecimal digits")]
+pub struct Unwritten(pub String);
 
 /// Lowercase hexadecimal, as atomos writes every digest (decision 0053).
 impl fmt::Display for Digest {
@@ -110,8 +143,9 @@ pub enum Integrity {
     Refused {
         /// The digest it names.
         named: Digest,
-        /// The subject's.
-        subject: Digest,
+        /// The subject's, where it holds bytes: none for a tree of no file
+        /// or a link, whose bytes no digest names.
+        subject: Option<Digest>,
     },
 }
 
@@ -124,6 +158,23 @@ pub enum Format {
         /// Its `specVersion`.
         version: String,
     },
+    /// OpenVEX's JSON, of the specification's version its `@context`
+    /// names: `0.2.0`.
+    OpenVex {
+        /// The version read.
+        version: String,
+    },
+}
+
+/// How a person is told it, as its specification names itself and the
+/// version read: `CycloneDX 1.6`, `OpenVEX 0.2.0`.
+impl fmt::Display for Format {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CycloneDx { version } => write!(formatter, "CycloneDX {version}"),
+            Self::OpenVex { version } => write!(formatter, "OpenVEX {version}"),
+        }
+    }
 }
 
 /// Where a document comes from: the facts its assertions carry.
@@ -192,7 +243,16 @@ impl fmt::Display for Reference {
 
 #[cfg(test)]
 mod tests {
-    use super::{Authorship, Digest, Reference, Writer};
+    use super::{Authorship, Digest, Format, Reference, Unwritten, Writer};
+
+    /// A reader whose every read fails.
+    struct Failing;
+
+    impl std::io::Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("gone"))
+        }
+    }
 
     /// The SHA-256 of nothing, as `sha256sum` writes it.
     const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -207,6 +267,56 @@ mod tests {
     }
 
     #[test]
+    fn a_digest_read_through_a_reader_is_the_digest_of_its_bytes() {
+        // Requirement: a copied file is hashed as a stream, never read into
+        // memory whole (roadmap M4.105, review 1 nit). Technique: relation
+        // -- the stream's digest against the whole bytes', of nothing and of
+        // more than one buffer's worth; a reader that fails. Oracle:
+        // SHA-256 of nothing, as `sha256sum` writes it.
+        assert_eq!(
+            Digest::read(std::io::empty())
+                .map(|digest| digest.to_string())
+                .ok(),
+            Some(EMPTY.to_owned())
+        );
+        let large = vec![7_u8; 3 * 8192 + 5];
+        assert_eq!(
+            Digest::read(large.as_slice()).ok(),
+            Some(Digest::of(&large))
+        );
+        assert!(Digest::read(Failing).is_err());
+    }
+
+    #[test]
+    fn a_digest_a_document_writes_reads_in_either_case_and_nothing_else() {
+        // Requirement: the digest a document names its subject by is read
+        // as SHA-256 writes it, so that integrity is judged by it (decision
+        // 0281, R1; M4.105). Technique: partitions -- lowercase, uppercase,
+        // one digit short and one long, a digit no hexadecimal one, a
+        // character of more than one byte. Oracle: SHA-256 of nothing, as
+        // `sha256sum` writes it.
+        assert_eq!(EMPTY.parse::<Digest>(), Ok(Digest::of(b"")));
+        assert_eq!(EMPTY.to_uppercase().parse::<Digest>(), Ok(Digest::of(b"")));
+        for written in [
+            EMPTY[1..].to_owned(),
+            format!("{EMPTY}0"),
+            EMPTY.replacen('e', "g", 1),
+            format!("{}\u{e9}", &EMPTY[2..]),
+            String::new(),
+        ] {
+            assert_eq!(
+                written.parse::<Digest>(),
+                Err(Unwritten(written.clone())),
+                "{written}"
+            );
+        }
+        assert_eq!(
+            Unwritten("x".to_owned()).to_string(),
+            "`x` is no SHA-256: 64 hexadecimal digits"
+        );
+    }
+
+    #[test]
     fn authorship_is_unverified_and_said_so() {
         // Requirement: a document is never attributed to the author it
         // claims; until a signature checks it is "author unverified"
@@ -215,6 +325,23 @@ mod tests {
         assert_eq!(Authorship::Unverified.to_string(), "author unverified");
         assert_eq!(Writer::Atomos.word(), "atomos");
         assert_eq!(Writer::ThirdParty.word(), "third party");
+    }
+
+    #[test]
+    fn a_format_is_said_by_its_specification_s_name_and_version() {
+        // Requirement: a document's format is told a person as its
+        // specification names itself, with the version read (decision 0281,
+        // R1; roadmap M9.61's software inventory names a bill's). Technique:
+        // one example of each format. Oracle: the specifications' names,
+        // CycloneDX's and OpenVEX's.
+        let cyclonedx = Format::CycloneDx {
+            version: "1.6".to_owned(),
+        };
+        let openvex = Format::OpenVex {
+            version: "0.2.0".to_owned(),
+        };
+        assert_eq!(cyclonedx.to_string(), "CycloneDX 1.6");
+        assert_eq!(openvex.to_string(), "OpenVEX 0.2.0");
     }
 
     #[test]

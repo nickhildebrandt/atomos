@@ -142,7 +142,9 @@ atomos-recipe = { workspace = true }
 # printed (decision 0156).
 atomos-secret = { workspace = true }
 # The words of atomos's own namespace in a bill of materials, which the one
-# reader of CycloneDX reads them back by (decision 0281).
+# reader of CycloneDX reads them back by (decision 0281), and a copy's
+# security documents, read by their one reader for what the bill refers to
+# (decision 0281, R3 and R7).
 atomos-security-documents = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).

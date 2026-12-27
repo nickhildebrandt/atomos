@@ -629,6 +629,12 @@ workloads:
     # Dashboards people made for it, each a JSON file of the repository by
     # its path from this file. Default: none.
     dashboards: [dashboards/shop/orders.json]
+    # What the image's supplier says of it: its bill of materials and its
+    # statements on vulnerabilities, each a file of the repository by its
+    # path from this file, read by its content -- CycloneDX's JSON or
+    # OpenVEX -- and held to the digest `image` is pinned by. Default:
+    # none.
+    security_documents: [shop.cdx.json]
   - name: search
     image: registry.example.org/search@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
     memory: 1GiB

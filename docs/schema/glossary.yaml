@@ -1493,6 +1493,13 @@ keys:
     source: atomos
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
 
+  - word: security_documents
+    sense: What the supplier of what a copied file or a workload's image brings in says of it, its bill of materials and its statements on vulnerabilities, each a path read by its content.
+    form: plural
+    shape: values
+    source: english
+    not: [sbom, vex, attestations, advisories]
+
   - word: security_evidence
     sense: In the project's `retention`, how long the journal, incidents, containment acts and the audit trail are kept, a duration in whole days, `90d`.
     form: mass

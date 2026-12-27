@@ -165,8 +165,15 @@ pub struct Affected {
     /// The image's packages built from it.
     pub binaries: BTreeSet<String>,
     /// The image's packages that carry its code built in (`Built-Using`):
-    /// a signed kernel carries `linux`'s.
+    /// a signed kernel carries `linux`'s. Of a crate, the programs atomos
+    /// measured built from it.
     pub carried_by: BTreeSet<String>,
+    /// Of a crate, the suppliers' documents that declare a copy holds it,
+    /// each by the copy and the document's SHA-256 -- what a supplier
+    /// declared, never what atomos measured (decision 0281, R1; roadmap
+    /// M4.105).
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub declared_by: BTreeSet<crate::matching::Declaration>,
 }
 
 /// A CVSS assessment, as a finding gives it.
@@ -384,6 +391,13 @@ pub struct Vulnerability {
     pub description: String,
     /// The feeds that said the package is affected.
     pub sources: BTreeSet<String>,
+    /// What the supplier of the copy that carries it states of it, said
+    /// beside it and never applied to it: a statement of the copy's
+    /// documents on this vulnerability, for the crate it is found in or for
+    /// the copy and all it holds (decision 0281, R4 and R7; roadmap
+    /// M4.105; lowering is R5's, M4.108).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub statements: Vec<crate::supplied::Stated>,
 }
 
 impl Vulnerability {
@@ -721,6 +735,7 @@ pub(crate) mod tests {
                 upstream: None,
                 binaries: ["openssh-server".to_owned()].into(),
                 carried_by: BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             status: Status::Fixable,
             fixed: Some("1:9.7p1-7".to_owned()),
@@ -732,6 +747,7 @@ pub(crate) mod tests {
             advisory: None,
             description: "a race".to_owned(),
             sources: ["debian-security-tracker".to_owned()].into(),
+            statements: Vec::new(),
         }
     }
 

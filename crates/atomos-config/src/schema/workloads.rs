@@ -96,6 +96,14 @@ pub struct Workload {
     /// section 7).
     #[serde(default)]
     pub dashboards: Vec<Spanned<String>>,
+    /// What the supplier of its image says of it (decision 0281, R3;
+    /// roadmap M4.105): the image's bill of materials and its statements on
+    /// vulnerabilities, each a file of the project's repository by its path
+    /// from the project's file, read by its content -- CycloneDX's JSON or
+    /// OpenVEX -- and held to the digest `image` is pinned by, as a copy's
+    /// are to the bytes copied ([`crate::inputs::workload_documents`]).
+    #[serde(default)]
+    pub security_documents: Vec<Spanned<String>>,
 }
 
 /// How a workload writes its database's schema: exactly one source
@@ -246,6 +254,11 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             "workloads",
             workload.metrics.as_ref(),
             &workload.dashboards,
+        )?;
+        super::files::validate_documents(
+            path,
+            &workload.security_documents,
+            "workloads.security_documents",
         )?;
     }
     Ok(())
