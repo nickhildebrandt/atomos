@@ -46,7 +46,7 @@ source that owes them named in the inventory.
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-template`, `atomos-settings` |
 | TEMPLATE | The template engine: Jinja2's language as atomos renders it, its scopes, folding, escaping and bounds | `REQ-TEMPLATE-<n>` | [template.md](template.md) | `atomos-jinja` |
-| CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
+| CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | [command-line.md](command-line.md) | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | ARG | The one reader of command lines: getopt_long beneath a command tree declared as data, its help, completion and surface | `REQ-ARG-<n>` | [arguments.md](arguments.md) | `atomos-arguments` |
 | OUT | How another's text is shown on a terminal: its escape and its columns | `REQ-OUT-<n>` | [output.md](output.md) | `atomos-output`, `atomos-terminal-text` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
@@ -74,7 +74,7 @@ source that owes them named in the inventory.
 | PLANE | The project's kind and the Management Plane's place: how a project is told managed, where its plane runs, and what that machine is held to | `REQ-PLANE-<n>` | [plane.md](plane.md) | `crates/atomos-config/src/project/plane.rs` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
 | DOCUMENT | The release document: its model, `atomos.doc/1`, the model's canonical JSON, schema and design digest, the parts collected from a project's sources, and the project's metadata it begins with | `REQ-DOCUMENT-<n>` | [document.md](document.md) | `atomos-doc-model`; `crates/atomos-cli/src/doc/`, `crates/atomos-config/src/project/metadata.rs` |
-| DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
+| DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | [documentation.md](documentation.md) | `atomos-manual-build` |
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
