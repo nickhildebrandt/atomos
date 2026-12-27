@@ -238,7 +238,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # Indexes, packages and tarballs compressed as Debian and the upstreams
-# compress them, by the one encoder (C-FORMATS-1).
+# compress them, by the one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,
