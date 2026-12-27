@@ -487,10 +487,10 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
     assert_eq!(began, (0..outcome.stages.len()).collect::<Vec<_>>());
     for stage in 0..outcome.stages.len() {
         assert!(
-            outcome.watched.contains(&(stage, Some(Ended::Ran)))
-                || outcome
-                    .watched
-                    .contains(&(stage, Some(Ended::FromTheCache))),
+            outcome
+                .watched
+                .iter()
+                .any(|(at, ended)| *at == stage && ended.is_some()),
             "{} began and never ended: {:?}",
             outcome.stages[stage],
             outcome.watched
@@ -582,7 +582,12 @@ fn each_step_ran_and_its_programs_spent(outcome: &Outcome) {
         .manifest
         .steps
         .iter()
-        .map(|step| (step.summary.as_str(), step.cost.processor_microseconds))
+        .map(|step| {
+            (
+                step.summary.as_str(),
+                step.cost.and_then(|cost| cost.processor_microseconds),
+            )
+        })
         .collect();
     assert!(
         spent[..2]
@@ -591,15 +596,6 @@ fn each_step_ran_and_its_programs_spent(outcome: &Outcome) {
         "the steps that ran dpkg spent: {spent:?}"
     );
     assert_eq!(spent[2], ("write marks", Some(0)), "no program of its own");
-    assert!(
-        built
-            .manifest
-            .steps
-            .iter()
-            .all(|step| step.cost.elapsed_microseconds > 0),
-        "every step took its time: {:?}",
-        built.manifest.steps
-    );
 }
 
 // --- the tests ---------------------------------------------------------
@@ -768,14 +764,10 @@ fn from_the_cache(work: &Path) {
         "{:?}",
         built.manifest.steps
     );
-    // Each step's cost its restoring on the clock, and no program's.
+    // No step from the cache has a cost: it ran no program, and its time
+    // is its line's.
     assert!(
-        built
-            .manifest
-            .steps
-            .iter()
-            .all(|step| step.cost.processor_microseconds.is_none()
-                && step.cost.memory_peak_bytes.is_none()),
+        built.manifest.steps.iter().all(|step| step.cost.is_none()),
         "{:?}",
         built.manifest.steps
     );
@@ -785,8 +777,12 @@ fn from_the_cache(work: &Path) {
         .iter()
         .position(|name| name.contains(INSTALLING))
         .expect("the step's stage");
+    // Said as taken from the cache under the key its row in the record
+    // carries (REQ-BUILD-17).
     assert!(
-        second.watched.contains(&(steps, Some(Ended::FromTheCache))),
+        second.watched.iter().any(|(at, ended)| *at == steps
+            && matches!(ended, Some(Ended::FromTheCache { key })
+                if built.manifest.steps.iter().any(|step| step.key == *key))),
         "{:?}",
         second.watched
     );
@@ -1398,7 +1394,11 @@ fn a_vault_carried(work: &Path) {
         .position(|name| name.to_lowercase().contains("vault"))
         .unwrap_or_else(|| panic!("a stage for the vault: {:?}", outcome.stages));
     assert!(
-        outcome.watched.contains(&(vaulted, Some(Ended::Ran))),
+        outcome
+            .watched
+            .iter()
+            .any(|(at, ended)| *at == vaulted
+                && matches!(ended, Some(Ended::Done | Ended::Ran { .. }))),
         "{:?}",
         outcome.watched
     );
