@@ -1968,6 +1968,31 @@ fn the_release_tier_asks_each_of_the_guarding_gateway_s_claims_once_and_disturbs
 
 // --- the flagship, bound ----------------------------------------------------
 
+/// A tree beside the flagship's gateway file, copied to `/etc/office-notes`
+/// without its dot files (roadmap M3.227; the review of filessources): a
+/// note, one below a directory, a link, and a dot file at its top, which
+/// the copy leaves out and the machine must not hold. Into `/etc`, where a
+/// breaker can move it aside, and outside the pool mounted at `/srv`.
+/// Written into the test's copy of the project, never the example, which
+/// is files alone. Answers where it is copied to.
+fn copying_a_tree(gateway: &std::path::Path) -> &'static str {
+    let notes = gateway.with_file_name("notes");
+    std::fs::create_dir_all(notes.join("rules")).expect("the notes' directories");
+    std::fs::write(notes.join("welcome.txt"), "Welcome to the office.\n").expect("a note");
+    std::fs::write(notes.join("rules/house.txt"), "Lock the door.\n").expect("one below");
+    std::fs::write(notes.join(".draft"), "not yet\n").expect("its dot file");
+    std::os::unix::fs::symlink("welcome.txt", notes.join("latest")).expect("its link");
+    let text = std::fs::read_to_string(gateway).expect("the gateway's file");
+    let copied = common::fixtures::edited(
+        &text,
+        "\nfiles:\n",
+        "\nfiles:\n  - from: ./notes\n    to: /etc/office-notes\n    recursive: true\n    \
+         dot_files: false\n",
+    );
+    std::fs::write(gateway, copied).expect("the gateway's file, copying the tree");
+    "/etc/office-notes"
+}
+
 #[test]
 fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // The flagship example as an operator tests it, its file server booted
@@ -1980,7 +2005,8 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // by; and its vault opened by its TPM, `atomos test` standing in for
     // atomos Setup (decision 0258). Every claim it makes is asked -- none
     // left out -- and judged as `atomos test` judges it: held, from inside
-    // and from its networks; but the two below, which nothing asks yet.
+    // and from its networks, the copy of its message of the day and a tree
+    // copied without its dot files among them ([`copying_a_tree`]).
     // Then booted again to break each (Q-230): none may hold while broken,
     // none be left unmended, and none be without a breaker. Not disturbed:
     // the gateway fixture's test disturbs a gateway, and the vaulted
@@ -1990,6 +2016,7 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     let _machines = qemu::declared(the_plane().and(a_boot_of_atomos_test()));
     let at = workspace();
     let (gateway, settings) = flagship_bound(&at);
+    let notes = copying_a_tree(&gateway);
     let mut arguments = vec![
         "--yes",
         "--leave-out",
@@ -2000,27 +2027,24 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     arguments.extend(settings.iter().map(String::as_str));
     let (said, passed) = atomos_test_told(&gateway, &at, &arguments, &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
-    // Not asked: the content and the mode of the file the gateway copies
-    // into /etc/motd, exactly, and that the copy replaced atomos's greeting
-    // there (roadmap M18.55). What it was copied from is in the project on
-    // the machine that built the image, and `atomos test` hands the prober
-    // the sources of the operator's tests alone, never those of a `files:`
-    // block -- until brief 01-filessources hands them to whoever judges the
-    // claims, and this list is empty.
+    // Not asked: nothing. The content and the mode of the file the gateway
+    // copies into /etc/motd -- its content's claim holding that the copy
+    // replaced atomos's greeting there too (roadmap M18.55), by its origin
+    // -- are held to its source in the project, whose digest and mode
+    // `atomos test` lays beside the daemon (roadmap M3.227) -- and broken,
+    // as every other claim, below.
     let unasked = not_asked(&said);
     assert!(
-        said.contains("Not asked  3")
-            && unasked.keys().map(String::as_str).eq([
-                "files:content/etc/motd",
-                "files:mode/etc/motd",
-                "files:replaced/etc/motd"
-            ])
-            && unasked.values().all(|row| row.contains(
-                "what the file was copied from is on the machine that built the image, which \
-                     this is not, and the prober did not ask it"
-            )),
+        said.contains("Not asked  0") && unasked.is_empty(),
         "not asked: {unasked:?}\n{said}"
     );
+    let tree = format!("files:tree{notes}");
+    for copied in ["files:content/etc/motd", "files:mode/etc/motd", &tree] {
+        assert!(
+            said.contains(&format!("\u{2713} {copied} [")),
+            "{copied} was not held:\n{said}"
+        );
+    }
     assert!(said.contains("Not built  0"), "{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     // None without a breaker: a claim with none is told as not broken, with
@@ -2034,6 +2058,14 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         .filter(|line| line.contains(": no breaker for a "))
         .collect();
     assert!(without.is_empty(), "claims without a breaker: {without:?}");
+    // The tree, broken by moving it aside, fails while it is broken.
+    assert!(
+        broken
+            .lines()
+            .any(|line| line.contains(&format!("\u{2713} {tree} ["))
+                && line.contains(&format!("{notes} is not there"))),
+        "{tree} was not broken:\n{broken}"
+    );
     the_prober_held_its_own_claims(&said);
     // Left unbroken: the scans of every port of each network alone, which
     // the threat feed's router test breaks on its gateway (measurements 0073
