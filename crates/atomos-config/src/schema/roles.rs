@@ -29,11 +29,12 @@
 //! `unbuilt-roles` ([`crate::unbuilt`]), acknowledged once in the project's
 //! file.
 
+use atomos_brake::kept::NAME;
 use atomos_vault::administrator::rights::Right;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::units::{NAME, named};
+use super::units::named;
 use super::{at, once, one_line};
 use crate::error::Error;
 

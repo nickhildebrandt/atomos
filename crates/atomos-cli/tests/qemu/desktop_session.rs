@@ -397,8 +397,13 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     use acceptance::dock_progress::an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing;
 
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -423,8 +428,13 @@ fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     use acceptance::inhibitions::{keep_awake_is_held_while_it_is_on, the_session_manager_serves};
 
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");

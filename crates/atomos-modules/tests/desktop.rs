@@ -1843,7 +1843,7 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
     // identifier and packages as its manifest declares them.
     use std::collections::BTreeSet;
 
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     let every = atomos_programs::applications();
     let declared: BTreeSet<&str> = every

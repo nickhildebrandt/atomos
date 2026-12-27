@@ -1058,17 +1058,18 @@ impl Desktop {
                     root,
                     into: Some(_),
                     ..
-                } if title.as_ref() == Some(&root) => Some(None),
+                } if title.as_ref() == Some(&root) && takes_pointer(prompting, &root) => Some(None),
                 Placed::Surface {
                     root,
                     at,
                     clip,
                     into: None,
                     ..
-                } => self.pick_in(&root, at, clip, x, y).map(Some),
+                } if takes_pointer(prompting, &root) => {
+                    self.pick_in(&root, at, clip, x, y).map(Some)
+                }
                 Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
             })
-            .filter(|(root, ..)| takes_pointer(prompting, root))
             .flatten()
     }
 

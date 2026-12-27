@@ -6,14 +6,15 @@
 //! process's; nothing but the application's making names a GDK type, so
 //! that what the test finds is what the kit registered.
 
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::label::Label;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 
 /// A program of the kit's, made and never run.
 static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Transformations",
     name: "Kit Test",
     summary: "Tests the kit",
-    about: "_About Kit Test",
+    about: Label::new("_About Kit Test"),
     domain: "atomos-kit-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -24,13 +25,13 @@ static PROGRAM: Program = Program {
         authors: &["First Author"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/kit-test",
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// The transformations GDK registers as its types are first used, by the

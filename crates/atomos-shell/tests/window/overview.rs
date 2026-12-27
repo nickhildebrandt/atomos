@@ -942,7 +942,7 @@ fn launcher_entries_arrive_on_the_bus() {
         &sender,
         &launcher_update("test.atomos.Games", &[("count", 8_i64.to_variant())]),
     );
-    until("the Games' next count on the dock", || {
+    until_undrained("the Games' next count on the dock", || {
         item.count_label() == "8"
     });
     assert!(music().is_some_and(|item| !item.count_visible()));
@@ -960,7 +960,7 @@ fn launcher_entries_arrive_on_the_bus() {
             &launcher_update("test.atomos.Games", &[("count", count.to_variant())]),
         );
     }
-    until("the waiting update merged after the first", || {
+    until_undrained("the waiting update merged after the first", || {
         item.count_label() == "10"
     });
 }
@@ -1027,7 +1027,7 @@ fn launcher_entries_leave_with_their_sender() {
                 ])),
             )
             .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-        until("the progress bar on the dock", || {
+        until_undrained("the progress bar on the dock", || {
             shown().contains(&(name.to_owned(), true))
         });
     }
