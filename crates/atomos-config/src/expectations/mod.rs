@@ -103,6 +103,7 @@ pub use hardening::{
     profile_loader_unit, researched, resolver_unit_file, udisks_declared, udisks_mount_options,
     under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
+pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
