@@ -138,8 +138,8 @@ fn rewritten(file: &Path, from: &str, to: &str) {
 /// `reachable_from` (`atomos_config::openings`), moved from 8081 to 8082 on lan; and the image's
 /// claims of that port.
 ///
-/// The network's part and the claims of a change, each with the line it comes from
-/// (D-20261224-1434-18, -1440).
+/// The network's part and the claims of a change, each with the line it comes from, and who
+/// reaches what as the ruleset answers it (D-20261224-1434-18, -19, -1440; REQ-FIREWALL-218).
 #[test]
 fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_claims() {
     let at = Workspace::new("diff-moved");
@@ -192,6 +192,25 @@ fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_c
     for claim in claims {
         assert!(claim["from"]["line"].as_u64().is_some(), "{claim}");
     }
+    // Who reaches what, as the ruleset answers the claims of the port:
+    // the new port reached from lan by the rule its opening writes, the
+    // old one gone with what was answered of it (D-20261224-1434-19).
+    let reaches = served["reaches"].as_array().expect("reaches");
+    let answered = |change: &str, port: &str, side: &str| {
+        reaches.iter().any(|reach| {
+            reach["change"] == change
+                && reach["claim"].as_str().is_some_and(|claim| {
+                    claim.starts_with("services:reachable/") && claim.ends_with(port)
+                })
+                && reach[side]["verdict"] == "reached"
+                && reach[side]["fate"] == "accepted"
+                && reach[side]["by"].as_str().is_some_and(|by| {
+                    by.starts_with(&format!("`iifname \"lan\" tcp dport {port} "))
+                })
+        })
+    };
+    assert!(answered("added", "8082", "now"), "{served}");
+    assert!(answered("removed", "8081", "was"), "{served}");
     // The step that lays the service changed, and its module says so.
     let steps = served["steps"].as_array().expect("steps");
     assert!(
@@ -206,6 +225,7 @@ fn a_service_moved_to_another_port_opens_the_one_closes_the_other_and_says_its_c
     assert!(ok, "{said}");
     assert!(out.contains("Changes to served"), "{out}");
     assert!(out.contains("tcp/8082 from lan"), "{out}");
+    assert!(out.contains("─ Reaches ─"), "{out}");
     assert!(said.contains("Plan served from"), "{said}");
     assert!(!said.contains("Changes to served"), "{said}");
 }
