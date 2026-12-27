@@ -55,6 +55,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-steer:x:469:
 atomos-kiosk-screen:x:298:
+atomos-authority:x:322:
 atomos-ingress:x:487:
 kiosk:x:763:
 == /etc/gshadow  file, 0640, 0:42
@@ -69,6 +70,7 @@ nogroup:*::
 atomos-time:!::
 atomos-time-steer:!::
 atomos-kiosk-screen:!::
+atomos-authority:!::
 atomos-ingress:!::
 kiosk:!::
 == /etc/pam.d/atomos-kiosk  file, 0644, 0:0
@@ -85,6 +87,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-kiosk-screen:x:298:298:atomos-kiosk-screen:/nonexistent:/usr/sbin/nologin
+atomos-authority:x:322:322:atomos-authority:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 kiosk:x:763:763:kiosk:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
@@ -95,6 +98,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
 atomos-kiosk-screen:!:::::::
+atomos-authority:!:::::::
 atomos-ingress:!:::::::
 kiosk:!:::::::
 == /etc/systemd/system/atomos-kiosk-console.service  file, 0644, 0:0

@@ -258,6 +258,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-authority"
+version = "0.1.0"
+dependencies = [
+ "atomos-access",
+ "atomos-authority-interface",
+ "atomos-authority-model",
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-authority-interface"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-authority-model"
 version = "0.1.0"
 dependencies = [
@@ -2691,6 +2717,8 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-authority-interface",
+ "atomos-authority-model",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
