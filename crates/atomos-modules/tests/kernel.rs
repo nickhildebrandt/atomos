@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 use atomos_archive_encoder::{Encoder, Encoding};
@@ -53,6 +53,10 @@ const RELEASE: &str = "6.12.0-amd64";
 impl Sandbox for KernelPackaging {
     fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
         Some(&common::sandboxes::Chooses)
+    }
+
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
     }
 
     #[expect(
@@ -149,18 +153,39 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
     );
 }
 
+/// Requirement: every image has the kernel's step, and on a real machine
+/// it lays the firmware and the microcode too, and says so (roadmap M24.15;
+/// review finding 7: a summary names only what is laid). Technique:
+/// equivalence partitioning over the target. Oracle: the step's summary.
 #[test]
-fn the_step_is_there_whatever_the_configuration_says() {
-    for source in ["", "packages:\n  - vim\n"] {
-        let config = common::projects::alone(source).expect("the fixture parses");
+fn the_step_is_there_whatever_the_configuration_says_and_lays_a_real_machine_s_firmware() {
+    for (blocks, source, summary) in [
+        (
+            "",
+            "",
+            "Install Linux kernel, lay its devices' firmware and the microcode",
+        ),
+        (
+            "",
+            "packages:\n  - vim\n",
+            "Install Linux kernel, lay its devices' firmware and the microcode",
+        ),
+        ("", "target: vm\n", "Install Linux kernel"),
+        (
+            "",
+            "target: vm\nhardware: [amd_graphics]\n",
+            "Install Linux kernel",
+        ),
+    ] {
+        let config = common::on(blocks, source);
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
-        assert_eq!(steps.len(), 1, "{source}");
-        assert_eq!(
-            steps[0].step.summary,
-            "Install Linux kernel, microcode and firmware"
-        );
+        let summaries: Vec<&str> = steps
+            .iter()
+            .map(|step| step.step.summary.as_str())
+            .collect();
+        assert_eq!(summaries, [summary], "{blocks}{source}");
     }
 }
 
@@ -172,60 +197,264 @@ fn asked_of(blocks: &str, source: &str) -> Vec<String> {
     sandbox.asked.lock().expect("nothing else holds it").clone()
 }
 
-/// The microcode and the general firmware, which every real machine's image
-/// carries (D-20261229-1147-10).
-const REAL_HARDWARE: [&str; 4] = [
+/// Debian's microcode and firmware packages, which the kernel step took
+/// until it laid both from their projects' own releases (roadmap M24.15;
+/// decision 0300).
+const DEBIAN_S: [&str; 4] = [
     "intel-microcode",
     "amd64-microcode",
     "firmware-linux-nonfree",
     "firmware-misc-nonfree",
 ];
 
-/// The kernel step of the machine `source`: its summary and what its input
-/// says of the machine.
-fn kernel_step_summary_and_machine(source: &str) -> (String, Option<String>) {
-    let config = common::on("", source);
+/// The kernel step's inputs of what it lays of firmware, for a machine
+/// `source` of a project whose blocks are `blocks`: none where it lays
+/// none.
+fn firmware_of(blocks: &str, source: &str) -> Option<BTreeMap<String, String>> {
+    let config = common::on(blocks, source);
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let steps = plan::steps_of(&plan, atomos_modules::kernel::ID);
-    (
-        steps[0].step.summary.clone(),
-        steps[0].step.inputs.get("machine").cloned(),
-    )
+    plan::steps_of(&plan, atomos_modules::kernel::ID)
+        .into_iter()
+        .map(|step| step.step.inputs.clone())
+        .find(|inputs| inputs.contains_key("families"))
 }
 
+/// Requirement: a real machine takes every firmware file its drivers ask
+/// for and both vendors' microcode, a virtual machine neither
+/// (D-20261229-1147-10, Q-466; decision 0118 amended) -- and none of it
+/// from Debian's packages (decision 0300). Technique: equivalence
+/// partitioning over the target. Oracle: the decisions' words.
 #[test]
-fn a_real_machine_gets_both_vendors_microcode_and_the_firmware() {
-    let asked = asked_of("", "");
-    for package in REAL_HARDWARE {
-        assert!(asked.contains(&package.to_owned()), "{package}: {asked:?}");
-    }
-    assert_eq!(
-        kernel_step_summary_and_machine(""),
+fn a_real_machine_takes_every_firmware_file_and_a_virtual_one_none() {
+    for (blocks, source, said) in [
+        ("", "", Some(("proprietary", "taken"))),
+        ("", "target: vm\n", None),
         (
-            "Install Linux kernel, microcode and firmware".to_owned(),
-            Some("real".to_owned())
-        )
-    );
+            "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+            "target: vm\nhardware: [amd_graphics, wifi]\n",
+            None,
+        ),
+    ] {
+        let inputs = firmware_of(blocks, source);
+        assert_eq!(
+            inputs
+                .as_ref()
+                .map(|inputs| (inputs["admitted"].as_str(), inputs["microcode"].as_str())),
+            said,
+            "{blocks}{source}"
+        );
+        if let Some(inputs) = inputs {
+            assert!(
+                inputs["families"].starts_with("network storage"),
+                "{inputs:?}"
+            );
+            assert!(inputs["releases"].contains("linux-firmware 20261124 "));
+        }
+        let asked = asked_of(blocks, source);
+        assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
+        for package in DEBIAN_S {
+            assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
+        }
+    }
 }
 
+/// Requirement: what the firmware step lays is named in its record, the
+/// record beside it -- one closure, laid and claimed from the same list
+/// (the addendum of archreview-r33). What the step lays and records from
+/// the real releases is `kernel::firmware`'s unit tests'. Technique: a
+/// build with the stand-in facility, whose releases hold a few files each,
+/// on a kernel of no module tree: AMD's microcode by its stanza, and
+/// Intel's. Oracle: the stand-in's releases, by hand.
 #[test]
-fn a_virtual_machine_gets_no_microcode_and_no_firmware_blobs() {
-    // The kernel loads no microcode under a hypervisor, and virtual hardware
-    // needs no firmware.
-    let asked = asked_of("", "target: vm\n");
-    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
-    assert!(asked.contains(&"systemd-boot-efi".to_owned()), "{asked:?}");
-    for package in REAL_HARDWARE {
-        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
+fn the_firmware_laid_is_named_in_its_record() {
+    let image = common::build_on("", "", &KernelPackaging::new(false));
+    let record = image
+        .read(atomos_config::expectations::FIRMWARE_RECORD)
+        .expect("the record");
+    let record = String::from_utf8_lossy(record);
+    let laid: BTreeSet<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            path.starts_with("usr/lib/firmware/") && matches!(entry.content, Content::File(_))
+        })
+        .map(|(path, _)| format!("/{path}"))
+        .collect();
+    let recorded: BTreeSet<String> = record
+        .lines()
+        .map(|line| {
+            line.split_once("  ")
+                .unwrap_or_else(|| panic!("{line:?} is no sha256sum line"))
+                .1
+                .to_owned()
+        })
+        .collect();
+    for path in &recorded {
+        assert!(image.exists(path), "{path} is recorded and not laid");
     }
+    let firmware: BTreeSet<String> = recorded
+        .into_iter()
+        .filter(|path| path.starts_with("/usr/lib/firmware/"))
+        .collect();
     assert_eq!(
-        kernel_step_summary_and_machine("target: vm\n"),
-        (
-            "Install Linux kernel".to_owned(),
-            Some("virtual".to_owned())
-        )
+        laid,
+        BTreeSet::from([
+            "/usr/lib/firmware/amd-ucode/microcode_amd.bin".to_owned(),
+            "/usr/lib/firmware/intel-ucode/06-00-00".to_owned(),
+        ])
     );
+    assert_eq!(firmware, laid, "{record}");
+}
+
+/// A sandbox that installs a kernel as [`KernelPackaging`] does, whose
+/// build facility answers nothing and notes the key of each recipe asked
+/// of it.
+struct Asking {
+    packaging: KernelPackaging,
+    keys: Mutex<Vec<[u8; 32]>>,
+}
+
+impl Sandbox for Asking {
+    fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
+        self.packaging.packages()
+    }
+
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(self)
+    }
+
+    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        self.packaging.run(image, grant)
+    }
+}
+
+impl atomos_modulekit::facility::Facility for Asking {
+    fn packages(&self, _: &[String]) -> Result<Vec<atomos_modulekit::facility::Package>, Refusal> {
+        Err(Refusal("no index".to_owned()))
+    }
+
+    fn kept_environment(
+        &self,
+        _: (&[String], &[(atomos_modulekit::module::ModuleId, [u8; 32])]),
+        _: &atomos_modulekit::facility::Lay<'_>,
+    ) -> Result<(Rootfs, atomos_modulekit::facility::Made), atomos_modulekit::module::Error> {
+        Err(atomos_modulekit::module::Error::sandboxed(
+            atomos_modules::kernel::ID,
+            "laying an environment",
+            Refusal("none".to_owned()),
+        ))
+    }
+
+    fn source(
+        &self,
+        _: &atomos_recipe::source::Source,
+        _: (&str, &atomos_recipe::value::Moment),
+    ) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal("nothing fetched".to_owned()))
+    }
+
+    fn recipe(
+        &self,
+        (_, key): (&str, &[u8; 32]),
+        _: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
+    ) -> Result<(Rootfs, atomos_modulekit::facility::Made), atomos_modulekit::module::Error> {
+        self.keys.lock().expect("the keys").push(*key);
+        Err(atomos_modulekit::module::Error::sandboxed(
+            atomos_modules::kernel::ID,
+            "asking",
+            Refusal("noted".to_owned()),
+        ))
+    }
+
+    fn sign_module(&self, _: &[u8]) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal("no key".to_owned()))
+    }
+
+    fn environment(&self) -> &dyn Sandbox {
+        unreachable!("nothing is built in an environment")
+    }
+}
+
+/// The recipes the kernel's step of `config` asks the build facility for,
+/// by their keys: the firmware releases' manifest where it lays firmware,
+/// none where it lays none.
+fn recipes_asked(config: &atomos_config::schema::Config) -> Vec<[u8; 32]> {
+    use atomos_modulekit::module::Module as _;
+
+    let kernel = atomos_modules::kernel::Kernel;
+    let legacy = kernel.legacy().expect("the kernel's step");
+    let generated = atomos_modulekit::material::Generated::unknown();
+    let asking = Asking {
+        packaging: KernelPackaging::new(false),
+        keys: Mutex::new(Vec::new()),
+    };
+    for step in legacy.steps(config, &generated).expect("its step") {
+        let before = asking.keys.lock().expect("the keys").len();
+        let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
+        let written = atomos_modulekit::written::Written::default();
+        // The facility answers nothing: what is asked is noted, and the
+        // step refused after it.
+        let _ = legacy.run(
+            &step,
+            &mut atomos_modulekit::build::Build {
+                image: &mut common::image(),
+                sources: &sources,
+                sandbox: &asking,
+                written: &written,
+            },
+        );
+        // A step that asks for a recipe says it builds from source, so
+        // that its build is given the facility and the warming runs it.
+        let asked = asking.keys.lock().expect("the keys").len() > before;
+        assert!(
+            !asked || kernel.builds_from_source(&step),
+            "{}: asks for a recipe, and does not say it builds from source",
+            step.summary
+        );
+    }
+    asking.keys.into_inner().expect("the keys")
+}
+
+/// Requirement: every machine the acceptance tests build -- each pairwise
+/// variant, each configuration of the CLI's tests, each machine of the
+/// fixture projects -- that lays firmware asks for the one firmware recipe
+/// the warming of the recipes makes from the example projects, whose
+/// machines lay firmware too; and the kernel's module says it builds from
+/// source, so that the warming's `--recipes-only` runs its step. The
+/// manifest is kept under the base line's releases and the module's epoch
+/// alone, never one machine's device mix, so that no test's store that is
+/// served only lacks it (QA's look 176535a262: pairwise v3 asked for a
+/// recipe no example's build made; the coordinator's ruling of 2026-12-27,
+/// point 6). Technique: scenario -- every configuration there is. Oracle:
+/// the keys the kernel's step asks the build facility for.
+#[test]
+fn every_machine_the_acceptance_tests_build_asks_the_recipe_the_warming_makes() {
+    let configurations = common::projects::every_configuration();
+    let warmed: BTreeSet<[u8; 32]> = configurations
+        .iter()
+        .filter(|(from, _)| from.contains("/examples/"))
+        .flat_map(|(_, config)| recipes_asked(config))
+        .collect();
+    assert_eq!(
+        warmed.len(),
+        1,
+        "the example projects' machines lay firmware from one recipe"
+    );
+    let mut laying = 0;
+    for (from, config) in configurations
+        .iter()
+        .filter(|(from, _)| !from.contains("/examples/"))
+    {
+        for key in recipes_asked(config) {
+            laying += 1;
+            assert!(
+                warmed.contains(&key),
+                "{from} asks for a firmware recipe no example's build makes"
+            );
+        }
+    }
+    assert_ne!(laying, 0, "no tested machine lays firmware");
 }
 
 // --- the module tree: nothing blocked, and nothing missing -----------------
@@ -299,6 +528,13 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
         ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
         ("modules.builtin", b"kernel/lib/crc_builtin.ko\n".to_vec()),
         ("modules.order", b"kernel/net/llc/llc.ko\n".to_vec()),
+        (
+            "modules.dep",
+            b"kernel/net/bridge/bridge.ko.xz: kernel/net/802/stp.ko.xz kernel/net/llc/llc.ko\n\
+              kernel/net/802/stp.ko.xz: kernel/net/llc/llc.ko\n\
+              kernel/net/llc/llc.ko:\n"
+                .to_vec(),
+        ),
     ])
     .expect("a tree with nothing missing");
     for path in [
@@ -406,6 +642,7 @@ fn a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it() {
     kernel_with(vec![
         ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
         ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+        ("modules.dep", b"kernel/net/llc/llc.ko:\n".to_vec()),
     ])
     .expect("a kernel with no blocked module built in");
 }
@@ -473,8 +710,12 @@ fn a_module_larger_than_a_module_may_be_refuses_the_image_and_is_never_read_cut_
         encoder.finish().expect("compressed")
     };
     let path = "kernel/net/802/stp.ko.xz";
-    kernel_with(vec![(path, padded(largest))]).expect("a module of the largest size");
-    let why = kernel_with(vec![(path, padded(largest + 1))]).expect_err("a module past it");
+    // The list depmod writes beside every module tree, which the firmware's
+    // step reads the families' modules by.
+    let listed = || ("modules.dep", format!("{path}:\n").into_bytes());
+    kernel_with(vec![(path, padded(largest)), listed()]).expect("a module of the largest size");
+    let why =
+        kernel_with(vec![(path, padded(largest + 1)), listed()]).expect_err("a module past it");
     assert!(why.contains(path), "{why}");
     assert!(
         why.contains("could not be decompressed: the xz stream decodes to more than the 134217728 bytes it may"),
