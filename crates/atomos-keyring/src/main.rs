@@ -634,7 +634,7 @@ fn answer(
     journal: &mut dyn Journal,
 ) -> Result<(Arc<Vault>, String), Failure> {
     let place = place(kept_in, on_a_pool, journal);
-    let mut kept = Kept::open(
+    let (mut kept, opened) = Kept::open(
         place,
         vault.device_vault_key()?,
         &vault,
@@ -656,7 +656,9 @@ fn answer(
     // configuration says -- short only in the long run (Q-266).
     let now = std::time::SystemTime::now();
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
-    for (priority, message, line) in said {
+    // What opening the device vault had to say -- that it was made --
+    // first, then what was issued.
+    for (priority, message, line) in opened.into_iter().chain(said) {
         journal.say(priority, message, line);
     }
     let watching = issued.watched();

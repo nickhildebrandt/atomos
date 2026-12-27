@@ -39,8 +39,7 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-    KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING,
-    KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+    KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_systemd_client::Error;
@@ -213,16 +212,11 @@ impl Watch {
                         &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
                     )
                 {
-                    said.push((
-                        Priority::Warning,
-                        &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
-                        format!(
-                            "a router pair member's certificate was issued again and could not \
-                             be kept, and an older one is given where a later one cannot be \
-                             issued: {}",
-                            atomos_error::said(&failure)
-                        ),
-                    ));
+                    let (message, line) = issue::unkept(
+                        "a router pair member's certificate was issued again",
+                        &failure,
+                    );
+                    said.push((Priority::Warning, message, line));
                 }
                 *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
                 let what = if kept_one {
