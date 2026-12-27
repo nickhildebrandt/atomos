@@ -5,8 +5,8 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  231                                                                                │
-│ Build steps   21                                                                                 │
+│ Expectations  234                                                                                │
+│ Build steps   22                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    box                             because its name in the project, line 12            │
 │ timezone     UTC                             because its site's `timezone`, line 4 of the        │
@@ -15,7 +15,7 @@ exit: 0
 │              itself                                                                              │
 │ forwarding   off                             because it is on no network of its own making       │
 │ persistence  on the pool data                because `target: installation` has a pool, so what  │
-│                                              it keeps there -- its journal, its runtime vault,   │
+│                                              it keeps there -- its journal, its device vault,    │
 │                                              the datasets it mounts -- outlives a boot           │
 │ state        kept on the pool data: the      because the machine has a pool, so each place its   │
 │              last time the clock was known   services keep state in is a dataset of its own on   │
@@ -33,9 +33,9 @@ exit: 0
 │              of it at most, 90 days          state, and the journal has a dataset of its own     │
 │                                              there, which atomos's standard bounds; the journal  │
 │                                              is security evidence, and the project's             │
-│                                              `retention.security_evidence` says 90 days, line 16 │
+│                                              `retention.security_evidence` says 90 days, line 19 │
 │                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 14  │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 17  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
 │ built        uki                             because `target: installation`, line 12: an         │

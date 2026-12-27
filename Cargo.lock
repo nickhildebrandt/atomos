@@ -4228,7 +4228,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-elf",
  "atomos-error",
- "atomos-output",
  "atomos-removal",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -4236,6 +4235,17 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-sysroot-check"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-output",
+ "atomos-sysroot",
+ "atomos-testkit",
+ "tempfile",
 ]
 
 [[package]]
