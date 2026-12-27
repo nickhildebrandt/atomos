@@ -77,6 +77,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
         atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1::interface(),
+        atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1::interface(),
     ]
 }
 
@@ -935,6 +936,44 @@ mod tests {
         assert_eq!(driver.run(&set), Ending::Served);
         assert_eq!(held(&driver, "ext_data_control_offer_v1"), 1);
         assert_eq!(held(&driver, "wl_data_offer"), 0);
+    }
+
+    /// The seed of `drive_clipboard_history` reaches what it is named for:
+    /// a source given to keep as the stand-in of the clipboard's copy is
+    /// made the clipboard in the step the copy's source goes -- its device
+    /// offered it anew, where without it the clipboard would be none and
+    /// nothing offered (D-20261224-1413-13).
+    #[test]
+    fn the_clipboard_history_seed_reaches_its_state() {
+        let seed = std::fs::read(format!(
+            "{}/../../fuzz/corpus/drive_clipboard_history/\
+             a-kept-source-stands-in-when-the-clipboard-s-source-goes.bin",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the seed");
+        let mut driver = Driver::new(
+            Access::Shell(atomos_wayland_protocols::role::ShellRole::ClipboardHistory),
+            &[
+                "wl_seat",
+                "ext_data_control_manager_v1",
+                "atomos_clipboard_history_v1",
+            ],
+        )
+        .expect("the harness");
+        let offers = |driver: &Driver| {
+            driver
+                .objects
+                .iter()
+                .filter(|held| held.interface.name == "ext_data_control_offer_v1")
+                .count()
+        };
+        // The last record destroys the copy's source.
+        let (kept, gone) = seed.split_at(seed.len() - 2);
+        assert_eq!(driver.run(kept), Ending::Served);
+        assert_eq!(offers(&driver), 1);
+        assert_eq!(driver.run(gone), Ending::Served);
+        assert_eq!(offers(&driver), 2);
+        assert!(driver.is_still_serving());
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and

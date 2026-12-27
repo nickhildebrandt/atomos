@@ -16,6 +16,7 @@ mod common;
 
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::AtomosClipboardHistoryV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::ExtDataControlDeviceV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::primary_selection::client::{
@@ -1227,4 +1228,59 @@ fn a_copy_from_a_password_field_is_pasted_but_never_told_to_the_history() {
         ),
         "{told:?}"
     );
+}
+
+/// Verifies: D-20261224-1413-13 as the coordinator ruled on 2026-12-27
+/// (review 1 of block clipboardholder): the desktop's half, which tells
+/// the program that copied by the process the kernel named as it connected
+/// (`copies::outlive`) and keeps nothing past the end of one it cannot
+/// tell -- here an app served on a socket the kernel names no process of.
+/// Technique: state-transition. Oracle: specification
+/// (atomos-clipboard-history-v1.xml's `keep`: "where the program that
+/// copied it is one whose copies the compositor lets go with it, source is
+/// told cancelled at once").
+///
+/// The history gives a stand-in for the app's copy: it is told `cancelled`
+/// at once, and when the app's source goes the app with the keyboard is
+/// told the clipboard is none -- the copy went with its program.
+#[test]
+fn a_copy_of_a_program_the_desktop_cannot_tell_goes_with_it() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let mut history = history(&mut world);
+    let _window = world.shown(100, 80, RED);
+    let source = copy(&mut world, &host);
+    let _ = host_heard(&mut world);
+    let (_keeper, _stand_in) = world.as_guest(&mut history.guest, |world| {
+        world.until(
+            |told| told.controlled.last().is_some_and(Option::is_some),
+            "the copy told to the history",
+        );
+        let offer = world
+            .told
+            .controlled
+            .last()
+            .cloned()
+            .flatten()
+            .expect("the copy's offer");
+        world.told.take_heard();
+        let keeper: AtomosClipboardHistoryV1 = world.bind("atomos_clipboard_history_v1", 1);
+        let stand_in = history.manager.create_data_source(&world.handle(), ());
+        stand_in.offer(common::wire(TEXT));
+        keeper.keep(&offer, &stand_in);
+        world.until(
+            |told| told.heard.iter().any(|line| line == "control cancelled"),
+            "the stand-in cancelled",
+        );
+        (keeper, stand_in)
+    });
+    source.destroy();
+    world.pump();
+    let pasted = host_heard(&mut world);
+    assert!(
+        pasted.iter().any(|line| line == "selection none"),
+        "{pasted:?}"
+    );
+    let told = history_heard(&mut world, &mut history);
+    assert!(!told.iter().any(|line| line == "control kept"), "{told:?}");
 }
