@@ -244,6 +244,7 @@ members = [
     "crates/atomos-secret",
     "crates/atomos-secret-patterns",
     "crates/atomos-dns",
+    "crates/atomos-dns-exchange",
     "crates/atomos-unbound-control",
     "crates/atomos-lease-names",
     "crates/atomos-lease-names-definition",
@@ -667,6 +668,7 @@ atomos-systemd-client = { path = "crates/atomos-systemd-client", version = "0.1.
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
+atomos-dns-exchange = { path = "crates/atomos-dns-exchange", version = "0.1.0" }
 atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.1.0" }
 atomos-lease-names-definition = { path = "crates/atomos-lease-names-definition", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
