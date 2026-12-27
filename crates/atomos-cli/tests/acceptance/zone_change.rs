@@ -95,7 +95,7 @@ pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
             "{CALL} SetAlarm 'a{{sv}}' 9 id s {id} name s Zone hour x 7 minute x 0 \
              days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
              sound s beep-beep && {}",
-            activations(&[atomos_config::schema::desktop::CLOCKS])
+            activations(&[atomos_config::schema::desktop::CLOCKS.word()])
         ),
         "the alarm could not be set, or the Clocks not opened",
     );
