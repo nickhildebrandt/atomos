@@ -8,5 +8,5 @@ sleep: allowed  # lid, keys and idle time may suspend it; a machine that provide
 
 users:
   - name: nick
-    service: false
     shell: /bin/bash  # the login shell of the person
+    service: false
