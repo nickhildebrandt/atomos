@@ -26,7 +26,8 @@
 //!   allows, and the [`countdown`] before the shutter's command;
 //! - what a QR code the viewfinder read says, and whether it may be opened:
 //!   its [`code`];
-//! - what a person reads: the [`text`] of every message, untranslated.
+//! - what a person reads: the [`text`] of every message, untranslated;
+//! - what the program is started with: its [`command_line`].
 //!
 //! The crate translates nothing: every message is upstream's untranslated
 //! `msgid`, which the program looks up in the catalogues it inherits.
@@ -36,6 +37,7 @@
 pub mod camera;
 pub mod capture;
 pub mod code;
+pub mod command_line;
 pub mod countdown;
 pub mod mode;
 pub mod naming;

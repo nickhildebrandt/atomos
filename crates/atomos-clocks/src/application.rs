@@ -61,6 +61,7 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
     window_state: WindowState::Settings,
+    command_line: &atomos_clocks_model::command_line::COMMAND_LINE,
 };
 
 /// GNOME Clocks 51.0's copyright, as its about dialog states it
