@@ -797,7 +797,7 @@ impl Module for OneStep {
     fn id(&self) -> atomos_modulekit::module::ModuleId {
         atomos_modulekit::module::ModuleId::new("running")
     }
-    fn builds_from_source(&self) -> bool {
+    fn builds_from_source(&self, _: &Step) -> bool {
         matches!(self.runs, Runs::Compiling)
     }
     fn legacy(&self) -> Option<&dyn Legacy> {
