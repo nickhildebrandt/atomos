@@ -485,7 +485,11 @@ fn hardware(machine: &Machine) -> u8 {
     // Each disk as the record holds it: what the plan of the pools and a
     // person reading the journal see of it, fact by fact.
     for disk in &read.disks {
-        say(Priority::Info, format_args!("recorded {}", disk.line()));
+        say(
+            Priority::Info,
+            &update::HARDWARE_RECORDED,
+            format_args!("recorded {}", disk.line()),
+        );
     }
     let mut held = true;
     if matches!(
@@ -1015,6 +1019,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
     else {
         say(
             Priority::Error,
+            &update::BRAKE_KEEP_DAYS_REFUSED,
             format!("{days:?} is no number of days from 1 to 3650 to keep the brake's ledger for"),
         );
         return 2;
@@ -1028,7 +1033,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 .map(|clocks| machine.reading(clocks))
                 .map_err(|error| atomos_error::said(&Unbraked::Unclocked(error)))?;
             if let Some(why) = &sensing.unsensed {
-                say(Priority::Warning, Unsensed(why));
+                say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
             }
             let kept = crate::ledger::kept(
                 &machine.path(crate::machine::ESP),
@@ -1043,6 +1048,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
         Ok(Ok(kept)) => {
             say(
                 Priority::Info,
+                &update::BRAKE_LEDGER_KEPT,
                 format!(
                     "the velocity brake's ledger is kept for {days} days: {} leaves before, {} \
                      now, every entry below {} taken away",
@@ -1055,6 +1061,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
             if !settable {
                 say(
                     Priority::Warning,
+                    &update::BRAKE_LEDGER_UNAUTHENTICATED_KEPT,
                     format!(
                         "{} entries of the velocity brake's ledger are past {days} days by a \
                          wall clock nothing on this machine can set, and are kept: the ESP \
@@ -1066,6 +1073,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
             }
             say(
                 Priority::Warning,
+                &update::BRAKE_LEDGER_UNAUTHENTICATED_KEPT,
                 format!(
                     "{} entries of the velocity brake's ledger are past {days} days by a wall \
                      clock NTS did not set, and are kept until an authenticated one says so: \
@@ -1078,6 +1086,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
         Ok(Err(unread)) => {
             say(
                 Priority::Alert,
+                &update::BRAKE_LEDGER_PUT_ASIDE,
                 format!(
                     "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a \
                      new one is begun with an epoch, and every act is held for a day",
@@ -1087,7 +1096,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
             1
         }
         Err(why) => {
-            say(Priority::Error, why);
+            say(Priority::Error, &update::BRAKE_LEDGER_NOT_KEPT, why);
             1
         }
     }
@@ -1799,6 +1808,7 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
         Ok(None) => {
             say(
                 Priority::Warning,
+                &update::ON_QUORUM_WORD_UNREAD,
                 "the administrator's word on the cluster's quorum is none: the restart is \
                  admitted by the quorum",
             );
@@ -1807,6 +1817,7 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
         Err(error) => {
             say(
                 Priority::Warning,
+                &update::ON_QUORUM_WORD_UNREAD,
                 format_args!(
                     "the administrator's word on the cluster's quorum was not had -- {} -- so the \
                      restart is admitted by the quorum",

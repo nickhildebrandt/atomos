@@ -16,8 +16,8 @@ messages! {
         subject: "The notification daemon serves",
         explanation: "The notification daemon owns its names on the session \
                       bus -- org.freedesktop.Notifications, \
-                      org.gtk.Notifications and de.ts13.atomos.Notifications1 \
-                      -- and serves them. The entry says how many \
+                      org.gtk.Notifications and atomos's own notification \
+                      name -- and serves them. The entry says how many \
                       notifications it holds from its record, and where the \
                       record is kept.",
         remedy: "Nothing.",

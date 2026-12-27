@@ -1055,8 +1055,8 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 18);
-        assert_eq!(planned.left_out.last(), Some(&Stage::Candidate));
+        assert_eq!(planned.left_out.len(), 19);
+        assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by

@@ -26,8 +26,9 @@
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PANEL_UNKNOWN;
 use atomos_shell_interface::search::{self, Activate, Answer, Call, Initial, Launch, Subsearch};
 use atomos_shell_model::provided::Meta;
 use atomos_system_settings_model::panel::{self, ALL, Panel, Searched};
@@ -59,10 +60,13 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application)
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the search provider could not be served",
-                error,
+                &APP_SEARCH_PROVIDER_NOT_SERVED,
+                format_args!(
+                    "the search provider could not be served: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()
@@ -158,9 +162,10 @@ pub fn meta(word: String) -> Meta {
 pub fn panel_of(word: &str) -> Option<Panel> {
     let panel = Panel::named(word);
     if panel.is_none() {
-        journal::say(
+        atomos_journal::say(
             Priority::Notice,
-            &format!("{SHOW_PANEL} names no page: {word:?}"),
+            &SYSTEM_SETTINGS_PANEL_UNKNOWN,
+            format_args!("{SHOW_PANEL} names no page: {word:?}"),
         );
     }
     panel
