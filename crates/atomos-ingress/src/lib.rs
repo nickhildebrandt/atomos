@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The XDP ingress program in front of the network stack (decision 0086),
-//! and the program that loads it, attaches it to each network's port, tells
-//! it the clients that hold a lease, and assesses at boot what it protects.
-//! Each of those is a unit of its own: the two that load and attach hold
+//! and the program that loads it, attaches it to each network's port and to
+//! each card of a bond as the card appears, tells it the clients that hold a
+//! lease, and assesses at boot what it protects. Each of those is a unit of
+//! its own: those that load and attach hold
 //! `CAP_BPF` and `CAP_NET_ADMIN` only while they run, and leave what they
 //! made pinned; the one that reads Kea's leases, the one long-running
 //! process, holds no capability at all.
@@ -21,8 +22,8 @@
 //! - [`xdp`]: the reader of the object, the loader on atomos-syscall's
 //!   `bpf` calls, its runs, the ports a network's frames arrive on, and how
 //!   the program is attached to an interface.
-//! - [`joined`]: the wait for a bond's cards, heard from route netlink.
-//! - [`program`]: `load`, `unload`, `attach` and `detach`.
+//! - [`program`]: `load`, `unload`, `attach`, `detach`, `attach-card` and
+//!   `detach-card`.
 //! - [`statement`]: the statement that the program protects a network,
 //!   written and withdrawn.
 //! - [`clients`]: `clients`, the clients that hold a lease written into the
@@ -34,7 +35,6 @@
 
 pub mod assessment;
 pub mod clients;
-pub mod joined;
 pub mod program;
 pub mod statement;
 pub mod xdp;
