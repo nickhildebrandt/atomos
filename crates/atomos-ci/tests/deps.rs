@@ -426,10 +426,12 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     );
 }
 
-/// Verifies: REQ-DEP-5. Technique: equivalence partitioning -- tracing
-/// with `log` through a member, without it -- and a workspace never
-/// locked. Oracle: specification, judged by the pinned cargo-deny over the
-/// repository's own deny.toml.
+/// Verifies: REQ-DEP-5, REQ-CI-625. Technique: equivalence partitioning
+/// -- tracing with `log` through a member, without it -- and a workspace
+/// never locked. Oracle: specification, judged by the pinned cargo-deny
+/// over the repository's own deny.toml: tracing is the build side's
+/// library (ci/technologies.tsv), refused to a member its row does not
+/// name, with or without the feature, and its `log` feature to every crate.
 #[test]
 fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     let cargo = Program::new(toolchain_cargo());
@@ -447,6 +449,7 @@ fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     assert_eq!(
         deny.failed,
         [
+            "cargo deny: error[banned]: crate 'tracing = 0.1.44' is explicitly banned",
             "cargo deny: error[feature-banned]: feature 'log' for crate 'tracing = 0.1.44' is explicitly denied"
         ],
         "{}",
@@ -456,7 +459,18 @@ fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     let deny = judged(&repository, |root, log| {
         deps::deny(root, &cargo, log, false, false)
     });
-    assert_eq!(deny.outcome, Outcome::Passed, "{}", deny.log);
+    assert_eq!(
+        deny.failed,
+        ["cargo deny: error[banned]: crate 'tracing = 0.1.44' is explicitly banned"],
+        "{}",
+        deny.log
+    );
+    assert!(
+        deny.log
+            .contains("the build side's events and a person's terminal log: linked by its one"),
+        "{}",
+        deny.log
+    );
     let repository = Repository::standing_in("", "", "", &format!("{tracing} }}"), false);
     let deny = judged(&repository, |root, log| {
         deps::deny(root, &cargo, log, false, false)
