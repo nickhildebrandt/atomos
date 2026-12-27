@@ -60,6 +60,15 @@ pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 /// module's, named here for the claims that ask the machine about it.
 pub const SESSION: &str = "atomos-desktop";
 
+/// The unit that makes the places of `person`'s home their session sees,
+/// as `person`, holding no right (D-20261226-1659) -- the `storage`
+/// module's, named here for the units that want it and the ceiling that
+/// holds it.
+#[must_use]
+pub fn places_unit(person: &str) -> String {
+    format!("atomos-session-places-{person}.service")
+}
+
 /// The browser's desktop entry, which a desktop session's `text/html` opens
 /// in: Chromium's, as Debian's package installs it.
 pub const BROWSER: &str = "chromium.desktop";
