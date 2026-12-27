@@ -110,7 +110,7 @@ macro_rules! built_from_a_checkout {
                 // person checks it out, operated where its build needs an
                 // administrator, and built as its row says. Oracle: the
                 // build's exit, and every machine it builds recorded with
-                // every file the record names (docs/cli.md, `atomos
+                // every file the record names (the command reference, `atomos
                 // build`).
                 built_once(&workspace(), $example);
             }
@@ -167,7 +167,7 @@ fn every_example_is_built_from_a_checkout() {
     // the checkout's `examples/`. Oracle: each directory a project, named
     // once, by a test named after it; and an example is operated before its
     // first build exactly where a machine its build builds opens a vault of
-    // its own at boot, which its build makes from the project's (docs/cli.md,
+    // its own at boot, which its build makes from the project's (the command reference,
     // `atomos build`).
     let mut named: Vec<&str> = BUILT
         .iter()
@@ -417,7 +417,7 @@ fn examples() -> Vec<String> {
 }
 
 /// Every machine the project at `project` lists, in its order: its name,
-/// and its file (docs/cli.md, `atomos init`: `<name>.atomos.yaml` unless
+/// and its file (the command reference, `atomos init`: `<name>.atomos.yaml` unless
 /// the project names another).
 fn machines(project: &Path) -> Vec<(String, PathBuf)> {
     let file = project.join(atomos_config::project::FILE);
@@ -547,7 +547,7 @@ const CAP: &str = "1024GiB";
 /// underneath", "The lock list").
 const LOCK: &str = "atomos.project.lock";
 
-/// The project's vault, beside its file (docs/cli.md, `atomos vault`).
+/// The project's vault, beside its file (the command reference, `atomos vault`).
 const VAULT: &str = "atomos.project.vault";
 
 /// The project's keys, a directory a machine beside its file.
@@ -678,9 +678,9 @@ fn build_records(checkout: &Path) -> Vec<PathBuf> {
 }
 
 /// The steps the record at `record` lists.
-fn recorded_steps(record: &Path) -> Vec<serde_json::Value> {
-    let read: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(record).expect("a record"))
+fn recorded_steps(record: &Path) -> Vec<atomos_json::Value> {
+    let read: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(record).expect("a record"))
             .expect("the record is JSON");
     read["steps"].as_array().expect("a list of steps").clone()
 }
