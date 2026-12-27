@@ -27,6 +27,8 @@ use atomos_desktop_testkit::{
     picture, sidebar, utility_pane, wait, warnings,
 };
 use atomos_gettext::Message;
+use atomos_layout::Breakpoint;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_testkit::timeout::Timeout;
 
 #[path = "conformance/declared.rs"]
@@ -966,7 +968,7 @@ fn keys_broken() {
 
 fn conditions() {
     assert_eq!(
-        layout::conditions(&fixture("ui"), &["max-width: 400sp", "max-width: 600sp"]),
+        layout::conditions(&fixture("ui"), &[Breakpoint::Compact, Breakpoint::Narrow]),
         [
             "departing.ui: the breakpoint \"max-width: 699px\" is none of [\"max-width: 400sp\", \"max-width: 600sp\"]",
             "directory.ui could not be read: Is a directory (os error 21)",
@@ -987,8 +989,14 @@ fn fits() {
         .application(&application())
         .content(&adw::StatusPage::builder().title("Fits").build())
         .build();
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
-    assert_eq!((window.width(), window.height()), (360, 294));
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        (window.width(), window.height()),
+        (MINIMUM_SIZE.width, MINIMUM_SIZE.height)
+    );
     window.destroy();
 }
 
@@ -997,7 +1005,7 @@ fn too_wide() {
     let window = gtk::Window::builder()
         .child(&gtk::Box::builder().width_request(420).build())
         .build();
-    let found = layout::fits(&window, 360, 294);
+    let found = layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     assert!(
         found
             .first()
@@ -1017,7 +1025,7 @@ fn too_wide() {
         adw::BreakpointCondition::parse("max-width: 600sp")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     ));
-    let found = layout::fits(&window, 360, 294);
+    let found = layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     assert!(
         found.iter().any(|warning| {
             warning.starts_with("Adwaita-WARNING: ") && warning.contains("exceeds")
@@ -1029,7 +1037,12 @@ fn too_wide() {
 
 fn unpresented() {
     let window = gtk::Window::new();
-    let found = layout::fits_within(&window, 360, 294, Duration::ZERO);
+    let found = layout::fits_within(
+        &window,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
+        Duration::ZERO,
+    );
     assert!(
         found
             .first()
@@ -1247,7 +1260,10 @@ fn conforming() {
         &app_crate(),
     );
     assert_eq!(found, Vec::<String>::new());
-    assert_eq!((window.width(), window.height()), (360, 294));
+    assert_eq!(
+        (window.width(), window.height()),
+        (MINIMUM_SIZE.width, MINIMUM_SIZE.height)
+    );
     window.destroy();
 }
 
