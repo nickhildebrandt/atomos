@@ -18,8 +18,7 @@
 //! for a project whose licence policy or patent position forbids it. `false`
 //! is a weakening the project acknowledges
 //! ([`crate::warnings::PROPRIETARY_LEFT_OUT`]), said with what it costs on
-//! each machine ([`left_out`]). NVIDIA's own driver is none of it, either
-//! way: there is nouveau alone (Q-072).
+//! each machine ([`left_out`]).
 //!
 //! What the consent takes follows from what atomos knows of the hardware,
 //! and from nothing else (Q-465, Q-466):

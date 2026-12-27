@@ -131,6 +131,57 @@ SUBSYSTEM==\"drm\", KERNEL==\"card[0-9]*\", TAG-=\"uaccess\"
     )
 }
 
+/// Where udev reads atomos's rule that lets an NVIDIA card sleep (decision
+/// 0407): after systemd's `60-autosuspend.rules`, which sets nothing on a
+/// PCI function.
+pub const UNDRIVEN_GRAPHICS_RULES: &str = "/etc/udev/rules.d/72-atomos-undriven-graphics.rules";
+
+/// atomos's rule for an NVIDIA card, which no driver takes on atomos 1.0
+/// (decision 0407; nouveau and nova are refused by the kernel,
+/// [`crate::expectations::blocklist`]): its graphics function left to the
+/// kernel's runtime power management as it is added, so that the PCI
+/// Express port above it may power the card off.
+///
+/// What the kernel does with it (read at Linux 6.12 and 7.4): the PCI core
+/// forbids runtime power management of every function it adds
+/// (`pci_pm_init`, `drivers/pci/pci.c`), and lets it again on the HDMI
+/// audio, USB and USB-C functions of an NVIDIA card, which it ties to the
+/// graphics function (`quirk_gpu_*`, `drivers/pci/quirks.c`): the graphics
+/// function alone stays held, by no driver. Once allowed, a function with
+/// no driver is suspended at once and left in D0 (`pci_pm_runtime_idle`,
+/// `pci_pm_runtime_suspend`, `drivers/pci/pci-driver.c`: "we leave the
+/// device in D0, but it may go to D3cold when the bridge above it runtime
+/// suspends"), and the port, which the port driver lets suspend itself
+/// (`drivers/pci/pcie/portdrv.c`), goes to D3cold once every function
+/// below it sleeps -- where the firmware gives the port the ACPI power
+/// resources `_PR0` and `_PR3`, as a hybrid laptop's does; without them the
+/// port reaches D3hot at most, and the card stays powered. NVIDIA's own
+/// rule matches `ACTION=="bind"`, which a function no driver takes never
+/// sends; this one matches its addition. systemd's own hwdb sets
+/// `power/control` on no PCI function.
+///
+/// The card the firmware booted on is left as it is: on a machine whose
+/// only card is NVIDIA's, the firmware's framebuffer on it carries the
+/// console, which a card powered off would take away. The kernel marks it
+/// `boot_vga` (`drivers/pci/pci-sysfs.c`), an attribute of a function of
+/// the VGA class alone, so the rule asks it of that class and lets every
+/// other display function of NVIDIA's -- a 3D controller, as a hybrid
+/// laptop's card mostly is -- sleep by its class; udev matches no key of an
+/// attribute a device lacks, `!=` included.
+#[must_use]
+pub fn undriven_graphics_rules() -> String {
+    String::from(
+        "\
+# Written by atomos: decision 0407: no driver takes an NVIDIA card, whose
+# graphics function the kernel's runtime power management lets sleep.
+# Changes here are replaced on the next build; change the configuration instead.
+# The card the firmware booted on keeps the console's framebuffer and stays on.
+ACTION==\"add\", SUBSYSTEM==\"pci\", ATTR{vendor}==\"0x10de\", ATTR{class}==\"0x0300*\", ATTR{boot_vga}==\"0\", ATTR{power/control}=\"auto\"
+ACTION==\"add\", SUBSYSTEM==\"pci\", ATTR{vendor}==\"0x10de\", ATTR{class}==\"0x03*\", ATTR{class}!=\"0x0300*\", ATTR{power/control}=\"auto\"
+",
+    )
+}
+
 /// The lines that keep UDF read-only through udisks, one after the other
 /// as they are laid and claimed: `[defaults]` allowing no `rw`, and UDF's
 /// defaults ending in `ro`.
