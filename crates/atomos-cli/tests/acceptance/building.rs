@@ -309,6 +309,34 @@ pub(crate) fn built_with_its_desktop_answering(
     configuration: &str,
     typed: &[&str],
 ) -> Vec<u8> {
+    built_by(
+        handed_its_desktop(atomos_build(at, configuration, None)),
+        (at, configuration),
+        true,
+        passphrase_typed(configuration, typed),
+    )
+}
+
+/// [`built_with_its_desktop`], from the record `record` of an earlier build
+/// (`--from-record`, Q-328): its inputs and no others -- the archive's
+/// answer that build was given among them, whatever Debian published since.
+pub(crate) fn built_with_its_desktop_from_record(
+    at: &Path,
+    configuration: &str,
+    record: &Path,
+) -> Vec<u8> {
+    built_by(
+        handed_its_desktop(atomos_build(at, configuration, None))
+            .args(["--from-record".as_ref(), record.as_os_str()]),
+        (at, configuration),
+        true,
+        passphrase_typed(configuration, &[]),
+    )
+}
+
+/// `build`, handed the atomos Manual and the atomos Desktop as the effect
+/// stage lays them beside the programs it builds.
+fn handed_its_desktop(build: Run) -> Run {
     let release = atomos_testkit::measured::programs();
     let manual = release.join("manual");
     assert!(
@@ -319,18 +347,12 @@ pub(crate) fn built_with_its_desktop_answering(
         released::LAY
     );
     let desktop = the_desktop();
-    let build = atomos_build(at, configuration, None).args([
+    build.args([
         "--manual".as_ref(),
         manual.as_os_str(),
         "--desktop".as_ref(),
         desktop.as_os_str(),
-    ]);
-    built_by(
-        build,
-        (at, configuration),
-        true,
-        passphrase_typed(configuration, typed),
-    )
+    ])
 }
 
 /// [`build_from`], for the one machine these settings describe (Q-052),
