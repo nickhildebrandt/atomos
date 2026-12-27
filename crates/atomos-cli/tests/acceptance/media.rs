@@ -62,7 +62,7 @@ const QUANTUM: usize = 1024;
 const TONE_FILE: &str = "tone.wav";
 
 /// The card's first playback and capture streams, as the kernel says them.
-const PLAYBACK: &str = "/proc/asound/card0/pcm0p/sub0/status";
+pub(crate) const PLAYBACK: &str = "/proc/asound/card0/pcm0p/sub0/status";
 const CAPTURE: &str = "/proc/asound/card0/pcm0c/sub0/status";
 
 /// How often, in seconds, the kernel's status of a stream is read while it
@@ -209,7 +209,7 @@ pub(crate) fn the_card_is_the_default(desktop: &Desktop) -> String {
 /// what the sink writes to the card, is recorded: it carries the tone at its
 /// frequency. Its level there, the recording's RMS, is returned.
 pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) -> f64 {
-    desktop.write_as_ada(TONE_FILE, &tone());
+    desktop.write_as_ada(TONE_FILE, &tone(SECONDS));
     the_idle_graph_suspends(desktop);
     let tenths = Timeout::Answer.duration().as_millis() / 100;
     let said = desktop.as_ada(&playback_window(tenths));
@@ -1159,7 +1159,7 @@ fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String {
 
 /// What the sound services and the person's manager about them wrote to
 /// the journal since the boot, read by root.
-fn the_sound_services_journal(desktop: &Desktop) -> String {
+pub(crate) fn the_sound_services_journal(desktop: &Desktop) -> String {
     desktop.as_root(&format!(
         "uid=$(id -u ada); journalctl -b -q --no-pager {}",
         SOUND_UNITS
@@ -1175,10 +1175,10 @@ fn the_sound_services_journal(desktop: &Desktop) -> String {
     ))
 }
 
-/// [`SECONDS`] of the tone, one channel of 16-bit samples at [`RATE`], at
+/// `seconds` of the tone, one channel of 16-bit samples at [`RATE`], at
 /// half the full scale, as a WAVE file.
-fn tone() -> Vec<u8> {
-    let frames = RATE * SECONDS;
+pub(crate) fn tone(seconds: u32) -> Vec<u8> {
+    let frames = RATE * seconds;
     let mut data = Vec::with_capacity(usize::try_from(frames * 2).unwrap_or_default());
     for frame in 0..frames {
         let phase = std::f64::consts::TAU * TONE * f64::from(frame) / f64::from(RATE);
@@ -1283,8 +1283,8 @@ fn heard(samples: &[f64]) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        Account, Interruption, Pressure, RATE, Reading, Run, TONE, counted_by_pipewire, heard,
-        judged, samples, tone,
+        Account, Interruption, Pressure, RATE, Reading, Run, SECONDS, TONE, counted_by_pipewire,
+        heard, judged, samples, tone,
     };
 
     /// The account of the readings in `said`, each of which can be counted.
@@ -1339,7 +1339,7 @@ mod tests {
 
     #[test]
     fn the_tone_reads_back_at_its_frequency_and_level() {
-        let (frequency, level) = heard(&samples(&tone()));
+        let (frequency, level) = heard(&samples(&tone(SECONDS)));
         assert!((frequency - TONE).abs() < 0.5, "{frequency}");
         // Half the full scale: an RMS of a half over the square root of two.
         assert!((level - 0.5 / 2_f64.sqrt()).abs() < 0.001, "{level}");
@@ -1347,7 +1347,7 @@ mod tests {
         assert_eq!(heard(&vec![0.0; RATE as usize]), (0.0, 0.0));
         // A tenth of a second of silence an underrun left in the middle --
         // which read 967 Hz counted over the whole span -- is still the tone.
-        let mut gapped = samples(&tone());
+        let mut gapped = samples(&tone(SECONDS));
         let middle = gapped.len() / 2;
         gapped.splice(middle..middle, vec![0.0; RATE as usize / 10]);
         let (frequency, _) = heard(&gapped);
