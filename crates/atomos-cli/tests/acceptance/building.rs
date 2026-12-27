@@ -366,12 +366,19 @@ pub(crate) fn built(
 }
 
 /// [`built`], from the record `record` of an earlier build
-/// (`--from-record`, Q-328): its inputs and no others.
-pub(crate) fn built_from_record(at: &Path, configuration: &str, record: &Path) -> Vec<u8> {
+/// (`--from-record`, Q-328): its inputs and no others -- the archive's
+/// answer that build was given among them, whatever Debian published since
+/// -- and `test` as [`built`] says.
+pub(crate) fn built_from_record(
+    at: &Path,
+    configuration: &str,
+    test: bool,
+    record: &Path,
+) -> Vec<u8> {
     built_by(
         atomos_build(at, configuration, None).args(["--from-record".as_ref(), record.as_os_str()]),
         (at, configuration),
-        false,
+        test,
         passphrase_typed(configuration, &[]),
     )
 }
