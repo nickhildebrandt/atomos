@@ -13,8 +13,10 @@
 //! keeps its seal, and that the moment its seal opens in is over (decisions
 //! 0065, 0258 as amended 2026-12-23).
 
+use super::bus::BUS;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
+use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::{
     CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYRING_UNIT, OPENED_UNIT, PROGRAM, SEALED,
     Unlock,
@@ -111,9 +113,6 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
     ));
     claims
 }
-
-/// The system bus's unit, as Debian ships it.
-const BUS: &str = "dbus.service";
 
 /// Why the keyring's order after the bus is not broken.
 const ORDERED_ONCE: &str = "the order the keyring's unit file in the image declares: a drop-in \
@@ -243,7 +242,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let way = vault.value.unlock.value;
-    let origin = || Origin::declared("vault.unlock", vault.value.unlock.defined.line());
+    let origin = || Origin::placed("vault.unlock", &vault.value.unlock);
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
@@ -293,8 +292,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .networks
         .iter()
         .find_map(|network| match (&network.pppoe, &network.wifi) {
-            (Some(pppoe), _) => Some(("networks.pppoe.password", pppoe.password.defined.line())),
-            (_, Some(wifi)) => Some(("networks.wifi.passphrase", wifi.passphrase.defined.line())),
+            (Some(pppoe), _) => Some((SecretField::PppoePassword, &pppoe.password)),
+            (_, Some(wifi)) => Some((SecretField::WifiPassphrase, &wifi.passphrase)),
             _ => None,
         });
     claims.extend(kept_on_its_pool(config));
@@ -303,7 +302,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:known_to_networkmanager".to_owned(),
             level: Level::Three,
-            origin: Origin::declared(field, line),
+            origin: Origin::placed(field.path(), reference),
             check: shows(
                 "StatusText",
                 "NetworkManager asks it for its networks' secrets".to_owned(),
@@ -362,7 +361,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
         if wanted.iter().all(|(entry, _)| *entry != reference.entry) {
             wanted.push((
                 reference.entry.clone().into_owned(),
-                Origin::declared(reference.field, reference.at.line),
+                Origin::at(reference.field.path(), reference.at),
             ));
         }
     }

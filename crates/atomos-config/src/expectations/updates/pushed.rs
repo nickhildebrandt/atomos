@@ -845,7 +845,7 @@ mod tests {
         );
         let stick = &claims[3];
         assert_eq!(
-            (stick.origin.field.as_str(), stick.origin.line),
+            (stick.origin.field(), stick.origin.line()),
             ("updates.reachable_from", Some(5))
         );
         let Breaker::Commands { breaks, mends } = &stick.breaker else {
@@ -1766,7 +1766,7 @@ exit 1
         let claims = super::super::derive(&receiving());
         let receiver = claimed(&claims, "updates:receiver");
         assert_eq!(receiver.id, "updates:receiver");
-        assert_eq!(receiver.origin.field, "administrators");
+        assert_eq!(receiver.origin.field(), "administrators");
         let Check::CommandSucceeds { argv } = &receiver.check else {
             panic!("{:?}", receiver.check);
         };
@@ -1982,7 +1982,7 @@ echo '{said}'
             ),
         ] {
             assert_eq!(claim.id, id);
-            assert_eq!(claim.origin.field, "administrators");
+            assert_eq!(claim.origin.field(), "administrators");
             let Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{:?}", claim.check);
             };
