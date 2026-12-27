@@ -338,6 +338,10 @@ fn laid(path: &Path, file: &str, into: &Path) -> Result<(), unpack::Refused> {
 }
 
 /// One step taken.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a recipe's install step lays its file with the mode the recipe names, a file of the image it builds (CONTRIBUTING.md §5d rule 36; roadmap M24.4)"
+)]
 fn taken(
     root: &Path,
     step: &Step,
