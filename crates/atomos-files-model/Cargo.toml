@@ -41,9 +41,6 @@ atomos-confinement = { workspace = true }
 # The session bus the person's search service is asked on, through
 # atomos's own client (decision 0150).
 atomos-dbus = { workspace = true }
-# A trash's information file, a key file read by the one reader of the
-# format (decision 0342), as GIO reads it.
-atomos-desktop-entry = { workspace = true }
 # The service that could not be asked, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
@@ -77,14 +74,17 @@ atomos-syscall = { workspace = true }
 # the one way in one batch synced by one syncfs, and a name moved without
 # replacing what is there (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# The person's trash, one for atomos, whose contents Files deletes for good
+# and whose records an undo restores (archreview-r45 F2-3).
+atomos-trash = { workspace = true }
 # A folder searched where the central search's index does not hold it,
 # walked by the descriptor walk the index walks by too (roadmap M22.54).
 atomos-tree-walk = { workspace = true }
-# A folder's `file` URI and a trashed file's path, percent-encoded and read
-# by the one codec (decision 0366); a name the index found, by its URI.
+# A folder's `file` URI and a starred file's, written and read by the one
+# codec (decision 0366); a name the index found, by its URI.
 atomos-uri = { workspace = true }
-# The local time a file was put in the trash, as the trash specification
-# writes it.
+# The local time a redo, an undo or a version restored puts a file in the
+# trash at.
 jiff = { workspace = true }
 thiserror = { workspace = true }
 

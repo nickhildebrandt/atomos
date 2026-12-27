@@ -863,7 +863,7 @@ pub const PORTAL: Program = Program {
     preview: None,
     profile: "release",
     undumpable: false,
-    opens_beneath: true,
+    opens_beneath: false,
     session: None,
 };
 

@@ -1187,7 +1187,6 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-confinement",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-error",
  "atomos-files-thumbnailer-interface",
  "atomos-gettext",
@@ -1198,6 +1197,7 @@ dependencies = [
  "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-trash",
  "atomos-tree-walk",
  "atomos-uri",
  "jiff",
@@ -1562,6 +1562,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-toolchain-file",
  "atomos-tpm",
+ "atomos-trash",
  "atomos-trusted-list",
  "atomos-tsv",
  "atomos-unbound-control",
@@ -2880,10 +2881,10 @@ dependencies = [
  "atomos-app-id",
  "atomos-arguments",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-output",
  "atomos-palette",
@@ -2891,7 +2892,7 @@ dependencies = [
  "atomos-portal-interface",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-uri",
+ "atomos-trash",
  "atomos-version",
  "jiff",
  "thiserror",
@@ -3928,6 +3929,19 @@ name = "atomos-tpm-model"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+]
+
+[[package]]
+name = "atomos-trash"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-uri",
+ "jiff",
+ "thiserror",
 ]
 
 [[package]]

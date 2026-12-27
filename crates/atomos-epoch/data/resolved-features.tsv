@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	2d5fc84c8e54b729
+inputs	1ce74925b3095c0a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -349,6 +349,7 @@ workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
+workspace	atomos-trash 0.1.0	-
 workspace	atomos-tree-digest 0.1.0	-
 workspace	atomos-tree-walk 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
@@ -1047,6 +1048,7 @@ workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
+workspace-tests	atomos-trash 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
 workspace-tests	atomos-tree-walk 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
@@ -1657,6 +1659,7 @@ release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-tpm-model 0.1.0	-
+release	atomos-trash 0.1.0	-
 release	atomos-tree-digest 0.1.0	-
 release	atomos-tree-walk 0.1.0	-
 release	atomos-trial-generator 0.1.0	-

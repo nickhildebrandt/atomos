@@ -426,6 +426,9 @@ msgstr "Kansio on tyhjä"
 msgid "Trash is Empty"
 msgstr "Roskakori on tyhjä"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Ei tähdellä merkittyjä tiedostoja"
 

@@ -425,6 +425,9 @@ msgstr "Тека порожня"
 msgid "Trash is Empty"
 msgstr "Смітник порожній"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Немає файлів із зірочками"
 
