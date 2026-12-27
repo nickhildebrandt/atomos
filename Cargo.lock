@@ -582,6 +582,7 @@ dependencies = [
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
