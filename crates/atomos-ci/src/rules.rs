@@ -1157,8 +1157,8 @@ mod tests {
                 "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned(),
             ),
             (
-                atomos_conformance::formats::TABLE,
-                "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n"
+                atomos_conformance::technologies::TABLE,
+                "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n"
                     .to_owned(),
             ),
             (

@@ -563,6 +563,10 @@ fn justified(
 /// X11's sake (roadmap M3.255).
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn every_x11_member_of_an_image_is_needed_by_a_library_of_it() {
     use atomos_config::schema::hardware::Hardware;
 

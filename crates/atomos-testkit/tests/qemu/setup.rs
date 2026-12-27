@@ -106,6 +106,10 @@ fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
 /// What the machine started from `disk` in `at` reported, systemd-boot
 /// starting the entry `chosen` -- by its `LoaderEntryOneShot` variable, as
 /// `systemctl reboot --boot-loader-entry` chooses one -- or its default.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
     std::fs::create_dir_all(at).expect("a directory for the start");
     let firmware = match chosen {
