@@ -103,6 +103,10 @@ atomos-http-agent = { workspace = true }
 # by it, the two held to read it alike (`ask-page`, decision 0405). Its
 # tests ask with it too: the provider's, under atomos-dyndns' policy, as
 # the program that keeps a domain asks.
+# The one HTTPS client (Q-237) and the machine's one lookup of a name
+# (`atomos_https::socket_addresses`): where the TLS checker's horizon finds
+# a host. Its tests (the provider's among them) ask with it under
+# atomos-dyndns' policy, as the program that keeps a domain asks.
 atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
