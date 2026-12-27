@@ -12,7 +12,9 @@
 //! the desktop's own application library takes the hand-over to the one
 //! instance; until then GLib reads them.
 
-use atomos_arguments::{APP_SERVICE, Command, FAILURE, Flag, Invocation, Letter, Program, SUCCESS, USAGE};
+use atomos_arguments::{
+    APP_SERVICE, Command, FAILURE, Flag, Invocation, Letter, Program, SUCCESS, USAGE,
+};
 
 /// The System Monitor's command line.
 pub static COMMAND_LINE: Program = Program {

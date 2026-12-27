@@ -195,7 +195,11 @@ mod tests {
         assert_eq!(roles, ShellRole::ALL);
         for (role, trusted, left_out) in table {
             assert_eq!(role.is_trusted(), trusted, "{role:?} trusted");
-            assert_eq!(role.is_left_out_of_captures(), left_out, "{role:?} left out");
+            assert_eq!(
+                role.is_left_out_of_captures(),
+                left_out,
+                "{role:?} left out"
+            );
         }
     }
 

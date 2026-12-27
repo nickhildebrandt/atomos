@@ -619,7 +619,7 @@ mod tests {
                 ("input-feedback-sounds", Value::Boolean(true)),
             ],
         );
-        let served = Snapshot::of(&[sound], &Databases::default(), &[]);
+        let served = Snapshot::of(&[sound], &Databases::default(), &[], Direction::LeftToRight);
         let keys = served
             .namespaces
             .get("org.gnome.desktop.sound")
@@ -635,6 +635,7 @@ mod tests {
             &[schema("org.gnome.desktop.sound", &[])],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         assert_eq!(
             bare.namespaces

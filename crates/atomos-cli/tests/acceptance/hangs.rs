@@ -21,9 +21,8 @@ use atomos_journal::message::{
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{
-    SCREEN, as_ada, every_app_stopped, first_screen_that, the_session_s_apps_run,
-};
+use super::desktop::{SCREEN, as_ada, every_app_stopped, first_screen_that};
+use super::desktop_apps::every_app_opened;
 use super::login::ssh_as;
 use super::pooled::as_root;
 
@@ -403,7 +402,7 @@ pub(crate) fn an_app_that_hangs_is_recorded(
 ) {
     use atomos_palette::BACKGROUND;
 
-    the_session_s_apps_run(machine, port, key);
+    every_app_opened(machine, port, key);
     every_app_stopped(machine, port, key);
     let unit = format!("app-{APP}.service");
     as_ada(

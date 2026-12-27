@@ -488,7 +488,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         machine, port, key, ..
     } = a_desktop_machine(&at).session();
     let root = at.join("keys/ssh-root");
-    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
+    acceptance::desktop_apps::every_app_opened(&machine, port, &key);
     acceptance::desktop::every_app_stopped(&machine, port, &key);
     // The apps' ends, and the root login's own manager the first rest
     // starts, settle in a minute.
@@ -578,7 +578,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
 #[test]
 #[ignore = "a measurement: run it with --ignored when what wakes and draws with every app open is in question (block restwakes)"]
 fn what_wakes_and_draws_with_every_app_open_measured() {
-    // Every app the session starts open and untouched, its wakers named by
+    // Every app opened as a person opens it and left untouched, its wakers named by
     // program, thread and source and its frames said, for the record: what
     // an app a person sees draws is its own (block restwakes).
     let at = workspace();
@@ -586,7 +586,7 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
         machine, port, key, ..
     } = a_desktop_machine(&at).session();
     let root = at.join("keys/ssh-root");
-    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
+    acceptance::desktop_apps::every_app_opened(&machine, port, &key);
     acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(60))
         .say("every app open, settling");
     acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(120))
