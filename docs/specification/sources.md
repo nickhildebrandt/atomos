@@ -2323,6 +2323,7 @@ entered by the block that adds it.
 | M22.164 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
 | M22.94 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.169 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
+| M22.616 | - | in force | REQ-COMPOSITOR-4 |
 | M23.1 | amended 2026-12-20 | in force | owed: STORAGE, DEP |
 | M23.2 | - | in force | owed: STORAGE |
 | M23.3 | - | in force | owed: STORAGE, CRYPTO |

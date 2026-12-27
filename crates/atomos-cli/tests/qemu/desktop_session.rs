@@ -893,7 +893,20 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
     println!("{no_kiosk}");
     the_manual_and_its_browser_answered(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    // This machine's test image asks the compositor for its frame records by
+    // a drop-in, so the claim that its unit starts it as it ships is false
+    // here by the test's own asking, and that one claim alone is excused; a
+    // machine with no drop-in holds it, as
+    // `a_desktop_machine_carries_the_applications_its_configuration_chooses`'s
+    // do.
+    every_claim_it_makes_about_itself(
+        &said,
+        &[(
+            "desktop:compositor/as-shipped",
+            "the test image's drop-in asks the compositor for its frame records",
+        )],
+        30,
+    );
     nothing_failed_to_start(&said);
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
         port,
