@@ -3287,6 +3287,7 @@ error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `t
                               |
                               = every choice is written where it applies (rules.md, D7); nothing is recommended here: a project's title is a fact only the project knows: the title of the release document every version comes with (Q-504, decision 0314), which nothing derives
                               = or run, once the assistant is built (M3.61): atomos project set title=<title>
+error: refused: 2 refusals above, each of them to mend
 ```
 
 ## `atomos protection show`
