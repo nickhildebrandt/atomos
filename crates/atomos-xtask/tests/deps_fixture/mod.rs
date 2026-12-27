@@ -196,6 +196,14 @@ pub(crate) fn workspace(root: &Path) {
     }
     test_kinds(root);
     locked(root);
+    features(root);
+    cited(root);
+    judged(root);
+}
+
+/// The resolved features of the workspace at `root`, written by the
+/// driver.
+fn features(root: &Path) {
     std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
     let said = Run::new(PROGRAM)
         .args(["features", "regenerate"])
@@ -204,8 +212,6 @@ pub(crate) fn workspace(root: &Path) {
         .output()
         .expect("the driver ran");
     assert!(said.status.success(), "the resolved features: {said:?}");
-    cited(root);
-    judged(root);
 }
 
 /// The judgements of the workspace at `root` (C-DEPS-1): a list with no
