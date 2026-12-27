@@ -59,8 +59,8 @@ pub use consoles::{
 pub use enforced::PARSER_RUN_BY_LOADERS_ALONE;
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
-    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
-    udisks_mount_options,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, graphics_device_rules,
+    udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 
 /// What the kernel's command line hardens, word by word: the three that
@@ -2305,6 +2305,7 @@ fn modules() -> Vec<Expectation> {
     out.extend(module_tree());
     out.push(udf_read_only());
     out.push(graphics_device());
+    out.push(undriven_graphics());
     out
 }
 
@@ -2321,6 +2322,25 @@ fn graphics_device() -> Expectation {
         check: Check::FileEquals {
             path: GRAPHICS_DEVICE_RULES.to_owned(),
             content: graphics_device_rules().trim().to_owned(),
+        },
+    }
+}
+
+/// An NVIDIA card left to the kernel's runtime power management as it is
+/// added (decision 0407): udev's rule laid as it is written, the claim
+/// every machine is held to. That the card's slot then sleeps is a claim
+/// on a machine with one (the hardware harness's `undriven_graphics`): no
+/// machine the tests boot has an NVIDIA card, and QEMU makes no PCI
+/// function of NVIDIA's.
+fn undriven_graphics() -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:graphics_device/nvidia_left_to_sleep".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::FileEquals {
+            path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
+            content: undriven_graphics_rules().trim().to_owned(),
         },
     }
 }
@@ -2385,6 +2405,7 @@ fn module_tree() -> Vec<Expectation> {
         ("filesystems", "hfsplus"),
         ("test_drivers", "vivid"),
         ("iscsi", "iscsi_tcp"),
+        ("nvidia", "nouveau"),
     ] {
         out.push(Expectation {
             // A file of its name put into the tree, and taken away again.

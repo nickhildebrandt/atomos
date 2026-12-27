@@ -55,6 +55,16 @@
 //! compositor is handed its card by logind, which opens it as root, and
 //! the render nodes, on which every app draws, keep the person's grant.
 //!
+//! ## An NVIDIA card sleeps
+//!
+//! atomos 1.0 drives no NVIDIA card (decision 0407): the blocklist refuses
+//! nouveau and nova, so a card of NVIDIA's -- on a hybrid laptop, beside
+//! the Intel or AMD graphics the session draws on -- stays without a
+//! driver. A udev rule lets the kernel's runtime power management take its
+//! graphics function as it is added ([`undriven_graphics_rules`], which
+//! says what the kernel then does), so that its slot is powered off where
+//! the firmware allows it.
+//!
 //! ## UDF, loaded and mounted read-only
 //!
 //! UDF is not blocked (Q-636): DVDs, Blu-ray discs and Windows' installation
@@ -77,8 +87,9 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, enforced_on, graphics_device_rules,
-    kernel_settings, udisks_declared, udisks_mount_options,
+    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT, enforced_on,
+    graphics_device_rules, kernel_settings, udisks_declared, udisks_mount_options,
+    undriven_graphics_rules,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -284,7 +295,8 @@ impl Legacy for Hardening {
         )
         .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(GRAPHICS_DEVICE_RULES))
-        .writes(Place::path(CONSOLES_LOGIND));
+        .writes(Place::path(CONSOLES_LOGIND))
+        .writes(Place::path(UNDRIVEN_GRAPHICS_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
         } else {
@@ -359,6 +371,14 @@ impl Legacy for Hardening {
                 contents: graphics_device_rules(),
                 because: "decision 0293: no person is granted a graphics card's primary node"
                     .to_owned(),
+            },
+        )?;
+        systemfile::install_value(
+            image,
+            &SystemFile {
+                path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
+                contents: undriven_graphics_rules(),
+                because: "decision 0407: no driver takes an NVIDIA card, which sleeps".to_owned(),
             },
         )?;
 
