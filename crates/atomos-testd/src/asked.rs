@@ -87,6 +87,11 @@ pub(crate) enum ReadOut {
     /// peak, the ARC's counters, the kernel's account -- read once a test
     /// asked everything of it (decision 0099).
     Memory,
+    /// `network`: what the network holds at a moment -- the connection
+    /// table's counts, the firewall's ruleset with its counters and its
+    /// sets' elements, the neighbours -- read as the prober says a claim it
+    /// asked across the machine failed.
+    Network,
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -111,12 +116,18 @@ impl Service {
 
 /// What the daemon prints for `asked` where its answer is one call that
 /// needs nothing of the round -- what the machine holds, read out from
-/// `from` (its connection table and its parts, as `crate::read_out` reads
-/// them), a service's code coverage -- each line ended. Nothing for every
-/// command the daemon answers itself -- a round, a claim broken, mended or
-/// asked, the machine rebooted, its cluster's quorum asked, filled or taken
-/// off the air, a way out asked -- or the prober's alone.
-pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>)) -> String {
+/// `from` (its network and its parts, as `crate::read_out` reads them), a
+/// service's code coverage -- each line ended. Nothing for every command
+/// the daemon answers itself -- a round, a claim broken, mended or asked,
+/// the machine rebooted, its cluster's quorum asked, filled or taken off
+/// the air, a way out asked -- or the prober's alone.
+pub(crate) fn answered(
+    asked: &Command,
+    from: (
+        &crate::network_state::Network<'_>,
+        &crate::memory::Machine<'_>,
+    ),
+) -> String {
     match asked {
         Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
         // At the end of a coverage run: the service stopped, and what its
@@ -153,6 +164,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "full" => Some(Command::Full),
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
             "memory" => Some(Command::ReadOut(ReadOut::Memory)),
+            "network" => Some(Command::ReadOut(ReadOut::Network)),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -294,6 +306,7 @@ mod tests {
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::ReadOut(ReadOut::Tracked)),
                 Some(Command::ReadOut(ReadOut::Memory)),
+                Some(Command::ReadOut(ReadOut::Network)),
                 Some(Command::Coverage(atomos_test_world::coverage::Ask {
                     unit: "greeter.service".to_owned(),
                     places: vec!["/srv/greeter".to_owned()],
@@ -308,11 +321,18 @@ mod tests {
         // specification shows. Oracle: docs/boot/testd.md -- `tracked` is
         // answered with one line, the table's two counts or why the kernel
         // does not say them, and `memory` with its lines ended by `TESTD
-        // memory done`; `coverage` of a service that never ran here, that
-        // none was recorded; every other line is the daemon's own to answer,
-        // and nothing is printed for it here. The machine read is one of no
-        // files, so that nothing of the host is read.
+        // memory done`, `network` with its lines ended by `TESTD network
+        // done`; `coverage` of a service that never ran here, that none was
+        // recorded; every other line is the daemon's own to answer, and
+        // nothing is printed for it here. The machine read is one of no
+        // files and of commands that print nothing, so that nothing of the
+        // host is read.
         let absent = "/nonexistent/atomos-testd";
+        let network = crate::network_state::Network {
+            netfilter: absent,
+            ruleset: &["printf", ""],
+            neighbours: &["printf", ""],
+        };
         let machine = crate::memory::Machine {
             showing: &["printf", ""],
             arcstats: absent,
@@ -323,7 +343,7 @@ mod tests {
         };
         for line in documented() {
             let asked = command(&line).expect("a command");
-            let said = super::answered(&asked, (absent, &machine));
+            let said = super::answered(&asked, (&network, &machine));
             match asked {
                 Command::ReadOut(ReadOut::Tracked) => assert!(
                     said.starts_with("TESTD tracked ") && said.lines().count() == 1,
@@ -331,6 +351,11 @@ mod tests {
                 ),
                 Command::ReadOut(ReadOut::Memory) => assert!(
                     said.starts_with("TESTD memory ") && said.ends_with("TESTD memory done\n"),
+                    "{said:?}"
+                ),
+                Command::ReadOut(ReadOut::Network) => assert!(
+                    said.starts_with("TESTD network tracked failed\t")
+                        && said.ends_with("TESTD network done\n"),
                     "{said:?}"
                 ),
                 Command::Coverage(ask) => assert!(
