@@ -33,8 +33,8 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::message::keyring::{
-    KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_LET,
-    KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
+    KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO,
+    KEYRING_DIAL_LET, KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
 };
 use atomos_journal::notify::Told;
 use atomos_journal::{Journal, Priority, Recorded, Recording, Sending};
@@ -1176,9 +1176,12 @@ fn credential_given(socket: &Path) -> Vec<u8> {
 /// Requirement: the owner, 2026-12-23 07:20 (no makeshift: the keyring's
 /// agent asks the system bus once, never again every second) and decision
 /// 0031 (the keyring holds the vault for as long as the machine runs) -- an
-/// agent whose connection to the bus ended has ended: it says why once, at
-/// error, with what answers NetworkManager again, shows it as the unit's
-/// status too, and the vault goes on answering its other callers.
+/// agent whose connection to the bus ended has ended: a bus that ended it
+/// between two whole messages ended it in order, which the agent says once
+/// at notice, never at error (decision 0032 as amended 2026-12-24: a bus
+/// that dies is `dbus.service`'s failure to say, not the keyring's); it
+/// shows it as the unit's status too, and the vault goes on answering its
+/// other callers.
 /// Technique: state transition -- registered and answering, then the bus
 /// ended under it. Oracle: systemd.service(5) -- the keyring's `Restart=no`,
 /// and Debian's `dbus.service`, which names no `Restart=` -- and the owner's
@@ -1218,9 +1221,8 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 
     drop(bus);
-    // Ended by the bus's end, and said once, at error, with its cause and
-    // what answers NetworkManager again.
-    let ended = "NetworkManager is no longer answered: the bus closed the connection";
+    // Ended by the bus's end in order, said once, at notice: no error line.
+    let ended = "the bus ended its connection, and NetworkManager is no longer answered";
     let said = agent.join().expect("the agent's thread");
     assert_eq!(
         said.said(),
@@ -1229,15 +1231,15 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
             KEYRING_DIAL_NOT_LET.name,
             KEYRING_DIAL_LET.name,
             KEYRING_NETWORK_SECRET_GIVEN.name,
-            KEYRING_AGENT_ENDED.name
+            KEYRING_AGENT_BUS_ENDED.name
         ],
         "{said:?}"
     );
-    let end = &said.of(&KEYRING_AGENT_ENDED)[0];
-    assert_eq!(end.priority, Priority::Error);
-    // The cause, and what answers NetworkManager again.
-    assert!(
-        end.text.starts_with(ended) && end.text.contains("`systemctl reboot`"),
+    let end = &said.of(&KEYRING_AGENT_BUS_ENDED)[0];
+    assert_eq!(end.priority, Priority::Notice);
+    assert_eq!(
+        end.text,
+        format!("{ended} until the keyring starts anew"),
         "{end:?}"
     );
     // The unit's status: taken by NetworkManager, then the end, once each.
