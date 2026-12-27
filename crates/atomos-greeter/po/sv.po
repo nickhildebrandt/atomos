@@ -33,15 +33,6 @@ msgstr "Tyvärr, det fungerade inte. Försök igen."
 msgid "Login Window"
 msgstr "Inloggningsfönster"
 
-msgid "Accessibility"
-msgstr "Hjälpmedel"
-
-msgid "Large Text"
-msgstr "Stor text"
-
-msgid "High Contrast"
-msgstr "Hög kontrast"
-
 msgid "Power Off"
 msgstr "Stäng av"
 

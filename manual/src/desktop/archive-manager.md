@@ -72,9 +72,6 @@ another one or on a phone's screen:
 
 {{#picture archive-manager-narrowest}}
 
-The widths are counted in units that grow with the text size you set, so
-that large text moves them.
-
 ## Open an archive
 
 Press **Open** or Ctrl+O, choose the archive, and its contents appear as

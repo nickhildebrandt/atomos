@@ -33,15 +33,6 @@ msgstr "Æ, þetta virkaði ekki. Endilega reyndu aftur."
 msgid "Login Window"
 msgstr "Innskráningargluggi"
 
-msgid "Accessibility"
-msgstr "Aukið aðgengi"
-
-msgid "Large Text"
-msgstr "Stór texti"
-
-msgid "High Contrast"
-msgstr "Mikil birtuskil"
-
 msgid "Power Off"
 msgstr "Slökkva"
 
