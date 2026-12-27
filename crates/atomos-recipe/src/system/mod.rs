@@ -1165,7 +1165,7 @@ pub struct Beside {
 /// by hand covers (Q-064: a device that silently does nothing is not
 /// acceptable). So a kernel recipe names one such configuration, taken
 /// once as data, carried in the line's data and read from it when the
-/// kernel is built ([`crate::line::configuration`]), pinned by its
+/// kernel is built (`atomos_base_line::configuration`), pinned by its
 /// SHA-256; and its switches are what atomos changes of it: each written
 /// after it, which Kconfig reads last and so takes
 /// (`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
