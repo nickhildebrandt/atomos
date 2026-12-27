@@ -158,6 +158,10 @@ pub fn hand(from: &Path, ready: &Path, root: &Path, setup: bool) -> Result<Hande
     let ready = (handed == Handed::Both).then(|| (ready.to_owned(), READY_KEY));
     for (source, file) in sources.chain(ready) {
         let target = to.join(file);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file copied just here, read-only for everyone"
+        )]
         std::fs::copy(&source, &target)
             .and_then(|_| std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o444)))
             .map_err(|why| Error::Copied { path: target, why })?;

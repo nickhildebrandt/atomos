@@ -560,6 +560,10 @@ pub(crate) fn lay<'s>(
 /// Every directory of `tree` laid into `root` opened to its owner again,
 /// where the second pass of a laying that failed closed it, so that all of
 /// it can be taken away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: a directory this laying made, opened to its owner again to be removed"
+)]
 fn opened_to_be_removed(tree: &Tree, root: &Path) {
     for (path, entry) in tree.below() {
         if entry.body == Body::Directory {
@@ -571,6 +575,10 @@ fn opened_to_be_removed(tree: &Tree, root: &Path) {
 
 /// The entry at `at` given `mode`, without the bits of [`POWERS`]: the
 /// mode a laid tree's directory or file takes from its manifest.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: an entry this laying just made gets the mode its manifest gives it"
+)]
 fn given_mode(at: &Path, mode: u32) -> Result<(), Refused> {
     std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode & !POWERS)).map_err(io(at))
 }

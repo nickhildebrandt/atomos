@@ -158,6 +158,10 @@ pub(super) fn created(
         })
         .ok_or_else(|| format!("the pool {name} is not created: {planned:?} plans no thing of it"))?
         .written();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the pool this act creates, with its record of the datasets"
+    )]
     zfs.create(name, &tree, &properties, &[(PROPERTY, record.as_str())])
         .map_err(|why| {
             format!(

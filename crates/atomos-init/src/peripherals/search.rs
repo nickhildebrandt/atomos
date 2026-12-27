@@ -392,6 +392,10 @@ mod tests {
         let unread = sys
             .path()
             .join("devices/pci0000:00/0000:00:14.0/usb1/interface_authorized_default");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test's tree holds, made write-only"
+        )]
         std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
             .expect("write-only");
         let said = a_search(sys.path()).admit();
@@ -504,6 +508,10 @@ mod tests {
         let sys = tempfile::tempdir().expect("a directory");
         machine(sys.path(), "0\n");
         let usb = sys.path().join("devices/pci0000:00/0000:00:14.0/usb1");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test's tree holds, closed to provoke"
+        )]
         std::fs::set_permissions(
             usb.join("1-1/authorized"),
             std::fs::Permissions::from_mode(0o400),

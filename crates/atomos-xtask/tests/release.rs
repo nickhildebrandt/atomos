@@ -1077,6 +1077,10 @@ fn the_programs_are_not_listed_and_none_built_where_the_set_cannot_be_read() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test shuts and opens the exchange it just made"
+)]
 fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     // Partition of the steps' own failures: no repository, a builds
     // directory that cannot be made, an exchange directory that cannot be

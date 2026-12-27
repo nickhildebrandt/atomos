@@ -1374,12 +1374,20 @@ fn a_machine_s_file_that_does_not_read_is_refused_at_its_project_s_line() {
     );
     // Not to be read by this user.
     std::fs::write(at.join("gw01.atomos.yaml"), "").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the file it just wrote to provoke a refusal"
+    )]
     std::fs::set_permissions(
         at.join("gw01.atomos.yaml"),
         std::fs::Permissions::from_mode(0o000),
     )
     .expect("closed");
     let said = refused("gw01");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own file again"
+    )]
     std::fs::set_permissions(
         at.join("gw01.atomos.yaml"),
         std::fs::Permissions::from_mode(0o600),
