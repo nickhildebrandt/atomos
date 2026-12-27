@@ -6,14 +6,18 @@
 //! limits, a Landlock domain over the tree and the deny filter -- its fixed
 //! environment, and what it leaves running ended with it and written down.
 //!
-//! The runner, the programs' first process, does each: the loopback while
-//! it may still change its network, the confinement last of the layers, on
-//! itself, so that every program it starts inherits it.
+//! The loopback the build raises, on every machine the same way, through a
+//! socket of the programs' network the part that makes the namespaces
+//! hands it, before the sandbox goes on; the runner, the programs' first
+//! process, reads it up, and does the rest: the confinement last of the
+//! layers, on itself, so that every program it starts inherits it.
 
 use std::io::Write as _;
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::Path;
 
-use atomos_netlink::Heard;
+use atomos_syscall::net::netdevice;
+use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 use atomos_terminal_text::Foreign;
 
@@ -48,42 +52,72 @@ const PROGRAM_ACTION: atomos_confinement::program::Limits = atomos_confinement::
     processes: 8192,
 };
 
-/// The loopback of the programs' network up, through route netlink: the
-/// one card a new network namespace has, down until it is brought up,
-/// and with it the addresses of this machine alone, `127.0.0.1` and
-/// `::1`, which the kernel gives it as it comes up.
-pub(super) fn loopback_up() -> Result<(), Error> {
-    let socket = atomos_syscall::net::netlink::socket(
-        atomos_syscall::net::netlink::ROUTE,
-        atomos_syscall::net::Waiting::Blocks,
-    )
-    .or_unavailable("the programs' network could not be spoken to")?;
-    let index = atomos_syscall::net::netdevice::name_to_index(&socket, "lo")
-        .or_unavailable("the programs' network has no loopback")?;
-    let request = atomos_netlink::Requests::default().framed(
-        atomos_netlink::route::brought_up(index),
-        atomos_netlink::ACKNOWLEDGED,
-    );
-    atomos_syscall::net::send(&socket, request.bytes())
-        .or_unavailable("the loopback could not be asked up")?;
-    let mut answer = request.answer();
-    let mut datagram = vec![0; 1 << 16];
-    while heard(&socket, &mut answer, &mut datagram)? != Heard::Acknowledged {}
+/// The byte a socket of the programs' network is handed to the build
+/// beside ([`hand_the_network_out`]).
+const NETWORK: [u8; 1] = *b"n";
+
+/// A socket of the programs' network handed to the build on `channel` --
+/// the sandbox's standard input, one of a pair of sockets the build holds
+/// the other of -- by the part that made the namespaces, once it has: the
+/// build raises the loopback through it ([`loopback_raised`]). Not this
+/// part: on Ubuntu it runs under the profile `atomos//sandbox`, which lends
+/// no `CAP_NET_ADMIN` (docs/build/sandbox-security.md, R5), and the build,
+/// the namespace's owner, holds it over the namespace on every machine.
+/// This part's own copy is closed as it returns.
+pub(super) fn hand_the_network_out(channel: impl AsFd) -> Result<(), Error> {
+    let network = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
+        .or_unavailable("the programs' network could not be opened")?;
+    atomos_syscall::net::sendmsg(channel, &NETWORK, &[network.as_fd()], SendFlags::NOSIGNAL)
+        .or_unavailable("the programs' network could not be handed to the build")?;
     Ok(())
 }
 
-/// What the kernel's next datagram on `socket` says to `answer`.
-fn heard(
-    socket: &std::os::fd::OwnedFd,
-    answer: &mut atomos_netlink::Answer,
-    datagram: &mut [u8],
-) -> Result<Heard, Error> {
-    let (received, _) =
-        atomos_syscall::net::recv(socket, datagram, atomos_syscall::net::RecvFlags::empty())
-            .or_unavailable("the kernel's answer to the loopback could not be read")?;
-    answer
-        .read::<atomos_netlink::RouteNetlinkMessage>(&datagram[..received], drop)
-        .or_unavailable("the loopback could not be brought up")
+/// The build's half: the socket of the programs' network received on
+/// `channel`, their loopback raised through it -- the one card a new network
+/// namespace has, down until it is raised, and with it the addresses of
+/// this machine alone, `127.0.0.1` and `::1`, which the kernel gives it as
+/// it comes up -- and the socket closed before this returns, so before the
+/// sandbox is told to go on and its first program starts: the build holds
+/// a way into the programs' network for this call alone (R5).
+pub(super) fn loopback_raised(channel: impl AsFd) -> Result<(), Error> {
+    let mut said = [0_u8; 1];
+    let received = atomos_syscall::net::recvmsg(channel, &mut said, RecvFlags::empty())
+        .or_unavailable("the programs' network could not be received from the sandbox")?;
+    let handed = <[OwnedFd; 1]>::try_from(received.descriptors);
+    let (Ok([network]), true) = (handed, received.length == 1 && said == NETWORK) else {
+        return Err(Error::Unavailable {
+            why: "the sandbox handed the build no socket of the programs' network".to_owned(),
+        });
+    };
+    let raised = netdevice::raise(&network, netdevice::LOOPBACK, netdevice::Raised::Up);
+    drop(network);
+    raised
+        .map(drop)
+        .or_unavailable("the build could not bring the programs' loopback up")
+}
+
+/// The programs' loopback, read by the runner before its first program
+/// starts: up, as the build raised it ([`loopback_raised`]), or the
+/// sandbox goes no further.
+pub(super) fn loopback_is_up() -> Result<(), Error> {
+    let socket = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
+        .or_unavailable("the programs' network could not be opened")?;
+    let flags = netdevice::interface_flags(&socket, netdevice::LOOPBACK)
+        .or_unavailable("the programs' loopback could not be read (SIOCGIFFLAGS)")?;
+    up_or_refused(flags)
+}
+
+/// The programs' loopback, its `flags` as the runner read them: up, or the
+/// sandbox goes no further ([`loopback_is_up`]).
+pub(super) fn up_or_refused(flags: netdevice::InterfaceFlags) -> Result<(), Error> {
+    if flags.contains(netdevice::InterfaceFlags::UP) {
+        Ok(())
+    } else {
+        Err(Error::Unavailable {
+            why: "the programs' loopback is down: the build raises it before the sandbox goes on"
+                .to_owned(),
+        })
+    }
 }
 
 /// The environment every program action has, over whatever its grant says
