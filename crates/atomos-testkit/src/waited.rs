@@ -47,10 +47,12 @@ pub fn received<T>(receiver: &Receiver<T>, within: Timeout) -> Result<T, RecvTim
 }
 
 /// [`received`] with a bound of any length: its tests show a bound of none,
-/// which no category is.
+/// which no category is; and the test kit's load sampler waits its
+/// interval by it, a time chosen that only the sampler's end cuts short
+/// ([`crate::contention::Sampled`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "the test kit's one timed receive, its bound a Timeout category's but in its own tests (CONTRIBUTING.md §5d rule 35)"
+    reason = "the test kit's one timed receive, its bound a Timeout category's but in its own tests and its load sampler's interval (CONTRIBUTING.md §5d rule 35)"
 )]
 pub(crate) fn received_by<T>(
     receiver: &Receiver<T>,

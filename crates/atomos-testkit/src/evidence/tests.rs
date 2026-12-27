@@ -11,10 +11,11 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::{
     BREAKERS, Bounds, DAEMON_LOG, KEPT_BREAKERS, KEPT_DAEMON, Phase, RUN_CONSOLE, Recording, State,
-    TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in, begin_timed, end, export_entries,
-    heard, journal_masked, phase, placed, program, reset, shutting_down, started, swept, told,
-    waiting,
+    TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in, begin_timed, cased, end,
+    export_entries, heard, journal_masked, phase, placed, program, reset, shutting_down, started,
+    swept, told, waiting,
 };
+use crate::contention::{Beside, Contention, Pressure};
 use crate::run::Run;
 use crate::timeout::Timeout;
 
@@ -193,7 +194,13 @@ fn a_recorded_test_s_phases_follow_one_another_and_add_up_to_its_time() {
     // complete events.
     let (_directory, workspace, record) = places();
     let test = "evidence::a_recorded_test";
-    begin_timed(test, &workspace, &record, (Bounds::KEPT, held)).expect("begun");
+    begin_timed(
+        test,
+        &workspace,
+        &record,
+        (Bounds::KEPT, held, Contention::now),
+    )
+    .expect("begun");
     later(1);
     {
         let _built = phase(Phase::Build, "1 atomos build");
@@ -297,7 +304,7 @@ fn a_phase_made_slower_is_the_phase_whose_span_grew() {
             "evidence::slower",
             &workspace,
             &record,
-            (Bounds::KEPT, held),
+            (Bounds::KEPT, held, Contention::now),
         )
         .expect("begun");
         later(1);
@@ -1383,6 +1390,8 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     let mut watched = Watched {
         label: "gw01".to_owned(),
         starts: 1,
+        began: 1,
+        earlier: Vec::new(),
         seen: 0,
         state: State::Starting,
     };
@@ -1601,7 +1610,7 @@ fn a_record_that_cannot_be_made_or_written_is_said() {
         "evidence::full",
         &workspace,
         &full,
-        (Bounds::KEPT, Instant::now),
+        (Bounds::KEPT, Instant::now, Contention::now),
     )
     .expect("the full device opens");
     let unwritten = recording.ended(true).expect_err("ENOSPC");
@@ -1658,4 +1667,286 @@ fn a_machine_s_console_that_cannot_be_read_is_said_as_the_record_ends() {
             serial.display()
         )
     );
+}
+
+/// The metadata events of `name` in `read`, each one's arguments.
+fn described(read: &[atomos_json::Value], name: &str) -> Vec<atomos_json::Value> {
+    read.iter()
+        .filter(|event| event["ph"] == "M" && event["name"] == name)
+        .map(|event| event["args"].clone())
+        .collect()
+}
+
+/// The names of the files in `directory`, sorted.
+fn listed(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .expect("listed")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// Verifies: REQ-CI-6102. Technique: state-transition. Oracle: specification.
+#[test]
+fn a_machine_started_again_keeps_each_start_s_console_under_its_own_number() {
+    // Transitions: a machine's first start, its start again on the same
+    // console, which is written anew, a reset, and a third start; beside
+    // it a machine started once and a console a program kept. Oracle: each start's
+    // console kept whole in its turn, named by its start, and said by
+    // a metadata event with its machine and start; a program's console
+    // by its program; each earlier start's console moved aside in the
+    // workspace, none of it in the record but its kept copy.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::again", &workspace, &record, Bounds::KEPT).expect("begun");
+    let gw01 = workspace.join("gw01");
+    std::fs::create_dir_all(&gw01).expect("made");
+    let serial = gw01.join("serial.log");
+    let other = workspace.join("serial.log");
+    // Each console's daemon's line beside it, which says nothing here.
+    for line in [gw01.join(DAEMON_LOG), workspace.join(DAEMON_LOG)] {
+        std::fs::write(line, "").expect("written");
+    }
+    for (start, said) in ["the first boot\n", "the second boot\n", "the third boot\n"]
+        .into_iter()
+        .enumerate()
+    {
+        {
+            let _starting = started(&serial, &gw01);
+            // QEMU writes the console anew.
+            std::fs::write(&serial, said).expect("written");
+        }
+        if start == 0 {
+            let _starting = started(&other, &workspace);
+            std::fs::write(&other, "a machine started once\n").expect("written");
+        }
+        if start == 1 {
+            // A reset goes on on the same console, and counts a start.
+            reset(&serial);
+        }
+    }
+    let kept_by_a_program = workspace.join("consoles/2/gw02.serial.log");
+    std::fs::create_dir_all(kept_by_a_program.parent().expect("a directory")).expect("made");
+    std::fs::write(&kept_by_a_program, "kept by atomos test\n").expect("written");
+    std::fs::write(workspace.join("consoles/2/gw02.testd.log"), "").expect("written");
+    end(true).expect("kept");
+
+    let consoles = record.join("consoles");
+    let names = listed(&consoles);
+    assert_eq!(
+        names,
+        [
+            "1-gw01-serial.log-start-1.gz",
+            "2-gw01-serial.log-start-2.gz",
+            "3-gw01-serial.log-start-4.gz",
+            "4-serial.log.gz",
+            "5-consoles-2-gw02.serial.log.gz",
+        ],
+        "each start its own, nothing else: {names:?}"
+    );
+    for (start, said) in [(1, "the first boot\n"), (2, "the second boot\n")] {
+        assert_eq!(
+            std::fs::read_to_string(gw01.join(format!("serial.log.start-{start}")))
+                .expect("moved aside"),
+            said
+        );
+    }
+    for (kept, said) in [
+        ("1-gw01-serial.log-start-1.gz", "the first boot\n"),
+        ("2-gw01-serial.log-start-2.gz", "the second boot\n"),
+        ("3-gw01-serial.log-start-4.gz", "the third boot\n"),
+    ] {
+        assert_eq!(unpacked(&consoles.join(kept)), said);
+    }
+    let read = events(&record.join("timeline.json"));
+    assert_eq!(
+        described(&read, super::CONSOLE),
+        [
+            atomos_json::json!({"file": "consoles/1-gw01-serial.log-start-1.gz",
+                "inside": "gw01/serial.log", "machine": "gw01", "start": 1}),
+            atomos_json::json!({"file": "consoles/2-gw01-serial.log-start-2.gz",
+                "inside": "gw01/serial.log", "machine": "gw01", "start": 2}),
+            atomos_json::json!({"file": "consoles/3-gw01-serial.log-start-4.gz",
+                "inside": "gw01/serial.log", "machine": "gw01", "start": 4}),
+            atomos_json::json!({"file": "consoles/4-serial.log.gz",
+                "inside": "serial.log", "machine": "the machine", "start": 1}),
+            atomos_json::json!({"file": "consoles/5-consoles-2-gw02.serial.log.gz",
+                "inside": "consoles/2/gw02.serial.log", "program": 2}),
+        ]
+    );
+    let names: Vec<String> = own(&read, "evidence::again")
+        .iter()
+        .map(|event| event["name"].as_str().expect("a name").to_owned())
+        .filter(|name| name.starts_with("start "))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "start 1 of gw01",
+            "start 1 of the machine",
+            "start 2 of gw01",
+            "start 4 of gw01"
+        ],
+        "a reset counts a start, as the record's phases do"
+    );
+    assert!(!record.join("left-out").exists());
+}
+
+/// Verifies: REQ-CI-6102. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_start_again_with_no_console_to_keep_is_said() {
+    // Each failure of the move aside: the machine started again before
+    // its console was ever written -- nothing to move -- and a console
+    // whose place aside is taken by a directory the kernel will not
+    // replace; each said in left-out with its own reason, never a file
+    // of nothing, the next start's console kept.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::unwritten", &workspace, &record, Bounds::KEPT).expect("begun");
+    let serial = workspace.join("serial.log");
+    // Its daemon's line beside it, which says nothing here.
+    std::fs::write(workspace.join(DAEMON_LOG), "").expect("written");
+    drop(started(&serial, &workspace));
+    drop(started(&serial, &workspace));
+    std::fs::write(&serial, "the second boot\n").expect("written");
+    std::fs::create_dir_all(workspace.join("serial.log.start-2/taken")).expect("made");
+    drop(started(&serial, &workspace));
+    std::fs::write(&serial, "the third boot\n").expect("written");
+    end(true).expect("kept");
+    let left_out = std::fs::read_to_string(record.join("left-out")).expect("said");
+    let lines: Vec<&str> = left_out.lines().collect();
+    assert_eq!(lines.len(), 2, "{left_out}");
+    assert_eq!(
+        lines[0],
+        "serial.log, start 1 of the machine: no console was there to keep as it was \
+         started again"
+    );
+    assert!(
+        lines[1].starts_with(
+            "serial.log, start 2 of the machine: its console could not be moved aside as \
+             it was started again: "
+        ),
+        "{left_out}"
+    );
+    assert_eq!(
+        unpacked(&record.join("consoles/3-serial.log-start-3.gz")),
+        "the third boot\n"
+    );
+    assert!(!record.join("consoles/1-serial.log-start-1.gz").exists());
+    assert!(!record.join("consoles/2-serial.log-start-2.gz").exists());
+}
+
+/// Verifies: REQ-CI-6102. Technique: partition. Oracle: specification.
+#[test]
+fn a_test_that_tells_its_case_keeps_its_record_under_the_case_s_name() {
+    // Partition: the case told while the record runs, told before it
+    // began, and none; an earlier record of the case taken away, the
+    // other case's and the test's own left as they are.
+    let (directory, workspace, record) = places();
+    let named = |case: &str| directory.path().join(format!("record[{case}]"));
+    std::fs::create_dir_all(named("v2").join("stale")).expect("an earlier record");
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    cased("v2");
+    end(true).expect("kept");
+    assert!(named("v2").join("timeline.json").is_file());
+    assert!(
+        !named("v2").join("stale").exists(),
+        "the earlier taken away"
+    );
+    assert!(!record.exists(), "kept under the case's name alone");
+
+    cased("v3");
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    end(false).expect("kept");
+    assert!(named("v3").join("timeline.json").is_file());
+    assert!(
+        named("v2").join("timeline.json").is_file(),
+        "the other case's"
+    );
+
+    // The next record of the same test, after a failed one, and no case.
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    end(true).expect("kept");
+    assert!(record.join("timeline.json").is_file());
+    assert!(named("v3").join("timeline.json").is_file());
+}
+
+/// The load a test of the record meets: each reading's totals a
+/// microsecond each more than the one before, for the host and the
+/// test's group, with three other tests and two builds beside it.
+fn load() -> Contention {
+    static READ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let total = READ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let pressure = Pressure {
+        ten: 0.0,
+        sixty: 0.0,
+        total,
+    };
+    Contention {
+        processors: Some(pressure),
+        disks: Some(pressure),
+        memory: None,
+        beside: Some(Beside {
+            processors: Some(pressure),
+            disks: None,
+            memory: None,
+            tests: 3,
+            builds: 2,
+        }),
+    }
+}
+
+/// Verifies: REQ-CI-6103. Technique: partition. Oracle: specification.
+#[test]
+fn a_record_says_where_its_test_ran_and_the_load_it_met() {
+    // Partition of what a reading holds: a wait read and one not, the
+    // host's and the test's, and what ran beside it. Oracle: the record's
+    // metadata event of its host, its processors and its workspace, and
+    // the counters of each reading, the last at the test's end -- one
+    // where the test is quicker than a reading's interval, more where a
+    // loaded machine holds it longer, each the same: the totals grow by a
+    // microsecond a reading.
+    let (_directory, workspace, record) = places();
+    begin_timed(
+        "evidence::loaded",
+        &workspace,
+        &record,
+        (Bounds::KEPT, Instant::now, load),
+    )
+    .expect("begun");
+    end(true).expect("kept");
+    let read = events(&record.join("timeline.json"));
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname").expect("a host's name");
+    let processors = std::thread::available_parallelism().expect("processors");
+    assert_eq!(
+        described(&read, super::RECORD),
+        [atomos_json::json!({
+            "host": host.trim(),
+            "package": "atomos-testkit",
+            "processors": processors.get(),
+            "workspace": workspace.display().to_string(),
+        })]
+    );
+    let counted = |name: &str, each: atomos_json::Value| {
+        let readings: Vec<atomos_json::Value> = read
+            .iter()
+            .filter(|event| event["ph"] == "C" && event["name"] == name)
+            .map(|event| event["args"].clone())
+            .collect();
+        assert!(
+            !readings.is_empty() && readings.iter().all(|reading| *reading == each),
+            "{name}: {readings:?}"
+        );
+    };
+    counted(
+        super::HOST_WAITED,
+        atomos_json::json!({"processors": 1, "disks": 1}),
+    );
+    counted(super::TEST_WAITED, atomos_json::json!({"processors": 1}));
+    counted(super::BESIDE, atomos_json::json!({"tests": 3, "builds": 2}));
 }
