@@ -7,6 +7,9 @@
 //! behind looks exactly like one that did not.
 
 mod common;
+/// A sealing of the host key run on a directory of the test's own.
+#[path = "ssh/sealing.rs"]
+mod sealing;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,6 +24,7 @@ use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
+use sealing::{NEW, OLD, SealingRun, cut_anywhere_keeps_a_key, sealing_steps};
 
 /// A sandbox that leaves behind what `openssh-server` leaves behind.
 ///
@@ -799,14 +803,15 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         .run(
             // What the plan gives the step of a machine whose vault keeps
             // no host key: the server, and the stack its key is sealed with.
-            &atomos_modules::systemd::Failed::Said
-                .carry(Step::new(
-                    atomos_modules::ssh::ID,
-                    "install the ssh server",
-                    atomos_modulekit::limit::Limit::minutes(1),
-                ))
-                .installs(["openssh-server"])
-                .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
+            &atomos_modules::systemd::using_the_tpm(
+                atomos_modules::systemd::Failed::Said
+                    .carry(Step::new(
+                        atomos_modules::ssh::ID,
+                        "install the ssh server",
+                        atomos_modulekit::limit::Limit::minutes(1),
+                    ))
+                    .installs(["openssh-server"]),
+            ),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
@@ -824,6 +829,52 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         "Include /etc/ssh/sshd_config.d/*.conf\n",
         "and nobody let in by the step that installs it: the package's own file"
     );
+}
+
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
+/// The server's step uses the TPM Software Stack, with what meets it in an
+/// image laid from Debian's packages, where the machine's vault keeps no
+/// host key and systemd seals it to the TPM; and uses nothing, installing
+/// the server alone, where the vault keeps it (the partitions: the key
+/// sealed to the TPM, the key kept in the vault).
+#[test]
+fn the_server_s_step_needs_the_tpm_stack_only_where_the_key_is_sealed_to_the_tpm() {
+    use std::collections::BTreeSet;
+
+    use atomos_modules::systemd::{TPM_STACK, tpm_stack};
+
+    let server = |source: &str| -> atomos_modulekit::step::Step {
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&common::on(PROJECT, source), &registry, &Auxiliary::new())
+            .expect("a plan");
+        let installing: Vec<_> = plan::steps_of(&plan, atomos_modules::ssh::ID)
+            .into_iter()
+            .filter(|planned| {
+                planned
+                    .step
+                    .installs
+                    .iter()
+                    .any(|name| name == "openssh-server")
+            })
+            .map(|planned| planned.step.clone())
+            .collect();
+        let [step] = installing.as_slice() else {
+            panic!("one step installs the server: {installing:?}");
+        };
+        step.clone()
+    };
+    let sealed = server(GRANTED);
+    assert_eq!(
+        sealed.uses,
+        tpm_stack().into_iter().collect::<BTreeSet<_>>()
+    );
+    let installs: BTreeSet<&str> = sealed.installs.iter().map(String::as_str).collect();
+    let mut expected: BTreeSet<&str> = TPM_STACK.iter().copied().collect();
+    expected.insert("openssh-server");
+    assert_eq!(installs, expected);
+    let kept = server(&keeping());
+    assert_eq!(kept.uses, BTreeSet::new());
+    assert_eq!(kept.installs, ["openssh-server"]);
 }
 
 // --- the host key (Q-128) ------------------------------------------------
@@ -1210,109 +1261,6 @@ fn a_sealing_cut_after_any_step_leaves_the_old_key_or_the_new_never_none() {
         cut_anywhere_keeps_a_key(&moved),
         Err("no sealed key after a cut after step 2".to_owned())
     );
-}
-
-/// The key a sealing seals, as the test writes it.
-const NEW: &str = "new";
-/// The key sealed before it.
-const OLD: &str = "old";
-
-/// The sealing unit's steps after its key is sealed, each as the words it
-/// runs: `/bin/sh -c` and its script, or a program and its arguments.
-fn sealing_steps(seal: &str) -> Vec<Vec<String>> {
-    seal.lines()
-        .filter_map(|line| line.strip_prefix("ExecStartPost="))
-        .map(|step| match step.strip_prefix("/bin/sh -c \"") {
-            Some(script) => vec![
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                script.trim_end_matches('"').to_owned(),
-            ],
-            None => step.split(' ').map(str::to_owned).collect(),
-        })
-        .collect()
-}
-
-/// Whether a sealing whose key replaces [`OLD`], with nothing set aside,
-/// cut after each of `steps` in turn, leaves a sealed key, [`OLD`] or
-/// [`NEW`], and nothing but [`OLD`] whole set aside: the first cut that
-/// does not, said.
-fn cut_anywhere_keeps_a_key(steps: &[Vec<String>]) -> Result<(), String> {
-    for cut in 0..=steps.len() {
-        let run = SealingRun::new(Some(OLD), None);
-        run.through(steps, cut);
-        match run.read("host.tpm").as_deref() {
-            Some(OLD | NEW) => {}
-            None => return Err(format!("no sealed key after a cut after step {cut}")),
-            Some(other) => return Err(format!("{other:?} sealed after a cut after step {cut}")),
-        }
-        if !matches!(run.read("host.old").as_deref(), None | Some(OLD)) {
-            return Err(format!("a part set aside after a cut after step {cut}"));
-        }
-    }
-    Ok(())
-}
-
-/// An ESP and an `/etc/ssh` of the test's own, as a sealing finds them once
-/// `systemd-creds` sealed [`NEW`]: the key sealed before, and the one set
-/// aside, where there are.
-struct SealingRun {
-    directory: tempfile::TempDir,
-}
-
-impl SealingRun {
-    fn new(sealed: Option<&str>, aside: Option<&str>) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-ssh-sealing-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let run = Self { directory };
-        std::fs::create_dir_all(run.esp()).expect("an ESP");
-        std::fs::create_dir_all(run.etc()).expect("an /etc/ssh");
-        std::fs::write(run.esp().join("host.new"), NEW).expect("sealed");
-        std::fs::write(run.etc().join("ssh_host_ed25519_key.pub"), "public").expect("made");
-        for (name, content) in [("host.tpm", sealed), ("host.old", aside)] {
-            if let Some(content) = content {
-                std::fs::write(run.esp().join(name), content).expect("written");
-            }
-        }
-        run
-    }
-
-    fn esp(&self) -> PathBuf {
-        self.directory.path().join("esp")
-    }
-
-    fn etc(&self) -> PathBuf {
-        self.directory.path().join("etc")
-    }
-
-    /// The first `count` of `steps` run, each as the unit runs it, on this
-    /// run's ESP and `/etc/ssh`.
-    fn through(&self, steps: &[Vec<String>], count: usize) {
-        let (esp, etc) = (
-            self.esp().display().to_string(),
-            self.etc().display().to_string(),
-        );
-        for step in &steps[..count] {
-            let words: Vec<String> = step
-                .iter()
-                .map(|word| {
-                    word.replace("/efi/EFI/atomos/ssh", &esp)
-                        .replace("/etc/ssh", &etc)
-                })
-                .collect();
-            let status = atomos_testkit::run::command(&words[0])
-                .args(&words[1..])
-                .status()
-                .expect("the step runs");
-            assert!(status.success(), "{words:?}");
-        }
-    }
-
-    fn read(&self, name: &str) -> Option<String> {
-        std::fs::read_to_string(self.esp().join(name)).ok()
-    }
 }
 
 /// What systemd and the keyring open to reach a TPM: given to a machine
