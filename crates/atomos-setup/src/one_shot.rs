@@ -138,19 +138,19 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let efivars = directory.path();
         let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
-        let armed = Armed::of(efivars, "atomos_20261223T0900Z.efi@setup")
+        let armed = Armed::of(efivars, "atomos_20261223t0900z.efi@setup")
             .expect("made")
             .expect("not there before");
         let value = std::fs::read(&path).expect("there");
         assert_eq!(value[..4], [7, 0, 0, 0]);
         assert_eq!(
             atomos_init::slot::text(&value).as_deref(),
-            Some("atomos_20261223T0900Z.efi@setup")
+            Some("atomos_20261223t0900z.efi@setup")
         );
         assert_eq!(value[value.len() - 2..], [0, 0], "ended by a nought");
         // Somebody's choice of the next start, while it is there, is left.
         assert!(
-            Armed::of(efivars, "atomos_20261223T0900Z.efi@setup")
+            Armed::of(efivars, "atomos_20261223t0900z.efi@setup")
                 .expect("read")
                 .is_none()
         );

@@ -880,7 +880,7 @@ mod tests {
     const PARTITION: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";
 
     /// The running UKI's name on the ESP.
-    const UKI: &str = "atomos_20261222T0304Z.efi";
+    const UKI: &str = "atomos_20261222t0304z.efi";
 
     /// Where the kernel says the ESP's device numbers.
     const SDA1_DEV: &str = "/sys/devices/pci0000:00/usb4/host0/block/sda/sda1/dev";
@@ -1018,7 +1018,7 @@ mod tests {
         variable(root, &format!("BootOrder-{GLOBAL}"), &[3, 0, 6, 0, 4, 0]);
         listed(root, "LoaderEntries", &LISTED);
         put(root, &format!("/efi/EFI/Linux/{UKI}"), b"MZ");
-        put(root, "/efi/EFI/Linux/atomos_20261220T0053Z.efi", b"MZ");
+        put(root, "/efi/EFI/Linux/atomos_20261220t0053z.efi", b"MZ");
         put(
             root,
             "/usr/lib/os-release",
@@ -1057,12 +1057,12 @@ mod tests {
             "title A version that cannot start: the hardware harness's rollback trial\n\
              sort-key laptop\n\
              version 99999999999999999999999999999999\n\
-             efi /EFI/Linux/atomos_20261222T0304Z.efi\n\
+             efi /EFI/Linux/atomos_20261222t0304z.efi\n\
              options lockdown=integrity roothash=aaaa atomos.rollback-trial\n"
         );
         assert!(TEMPLATE.ends_with("atomos.rollback-trial\n"));
         assert!(record.evidence[0].starts_with(
-            "armed: /efi/loader/entries/atomos-rollback-trial+1.conf, one try of /EFI/Linux/atomos_20261222T0304Z.efi"
+            "armed: /efi/loader/entries/atomos-rollback-trial+1.conf, one try of /EFI/Linux/atomos_20261222t0304z.efi"
         ));
         // Armed twice: the first is left, and nothing is written over it.
         let again = armed(laptop.path());
@@ -1258,7 +1258,7 @@ mod tests {
             ),
             (
                 |root| listed(root, "LoaderEntries", &[LISTED[1], LISTED[0]]),
-                "the boot loader's first entry is \"atomos_20261220t0053z.efi\", not the running \"atomos_20261222T0304Z.efi\"",
+                "the boot loader's first entry is \"atomos_20261220t0053z.efi\", not the running \"atomos_20261222t0304z.efi\"",
             ),
             (
                 |root| {
@@ -1270,8 +1270,8 @@ mod tests {
                 "the boot loader's first entry is \"\", not the running",
             ),
             (
-                |root| put(root, "/efi/EFI/Linux/atomos_20261223T0000Z.efi", b"MZ"),
-                "/efi/EFI/Linux/atomos_20261223T0000Z.efi came onto the ESP after this boot",
+                |root| put(root, "/efi/EFI/Linux/atomos_20261223t0000z.efi", b"MZ"),
+                "/efi/EFI/Linux/atomos_20261223t0000z.efi came onto the ESP after this boot",
             ),
             (
                 |root| put(root, "/efi/loader/entries/other.conf", b""),
@@ -1343,7 +1343,7 @@ mod tests {
         );
         put(
             laptop.path(),
-            "/efi/EFI/Linux/atomos_20261221T0000Z+2-1.efi",
+            "/efi/EFI/Linux/atomos_20261221t0000z+2-1.efi",
             b"MZ",
         );
         put(laptop.path(), "/efi/EFI/Linux/README", b"");
@@ -1496,7 +1496,7 @@ mod tests {
         put(
             laptop.path(),
             &format!("/efi/loader/entries/{SPENT}"),
-            b"efi /EFI/Linux/atomos_20261222T0304Z.efi\n",
+            b"efi /EFI/Linux/atomos_20261222t0304z.efi\n",
         );
         loader(
             laptop.path(),

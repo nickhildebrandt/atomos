@@ -495,7 +495,7 @@ mod tests {
                     "\\EFI\\Linux\\{}",
                     ukis.first()
                         .copied()
-                        .unwrap_or("atomos_20261223T0800Z+2-1.efi")
+                        .unwrap_or("atomos_20261223t0800z+2-1.efi")
                 )),
             );
         }
@@ -520,7 +520,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223T0800Z+2-1.efi"],
+            &["atomos_20261223t0800z+2-1.efi"],
             true,
             false,
         );
@@ -596,14 +596,14 @@ mod tests {
             (
                 false,
                 false,
-                &["atomos_20261223T0800Z+2-1.efi"][..],
+                &["atomos_20261223t0800z+2-1.efi"][..],
                 Boot::Read(Trial::Uncounted),
                 Priority::Info,
             ),
             (
                 true,
                 true,
-                &["atomos_20261223T0800Z+2-1.efi"][..],
+                &["atomos_20261223t0800z+2-1.efi"][..],
                 Boot::Setup,
                 Priority::Info,
             ),
@@ -611,8 +611,8 @@ mod tests {
                 true,
                 false,
                 &[
-                    "atomos_20261223T0800Z+0-3.efi",
-                    "atomos_20261222T0800Z+0-3.efi",
+                    "atomos_20261223t0800z+0-3.efi",
+                    "atomos_20261222t0800z+0-3.efi",
                 ][..],
                 Boot::Read(Trial::Exhausted),
                 Priority::Critical,
@@ -642,17 +642,17 @@ mod tests {
         // leave.
         for (uki, state, how) in [
             (
-                "atomos_20261223T0800Z.efi",
+                "atomos_20261223t0800z.efi",
                 Trial::Good,
                 "has been marked good",
             ),
             (
-                "atomos_20261223T0800Z+0-1.efi",
+                "atomos_20261223t0800z+0-1.efi",
                 Trial::Bad,
                 "has been marked bad",
             ),
             (
-                "atomos_20261223T0800Z+1.efi",
+                "atomos_20261223t0800z+1.efi",
                 Trial::Renamed,
                 "its file has been renamed",
             ),
@@ -662,7 +662,7 @@ mod tests {
             put(
                 &machine.root,
                 &format!("{}/{}", esp::EFIVARS, slot::LOADER_BOOT_COUNT_PATH),
-                &variable("\\EFI\\Linux\\atomos_20261223T0800Z+2-1.efi"),
+                &variable("\\EFI\\Linux\\atomos_20261223t0800z+2-1.efi"),
             );
             let output = at.path().join("generator");
             let laid = laid(&machine, &output).expect("laid");
@@ -694,15 +694,15 @@ mod tests {
         // what was done.
         for (ukis, try_left, priority, units) in [
             (
-                &["atomos_20261223T0800Z+2-1.efi"][..],
+                &["atomos_20261223t0800z+2-1.efi"][..],
                 true,
                 Priority::Info,
                 6,
             ),
             (
                 &[
-                    "atomos_20261223T0800Z+0-3.efi",
-                    "atomos_20261222T0800Z+0-1.efi",
+                    "atomos_20261223t0800z+0-3.efi",
+                    "atomos_20261222t0800z+0-1.efi",
                 ][..],
                 false,
                 Priority::Critical,
@@ -743,7 +743,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223T0800Z+0-3.efi", "atomos_20261222T0800Z.efi"],
+            &["atomos_20261223t0800z+0-3.efi", "atomos_20261222t0800z.efi"],
             true,
             false,
         );
@@ -788,7 +788,7 @@ mod tests {
     fn an_image_without_what_it_lays_over_lays_nothing_and_fails_naming_the_file() {
         let at = tempfile::tempdir().expect("a directory");
         let root = at.path().join("root");
-        let machine = machine(&root, &["atomos_20261223T0800Z+2-1.efi"], true, false);
+        let machine = machine(&root, &["atomos_20261223t0800z+2-1.efi"], true, false);
         std::fs::remove_file(root.join(slot::RESCUED_ON_TRIAL)).expect("removed");
         let output = at.path().join("generator");
         let missing = laid(&machine, &output).expect_err("no drop-in for rescue mode");
@@ -815,7 +815,7 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let machine = machine(
             &at.path().join("root"),
-            &["atomos_20261223T0800Z+2-1.efi"],
+            &["atomos_20261223t0800z+2-1.efi"],
             true,
             false,
         );

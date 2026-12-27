@@ -142,17 +142,17 @@ pub fn text(variable: &[u8]) -> Option<String> {
 }
 
 /// The version of the entry systemd-boot says it started, `variable` as
-/// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]), in capitals: the
-/// entry's name is exactly a version's UKI's -- `atomos_<version>.efi`, or
+/// efivarfs gives [`LOADER_ENTRY_SELECTED`] ([`text`]), as a version is
+/// written ([`crate::esp::is_version`]): the entry's name is exactly a
+/// version's UKI's -- `atomos_<version>.efi`, or
 /// with the boots systemd-boot counts, `atomos_<version>+<left>.efi` or
 /// `atomos_<version>+<left>-<done>.efi`, the counts decimal, as the Boot
 /// Loader Specification writes them and systemd-boot strips them, and
 /// either followed by `@<profile>` where systemd-boot started a profile of
 /// the UKI other than the first -- the profile's `ID=`, letters, digits,
 /// `.`, `_` and `-`, or its number where it has none: atomos Setup's
-/// `@setup` -- in
-/// whichever case it gives it, the version letters and digits as a moment
-/// is written.
+/// `@setup` -- in whichever case it gives it, FAT's names being the same in
+/// any.
 ///
 /// # Errors
 ///
@@ -189,13 +189,10 @@ pub fn version(variable: &[u8]) -> Result<String, Entry> {
     // part of the stem, which is then no version's.
     let named = crate::esp::boot_count::read(file).map_err(|_| irregular())?;
     let version = named.stem().strip_prefix(NAMED).ok_or_else(irregular)?;
-    let moment = !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric());
-    if !moment {
+    if !crate::esp::is_version(version) {
         return Err(irregular());
     }
-    // A moment, written in capitals, whatever case systemd-boot gives the
-    // entry's name in.
-    Ok(version.to_ascii_uppercase())
+    Ok(version.to_owned())
 }
 
 /// Why the entry systemd-boot says it started names no version.
@@ -327,19 +324,19 @@ mod tests {
     #[test]
     fn the_version_an_image_says_is_its_os_release_s_last_assignment() {
         assert_eq!(
-            imaged("ID=debian\nIMAGE_ID=gw\nIMAGE_VERSION=20261223T0641Z\n"),
-            Some("20261223T0641Z")
+            imaged("ID=debian\nIMAGE_ID=gw\nIMAGE_VERSION=20261223t0641z\n"),
+            Some("20261223t0641z")
         );
-        for quoted in ["\"20261223T0641Z\"", "'20261223T0641Z'"] {
+        for quoted in ["\"20261223t0641z\"", "'20261223t0641z'"] {
             assert_eq!(
                 imaged(&format!("IMAGE_VERSION={quoted}\n")),
-                Some("20261223T0641Z")
+                Some("20261223t0641z")
             );
         }
         // The last one said holds, as every reader of os-release takes it.
         assert_eq!(
-            imaged("IMAGE_VERSION=20261201T0000Z\nIMAGE_VERSION=20261223T0641Z\n"),
-            Some("20261223T0641Z")
+            imaged("IMAGE_VERSION=20261201t0000z\nIMAGE_VERSION=20261223t0641z\n"),
+            Some("20261223t0641z")
         );
         for none in [
             "",
@@ -406,23 +403,24 @@ mod tests {
     #[test]
     fn the_version_is_read_from_the_entry_systemd_boot_started() {
         for entry in [
-            "atomos_20261209T0130Z.efi",
-            "atomos_20261209T0130Z+2-1.efi",
-            "atomos_20261209T0130Z+3.efi",
-            "atomos_20261209T0130Z+0-3.efi",
-            "atomos_20261209T0130Z+12-0.efi",
-            // As systemd-boot may give it, in small letters.
+            "atomos_20261209t0130z.efi",
             "atomos_20261209t0130z+2-1.efi",
-            "ATOMOS_20261209T0130Z.EFI",
+            "atomos_20261209t0130z+3.efi",
+            "atomos_20261209t0130z+0-3.efi",
+            "atomos_20261209t0130z+12-0.efi",
+            // A counted file renamed in capitals, which FAT holds as the
+            // same file: systemd-boot gives its entry in its name's case.
+            "ATOMOS_20261209T0130Z+2-1.EFI",
+            "ATOMOS_20261209T0130Z+3.EFI@setup",
             // atomos Setup's profile of the version's UKI (roadmap M8.24).
-            "atomos_20261209T0130Z.efi@setup",
+            "atomos_20261209t0130z.efi@setup",
             "atomos_20261209t0130z+2-1.efi@setup",
-            "atomos_20261209T0130Z.efi@1",
-            "atomos_20261209T0130Z.efi@a.b_c-12",
+            "atomos_20261209t0130z.efi@1",
+            "atomos_20261209t0130z.efi@a.b_c-12",
         ] {
             assert_eq!(
                 version(&variable(entry)).as_deref(),
-                Ok("20261209T0130Z"),
+                Ok("20261209t0130z"),
                 "{entry}"
             );
         }
@@ -444,26 +442,26 @@ mod tests {
         for entry in [
             // The breaker of review 3: an older UKI under a newer version's
             // name with a suffix systemd-boot does not count.
-            "atomos_20261209T0130Z+x.efi",
-            "atomos_20261209T0130Z+.efi",
-            "atomos_20261209T0130Z+3-.efi",
-            "atomos_20261209T0130Z+-1.efi",
-            "atomos_20261209T0130Z+3-1-2.efi",
-            "atomos_20261209T0130Z+3x.efi",
-            "atomos_20261209T0130Z+3-1x.efi",
-            "atomos_20261209T0130Z++3.efi",
+            "atomos_20261209t0130z+x.efi",
+            "atomos_20261209t0130z+.efi",
+            "atomos_20261209t0130z+3-.efi",
+            "atomos_20261209t0130z+-1.efi",
+            "atomos_20261209t0130z+3-1-2.efi",
+            "atomos_20261209t0130z+3x.efi",
+            "atomos_20261209t0130z+3-1x.efi",
+            "atomos_20261209t0130z++3.efi",
             // A profile named by no identifier, none, two, or one after a
             // `.conf`.
-            "atomos_20261209T0130Z.efi@",
-            "atomos_20261209T0130Z.efi@set up",
-            "atomos_20261209T0130Z.efi@set/up",
-            "atomos_20261209T0130Z.efi@setup@1",
-            "atomos_20261209T0130Z.conf@setup",
+            "atomos_20261209t0130z.efi@",
+            "atomos_20261209t0130z.efi@set up",
+            "atomos_20261209t0130z.efi@set/up",
+            "atomos_20261209t0130z.efi@setup@1",
+            "atomos_20261209t0130z.conf@setup",
             // A Type #1 entry, which starts whatever file it names.
-            "atomos_20261209T0130Z.conf",
-            "atomos_20261209T0130Z+3.conf",
+            "atomos_20261209t0130z.conf",
+            "atomos_20261209t0130z+3.conf",
             // No suffix at all.
-            "atomos_20261209T0130Z",
+            "atomos_20261209t0130z",
             "atomos_.efi",
             "atomos_+3.efi",
             "atomos_2026_12.efi",
@@ -486,9 +484,9 @@ mod tests {
         }
         // Said as systemd-boot gave it, whatever its case.
         assert_eq!(
-            version(&variable("ATOMOS_20261209T0130Z+X.EFI")),
+            version(&variable("ATOMOS_20261209t0130z+X.EFI")),
             Err(Entry::Irregular {
-                entry: "ATOMOS_20261209T0130Z+X.EFI".to_owned()
+                entry: "ATOMOS_20261209t0130z+X.EFI".to_owned()
             })
         );
         assert!(
@@ -510,8 +508,8 @@ mod tests {
             Some((directory.to_owned(), name.to_owned(), image))
         };
         assert_eq!(
-            counted("\\EFI\\Linux\\atomos_20261209T0130Z+2-1.efi"),
-            file("/EFI/Linux", "atomos_20261209T0130Z+2-1.efi", true)
+            counted("\\EFI\\Linux\\atomos_20261209t0130z+2-1.efi"),
+            file("/EFI/Linux", "atomos_20261209t0130z+2-1.efi", true)
         );
         assert_eq!(
             counted("/EFI/Linux/a.efi"),
