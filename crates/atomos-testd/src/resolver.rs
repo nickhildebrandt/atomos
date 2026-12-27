@@ -178,6 +178,10 @@ mod tests {
     /// A stand-in for Unbound on a socket in `directory`, which answers
     /// each connection, in turn, with the next of `answers`: the socket,
     /// and the request lines it read.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
     fn resolver(directory: &Path, answers: &[&'static str]) -> (PathBuf, JoinHandle<Vec<String>>) {
         let socket = directory.join("control");
         let listener = UnixListener::bind(&socket).expect("a socket of the test's own");

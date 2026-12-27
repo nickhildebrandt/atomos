@@ -54,6 +54,10 @@ fn exercise(key: &JournalKey, data: &[u8]) {
 }
 
 /// The key every input is checked under, or the end of the run.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn key() -> JournalKey {
     JournalKey::generated().unwrap_or_else(|error| {
         eprintln!("read_edit_journal: no key: {error}");
