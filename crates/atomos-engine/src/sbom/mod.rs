@@ -288,9 +288,11 @@ fn committed(record: &Manifest) -> Vec<Property> {
 /// place, with the crates the list handed with it names within it
 /// ([`crates`]), or [`CRATES`] where none was; the
 /// object a step compiled from atomos's own source the same, of no crate;
-/// a tree, as data with each of its files within it. None has a package
-/// URL: atomos publishes them in no ecosystem a feed knows, and what a
-/// feed knows of them is the crates they are built from.
+/// a tree, as data with each of its files within it; the firmware of a
+/// release, as firmware at the release's version with each file of it the
+/// image holds within it, supplied by its project and not by atomos. None
+/// has a package URL: atomos publishes them in no ecosystem a feed knows,
+/// and what a feed knows of them is the crates they are built from.
 fn own(laid: &Laid, record: &Manifest) -> Component {
     let crates = laid.crates.iter().flatten().map(|linked| Component {
         kind: "library",
@@ -312,14 +314,19 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
     });
     // A program's or an object's one file is the component; a tree's are
     // within it.
-    let (kind, hashes, placed, files) = if laid.kind == Kind::Tree {
+    let (kind, hashes, placed, files) = if matches!(laid.kind, Kind::Tree | Kind::Firmware) {
         let files = laid.files.iter().map(|file| Component {
             kind: "file",
             name: file.path.clone(),
             hashes: sha256(&file.sha256),
             ..Component::default()
         });
-        ("data", Vec::new(), Vec::new(), files.collect())
+        let kind = if laid.kind == Kind::Firmware {
+            "firmware"
+        } else {
+            "data"
+        };
+        (kind, Vec::new(), Vec::new(), files.collect())
     } else {
         let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
         let placed = laid.files.iter().map(|file| Property {
@@ -342,9 +349,15 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
         // By its kind too: the XDP object `atomos_ingress` and the program
         // `atomos-ingress` that loads it are one identifier apart.
         reference: format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name)),
-        supplier: Some(Supplier { name: "atomos" }),
+        // The firmware's supplier is its project, which the bill names by
+        // the release: atomos only laid it.
+        supplier: (laid.kind != Kind::Firmware).then_some(Supplier { name: "atomos" }),
         name: laid.name.clone(),
-        version: Some(record.atomos.to_owned()),
+        version: Some(
+            laid.version
+                .clone()
+                .unwrap_or_else(|| record.atomos.to_owned()),
+        ),
         hashes,
         properties: committed(record)
             .into_iter()

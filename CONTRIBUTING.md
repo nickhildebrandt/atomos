@@ -1770,6 +1770,7 @@ can test.
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
+| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2737,6 +2738,16 @@ inherited from the workspace, each by the crate it is:
   for the modules PID 1 declares it loads -- the initramfs's roots -- as
   `atomos-image` reaches it for the ESP: the lower crate holds what both
   sides need.
+- `atomos-kernel-firmware` depends on `atomos-kernel-modules` alone, for
+  a module's name as kmod compares one. It reads linux-firmware's `WHENCE`
+  -- another project's format, so a crate of its own (§5a) -- and resolves
+  through it the firmware a set of modules names and what the release
+  keeps for each by its `Driver:` stanzas; the
+  `kernel` module of `atomos-modules` asks it which files an image's
+  drivers name, by the names `atomos-kernel-modules` reads out of their
+  `.modinfo`, and lays exactly those (roadmap M24.15). The two readers
+  stay apart: one reads the kernel's files, the other the firmware
+  release's, and the module that lays an image joins them.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
@@ -3989,7 +4000,7 @@ it.
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
-    kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
+    kernel-firmware, kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
@@ -10806,13 +10817,17 @@ Three consequences, and each of them is checkable:
   image.
 - **Under that consent, every real machine carries the processor's
   microcode**, for both vendors, loaded early from the UKI — nearly every
-  update is a published flaw of the processor — and the general firmware
-  (`firmware-linux-nonfree`, `firmware-misc-nonfree`); each hardware
-  category its own firmware, and each graphics category the video drivers
-  that decode H.264 and HEVC. A virtual machine carries neither: the kernel
-  loads no microcode under a hypervisor, and virtual hardware needs no
-  firmware blobs. `proprietary: false` is a weakening acknowledged as
-  [`proprietary-left-out`](docs/warnings/proprietary-left-out.md), which
+  update is a published flaw of the processor — and every firmware file
+  the drivers of its network, its storage and each hardware category ask
+  for, laid from linux-firmware's and SOF's own releases (the free files
+  without the consent too; NVIDIA's never, D-20261227-1051; roadmap
+  M24.15), and each graphics category the
+  video drivers that decode H.264 and HEVC. A virtual machine carries
+  neither, whatever hardware category it names (Q-466: "a `vm` target
+  carries none"): the kernel loads no microcode under a hypervisor, and
+  virtual hardware needs no firmware blobs; a card passed through to one
+  is its owner's to bring up. `proprietary: false` is a weakening
+  acknowledged as [`proprietary-left-out`](docs/warnings/proprietary-left-out.md), which
   names what the machine goes without — and what it keeps: Debian builds
   no Mesa without H.264 and H.265 in its Vulkan drivers.
 

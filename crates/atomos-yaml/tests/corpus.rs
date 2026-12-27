@@ -56,8 +56,9 @@ struct Former {
 /// edit by hand (M0.183). Each is written `"../../<path>"`, as the rule
 /// holds it, and is the narrowest directory or file that holds its YAML,
 /// so that a page, a template or a source beside it runs no differential.
-const PLACES: [&str; 14] = [
+const PLACES: [&str; 15] = [
     "../../crates/atomos-cli/data",
+    "../../crates/atomos-recipe/data/finished",
     "../../crates/atomos-recipe/data/recipes",
     "../../crates/atomos-recipe/data/toolchain.yaml",
     "../../crates/atomos-s3/model/pins.yaml",

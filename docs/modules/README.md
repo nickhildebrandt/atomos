@@ -67,7 +67,7 @@ them.
 | [`networkmanager`](networkmanager.md) | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
 | [`networks`](networks.md) | What this machine is on each network, and — where its wiring is known — the profiles that bind each to its socket | `networks`, `dns` |
 | [`firewall`](firewall.md) | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
-| [`kernel`](kernel.md) | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
+| [`kernel`](kernel.md) | What the machine boots, the stub that starts it, and on a real machine the firmware its drivers ask for and both vendors' microcode, laid from their projects' releases into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | [`hardening`](hardening.md) | The kernel settings every image gets — its command line and its sysctls — the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |

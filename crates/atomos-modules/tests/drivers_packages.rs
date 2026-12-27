@@ -43,7 +43,10 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Hardware::Bluetooth,
     ];
     let names = atomos_modules::drivers::packages(&every, TAKEN);
-    assert!(names.len() > 20, "the categories name more than {names:?}");
+    // Nineteen since the firmware is laid from its projects' releases
+    // (roadmap M24.15) and no category names a firmware package: the
+    // floor keeps a list emptied by mistake from passing as a short one.
+    assert!(names.len() >= 15, "the categories name more than {names:?}");
 
     let mut missing = Vec::new();
     for name in &names {
@@ -94,17 +97,17 @@ fn every_package_a_category_names_is_a_package_debian_has() {
 /// Every part of what is proprietary taken.
 const TAKEN: Parts = Parts {
     microcode_and_firmware: true,
-    firmware: true,
     codecs: true,
 };
 
 /// The line between what a category takes in a project that takes nothing
 /// proprietary and what it takes in one that consents (Q-521) is Debian's
 /// own: asked of Debian's index, nothing of the first is of a non-free
-/// component -- whose packages main never depends on -- what the firmware
-/// adds is all of `non-free-firmware`, and what the codecs add is each a
-/// package the build refuses without consent, by its source or its own
-/// name -- but for `vainfo`, the program that says whether decoding works.
+/// component -- whose packages main never depends on -- and what the codecs
+/// add is each a package the build refuses without consent, by its source
+/// or its own name -- but for `vainfo`, the program that says whether
+/// decoding works. A category's firmware is no package of Debian's: the
+/// kernel step lays it from linux-firmware's release (roadmap M24.15).
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
 fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
@@ -134,17 +137,16 @@ fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
             .and_then(|source| source.split(' ').next())
             .map_or_else(|| name.to_owned(), str::to_owned)
     };
-    let with = |firmware: bool, codecs: bool| {
+    let with = |codecs: bool| {
         atomos_modules::drivers::packages(
             &every,
             Parts {
                 microcode_and_firmware: false,
-                firmware,
                 codecs,
             },
         )
     };
-    let free = with(false, false);
+    let free = with(false);
     let non_free: Vec<String> = free
         .iter()
         .filter(|name| section(name).starts_with("non-free"))
@@ -155,16 +157,7 @@ fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
         "non-free without consent: {non_free:?}"
     );
 
-    let firmware: Vec<String> = with(true, false)
-        .into_iter()
-        .filter(|name| !free.contains(name))
-        .filter(|name| !section(name).starts_with("non-free-firmware/"))
-        .collect();
-    assert!(
-        firmware.is_empty(),
-        "taken as firmware, and not of non-free-firmware: {firmware:?}"
-    );
-    let unrefused: Vec<String> = with(false, true)
+    let unrefused: Vec<String> = with(true)
         .into_iter()
         .filter(|name| !free.contains(name))
         .filter(|name| name != "vainfo")

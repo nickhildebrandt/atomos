@@ -89,7 +89,7 @@ leads here:
 | --- | --- | --- |
 | `packages` | [packages](packages.md) | The list, in one install |
 | `hardware` | [drivers](drivers.md) | What the named categories need, in one install |
-| every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, and on real hardware of a consenting project both microcode packages and the general firmware |
+| every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`; the firmware and the microcode come from their projects' releases, not from apt (roadmap M24.15) |
 | every image | [firewall](firewall.md) | `nftables` |
 | every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `ca-certificates` and `publicsuffix`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md) | `network-manager`; `unbound`, `dns-root-data` and `bind9-dnsutils` on a machine that runs a network, `kea-dhcp4-server` where one has a pool |

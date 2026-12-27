@@ -1317,7 +1317,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [14/54] Install the system bus (dbus)                                                      cached
  ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
  ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [17/54] Install Linux kernel, lay its devices' firmware and the microcode                  cached
  ✓ [18/54] Install manual page viewer (man-db)                                                cached
  ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
  ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
@@ -1573,7 +1573,8 @@ it, and `--leave-out` leaves out what it does there; refused without
 
 `--recipes-only` builds what the configuration's steps build from source in
 the [build facility](decisions/0056-the-build-sandbox-a-central-facility.md)
--- OpenZFS for the image's kernel, the XDP ingress program -- into the cache,
+-- the firmware releases' manifest and every file it keeps by its hash,
+OpenZFS for the image's kernel, the XDP ingress program -- into the cache,
 and nothing else: for a build machine whose cache is to hold them before its
 builds start, as a CI's effect stage builds them before its tests build their
 images at once. It runs the plan's steps the first through the last that
@@ -1581,7 +1582,8 @@ builds from source, as a build runs them, and says of each recipe in plain
 words whether it was **in the cache** or **built, and kept in the cache**,
 with the beginning of its key; a step whose whole result was in the cache
 says so for its recipes. A configuration none of whose steps builds from
-source says it has none, and runs nothing.
+source -- a virtual machine's with no pool and no ingress program, whose
+kernel lays no firmware -- says it has none, and runs nothing.
 
 The steps run against material and a Secure Boot db key made for the run and
 dropped at its end, and a public half the project has not made yet -- a
@@ -1597,6 +1599,7 @@ nobody up. It exits non-zero where a step or a recipe fails, saying which.
 $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 ┌─ Recipes [..]
 ...
+│ the firmware releases' manifest [..] the cache [..] │
 │ OpenZFS 2.4.5 for [..] in the cache [..] │
 │ the XDP ingress program [..] the cache [..] │
 └[..]
@@ -1605,7 +1608,7 @@ $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 
 | Development option | |
 | --- | --- |
-| `--recipes-only` | Build only the configuration's recipes -- what its steps build from source, OpenZFS for the image's kernel and the XDP ingress program -- into the cache, and say of each whether it was there or built ([its recipes alone](#its-recipes-alone)). No image, record or key is written; refused with `--output` and every other option of an image, its programs or its keys, and with `--cache-size`, `--from-record` and `--locked` |
+| `--recipes-only` | Build only the configuration's recipes -- what its steps build from source, the firmware releases' manifest, OpenZFS for the image's kernel and the XDP ingress program -- into the cache, and say of each whether it was there or built ([its recipes alone](#its-recipes-alone)). No image, record or key is written; refused with `--output` and every other option of an image, its programs or its keys, and with `--cache-size`, `--from-record` and `--locked` |
 
 ### Built from a record
 
@@ -1978,7 +1981,7 @@ ends rather than pushing the time off the line. Its place on the route,
 
 ```
  ✓ [13/31] Configure firewall (nftables): deny everything                                      1.9 s
- ⠇ [14/31] Install Linux kernel, microcode and firmware                                        2.7 s
+ ⠇ [14/31] Install Linux kernel, lay its devices' firmware and the microcode                   2.7 s
    ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
 ```
 

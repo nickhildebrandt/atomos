@@ -70,15 +70,9 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     };
 
     for (id, expected) in [
-        ("hardware:amd_graphics/installed", "firmware-amd-graphics"),
-        (
-            "hardware:intel_graphics/installed",
-            "firmware-intel-graphics",
-        ),
-        (
-            "hardware:nvidia_graphics/installed",
-            "firmware-nvidia-graphics",
-        ),
+        ("hardware:amd_graphics/installed", "libgl1-mesa-dri"),
+        ("hardware:intel_graphics/installed", "libgl1-mesa-dri"),
+        ("hardware:nvidia_graphics/installed", "libgl1-mesa-dri"),
         ("hardware:audio/installed", "alsa-ucm-conf"),
         ("hardware:wifi/installed", "wpasupplicant"),
         ("hardware:bluetooth/installed", "bluez"),
