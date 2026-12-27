@@ -40,6 +40,9 @@
 //!   [`Footprint`] -- the [`Object`]s it claims, what it [`Read`]s, the
 //!   interfaces it needs -- its [`Place`] and [`Grants`] derived, never
 //!   written; the locked [`Core`] marked.
+//! - [`Need`] and [`Resolution`]: what a module's work uses, as typed
+//!   needs on interfaces, and what in a composition meets each
+//!   ([`Composition::resolve`]; roadmap M15.65).
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image.
@@ -78,6 +81,7 @@ pub mod realisers;
 mod reason;
 mod record;
 mod record_term;
+mod resolution;
 pub mod resource;
 mod socket;
 mod term;
@@ -101,6 +105,7 @@ pub use object::{Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, Obj
 pub use path::{NormalPath, TreePath, Unspelled};
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
+pub use resolution::Resolution;
 pub use socket::{
     AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
     Transport, UnixType,
