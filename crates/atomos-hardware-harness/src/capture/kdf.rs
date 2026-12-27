@@ -11,8 +11,11 @@
 //! pinned to a processor: a person's unlock is not either. What the times
 //! depend on is recorded beside them:
 //!
-//! - each derivation's time and the processor it ended on, with its kind
-//!   of core where the processor has two (`cpu_core`, `cpu_atom`);
+//! - each derivation's time and the processor its calling thread ended
+//!   on, with its kind of core where the processor has two (`cpu_core`,
+//!   `cpu_atom`): the lanes themselves run on OpenSSL's threads, one a
+//!   lane, wherever the scheduler places them (roadmap M4.245), while the
+//!   calling thread waits for them;
 //! - the distribution of each cost's times -- least, median, mean, 95th
 //!   percentile, most, standard deviation -- and the deviation against the
 //!   mean, the noise;
@@ -67,7 +70,8 @@ pub const PACKAGE: &str = "x86_pkg_temp";
 pub struct Timed {
     /// How long it took.
     pub took: Duration,
-    /// The processor it ended on, where the kernel said.
+    /// The processor the calling thread ended on, where the kernel said:
+    /// the thread that waited for the lanes' threads.
     pub processor: Option<u32>,
 }
 
@@ -234,7 +238,8 @@ pub fn captured_through(
     }
 }
 
-/// `cost` derived once, timed, and the processor it ended on.
+/// `cost` derived once, timed, and the processor its calling thread ended
+/// on.
 fn timed(cost: Cost) -> Result<Timed, password::Error> {
     let passphrase = SecretString::from(PASSPHRASE);
     let salt = Salt::new(SALT)?;
