@@ -48,6 +48,19 @@ pub enum Error {
     Waited(#[source] Errno),
 }
 
+impl atomos_error::Sided for Error {
+    /// The connection's ending, as Varlink says on whose side it lies: a
+    /// protocol broken, a connection ended early or past its patience is
+    /// the caller's (decision 0369), a socket that is none the service's.
+    /// A wait that failed is the service's own.
+    fn side(&self) -> atomos_error::Side {
+        match self {
+            Self::Varlink(ended) => atomos_error::Sided::side(ended),
+            Self::Waited(_) => atomos_error::Side::Own,
+        }
+    }
+}
+
 /// What the answerer says of itself to `org.varlink.service.GetInfo`.
 fn info() -> Info {
     Info {
