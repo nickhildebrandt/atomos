@@ -243,6 +243,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-unbound-reload | yes | yes | no -- it reads nothing but Unbound's two answers, read by the client's reader, which the client's property tests hold to any bytes | no -- it parses nothing of its own: the client's reply reader is fuzzed (`read_unbound_control_reply`) |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
+| atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
