@@ -310,6 +310,8 @@ crates/atomos-testd/src/settling.rs	Duration::from_secs(37)	the claim's time on 
 crates/atomos-manual-build/src/oracles.rs	Duration::from_hours(497_625)	a moment, 2026-10-08T09:00:00Z, after the test archive's release file was signed
 crates/atomos-manual-build/src/intrusion_rules.rs	Duration::from_hours(499_548)	a moment, 2026-12-27T12:00:00Z, the day a pin is dated by
 crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(95_500)	the least a paced flood takes: its last SYN is due 191 half-milliseconds after its first
+crates/atomos-testd/src/probe/forged.rs	Duration::from_micros(1_250)	the speaking client's hand-on as flood-syns says it: what its eighth word is read back as, and a hand-on the claim takes
+crates/atomos-testd/src/probe/speaking.rs	Duration::from_micros(1_250)	the speaking client's hand-on, written as its word and read back
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(1)	what a frame cost the stand-in kernel, which the claim says
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(38)	what a frame passed cost the stand-in kernel, which the claim says
 crates/atomos-testd/src/ingress/mod.rs	Duration::from_nanos(21)	what a frame dropped cost the stand-in kernel, which the claim says
