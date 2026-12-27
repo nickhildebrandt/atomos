@@ -334,7 +334,10 @@ writes `/etc/systemd/system/unbound.service` from the module's one description
   `unbound:unbound`, mode 0750; Unbound makes `/run/unbound/control` its own
   and its group's to write (0660) whatever the umask, so that the service
   that names the leases and the loader of the threat feeds reach it as
-  members of the group, and nobody else does. The directory goes with each
+  members of the group, and nobody else does -- but root: on a test image
+  the test daemon, which runs as root, tells it a breaker's zone and what
+  the claim that nothing leaves in the clear asks (`flush-infra`,
+  `list-auth-zones`), and nothing widens the rule for it. The directory goes with each
   run (no `RuntimeDirectoryPreserve=`): Unbound makes the socket anew at
   every start and leaves nothing else in it, and the unit module keeps a
   runtime directory only for a oneshot whose last word is read after it
@@ -633,7 +636,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
 | `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no` |
 | `dns:over_tls` | L1 | Asked over TLS: `forward-tls-upstream: yes`; its version and suites are the machine's, which `system:openssl-policy` asks ([`openssl`](openssl.md)) |
-| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- but what goes to the project's resolvers, which it asks for the project's zones in the clear by design and neither cuts nor counts; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone `unbound-control list_auth_zones` names, and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`unbound-control flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
+| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- but what goes to the project's resolvers, which it asks for the project's zones in the clear by design and neither cuts nor counts; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone Unbound lists (`atomos-testd list-auth-zones`, its `list_auth_zones` over atomos's own client), and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`atomos-testd flush-infra all`, its `flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
