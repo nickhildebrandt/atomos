@@ -109,7 +109,7 @@ impl Verdict {
         }
         let said = said.to_owned();
         match word {
-            "written" if crate::manifest::is_version(&said) => {
+            "written" if atomos_update_interface::is_version(&said) => {
                 Some(Self::Written { version: said })
             }
             "refused" => Some(Self::Refused { said }),
