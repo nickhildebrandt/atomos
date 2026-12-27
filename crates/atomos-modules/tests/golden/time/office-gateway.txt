@@ -89,8 +89,8 @@ User=atomos-time-serve
 Group=atomos-time-serve
 LoadCredential=nts.pem:/run/atomos-keyring/give
 LoadCredential=nts.key:/run/atomos-keyring/give
-SetCredential=nts.pem:not given: the vault did not open at this start
-SetCredential=nts.key:not given: the vault did not open at this start
+SetCredential=nts.pem:not given: its source gave nothing at this start
+SetCredential=nts.key:not given: its source gave nothing at this start
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

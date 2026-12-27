@@ -219,9 +219,9 @@ Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: pools.holds: builds in an image project
-  --> ./lab.atomos.yaml:20:13
+  --> ./lab.atomos.yaml:19:13
    |
-20 |     holds: [******]
+19 |     holds: [******]
    |             ^^^^^^
    = expected: builds and tests on a pool of a single machine of a managed project
    = found:    builds, on lab
@@ -244,9 +244,9 @@ Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: pools.holds: the same word twice
-  --> ./lab.atomos.yaml:23:20
+  --> ./lab.atomos.yaml:22:20
    |
-23 |     holds: [*****, *****]
+22 |     holds: [*****, *****]
    |                    ^^^^^
    = expected: each word once
    = found:    "state"
@@ -266,9 +266,9 @@ Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: pools.holds: a list of nothing
-  --> ./lab.atomos.yaml:23:12
+  --> ./lab.atomos.yaml:22:12
    |
-23 |     holds: []
+22 |     holds: []
    |            ^^
    = expected: one word at least: backups, state, builds or tests
    = found:    []
@@ -287,9 +287,9 @@ Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: pools.holds: builds on a class
-  --> ./desks.atomos.yaml:20:13
+  --> ./desks.atomos.yaml:19:13
    |
-20 |     holds: [******]
+19 |     holds: [******]
    |             ^^^^^^
    = expected: builds and tests on a pool of a single machine of a managed project
    = found:    builds, on desks
