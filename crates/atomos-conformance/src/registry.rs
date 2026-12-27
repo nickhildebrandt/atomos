@@ -50,7 +50,11 @@ use crate::{CHANGE_RULES, RULES};
 /// one fixed stack, which the owner table's refusals, its rule over each
 /// target's `main` and the replay of `hold_the_fixed_stack` hold
 /// (C-FUZZ-1), and every reader's recursion counted against a named bound,
-/// which each reader's tests at its bound and one past it hold (C-DEPTH-1).
+/// which each reader's tests at its bound and one past it hold (C-DEPTH-1);
+/// and the recipe list's three, which the tests of the crates they cross
+/// hold: every library a shipped program needs provided by the base, in the
+/// effect stage (C-RECIPES-1), the hosts' development packages the list's
+/// (C-RECIPES-2), and every plan an open roadmap row's (C-RECIPES-3).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -68,6 +72,9 @@ pub(crate) const STATED: &[&str] = &[
     "C-DOCS-4",
     "C-FUZZ-1",
     "C-DEPTH-1",
+    "C-RECIPES-1",
+    "C-RECIPES-2",
+    "C-RECIPES-3",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

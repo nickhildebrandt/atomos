@@ -476,6 +476,27 @@ computer links that computer's libraries (Debian 13's for its package,
 Until stages B3 and B4 of roadmap M24 build the libraries, the images link
 Debian's, as written above.
 
+The base's SDK is held to the libraries atomos's programs link by **the
+recipe list**, `atomos-recipe`'s `data/list.yaml` (roadmap M24.8;
+[the recipes](docs/build/recipes.md), "The recipe list"): every foreign
+source a program links or the build hosts hold development files of, and
+what becomes of it -- a recipe of the line, a planned one with its row, a
+replacement with its decision, taken finished, or kept on the hosts. Three
+rules hold it:
+
+- **C-RECIPES-1** (class P, the effect stage, `atomos-cli`'s `qemu`
+  `provided`): every library a program of atomos's that ships needs, by its
+  `DT_NEEDED` as the one ELF reader reads it, is provided by a source of the
+  list. A planned or a replaced library counts as provided until the base
+  is laid from the recipes (`base::lay`'s first caller); the stage prints
+  those by program, and their number, kept beside the list as
+  `atomos_recipe::line::UNBUILT`, may only fall.
+- **C-RECIPES-2** (class P, stage 2, `atomos-xtask`'s `recipe_list`): every
+  `-dev` package of `ci/tools.tsv` is a package a source of the list names,
+  and every package the list names is a package row there.
+- **C-RECIPES-3** (class P, stage 2, `atomos-recipe`'s `list`): every plan
+  of the list names a roadmap row whose Done column is below 100.
+
 ### What the ban is about, and the one module it does not reach
 
 The rule above is about **atomos's own build process**: the tool must not need a
@@ -1534,7 +1555,7 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
-| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
+| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |

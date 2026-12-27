@@ -182,6 +182,10 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// Every library a shipped program of atomos's needs, provided by the
+// base's recipes (roadmap M24.8).
+#[path = "qemu/provided.rs"]
+mod provided;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;

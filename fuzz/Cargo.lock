@@ -1810,6 +1810,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-hardware",
  "atomos-yaml",
  "hex",

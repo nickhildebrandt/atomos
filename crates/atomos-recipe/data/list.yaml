@@ -1,0 +1,220 @@
+# The recipe list (roadmap M24.8; atomos_recipe::list): every foreign
+# source whose libraries atomos's programs link, or whose development
+# files the build hosts hold for building them, by its Debian source
+# package's name, as an image's build record names it, and what becomes
+# of it -- exactly one of:
+#
+#   recipe:   the recipes of the line that build it, one at least
+#             (data/recipes/<recipe>.yaml); a recipe is one source's;
+#   planned:  the roadmap row that is to write its recipe, and the
+#             libraries that recipe will ship, by their file names as a
+#             program's DT_NEEDED names them;
+#   replaced: the decision that puts atomos's own in its place, and the
+#             libraries atomos's programs link of it until then;
+#   finished: taken finished from its project, by the decision that says so,
+#             with no package of the hosts beside it;
+#   host:     it stays on the build hosts and reaches no image, by the
+#             decision that keeps it there;
+#
+# and beside it, `development`: the build hosts' packages of ci/tools.tsv
+# that carry its headers, links or tools today, which the base's SDK takes
+# off the hosts (M24.8, item 3); every `-dev` row of ci/tools.tsv is some
+# source's here.
+#
+# A library is one source's. Every library a program of atomos's that an
+# image carries, or a machine's test runs, needs by its DT_NEEDED is some
+# source's here, or the effect stage fails
+# (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned or a
+# replaced library counts as provided until the base is laid from the
+# recipes; the effect stage prints them by program, and their number may
+# only fall (atomos_recipe::line::UNBUILT). The planned rows'
+# libraries and the development packages were measured on atomos-build14
+# on 2026-12-27 from a release build of every program of develop
+# cd29e401d4, each DT_NEEDED found with `dpkg -S` and its source with
+# dpkg-query (the basesdk report, "Evidence").
+
+# The toolchain's recipes, whose passes ship into the line's root.
+binutils:
+  recipe: [binutils]
+gcc-14:
+  recipe: [gcc]
+glibc:
+  recipe: [glibc]
+linux:
+  recipe: [linux-headers]
+  development: [linux-libc-dev]
+
+# The image recipes of the line.
+brotli:
+  recipe: [brotli]
+bzip2:
+  recipe: [libbz2-rs]
+  development: [libbz2-dev]
+expat:
+  recipe: [expat]
+libgcrypt20:
+  recipe: [libgcrypt]
+libpsl:
+  recipe: [libpsl]
+libseccomp:
+  recipe: [libseccomp]
+libtirpc:
+  recipe: [libtirpc]
+mpfr4:
+  recipe: [mpfr]
+  development: [libmpfr-dev]
+openssl:
+  recipe: [openssl]
+  development: [libssl-dev]
+pcre2:
+  recipe: [pcre2]
+systemd:
+  recipe: [systemd]
+  development: [libudev-dev]
+util-linux:
+  recipe: [util-linux-libraries]
+xz-utils:
+  recipe: [xz]
+  development: [liblzma-dev]
+zlib:
+  recipe: [zlib-rs]
+  development: [zlib1g-dev]
+
+# The core libraries 01-corelibs held back (M24.73).
+gmp:
+  planned:
+    row: M24.73
+    libraries: [libgmp.so.10]
+  development: [libgmp-dev]
+jemalloc:
+  planned:
+    row: M24.73
+    libraries: [libjemalloc.so.2]
+  development: [libjemalloc-dev]
+libzstd:
+  planned:
+    row: M24.73
+    libraries: [libzstd.so.1]
+  development: [libzstd-dev]
+mpclib3:
+  planned:
+    row: M24.73
+    libraries: [libmpc.so.3]
+  development: [libmpc-dev]
+
+# Mesa from its release, and the dispatch libraries 05-mesarecipe builds
+# with it (M24.17).
+libglvnd:
+  planned:
+    row: M24.17
+    libraries: [libEGL.so.1, libGLESv2.so.2]
+  development: [libegl-dev, libgles-dev]
+mesa:
+  planned:
+    row: M24.17
+    libraries: [libgbm.so.1]
+  development: [libgbm-dev]
+
+# The system recipes: Linux-PAM, and the TPM Software Stack 02-systembase
+# carries (M24.19).
+pam:
+  planned:
+    row: M24.19
+    libraries: [libpam.so.0]
+  development: [libpam0g-dev]
+tpm2-tss:
+  planned:
+    row: M24.19
+    libraries: [libtss2-esys.so.0, libtss2-mu.so.0, libtss2-tctildr.so.0]
+  development: [libtss2-dev]
+
+# The compositor's input libraries, which M24.22 builds since the GNOME
+# stack left it (amended 2026-12-27).
+libinput:
+  planned:
+    row: M24.22
+    libraries: [libinput.so.10]
+  development: [libinput-dev]
+libxkbcommon:
+  planned:
+    row: M24.22
+    libraries: [libxkbcommon.so.0]
+  development: [libxkbcommon-dev]
+
+# The GNOME library stack and the drawing beneath GTK, which atomos's own
+# interface library takes the place of (D-20261226-1736; M24.22 amended
+# 2026-12-27): no recipe builds them.
+cairo:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libcairo.so.2]
+gdk-pixbuf:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libgdk_pixbuf-2.0.so.0]
+glib2.0:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libgio-2.0.so.0, libglib-2.0.so.0, libgobject-2.0.so.0]
+graphene:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libgraphene-1.0.so.0]
+gtk4:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libgtk-4.so.1]
+  development: [libgtk-4-dev]
+gtksourceview5:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libgtksourceview-5.so.0]
+  development: [libgtksourceview-5-dev]
+libadwaita-1:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libadwaita-1.so.0]
+  development: [libadwaita-1-dev]
+pango1.0:
+  replaced:
+    decision: D-20261226-1736
+    libraries: [libpango-1.0.so.0]
+
+# GStreamer's core and its base set (M24.23).
+gst-plugins-base1.0:
+  planned:
+    row: M24.23
+    libraries: [libgstpbutils-1.0.so.0, libgstvideo-1.0.so.0]
+  development: [libgstreamer-plugins-base1.0-dev]
+gstreamer1.0:
+  planned:
+    row: M24.23
+    libraries: [libgstbase-1.0.so.0, libgstreamer-1.0.so.0]
+  development: [libgstreamer1.0-dev]
+
+# The desktop sources the first list lacked: Giac, and VTE for GTK 4
+# (M24.25).
+giac:
+  planned:
+    row: M24.25
+  development: [libgiac-dev]
+vte2.91:
+  planned:
+    row: M24.25
+    libraries: [libvte-2.91-gtk4.so.0]
+  development: [libvte-2.91-gtk4-dev]
+
+# Debian's build of LLVM 19 -- libclang, which bindgen reads gbm.h and the
+# C libraries' headers with, clang's own headers, clang -E and
+# c-index-test --, which the official LLVM release (D-20261224-0014) from
+# the base replaces on the hosts (M24.8, the r51 addendum).
+llvm-toolchain-19:
+  planned:
+    row: M24.8
+  development: [clang-19, clang-tools-19, libclang-common-19-dev, libclang1-19]
+
+# dpkg-shlibdeps, which reads the command line's own Debian package's
+# dependencies: a tool of the host the package is for (decision 0069).
+dpkg:
+  host: "0069"
+  development: [dpkg-dev]

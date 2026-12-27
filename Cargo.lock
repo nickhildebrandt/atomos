@@ -573,6 +573,7 @@ dependencies = [
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
+ "atomos-recipe",
  "atomos-recovery",
  "atomos-removal",
  "atomos-report-oracles",
@@ -2786,6 +2787,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
@@ -3939,6 +3941,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-recipe",
  "atomos-syscall-process",
  "atomos-testkit",
  "serde_json",

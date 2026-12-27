@@ -46,6 +46,13 @@
 //! ([`Layout`]). So changing the level is one line of code, and every
 //! recipe's key changes with it ([`Recipe::key`]).
 //!
+//! Beside its recipes, the line keeps **the recipe list** ([`list`]):
+//! every foreign source whose libraries atomos's programs link, or whose
+//! development files the build hosts hold, with what becomes of it -- a
+//! recipe of the line, a recipe a roadmap row plans, atomos's own in its
+//! place, taken finished, or kept on the hosts -- so that no library a program needs is missed by
+//! the base (roadmap M24.8).
+//!
 //! What a recipe builds with -- its environment -- is no Debian index: it
 //! is the line's toolchain recipe (M24.5) and the recipes it builds
 //! against, whose keys go into its own ([`Inputs::environment`]). And
@@ -87,6 +94,7 @@ pub mod checks;
 pub mod compiler;
 pub mod effective;
 pub mod line;
+pub mod list;
 pub mod outputs;
 pub mod plan;
 pub mod profile;

@@ -17,6 +17,7 @@
 
 use atomos_hardware::level::BASELINE;
 
+use super::list::{self, RecipeList};
 use super::profile::PROFILE;
 use super::toolchain::{self, Toolchain};
 use super::{Layout, Line, Recipe, Refused, read};
@@ -69,6 +70,19 @@ const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
         include_str!("../data/recipes/linux-headers.yaml"),
     ),
 ];
+
+/// The recipe list, as `data/list.yaml` says it.
+const LIST: &str = include_str!("../data/list.yaml");
+
+/// How many libraries the programs of atomos's that ship need of which
+/// the list's sources provide, but no recipe of the line ships yet -- a
+/// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
+/// across the programs the effect stage builds (rule C-RECIPES-1). The
+/// number may only fall (roadmap M24.8, the coordinator's ruling of
+/// 2026-12-27): the effect stage fails where the programs need more, and
+/// where they need fewer until it is lowered to their count, so that what
+/// a recipe takes off it cannot come back unseen.
+pub const UNBUILT: usize = 25;
 
 /// The line's toolchain, as `data/toolchain.yaml` says it.
 const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
@@ -127,6 +141,19 @@ const TAGS: [(&str, &[u8]); 3] = [
 /// [`Refused::Toolchain`] where a pass cannot be planned.
 pub fn toolchain() -> Result<Toolchain, Refused> {
     toolchain::read(TOOLCHAIN, &toolchain_recipes()?)
+}
+
+/// The recipe list ([`mod@list`]), held to every recipe of the line: an
+/// image's and the toolchain's.
+///
+/// # Errors
+///
+/// [`list::Refused`], where a recipe of the line is refused, the file is
+/// no list, or it contradicts the line.
+pub fn list() -> Result<RecipeList, list::Refused> {
+    let mut recipes = recipes()?;
+    recipes.extend(toolchain_recipes()?);
+    list::read(LIST, &recipes)
 }
 
 /// Every recipe of the line an image is built from, in the order of their
