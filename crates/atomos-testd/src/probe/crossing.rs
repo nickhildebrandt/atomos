@@ -117,8 +117,14 @@ fn packets_received(shown: &str) -> u64 {
 
 impl Prober {
     /// Whether a connection from `from` to the prober's own address on `to`,
-    /// at `port`, gets through the machine, and whether it should.
+    /// at `port`, gets through the machine, and whether it should -- never
+    /// asked where the machine is absent on either: a crossing that cannot
+    /// get through says nothing of a machine that is not there, and a
+    /// claim that nothing crosses would hold of it unasked.
     pub(super) fn crossing(&self, from: &str, to: &str, port: &str, should: bool) -> Answer {
+        if let Some(why) = self.absent.get(from).or_else(|| self.absent.get(to)) {
+            return Answer::Failed(format!("not asked: {why}"));
+        }
         let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
             return Answer::Failed(format!(
                 "not asked: the prober stands on {from} and {to} not both"
