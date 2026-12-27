@@ -51,6 +51,14 @@
 //! The apps a machine claims are the ones it carries, so that the desktop
 //! alone claims the Settings alone and an application chosen claims it.
 //!
+//! **The session's compositor is watched** (archreview-r73 R73-22): its
+//! unit has systemd's watchdog of
+//! [`COMPOSITOR_WATCHDOG`](crate::schema::desktop::COMPOSITOR_WATCHDOG), as the kiosk's
+//! compositor has, so that a compositor whose loop stands still -- stopped
+//! by a signal, or caught in a turn -- is ended by systemd rather than
+//! leaving the person's screen frozen for good, and the unit's own restart
+//! policy acts on it.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -205,6 +213,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         "desktop",
         origin(),
     ));
+    out.push(watched(origin()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -331,6 +340,42 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
     }
 }
 
+/// That the atomos Desktop's compositor, run by `unit`, is watched -- a
+/// person's session's and a graphical kiosk's alike, one program with one
+/// loop: systemd ends it once its loop has said nothing for
+/// [`COMPOSITOR_WATCHDOG`] -- stopped by a signal, or caught in a turn --
+/// rather than leaving the screen frozen, and the unit's own `Restart=`
+/// acts on it. Broken by a drop-in that turns the watchdog off, and the
+/// unit started again over it, as over the drop-in's removal: systemd
+/// fixes a run's watchdog time as the run starts (`WatchdogUSec` of a
+/// running unit stays what it started with across a reload, seen on the
+/// desktop's machine, 2026-12-27).
+///
+/// [`COMPOSITOR_WATCHDOG`]: crate::schema::desktop::COMPOSITOR_WATCHDOG
+pub(super) fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expectation {
+    use crate::schema::desktop::COMPOSITOR_WATCHDOG;
+    let restarted = format!("systemctl restart {unit}");
+    Expectation {
+        breaker: super::dropped_in_sections(
+            unit,
+            &[(Section::Service, "WatchdogSec=0\n")],
+            Some((&restarted, &restarted)),
+        ),
+        id: id.to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=WatchdogUSec".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: format!("WatchdogUSec={COMPOSITOR_WATCHDOG}"),
+        },
+    }
+}
+
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding
 /// one, a unit that does nothing, where systemd reads units first
 /// ([`AddedUnit`]), for as long as the breaker holds.
@@ -358,4 +403,10 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
             needle: "LoadState=not-found".to_owned(),
         },
     }
+}
+
+/// That the session's compositor is watched
+/// ([`compositor_watched`]).
+fn watched(origin: Origin) -> Expectation {
+    compositor_watched(&format!("{SESSION}.service"), "desktop:watched", origin)
 }
