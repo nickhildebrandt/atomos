@@ -199,8 +199,8 @@ use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
 use atomos_config::schema::Config;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
-use atomos_dbus::service::{self, Activation};
 use atomos_config::warnings::{self, Warning};
+use atomos_dbus::service::{self, Activation};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
