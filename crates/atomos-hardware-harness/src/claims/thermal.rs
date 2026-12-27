@@ -62,11 +62,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::energy::{self, Reading};
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "thermal";
@@ -383,7 +384,7 @@ fn counted(before: &Throttles, after: &Throttles) -> (Throttling, Throttling, Ve
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     measured(machine, settings, &mut Wall, &mut Spinning::default())
 }
 
@@ -394,10 +395,10 @@ pub fn measured(
     settings: &Settings,
     pace: &mut impl Pace,
     load: &mut impl Load,
-) -> Record {
+) -> Conclusion {
     let asked = settings.seconds.unwrap_or(SECONDS);
     let seconds = asked.min(MOST);
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Held,
@@ -498,12 +499,12 @@ fn started(zones: &[Zone]) -> String {
 /// cores and the packages counted. `loaded` is how long the load ran, in
 /// milliseconds.
 fn judged(
-    mut record: Record,
+    mut record: Conclusion,
     zones: &[Zone],
     cores: Throttling,
     packages: Throttling,
     loaded: i64,
-) -> Record {
+) -> Conclusion {
     record.evidence.push(format!(
         "every processor loaded for {loaded} ms; each zone held to its lowest hot or critical trip less {MARGIN} mK"
     ));
@@ -581,12 +582,13 @@ fn judged(
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Unit, Verdict};
+
     use super::{Load, PROCESSORS, Spinning, ZONES, measured};
     use crate::command::Settings;
     use crate::energy::PACKAGE;
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::{Record, Unit, Verdict};
 
     /// A load of a test's own, whose begin and end are counted.
     #[derive(Default)]
@@ -748,7 +750,7 @@ mod tests {
         machine
     }
 
-    fn value(record: &Record, name: &str) -> Option<i64> {
+    fn value(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()
@@ -763,7 +765,7 @@ mod tests {
         }
     }
 
-    fn asked(machine: &Machine) -> (Record, Counted) {
+    fn asked(machine: &Machine) -> (Conclusion, Counted) {
         let mut load = Counted::default();
         let record = measured(machine, &settings(10), &mut Heating::on(machine), &mut load);
         (record, load)

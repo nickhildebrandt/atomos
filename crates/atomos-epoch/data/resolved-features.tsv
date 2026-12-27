@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	45ab11c5c875eadd
+inputs	50b928313739fcec
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -195,6 +195,7 @@ workspace	atomos-system-monitor-model 0.1.0	-
 workspace	atomos-system-settings 0.1.0	-
 workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-template 0.1.0	-
+workspace	atomos-test-record 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
 workspace	atomos-testkit 0.1.0	-
@@ -704,6 +705,7 @@ workspace-tests	atomos-system-monitor-model 0.1.0	-
 workspace-tests	atomos-system-settings 0.1.0	-
 workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
+workspace-tests	atomos-test-record 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
 workspace-tests	atomos-testkit 0.1.0	-
@@ -1106,6 +1108,7 @@ atomos-cli	atomos-signer 0.1.0	-
 atomos-cli	atomos-syscall 0.1.0	-
 atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
+atomos-cli	atomos-test-record 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-interface 0.1.0	-
@@ -1281,6 +1284,7 @@ atomos-manual-build	atomos-signer 0.1.0	-
 atomos-manual-build	atomos-syscall 0.1.0	-
 atomos-manual-build	atomos-syscall-process 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
+atomos-manual-build	atomos-test-record 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-interface 0.1.0	-

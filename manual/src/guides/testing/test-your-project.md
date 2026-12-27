@@ -72,28 +72,31 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 
 ```text
 {
-  "duration": 2030,
+  "duration": 2053,
   "extra": {
     "de.ts13.atomos.test": {
       "asked_by": "prober",
+      "claim": "tests:no-telnet-on-lan",
+      "evidence": [],
       "from": "lan",
-      "id": "tests:no-telnet-on-lan",
       "kind": "port-closed",
       "machine": "router",
-      "outcome": "held",
+      "measures": [],
       "phase": "first",
       "place": {
         "column": 11,
         "field": "tests.port",
         "file": "<dir>/neighbours/atomos.project.yaml",
-        "line": 36
+        "line": 44
       },
+      "requirements": [],
       "rerun": "atomos test '<dir>/neighbours/router.atomos.yaml'",
+      "verdict": "held",
       "whose": "project"
     }
   },
   "filePath": "<dir>/neighbours/atomos.project.yaml",
-  "line": 36,
+  "line": 44,
   "name": "tests:no-telnet-on-lan",
   "parameters": {
     "phase": "first"
@@ -108,7 +111,7 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 }
 ```
 
-What each field and each outcome means, in each format, is explained in
+What each field and each verdict means, in each format, is explained in
 [the test record and its reports](../../concepts/the-test-record.md).
 
 ## Read what failed

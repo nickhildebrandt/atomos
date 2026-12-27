@@ -54,6 +54,9 @@ atomos-node = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# A claim's conclusion, the one record of its verdict, written as the JSON
+# line `cargo xtask hardware` reads (decision 0263).
+atomos-test-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -64,8 +67,7 @@ hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
 memchr = { workspace = true }
-# A record, one JSON object a line (decision 0263).
-serde = { features = ["derive"], workspace = true }
+# A user's record of userdb, read as JSON for the identifiers it holds.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 

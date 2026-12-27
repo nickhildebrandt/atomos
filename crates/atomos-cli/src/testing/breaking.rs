@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Output, Summary};
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::Speaker;
 
 use super::booting::{refusals, standing_on_its_wires, starting_the_prober};
 use super::record::Listening;
-use super::report::{Answer, Broken, BrokenClaim};
+use super::report::{Broken, BrokenClaim};
 use super::telling::{
     Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
 };
@@ -344,8 +345,8 @@ fn asked_until(
     loop {
         let line = asked_once_more(prober, "ask", id)?;
         let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
-            Some(Answer::Held) => None,
-            Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
+            Some(answer) if answer.verdict == Verdict::Held => None,
+            Some(answer) => Some(answer.reason),
             None => Some(format!("the prober said {line:?}")),
         };
         if why.is_none() == holding || started.elapsed() >= patience {
@@ -390,13 +391,19 @@ fn horizons(claims: &str) -> BTreeSet<String> {
 /// of the horizon.
 fn beyond(said: &str) -> Option<Broken> {
     match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
-        Some(Answer::Failed(why)) if why.contains("within its horizon of") => None,
-        Some(Answer::Held) => Some(Broken::Held(
+        Some(answer)
+            if answer.verdict == Verdict::Failed
+                && answer.reason.contains("within its horizon of") =>
+        {
+            None
+        }
+        Some(answer) if answer.verdict == Verdict::Held => Some(Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         )),
-        Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
-        ),
+        Some(answer) => Some(Broken::Unmended(format!(
+            "its horizon could not be asked beyond it: {}",
+            answer.reason
+        ))),
         None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
     }
 }

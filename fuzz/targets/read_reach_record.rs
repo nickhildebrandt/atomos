@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A run's coverage record as `atomos coverage show --record` reads it
-//! (roadmap M3.154; §7: every parser boundary): a file `atomos test
-//! --report coverage=` wrote, or anything put in its place. Whatever
+//! A run's reach record as `atomos reach show --record` reads it (roadmap
+//! M3.154; §7: every parser boundary): a file `atomos test --report reach=`
+//! wrote, or anything put in its place. Whatever
 //! the bytes are, the reader refuses them or reads connections each named
 //! by the configuration's grammar -- never a crash -- and what it read,
 //! written out again, reads back the same.
 
-use atomos_config::coverage::record;
+use atomos_config::reach::record;
 
 /// One run: read the record, and hold what is read to what it says.
 fn exercise(data: &[u8]) {
@@ -34,7 +34,7 @@ fn main() {
     use std::io::Read as _;
     let mut data = Vec::new();
     if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_coverage_record: could not read the input from stdin");
+        eprintln!("read_reach_record: could not read the input from stdin");
         std::process::exit(3);
     }
     exercise(&data);

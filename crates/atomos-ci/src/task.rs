@@ -1427,10 +1427,6 @@ fn placing(directory: &Path) -> [(String, String); 2] {
     ]
 }
 
-/// The record a test of a run keeps: its own timeline, in the directory of
-/// the run's records named after the test (atomos-testkit's evidence).
-pub(crate) const RECORDED: &str = "timeline.json";
-
 /// The phases each test of `results` -- a line a test, its name first --
 /// spent its time in, by its record under `records`, where it kept one,
 /// with the history of phases in the file `file`.
@@ -1452,7 +1448,7 @@ fn recorded_phases(
         let (Some(test), Some(Ok(seconds))) = (fields.next(), fields.next().map(str::parse)) else {
             continue;
         };
-        let path = records.join(test).join(RECORDED);
+        let path = atomos_test_record::qemu::Evidence::in_directory(&records.join(test)).timeline();
         let read = match std::fs::read_to_string(&path) {
             Ok(read) => crate::bench::timeline::read(&read)
                 .map(|timed| crate::judge::phases_of(&timed, test, seconds))

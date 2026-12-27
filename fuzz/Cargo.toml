@@ -327,6 +327,9 @@ atomos-template = { path = "../crates/atomos-template" }
 # test daemon's answer as `atomos test` reads it (`read_answer_line`), and
 # the records its lines travel in (`read_testd_records`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
+# A claim's conclusion as the hardware harness writes it and the CI reads
+# it, read alone (`read_hardware_record`).
+atomos-test-record = { path = "../crates/atomos-test-record" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # DNS messages on a stream as the world's resolvers read them
@@ -933,8 +936,8 @@ name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 
 [[bin]]
-name = "read_coverage_record"
-path = "targets/read_coverage_record.rs"
+name = "read_reach_record"
+path = "targets/read_reach_record.rs"
 
 [[bin]]
 name = "read_brake_approval"

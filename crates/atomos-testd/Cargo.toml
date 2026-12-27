@@ -126,6 +126,9 @@ atomos-suite-report = { workspace = true }
 # (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The status a case of a person's suite came out with, in the one
+# vocabulary of every runner's record, as the suite's report is read.
+atomos-test-record = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own

@@ -304,7 +304,7 @@ impl Run {
     /// Where its thread records a test ([`crate::evidence`]), the run is a
     /// phase of the test's, and the program is told where its timeline
     /// goes ([`crate::evidence::TIMINGS`]) and where it keeps its machines'
-    /// consoles ([`crate::evidence::CONSOLES`]), each unless the test told
+    /// consoles ([`atomos_test_record::qemu::CONSOLES`]), each unless the test told
     /// it.
     pub fn output(mut self) -> Result<Output, Error> {
         let following = self.following();

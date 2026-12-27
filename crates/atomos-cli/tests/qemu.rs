@@ -95,9 +95,9 @@ mod slotted;
 #[path = "qemu/slot_reads.rs"]
 mod slot_reads;
 // A run's record of the ports its project's tests connected to, read by
-// `atomos coverage show` (decision 0277 §9).
-#[path = "qemu/covered.rs"]
-mod covered;
+// `atomos reach show` (decision 0277 §9).
+#[path = "qemu/reached.rs"]
+mod reached;
 
 // A machine started with its real-time clock off, stepped once and slewed
 // after (decision 0207, amended 2026-12-22).

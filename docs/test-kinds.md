@@ -153,6 +153,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-record | yes | no -- one type and its writers, held by its unit tests against each format's own oracle and by the hardware harness's and `atomos test`'s tests of what they write | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |

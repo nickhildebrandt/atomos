@@ -1187,7 +1187,12 @@ and [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
-WebAuthn and the passkey store each wrote a reader of their own.
+WebAuthn and the passkey store each wrote a reader of their own;
+and archreview-r19's R19-10 (roadmap M3.230), which made the one record of
+a claim's verdict -- its vocabulary, numbers in named units and every form
+it is written in -- a leaf, `atomos-test-record`, once the hardware
+harness's line was read by the driver's copy of it and `atomos test` built a
+second record inside the command line, out of the other runners' reach.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1277,6 +1282,7 @@ can test.
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what a display says it is, read from its EDID by the one reader the compositor and the hardware harness share |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the record each of their lines travels to the harness in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-record` | The one record of a claim's verdict for every runner -- `atomos test`, the hardware harness and the CI's driver -- its one vocabulary of verdicts and of a red's classes, numbers in named units, and every form it is written in: CTRF, JUnit's XML, TAP 14, CTRF Stream and the hardware harness's JSON line |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
@@ -2124,6 +2130,13 @@ inherited from the workspace, each by the crate it is:
   server waits out the same way; `atomos-mounts` is the one reader of the
   mount table that `atomos installer write`, `atomos install`, the build
   sandbox, the test daemon and the hardware harness's rollback read.
+- `atomos-test-record` depends on `atomos-test-world`, whose answer words
+  it gives each its verdict, and on `atomos-namespace`, whose reverse
+  domain keys atomos's own fields in a CTRF document, alone of this
+  project: the one record of a claim's verdict, which the hardware harness
+  writes on a machine under test, the CI's driver reads without the
+  product (decision 0200) and `atomos test` keeps of a run (decisions 0263
+  and 0277 §6) -- held by no crate all three may reach (§5d rule 28).
 - `atomos-kernel-modules` depends on nothing of this project. Both sides
   read the kernel's modules (§5d rule 28): PID 1 loads the drivers of the
   disks and its own declarations from the initramfs's `modules.dep`,

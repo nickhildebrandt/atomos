@@ -3,8 +3,8 @@
 //! What a run of `atomos test` saw of the surface, which only the run can
 //! see: each declared port that took a connection while one of the
 //! project's tests was asked, by the test. `atomos test --report
-//! coverage=<file>` writes it as JSON; `atomos coverage show --record
-//! <file>` reads it beside the configuration.
+//! reach=<file>` writes it as JSON; `atomos reach show --record <file>`
+//! reads it beside the configuration.
 //!
 //! ```json
 //! {"connections": [{"machine": "sensor01", "test": "tests:readings-are-current",
