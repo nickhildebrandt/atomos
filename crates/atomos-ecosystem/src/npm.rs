@@ -285,7 +285,7 @@ fn judged(place: &str, entry: &Entry, admitted: &Admitted) -> Result<Judged, Ref
     if place.is_empty() {
         return Ok(Judged::Nothing);
     }
-    if !inside(place) {
+    if !address::inside(place) {
         return Err(Refusal::Path(place.to_owned()));
     }
     if entry.in_bundle && entry.resolved.is_none() {
@@ -296,7 +296,7 @@ fn judged(place: &str, entry: &Entry, admitted: &Admitted) -> Result<Judged, Ref
     }
     if entry.link {
         return match &entry.resolved {
-            Some(target) if inside(target) => Ok(Judged::Own),
+            Some(target) if address::inside(target) => Ok(Judged::Own),
             Some(target) => Err(Refusal::Path(target.clone())),
             None => Err(Refusal::NoAddress),
         };
@@ -310,7 +310,7 @@ fn judged(place: &str, entry: &Entry, admitted: &Admitted) -> Result<Judged, Ref
         return Ok(Judged::Elsewhere);
     }
     let url = entry.resolved.as_deref().ok_or(Refusal::NoAddress)?;
-    if url.strip_prefix("file:").is_some_and(inside) {
+    if url.strip_prefix("file:").is_some_and(address::inside) {
         // A directory or an archive inside the project's tree: its own
         // files, which npm reads where they lie.
         return Ok(Judged::Own);
@@ -325,19 +325,6 @@ fn judged(place: &str, entry: &Entry, admitted: &Admitted) -> Result<Judged, Ref
         integrity,
         install_script: entry.has_install_script,
     }))
-}
-
-/// Whether `path`, relative to the project's root, stays inside it: no
-/// absolute path, no home directory, no step above where it is, and only
-/// printable ASCII, as a package's place is written -- no `%`, which npm
-/// would read as a character written in hexadecimal, a `/` or a `.` among
-/// them.
-fn inside(path: &str) -> bool {
-    let path = path.trim_start_matches("./");
-    path.bytes()
-        .all(|byte| byte.is_ascii_graphic() && !b"\\:%".contains(&byte))
-        && !address::is_path(path)
-        && path.split('/').all(|part| !part.is_empty() && part != "..")
 }
 
 /// The name a package installed at `place` has: what follows its last
@@ -429,19 +416,14 @@ fn strongest(written: &str) -> Result<Integrity, Refusal> {
 }
 
 /// The `N` bytes `encoded`, standard base64 as Subresource Integrity
-/// writes a hash, read exactly: padded, and written back the same.
+/// writes a hash, read exactly ([`crate::exactly`]).
 fn decoded<const N: usize>(token: &str, encoded: &str) -> Result<[u8; N], Refusal> {
-    let malformed = || Refusal::MalformedHash(token.to_owned());
-    let bytes = atomos_cryptography::base64::decode(encoded).map_err(|_| malformed())?;
-    if atomos_cryptography::base64::encode(&bytes) != encoded {
-        return Err(malformed());
-    }
-    bytes.try_into().map_err(|_| malformed())
+    crate::exactly(encoded).ok_or_else(|| Refusal::MalformedHash(token.to_owned()))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, Names, admits, for_platform, inside, installed_name, strongest};
+    use super::{Entry, Names, admits, for_platform, installed_name, strongest};
     use crate::{Integrity, Platform, Refusal};
 
     /// The names `names`, as a list.
@@ -495,36 +477,6 @@ mod tests {
             "a C library named is one no platform but Linux has"
         );
         assert!(for_platform(&Entry::default(), &darwin));
-    }
-
-    /// Verifies: REQ-ECOSYSTEM-1. Technique: partition -- places inside
-    /// the tree, and each way out of it. Oracle: specification -- decision
-    /// 0326 point 21, a path refused where atomos or the command would
-    /// follow it outside the project.
-    #[test]
-    fn a_place_is_inside_the_project_only_without_a_step_above_or_a_root() {
-        for place in ["node_modules/a", "packages/web", "./packages/web", "a/b/c"] {
-            assert!(inside(place), "{place}");
-        }
-        for place in [
-            "",
-            "..",
-            "../a",
-            "a/../../b",
-            "/srv/a",
-            "~/a",
-            "a//b",
-            "c:/a",
-            "a\\b",
-            "./",
-            "a b",
-            "a\nb",
-            "caf\u{e9}",
-            "vendor%2F..%2Fsecret.tgz",
-            "%2e%2e/x.tgz",
-        ] {
-            assert!(!inside(place), "{place:?}");
-        }
     }
 
     /// Verifies: REQ-ECOSYSTEM-1. Technique: partition -- a place at the
