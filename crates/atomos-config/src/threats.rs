@@ -171,8 +171,15 @@ pub struct Allowed {
     /// The machines it holds on, each by the name the project file knows it
     /// by: none for every machine of the project.
     pub machines: Vec<String>,
-    /// Where it is written, in the project's file.
+    /// Where it is written, in the project's file: its name's place.
     pub at: Location,
+    /// Where why is written.
+    pub because_at: Location,
+    /// Where the first network it is let through for is written, where one
+    /// is.
+    pub networks_at: Option<Location>,
+    /// Where the first machine it holds on is written, where one is.
+    pub machines_at: Option<Location>,
 }
 
 impl Allowed {
@@ -209,6 +216,9 @@ impl Allowed {
                 .map(|machine| machine.value.clone())
                 .collect(),
             at: at(&allowance.name),
+            because_at: at(&allowance.because),
+            networks_at: allowance.networks.first().map(at),
+            machines_at: allowance.machines.first().map(at),
         }
     }
 

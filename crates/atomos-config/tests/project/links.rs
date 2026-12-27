@@ -6,7 +6,8 @@
 use atomos_config::error::Error;
 
 use super::{
-    BERLIN_DESK, LINKED, assembled, origin, project_file, router, two_sites_and, two_sites_project,
+    BERLIN_DESK, LINKED, assembled, origin, project_file, router, said_as_a_default, two_sites_and,
+    two_sites_project,
 };
 
 /// A project of two sites, each a router running its site's network, with
@@ -167,8 +168,8 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         (
             carries.origin.file(),
-            carries.origin.field.as_str(),
-            carries.origin.line
+            carries.origin.field(),
+            carries.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "links.name", Some(31))
     );
@@ -240,7 +241,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
     }
     assert_eq!(
         origin(&claims, "links:listens/ber-ham"),
-        project_file("links.port", None)
+        said_as_a_default("links.port")
     );
     // Written, the port is said of its line, on both ends.
     let ported = sites(&format!("{LINKED}    port: 51900\n"));

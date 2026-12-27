@@ -72,7 +72,7 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
             scale: 7,
         }
     );
-    assert_eq!(proxied.origin.field, "networks.internet");
+    assert_eq!(proxied.origin.field(), "networks.internet");
     // Broken by keeping the SYN from the tracker no longer.
     assert!(breaks(proxied).contains("nft -a list chain inet atomos early | grep -F -- 'notrack'"));
     // And the listener's own window scale, under no flood, the proxy's:
@@ -131,7 +131,7 @@ fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
             port: Port::tcp(443),
         }
     );
-    assert_eq!(inward.origin.field, "networks.role");
+    assert_eq!(inward.origin.field(), "networks.role");
     let broken = breaks(inward);
     assert!(
         broken.contains("list chain inet atomos early | grep -F -- 'fib saddr'")
@@ -413,7 +413,7 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
         }
     );
     assert_eq!(back.level, Level::Four);
-    assert_eq!(back.origin.field, "networks.priority");
+    assert_eq!(back.origin.field(), "networks.priority");
     // Broken by what arrives by it marked as the next way out's -- the
     // first's after the last -- in a rule after the firewall's marking,
     // which the reverse-path check then asks that table by.
