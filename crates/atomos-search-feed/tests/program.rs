@@ -36,15 +36,11 @@ fn started(connection: UnixStream) -> Child {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// How `program` ended, waited for no longer than an answer takes.
+/// How `program` ended, waited for no longer than an answer takes: past
+/// it, the program is killed and the test fails saying so.
 fn ended(program: Child) -> Output {
-    let in_time = atomos_testkit::run::ended(&program, Timeout::Answer)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = program
-        .wait_with_output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(in_time, "the program did not end in time: {output:?}");
-    output
+    atomos_testkit::run::finished(program, Timeout::Answer)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 // Requirement: a home the feed refuses never fails its unit (decision 0205

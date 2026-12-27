@@ -18,6 +18,7 @@ description = "The Console's host service: the person's shell started outside th
 data = ["activation"]
 domain = "desktop/apps/console"
 identifier = "de.ts13.atomos.ConsoleHost"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]

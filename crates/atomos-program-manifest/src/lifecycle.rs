@@ -54,7 +54,9 @@ pub enum Stopped {
     /// of a PID namespace of its own, which takes no signal it has no
     /// handler for but that one -- what a stop cuts short, a power cut
     /// could, and its next run tidies -- rather than after a minute and a
-    /// half.
+    /// half; and for a waiter whose stop must count as no success, as an end
+    /// by `SIGTERM` would, since its success starts a unit (`OnSuccess=`,
+    /// the target of the clock synchronised's, decision 0207).
     AtOnce,
     /// Within seconds: `SIGTERM`, and `SIGKILL` to what is left five seconds
     /// after (`TimeoutStopSec=5s`), not a minute and a half. For a program

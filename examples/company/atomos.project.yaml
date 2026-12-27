@@ -18,17 +18,21 @@ description: Meridian Instruments, in Berlin, Vienna and Zurich
 # One name, inside and out: each site's network has a subdomain below it.
 domain: meridian.example.com
 
-# The places, each with its clock and its headcount.
+# The places, each with its clock, its headcount and the independent power
+# feeds that reach it: a fact of the building.
 sites:
   - name: berlin
     timezone: Europe/Berlin
     people: 120
+    power_feeds: 2
   - name: vienna
     timezone: Europe/Vienna
     people: 40
+    power_feeds: 2
   - name: zurich
     timezone: Europe/Zurich
     people: 25
+    power_feeds: 2
 
 # Every network once. Each site's own, handed out by its gateway; and each
 # site's line, its provider's, the internet behind it.
@@ -76,19 +80,25 @@ links:
     port: 51821
 
 # Each machine once: its name is its host name, its file named after it.
+# Each gateway and the file server draw through two power supplies of
+# their own, one on each of their site's feeds: a fact of the machine.
 machines:
   - name: gw-berlin
     site: berlin
     instances: one
+    power_supplies: 2
   - name: gw-vienna
     site: vienna
     instances: one
+    power_supplies: 2
   - name: gw-zurich
     site: zurich
     instances: one
+    power_supplies: 2
   - name: files
     site: berlin
     instances: one
+    power_supplies: 2
   - name: laptop
     site: berlin
     instances: many

@@ -1476,6 +1476,8 @@ mod tests {
         let pattern = Pattern::new("txt").expect("a pattern");
         assert_eq!(names.search_until(&pattern, 10, &|| true), None);
         let asked = AtomicUsize::new(0);
+        // Ordering: Relaxed -- a count whose own value is all that is read; the
+        // read-modify-write loses none, and no other data is published through it.
         let once_asked = || asked.fetch_add(1, Ordering::Relaxed) > 0;
         assert_eq!(
             names.searched(&pattern, 10, MOST_THREADS, &once_asked),
@@ -1484,6 +1486,8 @@ mod tests {
         // Each of the parts asks after its first ASKED_EVERY names at the
         // most, and the end once.
         let parts = (names.arena.len() / PART).min(MOST_THREADS);
+        // Ordering: Relaxed -- the count is read once `searched` has joined its threads,
+        // which orders every increment before these loads.
         assert!(
             asked.load(Ordering::Relaxed) <= parts + 1,
             "{} asked of {parts} parts",
@@ -1491,6 +1495,8 @@ mod tests {
         );
         let counted = AtomicUsize::new(0);
         let never = || {
+            // Ordering: Relaxed -- a count whose own value is all that is read; the
+            // read-modify-write loses none, and no other data is published through it.
             counted.fetch_add(1, Ordering::Relaxed);
             false
         };
@@ -1500,6 +1506,8 @@ mod tests {
             names.searched(&pattern, 10, 1, &never),
             Some(names.search(&pattern, 10))
         );
+        // Ordering: Relaxed -- the count is read once `searched` has joined its threads,
+        // which orders every increment before this load.
         assert_eq!(counted.load(Ordering::Relaxed), 60_000 / ASKED_EVERY + 1);
     }
 
@@ -1516,10 +1524,14 @@ mod tests {
         let pattern = Pattern::new("txt").expect("a pattern");
         let asked = AtomicUsize::new(0);
         let stale = || {
+            // Ordering: Relaxed -- a count whose own value is all that is read; the
+            // read-modify-write loses none, and no other data is published through it.
             asked.fetch_add(1, Ordering::Relaxed);
             true
         };
         assert_eq!(names.searched(&pattern, 10, 1, &stale), None);
+        // Ordering: Relaxed -- the count is read once `searched` has joined its threads,
+        // which orders every increment before this load.
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked at the end alone");
     }
 

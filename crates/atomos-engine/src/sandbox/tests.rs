@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sandbox's own pieces held to their words: its command line, how a
-//! run ended, what it notices and says, and what the log says of a
-//! recipe it built -- beside the real sandbox's tests in `tests/sandbox.rs`.
+//! The tests of the sandbox's own parts: what the inside takes on its
+//! command line, how a run ended, what it notices and says, and what the
+//! log says of a recipe it built, without a namespace -- beside the real
+//! sandbox's tests in `tests/sandbox.rs`. Apart from the sandbox so that
+//! each file stays within CONTRIBUTING.md 5d rule 10's 3,000 lines.
 
 #![cfg(test)]
 
@@ -191,102 +193,115 @@ fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
     assert_eq!(super::notice_of("error: \"quoted\""), None);
 }
 
-/// What the coverage build copies out of the sandbox's `/dev`.
-#[cfg(coverage)]
-mod coverage {
-    use std::path::Path;
+#[test]
+fn a_sandbox_that_cannot_have_its_directory_says_where() {
+    // A failure on the way in names the place and what the
+    // system said. Technique: equivalence partition of the directory
+    // asked for -- one no path names, and one the person building may
+    // not write in. Oracle: path::absolute's contract (an empty path has
+    // no absolute form) and mkdir(2)'s EACCES for a directory without
+    // write permission.
+    let Err(super::Error::Io { path, source }) =
+        super::Sandbox::with_helper("", "/nonexistent/packages", "/nonexistent/helper", "unused")
+    else {
+        panic!("a sandbox beside no directory");
+    };
+    assert_eq!(path, "the sandbox's directory");
+    assert_eq!(source.kind(), std::io::ErrorKind::InvalidInput);
 
-    /// A directory of the test's own, gone when the test is.
-    fn fresh(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
+    // Root may write anywhere, its permissions or not: what follows only
+    // where this is not root.
+    if atomos_syscall::process::geteuid().is_root() {
+        return;
     }
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-shut-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let beside = temporary.path().join("sandboxes");
+    std::fs::create_dir(&beside).expect("a directory");
+    // The lock the sandboxes share is there, and nothing more may be.
+    std::fs::write(beside.join(super::LOCK), b"").expect("a lock");
+    atomos_testkit::mode::set(&beside, 0o555).expect("shut");
+    let claimed = super::Sandbox::with_helper(
+        &beside,
+        "/nonexistent/packages",
+        "/nonexistent/helper",
+        "unused",
+    );
+    atomos_testkit::mode::set(&beside, 0o755).expect("opened again");
+    let Err(super::Error::Io { path, source }) = claimed else {
+        panic!("a sandbox claimed a directory where none may be made");
+    };
+    assert_eq!(path, beside.display().to_string());
+    assert_eq!(source.kind(), std::io::ErrorKind::PermissionDenied);
+}
 
-    fn names(directory: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(directory)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
+#[test]
+fn what_a_sandbox_says_is_kept_to_its_last_lines_and_its_notices_are_not_why() {
+    // Decision 0023: the programs' last lines end an
+    // error, the sandbox's own lines say why it failed, and a notice is
+    // logged rather than taken for why. Technique: boundary values on
+    // the bound `LAST` -- ten lines past it on each stream -- and a
+    // partition of the sandbox's own lines (notice, not). Oracle: the
+    // bound, counted by hand.
+    let script = format!(
+        "for n in $(seq 1 {total}); do echo program-$n; echo own-$n >&2; done; \
+         echo '{notice}waiting' >&2",
+        total = super::LAST + 10,
+        notice = super::NOTICE
+    );
+    let mut child = atomos_testkit::run::command("sh")
+        .arg("-c")
+        .arg(&script)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("a shell");
+    let heard = super::Said::listen(&mut child).heard();
+    assert!(
+        atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended")
+            .success()
+    );
+    let programs: Vec<String> = (11..=super::LAST + 10)
+        .map(|n| format!("program-{n}"))
+        .collect();
+    assert_eq!(heard.programs, programs);
+    let own: Vec<String> = (1..=super::LAST).map(|n| format!("own-{n}")).collect();
+    assert_eq!(heard.own, own);
+}
 
-    #[test]
-    fn only_regular_records_of_a_bounded_size_are_copied_out() {
-        let temporary = fresh("records-copied");
-        let root = temporary.path();
-        let (place, into) = (root.join("place"), root.join("into"));
-        std::fs::create_dir(&place).unwrap();
-        std::fs::create_dir(&into).unwrap();
-        std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-        std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
-        std::fs::write(root.join("outside"), b"the host's").unwrap();
-        std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
-        std::fs::create_dir(place.join("directory.profraw")).unwrap();
-        std::fs::File::create(place.join("large.profraw"))
-            .unwrap()
-            .set_len(crate::sandbox::coverage::LARGEST + 1)
-            .unwrap();
-
-        crate::sandbox::coverage::copied(&place, &into);
-
-        let copied = names(&into);
-        assert_eq!(copied.len(), 1, "{copied:?}");
-        assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
-        assert!(copied[0].ends_with(".profraw"), "{copied:?}");
-        assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-    }
-
-    #[test]
-    fn the_records_go_beside_the_profile_and_nowhere_without_one() {
-        let temporary = fresh("records-out");
-        let root = temporary.path();
-        let (dev, into) = (root.join("dev"), root.join("into"));
-        std::fs::create_dir_all(dev.join(".coverage")).unwrap();
-        std::fs::create_dir(&into).unwrap();
-        std::fs::write(dev.join(".coverage/ran.profraw"), b"counts").unwrap();
-
-        // No record named: nothing is copied.
-        crate::sandbox::coverage::copied_out(&dev, None);
-        assert_eq!(names(&into), [] as [String; 0]);
-        // Named: the record lands beside it.
-        let profile = into.join("atomos-1-2.profraw");
-        crate::sandbox::coverage::copied_out(&dev, Some(profile.as_os_str()));
-        let copied = names(&into);
-        assert_eq!(copied.len(), 1, "{copied:?}");
-        assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-    }
-
-    #[test]
-    fn records_with_nowhere_to_go_or_no_place_are_left() {
-        let temporary = fresh("records-left");
-        let root = temporary.path();
-        let place = root.join("place");
-        std::fs::create_dir(&place).unwrap();
-        std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-
-        // A directory that is not there takes nothing, and says nothing.
-        crate::sandbox::coverage::copied(&place, &root.join("missing"));
-        assert!(!root.join("missing").exists());
-        // Neither does a place that is not there.
-        crate::sandbox::coverage::copied(&root.join("no-place"), &root);
-        assert_eq!(names(&root), ["place"]);
-    }
-
-    #[test]
-    fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
-        let temporary = fresh("records-mounted");
-        let root = temporary.path();
-        assert!(matches!(
-            crate::sandbox::coverage::mounted_in(&root.join("missing")),
-            Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
-        ));
-        // The tests run unprivileged, outside a namespace of their own.
-        assert!(matches!(
-            crate::sandbox::coverage::mounted_in(&root),
-            Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
-        ));
-    }
+#[test]
+fn a_namespace_the_kernel_refuses_is_said_with_what_may_refuse_one() {
+    // A namespace the kernel will not give is said with
+    // its words and what on this machine may refuse one. Technique:
+    // equivalence partition of the caller -- one the kernel refuses a
+    // user namespace by rule: a process of more than one thread, kept so
+    // by a thread of the test's own while it asks. Oracle: unshare(2),
+    // `EINVAL` for `CLONE_NEWUSER` asked by a threaded process.
+    let (tell, told) = std::sync::mpsc::channel::<()>();
+    let refused = std::thread::scope(|scope| {
+        scope.spawn(move || told.recv());
+        let refused = super::own_namespaces(atomos_syscall_process::thread::UnshareFlags::NEWUSER);
+        drop(tell);
+        refused
+    });
+    let why = match refused {
+        Err(super::Error::SetUp {
+            step: super::Step::Namespaces,
+            errno: Some(errno),
+            why,
+        }) if errno == atomos_syscall_process::Errno::INVAL.raw_os_error() => why,
+        other => panic!("a threaded process was given a user namespace: {other:?}"),
+    };
+    assert!(
+        why.starts_with("this process cannot have a namespace of its own: "),
+        "{why}"
+    );
+    assert!(
+        why.contains("a kernel with unprivileged user namespaces turned off is the usual reason"),
+        "{why}"
+    );
 }

@@ -633,7 +633,12 @@ mod tests {
     /// body, or a `Location` it moves the asker to; 404 for the rest.
     fn server(answers: BTreeMap<String, (u16, Vec<u8>)>) -> String {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = format!("http://{}", listener.local_addr().expect("its address"));
+        let address = format!(
+            "http://{}",
+            atomos_testkit::port::Port::of_listener(&listener)
+                .expect("its address")
+                .address()
+        );
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let mut line = String::new();

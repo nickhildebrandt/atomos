@@ -144,7 +144,7 @@ fn a_class_s_bond_is_refused_a_card_s_hardware_address() {
         ),
         (
             "bonds.sockets",
-            "a card's hardware address on a class",
+            "a class's socket is the PCI slot its card is in, never a card's hardware address",
             "\"52:54:00:00:36:02\"",
             9
         )

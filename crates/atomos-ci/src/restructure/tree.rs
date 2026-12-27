@@ -286,7 +286,6 @@ fn entry_at(at: &Path, link: bool) -> Result<Entry, std::io::Error> {
 /// its directories made first.
 fn placed(at: &Path, entry: &Entry, replaced: bool) -> Result<(), std::io::Error> {
     use std::os::unix::ffi::OsStrExt as _;
-    use std::os::unix::fs::PermissionsExt as _;
     at.parent().map_or(Ok(()), std::fs::create_dir_all)?;
     if replaced {
         std::fs::remove_file(at)?;
@@ -300,7 +299,9 @@ fn placed(at: &Path, entry: &Entry, replaced: bool) -> Result<(), std::io::Error
     } else {
         0o755
     };
-    std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode))
+    // The move writes its tree as a checkout holds it: a file 0644, a
+    // program 0755.
+    crate::modes::given(at, mode)
 }
 
 impl FromIterator<(String, Entry)> for Tree {

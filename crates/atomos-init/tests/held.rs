@@ -83,15 +83,19 @@ fn ended(mut child: Child, mut said: BufReader<ChildStderr>) -> (Option<i32>, St
     let in_time = run::ended(&child, Timeout::Answer).expect("its end waited for");
     let mut rest = String::new();
     said.read_to_string(&mut rest).expect("the rest");
-    let status = child.wait().expect("it ended").code();
+    // Ended, or killed at the bound: its status at once.
+    let status = run::reaped(&mut child, Timeout::Answer)
+        .expect("it ended")
+        .code();
     assert!(in_time, "it did not end within its wait: {rest}");
     (status, rest)
 }
 
-/// Requirement: decision 0293, rule 2 -- the console held until the
-/// session's unit stops its holder, then let go with success. Technique:
-/// the program run as its unit runs it, stopped as systemd stops it
-/// (`SIGTERM`). Oracle: its exit status and its words.
+/// Verifies: decision 0293. Technique: scenario (the program run as its unit runs it, stopped as
+/// systemd stops it (`SIGTERM`)). Oracle: observation (its exit status and its words).
+///
+/// Decision 0293, rule 2 -- the console held until the session's unit stops its holder, then let go
+/// with success.
 #[test]
 fn the_console_is_held_until_its_session_s_unit_stops_it() {
     let (_controller, side) = a_terminal();
@@ -110,10 +114,11 @@ fn the_console_is_held_until_its_session_s_unit_stops_it() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- a holder that holds the console
-/// no longer ends with a failure, which ends the session bound to it.
-/// Technique: the terminal hung up under the program. Oracle: its exit
-/// status and its words.
+/// Verifies: decision 0293. Technique: fault-injection (the terminal hung up under the program).
+/// Oracle: observation (its exit status and its words).
+///
+/// Decision 0293, rule 2 -- a holder that holds the console no longer ends with a failure, which
+/// ends the session bound to it.
 #[test]
 fn a_console_hung_up_under_its_holder_ends_the_hold_with_a_failure() {
     let (controller, side) = a_terminal();
@@ -132,10 +137,11 @@ fn a_console_hung_up_under_its_holder_ends_the_hold_with_a_failure() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- the holder holds only a console
-/// that is the controlling terminal of the session it leads. Technique:
-/// error guessing, the program started in its parent's session. Oracle:
-/// its exit status and its words.
+/// Verifies: decision 0293. Technique: partition (the program started in its parent's session).
+/// Oracle: observation (its exit status and its words).
+///
+/// Decision 0293, rule 2 -- the holder holds only a console that is the controlling terminal of the
+/// session it leads.
 #[test]
 fn a_terminal_that_is_not_its_own_session_s_is_refused() {
     // Started without a session of its own: the terminal is the program's
@@ -157,11 +163,12 @@ fn a_terminal_that_is_not_its_own_session_s_is_refused() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- the holder holds only a console
-/// that is the controlling terminal of the session it leads. Technique:
-/// error guessing, the program the leader of a session that has no
-/// controlling terminal, the terminal only its standard input. Oracle: its
-/// exit status and its words.
+/// Verifies: decision 0293. Technique: partition (the program the leader of a session that has no
+/// controlling terminal, the terminal only its standard input). Oracle: observation (its exit
+/// status and its words).
+///
+/// Decision 0293, rule 2 -- the holder holds only a console that is the controlling terminal of the
+/// session it leads.
 #[test]
 fn a_terminal_that_its_session_does_not_control_is_refused() {
     let (_controller, side) = a_terminal();

@@ -54,21 +54,21 @@ const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::G
 
 /// How long Setup may take from the firmware's start to its reboot: a
 /// boot, and the system and the UKI written onto a disk and read back --
-/// a [`Timeout::Boot`] and a [`Timeout::Build`], as an installation is.
-fn setup_patience() -> std::time::Duration {
-    Timeout::Boot.duration() + Timeout::Build.duration()
-}
+/// a [`Timeout::Boot`] and a [`Timeout::Build`], as an installation is,
+/// together a [`Timeout::Scenario`]'s quarter of an hour.
+const SETUP_PATIENCE: Timeout = Timeout::Scenario;
 
 /// The installed fixture's project, keyed, in `at`, and its medium: the
 /// machine built with its settings, as an operator builds it for a medium,
 /// and the medium `atomos installer write` writes of that build into a
 /// file, carrying the same settings for Setup. The project, the medium, and
 /// the version built.
-fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
+fn project_and_its_medium(at: &Path) -> (PathBuf, PathBuf, String) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
-        std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(INSTALLED).join(file), project.join(file))
+            .expect("the fixture");
     }
     every_machine_keyed(&project);
     shared_with_every_test(&at.join("cache"));
@@ -198,11 +198,7 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
 /// `title`: what it said by then. systemd-boot draws its menu on a line it
 /// never ends, whose last entry on OVMF is the firmware's own.
 fn menu_shown(machine: &Machine, title: &str) -> String {
-    let said = plain(&machine.until_asked(
-        "Reboot Into Firmware Interface",
-        &[],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until_asked("Reboot Into Firmware Interface", &[], Timeout::Boot));
     assert!(said.contains(title), "the menu shows no {title:?}:\n{said}");
     said
 }
@@ -223,7 +219,7 @@ fn named_by_its_serial(file: &Path, format: machine::Format) -> Disk {
 /// (`systemd[1]: Reached target <unit> - <description>.`), which the test
 /// image forwards there, never the status line beside it, which the
 /// console's width cuts short.
-fn reached(said: &str) -> Vec<&str> {
+fn targets_reached(said: &str) -> Vec<&str> {
     said.lines()
         .filter_map(|line| line.split_once("systemd[1]: Reached target "))
         .filter_map(|(_, target)| target.split_once(" - "))
@@ -243,7 +239,7 @@ fn reached(said: &str) -> Vec<&str> {
 /// login -- and after it only those of the restart Setup asks for once it
 /// installed.
 fn setup_s_targets_alone(said: &str) {
-    let targets = reached(said);
+    let targets = targets_reached(said);
     let Some(setup) = targets.iter().position(|target| *target == "atomos Setup") else {
         panic!("Setup's target was not reached: {targets:?}");
     };
@@ -279,7 +275,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     // (`updates:slot`) and the machine it is (`identity:image_id`) among
     // them.
     let at = workspace();
-    let (project, medium, version) = medium(&at);
+    let (project, medium, version) = project_and_its_medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, fitted) = started_into_setup(&at, &medium, &keys);
     let target = at.join("target.raw");
@@ -297,7 +293,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
             named_by_its_serial(&target, machine::Format::Raw),
         ],
     );
-    let said = plain(&machine.finished(setup_patience()));
+    let said = plain(&machine.finished(SETUP_PATIENCE));
     eprintln!("{said}");
     setup_s_targets_alone(&said);
     // Its program's steps, the disk read back, and the summary.
@@ -394,7 +390,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // medium given the serial the settings name. Oracle: what Setup says,
     // and the medium's partition table read back as it was.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, _) = project_and_its_medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, _) = started_into_setup(&at, &medium, &keys);
     let table = |disk: &Path| {
@@ -416,7 +412,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
         &entry,
         vec![named_by_its_serial(&overlay, machine::Format::Qcow2)],
     );
-    let said = plain(&machine.until(&["nothing has been written"], setup_patience()));
+    let said = plain(&machine.until(&["nothing has been written"], SETUP_PATIENCE));
     eprintln!("{said}");
     assert!(
         said.contains("is in use") && said.contains("nothing has been written"),
@@ -441,7 +437,7 @@ fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // s." before 2026-12-27) -- and the disk the settings name read back
     // blank.
     let at = workspace();
-    let (project, medium, _) = medium(&at);
+    let (project, medium, _) = project_and_its_medium(&at);
     let keys = machine_keys(&project, "box");
     let target = at.join("target.raw");
     std::fs::File::create(&target)

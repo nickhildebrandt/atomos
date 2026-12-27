@@ -186,7 +186,7 @@ fn without_member(name: &str, group: &str) -> String {
 
 /// A breaker that changes the account database with `command`, and puts the
 /// database back as it was (Q-230).
-fn accounts(command: &str) -> Breaker {
+pub(super) fn accounts(command: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!(
             "for file in passwd shadow group gshadow; do cp -p /etc/$file \

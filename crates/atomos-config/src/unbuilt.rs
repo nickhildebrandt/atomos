@@ -219,7 +219,8 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                 "a network without `socket:` does not come up: which socket it is on is the \
                  machine's settings', which a build given them binds -- `--settings`, as \
                  `atomos install --settings` builds -- while the settings a medium carries for \
-                 atomos Setup are not read for it until roadmap M8.2"
+                 atomos Setup are not read for it until roadmap M8.2 -- and which switches it \
+                 reaches cannot be known until it is bound, so no single switch is judged of it"
             } else {
                 "a stateless image is built with every network bound, and a network without \
                  `socket:` here is bound by `--settings` or the build refuses it"

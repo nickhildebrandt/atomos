@@ -327,9 +327,11 @@ mod tests {
     }
 
     proptest! {
-        // Each case pushes up to 17,000 events past a queue filled to its
-        // bound: 64 reach every rule at the bound within a test's time.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case pushes up to 17,000 events past a queue filled to its bound: 64 reach every \
+            rule at the bound within a test's time."
+        ))]
 
         /// Whatever comes, the queue holds no more than its bound and one
         /// release a key or button held, and every event is queued, merged

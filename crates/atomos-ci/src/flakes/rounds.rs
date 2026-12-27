@@ -327,6 +327,13 @@ impl Waiter {
     }
 
     /// The next answer it says, within `within`; it is idle after one.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait on the event of a program's end, heard from its waiter: the search's own \
+                  bounds, no test's -- the next edge of a starved group's quota, a sample or a \
+                  signal's look at most while programs run, the rest of the relay's grace once \
+                  they are asked to end"
+    )]
     fn heard(&mut self, within: Duration) {
         if self.ended.recv_timeout(within).is_ok() {
             self.idle = true;

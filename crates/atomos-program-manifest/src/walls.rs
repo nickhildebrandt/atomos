@@ -137,6 +137,14 @@ pub enum Network {
         /// `224.0.0.251`.
         groups: &'static [Group],
     },
+    /// The kernel's announcements and local sockets, nothing of the network
+    /// itself: a network namespace of its own, netlink -- the kernel's
+    /// announcements of a device that comes or goes
+    /// (`NETLINK_KOBJECT_UEVENT`), which reach every network namespace the
+    /// initial user namespace owns since Linux 4.18 -- and local sockets.
+    /// What the USB admission service reaches (`atomos-modules`'
+    /// `Root::Peripherals`).
+    KernelAndUnix,
 }
 
 /// A capability a service was granted.
@@ -600,14 +608,19 @@ impl Network {
                 AddressFamily::Packet,
             ],
             Self::Ipv4 | Self::Loopback => &[AddressFamily::Unix, AddressFamily::Inet],
+            Self::KernelAndUnix => &[AddressFamily::Unix, AddressFamily::Netlink],
         }
     }
 
     /// Whether it runs in a network namespace of its own, with nothing in
     /// it: one that reaches no network, or local sockets alone, which are
-    /// reached across it.
+    /// reached across it -- or the kernel's announcements beside them, which
+    /// the kernel sends into every network namespace the initial user
+    /// namespace owns (since Linux 4.18), a system unit's own among them,
+    /// while its routes, its sockets and its abstract sockets stay out of
+    /// netlink's and `AF_UNIX`'s reach.
     #[must_use]
     pub fn namespaced(self) -> bool {
-        matches!(self, Self::None | Self::Unix)
+        matches!(self, Self::None | Self::Unix | Self::KernelAndUnix)
     }
 }
