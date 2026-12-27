@@ -186,8 +186,8 @@ it is one of a closed set, `block` where it holds others.
 | `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
 | `desktop` | feature | block | nothing |
 | `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
-| `desktop.applications` | standard | list of text | every application of the atomos Desktop Utilities, one atomos adds later too |
-| `desktop.without` | standard | list of text | every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.applications` | standard | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.without` | standard | list of `archive_manager`, `calculator`, `camera`, `clocks`, `console`, `files`, `sound_recorder`, `system_monitor`, `text_editor` | every application of the atomos Desktop Utilities, one atomos adds later too |
 | `tests` | list | list of block | none |
 | `tests.name` | identity | text | Refused: the test's name, which its claim carries |
 | `tests.on` | fact | text | none: the test is of the machine whose file writes it |

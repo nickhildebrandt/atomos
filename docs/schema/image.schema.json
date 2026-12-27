@@ -244,7 +244,29 @@
           "type": "array",
           "items": {
             "type": "string",
-            "x-atomos-value": "text"
+            "enum": [
+              "archive_manager",
+              "calculator",
+              "camera",
+              "clocks",
+              "console",
+              "files",
+              "sound_recorder",
+              "system_monitor",
+              "text_editor"
+            ],
+            "x-atomos-words": {
+              "archive_manager": "Archive Manager: Create and modify an archive.",
+              "calculator": "Calculator: Perform arithmetic, scientific or financial calculations.",
+              "camera": "Camera: Take pictures and videos.",
+              "clocks": "Clocks: Clocks for world times, plus alarms, stopwatch and a timer.",
+              "console": "Console: Terminal Emulator.",
+              "files": "Files: Access and organize files.",
+              "sound_recorder": "Sound Recorder: Record sound via the microphone and play it back.",
+              "system_monitor": "System Monitor: View current processes and monitor system state.",
+              "text_editor": "Text Editor: View and edit text files."
+            },
+            "x-atomos-value": "word"
           },
           "x-atomos-kind": "standard",
           "x-atomos-absent": "every application of the atomos Desktop Utilities, one atomos adds later too"
@@ -254,7 +276,29 @@
           "type": "array",
           "items": {
             "type": "string",
-            "x-atomos-value": "text"
+            "enum": [
+              "archive_manager",
+              "calculator",
+              "camera",
+              "clocks",
+              "console",
+              "files",
+              "sound_recorder",
+              "system_monitor",
+              "text_editor"
+            ],
+            "x-atomos-words": {
+              "archive_manager": "Archive Manager: Create and modify an archive.",
+              "calculator": "Calculator: Perform arithmetic, scientific or financial calculations.",
+              "camera": "Camera: Take pictures and videos.",
+              "clocks": "Clocks: Clocks for world times, plus alarms, stopwatch and a timer.",
+              "console": "Console: Terminal Emulator.",
+              "files": "Files: Access and organize files.",
+              "sound_recorder": "Sound Recorder: Record sound via the microphone and play it back.",
+              "system_monitor": "System Monitor: View current processes and monitor system state.",
+              "text_editor": "Text Editor: View and edit text files."
+            },
+            "x-atomos-value": "word"
           },
           "x-atomos-kind": "standard",
           "x-atomos-absent": "every application of the atomos Desktop Utilities, one atomos adds later too"
