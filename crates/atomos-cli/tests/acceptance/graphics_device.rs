@@ -324,7 +324,7 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // ([`COMPOSITOR_CONSOLE_SWITCHES_FILTERED`]), found by its identity
     // among its process's.
     assert!(
-        !entries::of(&process, &[&COMPOSITOR_CONSOLE_SWITCHES_FILTERED]).is_empty(),
+        !entries::instances(&process, &[&COMPOSITOR_CONSOLE_SWITCHES_FILTERED]).is_empty(),
         "the compositor never said it is under its filter: {process}"
     );
     let comm = field("comm ");

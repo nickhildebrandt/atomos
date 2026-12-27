@@ -968,7 +968,7 @@ fn entry_in_the_journal(
 ) -> f64 {
     let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
     let names: Vec<&str> = messages.iter().map(|message| message.name).collect();
-    followed(
+    found_in_the_followed_journal(
         port,
         root,
         (
@@ -984,10 +984,10 @@ fn entry_in_the_journal(
             .then_some(at)
         },
     )
-    .unwrap_or_else(|last| {
+    .unwrap_or_else(|why| {
         panic!(
             "{words:?} was not said within {within:?} from {since} in the entries of {names:?} \
-             of {selected:?}:\n{last}"
+             of {selected:?}:\n{why}"
         )
     })
 }
@@ -1005,7 +1005,7 @@ pub(crate) fn said_in_the_journal_of(
     words: &str,
     within: Duration,
 ) -> f64 {
-    followed(
+    found_in_the_followed_journal(
         port,
         root,
         (
@@ -1017,10 +1017,10 @@ pub(crate) fn said_in_the_journal_of(
         ),
         |line| said_from(line, since, words),
     )
-    .unwrap_or_else(|last| {
+    .unwrap_or_else(|why| {
         panic!(
             "{words:?} was not said within {within:?} from {since} in the entries of \
-             {selected:?}:\n{last}"
+             {selected:?}:\n{why}"
         )
     })
 }
@@ -1029,7 +1029,7 @@ pub(crate) fn said_in_the_journal_of(
 /// follows the journal, run by root over one login and ended by the
 /// machine's own `timeout` at `within` should the line not come; else the
 /// last lines it wrote.
-fn followed(
+fn found_in_the_followed_journal(
     port: u16,
     root: &Path,
     (command, within): (&str, Duration),

@@ -177,8 +177,13 @@ fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
     .lines()
     .filter(|line| !line.trim().is_empty())
     .map(|line| {
-        serde_json::from_str::<serde_json::Value>(line)
-            .map_err(|error| format!("journalctl wrote no JSON: {error}: {}", shorten(line)))
+        serde_json::from_str::<serde_json::Value>(line).map_err(|error| {
+            format!(
+                "journalctl wrote no JSON: {}: {}",
+                atomos_error::said(&error),
+                shorten(line)
+            )
+        })
     })
     .filter_map(|entry| entry.map(|entry| leak(&entry)).transpose())
     .collect()

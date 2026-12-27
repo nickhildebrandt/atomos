@@ -453,7 +453,7 @@ fn held(
     log: Option<&Logged>,
     symbols: &[String],
     asked: &[String],
-) -> fmt::Result {
+) -> Result<(), fmt::Error> {
     write!(formatter, "hold {record}, {format}, to the switches asked")?;
     if let Some(Logged { path, log }) = log {
         let checks = "every run-check having run its program";

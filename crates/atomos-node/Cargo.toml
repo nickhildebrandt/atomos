@@ -48,13 +48,13 @@ atomos-metrics = { workspace = true }
 # The node's own interface, built from atomos's one namespace (decision
 # 0319).
 atomos-namespace = { workspace = true }
+# The kernel's neighbour table dumped over route netlink and its entries
+# read, by the one reading of netlink (decision 0312).
+atomos-netlink = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
 atomos-power = { workspace = true }
-# The kernel's neighbour table dumped over route netlink and its entries
-# read, by the one reading of netlink (decision 0312).
-atomos-netlink = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).

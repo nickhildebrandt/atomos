@@ -10,6 +10,8 @@
 //! of an interface the client holds -- never a panic --; every tag a window
 //! holds is within its bound; and a second client of the display is still
 //! served.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};
@@ -33,7 +35,11 @@ const HELD: [&str; 9] = [
 fn exercise(data: &[u8]) {
     let mut driver = Driver::new(
         Access::Public,
-        &["wl_compositor", "xdg_wm_base", "xdg_toplevel_tag_manager_v1"],
+        &[
+            "wl_compositor",
+            "xdg_wm_base",
+            "xdg_toplevel_tag_manager_v1",
+        ],
     )
     .expect("the harness");
     let ending = driver.run(data);
@@ -45,28 +51,17 @@ fn exercise(data: &[u8]) {
     }
     for toplevel in &driver.harness().toplevels {
         if let Some(tag) = toplevel.tag() {
-            assert!(tag.len() <= quota::TAG_BYTES, "a tag of {} bytes", tag.len());
+            assert!(
+                tag.len() <= quota::TAG_BYTES,
+                "a tag of {} bytes",
+                tag.len()
+            );
         }
     }
     assert!(driver.is_still_serving(), "a second client was not served");
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("drive_toplevel_tag: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }
