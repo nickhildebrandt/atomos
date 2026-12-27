@@ -52,7 +52,7 @@ protocols:
     upstream: wayland-protocols
     path: unstable/text-input/text-input-unstable-v3.xml
     sha256: ea0548232f12abea2160955205b8537368485fa84955b00fddbada44c5fdd404
-    version: 1
+    version: 2
   - module: input_method
     sides: [server, client]
     upstream: wlroots
