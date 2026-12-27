@@ -51,7 +51,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 47] = [
+const PATHS: [&str; 48] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -65,6 +65,7 @@ const PATHS: [&str; 47] = [
     "ci/hand-written-errors.tsv",
     "ci/string-errors.tsv",
     "ci/test-helpers.tsv",
+    "ci/test-bodies.tsv",
     "ci/ignore-reasons.tsv",
     "ci/oracles.tsv",
     "ci/oracles/packages",

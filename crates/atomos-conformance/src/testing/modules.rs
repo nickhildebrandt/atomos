@@ -501,6 +501,7 @@ mod tests {
     use super::{RULE, Read, check, declared_by, stem};
     use crate::Tree;
     use crate::syntax::lexed;
+    use crate::testing::tests::found_only_in;
 
     /// Each finding of `files`, as it is said.
     fn found(files: &[(&str, &str)]) -> Vec<String> {
@@ -725,11 +726,7 @@ mod tests {
         /// is of that file.
         #[test]
         fn any_source_is_read_without_a_panic(text in ".{0,300}") {
-            let mut tree = Tree::new();
-            tree.insert("crates/atomos-a/src/lib.rs", text.as_bytes());
-            for finding in check(&tree) {
-                prop_assert_eq!(finding.path, "crates/atomos-a/src/lib.rs");
-            }
+            found_only_in(check, "crates/atomos-a/src/lib.rs", &text)?;
         }
 
         /// Verifies: REQ-CI-42. Technique: metamorphic. Oracle: invariant --

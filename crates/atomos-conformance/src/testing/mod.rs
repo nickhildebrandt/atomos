@@ -4,8 +4,9 @@
 //! [`NAMES`]); a file's tests in its one `#[cfg(test)] mod tests`, the
 //! file's last item, which imports by name, the name `tests` that module's
 //! alone (rules 20 and 29, [`MODULES`]); a helper two files of a crate's
-//! `tests/` need written once, in its `tests/common/` (rule 30,
-//! [`HELPERS`]); and a test ignored for one of two reasons, an oracle named
+//! `tests/` need written once, in its `tests/common/`, and a test's body
+//! written once in the workspace (rule 30, [`HELPERS`] and [`BODIES`]);
+//! and a test ignored for one of two reasons, an oracle named
 //! by a group of the mechanism stage, and a feature that gates a whole file
 //! or none of it (rule 33, [`GATES`]); and every absolute budget judged
 //! through the one judgement and run by the `budgets` stage (rule 45,
@@ -15,11 +16,12 @@
 //! tokens, its comments gone and a literal one token, so that a test, a
 //! module or an `#[ignore]` written in a comment or a string is none; the
 //! tokens inside a macro's body -- a `proptest!` block's tests -- are read
-//! as any code. They port the contract stage's checks `check_test_names`,
-//! `check_test_modules`, `check_test_helpers` and `check_test_gates`, whose
-//! Python read the text by regular expressions, its comments and (but for
-//! the last) its literals blanked: each finds what its check found, and
-//! where it departs, its own documentation says where and why. A file the
+//! as any code. All but [`BODIES`], which is new, port the contract
+//! stage's checks `check_test_names`, `check_test_modules`,
+//! `check_test_helpers` and `check_test_gates`, whose Python read the text
+//! by regular expressions, its comments and (but for the last) its literals
+//! blanked: each finds what its check found, and where it departs, its own
+//! documentation says where and why. A file the
 //! lexer refuses is a finding, as is a symbolic link to a Rust file a rule
 //! would read, and a tree with no Rust of the crates: a rule does not pass
 //! what it could not read.
@@ -28,6 +30,7 @@
 //! fn`: the contract stage's `check_no_async` searches the text, string
 //! literals and all, and would take a case for the crate's own `async`.
 
+mod bodies;
 mod budgets;
 mod gates;
 mod helpers;
@@ -55,6 +58,10 @@ pub(crate) const MODULES: Rule = modules::RULE;
 /// §5d rule 30: a name two files of one crate's `tests/` define is one
 /// helper of its `tests/common/`, or two names.
 pub(crate) const HELPERS: Rule = helpers::RULE;
+
+/// §5d rule 30: a test's body is written once in the workspace; a body two
+/// tests share is one helper.
+pub(crate) const BODIES: Rule = bodies::RULE;
 
 /// §5d rule 33: a test is ignored as an oracle the mechanism stage runs or
 /// as a measurement, and a feature gates a whole file of `tests/`.
@@ -100,7 +107,13 @@ fn crate_of(path: &str) -> (&str, &str) {
 
 /// The name of the function whose item starts at `at` of `stream` -- after
 /// any outer attributes, a visibility and `async` -- where one does.
-fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
+fn function_at(stream: &[TokenTree], at: usize) -> Option<Ident> {
+    named_at(stream, at).map(|(_, name)| name)
+}
+
+/// The name of the function whose item starts at `at` of `stream`, as
+/// [`function_at`] reads the item, and where in `stream` it stands.
+fn named_at(stream: &[TokenTree], mut at: usize) -> Option<(usize, Ident)> {
     while let Some((false, _)) = attribute(stream, at) {
         at += 2;
     }
@@ -116,7 +129,7 @@ fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
     }
     match (stream.get(at), stream.get(at + 1)) {
         (Some(TokenTree::Ident(word)), Some(TokenTree::Ident(name))) if word == "fn" => {
-            Some(name.clone())
+            Some((at + 1, name.clone()))
         }
         _ => None,
     }
@@ -125,10 +138,28 @@ fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
 #[cfg(test)]
 mod tests {
     use proc_macro2::TokenTree;
+    use proptest::prelude::*;
 
     use super::function_at;
     use crate::syntax::{is_test_function_attribute, lexed, unraw};
     use crate::unsafety::attribute;
+    use crate::{Finding, Tree};
+
+    /// That `check` reads `text`, the one file `path` of a tree, without a
+    /// panic, and finds nothing but in that file: the property each rule
+    /// here that reads a file by itself holds, written once (rule 30).
+    pub(super) fn found_only_in(
+        check: fn(&Tree) -> Vec<Finding>,
+        path: &str,
+        text: &str,
+    ) -> Result<(), TestCaseError> {
+        let mut tree = Tree::new();
+        tree.insert(path, text.as_bytes());
+        for finding in check(&tree) {
+            prop_assert_eq!(finding.path, path);
+        }
+        Ok(())
+    }
 
     /// The tokens of `source`.
     fn tokens(source: &str) -> Vec<TokenTree> {

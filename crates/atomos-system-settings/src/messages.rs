@@ -50,8 +50,9 @@ pub const REFUSED: Message = Message::new("The setting could not be changed");
 pub const SECTION_PANELS: Message = Message::in_context(SHORTCUTS, "Panels");
 /// The shortcuts dialog's search section.
 pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
-/// Search.
-pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search");
+/// Search: as a shortcut's name, the search section's message
+/// ([`SECTION_SEARCH`]), one message as upstream's template has it.
+pub const SHORTCUT_SEARCH: Label = Label::of(SECTION_SEARCH);
 /// Back.
 pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go back to previous panel");
 /// Cancel a search.
@@ -78,7 +79,6 @@ pub fn all() -> Vec<Message> {
         REFUSED,
         SECTION_PANELS,
         SECTION_SEARCH,
-        SHORTCUT_SEARCH.message(),
         SHORTCUT_BACK.message(),
         SHORTCUT_CANCEL_SEARCH.message(),
     ]
