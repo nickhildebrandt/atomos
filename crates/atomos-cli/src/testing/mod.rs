@@ -51,10 +51,11 @@ use atomos_output::timeline::Timed;
 use atomos_output::{Outcome, Output, Summary};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
+use atomos_test_record::Verdict;
 
 use self::booting::runs;
 use self::building::workspace;
-use self::report::{Answer, Claim};
+use self::report::Claim;
 use self::running::tested;
 use crate::build::Afterwards;
 use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
@@ -1252,8 +1253,13 @@ fn prober_doubts_itself(said: &str) -> bool {
 /// hold, was not asked, or is about what is not built, with the declaration
 /// it came from.
 fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
-    let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
-    let failed = count(|answer| matches!(answer, Answer::Failed(_)));
+    let count = |verdict: Verdict| {
+        claims
+            .iter()
+            .filter(|claim| claim.answer.verdict == verdict)
+            .count()
+    };
+    let failed = count(Verdict::Failed);
     let mut summary = Summary::new(if failed == 0 {
         "Test passed"
     } else {
@@ -1268,42 +1274,31 @@ fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
         },
     ]);
     summary.row(["Claims", &claims.len().to_string()]);
-    summary.row([
-        "Held",
-        &count(|answer| matches!(answer, Answer::Held)).to_string(),
-    ]);
+    summary.row(["Held", &count(Verdict::Held).to_string()]);
     summary.row(["Failed", &failed.to_string()]);
-    let unasked = count(|answer| matches!(answer, Answer::Unasked(_)));
-    let unbuilt = count(|answer| matches!(answer, Answer::Unbuilt(_)));
+    let unasked = count(Verdict::NotAsked);
+    let unbuilt = count(Verdict::NotBuilt);
     summary.row(["Not asked", &unasked.to_string()]);
     summary.row(["Not built", &unbuilt.to_string()]);
-    let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
-        for claim in claims {
-            if let Some(why) = which(&claim.answer) {
-                summary.row([claim.id.as_str(), claim.origin.as_str(), why]);
-            }
+    for (verdict, number, section) in [
+        (Verdict::Failed, failed, "Failed"),
+        (Verdict::NotAsked, unasked, "Not asked"),
+        (Verdict::NotBuilt, unbuilt, "Not built"),
+    ] {
+        if number == 0 {
+            continue;
         }
-    };
-    if failed > 0 {
-        summary.section("Failed");
-        listed(&mut summary, |answer| match answer {
-            Answer::Failed(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unasked > 0 {
-        summary.section("Not asked");
-        listed(&mut summary, |answer| match answer {
-            Answer::Unasked(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unbuilt > 0 {
-        summary.section("Not built");
-        listed(&mut summary, |answer| match answer {
-            Answer::Unbuilt(why) => Some(why),
-            _ => None,
-        });
+        summary.section(section);
+        for claim in claims
+            .iter()
+            .filter(|claim| claim.answer.verdict == verdict)
+        {
+            summary.row([
+                claim.id.as_str(),
+                claim.origin.as_str(),
+                claim.answer.reason.as_str(),
+            ]);
+        }
     }
     summary
 }
@@ -1685,7 +1680,7 @@ mod tests {
             let why = refused.parse::<Report>().expect_err("refused");
             assert!(
                 why.contains("<format>=<file>")
-                    && why.contains("ctrf, junit, tap, events, coverage, lcov, cobertura"),
+                    && why.contains("ctrf, junit, tap, events, reach, lcov, cobertura"),
                 "{refused}: {why}"
             );
         }
@@ -2944,13 +2939,13 @@ mod tests {
     #[test]
     fn what_did_not_hold_comes_first() {
         let claims = [
-            claim("a:held", Answer::Held),
+            claim("a:held", Answer::held()),
             claim(
                 "b:failed",
-                Answer::Failed("tcp/23 does not answer".to_owned()),
+                Answer::failed("tcp/23 does not answer".to_owned()),
             ),
-            claim("e:unasked", Answer::Unasked("about the raw".to_owned())),
-            claim("f:unbuilt", Answer::Unbuilt("Q-130".to_owned())),
+            claim("e:unasked", Answer::not_asked("about the raw".to_owned())),
+            claim("f:unbuilt", Answer::not_built("Q-130".to_owned())),
         ];
         let mut expected = Summary::new("Test FAILED");
         expected
@@ -2989,7 +2984,7 @@ mod tests {
             .row(["Not asked", "0"])
             .row(["Not built", "0"]);
         assert_eq!(
-            summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
+            summary("gw.qcow2", 0, &[claim("a:held", Answer::held())]),
             expected
         );
     }

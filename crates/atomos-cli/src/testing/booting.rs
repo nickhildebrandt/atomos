@@ -14,6 +14,7 @@ use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::Speaker;
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
@@ -23,7 +24,6 @@ use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
 use super::qemu::Running;
 use super::record::Listening;
-use super::report::Answer;
 use super::telling::{
     Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
     operators_step,
@@ -871,7 +871,7 @@ fn machines<'a>(
 fn failed(said: &str, speaker: Speaker) -> bool {
     said.lines()
         .filter_map(|line| report::answered(line, speaker))
-        .any(|claim| matches!(claim.answer, Answer::Failed(_)))
+        .any(|claim| claim.answer.verdict == Verdict::Failed)
 }
 
 /// Whether the run disturbs the machine: where `disturbing` asks it to,

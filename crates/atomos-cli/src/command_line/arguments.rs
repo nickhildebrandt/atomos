@@ -287,8 +287,8 @@ pub enum Command {
         for_a_test: bool,
 
         /// A report of the test for a CI or an agent to read, as `atomos
-        /// test` writes one -- among them `coverage=<file>`, what the run
-        /// saw of the machine's surface; never `lcov` or `cobertura`, which
+        /// test` writes one -- among them `reach=<file>`, what the run saw
+        /// of the machine's surface; never `lcov` or `cobertura`, which
         /// only `atomos test --coverage` writes. Given again for each;
         /// refused without `--test`.
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
@@ -519,14 +519,14 @@ pub enum Command {
         what: Machine,
     },
 
-    /// How much of its declared surface a project's own tests reach.
+    /// How far a project's own tests reach over its declared surface.
     ///
     /// The surface each machine declares for its own software, beside the
     /// claims atomos derives for it (decision 0277 §9).
-    Coverage {
+    Reach {
         /// What to do.
         #[command(subcommand)]
-        what: Coverages,
+        what: Reaches,
     },
 
     /// Ask what a machine's resolver refuses as a DNS threat, and why
@@ -564,9 +564,9 @@ pub enum Modules {
     },
 }
 
-/// What can be asked of the coverage of a project's surface.
+/// What can be asked of the reach of a project's tests over its surface.
 #[derive(Debug, Subcommand)]
-pub enum Coverages {
+pub enum Reaches {
     /// Show each part of a machine's declared surface and what asks it.
     ///
     /// The surface is each service's ports, each by every network that
@@ -583,23 +583,23 @@ pub enum Coverages {
     /// validate` refuses until it is written. A test that asks exactly what
     /// a derived claim asks is said beside the claim, as information. Reads
     /// the configuration and the record, and writes nothing.
-    Show(CoverageShowArguments),
+    Show(ReachShowArguments),
 }
 
-/// What `atomos coverage show` is told.
+/// What `atomos reach show` is told.
 #[derive(Debug, clap::Args)]
-pub struct CoverageShowArguments {
+pub struct ReachShowArguments {
     /// The project: its file, or its directory. Defaults to the project in
     /// the working directory.
     #[arg(short, long, value_name = "PATH")]
     pub project: Option<PathBuf>,
 
-    /// A machine of the project, by its name: the coverage of it alone.
+    /// A machine of the project, by its name: the reach over it alone.
     /// Given again for each; every machine of the project where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
 
-    /// What a run of `atomos test` saw, as its `--report coverage=<file>`
+    /// What a run of `atomos test` saw, as its `--report reach=<file>`
     /// wrote it: the tests in whose time each port took a connection.
     #[arg(long, value_name = "FILE")]
     pub record: Option<PathBuf>,
@@ -1303,13 +1303,13 @@ pub struct TestArguments {
     /// every claim held or not, all from one record of the run:
     /// `ctrf=<file>` (CTRF 0.4's JSON), `junit=<file>` (JUnit's XML),
     /// `tap=<file>` (TAP 14), `events=<file>` (CTRF Stream's JSON lines,
-    /// each event as it happens) or `coverage=<file>` (what the run saw of
-    /// the machine's surface -- each port of its that took a connection
-    /// while a test of the project's was asked -- and, with `--coverage`,
-    /// how much of each service's code ran, for `atomos coverage show
-    /// --record`); and with `--coverage`, `lcov=<file>` (the code that ran,
-    /// an LCOV tracefile) and `cobertura=<file>` (the same as Cobertura's
-    /// XML, which forges read). Given again for each.
+    /// each event as it happens) or `reach=<file>` (what the run saw of the
+    /// machine's surface -- each port of its that took a connection while a
+    /// test of the project's was asked -- and, with `--coverage`, how much
+    /// of each service's code ran, for `atomos reach show --record`); and
+    /// with `--coverage`, `lcov=<file>` (the code that ran, an LCOV
+    /// tracefile) and `cobertura=<file>` (the same as Cobertura's XML,
+    /// which forges read). Given again for each.
     #[arg(long, value_name = "FORMAT=FILE")]
     pub report: Vec<Report>,
 
@@ -1715,9 +1715,9 @@ pub enum ReportFormat {
     Events,
     /// What the run saw of each machine's surface -- each port of its that
     /// took a connection while a test of the project's was asked -- as
-    /// JSON, which `atomos coverage show --record` reads beside the
-    /// configuration (decision 0277 §9): `coverage`.
-    Coverage,
+    /// JSON, which `atomos reach show --record` reads beside the
+    /// configuration (decision 0277 §9): `reach`.
+    Reach,
     /// A coverage run's code that ran, of the project's own files, as an
     /// LCOV tracefile (decision 0277 §9): `lcov`.
     Lcov,
@@ -1733,7 +1733,7 @@ impl ReportFormat {
         Self::Junit,
         Self::Tap,
         Self::Events,
-        Self::Coverage,
+        Self::Reach,
         Self::Lcov,
         Self::Cobertura,
     ];
@@ -1752,7 +1752,7 @@ impl ReportFormat {
             Self::Junit => "junit",
             Self::Tap => "tap",
             Self::Events => "events",
-            Self::Coverage => "coverage",
+            Self::Reach => "reach",
             Self::Lcov => "lcov",
             Self::Cobertura => "cobertura",
         }
