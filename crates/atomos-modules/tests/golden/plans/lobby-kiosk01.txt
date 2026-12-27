@@ -24,3 +24,4 @@ timezone	Set timezone: Europe/Berlin
 users	Create service account: kiosk
 kiosk	Hold kiosk's account to what the logins of a seat session may hold
 layers	Place the base and the workload in slices of their own
+openssl	Hold every program's TLS to the cryptography standard
