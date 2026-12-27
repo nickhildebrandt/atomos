@@ -301,11 +301,11 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         return Err(Error::Name);
     }
     let (project, refused) = line(2, "project", "the project's name, `project <name>`")?;
-    let project = crate::manifest::well_named(project).ok_or(refused)?;
+    let project = atomos_update_interface::well_named(project).ok_or(refused)?;
     let (machine, refused) = line(3, "machine", "the machine's name, `machine <name>`")?;
-    let machine = crate::manifest::well_named(machine).ok_or(refused)?;
+    let machine = atomos_update_interface::well_named(machine).ok_or(refused)?;
     let (version, refused) = line(4, "version", "the version that runs, `version <moment>`")?;
-    if !crate::manifest::is_version(version) {
+    if !atomos_update_interface::is_version(version) {
         return Err(refused);
     }
     let (root_hash, refused) = line(
@@ -313,7 +313,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         "root-hash",
         "the root hash, `root-hash <64 hexadecimal digits>`",
     )?;
-    let root_hash = crate::manifest::sha256(root_hash).ok_or(refused)?;
+    let root_hash = atomos_update_interface::sha256(root_hash).ok_or(refused)?;
     let (boot, refused) = line(
         6,
         "boot",
