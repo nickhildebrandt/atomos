@@ -51,6 +51,7 @@
 # The release's own tests are neither built nor run (D-20261225-0414-8):
 # build-tests stays at Mesa's default, off (meson.options:484-490).
 name: mesa
+project: mesa
 version: 26.3.3
 tag: mesa-26.3.3
 released: 2026-12-21T22:11:08Z
