@@ -101,18 +101,6 @@ msgstr "Камера ағынын ойнату мүмкін емес"
 msgid "Viewfinder"
 msgstr "Көріністапқыш"
 
-msgid "Code Detected"
-msgstr "Код анықталды"
-
-msgid "Contents"
-msgstr "Мазмұны"
-
-msgid "Copy to Clipboard"
-msgstr "Алмасу буферіне көшіру"
-
-msgid "Open Link"
-msgstr "Сілтемені ашу"
-
 msgid "Picture Mode"
 msgstr "Сурет режимі"
 
@@ -138,6 +126,18 @@ msgstr "Камераны ауыстыру"
 
 msgid "Select Camera"
 msgstr "Камераны таңдау"
+
+msgid "Code Detected"
+msgstr "Код анықталды"
+
+msgid "Contents"
+msgstr "Мазмұны"
+
+msgid "Copy to Clipboard"
+msgstr "Алмасу буферіне көшіру"
+
+msgid "Open Link"
+msgstr "Сілтемені ашу"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

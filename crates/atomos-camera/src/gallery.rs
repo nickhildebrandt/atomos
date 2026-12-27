@@ -10,11 +10,12 @@
 //! the port hands the capture to it -- by D-Bus activation, the one way
 //! every launcher of the desktop opens a file (decision 0239, the one
 //! launcher [`atomos_activation`]) -- and the viewer goes through the
-//! folder's other pictures itself. The button's thumbnail is the frame the
-//! viewfinder showed as the capture began, kept in memory: no file is read
-//! back and no image decoded for it. At the window's start the newest
-//! capture of the person's folders is the gallery's, shown by its kind's
-//! icon until a capture of this window gives it a frame.
+//! folder's other pictures itself. The button's thumbnail is the middle of
+//! the frame the viewfinder showed as the capture began, drawn at the
+//! button's size ([`atomos_camera_model::thumbnail`]) and kept in memory:
+//! no file is read back and no image decoded for it. At the window's start
+//! the newest capture of the person's folders is the gallery's, shown by
+//! its kind's icon until a capture of this window gives it a thumbnail.
 
 use std::path::{Path, PathBuf};
 
