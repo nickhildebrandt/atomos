@@ -34,6 +34,7 @@ pub mod surface;
 pub mod suspend;
 pub mod thermal;
 pub mod tpm_parameters;
+pub mod undriven_graphics;
 pub mod unlock_policy;
 pub mod wifi;
 
@@ -111,6 +112,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::AppStartsUncached => app_starts::run_uncached(machine, settings),
         Claim::AppSearches => app_searches::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
+        Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
         Claim::SealOpening => opening::run(machine, settings),
         Claim::RestoreRate => restore::run(machine, settings),
     }
@@ -162,6 +164,10 @@ mod tests {
             (Claim::AppStartsUncached, include_str!("app_starts/mod.rs")),
             (Claim::AppSearches, include_str!("app_searches.rs")),
             (Claim::Storm, include_str!("storm.rs")),
+            (
+                Claim::UndrivenGraphics,
+                include_str!("undriven_graphics.rs"),
+            ),
             (Claim::SealOpening, include_str!("opening.rs")),
             (Claim::RestoreRate, include_str!("restore.rs")),
         ];

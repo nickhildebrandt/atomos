@@ -9,7 +9,8 @@ DMA-BUFs imported ([below](#amended-2026-12-22-clients-dma-bufs-imported)),
 and libgbm declared by hand as EGL is, the `gbm` crate gone
 ([below](#amended-2026-12-22-libgbm-declared-by-hand-the-gbm-crate-gone));
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: the exception serves every program that draws; on 2026-12-28,
+2026-12-26: the exception serves every program that draws;
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md), 2026-12-27: every modern card Intel's and AMD's, no NVIDIA's; on 2026-12-28,
 the compositor's GBM display on the card
 ([below](#amendment-of-2026-12-28-the-compositors-gbm-display-on-the-card))
 
@@ -391,6 +392,14 @@ Two preconditions are added, each held by a test that names it:
   `read_pack_buffer`, for exactly the length its storage was given,
   copied whole and unmapped before the function returns, once its fence
   signalled. The list is GR-1 to GR-20.
+
+## Amended 2026-12-27: Intel's and AMD's cards, no NVIDIA's
+
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (the owner, D-20261227-1051): the complete support on every
+modern card that D-20261226-1651 asked for is Intel's and AMD's in atomos
+1.0; no NVIDIA card is driven. The crate stays vendor-neutral: it asks EGL,
+GBM and the kernel what the driver can do and names no vendor, so that a
+vendor can come back without a change here.
 
 ## Amendment of 2026-12-28: the compositor's GBM display on the card
 

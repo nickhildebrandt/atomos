@@ -143,6 +143,8 @@ pub enum Claim {
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
+    /// An NVIDIA card no driver takes sleeps, cut from its power.
+    UndrivenGraphics,
     /// How this start opened what the TPM seals: its sessions started
     /// again for a PCR measured meanwhile, and its time
     /// ([`crate::claims::opening`]).
@@ -154,7 +156,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -189,6 +191,7 @@ impl Claim {
         Self::AppStartsUncached,
         Self::AppSearches,
         Self::Storm,
+        Self::UndrivenGraphics,
         Self::SealOpening,
         Self::RestoreRate,
     ];
@@ -231,6 +234,7 @@ impl Claim {
             Self::AppStartsUncached => crate::claims::app_starts::CLAIM_UNCACHED,
             Self::AppSearches => crate::claims::app_searches::CLAIM,
             Self::Storm => crate::claims::storm::CLAIM,
+            Self::UndrivenGraphics => "undriven-graphics",
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
         }
@@ -273,6 +277,7 @@ impl Claim {
             Self::AppStarts | Self::AppStartsUncached => &["wall-longest"],
             Self::AppSearches => &["frame-longest"],
             Self::Storm => &["start-longest"],
+            Self::UndrivenGraphics => &["awake-functions"],
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
         }
