@@ -27,6 +27,14 @@ use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 /// The key the tests' input method turns into text: J.
 pub(crate) const J: u32 = 36;
 
+/// The key that makes an input method of [`Answering::CatchesUp`] catch up:
+/// F12.
+pub(crate) const CATCH_UP: u32 = 88;
+
+/// The kernel's numbers of the left Control and Space: its trigger key.
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_SPACE: u32 = 57;
+
 /// The text it turns J into: Japanese, as an input method of CJK commits.
 pub(crate) const JAPANESE: &str = "\u{65e5}\u{672c}\u{8a9e}";
 
@@ -38,6 +46,40 @@ pub(crate) enum Deactivated {
     KeepsGrab,
     /// It lets the keyboard go, and takes it again at the next activation.
     LetsGrabGo,
+}
+
+/// Whether the input method answers the keys it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Answering {
+    /// It types back what it does not take and commits what it composes,
+    /// as fcitx5 does, and takes Ctrl+Space, its trigger key, without a
+    /// word, as fcitx5 takes it (measurement 0442).
+    Answers,
+    /// It takes the keyboard and then answers nothing: an engine that
+    /// hangs, the known failure of `IBus`.
+    Stalls,
+    /// It types back the press of every key, and then hangs: it answers
+    /// no release.
+    Presses,
+    /// It types back the first press it is handed, and then hangs: it
+    /// answers nothing more.
+    First,
+    /// It answers nothing until it is handed [`CATCH_UP`], and then types
+    /// back every key it was handed before, in order, each with the time
+    /// it was handed, and every key after at once: an engine that hangs a
+    /// while and catches up, as fcitx5 would.
+    CatchesUp,
+    /// It answers nothing, and takes the keyboard anew -- a second grab --
+    /// at each `done` after it was handed a key: an engine restarted.
+    Regrabs,
+    /// It answers a press only once it is told the key went up -- J by
+    /// its text, any other key typed back, press and release, the press
+    /// with the time it was handed, as fcitx5 types back a key: an engine
+    /// that hangs a while and catches up.
+    Late,
+    /// [`Answering::Late`], but a key typed back with the time it is told
+    /// the key went up: an input method that keeps no key's time.
+    LateOwnTime,
 }
 
 /// What the input method was told, in order.
@@ -62,6 +104,8 @@ struct Stub {
     told: Sender<Told>,
     /// What it does with its grab on a deactivation.
     deactivated: Deactivated,
+    /// Whether it answers the keys it takes.
+    answering: Answering,
     input_method: Option<ZwpInputMethodV2>,
     grab: Option<ZwpInputMethodKeyboardGrabV2>,
     keyboard: Option<ZwpVirtualKeyboardV1>,
@@ -69,6 +113,18 @@ struct Stub {
     manager: Option<ZwpInputMethodManagerV2>,
     keyboards: Option<ZwpVirtualKeyboardManagerV1>,
     dones: u32,
+    /// The presses it was handed and has not answered: their keys and
+    /// times.
+    pressed: Vec<(u32, u32)>,
+    /// Whether it typed a key back.
+    typed: bool,
+    /// Whether Control is down.
+    control: bool,
+    /// The keys it holds back, with their times and whether they went
+    /// down, until it catches up -- `None` once it did.
+    held_back: Option<Vec<(u32, u32, bool)>>,
+    /// Whether it was handed a key.
+    handed: bool,
 }
 
 /// The input method running: what it was told arrives on [`Running::told`].
@@ -94,6 +150,15 @@ impl Running {
 /// it turns into [`JAPANESE`], and on a deactivation it does with its
 /// grab what `deactivated` says.
 pub(crate) fn started(stream: UnixStream, deactivated: Deactivated) -> Running {
+    started_answering(stream, deactivated, Answering::Answers)
+}
+
+/// [`started`], answering the keys it takes as `answering` says.
+pub(crate) fn started_answering(
+    stream: UnixStream,
+    deactivated: Deactivated,
+    answering: Answering,
+) -> Running {
     let (told, heard) = channel();
     let thread = thread::spawn(move || {
         let Ok(connection) = Connection::from_socket(stream) else {
@@ -105,6 +170,7 @@ pub(crate) fn started(stream: UnixStream, deactivated: Deactivated) -> Running {
         let mut method = Stub {
             told,
             deactivated,
+            answering,
             input_method: None,
             grab: None,
             keyboard: None,
@@ -112,6 +178,11 @@ pub(crate) fn started(stream: UnixStream, deactivated: Deactivated) -> Running {
             manager: None,
             keyboards: None,
             dones: 0,
+            pressed: Vec::new(),
+            typed: false,
+            control: false,
+            held_back: Some(Vec::new()),
+            handed: false,
         };
         // It runs until the session hangs up, as an input method does.
         while queue.blocking_dispatch(&mut method).is_ok() {}
@@ -200,6 +271,9 @@ impl Dispatch<ZwpInputMethodV2, ()> for Stub {
             }
             zwp_input_method_v2::Event::Done => {
                 state.dones += 1;
+                if state.answering == Answering::Regrabs && state.handed {
+                    state.grab = Some(method.grab_keyboard(handle, ()));
+                }
                 None
             }
             zwp_input_method_v2::Event::Unavailable => Some(Told::Unavailable),
@@ -208,6 +282,93 @@ impl Dispatch<ZwpInputMethodV2, ()> for Stub {
         };
         if let Some(told) = told {
             let _sent = state.told.send(told);
+        }
+    }
+}
+
+impl Stub {
+    /// The key `key`, pressed or released at `time`, of its keyboard grab,
+    /// answered as its mode says.
+    fn key(&mut self, time: u32, key: u32, pressed: bool) {
+        match self.answering {
+            Answering::Stalls => return,
+            Answering::Regrabs => {
+                self.handed = true;
+                return;
+            }
+            Answering::CatchesUp => {
+                if let Some(held_back) = &mut self.held_back {
+                    if key != CATCH_UP {
+                        held_back.push((time, key, pressed));
+                        return;
+                    }
+                    if let Some(keyboard) = &self.keyboard {
+                        for &(at, held, down) in held_back.iter() {
+                            keyboard.key(at, held, u32::from(down));
+                        }
+                    }
+                    self.held_back = None;
+                }
+                if let Some(keyboard) = &self.keyboard {
+                    keyboard.key(time, key, u32::from(pressed));
+                }
+                return;
+            }
+            Answering::Late | Answering::LateOwnTime => {
+                if pressed {
+                    self.pressed.push((key, time));
+                    return;
+                }
+                let Some(index) = self.pressed.iter().position(|&(of, _)| of == key) else {
+                    return;
+                };
+                let (_, pressed_at) = self.pressed.remove(index);
+                if key == J {
+                    if let Some(method) = &self.input_method {
+                        method.commit_string(super::wire(JAPANESE));
+                        method.commit(self.dones);
+                    }
+                } else if let Some(keyboard) = &self.keyboard {
+                    let at = if self.answering == Answering::Late {
+                        pressed_at
+                    } else {
+                        time
+                    };
+                    keyboard.key(at, key, 1);
+                    keyboard.key(time, key, 0);
+                }
+                return;
+            }
+            Answering::First => {
+                if pressed
+                    && !std::mem::replace(&mut self.typed, true)
+                    && let Some(keyboard) = &self.keyboard
+                {
+                    keyboard.key(time, key, 1);
+                }
+                return;
+            }
+            Answering::Presses => {
+                if pressed && let Some(keyboard) = &self.keyboard {
+                    keyboard.key(time, key, 1);
+                }
+                return;
+            }
+            Answering::Answers => {
+                if key == KEY_LEFTCTRL {
+                    self.control = pressed;
+                } else if key == KEY_SPACE && self.control {
+                    return;
+                }
+            }
+        }
+        if key == J {
+            if pressed && let Some(method) = &self.input_method {
+                method.commit_string(super::wire(JAPANESE));
+                method.commit(self.dones);
+            }
+        } else if let Some(keyboard) = &self.keyboard {
+            keyboard.key(time, key, u32::from(pressed));
         }
     }
 }
@@ -236,14 +397,7 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Stub {
             } => {
                 let pressed = pressed == WEnum::Value(KeyState::Pressed);
                 let _sent = state.told.send(Told::Key(key, pressed));
-                if key == J {
-                    if pressed && let Some(method) = &state.input_method {
-                        method.commit_string(super::wire(JAPANESE));
-                        method.commit(state.dones);
-                    }
-                } else if let Some(keyboard) = &state.keyboard {
-                    keyboard.key(time, key, u32::from(pressed));
-                }
+                state.key(time, key, pressed);
             }
             zwp_input_method_keyboard_grab_v2::Event::Modifiers {
                 mods_depressed,
@@ -252,6 +406,9 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Stub {
                 group,
                 ..
             } => {
+                if state.answering != Answering::Answers {
+                    return;
+                }
                 if let Some(keyboard) = &state.keyboard {
                     keyboard.modifiers(mods_depressed, mods_latched, mods_locked, group);
                 }

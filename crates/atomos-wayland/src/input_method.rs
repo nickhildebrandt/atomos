@@ -87,8 +87,15 @@ struct Inner {
     /// The count of them its last activation ended with: a commit of an
     /// older serial was made for the field before.
     activated_at: u32,
+    /// The count of them its last [`InputMethodState::supersede`] ended with,
+    /// or its activation where none came since: a commit of an older
+    /// serial answers keys the field was given without it, and is late.
+    answers_from: u32,
     /// Whether a field takes text from it now.
     active: bool,
+    /// What it was last told of the field: told again with every `done`,
+    /// which sets what it does not repeat back to nothing.
+    described: TextState,
     /// What it set and has not committed.
     pending: Sent,
     keymap: Arc<KeymapFile>,
@@ -106,7 +113,9 @@ impl Inner {
             popups: Vec::new(),
             dones: 0,
             activated_at: 0,
+            answers_from: 0,
             active: false,
+            described: TextState::default(),
             pending: Sent::default(),
             keymap,
             repeat,
@@ -119,6 +128,11 @@ impl Inner {
 pub trait InputMethodHandler {
     /// The input method committed `sent`, for the field that takes text.
     fn input_method_committed(&mut self, sent: Sent);
+
+    /// The input method committed on what it knew before the last
+    /// [`InputMethodState::supersede`]: it answers keys the field was given
+    /// without it, late, and its commit applies nothing.
+    fn input_method_answered_late(&mut self);
 
     /// An input method came: it is to be activated where a field takes
     /// text.
@@ -231,8 +245,28 @@ impl InputMethodState {
         inner.pending = Sent::default();
         inner.active = true;
         described(&method, text);
+        inner.described = text.clone();
         done(&mut inner, &method);
         inner.activated_at = inner.dones;
+        inner.answers_from = inner.dones;
+    }
+
+    /// Tells the input method active for a field what it was last told of
+    /// the field, again, and a `done`: the keys it was handed before went
+    /// to the field without it, and a commit it makes on what it knew
+    /// before this -- by the protocol's serial, the count of `done` events
+    /// it had read -- answers them late and applies nothing
+    /// ([`InputMethodHandler::input_method_answered_late`]). The field is
+    /// described again because a `done` sets what it does not repeat back
+    /// to nothing.
+    pub fn supersede(&self) {
+        let mut inner = locked(&self.inner);
+        let Some(method) = inner.method.clone().filter(|_| inner.active) else {
+            return;
+        };
+        described(&method, &inner.described);
+        done(&mut inner, &method);
+        inner.answers_from = inner.dones;
     }
 
     /// Tells the input method what the field that takes text said of
@@ -243,6 +277,7 @@ impl InputMethodState {
             return;
         };
         described(&method, text);
+        inner.described = text.clone();
         done(&mut inner, &method);
     }
 
@@ -395,6 +430,7 @@ where
         inner.active = false;
         inner.dones = 0;
         inner.activated_at = 0;
+        inner.answers_from = 0;
         inner.pending = Sent::default();
         drop(inner);
         state.input_method_arrived();
@@ -439,14 +475,21 @@ where
             // protocol's overview has the serial keep it from the next
             // field. One older than the latest `done` but not the
             // activation's answers an older description of the same field,
-            // and applies as the protocol says.
+            // and applies as the protocol says -- but where it is older than
+            // the last `supersede`, which answers keys the field had
+            // already, and is late.
             zwp_input_method_v2::Request::Commit { serial } if !data.inert => {
                 let mut inner = locked(&data.inner);
                 let sent = std::mem::take(&mut inner.pending);
                 let age = inner.dones.wrapping_sub(serial);
                 if inner.active && age <= inner.dones.wrapping_sub(inner.activated_at) {
+                    let late = age > inner.dones.wrapping_sub(inner.answers_from);
                     drop(inner);
-                    state.input_method_committed(sent);
+                    if late {
+                        state.input_method_answered_late();
+                    } else {
+                        state.input_method_committed(sent);
+                    }
                 }
             }
             // The destructor, and what an inert input method asks: passed
