@@ -641,7 +641,6 @@ dependencies = [
  "atomos-init",
  "atomos-kernel-modules",
  "atomos-modulekit",
- "atomos-netlink",
  "atomos-oci",
  "atomos-programs",
  "atomos-recipe",

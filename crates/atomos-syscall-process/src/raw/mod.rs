@@ -396,6 +396,10 @@ mod tests {
             // them -- as Python's runner did not (decision 0144's
             // amendment of 2026-12-24).
             "close_range",
+            // the build raising the sandbox's loopback through the socket
+            // the sandbox hands out, `SIOCSIFFLAGS` beside its reading twin
+            // in atomos-syscall (decision 0125; residual R5, roadmap M15.93).
+            "set_interface_flags",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
