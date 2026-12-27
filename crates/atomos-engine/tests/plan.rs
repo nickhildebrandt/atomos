@@ -234,6 +234,31 @@ fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
 }
 
 #[test]
+fn a_plan_s_modules_are_the_ones_its_configuration_asks_for_work() {
+    // Read from the plan, a machine's modules are the ones asking every
+    // module for its steps again finds: with users and without.
+    let registry = Registry::new(
+        vec![
+            Box::new(Users),
+            Box::new(Always {
+                id: "always",
+                after: &[],
+            }),
+        ],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .expect("registers");
+    let modules = |text: &str| {
+        let config = common::config(text);
+        let planned = plan::derive(&config, &registry, &nothing()).expect("a plan");
+        let asked = plan::modules(&config, &registry, &Generated::unknown()).expect("its modules");
+        assert_eq!(plan::modules_of(&planned, &registry), asked, "{text:?}");
+        asked
+    };
+    assert_ne!(modules(TWO_USERS), modules(""));
+}
+
+#[test]
 fn a_configuration_that_asks_for_nothing_plans_nothing() {
     let plan = plan::derive(&common::config(""), &with_users(1), &nothing()).expect("a plan");
     assert!(plan.is_empty());

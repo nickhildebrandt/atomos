@@ -48,7 +48,7 @@ use atomos_yaml_edit::Replacement;
 
 use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write,
-    entries_to_rotate, read, readable, recipients_of, same_recipients, taken_away, together,
+    entries_to_rotate, read, readable, recipients, same_recipients, taken_away, together,
 };
 use crate::command_line::arguments::Rehearsal;
 use crate::derived::Rotations;
@@ -198,7 +198,7 @@ pub(crate) fn made_with(
     let admin = acting(project, own)?;
     // What would refuse the key is found before its words are shown, so
     // that nobody writes a paper for nothing.
-    let listed = recipients_of(project, &before)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &vault::opened_with(project, own)?, &listed)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
@@ -229,7 +229,7 @@ pub(crate) fn made_with(
         let path = vault::beside(project);
         let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         let mut opened = vault::opened_with(project, own)?;
-        same_recipients(project, &opened, &recipients_of(project, &before)?)?;
+        same_recipients(project, &opened, &recipients(project, &before)?)?;
         readable(project, &changed)?;
         opened.admit(&record.key)?;
         opened.anchored(&vault::anchor_for(project, &changed)?)?;
@@ -335,7 +335,7 @@ pub(crate) fn rotated_with(
     let mut recorded = Recorded::of(&before);
     let admin = acting(project, own)?;
     let old = atomos_config::schema::recovery::read(&display, recovery)?;
-    let listed = recipients_of(project, &before)?;
+    let listed = recipients(project, &before)?;
     same_recipients(project, &vault::opened_with(project, own)?, &listed)?;
     let authority = Administrator::signed(&own.public()?.fingerprint());
     let ceremony = Ceremony::replace(&authority, WORDS).context("making the recovery key")?;
@@ -381,7 +381,7 @@ pub(crate) fn rotated_with(
         let path = vault::beside(project);
         let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
         let opened = vault::opened_with(project, own)?;
-        let listed = recipients_of(project, &before)?;
+        let listed = recipients(project, &before)?;
         same_recipients(project, &opened, &listed)?;
         readable(project, &changed)?;
         let keys = replaced(
@@ -665,7 +665,7 @@ pub(crate) fn admitted(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
     let mut opened = vault::opened_with(project, recovery_key.key())?;
-    same_recipients(project, &opened, &recipients_of(project, &before)?)?;
+    same_recipients(project, &opened, &recipients(project, &before)?)?;
     if appointment.rights.is_full() {
         opened.admit(&entry.key)?;
     }
