@@ -76,7 +76,7 @@ pub(crate) const CGO: &str = "cgo";
 pub struct Program {
     /// The main package, as `go build` takes it: `./cmd/server` -- a
     /// directory of the release after `./`, so never one of its options
-    /// ([`package_directory`]).
+    /// (the reading checks it).
     pub package: Word,
     /// The file the build makes, in the build directory's `bin`.
     pub name: Word,

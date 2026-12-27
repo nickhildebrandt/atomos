@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cryptography::tls::admission::{Admission, Admitted};
-use atomos_cryptography::tls::{Receiver, Uninterrupted};
+use atomos_cryptography::tls::{Receiver, Stream, Uninterrupted};
 use atomos_journal::message::update;
 use atomos_journal::{Priority, say};
 use atomos_syscall_process::locked::{Locked, Untaken};
@@ -296,20 +296,7 @@ fn serving<S: Read + Write + Bounded>(
     if principal == push::report_principal(&name) {
         let socket = machine.path(crate::program::REPORTED_AT);
         let report = reported(&socket)?;
-        // Closed as TLS closes a connection once the whole report is
-        // written, and only then: a report cut short reads to the
-        // administrator as one (decision 0261, amended 2026-12-23).
-        match tls.write_all(&report).and_then(|()| tls.flush()) {
-            Ok(()) => tls.close(),
-            Err(error) => say(
-                Priority::Notice,
-                &update::REPORT_CUT_SHORT,
-                format_args!(
-                    "{administrator} at {peer} asked for the report, and went: {}",
-                    atomos_error::said(&error)
-                ),
-            ),
-        }
+        report_written(tls, &report, &format!("{administrator} at {peer}"));
         return Ok(());
     }
     let free = machine.free_slot()?;
@@ -352,6 +339,24 @@ fn serving<S: Read + Write + Bounded>(
         ),
     }
     Ok(())
+}
+
+/// Writes `report` over `tls` to `who`, the administrator who asked for it,
+/// and closes the connection as TLS closes one once the whole report is
+/// written, and only then: a report cut short reads to the administrator as
+/// one (decision 0261, amended 2026-12-23).
+fn report_written<S: Read + Write>(mut tls: Stream<S>, report: &[u8], who: &str) {
+    match tls.write_all(report).and_then(|()| tls.flush()) {
+        Ok(()) => tls.close(),
+        Err(error) => say(
+            Priority::Notice,
+            &update::REPORT_CUT_SHORT,
+            format_args!(
+                "{who} asked for the report, and went: {}",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
 }
 
 /// The longest name of an administrator read back from the lock: a name the
