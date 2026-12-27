@@ -111,6 +111,7 @@ mod service_manager;
 mod settling;
 mod signer;
 mod sockets;
+mod sources;
 mod ssh;
 mod systemd;
 mod taken;
