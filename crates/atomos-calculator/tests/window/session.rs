@@ -16,13 +16,13 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
 
-use super::{fresh_settings, keyed, on, registered, said, scratch, settled, toasted, until};
+use super::{drained, fresh_settings, keyed, on, registered, said, scratch, toasted, until};
 
 /// A window of the application kept in `session`, presented.
 fn kept_window(session: &Session) -> Window {
     let window = Window::new(&registered(), &fresh_settings(), session);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -55,7 +55,7 @@ pub(crate) fn written_and_reopened() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.set_view(View::Scientific);
     window.set_default_size(800, 600);
-    settled();
+    drained();
     until("both tabs are written", || {
         on_file(&file)
             .first()
@@ -75,7 +75,7 @@ pub(crate) fn written_and_reopened() {
         atomos_calculator_model::workspace::view::View::Scientific
     );
     window.destroy();
-    settled();
+    drained();
     let (reopened, was_kept) =
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
     assert!(was_kept);
@@ -92,7 +92,7 @@ pub(crate) fn written_and_reopened() {
         "the variable is restored"
     );
     reopened.destroy();
-    settled();
+    drained();
 }
 
 /// A window closed among others leaves the session; the last one closed
@@ -110,11 +110,11 @@ pub(crate) fn closed_windows() {
     // it is written after it.
     first.close();
     third.close();
-    settled();
+    drained();
     written(&session);
     assert_eq!(on_file(&file).len(), 1, "the closed windows left");
     second.close();
-    settled();
+    drained();
     written(&session);
     assert_eq!(on_file(&file).len(), 1, "the last window stayed");
     let fifth = kept_window(&session);
@@ -125,7 +125,7 @@ pub(crate) fn closed_windows() {
     assert_eq!(on_file(&file).len(), 2, "quitting keeps every window");
     fifth.close();
     fourth.close();
-    settled();
+    drained();
     written(&session);
     assert_eq!(on_file(&file).len(), 2, "closing as it quits keeps them");
     std::fs::write(&file, "an older state\n").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -145,7 +145,7 @@ pub(crate) fn closed_by_its_tab() {
     keyed(&window, "7+7=");
     WidgetExt::activate_action(&window, "win.close-tab", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     written(&session);
     assert!(!window.is_visible());
     let kept = on_file(&file);
@@ -176,7 +176,7 @@ pub(crate) fn set_aside() {
     until("the session is written anew", || on_file(&file).len() == 1);
     written(&session);
     window.destroy();
-    settled();
+    drained();
     std::fs::write(&file, "nor this\n").unwrap_or_else(|error| panic!("{}", said(&error)));
     let (window, _) =
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
@@ -191,7 +191,7 @@ pub(crate) fn set_aside() {
         "the file set aside first is kept"
     );
     window.destroy();
-    settled();
+    drained();
     assert!(matches!(
         Session::detached().restore(),
         Restored::Windows(windows) if windows.is_empty()
@@ -220,7 +220,7 @@ pub(crate) fn refused() {
         Some("nor this\n".to_owned())
     );
     window.destroy();
-    settled();
+    drained();
 }
 
 /// A write that fails is said in a toast and in the journal, and the next
@@ -249,7 +249,7 @@ pub(crate) fn unsaved() {
     journal::passed_over();
     permitted(directory.path(), 0o500);
     window.close();
-    settled();
+    drained();
     written(&session);
     let unshown = journal::awaited(failed_write);
     assert_eq!(unshown.priority(), Priority::Warning);
@@ -269,7 +269,7 @@ pub(crate) fn launched() {
     let shown = application::launched(&registered(), &settings, &Session::detached(), true);
     assert_eq!(shown.sheets().len(), 2);
     open.destroy();
-    settled();
+    drained();
     let directory = scratch("session-");
     let file = directory.path().join("windows");
     let session = Session::kept_in(file.clone());
@@ -277,9 +277,9 @@ pub(crate) fn launched() {
     until("the window is written", || on_file(&file).len() == 1);
     written(&session);
     window.destroy();
-    settled();
+    drained();
     let restored = application::launched(&registered(), &settings, &Session::kept_in(file), true);
     assert_eq!(restored.sheets().len(), 2, "the kept tab and a new one");
     restored.destroy();
-    settled();
+    drained();
 }

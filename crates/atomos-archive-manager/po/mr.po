@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr "नवीन संग्रह (_N)"
 
-msgid "_Open…"
-msgstr "उघडा (_O)..."
+msgid "_Open"
+msgstr "उघडा (_O)"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "यासह उघडा (_O)..."
+msgid "_Open With"
+msgstr "यासह उघडा (_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "प्राप्त करा (_E)…"
-
-msgid "_Rename…"
-msgstr "पुनःनामांकन (_R)..."
+msgid "_Rename"
+msgstr "नाव बदला(_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "राहुल भालेराव; संदिप शेडमाके, 2008, 2009; संदिप शेडमाके, 2009, 2010."
+
+msgid "Print version information and exit"
+msgstr "शो आवृत्ती"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कळफलक शार्टकट्स"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
 
 msgid "_Preferences"
 msgstr ""
@@ -348,9 +380,6 @@ msgstr "विना निश्चितता लक्ष्य संचय
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "कार्य पूर्णत्वला सूचीत करण्यासाठी सूचना प्रणालीचा वापर करा"
-
-msgid "Show version"
-msgstr "शो आवृत्ती"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -537,9 +566,6 @@ msgstr "नवीन फाइल नाव (_N):"
 msgid "_New folder name:"
 msgstr "नवीन फोल्डर नाव (_N):"
 
-msgid "_Rename"
-msgstr "नाव बदला(_R)"
-
 msgid "Save"
 msgstr "साठवा"
 
@@ -646,26 +672,6 @@ msgstr "आर्काइव्ह उघडा (_O)"
 
 msgid "Archive not found"
 msgstr "संग्रह आढळले नाही"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

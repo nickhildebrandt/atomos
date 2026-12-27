@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Dokument je obnovljen"
 msgid "Unsaved document has been restored."
 msgstr "Nespremljeni dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "_Spremi kao…"
+msgid "Save _As"
+msgstr "_Spremi kao"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Promjene skice su obnovljene"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nespremljene promjene u dokumentu su obnovljene."
 
-msgid "_Discard…"
-msgstr "_Odbaci…"
+msgid "_Discard"
+msgstr "_Odbaci"
 
-msgid "_Save…"
-msgstr "_Spremi…"
+msgid "_Save"
+msgstr "_Spremi"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,22 +300,31 @@ msgstr ""
 msgid "Document Properties"
 msgstr ""
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
 msgid "_New Window"
 msgstr "_Novi prozor"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Spremi"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Pretraži/Zamijeni…"
+msgid "_Find/Replace"
+msgstr "_Pretraži/Zamijeni"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "Launchpad Contributions:\n"
 "  gogo https://launchpad.net/~trebelnik-stefina"
+
+msgid "Print version information and exit"
+msgstr "Prikaži informaciju inačice i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
 
 msgid "_Preferences"
 msgstr ""
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Prikaži informaciju inačice i izađi"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -672,9 +704,6 @@ msgstr "_Odustani"
 msgid "_Clear All"
 msgstr ""
 
-msgid "_Discard"
-msgstr "_Odbaci"
-
 msgid "_Discard All"
 msgstr "_Odbaci sve"
 
@@ -700,10 +729,6 @@ msgstr "Otvori dokument"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zatvori dokument"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -768,10 +793,6 @@ msgstr "Potraži dokument po nazivu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Pretraži/Zamijeni"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -850,10 +871,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponovi prijašnju naredbu"
 
@@ -900,18 +917,6 @@ msgstr "Odaberi trenutni redak"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabir"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

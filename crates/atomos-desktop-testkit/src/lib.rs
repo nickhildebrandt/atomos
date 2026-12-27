@@ -5,8 +5,9 @@
 //! headless Wayland [`display`] and a private session bus, and runs the tests
 //! again in a child process that sees nothing of the machine's own session --
 //! its environment written whole, its settings in memory, its fonts pinned --
-//! on the one thread GTK was started on, whose [`main_loop`] a test turns
-//! until what it waits for holds, woken by the dispatch that brings it. In
+//! on the one thread GTK was started on, whose main loop a test turns
+//! until what it waits for has happened, woken by the dispatch that brings
+//! it -- the one event-driven [`wait`] of every window test. In
 //! it a widget's rendering is held to its reference [`picture`], its
 //! [`accessibility`] tree is read and asserted, a label [`colour`] measured
 //! as drawn against libadwaita's and by its contrast, an app's
@@ -22,15 +23,18 @@
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
-//! asserts the list empty: its primary [`menu`], its [`keys`], its
+//! asserts the list empty: its primary [`menu`], every command's
+//! [`label`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
 //! smallest size with nothing GTK [`warnings`] of -- its page of the
-//! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
+//! [`manual`], its long work's [`operations`] indicator, its [`sidebar`]
+//! and its panes beside the content ([`utility_pane`]),
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); its [`activation`], by which
 //! every launcher reaches it on the bus; and the [`properties`] it
-//! declares, each change of its live objects told once. Every app makes them all in one
-//! call, [`conformance`].
+//! declares, each change of its live objects told once. Every app makes
+//! them all in one call, [`conformance`], and holds its main window to the
+//! size it was closed at ([`window_state`]).
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
@@ -47,9 +51,9 @@ pub mod display;
 pub mod harness;
 pub mod journal;
 pub mod keys;
+pub mod label;
 pub mod layout;
 pub mod location;
-pub mod main_loop;
 pub mod manual;
 pub mod menu;
 pub mod motion;
@@ -60,6 +64,9 @@ pub mod session;
 pub mod sidebar;
 pub mod translations;
 pub mod typing;
+pub mod utility_pane;
+pub mod wait;
 pub mod warnings;
+pub mod window_state;
 
 mod widgets;

@@ -64,8 +64,8 @@ msgstr "_Taglia"
 msgid "_Copy"
 msgstr "_Copia"
 
-msgid "Rena_me…"
-msgstr "Rino_mina…"
+msgid "Rena_me"
+msgstr "Rino_mina"
 
 msgid "Mo_ve to Trash"
 msgstr "Sposta _nel cestino"
@@ -73,8 +73,8 @@ msgstr "Sposta _nel cestino"
 msgid "_Restore From Trash"
 msgstr "_Ripristina dal cestino"
 
-msgid "_Delete Permanently…"
-msgstr "Elimina _definitivamente…"
+msgid "_Delete Permanently"
+msgstr "Elimina _definitivamente"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nuova carte_lla…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Nuova carte_lla"
 
 msgid "_Paste"
 msgstr "_Incolla"
@@ -91,8 +97,8 @@ msgstr "_Incolla"
 msgid "Select _All"
 msgstr "_Seleziona tutto"
 
-msgid "Empty _Trash…"
-msgstr "Sv_uota cestino…"
+msgid "Empty _Trash"
+msgstr "Sv_uota cestino"
 
 msgid "Files"
 msgstr "File"
@@ -118,8 +124,11 @@ msgstr "Vista ad elenco"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Svuota cestino…"
+msgid "_Empty Trash"
+msgstr "_Svuota cestino"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Vista contenuto"
@@ -147,6 +156,41 @@ msgstr ""
 "  * Pier Luigi Fiorini\n"
 "  * Christopher R. Gabriel\n"
 "  * i revisori del Translator Project http://www.linux.it/tp/"
+
+msgid "Print version information and exit"
+msgstr "Mostra la versione del programma."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra o la scheda"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
 
 msgid "_Preferences"
 msgstr "Preferen_ze"
@@ -253,9 +297,6 @@ msgstr "Accede ai file e li organizza"
 
 msgid "_About Files"
 msgstr "I_nformazioni su File"
-
-msgid "Show the version of the program."
-msgstr "Mostra la versione del programma."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -438,9 +479,6 @@ msgstr "Svuotare il cestino?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Tutti gli oggetti nel cestino verranno eliminati in modo definitivo"
 
-msgid "Empty _Trash"
-msgstr "Sv_uota cestino"
-
 msgid "Emptying Trash"
 msgstr "Svuotamento del cestino"
 
@@ -461,9 +499,64 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Applicazione"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -588,26 +681,6 @@ msgstr "Cerca nella cartella attuale"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nuova finestra"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Chiude la finestra o la scheda"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Scorciatoie"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Esce"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "I nomi dei file non possono contenere «/»"

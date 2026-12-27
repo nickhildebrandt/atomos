@@ -15,6 +15,7 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/camera"
 identifier = "de.ts13.atomos.Camera"
+<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -30,7 +31,13 @@ libraries = [
     "libgtk-4.so.1",
     "libm.so.6",
 ]
+||||||| 9cf6fc58702b
+=======
+# GStreamer, its core and base libraries.
+packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
+>>>>>>> caa90019f4
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -81,8 +88,6 @@ atomos-journal = { workspace = true }
 atomos-microphones = { workspace = true }
 # The QR codes the viewfinder shows, read in the code mode (decision 0265).
 atomos-qr = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 # Whether the compositor takes DMA-BUFs (`zwp_linux_dmabuf_v1`, `wl_drm`):
 # where it does not, Mesa draws the window with the processor, and the
 # journal's line says so.

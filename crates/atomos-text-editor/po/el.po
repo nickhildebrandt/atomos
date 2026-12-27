@@ -79,8 +79,8 @@ msgstr "Εντοπίστηκαν μη έγκυροι χαρακτήρες"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Παρουσιάστηκε σφάλμα μετατροπής κωδικοποίησης, οπότε χρησιμοποιήθηκε ένας εφεδρικός χαρακτήρας."
 
-msgid "Change _Encoding…"
-msgstr "Αλλαγή _κωδικοποίησης…"
+msgid "Change _Encoding"
+msgstr "Αλλαγή _κωδικοποίησης"
 
 msgid "File Has Changed on Disk"
 msgstr "Το αρχείο άλλαξε στον δίσκο"
@@ -97,8 +97,8 @@ msgstr "Επαναφέρθηκε το έγγραφο"
 msgid "Unsaved document has been restored."
 msgstr "Έγινε επαναφορά του μη αποθηκευμένου εγγράφου."
 
-msgid "Save _As…"
-msgstr "Αποθή_κευση ως…"
+msgid "Save _As"
+msgstr "Αποθή_κευση ως"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Επαναφορά αλλαγών προχείρου"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Οι μη αποθηκευμένες αλλαγές στο έγγραφο έχουν αποκατασταθεί."
 
-msgid "_Discard…"
-msgstr "Απόρρι_ψη…"
+msgid "_Discard"
+msgstr "_Απόρριψη"
 
-msgid "_Save…"
-msgstr "_Αποθήκευση…"
+msgid "_Save"
+msgstr "_Αποθήκευση"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Ταίριασμα μόνο με ολόκληρη _λέξη"
 msgid "Clear Entry"
 msgstr "Εκκαθάριση εισόδου"
 
-msgid "Open a Document"
-msgstr "Άνοιγμα εγγράφου"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Νέο κενό αρχείο"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Κυρίως μενού"
 msgid "Document Properties"
 msgstr "Ιδιότητες εγγράφου"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Άνοιγμα εγγράφου"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Δημιουργήστε ένα νέο έγγραφο (Ctrl+N) ή ανοίξτε ένα υπάρχον (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Νέο κενό αρχείο"
+
 msgid "_New Window"
 msgstr "_Νέο παράθυρο"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Αποθήκευση"
+msgid "_Discard Changes"
+msgstr "_Απόρριψη αλλαγών"
 
-msgid "_Discard Changes…"
-msgstr "_Απόρριψη αλλαγών…"
+msgid "_Find/Replace"
+msgstr "_Εύρεση/Αντικατάσταση"
 
-msgid "_Find/Replace…"
-msgstr "_Εύρεση/Αντικατάσταση…"
-
-msgid "_Print…"
-msgstr "_Εκτύπωση…"
+msgid "_Print"
+msgstr "_Εκτύπωση"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -349,6 +349,41 @@ msgstr ""
 "\n"
 "Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
 "http://gnome.gr/"
+
+msgid "Print version information and exit"
+msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Εμφάνιση συντομεύσεων πληκτρολογίου"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Εμφάνιση προτιμήσεων"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Κλείσιμο παραθύρου"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Κλείσιμο εγγράφου"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Έξοδος"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
-
 msgid "Reset Zoom"
 msgstr "Επαναφορά εστίασης"
 
@@ -670,9 +702,6 @@ msgstr "_Ακύρωση"
 msgid "_Clear All"
 msgstr "_Εκκαθάριση όλων"
 
-msgid "_Discard"
-msgstr "_Απόρριψη"
-
 msgid "_Discard All"
 msgstr "_Απόρριψη όλων"
 
@@ -698,10 +727,6 @@ msgstr "Αναζήτηση για άνοιγμα εγγράφου"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Κλείσιμο εγγράφου"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Εύρεση αρχείων κατά όνομα"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Εύρεση/Αντικατάσταση"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Γενικά"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Επανάληψη προηγούμενης εντολής"
 
@@ -898,18 +915,6 @@ msgstr "Επιλογή τρέχουσας γραμμής"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Επιλογές"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Εμφάνιση βοήθειας"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Εμφάνιση συντομεύσεων πληκτρολογίου"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Εμφάνιση προτιμήσεων"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

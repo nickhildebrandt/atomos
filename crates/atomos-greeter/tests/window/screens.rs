@@ -9,10 +9,10 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::translation::bind_or_warn;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
 use atomos_greeter::messages::DOMAIN;
-use atomos_greeter::program::translate_from;
 use atomos_greeter::window::{self, BACK_KEY, GROUP, Window};
 use atomos_greeter_model::conversation::{Entry, Line, Page, Screen, Shown};
 use atomos_greeter_model::people::Person;
@@ -20,7 +20,7 @@ use atomos_greeter_model::text;
 use serde_json::json;
 
 use crate::fakes::{Rig, fixed_clock, password, styled};
-use crate::{accessible, pictured, settled, until};
+use crate::{accessible, drained, pictured, until};
 
 pub(crate) fn screen_tests() -> Vec<Test> {
     vec![
@@ -84,7 +84,7 @@ fn showing(screen: &Screen) -> Window {
     ]);
     window.present();
     window.show(screen);
-    settled();
+    drained();
     window
 }
 
@@ -128,7 +128,7 @@ fn the_greeter_in_german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    translate_from(compiled.path());
+    bind_or_warn(DOMAIN, compiled.path());
     let _english = English;
     let window = showing(&alice_with(Line {
         warning: true,
@@ -147,7 +147,10 @@ struct English;
 
 impl Drop for English {
     fn drop(&mut self) {
-        translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+        bind_or_warn(
+            DOMAIN,
+            Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY),
+        );
     }
 }
 
@@ -247,7 +250,7 @@ fn a_window_without_a_greeter_does_nothing() {
         text: Shown::Said("Welcome".to_owned()),
     }));
     window.prompt().back_button().emit_clicked();
-    settled();
+    drained();
     assert_eq!(window.page().as_deref(), Some("prompt"));
     assert!(
         !window

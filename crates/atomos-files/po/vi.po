@@ -64,8 +64,8 @@ msgstr "Cắ_t"
 msgid "_Copy"
 msgstr "_Sao chép"
 
-msgid "Rena_me…"
-msgstr "Đổ_i tên…"
+msgid "Rena_me"
+msgstr "Đổ_i tên"
 
 msgid "Mo_ve to Trash"
 msgstr "Cho _vào “Thùng rác”"
@@ -73,8 +73,8 @@ msgstr "Cho _vào “Thùng rác”"
 msgid "_Restore From Trash"
 msgstr "_Hoàn lại từ thùng rác"
 
-msgid "_Delete Permanently…"
-msgstr "_Xóa vĩnh viễn…"
+msgid "_Delete Permanently"
+msgstr "_Xóa vĩnh viễn"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Thư _mục mới…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Thư _mục mới"
 
 msgid "_Paste"
 msgstr "_Dán"
@@ -91,8 +97,8 @@ msgstr "_Dán"
 msgid "Select _All"
 msgstr "Chọn _tất cả"
 
-msgid "Empty _Trash…"
-msgstr "Đổ rác đi…"
+msgid "Empty _Trash"
+msgstr "Đổ _rác"
 
 msgid "Files"
 msgstr "Tập tin"
@@ -118,8 +124,11 @@ msgstr "Xem kiểu liệt kê"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Dọn Thùng rác…"
+msgid "_Empty Trash"
+msgstr "Dọn Thùng rác"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Xem nội dung"
@@ -141,6 +150,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
+
+msgid "Print version information and exit"
+msgstr "Hiển thị phiên bản của chương trình."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Đóng cửa sổ hoặc thẻ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
 
 msgid "_Preferences"
 msgstr "Tù_y chỉnh"
@@ -243,9 +287,6 @@ msgstr "Truy cập và sắp xếp tập tin"
 
 msgid "_About Files"
 msgstr "_Giới thiệu"
-
-msgid "Show the version of the program."
-msgstr "Hiển thị phiên bản của chương trình."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -421,9 +462,6 @@ msgstr "Dọn thùng rác?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn"
 
-msgid "Empty _Trash"
-msgstr "Đổ _rác"
-
 msgid "Emptying Trash"
 msgstr "Đang làm trống thùng rác"
 
@@ -443,9 +481,62 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Ứng dụng"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -570,26 +661,6 @@ msgstr "Tìm kiếm trong thư mục hiện tại"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Cửa sổ mới"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Đóng cửa sổ hoặc thẻ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Phím tắt"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hiển thị trợ giúp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Thoát"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Tên tập tin không được phép chứa ký tự “/”"

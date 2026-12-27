@@ -180,6 +180,10 @@ mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
+// The power service on systemd's socket, started at boot and by a call
+// (decision 0202, roadmap M12.50).
+#[path = "qemu/power.rs"]
+mod power;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).
@@ -283,7 +287,6 @@ use acceptance::rights::{
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::{on_the_esp, said_whole};
 use acceptance::threats::refused_and_let_through;
-use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
@@ -740,12 +743,27 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         Display::for_screen(true),
         user_network(),
     );
+<<<<<<< 0f483eae02
     // Its one start's, every answer its summary counts read; systemd reached
     // its target before the daemon, which starts after it, answered.
     let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
+||||||| 9cf6fc58702b
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+=======
+    // Its claims told before anything is asked of its page: one of them
+    // stops the kiosk's session and starts it anew.
+    let told = machine.claims_told();
+    it_handed_over(&plain(told.said()));
+    let said = plain(&machine.until(
+        &["Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+>>>>>>> caa90019f4
 
-    it_handed_over(&said);
     // systemd greets with the system's name, atomos's (M24.56); the
     // display's description is the machine's name for a person.
     let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
@@ -809,7 +827,9 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // the program, an account of its own in a PID namespace of its own,
     // can neither stop the compositor nor end its session; the compositor
     // killed comes back with its program, and so does a compositor stopped,
-    // by systemd's watchdog; and the screen blanks when it is told to and
+    // by systemd's watchdog; the workload killed whole, the session comes
+    // back and the console's holder is the same run and process throughout;
+    // and the screen blanks when it is told to and
     // wakes to a key. How long
     // its first frame took, from the kernel's start and from power-on, and
     // how large the image is, said for the report. What it asks of the
@@ -822,15 +842,16 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
         no_key_leads_out, nothing_but_the_program, reachable, running,
         the_administrator_s_refused_key_leaves_the_screen_alone,
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
-        the_screen_blanks_and_wakes,
+        the_screen_blanks_and_wakes, the_workload_killed_leaves_the_holder,
     };
     let workspace = workspace();
-    let kiosk = a_kiosk_of_one_program(&workspace);
-    let (kernel, power) = first_frame(&kiosk);
+    let powered_on = a_kiosk_of_one_program(&workspace);
+    let (kernel, power) = first_frame(&powered_on);
     println!(
         "the program's first frame: {kernel:?} after the kernel started, {power:?} after \
        power-on"
     );
+    let kiosk = powered_on.session();
     reachable(&kiosk);
     it_came_up(&kiosk);
     the_program_fills_the_screen(&kiosk, "the kiosk as it starts");
@@ -844,6 +865,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     the_program_cannot_reach_the_compositor(&kiosk, &now);
     let now = a_compositor_killed_comes_back(&kiosk, &now);
     let now = a_stalled_compositor_comes_back(&kiosk, &now);
+    let now = the_workload_killed_leaves_the_holder(&kiosk, &now);
     the_screen_blanks_and_wakes(&kiosk, &now);
     it_sent_to_the_host_alone(&kiosk);
 }
@@ -1905,49 +1927,6 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
     );
-}
-
-// --- the pairwise variants ---------------------------------------------------
-
-#[test]
-fn a_pairwise_variant_holds_every_claim_it_makes() {
-    // Round 14's A1: the schema's blocks a factor each, in rows that hold
-    // every pair of levels of every two -- each a configuration a build
-    // takes, which the modules' tests build in process. Booted here as
-    // `atomos test` boots a configuration, its claims asked from inside and
-    // from every network: one a merge, a different one each day, and every
-    // one in the release tier, disturbed besides. What `atomos test` cannot
-    // boot yet says why.
-    let at = workspace();
-    let named: Vec<_> = atomos_testkit::variants::rows()
-        .into_iter()
-        .map(|variant| {
-            let name = variant.name.clone();
-            (variant, name)
-        })
-        .collect();
-    let chosen = to_boot(named);
-    assert!(!chosen.is_empty(), "no variant to boot");
-    let queue = std::sync::Mutex::new(chosen.into_iter());
-    let failed = std::sync::Mutex::new(Vec::new());
-    let at_once = if release_tier() { VARIANTS_AT_ONCE } else { 1 };
-    std::thread::scope(|scope| {
-        for _ in 0..at_once {
-            scope.spawn(|| {
-                loop {
-                    let next = queue.lock().expect("nothing else holds it").next();
-                    let Some((variant, name)) = next else {
-                        break;
-                    };
-                    if let Err(why) = booted(&at, &variant, &name) {
-                        failed.lock().expect("nothing else holds it").push(why);
-                    }
-                }
-            });
-        }
-    });
-    let failed = failed.into_inner().expect("nothing else holds it");
-    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
 /// The prober's card on a project's wire, as the test world's plan draws

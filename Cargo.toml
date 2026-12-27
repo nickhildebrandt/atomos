@@ -41,6 +41,7 @@ members = [
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
+    "crates/atomos-backup-moment",
     "crates/atomos-recipe",
     "crates/atomos-release-index",
     "crates/atomos-yaml",
@@ -57,7 +58,8 @@ members = [
     "crates/atomos-openapi",
     "crates/atomos-ecmascript-pattern",
     "crates/atomos-palette",
-    "crates/atomos-label-colour",
+    "crates/atomos-monitor",
+    "crates/atomos-display-scale",
     "crates/atomos-xtask",
     "crates/atomos-ci",
     "crates/atomos-conformance",
@@ -242,10 +244,16 @@ members = [
     "crates/atomos-pam",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
+<<<<<<< 0f483eae02
     "crates/atomos-git-configuration",
     "crates/atomos-suite-report",
     "crates/atomos-operations",
     "crates/atomos-user-database",
+||||||| 9cf6fc58702b
+=======
+    "crates/atomos-desktop-entry",
+    "crates/atomos-statistics",
+>>>>>>> caa90019f4
     "crates/atomos-system-clock",
     "crates/atomos-status",
     "crates/atomos-diff",
@@ -600,6 +608,7 @@ atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-multiprecision = { path = "crates/atomos-multiprecision", version = "0.1.0" }
 atomos-giac = { path = "crates/atomos-giac", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
+atomos-backup-moment = { path = "crates/atomos-backup-moment", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
@@ -675,12 +684,13 @@ atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
-atomos-label-colour = { path = "crates/atomos-label-colour", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
 atomos-openapi = { path = "crates/atomos-openapi", version = "0.1.0" }
 atomos-ecmascript-pattern = { path = "crates/atomos-ecmascript-pattern", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
+atomos-monitor = { path = "crates/atomos-monitor", version = "0.1.0" }
+atomos-display-scale = { path = "crates/atomos-display-scale", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
@@ -691,8 +701,14 @@ atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
+<<<<<<< 0f483eae02
 atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
 atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0" }
+||||||| 9cf6fc58702b
+=======
+atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
+atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
+>>>>>>> caa90019f4
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a

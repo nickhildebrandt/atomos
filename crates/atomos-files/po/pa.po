@@ -64,7 +64,7 @@ msgstr "ਕੱਟੋ(_t)"
 msgid "_Copy"
 msgstr "ਕਾਪੀ ਕਰੋ(_C)"
 
-msgid "Rena_me…"
+msgid "Rena_me"
 msgstr "…ਨਾਂ ਬਦਲੋ(_m)"
 
 msgid "Mo_ve to Trash"
@@ -73,7 +73,7 @@ msgstr "ਰੱਦੀ ਵਿੱਚ ਭੇਜੋ(_v)"
 msgid "_Restore From Trash"
 msgstr "ਰੱਦੀ ਵਿੱਚੋਂ ਮੁੜ-ਸਟੋਰ ਕਰੋ(_R)"
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr "…ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਓ(_D)"
 
 msgid "_Star"
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "ਨਵਾਂ ਫੋਲਡਰ(_F)…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "ਨਵਾਂ ਫੋਲਡਰ(_F)"
 
 msgid "_Paste"
 msgstr "ਚੇਪੋ(_P)"
@@ -91,8 +97,8 @@ msgstr "ਚੇਪੋ(_P)"
 msgid "Select _All"
 msgstr "ਸਭ ਚੁਣੋ(_A)"
 
-msgid "Empty _Trash…"
-msgstr "…ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
+msgid "Empty _Trash"
+msgstr "ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
 
 msgid "Files"
 msgstr "ਫ਼ਾਇਲਾਂ"
@@ -118,8 +124,11 @@ msgstr "ਲਿਸਟ ਝਲਕ"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "…ਰੱਦੀ ਨੂੰ ਖਾਲੀ ਕਰੋ(_E)"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "ਸਮੱਗਰੀ ਵੇਖੋ"
@@ -143,6 +152,41 @@ msgid "translator-credits"
 msgstr ""
 "ਅਮਨਪਰੀਤ ਸਿੰਘ ਆਲਮ (A S Alam) ੨੦੦੪-੨੦੨੪\n"
 "Punjabi OpenSource Team www.punlinux.org"
+
+msgid "Print version information and exit"
+msgstr "ਪਰੋਗਰਾਮ ਦਾ ਵਰਜਨ ਵੇਖੋ।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਨੂੰ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
 
 msgid "_Preferences"
 msgstr "ਪਸੰਦਾਂ(_P)"
@@ -249,9 +293,6 @@ msgstr "ਫ਼ਾਇਲਾਂ ਲਈ ਪਹੁੰਚ ਅਤੇ ਇੰਤਜ਼ਾਮ"
 
 msgid "_About Files"
 msgstr "ਫ਼ਾਇਲਾਂ ਬਾਰੇ(_A)"
-
-msgid "Show the version of the program."
-msgstr "ਪਰੋਗਰਾਮ ਦਾ ਵਰਜਨ ਵੇਖੋ।"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -434,9 +475,6 @@ msgstr "ਰੱਦੀ ਨੂੰ ਖਾਲੀ ਕਰਨਾ ਹੈ?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ਰੱਦੀ 'ਚੋਂ ਸਭ ਆਈਟਮਾਂ ਨੂੰ ਪੱਕੇ ਤੌਰ ਉੱਤੇ ਹਟਾਇਆ ਜਾਵੇਗਾ"
 
-msgid "Empty _Trash"
-msgstr "ਰੱਦੀ ਖਾਲੀ ਕਰੋ(_T)"
-
 msgid "Emptying Trash"
 msgstr "ਰੱਦੀ ਖਾਲੀ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ"
 
@@ -457,8 +495,63 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -583,26 +676,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

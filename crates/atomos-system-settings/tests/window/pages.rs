@@ -4,7 +4,8 @@
 //! the power modes chosen and asked of the power service, a change it
 //! refuses said, the wired networks, the date and its time zone and clock
 //! format, the machine's layouts, System and About, the pages that wait
-//! for their service, and a service that does not answer and then comes.
+//! for their service, and a service that is not there, or that its socket
+//! starts for the page's call.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -24,8 +25,8 @@ use atomos_varlink::message::Reply;
 
 use super::services::reply;
 use super::{
-    Buses, MOMENT, NOW, Place, Service, act, descendants, drawn_and_named, fresh_interface,
-    fresh_settings, nowhere, scratch, settled, texts, until, window_on,
+    Buses, MOMENT, NOW, Place, Service, act, descendants, drained, drawn_and_named,
+    fresh_interface, fresh_settings, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -39,6 +40,10 @@ pub(crate) fn pages_tests() -> Vec<Test> {
             silent,
         ),
         Test::new("the_network_page_shows_the_wired_networks", network),
+        Test::new(
+            "a_network_on_a_card_without_a_carrier_says_its_cable_is_unplugged_in_the_person_s_language",
+            network_unplugged,
+        ),
         Test::new(
             "a_network_stream_of_another_lineage_is_subscribed_to_again",
             network_resubscribed,
@@ -180,7 +185,7 @@ fn power() {
     let counted = told.clone();
     let handler = window.connect_power_profile_notify(move |_| counted.set(counted.get() + 1));
     window.set_power_profile("balanced");
-    settled();
+    drained();
     assert_eq!(told.get(), 0);
     window.disconnect(handler);
     window.destroy();
@@ -302,7 +307,8 @@ const SNAPSHOT: &str = r#"{"generation": 7, "lineage": "aa", "snapshot": true, "
     {"kind": "network", "key": "lab & test", "generation": 4,
      "network": {"name": "lab & test", "link": "enp2s0", "configured": false, "addresses": []}},
     {"kind": "link", "key": "enp2s0", "generation": 4,
-     "link": {"name": "enp2s0", "up": false, "state": "held"}}
+     "link": {"name": "enp2s0", "kind": "ethernet", "up": false, "carrier": false,
+              "state": "held"}}
 ]}"#;
 
 /// The Network page: the wired networks by name, their status and
@@ -335,6 +341,46 @@ fn network() {
     }
     drawn_and_named(&window, "network");
     window.destroy();
+}
+
+/// A network configured on a wired card the plan holds up, its cable out.
+const UNPLUGGED: &str = r#"{"generation": 2, "lineage": "aa", "snapshot": true, "objects": [
+    {"kind": "network", "key": "office", "generation": 2,
+     "network": {"name": "office", "link": "enp3s0", "configured": true,
+                 "addresses": ["192.0.2.9/24"]}},
+    {"kind": "link", "key": "enp3s0", "generation": 2,
+     "link": {"name": "enp3s0", "kind": "ethernet", "up": true, "carrier": false,
+              "state": "held"}}
+]}"#;
+
+/// Verifies: M21.35. Technique: scenario. Oracle: specification.
+///
+/// The Network page in German: a network on a card without a carrier says
+/// upstream's "Cable unplugged", connected or not, in the words upstream's
+/// German catalogue has for it -- the catalogue's string, so its
+/// translations apply (decision 0217).
+fn network_unplugged() {
+    let compiled = atomos_desktop_testkit::translations::compiled(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        atomos_system_settings::messages::DOMAIN,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    atomos_system_settings::application::PROGRAM.translate_from(compiled.path());
+    let service = Service::start(|_| vec![reply(UNPLUGGED, true)]);
+    let (_directory, sources) = sources(None, Some(&service));
+    let window = window_on(sources);
+    let page = fed(&window, Panel::Network);
+    until("the cable is said unplugged in German", || {
+        texts(&page)
+            .iter()
+            .any(|text| text == "Kabel nicht angeschlossen")
+    });
+    assert!(texts(&page).iter().any(|text| text == "192.0.2.9/24"));
+    window.destroy();
+    atomos_system_settings::application::PROGRAM.translate_from(std::path::Path::new(
+        atomos_desktop_kit::program::LOCALE_DIRECTORY,
+    ));
 }
 
 /// An answer of another lineage than the one followed asks for the
@@ -392,8 +438,8 @@ fn network_resynchronised() {
 
 /// A Network Manager that does not let the account follow its networks:
 /// the page says so, not that the service is away, and the journal notes
-/// it; the page keeps saying it as the service is asked again and refuses
-/// again.
+/// it; the refusal ends the stream before it took a reply, which ends the
+/// follow on the one call made (decision 0217 as amended 2026-12-24).
 fn denied() {
     let service = Service::start(|_| {
         vec![Reply::failed(
@@ -414,9 +460,8 @@ fn denied() {
     ));
     assert_eq!(unfollowed.priority(), Priority::Notice);
     drawn_and_named(&window, "denied");
-    // Asked again after the wait, and refused again: the page stays as it
-    // is.
-    until("the service is asked again", || service.asked().len() >= 2);
+    drained();
+    assert_eq!(service.asked().len(), 1);
     assert!(texts(&page).iter().any(|text| {
         text == "The service that owns this setting does not let this account read it."
     }));
@@ -451,11 +496,10 @@ fn first_refused() {
     assert_eq!(last_panel(), "");
     act(&window, "win.show-panel", Some(&"network".to_variant()));
     assert_eq!(window.shown(), Some(Panel::Network));
-    // Refused again after the wait: the window stays where the person is.
-    until("the Network Manager is asked again", || {
-        network.asked().len() >= 2
-    });
-    settled();
+    // The refusal ended the follow on the one call made: the window stays
+    // where the person is.
+    drained();
+    assert_eq!(network.asked().len(), 1);
     assert_eq!(window.shown(), Some(Panel::Network));
     assert_eq!(last_panel(), "network");
     fresh_settings();
@@ -486,7 +530,7 @@ fn first_answered() {
         let shown = texts(&page);
         shown.iter().any(|text| text == "lab & test") && !shown.iter().any(|text| text == "wan")
     });
-    settled();
+    drained();
     assert_eq!(window.shown(), Some(Panel::Network));
     assert_eq!(last_panel(), "");
     window.destroy();
@@ -547,12 +591,12 @@ fn closed_clock() {
     let page = fed(&window, Panel::DateTime);
     window.destroy();
     drop(window);
-    settled();
+    drained();
     let interface = gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE);
     interface
         .set_string("clock-format", "12h")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     let format = page
         .view()
         .row("time-format", "format")
@@ -564,7 +608,7 @@ fn closed_clock() {
     interface
         .set_string("clock-format", "24h")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     fresh_interface();
 }
 
@@ -605,7 +649,7 @@ fn keyboard() {
     // localed ends when idle: the layouts shown stay.
     buses.localed_exits();
     until("localed is gone", || !Buses::localed_owned());
-    settled();
+    drained();
     assert!(
         texts(&page)
             .iter()
@@ -682,7 +726,7 @@ fn keyboard_translated() {
     };
     std::fs::write(messages.join("xkeyboard-config.mo"), catalogue.mo())
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    atomos_system_settings::application::translate_from(directory.path());
+    atomos_system_settings::application::layouts_from(directory.path());
     let sources = scratch("sources-");
     let window = window_on(nowhere(sources.path()));
     let page = fed(&window, Panel::Keyboard);
@@ -693,7 +737,7 @@ fn keyboard_translated() {
     });
     assert!(texts(&page).iter().any(|text| text == "English (USA)"));
     window.destroy();
-    atomos_system_settings::application::translate_from(std::path::Path::new(
+    atomos_system_settings::application::layouts_from(std::path::Path::new(
         atomos_desktop_kit::program::LOCALE_DIRECTORY,
     ));
 }
@@ -758,7 +802,7 @@ fn busless() {
     let localed = journal::awaited(Sought::Failure("localed could not be reached"));
     assert_eq!(localed.priority(), Priority::Notice);
     let page = fed(&window, Panel::DateTime);
-    settled();
+    drained();
     assert_eq!(
         page.view()
             .row("date-time", "zone")
@@ -817,15 +861,15 @@ fn waiting() {
     window.destroy();
 }
 
-/// A power service that is not running yet: the page says the service
-/// does not answer, the journal notes it, and the page shows the service's
-/// state once it starts.
+/// A power service whose socket is not there: the page says the service
+/// does not answer, and the journal notes it. One systemd has not started
+/// yet, its socket listening (decision 0217 as amended 2026-12-24): the
+/// page's call waits in the socket's queue, and the page shows the
+/// service's state once the service starts and accepts it, the one call it
+/// is asked.
 fn unreachable() {
-    let place = Place::new();
     let directory = scratch("sources-");
-    let mut sources = nowhere(directory.path());
-    sources.power = place.address();
-    let window = window_on(sources);
+    let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Power);
     assert!(
         texts(&page)
@@ -838,13 +882,32 @@ fn unreachable() {
     ));
     assert_eq!(unfollowed.priority(), Priority::Notice);
     drawn_and_named(&window, "unreachable");
-    let _service = Service::start_at(place, |call| match call.method.as_str() {
+    window.destroy();
+    let place = Place::bound();
+    let mut sources = nowhere(directory.path());
+    sources.power = place.address();
+    let window = window_on(sources);
+    window.show_panel(Panel::Power);
+    until("the page's call waits in the socket's queue", || {
+        place.called()
+    });
+    let service = Service::start_at(place, |call| match call.method.as_str() {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state("power-saver")],
         _ => vec![reply("{}", false)],
     });
+    let page = window
+        .page(Panel::Power)
+        .unwrap_or_else(|| panic!("no page of {:?}", Panel::Power));
     until("the service that started is followed", || {
         texts(&page).iter().any(|text| text == "Power Saver")
     });
+    assert_eq!(
+        service.asked(),
+        [(
+            String::from("de.ts13.atomos.Power.Subscribe"),
+            serde_json::json!({})
+        )]
+    );
     window.destroy();
 }
 
@@ -864,7 +927,7 @@ fn same_shape() {
     let mut view = page.view();
     view.groups[0].rows[1].kind = Kind::Value(Some(Text::verbatim("9.9.9")));
     page.show(view);
-    settled();
+    drained();
     assert_eq!(rows(&page), before);
     assert!(texts(&page).iter().any(|text| text == "9.9.9"));
     page.show(View {
@@ -876,7 +939,7 @@ fn same_shape() {
         }],
         status: None,
     });
-    settled();
+    drained();
     assert_eq!(rows(&page).len(), 1);
     assert!(texts(&page).iter().any(|text| text == "One"));
     window.destroy();

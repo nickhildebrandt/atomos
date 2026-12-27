@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "دانیال بهزادی"
 
+msgid "Print version information and exit"
+msgstr "چاپ اطّلاعات نگارش و خروج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
 msgid "_Preferences"
 msgstr "تر_جیحات"
 
@@ -303,9 +338,6 @@ msgstr "هیچ قلمی تنظیم نشده"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "شاخهٔ کاری پایانه را تنظیم کنید"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "پنجرهٔ جدید"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "پایانه"
 
@@ -388,10 +408,6 @@ msgstr "زبانه‌ها"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "زبانهٔ جدید"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "بستن زبانه"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

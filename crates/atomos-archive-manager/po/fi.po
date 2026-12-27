@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Tiedostojen määrä"
 
-msgid "_New Archive…"
-msgstr "_Uusi arkisto…"
+msgid "_New Archive"
+msgstr "_Uusi arkisto"
 
-msgid "_Open…"
-msgstr "_Avaa…"
+msgid "_Open"
+msgstr "_Avaa"
 
-msgid "_Save As…"
-msgstr "_Tallenna nimellä…"
+msgid "_Save As"
+msgstr "_Tallenna nimellä"
 
 msgid "_Test Integrity"
 msgstr "_Tarkista eheys"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Avaa"
 
-msgid "_Open With…"
-msgstr "Avaa _ohjelmalla…"
+msgid "_Open With"
+msgstr "Avaa _ohjelmalla"
 
 msgid "Open _Item Location"
 msgstr "Avaa _kohteen sijainti"
 
-msgid "_Extract…"
-msgstr "_Pura…"
-
-msgid "_Rename…"
-msgstr "_Nimeä uudelleen…"
+msgid "_Rename"
+msgstr "_Nimeä uudelleen"
 
 msgid "Main Menu"
 msgstr "Päävalikko"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Pura tiedostot"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Pura…"
+msgid "_Extract"
+msgstr "_Pura"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -213,6 +210,41 @@ msgstr ""
 "Tommi Vainikainen, 2010-2011\n"
 "Ilkka Tuohela , 2005-2009\n"
 "Pauli Virtanen, 2003-2004"
+
+msgid "Print version information and exit"
+msgstr "Näytä versio"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
 
 msgid "_Preferences"
 msgstr ""
@@ -352,9 +384,6 @@ msgstr "Luo kohdekansio kysymättä"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Käytä ilmoitusjärjestelmää toimenpiteiden valmistumisesta ilmoittamiseen"
-
-msgid "Show version"
-msgstr "Näytä versio"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -550,9 +579,6 @@ msgstr "_Tiedoston uusi nimi:"
 msgid "_New folder name:"
 msgstr "Kansion _uusi nimi:"
 
-msgid "_Rename"
-msgstr "_Nimeä uudelleen"
-
 msgid "Save"
 msgstr "Tallenna"
 
@@ -659,26 +685,6 @@ msgstr "_Avaa arkisto"
 
 msgid "Archive not found"
 msgstr "Arkistoa ei löydy"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Sulje ikkuna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Archive"

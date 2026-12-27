@@ -28,10 +28,10 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session};
 use atomos_compositor::time::Monotonic;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::until_telling;
+use atomos_desktop_testkit::wait::until_telling;
+use atomos_display_scale::Scale;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::output::Scale;
 use gtk::gdk;
 use serde_json::json;
 
@@ -200,7 +200,9 @@ fn served(
             Generic::new(socket),
             move |(), session: &mut Session<Headless>| {
                 if let Ok((stream, _)) = accepting.accept() {
-                    session.serve_greeter(stream)?;
+                    session
+                        .serve_greeter(stream)
+                        .map_err(std::io::Error::other)?;
                 }
                 Ok(PostAction::Continue)
             },

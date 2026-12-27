@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Aantal bestanden"
 
-msgid "_New Archive…"
-msgstr "_Nieuw archief…"
+msgid "_New Archive"
+msgstr "_Nieuw archief"
 
-msgid "_Open…"
-msgstr "_Openen…"
+msgid "_Open"
+msgstr "_Openen"
 
-msgid "_Save As…"
-msgstr "Op_slaan als…"
+msgid "_Save As"
+msgstr "Op_slaan als"
 
 msgid "_Test Integrity"
 msgstr "Correctheid _testen"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Openen"
 
-msgid "_Open With…"
-msgstr "_Openen met…"
+msgid "_Open With"
+msgstr "_Openen met"
 
 msgid "Open _Item Location"
 msgstr "Bestandslocat_ie openen"
 
-msgid "_Extract…"
-msgstr "_Uitpakken…"
-
-msgid "_Rename…"
-msgstr "_Hernoemen…"
+msgid "_Rename"
+msgstr "_Hernoemen"
 
 msgid "Main Menu"
 msgstr "Hoofdmenu"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Bestanden uitpakken"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Uitpakken…"
+msgid "_Extract"
+msgstr "_Uitpakken"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -220,6 +217,41 @@ msgstr ""
 "Reinout van Schouwen\n"
 "Dick Groskamp\n"
 "Meer info over GNOME-NL"
+
+msgid "Print version information and exit"
+msgstr "versie tonen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
 
 msgid "_Preferences"
 msgstr ""
@@ -359,9 +391,6 @@ msgstr "doelmap aanmaken zonder toestemming te vragen"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "notificatiesysteem gebruiken om afronding van de bewerking te melden"
-
-msgid "Show version"
-msgstr "versie tonen"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -557,9 +586,6 @@ msgstr "_Nieuwe bestandsnaam:"
 msgid "_New folder name:"
 msgstr "_Nieuwe mapnaam:"
 
-msgid "_Rename"
-msgstr "_Hernoemen"
-
 msgid "Save"
 msgstr "Opslaan"
 
@@ -666,26 +692,6 @@ msgstr "Het archief _openen"
 
 msgid "Archive not found"
 msgstr "Archief niet gevonden"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Venster sluiten"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Archive"

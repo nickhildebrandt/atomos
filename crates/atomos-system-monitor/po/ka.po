@@ -144,24 +144,24 @@ msgstr "_მეხსიერების რუკები"
 msgid "_Open Files"
 msgstr "_ღია ფაილები"
 
-msgid "_Pause…"
-msgstr "_შეჩერება…"
+msgid "_Pause"
+msgstr "_შეჩერება"
 
 msgid "_Resume"
 msgstr "_გაგრძელება"
 
-msgid "_End…"
-msgstr "_დასრულება…"
+msgid "_End"
+msgstr "_დასრულება"
 
-msgid "_Force Stop…"
-msgstr "ძალით _გაჩერება…"
+msgid "_Force Stop"
+msgstr "ძალით _გაჩერება"
 
 msgid "Search processes and users"
 msgstr "პროცესების და მომხმარებლების ძებნა"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_პროცესის დასრულება…"
+msgid "_End Process"
+msgstr "_პროცესის დასრულება"
 
 msgid "More Actions"
 msgstr "მეტი ქმედება"
@@ -283,23 +283,14 @@ msgstr[1] "გავაჩერო დროებით %d მონიშნ�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "ძალით გაჩერებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
 
-msgid "_Force Stop"
-msgstr "ძალით _გაჩერება"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "პროცესების დასრულებამ, შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
-
-msgid "_End"
-msgstr "_დასრულება"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "პროცესების გაჩერებამ (შეჩერებამ), შეიძლება, მონაცემების კარგვა, ავარიები და სისტემური ჩავარდნები გამოიწვიოს"
-
-msgid "_Pause"
-msgstr "_შეჩერება"
 
 msgid "Name"
 msgstr "სახელი"
@@ -391,6 +382,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "temuri doghonadze"
+
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება და გასვლა"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "მორგება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
 
 msgid "_Preferences"
 msgstr "_მორგება"
@@ -497,9 +523,6 @@ msgstr "მიმდინარე პროცესების დათვ�
 
 msgid "_About System Monitor"
 msgstr "_სისტემური მონიტორის შესახებ"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "პროცესების ჩანართის ჩვენება"
@@ -684,34 +707,6 @@ msgstr "პროცესებზე გადართვა"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ფაილური სისტემებზე გადართვა"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "აპი"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "მენიუს გახსნა"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "მორგება"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "დახმარება"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "ფანჯრის დახურვა"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "გასვლა"
 
 msgid "Today %l∶%M %p"
 msgstr "დღეს %l∶%M %p"

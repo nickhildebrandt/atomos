@@ -79,8 +79,8 @@ msgstr "Ongeldige tekens gedetecteerd"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Er trad een fout op bij de conversie van de codering, dus werd een teken om op terug te vallen gebruikt."
 
-msgid "Change _Encoding…"
-msgstr "_Codering wijzigen…"
+msgid "Change _Encoding"
+msgstr "_Codering wijzigen"
 
 msgid "File Has Changed on Disk"
 msgstr "Bestand is gewijzigd op schijf"
@@ -97,8 +97,8 @@ msgstr "Document hersteld"
 msgid "Unsaved document has been restored."
 msgstr "Niet-opgeslagen document is hersteld."
 
-msgid "Save _As…"
-msgstr "Opslaan _als…"
+msgid "Save _As"
+msgstr "Opslaan _als"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Wijzigingen aan concept hersteld"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Niet-opgeslagen wijzigingen aan het document zijn hersteld."
 
-msgid "_Discard…"
-msgstr "_Verwerpen…"
+msgid "_Discard"
+msgstr "_Verwerpen"
 
-msgid "_Save…"
-msgstr "Op_slaan…"
+msgid "_Save"
+msgstr "Op_slaan"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Alleen met  hele _woord overeenkomen"
 msgid "Clear Entry"
 msgstr "Ingang wissen"
 
-msgid "Open a Document"
-msgstr "Open een document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nieuw leeg bestand"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Hoofdmenu"
 msgid "Document Properties"
 msgstr "Documenteigenschappen"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Open een document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nieuw leeg bestand"
+
 msgid "_New Window"
 msgstr "_Nieuw venster"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Op_slaan"
+msgid "_Discard Changes"
+msgstr "Wijzigingen _verwerpen"
 
-msgid "_Discard Changes…"
-msgstr "Wijzigingen _verwerpen…"
+msgid "_Find/Replace"
+msgstr "Zoeken/_vervangen"
 
-msgid "_Find/Replace…"
-msgstr "Zoeken/_vervangen…"
-
-msgid "_Print…"
-msgstr "_Afdrukken…"
+msgid "_Print"
+msgstr "_Afdrukken"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -349,6 +349,41 @@ msgstr ""
 "Philip Goto <philip.goto@gmail.com>\n"
 "Dick Groskamp <dikgro@yahoo.co.uk>\n"
 "Meer info over GNOME-NL https://nl.gnome.org"
+
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen tonen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Document sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Versieinformatie tonen en afsluiten"
-
 msgid "Reset Zoom"
 msgstr "Zoomniveau herstellen"
 
@@ -670,9 +702,6 @@ msgstr "Annu_leren"
 msgid "_Clear All"
 msgstr "_Alles wissen"
 
-msgid "_Discard"
-msgstr "_Verwerpen"
-
 msgid "_Discard All"
 msgstr "Alles _verwerpen"
 
@@ -698,10 +727,6 @@ msgstr "Bladeren om documenten te openen"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Document sluiten"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Document zoeken op naam"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Zoeken/vervangen"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Vorige opdracht herhalen"
 
@@ -898,18 +915,6 @@ msgstr "Huidige regel selecteren"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selecties"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hulp tonen"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Sneltoetsen tonen"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Voorkeuren tonen"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

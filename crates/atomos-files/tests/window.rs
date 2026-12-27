@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Files on a headless display: its window over a folder, as a person and
-//! a screen reader meet it; the places walked, the views, the search, every
-//! operation run and undone, the trash, the starred files, the files opened
-//! with their apps, the thumbnails, the settings, the translations, the
-//! command line and the actions the person's search service activates.
+//! a screen reader meet it; the places walked, the views, the grid's layout
+//! at every width, the search, every operation run and undone, the trash,
+//! the starred files, the files opened with their apps, the thumbnails, the
+//! settings, the translations, the command line and the actions the
+//! person's search service activates.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew. Every folder
@@ -22,7 +23,7 @@ use std::time::SystemTime;
 use adw::prelude::*;
 use atomos_desktop_kit::menu;
 use atomos_desktop_testkit::harness::Harness;
-use atomos_desktop_testkit::main_loop::{settled, until};
+use atomos_desktop_testkit::wait::{drained, until};
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::application::Machine;
 use atomos_files::history::History;
@@ -42,8 +43,12 @@ mod browsing;
 mod drawn;
 #[path = "window/file_actions.rs"]
 mod file_actions;
+#[path = "window/grid.rs"]
+mod grid;
 #[path = "window/operations.rs"]
 mod operations;
+#[path = "window/versions.rs"]
+mod versions;
 
 /// The thumbnailer's name: this program, started under it, is the
 /// thumbnailer.
@@ -57,15 +62,17 @@ fn main() -> ExitCode {
     }
     let mut tests = application::first_tests();
     tests.extend(drawn::drawn_tests());
+    tests.extend(grid::grid_tests());
     tests.extend(browsing::browsing_tests());
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
     tests.extend(file_actions::file_action_tests());
+    tests.extend(versions::version_tests());
     // After the command line's one run, whose settings a window an action
     // opens is made with.
     tests.extend(actions::action_tests());
     Harness::new(tests)
-        .language(atomos_files::application::translate_from)
+        .language(|directory| atomos_files::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         // The apps whose file actions the menus offer (decision 0329).
@@ -311,7 +318,7 @@ fn dismissed(window: &Window) {
 fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Whether one of the window's actions is on: a button of the action,
@@ -322,7 +329,7 @@ fn enabled(window: &Window, action: &str) -> bool {
     let header: gtk::Box = part(window, "unsided");
     let probe = gtk::Button::builder().action_name(action).build();
     header.append(&probe);
-    settled();
+    drained();
     let on = probe.is_sensitive();
     header.remove(&probe);
     on
@@ -341,9 +348,12 @@ const FILES: [(&str, &str); 7] = [
 ];
 
 /// The time every file of the project was last changed: 2024-03-01 12:00
-/// UTC.
+/// in the zone the test runs in, which the window writes the day in -- the
+/// same day in every zone, as the goldens show it. (At 12:00 UTC it was the
+/// second of March in Kiritimati, UTC+14, and the flakes stage's zones
+/// failed the goldens.)
 fn changed() -> SystemTime {
-    let seconds = glib::DateTime::from_utc(2024, 3, 1, 12, 0, 0.0)
+    let seconds = glib::DateTime::from_local(2024, 3, 1, 12, 0, 0.0)
         .ok()
         .and_then(|time| u64::try_from(time.to_unix()).ok())
         .unwrap_or_else(|| panic!("no such time"));
@@ -454,14 +464,14 @@ fn select(window: &Window, chosen: &[&str]) {
         names(window)
     );
     window.select_paths(&paths);
-    settled();
+    drained();
 }
 
 /// Goes to `place` and waits until it is read.
 #[track_caller]
 fn went(window: &Window, place: Location) {
     window.browser().go(place);
-    settled();
+    drained();
     loaded(window);
 }
 

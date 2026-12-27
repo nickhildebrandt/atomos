@@ -144,23 +144,23 @@ msgstr "মেমৰি মানচিত্ৰসমূহ (_M)"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "অন্ত কৰক (_E)"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr ""
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr ""
 
 msgid "More Actions"
@@ -283,22 +283,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr ""
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_End"
-msgstr "অন্ত কৰক (_E)"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"
@@ -391,6 +382,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "অমিতাক্ষ ফুকন নীলমদ্যুতি গোস্বামী"
+
+msgid "Print version information and exit"
+msgstr "সংস্কৰণ তথ্য প্ৰিন্ট কৰক আৰু প্ৰস্থান কৰক"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কিবৰ্ড চৰ্টকাটসমূহ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "প্ৰস্থান কৰক"
 
 msgid "_Preferences"
 msgstr ""
@@ -496,9 +522,6 @@ msgid "View current processes and monitor system state"
 msgstr "বৰ্তমান প্ৰক্ৰিয়াসমূহ চাওক আৰু চিস্টেমৰ অবস্থা নিৰীক্ষণ কৰক"
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -683,34 +706,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

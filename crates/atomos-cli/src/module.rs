@@ -30,11 +30,31 @@ use atomos_output::{Output, Summary};
 ///
 /// A machine of the project that does not read or whose modules refuse it.
 pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), Unmet>, Error> {
-    let Some(crate::reading::Place::Machine { project, .. }) = places.first() else {
+    let resolution = match places.first() {
+        Some(crate::reading::Place::Machine { project, .. }) => {
+            Some(crate::reading::resolution(project)?)
+        }
+        _ => None,
+    };
+    needs_met_in(resolution.as_ref())
+}
+
+/// [`needs_met`], of the project as `resolution` resolved it: a build judges
+/// the project by the very reading it builds the machine from (§14b). No
+/// resolution is no project's -- an image, or a configuration alone -- and
+/// meets everything.
+///
+/// # Errors
+///
+/// As [`needs_met`].
+pub(crate) fn needs_met_in(
+    resolution: Option<&crate::reading::Resolution>,
+) -> Result<Result<(), Unmet>, Error> {
+    let Some(resolution) = resolution else {
         return Ok(Ok(()));
     };
     let registry = atomos_modules::registry().context("building the module registry")?;
-    met(&registry, &crate::reading::every_machine(project)?)
+    met(&registry, &resolution.every()?)
 }
 
 /// [`needs_met`] over `machines`, by name, each read and assembled.

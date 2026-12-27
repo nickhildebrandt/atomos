@@ -114,6 +114,41 @@ msgstr ""
 "Kjartan Maraas\n"
 "Torstein Adolf Winterseth"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr "_Innstillinger"
 
@@ -305,9 +340,6 @@ msgstr "Ingen skrifttype valgt"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Åpne terminalen i denne mappen"
 
@@ -344,18 +376,6 @@ msgid "New Window"
 msgstr "Nytt vindu"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -390,10 +410,6 @@ msgstr "Faner"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Ny fane"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Lukk fane"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

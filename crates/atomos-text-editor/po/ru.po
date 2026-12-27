@@ -79,8 +79,8 @@ msgstr "Обнаружены недопустимые символы"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Произошла ошибка преобразования кодировки, поэтому был использован резервный символ."
 
-msgid "Change _Encoding…"
-msgstr "Изменить _кодировку…"
+msgid "Change _Encoding"
+msgstr "Изменить _кодировку"
 
 msgid "File Has Changed on Disk"
 msgstr "Файл на диске был изменен"
@@ -97,8 +97,8 @@ msgstr "Документ восстановлен"
 msgid "Unsaved document has been restored."
 msgstr "Несохраненный документ был восстановлен."
 
-msgid "Save _As…"
-msgstr "Сохранить _как…"
+msgid "Save _As"
+msgstr "Сохранить _как"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Черновик изменений восстановлен"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Несохраненные изменения в документе восстановлены."
 
-msgid "_Discard…"
-msgstr "_Сбросить…"
+msgid "_Discard"
+msgstr "_Не сохранять"
 
-msgid "_Save…"
-msgstr "С_охранить…"
+msgid "_Save"
+msgstr "Со_хранить"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Искать только слово _целиком"
 msgid "Clear Entry"
 msgstr "Очистить запись"
 
-msgid "Open a Document"
-msgstr "Открыть документ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Создайте новый документ (Ctrl+N) или откройте существующий (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Создать пустой файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Главное меню"
 msgid "Document Properties"
 msgstr "Свойства документа"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Открыть документ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Создайте новый документ (Ctrl+N) или откройте существующий (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Создать пустой файл"
+
 msgid "_New Window"
 msgstr "_Создать окно"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Со_хранить"
+msgid "_Discard Changes"
+msgstr "_Отменить изменения"
 
-msgid "_Discard Changes…"
-msgstr "_Отменить изменения…"
+msgid "_Find/Replace"
+msgstr "_Найти/Заменить"
 
-msgid "_Find/Replace…"
-msgstr "_Найти/Заменить…"
-
-msgid "_Print…"
-msgstr "_Печать…"
+msgid "_Print"
+msgstr "_Печать"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "Ser82-png <asvmail.as@gmail.com>, 2022\n"
 "Aleksandr Melman, 2023"
+
+msgid "Print version information and exit"
+msgstr "Напечатать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показать комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть документ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
 
 msgid "_Preferences"
 msgstr ""
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Напечатать информацию о версии и выйти"
-
 msgid "Reset Zoom"
 msgstr "Сбросить масштаб"
 
@@ -672,9 +704,6 @@ msgstr "_Отменить"
 msgid "_Clear All"
 msgstr "_Очистить все"
 
-msgid "_Discard"
-msgstr "_Не сохранять"
-
 msgid "_Discard All"
 msgstr "Не сохранять _все"
 
@@ -700,10 +729,6 @@ msgstr "Обзор для открытия документа"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Закрыть документ"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -768,10 +793,6 @@ msgstr "Искать документ по названию"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Найти/Заменить"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общие"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -850,10 +871,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Повторить предыдущую команду"
 
@@ -900,18 +917,6 @@ msgstr "Выделить текущую строку"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Выделение"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Показать справку"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Показать комбинации клавиш"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Показать параметры"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

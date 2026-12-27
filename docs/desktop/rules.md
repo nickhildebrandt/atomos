@@ -250,13 +250,20 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   | `atomos-<app>-model` | The engine: no GTK, no GLib, no C library lookup of a translation. Its numbers, language, state machines and file formats; its messages as identifiers, filled by `atomos_gettext::filled`. |
   | `atomos-<app>` | The program: `src/main.rs`, its windows, actions and settings. |
 
-  The model depends on `atomos-gettext` and `atomos-matching` alone of
-  this project -- the latter the one way every list and search of the
-  desktop matches what is typed (decision 0205) -- but for the named
-  exceptions of CONTRIBUTING §5 (the Clocks' and the Weather's on
-  `atomos-places`, decision 0206). The program depends on its model, on
-  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit`, on
-  `atomos-version` and on `atomos-journal`; the Clocks and the Weather on
+  The model depends on no GTK, no GLib and no GIO, and of this project
+  only on leaves -- crates that depend on nothing of the desktop's and on
+  no GTK, GLib or GIO beneath them. The list is the direction table,
+  `ci/dependency-direction.tsv`, every edge with its reason, and
+  CONTRIBUTING §5 explains it: `atomos-gettext` and `atomos-matching` for
+  every model -- the latter the one way every list and search of the
+  desktop matches what is typed (decision 0205) -- and for a model whose
+  domain needs it, the leaf of that domain, which §5's table names with
+  its reason and this rule does not list again, or, for a helper's
+  client, the calls beneath `atomos-syscall` and `atomos-syscall-process`,
+  the mounts, and `atomos-confinement`. The program depends on its model, on
+  `atomos-gettext`, on `atomos-matching`, on `atomos-desktop-kit` --
+  which says its version and shows it in the about dialog -- and on
+  `atomos-journal`; the Clocks and the Weather on
   `atomos-places`, whose places they keep by identifier; an app whose
   data a system service holds, on `atomos-varlink` too, over which it asks
   that service (the Weather's forecasts, decision 0206: the system layer
@@ -288,8 +295,8 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   `atomos-syscall` and `atomos-syscall-process` for it; the program
   reaches the helper only through its model, and its window tests run the
   helper as their own binary linked under its name.
-  The direction table in `ci/legacy.sh` and CONTRIBUTING §5 say it, and
-  the `contract` stage holds it.
+  The direction table, `ci/dependency-direction.tsv`, says it,
+  CONTRIBUTING §5 explains it, and the `deps` stage holds it.
   - *For apps on the library (decision 0393):* the model crate is the
     same, and stays whole (R4.1). Where the program depends on
     `atomos-desktop-kit`, it depends instead on each crate of the library
@@ -688,22 +695,32 @@ an enum over the types, a typed field.
 
 - **R7.1** `atomos_desktop_kit::program::application` makes an app's
   `adw::Application` -- the kit's own subclass of it, `AtomosKitApplication`,
-  which carries the `Program` and the app's operations (R23.5) -- with
+  which carries the `Program`, the app's settings and its operations
+  (R23.5) -- and its start-up: `Program::run` binds the app's messages and
+  runs it, the option `--version` says the program's one line (decision
+  0068), and the settings are opened as it is launched, before anything
+  of the app's own, with the one error path R13.3 names; every start the
+  app serves -- `program::connect_activate`, `connect_open`,
+  `connect_command_line` and `connect_local_options` -- is handed them.
+  An app writes none of this again. The application has
   `app.quit`, `app.about`, `app.shortcuts` and
   `app.help`, `app.preferences` where the app has preferences (§23), and
   the keys the GNOME HIG gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`,
-  and `Ctrl+W` for the program's close action -- which
-  `Program::common_keys` lists. The kit sets them after the app's own
-  table, so that no table takes one away. A terminal's keys are written
-  otherwise (`Keyboard::Terminal`; the coordinator's decision of
+  and `Ctrl+W` for the program's close action -- the rows of
+  `shortcuts::common` that name an action. The kit sets them after the
+  app's own table, so that no table takes one away. A terminal's keys
+  are written otherwise (`Keyboard::Terminal`; the coordinator's decision of
   2026-12-21 on the Console's review, told to the owner in the morning
   list): every key a program in the terminal reads is the program's --
   `Ctrl` with a letter a control character, `Ctrl+W` the shell's word
   erase, `Ctrl+Q` its flow control, `F1` a program's help (`mc`, `htop`)
   -- so quitting and closing take `Shift` as well, `Shift+Ctrl+Q` and
   `Shift+Ctrl+W`, as GNOME Console's and GNOME Terminal's do, and Help
-  has no key: the primary menu's item opens the manual (R23.11). `Ctrl+?`
-  and `Ctrl+,` are no control character and keep their keys. An app never defines these
+  opens with `Ctrl+F1` (the owner's decision of 2026-12-22 on the
+  Console's F1, option B), which leaves `F1` to the program and takes
+  from it only `Ctrl+F1`, which few programs read, as the primary menu's
+  item does (R23.11). `Ctrl+?` and `Ctrl+,` are no control
+  character and keep their keys. An app never defines these
   again, with one exception: where upstream asks before it closes several
   windows (GNOME Calculator's "Close All?"), the app replaces `app.quit`'s
   handler, keeps its key, and quits through `program::quit` once the
@@ -726,9 +743,19 @@ an enum over the types, a typed field.
   `app.*` action beyond the kit's is a `gio::ActionEntry`. Action names are
   kebab-case.
 - **R7.3** An app's keys are one table of the kit's
-  `shortcuts::Shortcut`: action, keys, the section and the title the
-  shortcuts dialog shows, the last two `atomos_gettext::Message`s, the one
-  message type of the desktop. The table is `Program::keys`.
+  `shortcuts::Shortcut`: action, keys, where they act, the section and
+  the title the shortcuts dialog shows, the last two
+  `atomos_gettext::Message`s, the one message type of the desktop, each
+  row made by `Shortcut::action` (an accelerator of the application, which
+  the kit sets), `Shortcut::bound` (an action a widget's class binds where
+  it has the focus, as the Text Editor's page and editing view do) or
+  `Shortcut::focused` (a key GTK or the window handles itself); the dialog
+  shows the application's keys of the first, and the others as written.
+  The kit's `shortcuts::common` rows -- the
+  shortcuts, the manual, the main menu, the preferences, closing and
+  quitting, in the kit's words, one wording per action -- come first; the
+  app's own table, `Program::keys`, follows them and holds only its own
+  rows, its general ones in the kit's section `SECTION_GENERAL`.
   A key stands for one action, in as many rows as the dialog lists it
   under; a key a window gives a meaning by what has the focus (Space plays
   the focused row, or pauses the recording) is one row without an action,
@@ -1082,7 +1109,12 @@ never leaves the app's process.)*
   The person reads a translated message that says what failed and what to
   do, never an error's debug form.
 - **R13.3** *(extends §6b)* A program says what it says on its command line through
-  `gio::ApplicationCommandLine::print_literal` and `printerr_literal`. It
+  `gio::ApplicationCommandLine::print_literal` and `printerr_literal` where
+  a command line is handed to its primary process, and through the kit's
+  `program::print_literal` and `printerr_literal` in the launching process
+  before the application registers (`handle-local-options`), where no
+  command line object exists yet. The kit's own start-up says the version
+  and a schema that is not installed there, for every app, one way. It
   exits with 0 for success and 1 for an error.
 
 ## 14. D-Bus
@@ -2129,7 +2161,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 - **R22.41** Monitor configurations keyed by connector, vendor, product
   and serial; hotplug coalesced within 200 ms, at most 5 modesets per
   connector per second; windows return to their preferred monitor; EDID
-  read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20).
+  read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20). *Amended
+  2026-12-24 by [decision 0341](../decisions/0341-every-set-of-monitors-remembered.md):*
+  a monitor is keyed by its vendor, product and serial, its connector
+  only between monitors of a set alike in those three or for one with no
+  EDID, since a dock numbers its connectors anew; hot plugs settle before
+  anything moves (REQ-DISPLAY-5), and windows return to their place in
+  each set (REQ-DISPLAY-6).
 - **R22.42** Never map an unsealed client pool (`pread` instead), never
   install a SIGBUS handler, never hold a Rust reference to memory another
   process can write, never `mmap` a client file descriptor outside
@@ -2261,7 +2299,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | Check (`atomos_desktop_testkit::`) | Rules | What it says is broken |
 |---|---|---|
 | `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
-| `keys::violations(&application, &table, &common)` | R7.3, R23.9 | a common key missing from the table, a table key the application does not have, an unreadable, reserved or doubled key |
+| `keys::violations(&application, &table)` | R7.3, R23.9 | a key of the whole table (`shortcuts::table`, the common rows first) the application does not have for its accelerated action, an unreadable, reserved or doubled key |
 | `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
@@ -2269,6 +2307,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
+| `utility_pane::violations(&window)` | R23.7 | a split view the window holds, shown or not, that is neither the kit's utility pane's nor one holding the kit's sidebar (K9): a pane beside the content of the app's own |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
 | `menu::context_violations(&menu)` | R23.18 | an open context menu held by a widget without a layout manager; given less height than its content asks; drawing no item; its last item's distance to its lower edge other than its first item's to its upper one |
 
@@ -2301,8 +2340,8 @@ own test.
     app of locations, the kit's path bar (R23.4).
   - Header bar, end, from the outside in: the primary menu, the operations
     indicator in its header placement (R23.5), then at most two toggles or
-    menu buttons of the view: search, a utility pane, the View Options
-    (R23.4).
+    menu buttons of the view: search, a utility pane (R23.7), the View
+    Options (R23.4).
   - The window's controls follow the system's `button-layout`, never the
     app. (Open: contradicts R21.7's "only the background picture" can be
     set, D-20261223-0742; roadmap M22.317 amends this rule.)
@@ -2340,7 +2379,8 @@ own test.
     before the window is first drawn (`atomos_desktop_kit::menu`), from the
     `Program`: its wording and order cannot drift. A template holds groups
     1 to 4.
-  - Every item has an access key; Preferences has no ellipsis.
+  - Every item has an access key, and its label is a command's label as
+    R23.6 writes every one: no ellipsis, Preferences' and Export's alike.
   - Never in it: Quit and Close, which keys and the window's controls
     carry; a submenu; a setting -- a radio item or an action with a state
     -- which belongs in Preferences (R23.10) or beside the content
@@ -2515,9 +2555,42 @@ own test.
   there ("No Alarms"), and under it the one button that adds the first of
   it ("Add Alarm"), which opens the same add dialog as the header's "+" at
   its start. The app gives the words; the kit carries no text of its own.
-  A button's label is written in title case with its mnemonic and never
-  ends in an ellipsis ("Add Alarm", not "Add Alarm…"), the label style of
-  every app, stated here once. Another empty-looking view is an
+  **A command's label** -- a button's, a menu's entry's (the primary
+  menu's, a secondary menu's, a context menu's), a dialog's response's and
+  a shortcut's name in the shortcuts dialog -- is written in title case
+  with its mnemonic and never ends in an ellipsis, also where the command
+  opens a dialog first ("Add Alarm", "Export Laps", "Save As", not "Add
+  Alarm…"): one rule for every app, the shell and every language (the
+  owner, 2026-12-22, 13:55 for buttons and 21:50 for menus; [decision
+  0267](../decisions/0267-one-overview-shape.md)), stated here once. A
+  command that does something that cannot be undone asks first, in an
+  `AdwAlertDialog` (R23.8), whatever its label says; the label promises
+  no question. Asking is the default; where an app offers the question
+  as a preference -- the System Monitor's "Alert Before Ending or Force
+  Stopping Processes" (upstream's `kill-dialog`), on unless turned off
+  --, turning it off is the person's own explicit choice, and the
+  command then acts at once (the coordinator, 2026-12-23). An ellipsis stays where text is cut off because it does
+  not fit -- what GTK ellipsizes, and a list's mark that more follows (the
+  operations indicator's) -- and in running text: a status ("Loading…",
+  "Searching for Scanners…"), a hint, a sentence. The kit's
+  `label::Label` holds the rule by construction: a label constant that
+  ends in an ellipsis does not compile, and code sets a command's label
+  only through the kit's `label` module, which takes a `Label` -- a
+  dialog's responses, a button's label, a file dialog's accepting
+  button, a toast's and a banner's button, a menu's entry and a
+  submenu's, a shortcut's name, the About entry --, GTK's, libadwaita's
+  and GIO's own ways to set one from a string refused everywhere else by
+  Clippy (`ci/owners.tsv`). A button or an entry that shows a value or
+  names a thing rather than a command -- the Calculator's decimal point,
+  the Console's zoom level, the Clocks' weekday toggles, a camera by its
+  name, a column, a button another app hands the panel in its own words
+  -- is granted its place there, with the reason. The test kit's `label`
+  check holds every app's declared menus, buttons and responses and
+  every label its window holds to the rule, and no catalogue's
+  translation of a command's label ends in an ellipsis: each app lists
+  its labels (`messages::LABELS`) for its translations, whose check
+  finds one and whose blessing drops one a catalogue adds. A status or
+  a sentence keeps the translator's own punctuation. Another empty-looking view is an
   `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
   that names the first action; a search without results says "No Results"
   in the list's place; a view that cannot be shown says what failed and
@@ -2540,6 +2613,32 @@ own test.
   At 360×294 nothing is drawn beyond the window, and GTK and libadwaita
   warn of nothing: libadwaita's "exceeds … width" is a failure, not a log
   line. Every main view has a reference picture at 360×294.
+  - **A utility pane** -- a pane beside the content that works on it, as a
+    history, a folder or a document's properties do, and not navigation,
+    which is a sidebar -- is the kit's one,
+    `atomos_desktop_kit::utility_pane::UtilityPane` (the coordinator,
+    2026-12-22, block utilitypane, roadmap M22.184), drawn of libadwaita's
+    own widgets: beside the content above the two-column width, where
+    whether it shows is the person's lasting choice, which the app keeps;
+    over the content at its side at the two-column width, and a bottom sheet
+    from the narrow width down, in both hidden until asked for and closed
+    once used, by Escape, by a click on the dimmed content or by the sheet's
+    close button, the focus going back into the content. It is a breakpoint
+    bin with the kit's widths, laid out by the room it is given -- the
+    window's width where it spans the window -- so that it changes at these
+    widths and no other, with no breakpoint or setter an app could forget; a
+    pane in another pane's content is laid out by the room that pane leaves
+    it, as text and two panes are three columns (M12.22, amended
+    2026-12-24). A pane that holds the focus as the width changes stays
+    shown, the focus where it was. A window shows one pane over its content
+    at a time, and no split view of its own (`utility_pane::violations`).
+    Beside the content a pane is between 280 and 360 `sp` wide, a quarter of
+    the width (`layout::PANE_MINIMUM_WIDTH`, `PANE_MAXIMUM_WIDTH`,
+    `PANE_WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
+    which its tests measure. Its key (`F9` for the pane that affects the
+    main view, R23.9) and its toggle in the header (R23.1) run the action it
+    makes, whose state is whether it shows. Its content is the app's; the
+    pane is a region named by its title for assistive technology.
   - libadwaita lays a window out once more in the layout it leaves, at
     the size the next breakpoint takes over at, to draw the change: a
     pane hidden there -- an `AdwOverlaySplitView`'s sidebar is given
@@ -2552,8 +2651,8 @@ own test.
   minimum fits in 360; at most one dialog deep, a file chosen through
   `gtk::FileDialog`; a confirmation only where undo is impossible.
 - **R23.9 Keyboard** *(extends R7).* The kit installs the common keys
-  (R7.1); each app's table adds its own and lists the common ones with the
-  kit's keys, so that the shortcuts dialog shows them. The meanings are
+  (R7.1) and puts their rows first in the shortcuts dialog
+  (`shortcuts::common`); each app's table adds only its own. The meanings are
   fixed: `Ctrl+N` the app's main new thing (in a tabbed app, New Window),
   `Ctrl+T` a tab, `Ctrl+F` search or find, `Ctrl+L` the location, `F9`
   the pane that affects the main view, `Alt+Return` Properties, `F11`
@@ -2582,8 +2681,8 @@ own test.
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
   menu's Help open that page of the manual installed on the machine (a
-  terminal's F1 is the program's in it, R7.1: there the menu's Help alone
-  opens it),
+  terminal's F1 is the program's in it, R7.1: there Ctrl+F1 and the
+  menu's Help open it),
   `/usr/share/doc/atomos/html/<page>.html`, in the person's default browser
   -- offline, with the manual's own search -- through `GtkUriLauncher`,
   which goes through the OpenURI portal where the app is confined. The kit
@@ -2616,11 +2715,15 @@ own test.
   maximised state in the app's own schema, `window-width`,
   `window-height` and `window-maximized`, written when the window closes
   (R8.3's exception) and given back when it opens
-  (`atomos_desktop_kit::window_state`).
+  (`atomos_desktop_kit::window_state`), itself: every
+  `gtk::ApplicationWindow` of an app whose `Program::window_state` is
+  `WindowState::Settings`, as the window joins the application, so that
+  no app can forget one. Each app's window tests hold its main window to
+  it (`atomos_desktop_testkit::window_state::reopened`).
   - An app that restores a session of several windows keeps each
     window's size and maximised state in its session instead, with the
-    window it belongs to (the Text Editor): one mechanism per app, never
-    both.
+    window it belongs to (`WindowState::Session`: the Text Editor, the
+    Calculator): one mechanism per app, never both.
   - *For apps on the library (decision 0393; D-20261224-1439-2, every
     app's window back where and as it was at every start and after a
     crash):* what the app keeps of its windows is written when it
@@ -2690,11 +2793,11 @@ own test.
   accessibility test (R1.5, withdrawn; the coordinator, 2026-12-26). A
   colour is never the only carrier of a meaning: the item keeps its
   name, by which a person and a test know it, and a colour adds to it. The palette is one type,
-  the leaf crate `atomos-label-colour`'s `Colour`, which the kit draws by
-  libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
+  `atomos-palette`'s `Accent`, beside each accent's sRGB bytes, which the
+  kit draws by libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
   alone, held to 3:1 on every fill of the bar's buttons, its text the
-  bar's white (amended 2026-12-23).
+  bar's white (amended 2026-12-23; the type 2026-12-25, block onepalette).
 - **R23.17 Actions apps offer on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Files's context menus, in one section after the menu's first, and the
   main menu of every app that shows a file -- the Text Editor, and a

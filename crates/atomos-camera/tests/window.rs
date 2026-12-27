@@ -26,10 +26,10 @@ use atomos_camera::window::Window;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::path::JPEG_DECODERS;
 use atomos_desktop_testkit::harness::Harness;
-use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::wait::ran_for;
 use atomos_desktop_testkit::{accessibility, picture};
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use common::portal::{self, Answers};
 pub(crate) use common::provider::{self, Plugged, Sends};
 
@@ -69,7 +69,7 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
-        .language(atomos_camera::application::translate_from)
+        .language(|directory| atomos_camera::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -309,7 +309,7 @@ pub(crate) fn toasted(window: &Window, words: &str) {
 pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(widget, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The files in `directory`, by name.
@@ -348,5 +348,5 @@ pub(crate) fn closed(window: &Window) {
     window.close();
     until("the window closes", || !window.is_visible());
     window.destroy();
-    settled();
+    drained();
 }

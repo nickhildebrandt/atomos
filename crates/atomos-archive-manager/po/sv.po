@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Antal filer"
 
-msgid "_New Archive…"
-msgstr "_Nytt arkiv…"
+msgid "_New Archive"
+msgstr "_Nytt arkiv"
 
-msgid "_Open…"
-msgstr "Ö_ppna…"
+msgid "_Open"
+msgstr "Ö_ppna"
 
-msgid "_Save As…"
-msgstr "_Spara som…"
+msgid "_Save As"
+msgstr "_Spara som"
 
 msgid "_Test Integrity"
 msgstr "Testa _integritet"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Öppna"
 
-msgid "_Open With…"
-msgstr "Ö_ppna med…"
+msgid "_Open With"
+msgstr "Ö_ppna med"
 
 msgid "Open _Item Location"
 msgstr "Öppna _objektets plats"
 
-msgid "_Extract…"
-msgstr "_Extrahera…"
-
-msgid "_Rename…"
-msgstr "_Byt namn…"
+msgid "_Rename"
+msgstr "_Byt namn"
 
 msgid "Main Menu"
 msgstr "Huvudmeny"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extrahera filer"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrahera…"
+msgid "_Extract"
+msgstr "_Extrahera"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -217,6 +214,41 @@ msgstr ""
 "\n"
 "Skicka synpunkter på översättningen till\n"
 "."
+
+msgid "Print version information and exit"
+msgstr "Visa version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
 
 msgid "_Preferences"
 msgstr ""
@@ -356,9 +388,6 @@ msgstr "Skapa målmapp utan att fråga efter bekräftelse"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Använd aviseringssystemet för att meddela om åtgärdens slutförande"
-
-msgid "Show version"
-msgstr "Visa version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -554,9 +583,6 @@ msgstr "_Nytt filnamn:"
 msgid "_New folder name:"
 msgstr "_Nytt mappnamn:"
 
-msgid "_Rename"
-msgstr "_Byt namn"
-
 msgid "Save"
 msgstr "Spara"
 
@@ -663,26 +689,6 @@ msgstr "_Öppna arkivet"
 
 msgid "Archive not found"
 msgstr "Arkivet hittades inte"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Stäng fönster"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgctxt "shortcut window"
 msgid "Archive"

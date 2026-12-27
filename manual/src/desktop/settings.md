@@ -104,13 +104,35 @@ volume beyond 100 percent. Users does not change a picture yet. In this
 version the desktop does not include accountsservice, so the Users page
 says that its service does not answer.
 
+## Bluetooth's known limits
+
+The Bluetooth service runs as an account of its own, which may call back
+only the objects programs register with it at names known in advance.
+Until atomos's own message bus grants it what a program registers, two
+things Bluetooth does elsewhere are not done:
+
+- **The computer is not offered as a Bluetooth MIDI instrument.** The
+  sound server's part that would let another device play the computer as
+  a MIDI instrument names its objects anew each time your session comes
+  back to the screen, so it is switched off. A Bluetooth MIDI keyboard or
+  controller you connect to the computer is not touched by this: the part
+  that finds it stays.
+- **Advertising by hand is refused.** An advertisement made with
+  `bluetoothctl`'s `advertise` is a program's own object, which the
+  Bluetooth service may not call back.
+
 ## When a service does not answer
 
-A page whose service is not running, or does not answer within ten
-seconds -- when the page opens, or later, as when you change something --
-says "The service that owns this setting does not answer." It
-asks the service again, after two seconds at first and then less often,
-up to once a minute, and fills in once the service answers.
+Most services a page reads are started by systemd when they are first
+asked: a page opened before its service runs waits for it, and fills in
+as soon as it answers. When a service stops or starts again while a page
+shows it, the page asks it again at once and fills in anew.
+
+A page whose service is not on the machine, or does not answer within
+ten seconds -- when the page opens, or later, as when you change
+something -- says "The service that owns this setting does not answer."
+It does not ask again by itself: once the service is back, close the
+Settings and open them again, and the page fills in.
 
 A page whose service refuses your account says "The service that owns
 this setting does not let this account read it." In this version the

@@ -79,8 +79,8 @@ msgstr "Pronađen je neispravan znak"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Greška prilikom pretvaranja kodiranja, program će umetnuti zamenski znak."
 
-msgid "Change _Encoding…"
-msgstr "Promeni _kodiranje…"
+msgid "Change _Encoding"
+msgstr "Promeni _kodiranje"
 
 msgid "File Has Changed on Disk"
 msgstr "Datoteka na disku je promenjena"
@@ -97,8 +97,8 @@ msgstr "Dokument je obnovljen"
 msgid "Unsaved document has been restored."
 msgstr "Nesačuvani dokument je obnovljen."
 
-msgid "Save _As…"
-msgstr "Sačuvaj _kao…"
+msgid "Save _As"
+msgstr "Sačuvaj _kao"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Izmene nacrta su obnovljene"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Nesačuvane izmene u dokumentu su obnovljene."
 
-msgid "_Discard…"
-msgstr "O_dbaci…"
+msgid "_Discard"
+msgstr "O_dbaci"
 
-msgid "_Save…"
-msgstr "_Sačuvaj…"
+msgid "_Save"
+msgstr "_Sačuvaj"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Poklopi samo _cele reči"
 msgid "Clear Entry"
 msgstr "Očisti unos"
 
-msgid "Open a Document"
-msgstr "Otvori dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Pravi novi dokument (Ctrl+N) ili otvara postojeći (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nova prazna datoteka"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Glavni meni"
 msgid "Document Properties"
 msgstr "Svojstva dokumenta"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Otvori dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Pravi novi dokument (Ctrl+N) ili otvara postojeći (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nova prazna datoteka"
+
 msgid "_New Window"
 msgstr "_Novi prozor"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Sačuvaj"
+msgid "_Discard Changes"
+msgstr "_Odbaci izmene"
 
-msgid "_Discard Changes…"
-msgstr "_Odbaci izmene…"
+msgid "_Find/Replace"
+msgstr "Nađi i za_meni"
 
-msgid "_Find/Replace…"
-msgstr "Nađi i za_meni…"
-
-msgid "_Print…"
-msgstr "Štam_paj…"
+msgid "_Print"
+msgstr "Štam_paj"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -347,6 +347,41 @@ msgstr ""
 "Marko M. Kostić <marko.m.kostic@gmail.com>\n"
 "\n"
 "https://gnom.srb — prevod Gnoma na srpski jezik."
+
+msgid "Print version information and exit"
+msgstr "Prikaži podatke o izdanju i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prikaži prečice na tastaturi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "_Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
 
 msgid "_Preferences"
 msgstr ""
@@ -578,9 +613,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Prikaži podatke o izdanju i izađi"
-
 msgid "Reset Zoom"
 msgstr "Vrati uvećanje"
 
@@ -678,9 +710,6 @@ msgstr "_Otkaži"
 msgid "_Clear All"
 msgstr "O_čisti sve"
 
-msgid "_Discard"
-msgstr "O_dbaci"
-
 msgid "_Discard All"
 msgstr "O_dbaci sve"
 
@@ -706,10 +735,6 @@ msgstr "Otvori novi dokument"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zatvori dokument"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -774,10 +799,6 @@ msgstr "Pronađi dokument po nazivu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Nađi i zameni"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -856,10 +877,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponovi prethodnu naredbu"
 
@@ -906,18 +923,6 @@ msgstr "Izaberi trenutni red"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabiri"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Prikaži pomoć"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Prikaži prečice na tastaturi"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "_Prikaži postavke"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

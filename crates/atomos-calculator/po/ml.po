@@ -1975,6 +1975,41 @@ msgstr ""
 "പ്രവീണ്‍ അരിമ്പ്രത്തൊടിയില്‍\n"
 "അനീഷ് എ (Anish A)"
 
+msgid "Print version information and exit"
+msgstr "റിലീസ് പതിപ്പു് കാണിക്കുക"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "പൊതുവിവരം"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "കീബോർഡ് കുറുക്കുവഴികൾ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "പുറത്തു കടക്കുക"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -2124,9 +2159,6 @@ msgstr "സമവാക്യം നിര്‍ധാരണം ചെയ്യ�
 msgid "Start with given equation"
 msgstr "തന്ന സമവാക്യത്തില്‍ തുടങ്ങുക"
 
-msgid "Show release version"
-msgstr "റിലീസ് പതിപ്പു് കാണിക്കുക"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr ""
@@ -2204,19 +2236,11 @@ msgid "Defined Variables"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2229,26 +2253,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
 msgstr ""
 
 msgctxt "shortcuts dialog"

@@ -91,7 +91,9 @@ row of each.
 | `bonds.switches` | fact | one is assumed (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets |
 | `description` | fact | none |
 | `desktop` | feature | nothing |
+| `desktop.applications` | narrowing | every application of the atomos Desktop, its utilities whole, an application atomos adds later among them; written, these alone, `[]` the session alone; never beside `without` |
 | `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
+| `desktop.without` | narrowing | no application left out; written, every application but these, an application atomos adds later among them; never beside `applications`, nor written empty |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.dnssec` | standard | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
 | `dns.feeds_key` | removed | none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100) |
@@ -444,6 +446,9 @@ row of each.
 | `retention.personal_detail` | choice | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
 | `retention.security_evidence` | choice | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
 | `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
+| `roles` | list | none: no role, and nothing a person may use is granted by one |
+| `roles.description` | fact | none: the role is known by its name alone |
+| `roles.name` | identity | Refused: what the role is called, in the project's file and in every assignment of it; a right's word is refused (Q-482) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.cluster` | feature | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |

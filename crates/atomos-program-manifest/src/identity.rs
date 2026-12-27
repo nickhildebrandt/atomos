@@ -50,10 +50,19 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
+<<<<<<< 0f483eae02
 /// but a local one where its case answers or asks over one -- and, for
 /// the USB admission service alone, the kernel's device announcements on
 /// netlink beside its local ones, in a network namespace of its own -- and
 /// never the network (`Root::sockets`).
+||||||| 9cf6fc58702b
+/// but a local one where its case answers or asks over one, and never the
+/// network (`Root::local_sockets`).
+=======
+/// but a local one where its case answers or asks over one, netlink beside
+/// it where its case hears the kernel's announcements, and never the
+/// network (`Root::local_sockets`, `Root::hears_the_kernel`).
+>>>>>>> caa90019f4
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -72,7 +81,8 @@ pub enum User {
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads.
+/// the build's audit reads; a case that keeps running in a namespace of its
+/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -142,6 +152,7 @@ pub enum Root {
     /// opens it. The one call it makes asks no capability, and it runs to
     /// its end.
     Consoles,
+<<<<<<< 0f483eae02
     /// What gives the kernel at every start a parameter only the running
     /// machine knows -- the ARC's most, a share of its memory, and its host
     /// ID, of its machine ID (decision 0054); the connection table and the
@@ -152,6 +163,49 @@ pub enum Root {
     /// file is the kernel's grant, root's to write -- so the unit holds none,
     /// and may write those files and nothing else.
     KernelParameters,
+||||||| 9cf6fc58702b
+    /// What sizes one of the kernel's tables by the machine's memory at
+    /// every start -- the ARC's most (decision 0054), the connection table
+    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the files of the image's that
+    /// `systemd-sysctl` and the ruleset read, each written in place. None
+    /// asks a capability of root -- the parameter's file is the kernel's
+    /// grant, root's to write -- so the unit holds none, and may write those
+    /// files and nothing else.
+    Sizing,
+=======
+    /// What holds a compositor's session's virtual console for the
+    /// session's life (decision 0293, rule 2): the leader of a session of its
+    /// own whose controlling terminal the console is, so that no process of
+    /// the person's -- whose file logind makes the console, and to whom the
+    /// kernel hands a console no session holds -- ever takes it and switches
+    /// the consoles from it. In root's name, because a process in the
+    /// person's name, as the compositor is, is one the person can end, and
+    /// with it its hold. It holds the one descriptor and nothing else: no
+    /// device, no capability, no socket, no answer to anyone.
+    ConsoleHolder,
+    /// The power service (decision 0202, roadmap M12.50, M22.73), the one
+    /// writer of the power profiles' knobs: the processors' and the
+    /// firmware's settings under `/sys` are root's files, which a user of
+    /// the moment cannot write without `CAP_DAC_OVERRIDE` -- which would
+    /// let it write every file -- and systemd's manager takes the empty
+    /// battery's power-off on its private socket from root alone. It holds
+    /// no capability, answers on its socket, asks systemd's manager on its
+    /// own, and hears the kernel's announcements of a power supply over
+    /// netlink, whose groups a process without privilege may join. It keeps
+    /// running, among no other process but its own: `SIGTERM`, read from a
+    /// descriptor of its own, ends it.
+    Power,
+    /// What sizes one of the kernel's tables by the machine's memory at
+    /// every start -- the ARC's most (decision 0054), the connection table
+    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the files of the image's that
+    /// `systemd-sysctl` and the ruleset read, each written in place. None
+    /// asks a capability of root -- the parameter's file is the kernel's
+    /// grant, root's to write -- so the unit holds none, and may write those
+    /// files and nothing else.
+    Sizing,
+>>>>>>> caa90019f4
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
     /// keeps, and nobody else may -- made by a user of the moment they
@@ -224,6 +278,7 @@ impl Root {
                 "it starts every container's processes, and signals and waits for them by their \
                  numbers",
             ),
+<<<<<<< 0f483eae02
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -247,6 +302,33 @@ impl Root {
             Self::Peripherals => Some(Network::KernelAndUnix),
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
+||||||| 9cf6fc58702b
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::Sizing
+            | Self::ClusterAuthorities => None,
+        }
+    }
+
+    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
+    /// that answers or asks over one, argued above. Never the network.
+    #[must_use]
+    pub fn local_sockets(self) -> bool {
+        match self {
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            // The container host reaches the network by its exception, and
+            // by nothing of its case (Q-550).
+=======
+            Self::ConsoleHolder => Some(
+                "it leads the session whose controlling terminal the console is itself, the \
+                 process its unit's stop ends: never one of a PID namespace's that systemd's \
+                 process outside it would lead. It reads no process but its own",
+            ),
+>>>>>>> caa90019f4
             Self::Storage
             | Self::JournalRetention
             | Self::HostKey
@@ -255,6 +337,7 @@ impl Root {
             | Self::Consoles
             | Self::KernelParameters
             | Self::ClusterAuthorities
+<<<<<<< 0f483eae02
             | Self::ContainerHost
             | Self::PeripheralsOpening => None,
         }
@@ -308,7 +391,51 @@ impl Root {
             | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost => &[],
+||||||| 9cf6fc58702b
+            | Self::ContainerHost => false,
+=======
+            | Self::Power => None,
         }
+    }
+
+    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
+    /// that answers or asks over one, argued above. Never the network.
+    #[must_use]
+    pub fn local_sockets(self) -> bool {
+        match self {
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
+            // The container host reaches the network by its exception, and
+            // by nothing of its case (Q-550).
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => false,
+>>>>>>> caa90019f4
+        }
+    }
+
+    /// Whether it hears the kernel's announcements over netlink beside its
+    /// local sockets: the power service, of a power supply's coming and
+    /// going, argued above.
+    #[must_use]
+    pub fn hears_the_kernel(self) -> bool {
+        self == Self::Power
+    }
+
+    /// Whether its program ends at `SIGTERM`, which it handles -- the
+    /// signal systemd stops a unit with, and the one a first process of a
+    /// PID namespace is given only where it has a handler for it
+    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
+    /// its own.
+    #[must_use]
+    pub fn ends_at_its_stop(self) -> bool {
+        self == Self::Power
     }
 
     /// Why, in the unit, for whoever reads it there.
@@ -356,10 +483,33 @@ impl Root {
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
                  to its group, which a failed boot may not have reached"
             }
+<<<<<<< 0f483eae02
             Self::KernelParameters => {
                 "gives the kernel a parameter only the running machine knows: what it writes -- \
                  a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
                  is root's, and none asks a capability"
+||||||| 9cf6fc58702b
+            Self::Sizing => {
+                "sizes what the kernel holds by the machine's memory: what it writes -- a \
+                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
+                 and none asks a capability"
+=======
+            Self::ConsoleHolder => {
+                "holds the session's console as the leader of its own session, which no \
+                 process of the person's may end: a process in the person's name, as the \
+                 compositor is, would let the console go to the person's processes as it ended \
+                 (decision 0293)"
+            }
+            Self::Sizing => {
+                "sizes what the kernel holds by the machine's memory: what it writes -- a \
+                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
+                 and none asks a capability"
+>>>>>>> caa90019f4
+            }
+            Self::Power => {
+                "writes the power profiles to the processors' and the firmware's settings, root's \
+                 files under /sys, and asks systemd's manager, which takes a power-off from root \
+                 alone, to power the machine off at an empty battery"
             }
             Self::ClusterAuthorities => {
                 "lays the cluster's authorities down, which k3s reads and nobody else may: \

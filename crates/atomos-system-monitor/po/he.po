@@ -144,24 +144,24 @@ msgstr "מפות _זיכרון"
 msgid "_Open Files"
 msgstr "קבצים _פתוחים"
 
-msgid "_Pause…"
-msgstr "ה_שהיה…"
+msgid "_Pause"
+msgstr "ה_שהיה"
 
 msgid "_Resume"
 msgstr "_המשך"
 
-msgid "_End…"
-msgstr "_סיום…"
+msgid "_End"
+msgstr "_סיום"
 
-msgid "_Force Stop…"
-msgstr "_לכפות עצירה…"
+msgid "_Force Stop"
+msgstr "ל_כפות עצירה"
 
 msgid "Search processes and users"
 msgstr "חיפוש תהליכים ומשתמשים"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_סיום ההליך…"
+msgid "_End Process"
+msgstr "_סיום ההליך"
 
 msgid "More Actions"
 msgstr "פעולות נוספות"
@@ -289,23 +289,14 @@ msgstr[3] "לעצור זמנית את %d התהליכים הנבחרים?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "כפיית עצירת תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
 
-msgid "_Force Stop"
-msgstr "ל_כפות עצירה"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "סיום תהליכים עשוי לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
-
-msgid "_End"
-msgstr "_סיום"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "עצירת (השהיית) תהליכים עשויה לגרום לאבדן מידע, לקריסות ולכשלים במערכת"
-
-msgid "_Pause"
-msgstr "ה_שהיה"
 
 msgid "Name"
 msgstr "שם"
@@ -402,6 +393,41 @@ msgstr ""
 "Yaron Shahrabani\n"
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית"
+
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "פתיחת תפריט"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
 
 msgid "_Preferences"
 msgstr "ה_עדפות"
@@ -516,9 +542,6 @@ msgstr "הצגת התהליכים הנוכחיים ומעקב אחר מצב המ
 
 msgid "_About System Monitor"
 msgstr "_על צג המערכת"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Show the Processes tab"
@@ -703,34 +726,6 @@ msgstr "הצגת תהליכים"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "הצגת מערכות קבצים"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "יישום"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "פתיחת תפריט"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "העדפות"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "צירופי מקשים"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "עזרה"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "סגירת חלון"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "יציאה"
 
 msgid "Today %l∶%M %p"
 msgstr "היום, %p ‎%l∶%M"

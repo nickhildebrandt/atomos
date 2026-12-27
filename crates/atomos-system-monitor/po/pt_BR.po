@@ -144,24 +144,24 @@ msgstr "_Mapas de memória"
 msgid "_Open Files"
 msgstr "_Arquivos abertos"
 
-msgid "_Pause…"
-msgstr "_Pausar…"
+msgid "_Pause"
+msgstr "_Pausar"
 
 msgid "_Resume"
 msgstr "_Continuar"
 
-msgid "_End…"
-msgstr "_Encerrar…"
+msgid "_End"
+msgstr "_Encerrar"
 
-msgid "_Force Stop…"
-msgstr "_Forçar parada…"
+msgid "_Force Stop"
+msgstr "_Forçar a parada"
 
 msgid "Search processes and users"
 msgstr "Procurar processos e usuários"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Encerrar processo…"
+msgid "_End Process"
+msgstr "_Encerrar processo"
 
 msgid "More Actions"
 msgstr "Mais ações"
@@ -283,23 +283,14 @@ msgstr[1] "Parar temporariamente os %d processos selecionados?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Forçar a parada de processos pode resultar em perda de dados, travamentos e falhas de sistema"
 
-msgid "_Force Stop"
-msgstr "_Forçar a parada"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Encerrar processos pode resultar em perda de dados, travamentos e falhas de sistema"
-
-msgid "_End"
-msgstr "_Encerrar"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Parar (pausar) processos pode resultar em perda de dados, travamentos e falhas de sistema"
-
-msgid "_Pause"
-msgstr "_Pausar"
 
 msgid "Name"
 msgstr "Nome"
@@ -409,6 +400,41 @@ msgstr ""
 "Daniel Coelho\n"
 "Juliano de Souza Camargo"
 
+msgid "Print version information and exit"
+msgstr "Exibe informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abre o menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -514,9 +540,6 @@ msgstr "Veja os processos atuais e monitore o estado do sistema"
 
 msgid "_About System Monitor"
 msgstr "_Sobre o Monitor do sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostra a aba de processos"
@@ -701,34 +724,6 @@ msgstr "Alterna para processos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Alterna para sistemas de arquivos"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicativo"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abre o menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferências"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atalhos de teclado"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Fecha a janela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sai"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoje %H∶%M"

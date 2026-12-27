@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
 };
@@ -300,7 +301,9 @@ impl Fake {
             master: None,
             parent,
             up: false,
-            carrier: None,
+            carrier: false,
+            state: OperationalState::Down,
+            multicast: name != "lo",
             promote_secondaries: Some(false),
             port: None,
         });

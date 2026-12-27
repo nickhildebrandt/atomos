@@ -1,0 +1,8 @@
+==1== 8 (+8) bytes in 1 (+1) blocks are possibly lost in loss record 1 of 1
+==1==    at 0x1: f (a.rs:1)
+==1== 
+==1==    definitely lost: 0 (+0) bytes in 0 (+0) blocks
+==1==    indirectly lost: 0 (+0) bytes in 0 (+0) blocks
+==1==      possibly lost: 8 (+8) bytes in 1 (+1) blocks
+==1==    still reachable: 0 (+0) bytes in 0 (+0) blocks
+==1==         suppressed: 0 (+0) bytes in 0 (+0) blocks

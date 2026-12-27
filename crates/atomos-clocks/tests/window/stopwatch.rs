@@ -34,17 +34,23 @@ use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
+<<<<<<< 0f483eae02
 use atomos_desktop_testkit::main_loop::{self, ran_for};
+||||||| 9cf6fc58702b
+use atomos_desktop_testkit::main_loop::ran_for;
+=======
+>>>>>>> caa90019f4
 use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::wait::{
+    LIVENESS, drained_on, next_frame, ran_for, until_undrained_on, waited,
+};
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
-use atomos_testkit::own_time::Within;
-use atomos_testkit::timeout::Timeout;
+use atomos_palette::Accent;
 use glib::translate::IntoGlib;
 
 use crate::{
-    MINUTE, SECOND, START, TENTH, act, clock, fresh_settings, key_pressed, looks, narrowest,
-    of_type, part, said, scratch, settled, test, toasted, until, window_with,
+    MINUTE, SECOND, START, TENTH, act, bus_drained, clock, fresh_settings, key_pressed, looks,
+    narrowest, of_type, part, said, scratch, test, toasted, until_undrained, window_with,
 };
 
 /// The tests of the stopwatches.
@@ -183,7 +189,7 @@ fn first_page(window: &Window) -> StopwatchPage {
     rows.first()
         .unwrap_or_else(|| panic!("no row"))
         .emit_by_name::<()>("activate", &[]);
-    settled();
+    bus_drained();
     assert_eq!(window.page(), "stopwatch");
     window.stopwatch_page()
 }
@@ -199,28 +205,25 @@ fn time(item: &StopwatchItem) -> String {
     )
 }
 
-/// Runs frames until `until` holds, within an answer's bound; whether it
-/// does.
-fn frames(window: &Window, until: impl Fn() -> bool) -> bool {
-    frames_within(window, Timeout::Answer.duration(), until)
-}
-
-/// Runs frames for a while: what a stopwatch that is not to be redrawn
-/// would be redrawn in.
-fn some_frames(window: &Window) {
-    frames_within(window, TENTH * 3, || false);
-}
-
-/// Runs frames until `until` holds, within `bound`; whether it does.
-fn frames_within(window: &Window, bound: Duration, until: impl Fn() -> bool) -> bool {
-    let within = Within::new(bound);
-    let context = glib::MainContext::default();
-    while !until() && !within.passed() {
-        window.queue_draw();
-        glib::timeout_add_local_once(TENTH / 10, || {});
-        context.iteration(true);
+/// Runs the frames until `drawn` holds, the liveness bound at most, and
+/// dispatches nothing after: a stopwatch that ticks redraws its time on
+/// each frame, a dispatch of the default main context that wakes the wait.
+/// Where it does not hold, the test fails saying `unredrawn`, how the wait
+/// missed it, and the time `item` shows.
+#[track_caller]
+fn frames(item: &StopwatchItem, unredrawn: &str, drawn: impl Fn() -> bool) {
+    if let Err(missed) = waited(LIVENESS, drawn) {
+        panic!("{unredrawn} ({}): {}", said(&missed), time(item));
     }
-    until()
+}
+
+/// Runs the main context for three tenths, a frame of the window drawn in
+/// them: what a stopwatch that is not to be redrawn would be redrawn in,
+/// on its frames or otherwise.
+fn some_frames(window: &Window) {
+    let mut frame = next_frame(window);
+    ran_for(TENTH * 3);
+    frame.arrived("a frame of the window");
 }
 
 /// Draws the window until it settles, then holds it to the goldens of
@@ -270,8 +273,16 @@ fn ended(what: &str, readings: impl IntoIterator<Item = glib::JoinHandle<()>>) {
 /// `boot`, once they are read.
 fn keep_in_files(window: &Window, file: &gio::File, boot: &gio::File) {
     let face = window.stopwatch();
+<<<<<<< 0f483eae02
     let _reading = face.keep_in(file.clone(), boot.clone());
     until("the stopwatches read", || face.is_kept());
+||||||| 9cf6fc58702b
+    face.keep_in(file.clone(), boot.clone());
+    until("the stopwatches read", || face.is_kept());
+=======
+    face.keep_in(file.clone(), boot.clone());
+    until_undrained("the stopwatches read", || face.is_kept());
+>>>>>>> caa90019f4
 }
 
 /// One stopwatch at zero, unnamed, in a list; "+" opens the dialog that
@@ -298,7 +309,7 @@ fn one_at_first() {
     let opened: StopwatchSetupDialog = crate::dialog(&window);
     assert_eq!(opened.title(), "New Stopwatch");
     opened.name_entry().set_text("  Run ");
-    colour::choose(&opened.colour_row(), Some(Colour::Purple));
+    colour::choose(&opened.colour_row(), Some(Accent::Purple));
     pictured(&window, "stopwatch-new");
     act(&opened, "stopwatch-dialog.add", None);
     assert!(window.visible_dialog().is_none(), "the dialog closes");
@@ -550,7 +561,7 @@ fn escape_on_the_page() {
     assert_eq!(item.state(), State::Reset);
     assert_eq!(window.page(), "stopwatch");
     assert!(escape());
-    settled();
+    bus_drained();
     assert_eq!(window.page(), "main");
     window.destroy();
 }
@@ -563,36 +574,32 @@ fn redrawn() {
     let item = first(&window);
     let rows: Vec<StopwatchRow> = of_type(&window.stopwatch());
     item.primary();
-    settled();
+    bus_drained();
     assert!(rows[0].is_ticking());
     clock.advance(TENTH * 25);
-    assert!(
-        frames(&window, || item.seconds() == "02" && item.tenths() == "5"),
-        "the running stopwatch's row was not redrawn: {}",
-        time(&item)
-    );
+    frames(&item, "the running stopwatch's row was not redrawn", || {
+        item.seconds() == "02" && item.tenths() == "5"
+    });
     act(&window, "win.set-page", Some(&"world".to_variant()));
     assert!(!rows[0].is_mapped());
     assert!(!rows[0].is_ticking());
     clock.advance(SECOND * 3);
-    settled();
+    bus_drained();
     some_frames(&window);
     assert_eq!(item.seconds(), "02", "a hidden stopwatch is not redrawn");
     act(&window, "win.set-page", Some(&"stopwatch".to_variant()));
     let page = first_page(&window);
-    assert!(
-        frames(&window, || item.seconds() == "05"),
-        "the stopwatch's page was not redrawn: {}",
-        time(&item)
-    );
+    frames(&item, "the stopwatch's page was not redrawn", || {
+        item.seconds() == "05"
+    });
     assert!(page.is_ticking());
     // Shown, the page drew the time at once; on its frames it draws it
     // again as the time runs.
     clock.advance(SECOND);
-    assert!(
-        frames(&window, || item.seconds() == "06"),
-        "the running stopwatch's page was not redrawn on its frames: {}",
-        time(&item)
+    frames(
+        &item,
+        "the running stopwatch's page was not redrawn on its frames",
+        || item.seconds() == "06",
     );
     act(&page, "stopwatch.primary", None);
     assert!(!page.is_ticking());
@@ -647,7 +654,7 @@ fn renamed() {
     let (window, _clock) = stopwatch_window();
     let page = first_page(&window);
     let item = first(&window);
-    let answer = |name: &str, colour: Option<Colour>, action: &str| {
+    let answer = |name: &str, colour: Option<Accent>, action: &str| {
         act(&page, "stopwatch.edit", None);
         let dialog: StopwatchSetupDialog = crate::dialog(&window);
         assert_eq!(dialog.title(), "Edit Stopwatch");
@@ -659,7 +666,7 @@ fn renamed() {
     };
     answer(
         "Laps of the park",
-        Some(Colour::Blue),
+        Some(Accent::Blue),
         "stopwatch-dialog.cancel",
     );
     assert_eq!((item.name(), item.colour()), (String::new(), String::new()));
@@ -668,10 +675,10 @@ fn renamed() {
     window.visible_dialog().iter().for_each(|dialog| {
         dialog.force_close();
     });
-    settled();
+    bus_drained();
     answer(
         "  Laps of the park ",
-        Some(Colour::Blue),
+        Some(Accent::Blue),
         "stopwatch-dialog.add",
     );
     assert_eq!(item.name(), "Laps of the park");
@@ -770,7 +777,7 @@ fn deleted_with_undo() {
     assert_eq!(window.page(), "main");
     assert_eq!(face.stopwatches(), vec![second.clone()]);
     toasted(&window, "1 stopwatch deleted");
-    until("the stopwatches written", || face.is_written());
+    until_undrained("the stopwatches written", || face.is_written());
     let read = std::fs::read(directory.path().join("stopwatches"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let kept = atomos_clocks::stopwatches::read(&read).unwrap_or_default();
@@ -784,9 +791,9 @@ fn deleted_with_undo() {
         .delete(std::slice::from_ref(&second))
         .unwrap_or_else(|| panic!("no toast"));
     toast.emit_by_name::<()>("button-clicked", &[]);
-    settled();
+    bus_drained();
     toast.dismiss();
-    settled();
+    bus_drained();
     assert_eq!(
         face.stopwatches(),
         vec![second.clone()],
@@ -804,7 +811,7 @@ fn deleted_with_undo() {
         .delete(std::slice::from_ref(&second))
         .unwrap_or_else(|| panic!("no toast"));
     toast.dismiss();
-    settled();
+    bus_drained();
     assert_eq!(face.stopwatches(), Vec::<StopwatchItem>::new());
     let empty = part::<EmptyState>(&face, "empty_view").button();
     assert!(empty.is_mapped(), "the page without stopwatches");
@@ -813,7 +820,7 @@ fn deleted_with_undo() {
         empty.is_focus(),
         "the face's focus is the button that adds one"
     );
-    until("the stopwatches written", || face.is_written());
+    until_undrained("the stopwatches written", || face.is_written());
     let read = std::fs::read(directory.path().join("stopwatches"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let kept = atomos_clocks::stopwatches::read(&read).unwrap_or_default();
@@ -869,7 +876,7 @@ fn restarted() {
         .map(StopwatchItem::identifier)
         .collect();
     window.destroy();
-    settled();
+    bus_drained();
 
     clock.advance(SECOND * 10);
     let again = stopwatch_window_on(&clock);
@@ -903,11 +910,11 @@ fn rebooted() {
     keep_in_files(&window, &file, &file_holding(&directory, "boot_id", BOOT));
     first(&window).primary();
     clock.advance(SECOND * 30);
-    until("the stopwatches written", || {
+    until_undrained("the stopwatches written", || {
         window.stopwatch().is_written()
     });
     window.destroy();
-    settled();
+    bus_drained();
 
     // Five minutes later by the wall clock, a minute into the next boot.
     let zone = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -945,7 +952,7 @@ fn unreadable() {
         Some("not a variant".to_owned())
     );
     first(&window).primary();
-    until("the stopwatches written", || face.is_written());
+    until_undrained("the stopwatches written", || face.is_written());
     let read = std::fs::read(directory.path().join("stopwatches"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
@@ -980,6 +987,30 @@ fn no_boot() {
             ),
         ],
     );
+<<<<<<< 0f483eae02
+||||||| 9cf6fc58702b
+    let mut waited = std::time::Duration::ZERO;
+    while waited < TENTH * 5 {
+        settled();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
+        )]
+        std::thread::sleep(TENTH);
+        waited += TENTH;
+    }
+=======
+    let mut waited = std::time::Duration::ZERO;
+    while waited < TENTH * 5 {
+        bus_drained();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
+        )]
+        std::thread::sleep(TENTH);
+        waited += TENTH;
+    }
+>>>>>>> caa90019f4
     assert!(!face.is_kept());
     let item = first(&window);
     item.primary();
@@ -1022,7 +1053,7 @@ fn kept_paused() -> Named {
     Named {
         id: "0123456789abcdef0123456789abcdef".to_owned(),
         name: "Tea".to_owned(),
-        colour: Some(Colour::Orange),
+        colour: Some(Accent::Orange),
         kept: Kept {
             state: State::Stopped,
             counted: SECOND * 2,
@@ -1070,7 +1101,7 @@ fn page_alone() {
     glib::MainContext::default().block_on(page.export_to(&file));
     assert!(!directory.path().join("laps.csv").exists());
     page.export_laps();
-    settled();
+    bus_drained();
     assert!(choosers().is_empty(), "no file asked for");
     act(&page, "stopwatch.delete", None);
     assert_eq!(deleted.get(), 0);
@@ -1145,9 +1176,19 @@ fn stopwatches_alone() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unattached: StopwatchFace = glib::Object::new();
+<<<<<<< 0f483eae02
     let _reading = unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
     until("the stopwatches read", || unattached.is_kept());
     settled();
+||||||| 9cf6fc58702b
+    unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
+    until("the stopwatches read", || unattached.is_kept());
+    settled();
+=======
+    unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
+    until_undrained("the stopwatches read", || unattached.is_kept());
+    bus_drained();
+>>>>>>> caa90019f4
     assert_eq!(unattached.stopwatches(), Vec::<StopwatchItem>::new());
 }
 
@@ -1170,14 +1211,14 @@ fn changed_before_read() {
         file_holding(&directory, "boot_id", BOOT),
     );
     fresh.primary();
-    until("the stopwatches read", || face.is_kept());
+    until_undrained("the stopwatches read", || face.is_kept());
     let shown: Vec<String> = face
         .stopwatches()
         .iter()
         .map(StopwatchItem::identifier)
         .collect();
     assert_eq!(shown, vec![fresh.identifier(), kept_paused().id]);
-    until("the stopwatches written", || face.is_written());
+    until_undrained("the stopwatches written", || face.is_written());
     let read = std::fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let written: Vec<String> = atomos_clocks::stopwatches::read(&read)
         .unwrap_or_default()
@@ -1217,7 +1258,7 @@ fn changed_before_full() {
         file_holding(&directory, "boot_id", BOOT),
     );
     fresh.primary();
-    until("the stopwatches read", || face.is_kept());
+    until_undrained("the stopwatches read", || face.is_kept());
     let shown: Vec<String> = face
         .stopwatches()
         .iter()
@@ -1226,7 +1267,7 @@ fn changed_before_full() {
     let mut expected = vec![fresh.identifier()];
     expected.extend(full.iter().take(LIMIT - 1).map(|named| named.id.clone()));
     assert_eq!(shown, expected);
-    until("the stopwatches written", || face.is_written());
+    until_undrained("the stopwatches written", || face.is_written());
     let read = std::fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         atomos_clocks::stopwatches::read(&read).map(|kept| kept.len()),
@@ -1248,15 +1289,47 @@ fn names_kept(path: &Path) -> Vec<String> {
 }
 
 /// Runs the main context, with `held` the thread's own, until the write
+<<<<<<< 0f483eae02
 /// of a change that settles is begun there: the settling's timer, on the
 /// main context, begins it, and its first step is put on `held`, the
 /// thread's own context then; the write stays under way until `held` is
 /// run.
+||||||| 9cf6fc58702b
+/// of a change that settles is begun there: the write stays under way until
+/// `held` is run.
+=======
+/// of a change that settles is begun there: the write stays under way until
+/// `held` is run. The change settles on a timer of the main context, whose
+/// dispatch begins the write: its future, spawned on `held`, the thread's
+/// own, is ready there at once.
+>>>>>>> caa90019f4
 fn write_begun_on(held: &glib::MainContext) {
+<<<<<<< 0f483eae02
     held.with_thread_default(|| until("the write begun", || held.pending()))
+||||||| 9cf6fc58702b
+    held.with_thread_default(|| {
+        let context = glib::MainContext::default();
+        // The kit's wait would add its tick to `held`, the thread's own
+        // context now, and find it pending at once: the look is by hand.
+        let within = Within::new(Timeout::Answer.duration());
+        while !held.pending() {
+            assert!(!within.passed(), "the write did not begin in time");
+            context.iteration(false);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/pauses.tsv): the write's first step to complete onto the held context; the event would be that context's own wakeup, which a wait on the default context does not see"
+            )]
+            std::thread::sleep(TENTH / 10);
+        }
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+=======
+    held.with_thread_default(|| until_undrained("the write begun", || held.pending()))
+>>>>>>> caa90019f4
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
+<<<<<<< 0f483eae02
 /// Runs `held`, the thread's own meanwhile, until `done` holds, an
 /// answer's bound at most: woken by its own wakeup -- a step's end a worker
 /// puts there -- or by the bound (`main_loop::waited_on`).
@@ -1264,6 +1337,17 @@ fn until_on(held: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
     held.with_thread_default(|| main_loop::waited_on(held, Timeout::Answer, done))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .unwrap_or_else(|missed| panic!("{what} {}", said(&missed)));
+||||||| 9cf6fc58702b
+/// Runs `held`, the thread's own meanwhile, until nothing is pending.
+fn ran_dry(held: &glib::MainContext) {
+    held.with_thread_default(|| while held.iteration(false) {})
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+=======
+/// Runs `held`, the thread's own meanwhile, until nothing is pending.
+fn ran_dry(held: &glib::MainContext) {
+    held.with_thread_default(|| drained_on(held))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+>>>>>>> caa90019f4
 }
 
 /// A change that settles while a write is under way waits for it, and is
@@ -1289,12 +1373,46 @@ fn written_in_turn() {
         !path.exists(),
         "the second change waits for the first write"
     );
+<<<<<<< 0f483eae02
     // The first write's steps go to `held`, which the test runs itself: its
     // end comes back there, woken by its worker. The second is begun on the
     // main context once its change settled, and ends there.
     until_on(&held, "the first write's end", || !face.is_writing());
     assert_eq!(names_kept(&path), ["Tea"]);
     until("the stopwatches written", || face.is_written());
+||||||| 9cf6fc58702b
+    // The write's steps go to `held`, which the test runs itself: a wait on
+    // the default context is not woken by them.
+    let within = Within::new(Timeout::Answer.duration());
+    loop {
+        ran_dry(&held);
+        if face.is_written() {
+            break;
+        }
+        assert!(!within.passed(), "the stopwatches were not written in time");
+        glib::MainContext::default().iteration(false);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the write's steps on the held context, which the test runs itself, to end; the event would be that context's own wakeup, which a wait on the default context does not see"
+        )]
+        std::thread::sleep(TENTH / 10);
+    }
+=======
+    // The first write's steps go to `held`, which the test runs itself, the
+    // thread's own: its worker writes the file and comes back onto `held`,
+    // which that wakes. Something ready there once the file is written is
+    // the worker's return, and what it makes ready -- `held` had nothing
+    // else -- and run dry, the write is ended, and the second is scheduled
+    // on the main context.
+    held.with_thread_default(|| {
+        until_undrained_on(&held, "the first write back on its context", || {
+            path.exists() && held.pending()
+        });
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    ran_dry(&held);
+    until_undrained("the stopwatches written", || face.is_written());
+>>>>>>> caa90019f4
     assert_eq!(names_kept(&path), ["Coffee"]);
     window.destroy();
 }
@@ -1343,7 +1461,7 @@ fn unwritable() {
     let face = window.stopwatch();
     let item = first(&window);
     item.primary();
-    until("the write tried", || face.is_written());
+    until_undrained("the write tried", || face.is_written());
     item.primary();
     face.flush();
     assert!(face.is_written());
@@ -1366,8 +1484,16 @@ fn given_up() {
     first(&window).primary();
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
+<<<<<<< 0f483eae02
     let _reading = face.keep_in(gio::File::for_path(&unread), boot);
     until("the stopwatches no longer kept", || !face.is_kept());
+||||||| 9cf6fc58702b
+    face.keep_in(gio::File::for_path(&unread), boot);
+    until("the stopwatches no longer kept", || !face.is_kept());
+=======
+    face.keep_in(gio::File::for_path(&unread), boot);
+    until_undrained("the stopwatches no longer kept", || !face.is_kept());
+>>>>>>> caa90019f4
     settles_twice();
     assert!(!path.exists(), "nothing written once they are not kept");
     window.destroy();
@@ -1388,7 +1514,7 @@ fn closed_waiting() {
     first(&window).primary();
     window.destroy();
     drop(window);
-    settled();
+    bus_drained();
     assert!(face.upgrade().is_none(), "the face went with its window");
     settles_twice();
     assert!(!path.exists(), "nothing written after the window closed");
@@ -1410,7 +1536,7 @@ fn choosers() -> Vec<gtk::Window> {
     reason = "GTK shows GtkFileChooserDialog where no portal answers, and its folder is set only through GtkFileChooser"
 )]
 fn chooser_answered(response: gtk::ResponseType, folder: Option<&Path>) {
-    until("the file chooser shows", || !choosers().is_empty());
+    until_undrained("the file chooser shows", || !choosers().is_empty());
     for shown in choosers() {
         if let Some(folder) = folder {
             shown
@@ -1421,7 +1547,7 @@ fn chooser_answered(response: gtk::ResponseType, folder: Option<&Path>) {
         }
         shown.emit_by_name::<()>("response", &[&response.into_glib()]);
     }
-    until("the file chooser closes", || choosers().is_empty());
+    until_undrained("the file chooser closes", || choosers().is_empty());
 }
 
 /// Export Laps asks GTK's file chooser where to write: cancelled, or
@@ -1449,12 +1575,12 @@ fn exported_by_chooser() {
     // is no dismissal by the person.
     let failure = journal::awaited(Sought::Failure("no file to export to"));
     assert_eq!(failure.priority(), Priority::Warning);
-    settled();
+    bus_drained();
     assert_eq!(listed(), 0, "nothing exported unless a file is chosen");
     act(&page, "stopwatch.export-laps", None);
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()));
     let exported = directory.path().join("Stopwatch 2024-03-05.csv");
-    until("the laps exported", || {
+    until_undrained("the laps exported", || {
         std::fs::read_to_string(&exported).ok().as_deref()
             == Some("lap,lap seconds,total seconds\r\n1,5.000,5.000\r\n")
     });

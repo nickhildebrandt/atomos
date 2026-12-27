@@ -144,24 +144,24 @@ msgstr ""
 msgid "_Open Files"
 msgstr "_Open Files"
 
-msgid "_Pause…"
-msgstr ""
+msgid "_Pause"
+msgstr "_Pasang"
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
-msgstr "K_ejud…"
+msgid "_End"
+msgstr "K_ejud"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr ""
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_End Process…"
+msgid "_End Process"
+msgstr "_End Process"
 
 msgid "More Actions"
 msgstr ""
@@ -283,23 +283,14 @@ msgstr[1] "Temporarily Stop %d Selected Processes?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr ""
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr ""
-
-msgid "_End"
-msgstr "K_ejud"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr ""
-
-msgid "_Pause"
-msgstr "_Pasang"
 
 msgid "Name"
 msgstr "Men"
@@ -391,6 +382,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Jor Teron"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Kerap"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Kangpu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Window Kanghap"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
 
 msgid "_Preferences"
 msgstr "_Preferences"
@@ -497,9 +523,6 @@ msgstr ""
 
 msgid "_About System Monitor"
 msgstr "_About System Monitor"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr ""
@@ -684,34 +707,6 @@ msgstr "Switch to Processes"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Switch to File Systems"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Menu Kangpu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferences"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Kerap"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Window Kanghap"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quit"
 
 msgid "Today %l∶%M %p"
 msgstr "Pini %l∶%M %p"

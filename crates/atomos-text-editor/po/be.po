@@ -79,8 +79,8 @@ msgstr "Выяўлены недапушчальны сімвал"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Адбылася памылка пераўтварэння кадавання, таму быў выкарыстаны рэзервовы сімвал."
 
-msgid "Change _Encoding…"
-msgstr "Змяніць _кадаванне…"
+msgid "Change _Encoding"
+msgstr "Змяніць _кадаванне"
 
 msgid "File Has Changed on Disk"
 msgstr "Файл на дыску быў зменены"
@@ -97,8 +97,8 @@ msgstr "Дакумент адноўлены"
 msgid "Unsaved document has been restored."
 msgstr "Незахаваны дакумент быў адноўлены."
 
-msgid "Save _As…"
-msgstr "Захаваць _як…"
+msgid "Save _As"
+msgstr "Захаваць _як"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Змены чарнавіка адноўлены"
 msgid "Unsaved changes to the document have been restored."
 msgstr "У дакуменце былі адноўлены незахаваныя змены."
 
-msgid "_Discard…"
-msgstr "_Скасаваць…"
+msgid "_Discard"
+msgstr "_Скасаваць"
 
-msgid "_Save…"
-msgstr "_Захаваць…"
+msgid "_Save"
+msgstr "_Захаваць"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Толькі словы _цалкам"
 msgid "Clear Entry"
 msgstr "Ачысціць радок уводу"
 
-msgid "Open a Document"
-msgstr "Адкрыць дакумент"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Стварыце новы дакумент (Ctrl+N) або адкрыйце наяўны (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Новы файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Галоўнае меню"
 msgid "Document Properties"
 msgstr "Уласцівасці дакумента"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Адкрыць дакумент"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Стварыце новы дакумент (Ctrl+N) або адкрыйце наяўны (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Новы файл"
+
 msgid "_New Window"
 msgstr "Новае _акно"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Захаваць"
+msgid "_Discard Changes"
+msgstr "_Скасаваць змены"
 
-msgid "_Discard Changes…"
-msgstr "_Скасаваць змены…"
+msgid "_Find/Replace"
+msgstr "_Пошук і замена"
 
-msgid "_Find/Replace…"
-msgstr "_Пошук і замена…"
-
-msgid "_Print…"
-msgstr "_Друк…"
+msgid "_Print"
+msgstr "_Друк"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Юрась Шумовіч <shumovichy@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Паказаць спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць дакумент"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Вывесці звесткі пра версію і выйсці"
-
 msgid "Reset Zoom"
 msgstr "Скінуць маштаб"
 
@@ -670,9 +702,6 @@ msgstr "_Адмена"
 msgid "_Clear All"
 msgstr "Ачысціць _усе"
 
-msgid "_Discard"
-msgstr "_Скасаваць"
-
 msgid "_Discard All"
 msgstr "_Скасаваць усе"
 
@@ -698,10 +727,6 @@ msgstr "Агляд, каб адкрыць дакумент"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Закрыць дакумент"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Пошук дакумента па назве"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Пошук і замена"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Паўтарыць папярэднюю каманду"
 
@@ -898,18 +915,6 @@ msgstr "Вылучыць бягучы радок"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Вылучэнне"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Паказаць спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Паказаць налады"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

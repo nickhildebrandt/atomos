@@ -20,17 +20,19 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::empty_state::EmptyState;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::label::Label;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::{colour, menu};
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::menu::context_violations;
+use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture, typing};
 use atomos_error::said;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
-use app::{drained, eventually, in_window, unwarned};
+use app::{in_window, unwarned};
 use pictures::golden;
 
 /// The program the tests make an app of, whose start puts the kit's
@@ -39,7 +41,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.PatternsTest",
     name: "Patterns Test",
     summary: "Tests the kit's patterns",
-    about: "_About Patterns Test",
+    about: Label::new("_About Patterns Test"),
     domain: "atomos-patterns-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -50,13 +52,13 @@ static PROGRAM: Program = Program {
         authors: &["Alice Mikhaylenko"],
         licence: Licence::Lgpl21OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/patterns-test",
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// libadwaita 1.7's backgrounds a row or a title sits on in the light
@@ -205,11 +207,7 @@ fn empty_state_acted() {
     // Enter and Space activate it, as every button: GTK shows it pressed
     // a moment and then clicks it.
     assert!(state.button().activate());
-    assert!(
-        eventually(|| added.get() == 2),
-        "activated: {}",
-        added.get()
-    );
+    until_undrained("the button's second activation", || added.get() == 2);
     window.destroy();
     unwarned();
 }
@@ -303,7 +301,7 @@ fn drawn_in(scheme: adw::ColorScheme, dark: bool) {
     row.append(&swatch);
     row.append(&title);
     let window = in_window(&PROGRAM, &row, 360, 294);
-    for colour in Colour::ALL {
+    for colour in Accent::ALL {
         colour::apply(&row, Some(colour));
         picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
         let expected = measured::standalone(colour, dark);
@@ -366,9 +364,9 @@ fn colours_applied() {
         .css_classes(["title"])
         .build()
         .upcast();
-    colour::apply(&widget, Some(Colour::Teal));
+    colour::apply(&widget, Some(Accent::Teal));
     assert_eq!(colour_classes(&widget), ["colour-teal"]);
-    colour::apply(&widget, Some(Colour::Slate));
+    colour::apply(&widget, Some(Accent::Slate));
     assert_eq!(colour_classes(&widget), ["colour-slate"]);
     colour::apply(&widget, None);
     assert_eq!(colour_classes(&widget), Vec::<String>::new());
@@ -415,14 +413,14 @@ fn search_entered() {
     assert!(typing::enter(&entry));
     assert_eq!(changes.get(), 0, "Enter does not bring GTK's word forward");
     assert_eq!(*log.borrow(), ["search bergen", "enter"]);
-    assert!(eventually(|| changes.get() == 1));
+    until_undrained("GTK's word of the change", || changes.get() == 1);
     assert_eq!(*log.borrow(), ["search bergen", "enter"]);
 
     // GTK says an emptied search at once, the next text after its delay.
     entry.set_text("");
     assert_eq!(*log.borrow(), ["search bergen", "enter", "search "]);
     entry.set_text("oslo");
-    assert!(eventually(|| log.borrow().len() == 4));
+    until_undrained("the next text's search", || log.borrow().len() == 4);
     assert_eq!(
         *log.borrow(),
         ["search bergen", "enter", "search ", "search oslo"]
@@ -479,6 +477,10 @@ const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
 /// A context menu of four groups, as Files's menu of a selection: keys
 /// beside some items, and two items shown only while their actions are
 /// enabled -- one is, one is not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu its checks read, as GTK lets any app build it (ci/owners.tsv)"
+)]
 fn context_model() -> gio::Menu {
     let model = gio::Menu::new();
     let group = |items: &[(&str, &str, Option<&str>)]| {
@@ -569,21 +571,23 @@ fn context_menu_placed() {
     // Taken away before it opens, a menu is not opened.
     menu::open(&whole);
     whole.unparent();
-    assert!(eventually(|| at.is_mapped()));
+    until_undrained("the menu asked first shown", || at.is_mapped());
     assert!(!whole.is_visible());
     // Asked for again before the first opened, a second menu is closed
     // and taken away; the first stays open.
     let again = menu::context(&host, &list, &model, None);
     again.set_autohide(false);
     menu::open(&again);
-    assert!(eventually(|| again.parent().is_none()));
+    until_undrained("the second menu taken away", || again.parent().is_none());
     assert!(!again.is_visible());
     assert!(at.is_mapped());
     // Never shown, the other is never closed: taken away here.
     elsewhere.unparent();
     at.popdown();
     let list: gtk::Widget = list.upcast();
-    assert!(eventually(|| host.last_child().as_ref() == Some(&list)));
+    until_undrained("the closed menu taken away", || {
+        host.last_child().as_ref() == Some(&list)
+    });
     assert_eq!(host.first_child().as_ref(), Some(&list));
     window.destroy();
     // A menu open, or closed and not yet taken away, as its window goes
@@ -593,7 +597,7 @@ fn context_menu_placed() {
         let open = menu::context(&host, &list, &model, None);
         open.set_autohide(false);
         menu::open(&open);
-        assert!(eventually(|| open.is_mapped()));
+        until_undrained("the menu shown", || open.is_mapped());
         if closing {
             open.popdown();
         }
@@ -616,6 +620,10 @@ fn context_menu_placed() {
 ///
 /// Verifies: R23.18. Technique: state transition, each way the focus can
 /// stand as the menu closes. Oracle: the window's focus widget.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the buttons the focus stands on, as GTK lets any app (ci/owners.tsv)"
+)]
 fn context_menu_refocused() {
     let first = gtk::Button::with_label("first");
     let second = gtk::Button::with_label("second");
@@ -638,7 +646,7 @@ fn context_menu_refocused() {
         let menu = menu::context(&host, owner, &model, None);
         menu.set_autohide(false);
         menu::open(&menu);
-        assert!(eventually(|| menu.is_mapped()));
+        until_undrained("the menu shown", || menu.is_mapped());
         assert!(menu.child_focus(gtk::DirectionType::TabForward));
         assert!(focused().is_some_and(|focus| focus.is_ancestor(&menu)));
         if let Some(away) = away {
@@ -683,9 +691,12 @@ fn context_menu_whole() {
             move |menu| at_showing.set(menu.measure(gtk::Orientation::Vertical, -1).1)
         });
         menu::open(&opened);
-        assert!(eventually(|| opened.is_mapped()), "at {dpi}");
+        until_undrained(&format!("the menu shown at {dpi}"), || opened.is_mapped());
+        until_undrained(&format!("the menu laid out whole at {dpi}"), || {
+            context_violations(&opened).is_empty()
+        });
         assert!(
-            eventually(|| context_violations(&opened).is_empty()),
+            context_violations(&opened).is_empty(),
             "at {dpi}: {:?}",
             context_violations(&opened)
         );

@@ -79,8 +79,8 @@ msgstr "無効な文字が検出されました"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "エンコーディング変換エラーが発生したため、フォールバック文字が使用されました。"
 
-msgid "Change _Encoding…"
-msgstr "文字エンコーディング(_E)…"
+msgid "Change _Encoding"
+msgstr "文字エンコーディング(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "ファイルが外部で更新されました"
@@ -97,8 +97,8 @@ msgstr "文書を復元しました"
 msgid "Unsaved document has been restored."
 msgstr "未保存の文書を復元しました。"
 
-msgid "Save _As…"
-msgstr "名前を付けて保存(_A)…"
+msgid "Save _As"
+msgstr "名前を付けて保存(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "下書きの変更を復元しました"
 msgid "Unsaved changes to the document have been restored."
 msgstr "未保存の文書の変更を復元しました。"
 
-msgid "_Discard…"
-msgstr "破棄(_D)…"
+msgid "_Discard"
+msgstr "破棄(_D)"
 
-msgid "_Save…"
-msgstr "保存(_S)…"
+msgid "_Save"
+msgstr "保存(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "単語単位で一致(_W)"
 msgid "Clear Entry"
 msgstr "入力を削除"
 
-msgid "Open a Document"
-msgstr "文書を開く"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "新規文書を作成 (Ctrl+N) するか、既存の文書を開く (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "新しい空のファイル(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "メインメニュー"
 msgid "Document Properties"
 msgstr "文書のプロパティ"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "文書を開く"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "新規文書を作成 (Ctrl+N) するか、既存の文書を開く (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "新しい空のファイル(_N)"
+
 msgid "_New Window"
 msgstr "新しいウィンドウ(_N)"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "保存(_S)"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr "変更を破棄(_D)"
 
-msgid "_Find/Replace…"
-msgstr "検索/置換(_F)…"
+msgid "_Find/Replace"
+msgstr "検索/置換(_F)"
 
-msgid "_Print…"
-msgstr "印刷…(_P)"
+msgid "_Print"
+msgstr "印刷(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -350,6 +350,41 @@ msgstr ""
 "Seiji Iizuka <seiji@iizuka.dev>\n"
 "Takayuki Kusano https://bsky.app/profile/tkusano.jp\n"
 "Japanese Translation Team https://l10n.gnome.org/teams/ja/"
+
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "文書を閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
 
 msgid "_Preferences"
 msgstr ""
@@ -566,9 +601,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "バージョン情報を表示して終了"
-
 msgid "Reset Zoom"
 msgstr "拡大率を元に戻す"
 
@@ -666,9 +698,6 @@ msgstr "キャンセル(_C)"
 msgid "_Clear All"
 msgstr "すべてクリア(_C)"
 
-msgid "_Discard"
-msgstr "破棄(_D)"
-
 msgid "_Discard All"
 msgstr "すべて破棄(_D)"
 
@@ -694,10 +723,6 @@ msgstr "文書を開く"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "文書を閉じる"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -762,10 +787,6 @@ msgstr "文書名を検索"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "検索/置換"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -844,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "操作をやり直す"
 
@@ -894,18 +911,6 @@ msgstr "現在行を選択"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "選択"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ヘルプを表示"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "キーボードショートカットを表示"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "設定を表示"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

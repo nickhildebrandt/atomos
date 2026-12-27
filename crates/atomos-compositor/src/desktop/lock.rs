@@ -62,6 +62,10 @@ pub(super) struct Lock {
     renewal: bool,
     /// Where whether the session is locked is kept across a restart.
     record: Record,
+    /// When it locked or unlocked, in the session's time, and which, until
+    /// the session takes it: what was typed before it is not handed on
+    /// after it ([`crate::input::gate`]).
+    changed: Option<(i64, bool)>,
 }
 
 impl Lock {
@@ -91,6 +95,14 @@ impl Desktop {
         } else {
             self.lock.record.record(false);
         }
+    }
+
+    /// When the session locked or unlocked since this was last asked, in
+    /// the time of the dispatch that did it, and whether it locked: what
+    /// the seat brought from before it is not handed on
+    /// ([`crate::input::gate`]).
+    pub const fn take_lock_change(&mut self) -> Option<(i64, bool)> {
+        self.lock.changed.take()
     }
 
     /// Whether the session is locked: nothing but the lock screen shows.
@@ -156,15 +168,23 @@ impl Desktop {
         self.focus_keyboard();
     }
 
-    /// The session locks: every grab ends -- a popup's, the pointer's
-    /// implicit one, a move, a resize and a snap -- the last press grants
-    /// nothing any more, the switcher's popup and the overview go, and
-    /// only the lock screen shows and takes input from the next frame on.
+    /// The session locks: both selections are unset first, while the
+    /// client that has the keyboard still has it, so that it is told there
+    /// is none before any step moves the focus -- leaving the overview
+    /// does, and so does dismissing the popups (decision 0303, item 1);
+    /// then every grab ends -- a popup's, the pointer's implicit one, a
+    /// move, a resize, a snap and a drag, its target told it left and its
+    /// source that it was cancelled -- the last press grants nothing any
+    /// more, the switcher's popup and the overview go, and only the lock
+    /// screen shows and takes input from the next frame on. While locked
+    /// no selection is set and no drag granted (`transfer`).
     fn engage(&mut self) {
         // Recorded first: a crash from here on comes back locked.
         self.lock.record.record(true);
+        self.seat.unset_selections();
         self.show_overview(false);
         self.lock.engaged = true;
+        self.lock.changed = Some((self.dispatched_us, true));
         self.lock.renewal = true;
         // Every question open as the session locks is ended, the keyboard
         // going from it to the lock screen and no window between: one
@@ -197,6 +217,7 @@ impl SessionLockHandler for Desktop {
 
     fn unlocked(&mut self) {
         self.lock.engaged = false;
+        self.lock.changed = Some((self.dispatched_us, false));
         self.lock.awaiting = None;
         // Recorded once released: a crash before this comes back locked.
         self.lock.record.record(false);

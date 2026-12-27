@@ -166,9 +166,17 @@ The session:
 - **On the first console**, whose getty makes way. logind hands a session the
   screen only while its console is the one in front, and nothing would switch
   to another.
+- **The console is its holder's**, `atomos-kiosk-console.service`:
+  `atomos-init hold-the-console`, root with no capability and no socket,
+  the leader of a session of its own whose controlling terminal the console
+  is, for as long as the kiosk's session lives; the session's unit is bound
+  to it and ends with it. The compositor holds no terminal, so neither its
+  end nor anything it does lets the console go to another process
+  ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+  rule 2).
 - **The screen and the input are logind's to hand over.** The session's unit
-  — the compositor's — has a closed device policy, and the console is the
-  one device it opens itself. **On the unit, and not on the session:**
+  — the compositor's — has a closed device policy, and opens no device
+  itself. **On the unit, and not on the session:**
   logind moves the session's processes into a scope of its own, which the
   unit's cgroup — and with it the device policy — does not reach, while
   everything systemd sets when it starts a process (namespaces, the system
@@ -176,7 +184,7 @@ The session:
   ([measurement 0042](../measurements/0042-kiosk.md), Q-154).
 - **So a `/dev` of its own** holds what it may open, in the mount namespace
   the session's processes keep (Q-154): `PrivateDevices=yes` — the pseudo
-  devices and nothing else — with the console bound in. No keyboard, mouse or
+  devices and the GPUs' render nodes. No console, keyboard, mouse or
   graphics card: the
   compositor reads each device's numbers from `/sys` and takes the device
   from logind by them, so the one descriptor it holds is the one logind
@@ -463,7 +471,7 @@ back as itself and nothing else is read.
 | `kiosk:administrator-key` | L3 | Where `administrator_key` is written: the compositor, `atomos-kiosk-screen`'s, has the chord right after `--administrator-key` on its command line. Broken by stopping the kiosk |
 | `kiosk:blank-after` | L3 | Where `blank_after` is written: the compositor has the seconds right after `--blank-after`. Broken by stopping the kiosk |
 | `kiosk:kept` | L3 | `/var/lib/atomos-kiosk` is on a tmpfs of nine or ten percent of `MemTotal`, as the kernel answers for the file system the directory is on | What the kiosk keeps is bounded, and its own. Broken by remounting it at the size of the writable layer, 80 %, and mended at 10 % |
-| `kiosk:devices` | L3 | Inside the session's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; the console there, and for one that draws no `/dev/input` and no `/dev/dri/card0` either, which logind hands the compositor; and the program's unit beside it under a closed device policy whose grants, as systemd shows them, are exactly the clock's read-only one the baseline implies (`char-rtc r`, for `ProtectClock=`) and the render node of a card the hardware names, nothing else | What its processes can open, as they see it. Broken by a drop-in with `PrivateDevices=no` and a restart |
+| `kiosk:devices` | L3 | Inside the session's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; a text session's console there, and for one that draws no console -- its holder holds it (decision 0293, rule 2) -- and no `/dev/input` and no `/dev/dri/card0` either, which logind hands the compositor; and the program's unit beside it under a closed device policy whose grants, as systemd shows them, are exactly the clock's read-only one the baseline implies (`char-rtc r`, for `ProtectClock=`) and the render node of a card the hardware names, nothing else | What its processes can open, as they see it. Broken by a drop-in that binds the console in (`BindPaths=/dev/tty1`) where it draws, and with `PrivateDevices=no` on a text screen, and a restart |
 | `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole, for each unit: the compositor's as the baseline is, the program's with a browser's three differences for a page and none for an application, and nothing else moved |
 
 The `kiosk:shows` script is run in the config crate's tests against a real

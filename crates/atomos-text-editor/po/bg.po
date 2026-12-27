@@ -79,8 +79,8 @@ msgstr "Открити са неправилни знаци"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Възникна грешка при преобразуването на кодировката, затова е използван резервен знак."
 
-msgid "Change _Encoding…"
-msgstr "Смяна на _кодирането…"
+msgid "Change _Encoding"
+msgstr "Смяна на _кодирането"
 
 msgid "File Has Changed on Disk"
 msgstr "Файлът е променен на диска"
@@ -97,8 +97,8 @@ msgstr "Документът е възстановен"
 msgid "Unsaved document has been restored."
 msgstr "Незапазеният документ е възстановен успешно."
 
-msgid "Save _As…"
-msgstr "Запазване _като…"
+msgid "Save _As"
+msgstr "Запазване _като"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Незапазените промени са възстановени"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Незапазените промени по документа са възстановени успешно."
 
-msgid "_Discard…"
-msgstr "_Отхвърляне…"
+msgid "_Discard"
+msgstr "_Отхвърляне"
 
-msgid "_Save…"
-msgstr "Запазване…"
+msgid "_Save"
+msgstr "_Запазване"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Търсене по _цели думи"
 msgid "Clear Entry"
 msgstr "Изчистване на записа"
 
-msgid "Open a Document"
-msgstr "Отваряне на документ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Създаване на нов документ (Ctrl+N) или отваряне на съществуващ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Нов празен файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Основно меню"
 msgid "Document Properties"
 msgstr "Свойства на документа"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Отваряне на документ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Създаване на нов документ (Ctrl+N) или отваряне на съществуващ (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Нов празен файл"
+
 msgid "_New Window"
 msgstr "_Нов прозорец"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Запазване"
+msgid "_Discard Changes"
+msgstr "_Отхвърляне на промените"
 
-msgid "_Discard Changes…"
-msgstr "_Отхвърляне на промените…"
+msgid "_Find/Replace"
+msgstr "_Търсене и замяна"
 
-msgid "_Find/Replace…"
-msgstr "_Търсене и замяна…"
-
-msgid "_Print…"
-msgstr "_Печат…"
+msgid "_Print"
+msgstr "_Печат"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -350,6 +350,41 @@ msgstr ""
 "Проектът за превод на GNOME има нужда от подкрепа.\n"
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
+
+msgid "Print version information and exit"
+msgstr "Извеждане на версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показване на клавишните комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показване на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показване на настройките"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на документа"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
 
 msgid "_Preferences"
 msgstr ""
@@ -571,9 +606,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Извеждане на версията и изход"
-
 msgid "Reset Zoom"
 msgstr "Нормален мащаб"
 
@@ -671,9 +703,6 @@ msgstr "_Отказ"
 msgid "_Clear All"
 msgstr "_Изчистване на всички"
 
-msgid "_Discard"
-msgstr "_Отхвърляне"
-
 msgid "_Discard All"
 msgstr "_Отхвърляне на всички"
 
@@ -699,10 +728,6 @@ msgstr "Разглеждане за отваряне на документ"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Затваряне на документа"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -767,10 +792,6 @@ msgstr "Търсене на документ по име"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Търсене и замяна"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -849,10 +870,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Повтаряне на предишната команда"
 
@@ -899,18 +916,6 @@ msgstr "Избиране на текущия ред"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Избиране"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Показване на помощта"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Показване на клавишните комбинации"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Показване на настройките"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

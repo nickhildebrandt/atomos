@@ -28,7 +28,7 @@ use crate::panel::panel;
 use crate::quick_settings::{
     activated, followed, laptop, quick_settings_opened, quick_settings_window, session_manager,
 };
-use crate::{descendants, looks, registered, state, test, texts, until};
+use crate::{descendants, looks, registered, state, test, texts, until_undrained};
 
 pub(crate) fn keep_awake_tests() -> Vec<Test> {
     vec![
@@ -96,6 +96,7 @@ fn the_toggle_holds_the_screen_on_and_the_machine_awake_while_it_is_on() {
         menu.laid(),
         [
             vec![Item::System],
+            vec![Item::Output],
             vec![Item::Brightness],
             vec![Item::DoNotDisturb, Item::KeepAwake]
         ]
@@ -136,7 +137,7 @@ fn the_toggle_holds_the_screen_on_and_the_machine_awake_while_it_is_on() {
     activated(&menu, KEEP_AWAKE);
     assert!(!model.keep_awake() && !menu.keep_awake() && !shown.keep_awake());
     assert!(!toggle.is_active());
-    until("the session lets it go", || session.held().is_empty());
+    until_undrained("the session lets it go", || session.held().is_empty());
     assert_eq!(session.uninhibited(), [session.cookie()]);
     assert!(!indicator.is_visible(), "the indicator gone with it");
     window.destroy();
@@ -170,7 +171,7 @@ fn the_hold_is_let_go_as_it_is_turned_off_and_as_its_view_model_ends() {
         .build();
     model.set_application(&other);
     assert!(!model.keep_awake());
-    until("let go as another application was named", || {
+    until_undrained("let go as another application was named", || {
         session.held().is_empty()
     });
     // The ViewModel's end while it holds.
@@ -178,7 +179,7 @@ fn the_hold_is_let_go_as_it_is_turned_off_and_as_its_view_model_ends() {
     model.ask_keep_awake(true);
     assert_eq!(session.held(), [kept_awake()]);
     drop(model);
-    until("let go at the ViewModel's end", || {
+    until_undrained("let go at the ViewModel's end", || {
         session.held().is_empty()
     });
     assert_eq!(session.inhibited().len(), 2, "held twice");
@@ -221,12 +222,12 @@ fn a_focused_toggle_is_turned_on_and_off_as_its_key_activates_it() {
     let toggle = toggle_of(&menu);
     assert!(toggle.grab_focus(), "the toggle takes the focus");
     assert!(toggle.activate(), "Enter or Space runs it");
-    until("kept awake by its key", || model.keep_awake());
+    until_undrained("kept awake by its key", || model.keep_awake());
     assert!(toggle.is_active());
     assert_eq!(session.held(), [kept_awake()]);
     assert!(toggle.activate());
-    until("let go by its key", || !model.keep_awake());
-    until("the session lets it go", || session.held().is_empty());
+    until_undrained("let go by its key", || !model.keep_awake());
+    until_undrained("the session lets it go", || session.held().is_empty());
     window.destroy();
     panel.destroy();
 }

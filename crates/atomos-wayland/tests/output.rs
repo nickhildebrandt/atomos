@@ -5,8 +5,9 @@
 
 mod common;
 
+use atomos_display_scale::Scale;
 use atomos_wayland::geometry::{Point, Size, Transform};
-use atomos_wayland::output::{Mode, Output, Scale, State};
+use atomos_wayland::output::{Mode, Output, State};
 use wayland_client::Proxy;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_output::{self, WlOutput};
@@ -106,6 +107,7 @@ fn each_version_is_told_only_the_events_it_knows() {
     world.assert_served();
 }
 
+/// Verifies: REQ-DISPLAY-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_change_describes_the_output_again_to_every_instance() {
     let mut world = World::new();
@@ -314,6 +316,7 @@ fn a_surface_of_a_client_without_the_output_bound_is_told_nothing() {
     world.assert_served();
 }
 
+/// Verifies: REQ-DISPLAY-12. Technique: partition. Oracle: specification.
 #[test]
 fn an_output_s_logical_area_is_its_mode_turned_at_its_scale() {
     let state = State {

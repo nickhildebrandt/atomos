@@ -20,6 +20,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use atomos_desktop_entry::keyfile;
 use atomos_files_model::messages::{self, Text};
 use atomos_files_model::operation;
 use atomos_files_model::trash::{
@@ -229,6 +230,7 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
     sure(fs::write(&path, b"a"));
     let root = scratch();
     let trash = Trash::home(&root.path().join("data"));
+    assert!(!trash.takes(&path));
     let refused = trash.put(&path, &when());
     let Err(error) = refused else {
         panic!("refused")
@@ -236,6 +238,34 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
     assert!(matches!(&error, Error::OtherFileSystem { path: refused } if *refused == path));
     assert_eq!(error.text(), Text::of(ERROR_WHILE_TRASHING));
     assert!(path.exists());
+}
+
+/// Partitions of `takes`, by `put` as the oracle: a file of the trash's
+/// file system is taken before the trash or its data folder is made and
+/// after, and is then put; a link is asked of itself, not of what it
+/// names; a path that cannot be read is not taken.
+#[test]
+fn the_trash_takes_what_it_would_put() {
+    let other = tempfile::Builder::new()
+        .prefix("files-trash-")
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let elsewhere = other.path().join("elsewhere");
+    sure(fs::write(&elsewhere, b"e"));
+    let root = scratch();
+    let trash = Trash::home(&root.path().join("data"));
+    let path = root.path().join("a");
+    sure(fs::write(&path, b"a"));
+    let link = root.path().join("link");
+    sure(std::os::unix::fs::symlink(&elsewhere, &link));
+    assert!(trash.takes(&path), "before the trash is made");
+    assert!(trash.takes(&link), "a link is asked of itself");
+    assert!(!trash.takes(&root.path().join("missing")));
+    assert!(trash.put(&path, &when()).is_ok());
+    sure(fs::write(&path, b"a again"));
+    assert!(trash.files().is_dir());
+    assert!(trash.takes(&path), "once the trash is made");
+    assert!(trash.put(&link, &when()).is_ok());
 }
 
 #[test]
@@ -775,11 +805,13 @@ fn emptying_leaves_the_information_of_a_put_under_way() {
     sure(fs::create_dir_all(trash.files()));
     sure(fs::create_dir_all(trash.info()));
     let info = trash.info().join("late.trashinfo");
-    let text = Info {
-        path: path.clone(),
-        deleted: when(),
-    }
-    .text();
+    let text = sure(
+        Info {
+            path: path.clone(),
+            deleted: when(),
+        }
+        .text(),
+    );
     sure(fs::write(&info, &text));
     assert_eq!(sure(trash.empty(&AtomicBool::new(false))), 0);
     assert_eq!(fs::read_to_string(&info).ok(), Some(text));
@@ -887,7 +919,7 @@ fn the_specification_s_example_and_gio_s_file_read() {
         PathBuf::from("/home/someone/My Documents/r\u{e9}sum\u{e9}.txt")
     );
     assert_eq!(
-        gio.text(),
+        sure(gio.text()),
         "[Trash Info]\nPath=/home/someone/My%20Documents/r%C3%A9sum%C3%A9.txt\nDeletionDate=2026-12-21T06:30:00\n"
     );
 }
@@ -895,19 +927,37 @@ fn the_specification_s_example_and_gio_s_file_read() {
 #[test]
 fn an_information_file_is_read_as_glib_reads_a_key_file() {
     let read = |text: &str| Info::read(text);
-    let good = "  # a comment\n\n[Trash Info]\n Path = /a\nDeletionDate=  2026-02-28T23:59:59\nOther=x\n[Other]\nPath=/b\n";
+    let good = "  # a comment\n\n[Trash Info]\n Path = /a\\sb\n\
+                DeletionDate=  2026-02-28T23:59:59\nOther=x\nPath[de]=/c\n[Other]\nPath=/b\n";
     let info = sure(read(good));
-    assert_eq!(info.path, PathBuf::from("/a"));
+    assert_eq!(info.path, PathBuf::from("/a b"));
     assert_eq!(
         info.deleted,
         sure(DateTime::new(2026, 2, 28, 23, 59, 59, 0))
     );
-    let cases: [(&str, Malformed); 16] = [
+    let cases: [(&str, Malformed); 18] = [
         ("", Malformed::Header),
-        ("Path=/a\n", Malformed::Header),
+        (
+            "Path=/a\n",
+            Malformed::KeyFile(keyfile::Error::Ungrouped { line: 1 }),
+        ),
         ("[Other]\n[Trash Info]\n", Malformed::Header),
-        ("[Trash Info\nPath=/a\n", Malformed::Line { number: 1 }),
-        ("[Trash Info]\nno key here\n", Malformed::Line { number: 2 }),
+        (
+            "[Trash Info\nPath=/a\n",
+            Malformed::KeyFile(keyfile::Error::Unreadable { line: 1 }),
+        ),
+        (
+            "[Trash Info]\nno key here\n",
+            Malformed::KeyFile(keyfile::Error::Unreadable { line: 2 }),
+        ),
+        (
+            "[Trash Info]\nPath=/a\\q\nDeletionDate=2026-01-01T00:00:00\n",
+            Malformed::Path,
+        ),
+        (
+            "[Trash Info]\nPath=/a\nDeletionDate=2026-01-01\\T00:00:00\n",
+            Malformed::Date,
+        ),
         (
             "[Trash Info]\nDeletionDate=2026-01-01T00:00:00\n",
             Malformed::Missing { key: "Path" },
@@ -996,7 +1046,7 @@ proptest! {
         deleted in deleted(),
     ) {
         let info = Info { path: PathBuf::from(OsString::from_vec(path)), deleted };
-        prop_assert_eq!(Info::read(&info.text()), Ok(info));
+        prop_assert_eq!(Info::read(&info.text().expect("written")), Ok(info));
     }
 
     #[test]

@@ -18,26 +18,32 @@ use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager_model::register::Partial;
-use atomos_desktop_kit::window_state;
-use atomos_desktop_testkit::activation;
+use atomos_desktop_kit::window_state as kept;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::main_loop::until_unsettled;
+use atomos_desktop_testkit::wait::until_undrained;
+use atomos_desktop_testkit::{activation, window_state};
 use atomos_journal::Priority;
 
 use super::{
-    alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
-    made_of, names, opened, part, program_path, registered, respond, said, scratch, settled,
-    toasted, until, window,
+    alert, dialog, dialog_compared, dismissed, drained, fresh_settings, laid_out, linked_reader,
+    made, made_of, names, opened, part, program_path, registered, respond, said, scratch, toasted,
+    until, window,
 };
+
+/// The test of the application before anything gave it its settings: the
+/// first of the run, since the window tests give the kit the settings
+/// their windows keep their size in.
+pub(crate) fn unlaunched_tests() -> Vec<Test> {
+    vec![Test::new(
+        "before_the_command_line_nothing_opens",
+        before_the_command_line,
+    )]
+}
 
 /// The tests of this module.
 pub(crate) fn application_tests() -> Vec<Test> {
     vec![
-        Test::new(
-            "before_the_command_line_nothing_opens",
-            before_the_command_line,
-        ),
         Test::new("the_archives_given_open_each_in_a_window", archives_given),
         Test::new("the_options_ask_a_batch_or_none", options),
         Test::new("a_new_archive_is_named_checked_and_started", new_archive),
@@ -47,6 +53,14 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_batch_s_failures_keep_the_window", batch_failures),
         Test::new("the_manual_that_cannot_open_is_said", manual),
         Test::new("quitting_closes_every_window_which_saves", quit),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_followed,
+        ),
         Test::new("folders_left_by_ended_processes_are_swept", sweep),
         Test::new(
             "refused_translations_leave_the_messages_english",
@@ -93,7 +107,7 @@ fn closed_all(application: &adw::Application) {
     for shown in application.windows() {
         shown.close();
     }
-    until_unsettled("the windows closed", || application.windows().is_empty());
+    until_undrained("the windows closed", || application.windows().is_empty());
 }
 
 /// Before the command line is read, an activation opens no window, and
@@ -104,7 +118,7 @@ fn before_the_command_line() {
     for action in ["new", "open", "help"] {
         application.activate_action(action, None);
     }
-    settled();
+    drained();
     assert_eq!(
         windows(&application),
         [] as [atomos_archive_manager::window::Window; 0]
@@ -172,7 +186,7 @@ fn archives_given() {
                 Some(activation::TOKEN),
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "again: {} windows, {}",
                 windows(application).len(),
@@ -183,7 +197,7 @@ fn archives_given() {
                 }
             ));
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "{} windows, {} empty",
                 windows(application).len(),
@@ -196,7 +210,7 @@ fn archives_given() {
             let kept = application.hold();
             closed_all(application);
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().push(format!(
                 "after closing: {} windows, {} empty",
                 windows(application).len(),
@@ -341,7 +355,7 @@ fn new_archive() {
     asked.folder_chosen(Ok(gio::File::for_path(root.path())));
     let location: adw::ActionRow = part(&asked, "location_row");
     location.emit_by_name::<()>("activated", &[]);
-    settled();
+    drained();
     super::close_chooser();
     let name: adw::EntryRow = part(&asked, "name_row");
     let kind: adw::ComboRow = part(&asked, "extension_row");
@@ -404,7 +418,7 @@ fn new_archive() {
         .find(|button| button.label().as_deref() == Some("_Cancel"))
         .unwrap_or_else(|| panic!("no cancel"));
     cancel.emit_clicked();
-    settled();
+    drained();
     application.activate_action("new", None);
     dismissed(&window);
     application.activate_action("new", None);
@@ -437,7 +451,7 @@ fn open_chosen() {
     let path = made(root.path(), "chosen.tar.xz");
     let application = registered();
     application::open_chosen(&application, Ok(gio::File::for_path(&path)));
-    settled();
+    drained();
     assert!(windows(&application).is_empty(), "no window to open it in");
     let window = window();
     window.present();
@@ -748,7 +762,54 @@ fn quit() {
     until("every window is closed", || {
         windows(&application).is_empty()
     });
-    assert_eq!(first.settings().int(window_state::WIDTH), 700);
+    assert_eq!(first.settings().int(kept::WIDTH), 700);
+}
+
+/// A window closed at a size leaves it in the settings, and the window
+/// opened next opens at it (the rulebook, R23.13): the kit's, through the
+/// Archive Manager's own window.
+fn reopened() {
+    let application = registered();
+    let settings = fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(&application, &settings, &linked_reader()).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    fresh_settings();
+}
+
+/// A setting's action follows its key in the window opened after one
+/// closed: the key written once the first window is gone reaches the next
+/// window's action, and the application runs on (camerafeatures' M22.181,
+/// a handler the settings' own action left behind).
+fn setting_followed() {
+    let first = window();
+    let settings = first.settings();
+    first.close();
+    first.destroy();
+    settings
+        .set_boolean(setting::SHOW_HIDDEN, true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    let second = Window::new(&registered(), &settings, &linked_reader());
+    second.present();
+    drained();
+    assert_eq!(
+        second.action_state(setting::SHOW_HIDDEN),
+        Some(true.to_variant())
+    );
+    settings
+        .set_boolean(setting::SHOW_HIDDEN, false)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(
+        second.action_state(setting::SHOW_HIDDEN),
+        Some(false.to_variant())
+    );
+    second.destroy();
+    fresh_settings();
 }
 
 /// The folders members were opened into by a process that ended, and the
@@ -818,7 +879,7 @@ fn sweep() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_archive_manager::messages::translated(
             atomos_archive_manager::messages::ARCHIVE_MANAGER

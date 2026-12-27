@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Antal filer"
 
-msgid "_New Archive…"
-msgstr "_Nyt arkiv …"
+msgid "_New Archive"
+msgstr "_Nyt arkiv"
 
-msgid "_Open…"
-msgstr "_Åbn …"
+msgid "_Open"
+msgstr "_Åbn"
 
-msgid "_Save As…"
-msgstr "_Gem som …"
+msgid "_Save As"
+msgstr "_Gem som"
 
 msgid "_Test Integrity"
 msgstr "_Test integritet"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Åbn"
 
-msgid "_Open With…"
-msgstr "_Åbn med …"
+msgid "_Open With"
+msgstr "_Åbn med"
 
 msgid "Open _Item Location"
 msgstr "Åbn elements _placering"
 
-msgid "_Extract…"
-msgstr "_Udpak …"
-
-msgid "_Rename…"
-msgstr "_Omdøb …"
+msgid "_Rename"
+msgstr "_Omdøb"
 
 msgid "Main Menu"
 msgstr "Hovedmenu"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Udpak filer"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Udpak …"
+msgid "_Extract"
+msgstr "_Udpak"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -221,6 +218,41 @@ msgstr ""
 "Dansk-gruppen\n"
 "Websted\n"
 "E-mail"
+
+msgid "Print version information and exit"
+msgstr "Vis version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
 
 msgid "_Preferences"
 msgstr ""
@@ -360,9 +392,6 @@ msgstr "Opret destinationsmappe uden at spørge om bekræftelse"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Brug påmindelsessystemet til at underette om fuldførelse af handling"
-
-msgid "Show version"
-msgstr "Vis version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -558,9 +587,6 @@ msgstr "_Nyt filnavn:"
 msgid "_New folder name:"
 msgstr "_Nyt mappenavn:"
 
-msgid "_Rename"
-msgstr "_Omdøb"
-
 msgid "Save"
 msgstr "Gem"
 
@@ -667,26 +693,6 @@ msgstr "_Åbn arkivet"
 
 msgid "Archive not found"
 msgstr "Arkiv ikke fundet"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Luk vindue"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -407,7 +407,7 @@ stages, in execution order, and the tiers that run them:
   affected     feature
   mechanism    release
   coverage     feature release
-  flakes       release
+  flakes       feature release
   fuzz         none: the router's VM runs it, by its name
   effect       release
   package      release
@@ -805,8 +805,14 @@ difference between a candidate's run and one of the version before's -- and
 bounded by the exact distribution-free 99 % interval of the
 Wilcoxon-Mann-Whitney test. A scenario is **slower** where the whole
 interval of its **processor time** lies above its least change that counts
--- 3 %, and 10 % for a run of seconds, whose spread is larger -- and
-**faster** where it lies wholly below, which is said. The wall time is said
+-- 3 %, and 10 % for a run of seconds, whose spread is larger --,
+**faster** where it lies wholly below, which is said, **same** only where
+the whole interval lies within the least change either way, an
+equivalence shown, and **undecided** where it reaches past it: a change of
+that size neither shown nor ruled out, which passes the gate as `same`
+does ([decision 0343](decisions/0343-the-statistics-of-every-measurement.md);
+the estimators are `atomos-statistics`', which every measurement is said
+in). The wall time is said
 beside it with its own interval and never gates: on a shared build machine
 it varies with the others' load far beyond what a change shows, while the
 processor time of the same work varies by a few per cent
@@ -1022,7 +1028,7 @@ and why:
   its row in `ci/polls.tsv` with its owner, whose roadmap row and last
   day it carries (C-CODE-44). Each conformance rule holds its list to the
   marked pauses both ways. A window test makes no deadline on the clock:
-  it waits through `atomos_desktop_testkit::main_loop`, or bounds a wait
+  it waits through `atomos_desktop_testkit::wait`, or bounds a wait
   off the main loop on its own time (§5d rule 44 deadlines).
   A window test named for what its app says, said, told or warned of
   waits for the journal's entry by `atomos_desktop_testkit::journal`, or
@@ -1051,7 +1057,8 @@ and why:
   Before any job the driver makes the same judgement and hands every
   test program of the stages contract, docbuild, affected, mechanism,
   coverage and flakes `--skip` and each admitted test's full name
-  (`ATOMOS_CI_LEFT_OUT`; the flakes' plan carries them to every round);
+  (`ATOMOS_CI_LEFT_OUT`; the flakes stage's rounds hand them to every
+  program they start);
   the run's summary and `events.jsonl` (`"event":"left out"`) say each by
   its number, its name and its row, for each of those jobs. The coverage
   stage runs each row's left-out tests in a pass of their own
@@ -1102,12 +1109,14 @@ ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributi
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
   set for a machine whose /var/tmp has no room for the distributions' machines
-ATOMOS_FLAKES_BASE: the commit the flakes stage compares with (default: main)
-  set for a hunt for the flaky tests of another range than the last release's
-ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42)
+ATOMOS_FLAKES_PROGRAMS: the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma between (default: every program of the scope)
+  set for a test that failed in a flakes run, run again by itself
+ATOMOS_FLAKES_ROUNDS: how many rounds the flakes stage runs (default: 42 in the release tier, 7 otherwise)
   set for a machine given more time, or less, than a release's run
-ATOMOS_FLAKES_ROWS: the rows of ci/flakes.py the flakes stage's rounds take, by number (default: all six)
+ATOMOS_FLAKES_ROWS: the rows of its conditions the flakes stage's rounds take, by number (default: all seven)
   set for a flaky test hunted under the conditions it failed in
+ATOMOS_FLAKES_SEED: the seed a flakes run said, which draws its rounds again (default: drawn anew)
+  set for a failure of a flakes run, run again as it ran
 ATOMOS_FUZZ_SECONDS: how many seconds the fuzz stage's campaign runs each target (default: 120)
   set for a machine given to fuzzing, which no tier runs
 ATOMOS_MUTATION_AGAIN: the mutation stage tries only what its last run did not catch
@@ -1130,8 +1139,6 @@ ATOMOS_PROPTEST_CASES: how many cases each property test tries in a stage of ci/
   set for a machine given more time, or less, for the property tests
 ATOMOS_TEST_PROGRAMS_JOBS: how many test programs run at once (default: a quarter of the cores)
   set for a machine whose test programs contend with other runs
-ATOMOS_VARIANT: the one pairwise variant the acceptance tests boot, by name (default: every one in the release tier, the day's in another)
-  set for a variant that failed, booted again in the tier it failed in
 ```
 
 ## Folding a batch

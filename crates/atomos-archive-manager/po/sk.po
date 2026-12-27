@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Počet súborov"
 
-msgid "_New Archive…"
-msgstr "_Nový archív…"
+msgid "_New Archive"
+msgstr "_Nový archív"
 
-msgid "_Open…"
-msgstr "_Otvoriť…"
+msgid "_Open"
+msgstr "_Otvoriť"
 
-msgid "_Save As…"
-msgstr "_Uložiť ako…"
+msgid "_Save As"
+msgstr "_Uložiť ako"
 
 msgid "_Test Integrity"
 msgstr "_Skontrolovať integritu"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Otvoriť"
 
-msgid "_Open With…"
-msgstr "Otvoriť _pomocou…"
+msgid "_Open With"
+msgstr "Otvoriť _pomocou"
 
 msgid "Open _Item Location"
 msgstr "Otvoriť um_iestnenie položky"
 
-msgid "_Extract…"
-msgstr "_Rozbaliť…"
-
-msgid "_Rename…"
-msgstr "Pre_menovať…"
+msgid "_Rename"
+msgstr "Pre_menovať"
 
 msgid "Main Menu"
 msgstr "Hlavná ponuka"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Rozbalí súbory"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozbaliť…"
+msgid "_Extract"
+msgstr "_Rozbaliť"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -214,6 +211,41 @@ msgstr ""
 "Peter Tuhársky\n"
 "Peter Mráz\n"
 "Dušan Kazik"
+
+msgid "Print version information and exit"
+msgstr "Zobrazí verziu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazenie pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončenie"
 
 msgid "_Preferences"
 msgstr ""
@@ -357,9 +389,6 @@ msgstr "Vytvorí cieľový priečinok bez vyžiadania potvrdenia"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Použije systém upozornení na upozornenie o dokončení operácie"
-
-msgid "Show version"
-msgstr "Zobrazí verziu"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -555,9 +584,6 @@ msgstr "_Nový názov súboru:"
 msgid "_New folder name:"
 msgstr "_Nový názov priečinka:"
 
-msgid "_Rename"
-msgstr "Pre_menovať"
-
 msgid "Save"
 msgstr "Uložiť"
 
@@ -666,26 +692,6 @@ msgstr "_Otvoriť archív"
 
 msgid "Archive not found"
 msgstr "Archív sa nenašiel"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Všeobecné"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Zobrazenie pomocníka"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zatvorenie okna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončenie"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr ""
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "_തുറക്കാനുള്ള പ്രയോഗം..."
+msgid "_Open With"
+msgstr "_തുറക്കാനുള്ള പ്രയോഗം"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "_തുറന്നിടുക..."
-
-msgid "_Rename…"
-msgstr "പേരു് _മാറ്റുക..."
+msgid "_Rename"
+msgstr "പേരു് _മാറ്റുക"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -211,6 +208,41 @@ msgid "translator-credits"
 msgstr ""
 "അനി പീറ്റര്‍\n"
 "സന്തോഷ് തോട്ടിങ്ങല്‍അനീഷ് എ"
+
+msgid "Print version information and exit"
+msgstr "പതിപ്പു് കാണിയ്ക്കുക"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "പൊതുവിവരം"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "കീബോർഡ് കുറുക്കുവഴികൾ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "പുറത്തു കടക്കുക"
 
 msgid "_Preferences"
 msgstr ""
@@ -350,9 +382,6 @@ msgstr "ഉറപ്പ് വരുത്തല്‍ ഇല്ലാതെ ല
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "പ്രക്രിയ പൂര്‍ത്തിയാക്കിയ വിവരം അറിയിയ്ക്കുന്നതിനായി അറിയിപ്പിനുള്ള സിസ്റ്റം ഉപയോഗിയ്ക്കുക"
-
-msgid "Show version"
-msgstr "പതിപ്പു് കാണിയ്ക്കുക"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -539,9 +568,6 @@ msgstr "പുതിയ ഫയലിന്റെ _പേരു്:"
 msgid "_New folder name:"
 msgstr "പുതി_യ അറയുടെ പേരു്:"
 
-msgid "_Rename"
-msgstr "പേരു് _മാറ്റുക"
-
 msgid "Save"
 msgstr "സംരക്ഷിക്കുക"
 
@@ -648,26 +674,6 @@ msgstr "ശേഖരം തുറക്കുക"
 
 msgid "Archive not found"
 msgstr "ശേഖരം ലഭ്യമായില്ല"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

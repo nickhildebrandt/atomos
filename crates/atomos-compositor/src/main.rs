@@ -50,10 +50,10 @@
 //! damage against it drawn whole on, and off again
 //! (`atomos_compositor::compose`). It serves its privileged interfaces on
 //! the session's bus `--bus ADDRESS` names, where it names one
-//! (`interfaces`), which comes after the screen; and once it serves, as its
-//! session's display server, a desktop's starts on that bus the session's
-//! target `--session-target UNIT` names, which comes after the bus
-//! (`starting`). A desktop's keeps whether its session is locked in its
+//! (`interfaces`), which comes after the screen; and once it serves and its
+//! first frame is on every monitor, as its session's display server, a
+//! desktop's starts on that bus the session's target `--session-target
+//! UNIT` names, which comes after the bus (`starting`). A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
 //! starts locked where the session was locked (`lock_record`). It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
@@ -88,10 +88,10 @@ use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session, SessionLocations};
 use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
+use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_kiosk_options::Chord;
-use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -138,8 +138,9 @@ struct Asked {
     /// Where it binds its socket and where the session's bus is, as its
     /// unit told it.
     locations: SessionLocations,
-    /// The session's target it starts on the session's bus once it serves,
-    /// where the command line names one.
+    /// The session's target it starts on the session's bus once it serves
+    /// and its first frame is on every monitor, where the command line
+    /// names one.
     session_target: Option<String>,
 }
 
@@ -253,9 +254,6 @@ enum Error {
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] atomos_wayland::socket::Unbound),
-    /// The session's start could not be asked on a thread of its own.
-    #[error("the session's start could not be asked on a thread of its own")]
-    Starting(#[source] std::io::Error),
     /// A kiosk's socket could not be opened to its group.
     #[error("the kiosk's socket could not be opened to its group")]
     SocketMode(#[source] std::io::Error),
@@ -338,9 +336,19 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
 /// Runs the compositor as it was asked, to its end: its exit status, a
 /// greeter's where it served one.
 fn run() -> Result<u8, Error> {
-    // First, before any thread or client (decision 0293, rule 2).
-    console::refuse_console_switches()?;
-    say(Priority::Info, console::REFUSED);
+    // What was asked, read from the command line and nothing else: no
+    // thread, no descriptor, no library.
+    let asked = asked(
+        std::env::args().skip(1),
+        std::env::var_os("RUNTIME_DIRECTORY"),
+    )?;
+    // Then, on a device's screen -- the console's -- before any thread or
+    // client (decision 0293, rule 2): no compositor there serves without
+    // its filter. A headless screen has no console to guard.
+    if let Screen::Device(_) = asked.screen {
+        console::refuse_console_switches()?;
+        say(Priority::Info, console::REFUSED);
+    }
     say(ISOLATION.0, ISOLATION.1);
     // Undumpable before the lock's record is taken back or made: no other
     // process of the person's opens it anew through this process's
@@ -360,10 +368,6 @@ fn run() -> Result<u8, Error> {
     if let Some((priority, line)) = handed.said() {
         say(priority, line);
     }
-    let asked = asked(
-        std::env::args().skip(1),
-        std::env::var_os("RUNTIME_DIRECTORY"),
-    )?;
     // Before the screen is taken: a daemon not there leaves it as it is.
     let profile = asked.profile.connected()?;
     // Before the screen is taken too: a desktop's lock's record kept, or the
@@ -454,8 +458,8 @@ struct Serving {
     /// Its runtime directory, and the session's bus where the command line
     /// named one.
     locations: SessionLocations,
-    /// The session's target it starts once it serves, where the command
-    /// line named one.
+    /// The session's target it starts once it serves and its first frame is
+    /// on every monitor, where the command line named one.
     session_target: Option<String>,
     /// The directory of the firmware's BGRT, for a screen the firmware or
     /// another session handed over: a DRM device's (decision 0269).
@@ -470,8 +474,8 @@ struct Serving {
 /// privileged interfaces served on `serving`'s bus where it names one and
 /// it is the person's own, until SIGTERM, SIGINT or SIGHUP -- or a
 /// greeter's end --, then ended ([`ending`]); a desktop's session's target
-/// started once it serves ([`starting`]), where it names one, locked or
-/// not; says that it serves first, and the outputs it serves on -- what
+/// started once it serves and its first frame is on every monitor
+/// ([`starting`]), where it names one, locked or not; says that it serves first, and the outputs it serves on -- what
 /// the screen found of its monitors follows among the session's lines --
 /// and tells systemd. Its exit status: a greeter's where it served one.
 fn serve<S: session::Screen + 'static>(
@@ -555,17 +559,18 @@ fn serve<S: session::Screen + 'static>(
     if let Profile::Greeter { program, login } = profile {
         session.start_greeter(&program, login, &locations);
     }
-    // Once it serves: the apps the session's target starts connect to it.
+    // Once its first frame is on every monitor: the apps the session's
+    // target starts connect to it, and take no processor from that frame.
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&session, (address, target), start.clone(), say)
-            .map_err(Error::Starting)?;
+        starting::begin(&mut session, (address, target), start.clone(), say);
     }
     session::serve(
         &mut session,
         &mut event_loop,
         say,
+        &mut atomos_journal::Process,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
     // Asked to stop, its content concealed: systemd is told it stops, so

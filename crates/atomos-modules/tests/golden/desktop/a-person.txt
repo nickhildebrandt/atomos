@@ -121,6 +121,67 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-desktop-console.service  file, 0644, 0:0
+# Written by atomos: the atomos-desktop-console service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold tty1 for the session of atomos-desktop
+PartOf=atomos-desktop.service
+OnFailure=atomos-consoles.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=exec
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-init hold-the-console
+Restart=no
+# As root (§12b): this unit holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293).
+User=root
+Group=root
+X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
+# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
+OOMScoreAdjust=-1000
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
+PrivateDevices=yes
+BindPaths=/dev/tty1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
 # Written by atomos: the atomos-desktop service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -132,6 +193,8 @@ After=atomos-drawing.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
+BindsTo=atomos-desktop-console.service
+After=atomos-desktop-console.service
 
 [Service]
 Type=notify
@@ -146,10 +209,6 @@ Group=ada
 OOMScoreAdjust=0
 PAMName=atomos-desktop
 TTYPath=/dev/tty1
-TTYReset=yes
-TTYVHangup=yes
-TTYVTDisallocate=yes
-StandardInput=tty-fail
 RuntimeDirectoryMode=0700
 StandardOutput=journal
 StandardError=journal
@@ -161,15 +220,13 @@ Environment=XDG_SESSION_DESKTOP=atomos
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
 RuntimeDirectory=atomos-desktop
-LimitNOFILE=66560
+LimitNOFILE=154624
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
 RestrictAddressFamilies=AF_NETLINK AF_UNIX
 CapabilityBoundingSet=
-DeviceAllow=/dev/tty1 rw
 PrivateDevices=yes
-BindPaths=/dev/tty1
 BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 -/dev/dri/renderD130 -/dev/dri/renderD131 -/dev/dri/renderD132 -/dev/dri/renderD133 -/dev/dri/renderD134 -/dev/dri/renderD135 -/dev/dri/renderD136 -/dev/dri/renderD137 -/dev/dri/renderD138 -/dev/dri/renderD139 -/dev/dri/renderD140 -/dev/dri/renderD141 -/dev/dri/renderD142 -/dev/dri/renderD143 -/dev/dri/renderD144 -/dev/dri/renderD145 -/dev/dri/renderD146 -/dev/dri/renderD147 -/dev/dri/renderD148 -/dev/dri/renderD149 -/dev/dri/renderD150 -/dev/dri/renderD151 -/dev/dri/renderD152 -/dev/dri/renderD153 -/dev/dri/renderD154 -/dev/dri/renderD155 -/dev/dri/renderD156 -/dev/dri/renderD157 -/dev/dri/renderD158 -/dev/dri/renderD159 -/dev/dri/renderD160 -/dev/dri/renderD161 -/dev/dri/renderD162 -/dev/dri/renderD163 -/dev/dri/renderD164 -/dev/dri/renderD165 -/dev/dri/renderD166 -/dev/dri/renderD167 -/dev/dri/renderD168 -/dev/dri/renderD169 -/dev/dri/renderD170 -/dev/dri/renderD171 -/dev/dri/renderD172 -/dev/dri/renderD173 -/dev/dri/renderD174 -/dev/dri/renderD175 -/dev/dri/renderD176 -/dev/dri/renderD177 -/dev/dri/renderD178 -/dev/dri/renderD179 -/dev/dri/renderD180 -/dev/dri/renderD181 -/dev/dri/renderD182 -/dev/dri/renderD183 -/dev/dri/renderD184 -/dev/dri/renderD185 -/dev/dri/renderD186 -/dev/dri/renderD187 -/dev/dri/renderD188 -/dev/dri/renderD189 -/dev/dri/renderD190 -/dev/dri/renderD191
 Environment=MESA_SHADER_CACHE_DISABLE=true
 BindReadOnlyPaths=-/run/user/36398/bus:/run/atomos-desktop/bus
@@ -253,6 +310,79 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-power.service  file, 0644, 0:0
+# Written by atomos: the atomos-power service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The power profiles and the empty battery's power-off
+Before=atomos-desktop.service
+Requires=atomos-power.socket
+After=atomos-power.socket
+
+[Service]
+Type=notify
+Slice=workload.slice
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-power
+Restart=on-failure
+WatchdogSec=120s
+WatchdogSignal=SIGKILL
+# As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager, which takes a power-off from root alone, to power the machine off at an empty battery.
+User=root
+Group=root
+PrivatePIDs=yes
+StateDirectory=atomos-power
+ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-power.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-power service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: The power profiles and the empty battery's power-off
+
+[Socket]
+ListenStream=/run/atomos-power/de.ts13.atomos.Power
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -747,6 +877,7 @@ WantedBy=sockets.target
 Wants=atomos-consoles.service
 After=atomos-consoles.service
 == /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-power.service  link to ../atomos-power.service, 0777, 0:0
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -755,6 +886,7 @@ After=atomos-consoles.service
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
+== /etc/systemd/system/sockets.target.wants/atomos-power.socket  link to ../atomos-power.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
@@ -790,6 +922,8 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-power.service
+enable atomos-power.socket
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -1066,6 +1200,31 @@ UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 
 [Install]
 WantedBy=graphical-session.target
+== /usr/lib/systemd/user/atomos-console-host.service  file, 0644, 0:0
+# Written by atomos: atomos-console-host.service, a unit of ada's service manager.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Shells of the Console
+ConditionUser=ada
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.ConsoleHost
+ExecStart=/usr/lib/atomos/atomos-console-host
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
+RestrictAddressFamilies=AF_UNIX
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RestrictNamespaces=yes
+UMask=0077
+KeyringMode=private
 == /usr/lib/systemd/user/atomos-desktop.target  file, 0644, 0:0
 # Written by atomos: atomos-desktop.target, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.

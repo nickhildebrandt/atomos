@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Failų skaičius"
 
-msgid "_New Archive…"
-msgstr "_Naujas archyvas…"
+msgid "_New Archive"
+msgstr "_Naujas archyvas"
 
-msgid "_Open…"
-msgstr "_Atverti…"
+msgid "_Open"
+msgstr "_Atverti"
 
-msgid "_Save As…"
-msgstr "Į_rašyti kaip…"
+msgid "_Save As"
+msgstr "Į_rašyti kaip"
 
 msgid "_Test Integrity"
 msgstr "_Tikrinti vientisumą"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Atverti"
 
-msgid "_Open With…"
-msgstr "Atverti _su…"
+msgid "_Open With"
+msgstr "Atverti _su"
 
 msgid "Open _Item Location"
 msgstr "Atverti elemento _vietą"
 
-msgid "_Extract…"
-msgstr "_Išskleisti…"
-
-msgid "_Rename…"
-msgstr "Pe_rvardinti…"
+msgid "_Rename"
+msgstr "Pe_rvardinti"
 
 msgid "Main Menu"
 msgstr "Pagrindinis meniu"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Išskleisti failus"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Išskleisti…"
+msgid "_Extract"
+msgstr "_Išskleisti"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -211,6 +208,41 @@ msgid "translator-credits"
 msgstr ""
 "Žygimantas Beručka\n"
 "Aurimas Černius"
+
+msgid "Print version information and exit"
+msgstr "Rodyti versiją"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
 
 msgid "_Preferences"
 msgstr ""
@@ -354,9 +386,6 @@ msgstr "Sukurti paskirties aplanką neklausiant patvirtinimo"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Naudoti pranešimų sistemą pranešti apie veiksmo užbaigimą"
-
-msgid "Show version"
-msgstr "Rodyti versiją"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -552,9 +581,6 @@ msgstr "N_aujas failo pavadinimas:"
 msgid "_New folder name:"
 msgstr "_Naujas aplanko pavadinimas:"
 
-msgid "_Rename"
-msgstr "Pe_rvardinti"
-
 msgid "Save"
 msgstr "Įrašyti"
 
@@ -663,26 +689,6 @@ msgstr "_Atverti archyvą"
 
 msgid "Archive not found"
 msgstr "Archyvas nerastas."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Užverti langą"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgctxt "shortcut window"
 msgid "Archive"

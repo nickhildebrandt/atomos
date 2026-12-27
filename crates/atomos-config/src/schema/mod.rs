@@ -36,6 +36,7 @@ pub mod passwords;
 pub mod recovery;
 pub mod removed;
 pub mod retention;
+pub mod roles;
 pub mod secret_floor;
 pub mod services;
 mod ssh;
@@ -69,7 +70,7 @@ pub use files::{FileCopy, SET_ID, UNIT_DIRECTORIES, parse_mode};
 pub use ssh::{GENERATE, KEYGEN, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
-pub use users::{Circles, HOMES, NOLOGIN, User, home_of, in_order};
+pub use users::{Circles, HOME_MODE, HOMES, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -311,6 +312,12 @@ pub struct Config {
     /// machine's file, taken from the project as the machine is assembled.
     pub passwords: Option<passwords::Passwords>,
 
+    /// The project's `roles`: what its people may use (Q-356), each to be
+    /// held by the people of the Identity groups it is assigned to at run
+    /// time. Never in a machine's file, taken from the project as the
+    /// machine is assembled, where nothing holds one yet (`unbuilt-roles`).
+    pub roles: Vec<roles::Role>,
+
     /// The project's `brake` block, where it writes one: the velocity
     /// brake's limits each machine counts by (decision 0097), and what the
     /// warnings of a limit raised are said at. Never in a machine's file,
@@ -367,6 +374,7 @@ pub struct Config {
     pub cluster: Option<crate::project::Cluster>,
 }
 
+<<<<<<< 0f483eae02
 /// [`Config::FIELDS`], every field of the configuration named once, and
 /// the names held to the struct by the compiler: a pattern that binds each
 /// field by its name and leaves none to `..` refuses a field the list does
@@ -456,22 +464,77 @@ fields!(
     management,
     cluster,
 );
+||||||| 9cf6fc58702b
+=======
+/// Whether a filesystem mounted at one of `paths` holds `person`'s home: at
+/// the home or at a directory above it -- `/home/ad` is none above
+/// `/home/ada`. A person without a home, a service account, has none held.
+fn holds(paths: &[&str], person: &User) -> bool {
+    person.home().is_some_and(|home| {
+        paths.iter().any(|path| {
+            home.strip_prefix(path)
+                .is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
+    })
+}
+>>>>>>> caa90019f4
 
 impl Config {
-    /// The person whose home a mount of `mounts` holds, with the mount: a
-    /// home that outlives a start on a machine that keeps nothing of its
-    /// own, as a home on a disk of its own.
+    /// The person whose home is `path`, where it is one: a person `users`
+    /// declares, whose home is under [`HOMES`].
     #[must_use]
-    pub fn mounted_homes(&self) -> Vec<(&Mount, &User)> {
-        self.mounts
+    pub fn person_at(&self, path: &str) -> Option<&User> {
+        self.users
             .iter()
-            .filter_map(|mount| {
+            .find(|user| user.home().as_deref() == Some(path))
+    }
+
+    /// Each person whose home a filesystem other than the image's holds,
+    /// in the order `users` declares them: a mount of `mounts` or a dataset
+    /// a pool declares, at the home or at a directory above it, as a
+    /// dataset at `/home` holds every home. The home the image makes is
+    /// hidden under it, and the filesystem's top -- or the home in it, where
+    /// it is not there yet -- is whoever made it, root as often as not: the
+    /// storage module gives each to its person at every start
+    /// ([`mounts::HOMES_OWNED`]), however the filesystem came to be --
+    /// made at the machine's first start, received from a backup, or
+    /// declared since.
+    #[must_use]
+    pub fn held_homes(&self) -> Vec<&User> {
+        let held: Vec<&str> = self
+            .mounts
+            .iter()
+            .map(|mount| mount.path.value.as_str())
+            .chain(
+                self.pools
+                    .iter()
+                    .flat_map(|pool| &pool.datasets)
+                    .map(|dataset| dataset.path.value.as_str()),
+            )
+            .collect();
+        self.users
+            .iter()
+            .filter(|user| holds(&held, user))
+            .collect()
+    }
+
+    /// The first dataset of an encrypted pool that holds a person's home
+    /// ([`Self::held_homes`]), in the order the pools and their datasets
+    /// are declared: mounted once the pool has its key, after the start's
+    /// rules gave each home to its person, so the home stays root's until
+    /// roadmap M6.39's open item is built -- the finding
+    /// `unbuilt-encrypted-home` ([`crate::unbuilt`]).
+    #[must_use]
+    pub fn encrypted_home(&self) -> Option<&storage::Dataset> {
+        self.pools
+            .iter()
+            .filter(|pool| pool.is_encrypted())
+            .flat_map(|pool| &pool.datasets)
+            .find(|dataset| {
                 self.users
                     .iter()
-                    .find(|user| user.home().as_deref() == Some(mount.path.value.as_str()))
-                    .map(|user| (mount, user))
+                    .any(|user| holds(&[dataset.path.value.as_str()], user))
             })
-            .collect()
     }
 
     /// The share of the memory its file cache may take, as a whole number
@@ -1171,19 +1234,39 @@ pub fn os_release_quoted(value: &str) -> String {
 /// A description is a line of `machine-info`, so it is one line: a newline in
 /// it would end the value and start a line nobody wrote.
 pub(crate) fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), Error> {
-    if !description.value.chars().any(char::is_control) {
+    one_line(
+        path,
+        "description",
+        description,
+        "it becomes the name a person sees for this machine, in machine-info; write it on one \
+         line",
+    )
+}
+
+/// Text that is one line, refused at `field` otherwise -- a line break makes
+/// two lines, and a tab or another control character is no text a person
+/// reads -- with `remedy` saying where the line goes.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the text.
+pub(crate) fn one_line(
+    path: &str,
+    field: &str,
+    text: &Spanned<String>,
+    remedy: &str,
+) -> Result<(), Error> {
+    if !text.value.chars().any(char::is_control) {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
-        location: at(description),
-        field: "description".to_owned(),
-        problem: one_line_or_not(&description.value).to_owned(),
+        location: at(text),
+        field: field.to_owned(),
+        problem: one_line_or_not(&text.value).to_owned(),
         expected: "one line of text, with no tab or other control character".to_owned(),
-        found: format!("{:?}", description.value),
-        remedy: "it becomes the name a person sees for this machine, in machine-info; write it \
-                 on one line"
-            .to_owned(),
+        found: format!("{:?}", text.value),
+        remedy: remedy.to_owned(),
     }
     .at())
 }

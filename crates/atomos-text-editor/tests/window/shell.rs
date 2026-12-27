@@ -17,10 +17,13 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
+use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
+use atomos_desktop_testkit::wait::completed;
 use atomos_desktop_testkit::{accessibility, activation, picture};
 use atomos_gettext::Message;
 use atomos_testkit::run::{self, Command, Run};
@@ -40,8 +43,8 @@ use atomos_text_editor_model::session as model;
 
 use super::announcement::{Announcements, HeldHello};
 use super::{
-    activate, closed_all, descendants, fresh_settings, half_read, named, opened, page, registered,
-    said, scratch, session, settled, text_of, until, until_within, window, windows,
+    activate, closed_all, descendants, drained, fresh_settings, half_read, named, opened, page,
+    registered, said, scratch, session, text_of, until, until_within, window, windows,
 };
 
 /// The tests of this part.
@@ -86,6 +89,10 @@ pub(super) fn shell_tests() -> Vec<Test> {
         Test::new(
             "the_open_popover_and_the_menu_open_by_their_actions",
             popovers,
+        ),
+        Test::new(
+            "f10_opens_the_primary_menu_over_the_document_and_the_overview",
+            main_menu_key,
         ),
         Test::new("dropped_files_open_in_the_window", dropped),
     ]
@@ -238,7 +245,7 @@ fn save_unchecking(heading: Message, title: &str) {
     dialog.connect_response(None, |dialog, _| {
         dialog.set_extra_child(None::<&gtk::Widget>);
     });
-    let save = translated(messages::SAVE);
+    let save = translated(messages::SAVE.message());
     let button = all::<gtk::Button>(&dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(save.as_str()))
@@ -271,8 +278,8 @@ fn alert_headed(heading: Message) -> adw::AlertDialog {
 
 /// Answers an alert dialog as a person does, by its button `label`, which
 /// a person can press only where it takes input.
-fn respond_with(dialog: &adw::AlertDialog, label: Message) {
-    let label = translated(label);
+fn respond_with(dialog: &adw::AlertDialog, label: Label) {
+    let label = translated(label.message());
     let button = all::<gtk::Button>(dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(label.as_str()))
@@ -316,7 +323,7 @@ fn motions(widget: &impl IsA<gtk::Widget>) -> Vec<gtk::EventControllerMotion> {
 /// The pointer moved to `y` over the window's watch.
 fn pointer_at(motion: &gtk::EventControllerMotion, y: f64) {
     motion.emit_by_name::<()>("motion", &[&100.0_f64, &y]);
-    settled();
+    drained();
 }
 
 /// Pages 1 and 2 close one by one, the window staying; with none left,
@@ -324,7 +331,7 @@ fn pointer_at(motion: &gtk::EventControllerMotion, y: f64) {
 fn close_in_turn() {
     let window = window();
     windows().new_draft(&window);
-    settled();
+    drained();
     assert_eq!(window.pages().len(), 2);
     activate(&window, "win.close-page-or-window");
     until("one page closing", || window.pages().len() == 1);
@@ -356,7 +363,7 @@ fn empty_crossfaded() {
     until("the last page closing", || window.pages().is_empty());
     assert_eq!(stack.visible_child_name().as_deref(), Some("empty"));
     windows().new_draft(&window);
-    settled();
+    drained();
     assert_eq!(stack.visible_child_name().as_deref(), Some("pages"));
     window.destroy();
 }
@@ -428,7 +435,7 @@ fn window_probe(window: &Window, action: &str) -> (gtk::Popover, gtk::Button) {
     let holder = gtk::Popover::new();
     holder.set_child(Some(&button));
     holder.set_parent(window);
-    settled();
+    drained();
     (holder, button)
 }
 
@@ -440,7 +447,7 @@ fn visible_page_actions() {
     let window = window();
     let first = page(&window);
     windows().new_draft(&window);
-    settled();
+    drained();
     let second = page(&window);
     assert_ne!(first, second);
     let scales = || {
@@ -453,7 +460,7 @@ fn visible_page_actions() {
     activate(&window, "page.zoom-in");
     assert_eq!(scales(), (0, 1), "the page shown was not zoomed");
     window.raise(&first);
-    settled();
+    drained();
     activate(&window, "page.zoom-in");
     assert_eq!(scales(), (1, 1), "the page shown was not zoomed");
     let (holder, saving) = window_probe(&window, "page.save");
@@ -481,7 +488,7 @@ fn offered_as_upstream() {
     let (discard_holder, discarding) = window_probe(&window, "page.discard-changes");
     let (zoom_holder, unzooming) = window_probe(&window, "page.zoom-one");
     draft.document().insert_at_cursor("scrap paper");
-    settled();
+    drained();
     assert!(draft.document().is_modified() && draft.document().is_draft());
     assert!(
         !discarding.is_sensitive(),
@@ -506,7 +513,7 @@ fn offered_as_upstream() {
         "a file without changes offers to discard"
     );
     document.insert_at_cursor("more ");
-    settled();
+    drained();
     assert!(
         discarding.is_sensitive(),
         "a file's changes are not offered for discarding"
@@ -568,14 +575,14 @@ fn close_others() {
     let window = window();
     let kept = page(&window);
     windows().new_draft(&window);
-    settled();
+    drained();
     let changed = page(&window);
     changed.document().insert_at_cursor("changed words");
     windows().new_draft(&window);
-    settled();
+    drained();
     assert_eq!(window.pages().len(), 3);
     window.raise(&kept);
-    settled();
+    drained();
     activate(&window, "win.close-other-pages");
     // The changed page asks, as it would closed alone.
     respond_with(&alert_headed(messages::SAVE_CHANGES), messages::DISCARD);
@@ -591,7 +598,7 @@ fn moved() {
     let window = window();
     let first = page(&window);
     windows().new_draft(&window);
-    settled();
+    drained();
     let second = page(&window);
     assert_eq!(window.pages(), vec![first.clone(), second.clone()]);
     activate(&window, "page.move-to-new-window");
@@ -618,7 +625,7 @@ fn foreign_tab() {
         .tab_view()
         .append(&gtk::Label::new(Some("not a page")));
     window.tab_view().set_selected_page(&tab);
-    settled();
+    drained();
     assert_eq!(window.tab_view().n_pages(), 2);
     assert!(
         window.visible_page().is_none(),
@@ -643,7 +650,7 @@ fn gone_window_lets_go() {
     let window = window();
     let held = Page::new(&Document::new(scratch.path()), &fresh_settings());
     window.add_page(&held, true);
-    settled();
+    drained();
     let tab = window.tab_view().page(&held).downgrade();
     if let Some(shown) = tab.upgrade() {
         window.tab_view().close_page(&shown);
@@ -651,7 +658,7 @@ fn gone_window_lets_go() {
     until("the tab closing", || window.pages().len() == 1);
     until("the tab gone", || tab.upgrade().is_none());
     held.document().insert_at_cursor("Afterwards");
-    settled();
+    drained();
     assert_eq!(held.title(), "Afterwards");
     held.document().set_modified(false);
     window.destroy();
@@ -662,8 +669,10 @@ fn top_bars(window: &Window) -> Vec<adw::ToolbarView> {
     all::<adw::ToolbarView>(window)
         .into_iter()
         .filter(|bar| !all::<adw::HeaderBar>(bar).is_empty())
-        // The tab overview's own bar is the overview's, shown only with it.
-        .filter(|bar| bar.ancestor(adw::MultiLayoutView::static_type()).is_some())
+        // The tab overview's own bar is the overview's, shown only with it,
+        // and a utility pane's sheet has a header of its own.
+        .filter(|bar| bar.ancestor(adw::ToastOverlay::static_type()).is_some())
+        .filter(|bar| bar.ancestor(UtilityPane::static_type()).is_none())
         .collect()
 }
 
@@ -713,22 +722,23 @@ fn fullscreen() {
     window.destroy();
 }
 
-/// The narrow layout shows the properties in a bottom sheet, and closing
-/// the sheet hides them.
+/// At the narrow width the properties are the kit's utility pane as a
+/// bottom sheet, and closing the sheet hides them (R23.7; technique:
+/// state transition; oracle: the pane's presentation and `open`).
 fn narrow() {
     let window = window();
-    let layout = first_named::<adw::MultiLayoutView>(&window, "layout view");
+    let properties = window.properties_utility_pane();
     window.set_default_size(600, 600);
     until("the narrow layout", || {
-        layout.layout_name().as_deref() == Some("narrow")
+        properties.presentation() == Presentation::Sheet
     });
     activate(&window, "win.toggle-properties");
-    assert!(window.show_properties());
-    let sheet = first_named::<adw::BottomSheet>(&window, "bottom sheet");
+    assert!(properties.open());
+    let sheet = properties.bottom_sheet();
     assert!(sheet.is_open());
     sheet.set_open(false);
-    settled();
-    assert!(!window.show_properties());
+    drained();
+    assert!(!properties.open());
     window.destroy();
 }
 
@@ -748,7 +758,7 @@ fn popovers() {
     activate(&window, "win.focus-search");
     until("the open popover", || open.is_visible());
     open.popdown();
-    settled();
+    drained();
     let menus = || {
         all::<gtk::MenuButton>(&window)
             .into_iter()
@@ -763,7 +773,7 @@ fn popovers() {
     for menu in menus() {
         menu.popdown();
     }
-    settled();
+    drained();
     // From the tabs' overview, which covers the header: the overview
     // closes and the window's menu opens.
     let overview = all::<adw::TabOverview>(&window)
@@ -780,8 +790,93 @@ fn popovers() {
     for menu in menus() {
         menu.popdown();
     }
-    settled();
+    drained();
     window.destroy();
+}
+
+/// F10, the kit's Main Menu row, pressed on the window: the window's own
+/// shortcut opens the primary menu over the document, and over the tabs'
+/// overview, which closes -- where `GtkWindow`'s own F10, were it first,
+/// takes the key and shows nothing. Pressed through the window's shortcut
+/// controllers in the order GTK hands a key to them.
+fn main_menu_key() {
+    let window = window();
+    let menus = || {
+        all::<gtk::MenuButton>(&window)
+            .into_iter()
+            .filter_map(|button| button.popover().and_downcast::<gtk::PopoverMenu>())
+            .collect::<Vec<_>>()
+    };
+    assert!(menus().iter().all(|menu| !menu.is_visible()));
+    assert!(f10_pressed(&window), "the window binds F10");
+    until("the primary menu", || {
+        menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    drained();
+    let overview = all::<adw::TabOverview>(&window)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("the window has no tab overview"));
+    activate(&page(&window), "overview.open");
+    until("the overview", || overview.is_open());
+    assert!(
+        f10_pressed(&window),
+        "the window binds F10 over the overview"
+    );
+    until("the primary menu over the closed overview", || {
+        !overview.is_open() && menus().iter().any(WidgetExt::is_visible)
+    });
+    for menu in menus() {
+        menu.popdown();
+    }
+    drained();
+    window.destroy();
+}
+
+/// Presses F10 on `window`'s shortcut controllers as GTK hands a key to
+/// them: those of the capture phase first, as the key goes down to the
+/// focus, then the others -- the classes' bindings, `GtkWindow`'s own F10
+/// first among them -- each controller's shortcuts in their order, the
+/// first that takes the key ending it; whether one took it.
+fn f10_pressed(window: &Window) -> bool {
+    let mut controllers: Vec<gtk::ShortcutController> = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .filter_map(|controller| controller.downcast::<gtk::ShortcutController>().ok())
+        .collect();
+    controllers
+        .sort_by_key(|controller| controller.propagation_phase() != gtk::PropagationPhase::Capture);
+    controllers
+        .into_iter()
+        .flat_map(|controller| {
+            controller
+                .iter::<glib::Object>()
+                .flatten()
+                .filter_map(|shortcut| shortcut.downcast::<gtk::Shortcut>().ok())
+                .collect::<Vec<_>>()
+        })
+        .filter(|shortcut| {
+            shortcut
+                .trigger()
+                .and_downcast::<gtk::KeyvalTrigger>()
+                .is_some_and(|trigger| {
+                    trigger.keyval() == gtk::gdk::Key::F10
+                        && trigger.modifiers() == gtk::gdk::ModifierType::empty()
+                })
+        })
+        .any(|shortcut| {
+            shortcut.action().is_some_and(|action| {
+                action.activate(
+                    gtk::ShortcutActionFlags::EXCLUSIVE,
+                    window,
+                    shortcut.arguments().as_ref(),
+                )
+            })
+        })
 }
 
 /// A list of files dropped on the tabs opens them; anything else dropped
@@ -819,7 +914,7 @@ fn tab_marked_until_saved() {
     let named = |tab: &adw::TabPage| icon_named(tab.icon());
     assert_eq!(named(&tab), None, "an unchanged page is marked");
     marked.document().insert_at_cursor("more ");
-    settled();
+    drained();
     assert_eq!(
         named(&tab),
         Some(MODIFIED_ICON.to_owned()),
@@ -877,7 +972,7 @@ fn tab_asks() {
     );
     assert!(!unchecked.document().is_modified());
     windows().new_draft(&window);
-    settled();
+    drained();
     let draft = page(&window);
     draft.document().insert_at_cursor("dropped words");
     activate(&window, "win.close-current-page");
@@ -941,7 +1036,7 @@ fn window_destroyed_as_answered() {
     let dialog = alert_headed(messages::SAVE_CHANGES);
     let page_gone = asking.downgrade();
     drop(asking);
-    let discard = translated(messages::DISCARD);
+    let discard = translated(messages::DISCARD.message());
     all::<gtk::Button>(&dialog)
         .into_iter()
         .find(|button| button.label().as_deref() == Some(discard.as_str()))
@@ -950,7 +1045,7 @@ fn window_destroyed_as_answered() {
     window.destroy();
     drop(window);
     until("the page freed", || page_gone.upgrade().is_none());
-    settled();
+    drained();
     assert!(
         document.is_modified(),
         "the changes of a page gone with its window were dropped"
@@ -970,7 +1065,7 @@ fn gone_while_asking() {
     let other = page(&window);
     for hold in [true, false] {
         windows().new_draft(&window);
-        settled();
+        drained();
         let asking = page(&window);
         asking.document().insert_at_cursor("unsaved");
         activate(&window, "win.close-current-page");
@@ -978,7 +1073,7 @@ fn gone_while_asking() {
         window
             .tab_view()
             .close_page_finish(&window.tab_view().page(&asking), true);
-        settled();
+        drained();
         assert_eq!(window.pages(), vec![other.clone()]);
         let document = asking.document();
         let gone = asking.downgrade();
@@ -1008,7 +1103,7 @@ fn window_asks() {
     let (kept, _) = opened(&window, scratch.path(), "kept.txt", b"kept\n");
     kept.document().insert_at_cursor("x");
     windows().new_draft(&window);
-    settled();
+    drained();
     let draft = page(&window);
     draft.document().insert_at_cursor("unchecked words");
     window.close();
@@ -1194,7 +1289,7 @@ fn tab_edited_while_closing() {
     activate(&window, "win.close-current-page");
     respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
     until("the save", || editable.get().is_some());
-    settled();
+    drained();
     document.disconnect(handler);
     assert_eq!(
         editable.get(),
@@ -1256,7 +1351,7 @@ fn unchecked_kept_while_save_fails() {
     respond_with(&alert_headed(messages::SAVE_FAILED), messages::CLOSE);
     mode(&shut, 0o755);
     mode(&shut.join("refused.txt"), 0o644);
-    settled();
+    drained();
     assert!(
         windows().list().contains(&window),
         "the window closed though a save failed"
@@ -1279,9 +1374,9 @@ fn freed() {
     let shown = Page::new(&Document::new(scratch.path()), &fresh_settings());
     window.add_page(&shown, true);
     window.raise(&shown);
-    settled();
+    drained();
     shown.document().insert_at_cursor("held");
-    settled();
+    drained();
     shown.document().set_modified(false);
     let page_gone = shown.downgrade();
     let document_gone = shown.document().downgrade();
@@ -1335,7 +1430,7 @@ fn draft_saved_on_closing() {
     let window = window();
     let draft = page(&window);
     draft.document().insert_at_cursor("Closing words");
-    settled();
+    drained();
     let name = draft.document().suggested_name();
     let (stem, suffix) = name
         .rsplit_once('.')
@@ -1403,7 +1498,7 @@ fn draft_name_too_long() {
     // A hundred characters of three bytes each: past the 255 bytes of a
     // file's name.
     draft.document().insert_at_cursor(&"\u{8a9e}".repeat(100));
-    settled();
+    drained();
     assert!(draft.document().suggested_name().len() > 255);
     activate(&window, "win.close-current-page");
     respond_with(&alert_headed(messages::SAVE_CHANGES), messages::SAVE);
@@ -1425,7 +1520,7 @@ fn sessionless() {
     assert!(window.session().is_none());
     let alone = Page::new(&Document::new(scratch.path()), &settings);
     window.add_page(&alone, true);
-    settled();
+    drained();
     activate(&window, "session.new-draft");
     activate(&window, "win.undo-close-page");
     window.show_preferences();
@@ -1434,7 +1529,7 @@ fn sessionless() {
     let second = Page::new(&Document::new(scratch.path()), &settings);
     window.add_page(&second, true);
     window.raise(&second);
-    settled();
+    drained();
     activate(&window, "page.move-to-new-window");
     assert_eq!(window.pages(), vec![alone.clone(), second.clone()]);
     assert!(
@@ -1448,7 +1543,7 @@ fn sessionless() {
     let files = gtk::gdk::FileList::from_array(&[gio::File::for_path(&path)]);
     assert!(!dropped_on(&drop_target(&window), files.to_value()));
     second.document().insert_at_cursor("held");
-    settled();
+    drained();
     assert!(second.is_modified());
     second.document().set_modified(false);
     activate(&window, "win.close-current-page");
@@ -1482,7 +1577,7 @@ fn inhibited() {
     session.set_application(&application);
     let own = application::Windows::new(&session, &crate::fixture("file-actions"));
     own.new_window();
-    settled();
+    drained();
     let window = own
         .list()
         .pop()
@@ -1502,12 +1597,12 @@ fn inhibited() {
     until("the logout held off", || services.requests().len() == 1);
     assert_eq!(services.requests(), vec![held(before + 1)]);
     own.new_draft(&window);
-    settled();
+    drained();
     let second = page(&window).document();
     second.insert_at_cursor("two");
-    settled();
+    drained();
     first.set_modified(false);
-    settled();
+    drained();
     assert_eq!(
         services.requests(),
         vec![held(before + 1)],
@@ -1649,7 +1744,7 @@ fn file_dialog() {
     picture::presented(&alone).unwrap_or_else(|error| panic!("{}", said(&error)));
     activate(&alone, "win.open");
     choose_file(&chooser(&alone), &chosen);
-    settled();
+    drained();
     assert_eq!(alone.pages(), Vec::<Page>::new());
     alone.destroy();
 }
@@ -1689,7 +1784,7 @@ fn administrator_marked() {
     page(&window).document().set_modified(false);
     window.destroy();
     session().forget(address);
-    settled();
+    drained();
 }
 
 /// An activation shows the window there is; files handed over open in the
@@ -1773,9 +1868,9 @@ fn forgotten_and_cleared() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn untranslated_stays_english() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(translated(messages::TEXT_EDITOR), "Text Editor");
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
 /// The texts of the labels under `widget`.
@@ -1798,7 +1893,7 @@ fn statusbar() {
     end.forward_lines(2);
     end.forward_char();
     document.select_range(&start, &end);
-    settled();
+    drained();
     assert!(
         texts(&bar).iter().any(|text| text == "2"),
         "{:?}",
@@ -1816,7 +1911,7 @@ fn statusbar() {
     drop(shown);
     until("the page gone", || gone.upgrade().is_none());
     document.insert_at_cursor("moved");
-    settled();
+    drained();
     assert_eq!(texts(&alone), before);
     document.set_modified(false);
 }
@@ -1837,7 +1932,7 @@ fn font() {
         style::system_font() == style::FALLBACK_FONT
     });
     interface.reset("monospace-font-name");
-    settled();
+    drained();
 }
 
 /// The program's binary.
@@ -2283,18 +2378,6 @@ fn called_once_started() {
     quiet("standalone, held at its start", &read(&errors));
 }
 
-/// What `future` gives, run on the main loop until it ends.
-fn awaited<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -> T {
-    let slot: Rc<RefCell<Option<T>>> = Rc::default();
-    let given = slot.clone();
-    glib::spawn_future_local(async move {
-        let value = future.await;
-        given.replace(Some(value));
-    });
-    until(what, || slot.borrow().is_some());
-    slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
-}
-
 /// A draft's name in the Documents folder is reserved by an empty file
 /// before the draft is saved there, so that the save replaces nothing but
 /// it: the name a reservation holds is passed over by the next, as is one
@@ -2316,7 +2399,7 @@ fn reserved_names() {
     let numbered = |number: u32| folder.join(format!("{stem} ({number}){suffix}"));
     let reserve = |draft: &Document| {
         let draft = draft.clone();
-        awaited("the reservation", async move {
+        completed("the reservation", async move {
             save_changes::target(&draft).await
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2341,7 +2424,7 @@ fn reserved_names() {
     // awaited where released; one written to some other way stays with
     // what was written.
     let release = |reservation: save_changes::Reservation| {
-        awaited("the release", async move { reservation.release().await });
+        completed("the release", async move { reservation.release().await });
     };
     drop(second);
     until("the unused reservation gone", || !numbered(2).exists());
@@ -2369,7 +2452,7 @@ fn reserved_names() {
     mode(&folder, 0o500);
     let failing = draft.clone();
     let reserved: gio::File = (*third).clone();
-    let failed = awaited("the failing save", async move {
+    let failed = completed("the failing save", async move {
         failing.save(Some(&reserved)).await.err()
     });
     mode(&folder, before);
@@ -2388,7 +2471,7 @@ fn reserved_names() {
     // Saved to: it stays, with the text.
     let saving = draft.clone();
     let reservation: gio::File = (*first).clone();
-    awaited(
+    completed(
         "the save",
         async move { saving.save(Some(&reservation)).await },
     )
@@ -2411,7 +2494,7 @@ fn reservation_replaced() {
     let draft = Document::new(&scratch.path().join("drafts"));
     draft.insert_at_cursor("Replaced words");
     let reserving = draft.clone();
-    let reserved = awaited("the reservation", async move {
+    let reserved = completed("the reservation", async move {
         save_changes::target(&reserving).await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2420,7 +2503,7 @@ fn reservation_replaced() {
     std::fs::File::create(&path)
         .and_then(|other| other.set_modified(std::time::SystemTime::UNIX_EPOCH))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    awaited("the release", async move { reserved.release().await });
+    completed("the release", async move { reserved.release().await });
     assert!(
         path.exists(),
         "another program's empty file in the reservation's place was deleted"
@@ -2440,7 +2523,7 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
     window.add_page(&page, false);
     window.raise(&page);
     let reading = document.clone();
-    awaited("the restored draft read", async move {
+    completed("the restored draft read", async move {
         reading.load(None).await.map(|_| ())
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2512,10 +2595,10 @@ fn tooltips_escaped() {
     assert_eq!(tooltip_shown(&window, &file_page), path);
     assert_eq!(label_tooltips(&window, &path), 2);
     windows().new_draft(&window);
-    settled();
+    drained();
     let draft = page(&window);
     draft.document().insert_at_cursor("Salt & <Vinegar>");
-    settled();
+    drained();
     assert_eq!(draft.title(), "Salt Vinegar");
     assert_eq!(tooltip_shown(&window, &draft), "Salt Vinegar");
     assert_eq!(
@@ -2532,11 +2615,11 @@ fn tooltips_escaped() {
     let saved = scratch.path().join("Salt & <Vinegar>.txt");
     let target = gio::File::for_path(&saved);
     let saving = draft.document();
-    awaited("the draft saved", async move {
+    completed("the draft saved", async move {
         saving.save(Some(&target)).await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(
         tooltip_shown(&window, &draft),
         saved.to_string_lossy().into_owned()

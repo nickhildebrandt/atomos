@@ -79,8 +79,8 @@ msgstr "اكتشفت محارف غير صالحة"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "حدث خطأ في تحويل الترميز لذلك استُخدم محرف لجوء."
 
-msgid "Change _Encoding…"
-msgstr "غيِّر الترمي_ز…"
+msgid "Change _Encoding"
+msgstr "غيِّر الترمي_ز"
 
 msgid "File Has Changed on Disk"
 msgstr "تغيَّر الملف على القرص"
@@ -97,8 +97,8 @@ msgstr "استُعيد المستند"
 msgid "Unsaved document has been restored."
 msgstr "استعيد المستند الغير محفوظ."
 
-msgid "Save _As…"
-msgstr "احفظ _باسم…"
+msgid "Save _As"
+msgstr "احفظ _باسم"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "استُعيدت تغييرات المسودة"
 msgid "Unsaved changes to the document have been restored."
 msgstr "استُعيدت تغييرات المستند الغير محفوظة."
 
-msgid "_Discard…"
-msgstr "أ_همل…"
+msgid "_Discard"
+msgstr "أ_همل"
 
-msgid "_Save…"
-msgstr "ا_حفظ…"
+msgid "_Save"
+msgstr "ا_حفظ"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "_طابق كامل الكلمة فقط"
 msgid "Clear Entry"
 msgstr "امحُ المدخلة"
 
-msgid "Open a Document"
-msgstr "افتح مستندًا"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستندًا موجودًا (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ملف فار_غ جديد"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "القائمة الرئيسية"
 msgid "Document Properties"
 msgstr "خصائص المستند"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "افتح مستندًا"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستندًا موجودًا (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ملف فار_غ جديد"
+
 msgid "_New Window"
 msgstr "نافذة _جديدة"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ا_حفظ"
+msgid "_Discard Changes"
+msgstr "أ_همل التغييرات"
 
-msgid "_Discard Changes…"
-msgstr "أ_همل التغييرات…"
+msgid "_Find/Replace"
+msgstr "ا_بحث\\استبدل"
 
-msgid "_Find/Replace…"
-msgstr "ا_بحث\\استبدل…"
-
-msgid "_Print…"
-msgstr "ا_طبع…"
+msgid "_Print"
+msgstr "ا_طبع"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "علي الجشي <ahj696@hotmail.com>\n"
 "أحمد النجماوي <iramosu@protonmail.com>"
+
+msgid "Print version information and exit"
+msgstr "اطبع معلومات الإصدار واخرج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "أظهر اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "أظهر التفضيلات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق مستندًا"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
 
 msgid "_Preferences"
 msgstr ""
@@ -587,9 +622,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "اطبع معلومات الإصدار واخرج"
-
 msgid "Reset Zoom"
 msgstr "صفِّر التحجيم"
 
@@ -687,9 +719,6 @@ msgstr "أ_لغِ"
 msgid "_Clear All"
 msgstr "ام_حُ الكل"
 
-msgid "_Discard"
-msgstr "أ_همل"
-
 msgid "_Discard All"
 msgstr "أ_همل الكل"
 
@@ -715,10 +744,6 @@ msgstr "تصفَّح لفتح مستند"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "أغلق مستندًا"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -783,10 +808,6 @@ msgstr "جِد مستندًا باسمه"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ابحث\\استبدل"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عام"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -865,10 +886,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "أعِد الأمر السابق"
 
@@ -915,18 +932,6 @@ msgstr "حدِّد السطر الحالي"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "التحديدات"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "أظهر المساعدة"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "أظهر اختصارات لوحة المفاتيح"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "أظهر التفضيلات"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

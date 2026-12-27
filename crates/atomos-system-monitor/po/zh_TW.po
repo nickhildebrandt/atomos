@@ -144,24 +144,24 @@ msgstr "記憶體對映(_M)"
 msgid "_Open Files"
 msgstr "開啟的檔案(_O)"
 
-msgid "_Pause…"
-msgstr "暫停(_P)…"
+msgid "_Pause"
+msgstr "暫停(_P)"
 
 msgid "_Resume"
 msgstr "繼續(_R)"
 
-msgid "_End…"
-msgstr "結束(_E)…"
+msgid "_End"
+msgstr "結束(_E)"
 
-msgid "_Force Stop…"
-msgstr "強行終止(_F)…"
+msgid "_Force Stop"
+msgstr "強行終止(_F)"
 
 msgid "Search processes and users"
 msgstr "搜尋程序與使用者"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "結束程序(_E)…"
+msgid "_End Process"
+msgstr "結束程序(_E)"
 
 msgid "More Actions"
 msgstr "更多動作"
@@ -280,23 +280,14 @@ msgstr[0] "暫時停止 %d 個已選的程序嗎？"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "強行終止程序可能會造成資料流失、程式崩潰或是系統錯誤"
 
-msgid "_Force Stop"
-msgstr "強行終止(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "結束程序可能會造成資料流失、程式崩潰或是系統錯誤"
-
-msgid "_End"
-msgstr "結束(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "停止（暫停）程序可能會造成資料流失、程式崩潰或是系統錯誤"
-
-msgid "_Pause"
-msgstr "暫停(_P)"
 
 msgid "Name"
 msgstr "名稱"
@@ -395,6 +386,41 @@ msgstr ""
 "Freddy Cheng, 2022\n"
 "Kisaragi Hiu, 2024.\n"
 "Yi-Jyun Pan, 2025."
+
+msgid "Print version information and exit"
+msgstr "輸出版本資訊並離開"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "求助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "開啟選單"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "偏好設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "關閉視窗"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "關閉分頁"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
 
 msgid "_Preferences"
 msgstr "偏好設定(_P)"
@@ -497,9 +523,6 @@ msgstr "檢視執行中的程序與監控系統運作狀況"
 
 msgid "_About System Monitor"
 msgstr "關於《系統監控》(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "顯示程序列表分頁"
@@ -684,34 +707,6 @@ msgstr "切換至程序"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "切換至檔案系統"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "程式"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "開啟選單"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "偏好設定"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "鍵盤快捷鍵"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "求助"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "關閉視窗"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "退出"
 
 msgid "Today %l∶%M %p"
 msgstr "今天 %p %I:%M"

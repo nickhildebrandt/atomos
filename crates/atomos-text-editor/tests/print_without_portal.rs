@@ -10,13 +10,13 @@
 //! process's environment being the case.
 
 use std::ffi::OsString;
-use std::future::Future;
 use std::path::Path;
 use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::wait::completed;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::page::Page;
@@ -40,21 +40,6 @@ fn main() -> ExitCode {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// What `future` gives, run on the main loop until it ends, within an
-/// answer's bound: a print that waits for ever fails here.
-fn ended_within_bound<T: 'static>(what: &str, future: impl Future<Output = T> + 'static) -> T {
-    let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let given = slot.clone();
-    glib::spawn_future_local(async move {
-        let value = future.await;
-        given.replace(Some(value));
-    });
-    atomos_desktop_testkit::main_loop::until_unsettled(&format!("{what} ended"), || {
-        slot.borrow().is_some()
-    });
-    slot.take().unwrap_or_else(|| panic!("{what} gave nothing"))
-}
-
 /// Printing where the print portal cannot be reached ends at once with
 /// GTK's error, and the page says it in an alert: the document could not
 /// be printed, and GTK's reason.
@@ -75,7 +60,7 @@ fn portal_unreachable() {
         let page = page.clone();
         async move { print::print(&window, &page).await }
     };
-    let reason = match ended_within_bound("the print", printing) {
+    let reason = match completed("the print", printing) {
         Err(Error::Print(Some(error))) => {
             assert!(!error.message().trim().is_empty(), "GTK gave no reason");
             Error::Print(Some(error)).told()
@@ -84,7 +69,7 @@ fn portal_unreachable() {
     };
 
     let paged = page.clone();
-    ended_within_bound("the page's print", async move { paged.print().await });
+    completed("the page's print", async move { paged.print().await });
     let alert = window
         .visible_dialog()
         .and_downcast::<adw::AlertDialog>()

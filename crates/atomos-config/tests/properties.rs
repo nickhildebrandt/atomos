@@ -16,9 +16,10 @@ mod common;
 
 use std::fmt::Write as _;
 
+use atomos_backup_moment::Moment;
 use atomos_config::error::Error;
 use atomos_config::project;
-use atomos_config::schema::backup::{List, Listed, Mislisted, Moment, Order, Request, Sender};
+use atomos_config::schema::backup::{List, Listed, Mislisted, Order, Request, Sender};
 use atomos_config::schema::{Config, parse_mode};
 use proptest::prelude::*;
 

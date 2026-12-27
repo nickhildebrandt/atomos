@@ -227,6 +227,24 @@ valid YAML". Made precise:
   column of its `${`. `validate` prints each variable's value and source,
   as today; no `render` command returns (round 16 removed it, M3.44).
 
+**Amended 2026-12-26** by the coordinator (on the review of block
+buildrecord2, which proposed it; REQ-BUILD-717): T5 was written before
+REQ-BUILD-717 and before the coordinator's ruling of 2026-12-25 on the
+review of block buildrecord, "no value of a variable goes into a log line",
+and its "prints each variable's value ... as today" contradicted both; the
+case they exist for is a key a `file:` variable reads, said into a CI's
+log. So T5's `validate` names each
+variable with where its value came from and how -- written, read from a
+file, printed by a command -- and not its value. A value may be anything,
+a key read from a file among them, and what `validate` and a build say is
+kept in logs a person does not choose; the value is seen where it is used,
+in the configuration as read (its description, its decisions), and the
+record of a build names a literal's and a command's whole and a file's by
+its SHA-256. Held by atomos-cli's
+`a_value_read_from_a_file_is_in_no_line_validate_says_of_its_variable`:
+a `file:` variable's value in no line `validate --verbose` says, at debug
+level too, but the description it was put into.
+
 Jinja stays, in full, for the files people ship as templates (Q-270;
 people's resources, decision 0275). Decision 0017's "the whole template
 language" is reversed for the YAML; 0021's "a value is one value" is what
@@ -473,6 +491,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `host_keys` | project | Each single machine's host key, vouched for once | |
 | `revoked_host_keys` | project | Revoked on every machine at once | |
 | `passwords` | project | The one policy of the project's persons | |
+| `roles` | project | What the project's people may use, each declared once (Q-356) | |
 | `brake` | project | One brake on every administrator's acts | |
 | `allowances` | project | A name the threat feeds never block is a judgement of the name, the networks it is for the project's (L4) | |
 | `time` | project | Whose clocks every machine trusts | |

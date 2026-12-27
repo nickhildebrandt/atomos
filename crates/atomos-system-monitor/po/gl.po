@@ -144,24 +144,24 @@ msgstr "Mapas de _memoria"
 msgid "_Open Files"
 msgstr "_Ficheiros abertos"
 
-msgid "_Pause…"
-msgstr "_Pausar…"
+msgid "_Pause"
+msgstr "_Pausar"
 
 msgid "_Resume"
 msgstr "_Retomar"
 
-msgid "_End…"
-msgstr "_Rematar…"
+msgid "_End"
+msgstr "_Rematar"
 
-msgid "_Force Stop…"
-msgstr "Forzar _parada…"
+msgid "_Force Stop"
+msgstr "Forzar _parada"
 
 msgid "Search processes and users"
 msgstr "Buscar procesos e usuarios"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Rematar proceso…"
+msgid "_End Process"
+msgstr "_Rematar proceso"
 
 msgid "More Actions"
 msgstr "Máis accións"
@@ -283,23 +283,14 @@ msgstr[1] "Desexa parar temporalmente o %d procesos seleccionados?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "A parada forzada dos procesos poden producir perdas de datos, roturas e fallos do sistema"
 
-msgid "_Force Stop"
-msgstr "Forzar _parada"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "A finalización de procesos poden producir perdas de datos, roturas e fallos do sistema"
-
-msgid "_End"
-msgstr "_Rematar"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Deter (pausar) procesos poden producir perdas de datos, roturas e fallos do sistema"
-
-msgid "_Pause"
-msgstr "_Pausar"
 
 msgid "Name"
 msgstr "Nome"
@@ -398,6 +389,41 @@ msgstr ""
 "Suso Baleato, 2009.\n"
 "Ignacio Casal Quinteiro, 2005, 2006, 2007, 2008.\n"
 "Manuel A. Fernández Montecelo, 2001 2002."
+
+msgid "Print version information and exit"
+msgstr "Mostrar información da versión e saír"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
 
 msgid "_Preferences"
 msgstr "_Preferencias"
@@ -504,9 +530,6 @@ msgstr "Ver os procesos actuais e monitorizar o estado do sistema"
 
 msgid "_About System Monitor"
 msgstr "_Sobre Monitor do sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostrar a lapela «Procesos»"
@@ -691,34 +714,6 @@ msgstr "Trocar a Procesos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Trocar a Sistemas de ficheiros"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atallos de teclado"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Axuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Pechar xanela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sair"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoxe ás %l:%M %p"

@@ -21,8 +21,8 @@ use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, compared, dialog, dismissed, fixture, golden, image, launched, names, registered, said,
-    scratch, settled, until, window_at,
+    AtHome, compared, dialog, dismissed, drained, fixture, golden, image, launched, names,
+    registered, said, scratch, until, window_at,
 };
 
 /// The tests of this module.
@@ -184,7 +184,7 @@ fn walked(window: &Window, what: &str) {
             GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = GtkWindowExt::focus(window) else {
             continue;
         };
@@ -228,8 +228,8 @@ fn keyboard_walk() {
     window.destroy();
 }
 
-/// Every accelerator the table sets is in the shortcuts dialog, and every
-/// key it writes out.
+/// Every accelerator the whole table sets -- the kit's common rows and
+/// Files's own -- is in the shortcuts dialog, and every key it writes out.
 fn shortcuts() {
     let application = registered();
     let (_project, window) = pictured(View::Grid);
@@ -238,7 +238,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&shown);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    for row in atomos_desktop_kit::shortcuts::table(&PROGRAM) {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -284,14 +284,14 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let (project, window) = pictured(View::List);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let drawn = picture::rendered(&window);
     let tree =
         accessibility::tree(&window).replace(&*project.path().to_string_lossy(), "<scratch>");
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -314,11 +314,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, which libadwaita reads from the desktop's own
@@ -328,11 +328,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// The window keeps every rule the test kit checks, in the grid and in

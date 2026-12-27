@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "_Ný safnskrá…"
+msgid "_New Archive"
+msgstr "_Ný safnskrá"
 
-msgid "_Open…"
-msgstr "_Opna…"
+msgid "_Open"
+msgstr "_Opna"
 
-msgid "_Save As…"
-msgstr "Vi_sta sem…"
+msgid "_Save As"
+msgstr "Vi_sta sem"
 
 msgid "_Test Integrity"
 msgstr "_Leita að göllum"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Opna"
 
-msgid "_Open With…"
-msgstr "_Opna með…"
+msgid "_Open With"
+msgstr "_Opna með"
 
 msgid "Open _Item Location"
 msgstr "Opna staðsetn_ingu atriðis"
 
-msgid "_Extract…"
-msgstr "_Afþjappa…"
-
-msgid "_Rename…"
-msgstr "Endu_rnefna…"
+msgid "_Rename"
+msgstr "Endu_rnefna"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -211,6 +208,41 @@ msgid "translator-credits"
 msgstr ""
 "Samúel Jón Gunnarsson\n"
 "Sveinn í Felli"
+
+msgid "Print version information and exit"
+msgstr "Birta útgáfuupplýsingar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aðalvalmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Loka glugga"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
 
 msgid "_Preferences"
 msgstr ""
@@ -350,9 +382,6 @@ msgstr "Búa til áfangastaðsmöppu án þess að spyrja um staðfestingu"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Nota tilkynningakerfið til að gera vart við lok aðgerða"
-
-msgid "Show version"
-msgstr "Birta útgáfuupplýsingar"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -548,9 +577,6 @@ msgstr "_Nýtt skráarheiti:"
 msgid "_New folder name:"
 msgstr "_Nýtt möppuheiti:"
 
-msgid "_Rename"
-msgstr "Endu_rnefna"
-
 msgid "Save"
 msgstr "Vista"
 
@@ -657,26 +683,6 @@ msgstr "_Opna safnskrána"
 
 msgid "Archive not found"
 msgstr "Safnskráin fannst ekki"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Flýtilyklar"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Loka glugga"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Hætta"
 
 msgctxt "shortcut window"
 msgid "Archive"

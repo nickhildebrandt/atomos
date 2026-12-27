@@ -25,6 +25,7 @@ use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCa
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_server::Resource as _;
 
 use common::clock::Stepped;
 use common::desktop::{active, held, server_id};
@@ -701,7 +702,7 @@ fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it()
     let (mut world, _seat) = with_seat();
     world.session.desktop_mut().record_shell_changes(true);
     let first = world.shown(100, 80, RED);
-    let _second = world.shown(120, 90, GREEN);
+    let second = world.shown(120, 90, GREEN);
     world.session.desktop_mut().take_shell_changes();
     chord(&mut world, &[KEY_LEFTMETA]);
     assert!(world.session.desktop().is_overview_shown());
@@ -711,22 +712,16 @@ fn the_super_key_alone_opens_the_overview_and_a_click_on_a_window_activates_it()
         changes.contains(&ShellChange::Overview(true)),
         "{changes:?}"
     );
-    let slots: Vec<(WindowNumber, Rectangle<Logical>)> = changes
-        .iter()
-        .filter_map(|change| match change {
-            ShellChange::Slot { window, rect } => Some((*window, *rect)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(slots.len(), 2, "{changes:?}");
+    let slot_of = |world: &World, window: &common::world::Window| {
+        world
+            .session
+            .desktop()
+            .overview_slot(&held(world, window).toplevel.wl_surface().id())
+    };
+    assert!(slot_of(&world, &second).is_some());
     golden(&mut world, "overview");
     // A click on the first window's slot activates it and leaves.
-    let first_number = held(&world, &first).number;
-    let (_, slot) = slots
-        .iter()
-        .find(|(window, _)| *window == first_number)
-        .copied()
-        .expect("the first window's slot");
+    let slot = slot_of(&world, &first).expect("the first window's slot");
     world.point(
         f64::from(slot.location.x + slot.size.width / 2),
         f64::from(slot.location.y + slot.size.height / 2),
@@ -828,10 +823,17 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
         }),
         "{changes:?}"
     );
-    assert!(changes.iter().any(|change| matches!(
-        change,
-        ShellChange::Slot { window: WindowNumber(2), rect } if rect.size.width > 0
-    )));
+    let second_id = desktop
+        .windows()
+        .iter()
+        .find(|window| window.number == WindowNumber(2))
+        .map(|window| window.toplevel.wl_surface().id())
+        .expect("the second window");
+    assert!(
+        desktop
+            .overview_slot(&second_id)
+            .is_some_and(|slot| slot.size.width > 0)
+    );
     // The workspace shown, the second, with its window laid out, and the
     // strip of the three, the second marked.
     overview_settled(&mut world, true);
@@ -1264,33 +1266,28 @@ fn the_strip_shows_a_workspace_clicked_and_a_window_moved_away_leaves_its_slot()
     world.button(BTN_LEFT, false);
     assert!(world.session.desktop().is_overview_shown());
     assert_eq!(world.session.desktop().workspaces().active(), 1);
-    // Its window moved to the first workspace, its slot is emptied.
+    // Its window moved to the first workspace, it has no slot.
+    let second_id = held(&world, &second).toplevel.wl_surface().id();
+    assert!(world.session.desktop().overview_slot(&second_id).is_some());
     let desktop = world.session.desktop_mut();
     desktop.take_shell_changes();
     desktop
         .move_window_to_workspace(number, 0)
         .expect("a workspace there is");
-    let changes = desktop.take_shell_changes();
-    assert!(
-        changes.contains(&ShellChange::Slot {
-            window: number,
-            rect: Rectangle::new(Point::new(0, 0), Size::new(0, 0)),
-        }),
-        "{changes:?}"
-    );
-    // Shown there and gone, it is told closed, and no slot is told of.
+    assert_eq!(desktop.overview_slot(&second_id), None);
+    // Shown there and gone, it is told closed, the focus passing on, and
+    // its caption is wanted no more.
     world.session.desktop_mut().show_workspace(0);
     world.session.desktop_mut().take_shell_changes();
     destroy(&mut world, &second);
     let changes = world.session.desktop_mut().take_shell_changes();
+    assert_eq!(changes.first(), Some(&ShellChange::WindowClosed(number)));
     assert!(
-        changes.contains(&ShellChange::WindowClosed(number)),
-        "{changes:?}"
-    );
-    assert!(
-        !changes
-            .iter()
-            .any(|change| matches!(change, ShellChange::Slot { window, .. } if *window == number)),
+        changes[1..].iter().all(|change| match change {
+            ShellChange::Focus(focus) => focus.is_some(),
+            ShellChange::Captions(captions) => captions.iter().all(|(held, _)| *held != number),
+            _ => false,
+        }),
         "{changes:?}"
     );
 }
@@ -1375,7 +1372,7 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
         .collect();
     assert_eq!(titles, [Some(common::wire("Title 19"))], "{changes:?}");
     // A window that closes leaves its closing alone: its untaken change
-    // and its slot go with it.
+    // goes with it.
     let number = held(&world, &window).number;
     world.session.desktop_mut().set_overview(true);
     window.toplevel.set_title(common::wire("Last"));
@@ -1389,8 +1386,7 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
     assert!(
         !changes.iter().any(|change| matches!(
             change,
-            ShellChange::Window { window, .. } | ShellChange::Slot { window, .. }
-                if *window == number
+            ShellChange::Window { window, .. } if *window == number
         )),
         "{changes:?}"
     );
@@ -1428,8 +1424,8 @@ fn ask_areas(windows: Rectangle<Logical>, strip: Rectangle<Logical>, x: f64, y: 
     }
     // The window's slot too, laid out in what was asked or in the work
     // area: on the output.
-    for change in desktop.whole_shell_state() {
-        if let ShellChange::Slot { rect, .. } = change {
+    for window in desktop.windows() {
+        if let Some(rect) = desktop.overview_slot(&window.toplevel.wl_surface().id()) {
             assert_eq!(rect.intersection(output), Some(rect));
         }
     }
@@ -1553,39 +1549,29 @@ fn a_window_shown_and_hidden_again_and_again_keeps_its_number_and_one_change() {
 #[test]
 fn a_window_shown_or_resized_while_the_overview_is_open_is_given_a_slot() {
     let mut world = World::new(60_000);
-    world.session.desktop_mut().record_shell_changes(true);
     let _first = world.shown(100, 80, RED);
     world.session.desktop_mut().set_overview(true);
-    world.session.desktop_mut().take_shell_changes();
     let second = world.shown(100, 80, GREEN);
-    let number = held(&world, &second).number;
-    let slot = |changes: &[ShellChange]| {
-        changes.iter().find_map(|change| match change {
-            ShellChange::Slot { window, rect } if *window == number => Some(*rect),
-            _ => None,
-        })
-    };
-    let changes = world.session.desktop_mut().take_shell_changes();
-    let first_slot = slot(&changes).expect("a slot for the window shown");
-    assert!(first_slot.size.width > 0, "{changes:?}");
+    let id = held(&world, &second).toplevel.wl_surface().id();
+    let first_slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("a slot for the window shown");
+    assert!(first_slot.size.width > 0);
     // Drawn larger, it is laid out again.
     world.show(&second.surface, 200, 160, GREEN);
-    let changes = world.session.desktop_mut().take_shell_changes();
-    let second_slot = slot(&changes).expect("a slot for the window resized");
+    let second_slot = world
+        .session
+        .desktop()
+        .overview_slot(&id)
+        .expect("a slot for the window resized");
     assert_ne!(first_slot, second_slot);
-    // Left and opened again, every slot is told anew, though unchanged.
+    // Left and opened again, it is laid out as it was.
     let desktop = world.session.desktop_mut();
     desktop.set_overview(false);
-    // Left, it has no slots to tell a component that binds.
-    assert!(
-        !desktop
-            .whole_shell_state()
-            .iter()
-            .any(|change| matches!(change, ShellChange::Slot { .. }))
-    );
     desktop.set_overview(true);
-    let changes = desktop.take_shell_changes();
-    assert_eq!(slot(&changes), Some(second_slot), "{changes:?}");
+    assert_eq!(desktop.overview_slot(&id), Some(second_slot));
 }
 
 #[test]
@@ -1759,10 +1745,15 @@ const REFRESH_US: i64 = 16_667;
 /// duration, which shows `to`. Computed as the desktop computes it, so
 /// that a frame shows exactly what this says.
 fn passage(from: f64, to: f64) -> Vec<f64> {
+    passage_every(REFRESH_US, from, to)
+}
+
+/// [`passage`] on a monitor whose refresh lasts `refresh_us`.
+fn passage_every(refresh_us: i64, from: f64, to: f64) -> Vec<f64> {
     let at = |elapsed_us: i64| from + (to - from) * Curve::Move.at(share(elapsed_us));
-    let refreshes = (ANIMATION_US + REFRESH_US - 1) / REFRESH_US;
+    let refreshes = (ANIMATION_US + refresh_us - 1) / refresh_us;
     (0..=refreshes)
-        .map(|refresh| at(refresh * REFRESH_US))
+        .map(|refresh| at(refresh * refresh_us))
         .collect()
 }
 
@@ -1829,6 +1820,12 @@ struct Costly {
     costs: std::collections::VecDeque<i64>,
     /// When each frame drawn was presented.
     shown: Vec<i64>,
+    /// Each frame the session asked it to draw -- the overview's progress
+    /// in it and the time it was drawn for -- and when it was presented,
+    /// none where it changed nothing: two frames in one step of the clock,
+    /// which a reading of the desktop after each step misses, are read
+    /// here.
+    asked: Vec<(Frame, Option<i64>)>,
 }
 
 impl Screen for Costly {
@@ -1850,13 +1847,24 @@ impl Screen for Costly {
         desktop: &mut atomos_compositor::desktop::Desktop,
         view: &atomos_compositor::paint::View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, atomos_compositor::session::Error> {
+        let frame = Frame {
+            progress: desktop.overview_progress(),
+            at_us: desktop.frame_time_us(),
+            lit: false,
+        };
         self.clock
             .advance(self.costs.pop_front().unwrap_or_default());
-        let rendered = self.inner.render(head, desktop, view, interval_us)?;
-        if let Rendered::Shown(at_us) = rendered {
-            self.shown.push(at_us);
-        }
+        let rendered = self
+            .inner
+            .render(head, desktop, view, interval_us, presentation_us)?;
+        let shown = match rendered {
+            Rendered::Shown(at_us) => Some(at_us),
+            Rendered::Flipping | Rendered::Unchanged => None,
+        };
+        self.shown.extend(shown);
+        self.asked.push((frame, shown));
         Ok(rendered)
     }
 
@@ -1877,15 +1885,17 @@ impl Screen for Costly {
     }
 }
 
-/// A world as [`with_seat`] makes it, whose screen draws at `costs`
-/// ([`Costly`]) from the frame after the window's first on.
-fn with_costly_screen(costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
-    let (inner, clock) = common::world::stepped_headless(WIDTH, HEIGHT, 60_000);
+/// A world as [`with_seat`] makes it on a monitor refreshing at
+/// `refresh_millihertz`, whose screen draws at `costs` ([`Costly`]) from
+/// the frame after the window's first on.
+fn with_costly_screen(refresh_millihertz: u32, costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
+    let (inner, clock) = common::world::stepped_headless(WIDTH, HEIGHT, refresh_millihertz);
     let screen = Costly {
         inner,
         clock: clock.clone(),
         costs: std::collections::VecDeque::new(),
         shown: Vec::new(),
+        asked: Vec::new(),
     };
     let session = Session::new(screen, common::keyboard::us(), None).expect("a session");
     let mut world = World::serving_stepped(session, clock);
@@ -1895,83 +1905,100 @@ fn with_costly_screen(costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
     world.told.take_heard();
     world.session.screen().costs = costs.iter().copied().collect();
     world.session.screen().shown.clear();
+    world.session.screen().asked.clear();
     (world, seat, window)
 }
 
-/// The progress each frame of `drawn` shows where the passage from `from`
-/// to `to` counts from `origin_us`, as the desktop computes it.
-fn counted_from(drawn: &[Frame], origin_us: i64, from: f64, to: f64) -> Vec<f64> {
-    drawn
-        .iter()
-        .map(|frame| from + (to - from) * Curve::Move.at(share(frame.at_us - origin_us)))
-        .collect()
+/// The overview opened on a monitor refreshing at `refresh_millihertz`
+/// whose first frame drawn takes `cost_us` to draw, every other none:
+/// asserts that each blank from that frame's presentation on shows the
+/// passage a refresh further than the blank before -- the very passage of
+/// a session whose frames all came in time -- each frame shown at the
+/// blank it was drawn for, none early and none late; answers each frame
+/// asked and when it was presented, for the caller's own reading.
+fn a_late_first_frame_s_passage(
+    refresh_millihertz: u32,
+    cost_us: i64,
+) -> Vec<(Frame, Option<i64>)> {
+    let (mut world, _seat, _window) = with_costly_screen(refresh_millihertz, &[0, cost_us]);
+    let refresh_us = world.session.clock().refresh_interval_us();
+    super_alone(&mut world);
+    passage_alone(&mut world, 1.0, None);
+    let asked = world.session.screen().asked.clone();
+    let case = format!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
+    let [(start, None), (late, Some(late_shown_us)), after @ ..] = asked.as_slice() else {
+        panic!("a first frame that drew nothing, then one presented: {case}");
+    };
+    // The first frame drawn, a refresh into the passage, was presented
+    // where its drawing ended, as late as that is.
+    assert_eq!(late.at_us - start.at_us, refresh_us, "{case}");
+    assert!(*late_shown_us >= late.at_us, "{case}");
+    // Every frame after it was drawn for the blank after the one before,
+    // and shown there; only the last may change nothing, where the end
+    // looks as the frame before it.
+    let mut blank_us = *late_shown_us;
+    for (index, (frame, shown)) in after.iter().enumerate() {
+        blank_us += refresh_us;
+        assert_eq!(frame.at_us, blank_us, "{case}");
+        assert!(
+            *shown == Some(blank_us) || (shown.is_none() && index + 1 == after.len()),
+            "{case}"
+        );
+    }
+    // So the passage the screen shows is the one of frames all in time:
+    // the late frame's lateness counted out, each blank after it a refresh
+    // further, to its end.
+    let opening: Vec<Frame> = asked.iter().map(|(frame, _)| *frame).collect();
+    assert_eq!(
+        progress(&opening),
+        passage_every(refresh_us, 0.0, 1.0),
+        "{case}"
+    );
+    asked
 }
 
 #[test]
-fn a_first_frame_drawn_late_has_its_lateness_counted_out_and_no_frame_time_jumps() {
+fn after_a_first_frame_drawn_late_each_blank_shows_the_passage_a_refresh_further() {
     // The passage's first frame shows its start, which the screen shows
     // already: it changes nothing. The next draws the overview anew, the
-    // costliest of its frames: drawn here in two and a half refreshes, it
-    // is presented blanks after the one it was predicted for. Technique:
-    // fault injection on the test's clock; oracle: the passage counted
-    // from its first frame, that frame's lateness counted out once it was
-    // presented, so that no frame's time moves on by what it missed.
-    let (mut world, _seat, _window) = with_costly_screen(&[0, 5 * REFRESH_US / 2]);
-    super_alone(&mut world);
-    let opening = passage_alone(&mut world, 1.0, None);
-    let shown = world.session.screen().shown.clone();
-    println!(
-        "the overview opening after a late first frame drawn: {opening:?}, presented at {shown:?}"
-    );
-    // Its first frame drew nothing: every other frame was presented.
-    assert_eq!(shown.len(), opening.len() - 1, "{opening:?} {shown:?}");
-    let (start, drawn) = opening.split_first().expect("frames drawn");
-    assert_eq!(start.progress, 0.0);
-    // The first frame drawn, a refresh into the passage, was presented
-    // two refreshes and more late.
-    let late_us = shown[0] - drawn[0].at_us;
-    assert_eq!(drawn[0].at_us - start.at_us, REFRESH_US, "{opening:?}");
-    assert!(late_us >= 2 * REFRESH_US, "{late_us} us");
-    // Every frame shows the passage counted from its first frame and that
-    // lateness counted out, to its end.
-    assert_eq!(
-        progress(drawn),
-        std::iter::once(counted_from(&drawn[..1], start.at_us, 0.0, 1.0)[0])
-            .chain(counted_from(&drawn[1..], start.at_us + late_us, 0.0, 1.0))
-            .collect::<Vec<f64>>()
-    );
-    assert_eq!(drawn.last().map(|frame| frame.progress), Some(1.0));
-    // The frame after the late one is drawn for its time counted from the
-    // late one's presentation, not for the refreshes that one missed.
-    assert_eq!(
-        drawn[1].progress,
-        Curve::Move.at(share(REFRESH_US + drawn[1].at_us - shown[0]))
-    );
-    // From it on, every frame is drawn for the refresh after the one
-    // before and presented a refresh after it: none skipped, none twice.
-    assert!(
-        spacing(&drawn[1..]).iter().all(|gap| *gap == REFRESH_US),
-        "{opening:?}"
-    );
-    assert!(
-        shown.windows(2).all(|pair| pair[1] - pair[0] == REFRESH_US),
-        "{shown:?}"
-    );
-    // What the screen still shows, pinned until roadmap M22.358 holds a
-    // commit to the blank it was aimed at: the frame clock, its estimate
-    // raised by the costly frame, aims the next frames two refreshes past
-    // the blank the screen, handing each on as it is drawn, shows them at
-    // -- the overview at 0.2297 at the late frame's presentation, at
-    // 0.7037 a refresh later. That block turns this red.
-    assert_eq!(
-        drawn[1].at_us - shown[1],
-        2 * REFRESH_US,
-        "{opening:?} {shown:?}"
-    );
-    assert!(
-        (drawn[0].progress - 0.2297).abs() < 1e-4 && (drawn[1].progress - 0.7037).abs() < 1e-4,
-        "{opening:?}"
-    );
+    // costliest of its frames: here in half a refresh, one and a half, two
+    // and a half and four, at 60 and 144 Hz. Before roadmap M22.358 the
+    // frame clock took that one frame for the minimum an update takes and
+    // aimed the frames after it two refreshes past the blank the screen
+    // showed them at: the overview at 0.2297 at the late frame's
+    // presentation and at 0.7037 a refresh later. Technique: boundary
+    // values on the test's clock; oracle: the passage of frames all in
+    // time, each frame shown at the blank it was drawn for.
+    for refresh_millihertz in [60_000, 144_000] {
+        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
+        for cost_us in [
+            refresh_us / 2,
+            3 * refresh_us / 2,
+            5 * refresh_us / 2,
+            4 * refresh_us,
+        ] {
+            let asked = a_late_first_frame_s_passage(refresh_millihertz, cost_us);
+            println!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
+        }
+    }
+}
+
+proptest! {
+    // Each case is a session of its own; sixteen reach every rate below
+    // and costs across five refreshes.
+    #![proptest_config(atomos_testkit::properties::with_cases(16))]
+
+    /// Whatever the first frame drawn costs, up to five refreshes, on any
+    /// of the monitors' common rates, each blank from its presentation on
+    /// shows the passage a refresh further (M22.358).
+    #[test]
+    fn whatever_a_first_frame_costs_each_blank_after_it_shows_a_refresh_more(
+        refresh_millihertz in proptest::sample::select(vec![50_000_u32, 60_000, 75_000, 120_000, 144_000]),
+        share in 1_i64..5000,
+    ) {
+        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
+        a_late_first_frame_s_passage(refresh_millihertz, refresh_us * share / 1000);
+    }
 }
 
 /// The capture's flash in each frame from the capture on, its time and
@@ -2001,7 +2028,7 @@ fn a_capture_s_first_flash_frame_presented_late_has_its_lateness_counted_out() {
     // flash's first frame drawn in two and a half refreshes; oracle: the
     // fade's curve from that frame's time and its lateness.
     use atomos_compositor::capture::{Asked, Delivery, FLASH_US};
-    let (mut world, _seat, _window) = with_costly_screen(&[5 * REFRESH_US / 2]);
+    let (mut world, _seat, _window) = with_costly_screen(60_000, &[5 * REFRESH_US / 2]);
     let now_us = world.now_us();
     world
         .session
@@ -2798,4 +2825,131 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     let record = held(&world, &window);
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
+}
+
+/// The causes, and the application named, of the `frame-rate-fell`
+/// records `world`'s session said.
+fn rates_fallen(world: &mut World) -> Vec<(String, Option<String>)> {
+    world
+        .session
+        .take_records()
+        .into_iter()
+        .filter(|record| record.message == &atomos_journal::message::FRAME_RATE_FELL)
+        .map(|record| {
+            (
+                record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),
+                record.field("ATOMOS_APP_ID").map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_window_that_gives_its_frames_slower_is_named_by_its_application_as_the_rate_s_fall() {
+    // A game's window draws at the refresh for two seconds: each frame
+    // committed as the one before is shown. That is no drop -- the breaker
+    // of what follows.
+    let mut world = World::new(60_000);
+    let game = world.window();
+    game.toplevel.set_app_id(common::wire("org.example.Game"));
+    let start = world.now_us();
+    let mut frame = 0_u32;
+    while world.now_us() < start + 2_000_000 {
+        world.show(
+            &game.surface,
+            64,
+            48,
+            if frame % 2 == 0 { RED } else { GREEN },
+        );
+        frame += 1;
+    }
+    assert!(frame > 100, "{frame} frames drawn");
+    assert_eq!(rates_fallen(&mut world), []);
+    // Then a frame every 50 ms: 20 a second, while the compositor shows
+    // each at its first blank.
+    let slowed = world.now_us();
+    let mut said = Vec::new();
+    while said.is_empty() && world.now_us() < slowed + 2_000_000 {
+        world.reach(world.now_us() + 50_000);
+        world.show(
+            &game.surface,
+            64,
+            48,
+            if frame % 2 == 0 { RED } else { GREEN },
+        );
+        frame += 1;
+        said = rates_fallen(&mut world);
+    }
+    assert_eq!(
+        said,
+        [(
+            String::from("client"),
+            Some(String::from("org.example.Game"))
+        )]
+    );
+    // Found within the second the rate fell in.
+    assert!(
+        world.now_us() - slowed <= 1_100_000,
+        "{} us",
+        world.now_us() - slowed
+    );
+}
+
+/// Verifies: M7.75. Technique: state-transition. Oracle: specification --
+/// the coordinator's ruling of 2026-12-26: what the frame record keeps of
+/// a window lives as long as the window, and of a client as long as the
+/// client.
+///
+/// A window destroyed, and a client gone with its window alive as one that
+/// crashed, leave the frame record in the dispatch that ends them.
+#[test]
+fn a_window_destroyed_or_gone_with_its_client_leaves_the_frame_record_at_once() {
+    let mut world = World::new(60_000);
+    let ours = world.shown(64, 48, RED);
+    world.show(&ours.surface, 64, 48, GREEN);
+    let our_number = held(&world, &ours).number;
+    let mut guest = world.guest();
+    let theirs = world.as_guest(&mut guest, |world| {
+        let theirs = world.shown(48, 32, GREEN);
+        world.show(&theirs.surface, 48, 32, RED);
+        theirs
+    });
+    let numbers = |world: &World| -> Vec<WindowNumber> {
+        let mut numbers: Vec<WindowNumber> = world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .map(|window| window.number)
+            .collect();
+        numbers.sort_unstable();
+        numbers
+    };
+    let both = numbers(&world);
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both.contains(&our_number), "{both:?}");
+    assert_eq!(world.session.frame_record().windows_held(), both);
+    // Ours destroyed by its client: the record holds the guest's alone.
+    ours.toplevel.destroy();
+    ours.xdg_surface.destroy();
+    ours.surface.destroy();
+    world.until_session(
+        |session| session.desktop().windows().len() == 1,
+        "our window destroyed",
+    );
+    let theirs_number: Vec<WindowNumber> = both
+        .iter()
+        .copied()
+        .filter(|number| *number != our_number)
+        .collect();
+    assert_eq!(numbers(&world), theirs_number);
+    assert_eq!(world.session.frame_record().windows_held(), theirs_number);
+    // The guest's client goes with its window alive.
+    drop(theirs);
+    drop(guest);
+    world.until_session(
+        |session| session.desktop().windows().is_empty(),
+        "the guest's window gone with its client",
+    );
+    assert_eq!(world.session.frame_record().windows_held(), []);
 }

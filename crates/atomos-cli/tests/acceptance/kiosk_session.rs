@@ -37,7 +37,15 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::Display;
+<<<<<<< 0f483eae02
 use atomos_testkit::qemu::{Machine, Workspace, plain};
+||||||| 9cf6fc58702b
+use atomos_testkit::qemu::{Machine, Workspace, plain};
+use atomos_testkit::timed::kernel_time;
+=======
+use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Workspace, plain};
+use atomos_testkit::timed::kernel_time;
+>>>>>>> caa90019f4
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
@@ -132,8 +140,9 @@ fn configuration() -> String {
     )
 }
 
-/// The kiosk booted: the machine and its world, the port its SSH is reached
-/// at, root's key, when it was powered on, and where its files are.
+/// The kiosk booted and its claims told: the machine and its world, the
+/// port its SSH is reached at, root's key, what it said up to its claims'
+/// summary, and where its files are.
 pub(crate) struct OneProgram {
     /// The machine, kept running while the value lives.
     pub(crate) machine: Machine,
@@ -143,8 +152,9 @@ pub(crate) struct OneProgram {
     pub(crate) port: u16,
     /// root's key.
     pub(crate) root: PathBuf,
-    /// When the machine was powered on.
-    powered_on: Instant,
+    /// What the machine said up to its claims' summary: the value is made
+    /// once they are told, as one of them restarts the kiosk's session.
+    told: ClaimsTold,
     /// Where its files are.
     pub(crate) at: PathBuf,
 }
@@ -162,15 +172,16 @@ impl OneProgram {
 /// ([`lobby_kiosk_reached_as_root`]), in a directory of `workspace` and its
 /// world in another ([`kiosk_world`]): built with the compositor, its sizes
 /// said, and started from its disk with a screen once its world stands --
-/// its console watched from power-on, before anything else is asked of it.
-pub(crate) fn a_kiosk_of_one_program(workspace: &Workspace) -> OneProgram {
+/// its console watched from power-on, before anything else is asked of it, and the kiosk handed out once its
+/// claims are told ([`PoweredOn::session`]).
+pub(crate) fn a_kiosk_of_one_program(workspace: &Workspace) -> PoweredOn<OneProgram> {
     a_kiosk_of(workspace, &configuration())
 }
 
 /// The kiosk whose machine's file is `configuration`, of the lobby
 /// example's project ([`lobby_kiosk_reached_as_root`]), in `workspace`, as
 /// [`a_kiosk_of_one_program`] builds and starts it.
-pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> OneProgram {
+pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> PoweredOn<OneProgram> {
     let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
     let file = lobby_kiosk_reached_as_root(&at, configuration);
     let image = kiosk_world::built_beside_its_world(&world_at, || {
@@ -188,17 +199,17 @@ pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> OneProgr
     let (machine, port) = with_ssh_forwarded(|intranet| {
         kiosk_world::the_kiosk_started((&at, &world_at), &disk, Display::Vga, intranet)
     });
-    // Taken as the machine has started, as the desktop's test takes it, so
-    // that the two images' power-on times are measured alike.
-    let powered_on = Instant::now();
-    OneProgram {
+    // Its power-on taken as the machine has started, as the desktop's is,
+    // so that the two images' power-on times are measured alike.
+    let root = at.join("keys/ssh-root");
+    PoweredOn::new(machine, move |machine, told| OneProgram {
         machine,
         _world: world,
         port,
-        root: at.join("keys/ssh-root"),
-        powered_on,
+        root,
+        told,
         at,
-    }
+    })
 }
 
 /// That the kiosk sent on its intranet the test's own alone, root's SSH
@@ -229,6 +240,7 @@ pub(crate) fn reachable(kiosk: &OneProgram) {
 /// and answers when, by the kernel's clock as the console stamps the line,
 /// and by the host's from power-on to the line's arrival -- asked first,
 /// while the console is all that is watched.
+<<<<<<< 0f483eae02
 pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
     let at = atomos_testkit::timed::reached(&kiosk.machine, FIRST_FRAME, Timeout::Boot)
         .unwrap_or_else(|unreached| {
@@ -238,6 +250,53 @@ pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
             )
         });
     (at, kiosk.powered_on.elapsed())
+||||||| 9cf6fc58702b
+pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let said = plain(&kiosk.machine.said());
+        if let Some(at) = said
+            .lines()
+            .find(|line| line.contains(FIRST_FRAME))
+            .and_then(kernel_time)
+        {
+            return (at, kiosk.powered_on.elapsed());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the compositor never said the program showed a frame\n{}",
+            tail(&said)
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor's journal read every 250 ms for the program's first frame; the event it should wait on instead: the line, watched on the serial console as said_times waits"
+        )]
+        std::thread::sleep(Duration::from_millis(250));
+    }
+=======
+pub(crate) fn first_frame(kiosk: &PoweredOn<OneProgram>) -> (Duration, Duration) {
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let said = plain(&kiosk.watched().said());
+        if let Some(at) = said
+            .lines()
+            .find(|line| line.contains(FIRST_FRAME))
+            .and_then(kernel_time)
+        {
+            return (at, kiosk.powered_on().elapsed());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the compositor never said the program showed a frame\n{}",
+            tail(&said)
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor's journal read every 250 ms for the program's first frame; the event it should wait on instead: the line, watched on the serial console as said_times waits"
+        )]
+        std::thread::sleep(Duration::from_millis(250));
+    }
+>>>>>>> caa90019f4
 }
 
 /// Lights the screen, which may have blanked since the last key: Shift,
@@ -674,7 +733,15 @@ pub(crate) fn a_compositor_killed_comes_back(kiosk: &OneProgram, before: &Runnin
     let frames = times_said(&kiosk.machine, FIRST_FRAME);
     kiosk.as_root(&format!("kill -KILL {}", before.compositor));
     let killed = Instant::now();
+<<<<<<< 0f483eae02
     let again = both_anew(kiosk, before, frames, "killed");
+||||||| 9cf6fc58702b
+    let again = both_anew(kiosk, before, "killed");
+=======
+    let again = both_anew(kiosk, before, "compositor killed", |now| {
+        now.compositor != before.compositor && now.program != before.program
+    });
+>>>>>>> caa90019f4
     println!(
         "the compositor killed: a new compositor and program {:?} after",
         killed.elapsed()
@@ -698,7 +765,15 @@ pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Runni
     let frames = times_said(&kiosk.machine, FIRST_FRAME);
     kiosk.as_root(&format!("kill -STOP {}", before.compositor));
     let stopped = Instant::now();
+<<<<<<< 0f483eae02
     let again = both_anew(kiosk, before, frames, "stopped");
+||||||| 9cf6fc58702b
+    let again = both_anew(kiosk, before, "stopped");
+=======
+    let again = both_anew(kiosk, before, "compositor stopped", |now| {
+        now.compositor != before.compositor && now.program != before.program
+    });
+>>>>>>> caa90019f4
     println!(
         "the compositor stopped: a new compositor and program {:?} after",
         stopped.elapsed()
@@ -712,6 +787,7 @@ pub(crate) fn a_stalled_compositor_comes_back(kiosk: &OneProgram, before: &Runni
     again
 }
 
+<<<<<<< 0f483eae02
 /// Waits for a new compositor and a new program after the compositor was
 /// `what`, the compositor having said `frames` first frames before: the
 /// new compositor's word that the new program showed its first frame,
@@ -736,6 +812,112 @@ fn both_anew(kiosk: &OneProgram, before: &Running, frames: usize, what: &str) ->
     );
     assert_eq!(now.console, "tty1", "{now:?}");
     now
+||||||| 9cf6fc58702b
+/// The longest the units wait before they start the compositor or its
+/// program again: the backoff's last step, `RECOVERY.last` of the module.
+const LONGEST_BACKOFF: Duration = Duration::from_secs(10);
+
+/// Waits for a new compositor and a new program after the compositor was
+/// `what`: within the backoff's longest wait and a boot's time to start
+/// them, on the first console.
+fn both_anew(kiosk: &OneProgram, before: &Running, what: &str) -> Running {
+    let deadline = Instant::now() + LONGEST_BACKOFF + Timeout::Boot.duration();
+    loop {
+        let now = running(kiosk);
+        if now.compositor != before.compositor && now.program != before.program {
+            assert_eq!(now.console, "tty1", "{now:?}");
+            return now;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the compositor {what} did not come back with its program: {now:?}\n{}",
+            kiosk.as_root(&format!(
+                "journalctl -b -o cat --no-pager -u {UNIT} -u {PROGRAM_UNIT} | tail -n 40"
+            ))
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor and its program asked over ssh every 500 ms; the event it should wait on instead: the units' lines of their restart, watched on the serial console as said_times waits"
+        )]
+        std::thread::sleep(Duration::from_millis(500));
+    }
+=======
+/// The unit that holds the kiosk's console (decision 0293 rule 2): the
+/// session unit's name with `-console`.
+const HOLDER_UNIT: &str = "atomos-kiosk-console.service";
+
+/// The workload killed whole, as the layers' claim kills it
+/// (`layers:lower_layers_serve`, decision 0152): the kiosk goes on as it
+/// was, nothing of it the workload's processes -- the compositor runs in
+/// its login session's scope (Q-154), the program in its seat account's
+/// slice (`user-<uid>.slice`) -- the same compositor and program filling
+/// the screen on the first console; and the console's holder, which stands
+/// in the agent's layer, is the same run of its unit and the same process
+/// before and after.
+pub(crate) fn the_workload_killed_leaves_the_holder(
+    kiosk: &OneProgram,
+    before: &Running,
+) -> Running {
+    let holder = || {
+        kiosk.as_root(&format!(
+            "systemctl show --value -p InvocationID -p MainPID {HOLDER_UNIT}"
+        ))
+    };
+    let held = holder();
+    assert!(
+        !held.split_whitespace().any(|value| value == "0"),
+        "the holder does not run: {held}"
+    );
+    kiosk.as_root("systemctl kill --signal=SIGKILL workload.slice");
+    the_program_fills_the_screen(kiosk, "the kiosk after the workload was killed");
+    let after = running(kiosk);
+    assert_eq!(
+        &after, before,
+        "the compositor or the program ended with the workload"
+    );
+    assert_eq!(
+        holder(),
+        held,
+        "the console's holder, its run and its process, the same after the workload was killed"
+    );
+    after
+}
+
+/// The longest the units wait before they start the compositor or its
+/// program again: the backoff's last step, `RECOVERY.last` of the module.
+const LONGEST_BACKOFF: Duration = Duration::from_secs(10);
+
+/// Waits for what runs to be `anew` -- a new compositor and a new program,
+/// or a new program alone -- after `what`, the compositor or the workload
+/// set upon: within the backoff's longest wait and a boot's time to start
+/// them, on the first console.
+fn both_anew(
+    kiosk: &OneProgram,
+    before: &Running,
+    what: &str,
+    anew: impl Fn(&Running) -> bool,
+) -> Running {
+    let deadline = Instant::now() + LONGEST_BACKOFF + Timeout::Boot.duration();
+    loop {
+        let now = running(kiosk);
+        if anew(&now) {
+            assert_eq!(now.console, "tty1", "{now:?}");
+            return now;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the {what} did not come back: {before:?} before, {now:?} now\n{}",
+            kiosk.as_root(&format!(
+                "journalctl -b -o cat --no-pager -u {UNIT} -u {PROGRAM_UNIT} | tail -n 40"
+            ))
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the compositor and its program asked over ssh every 500 ms; the event it should wait on instead: the units' lines of their restart, watched on the serial console as said_times waits"
+        )]
+        std::thread::sleep(Duration::from_millis(500));
+    }
+>>>>>>> caa90019f4
 }
 
 /// Left alone for [`BLANK_AFTER`] after a key, the screen is dark, and not
@@ -781,8 +963,18 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
+<<<<<<< 0f483eae02
     let answered = reported_at(&kiosk.machine, 0, Timeout::Boot);
     let said = plain(&kiosk.machine.said());
+||||||| 9cf6fc58702b
+    let said = plain(
+        &kiosk
+            .machine
+            .until(&["TESTD summary"], Timeout::Boot.duration()),
+    );
+=======
+    let said = plain(kiosk.told.said());
+>>>>>>> caa90019f4
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()

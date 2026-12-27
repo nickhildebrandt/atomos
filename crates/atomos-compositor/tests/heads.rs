@@ -35,10 +35,10 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
@@ -195,6 +195,7 @@ impl Screen for Pair {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         if self.crowded == Crowded::AtNextFrame && self.seen.plugged {
             self.seen.plugged = false;
@@ -208,7 +209,9 @@ impl Screen for Pair {
         self.areas.push(view.area());
         self.progress[head] = desktop.overview_progress();
         self.times[head].push(desktop.frame_time_us());
-        let rendered = self.inner.render(0, desktop, view, interval_us)?;
+        let rendered = self
+            .inner
+            .render(0, desktop, view, interval_us, presentation_us)?;
         // The two monitors share one framebuffer here, whose scene compares
         // a frame with the other monitor's: a frame of the second held for
         // its flip is one drawn, as on buffers of its own.
@@ -219,9 +222,14 @@ impl Screen for Pair {
             Rendered::Shown(_) if self.held => Rendered::Flipping,
             Rendered::Shown(_) => {
                 let done_us = self.inner.now_us()?;
-                let shown_us =
-                    extrapolate_next_interval_boundary(self.epoch_us, done_us + 1, interval_us)
-                        .max(self.last_shown[head] + interval_us);
+                // Never before the blank it was drawn for, as the session's
+                // screens show a frame.
+                let shown_us = extrapolate_next_interval_boundary(
+                    self.epoch_us,
+                    (done_us + 1).max(presentation_us.unwrap_or(i64::MIN)),
+                    interval_us,
+                )
+                .max(self.last_shown[head] + interval_us);
                 self.last_shown[head] = shown_us;
                 Rendered::Shown(shown_us)
             }
@@ -1271,6 +1279,100 @@ fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
         ["LEFT-1", "RIGHT-1"]
     );
     world.until(|told| outputs(told) == 2, "the output plugged away");
+}
+
+/// A world on two monitors whose session marks, once every monitor on
+/// showed its first frame ([`Session::once_shown`]), that it did: every
+/// frame held for a flip while `held`, the second's while `held_right`,
+/// the second plugged while `plugged`.
+fn waiting_for_first_frames(
+    held: bool,
+    held_right: bool,
+    plugged: bool,
+) -> (World<Pair>, Rc<std::cell::Cell<bool>>) {
+    let mut pair = Pair::new();
+    pair.held = held;
+    pair.held_right = held_right;
+    pair.wiring.plugged = plugged;
+    pair.seen.plugged = plugged;
+    let clock = pair.clock.clone();
+    let mut session = Session::new(pair, us(), None).expect("a session");
+    let shown = Rc::new(std::cell::Cell::new(false));
+    let marked = Rc::clone(&shown);
+    session.once_shown(move || marked.set(true));
+    (World::serving_stepped(session, clock), shown)
+}
+
+/// `world` turned for thirty of its deadlines: every frame its screen lets
+/// it show drawn and shown.
+fn turned(world: &mut World<Pair>) {
+    for _ in 0..30 {
+        world.pump();
+        world.rest();
+    }
+}
+
+/// Verifies: M0.203. Technique: state-transition. Oracle: specification --
+/// what waits for the first frames (the session's target) is done once
+/// every monitor presented one, and not while one has only drawn it.
+#[test]
+fn what_waits_for_the_first_frames_is_done_once_every_monitor_presented_one() {
+    let (mut world, shown) = waiting_for_first_frames(false, true, true);
+    turned(&mut world);
+    let drawn = world.session.screen().drawn;
+    assert!(drawn[0] > 0 && drawn[1] > 0, "{drawn:?}");
+    assert!(!shown.get(), "done before the second monitor's flip");
+    // Its flip comes: every monitor shows its first frame.
+    world.session.screen().held_right = false;
+    world.session.screen().released.push(1);
+    let now = world.now_us();
+    world.session.flipped(now).expect("the flip read");
+    turned(&mut world);
+    assert!(shown.get(), "not done once both monitors showed a frame");
+}
+
+/// Verifies: M0.203. Technique: state-transition. Oracle: specification --
+/// a monitor gone before it presented a frame is waited for no longer.
+#[test]
+fn a_monitor_gone_before_its_first_frame_is_waited_for_no_longer() {
+    let (mut world, shown) = waiting_for_first_frames(false, true, true);
+    turned(&mut world);
+    assert!(!shown.get(), "done before the second monitor's flip");
+    world.session.screen().wiring.plugged = false;
+    let now = world.now_us();
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    assert!(shown.get(), "the monitor gone is still waited for");
+}
+
+/// Verifies: M0.203. Technique: state-transition. Oracle: specification --
+/// a monitor that joins while the first frames are waited for delays
+/// nothing: the monitors on when the wait began are its whole.
+#[test]
+fn a_monitor_joining_while_the_first_frames_are_waited_for_delays_nothing() {
+    let (mut world, shown) = waiting_for_first_frames(true, true, false);
+    turned(&mut world);
+    assert!(world.session.screen().drawn[0] > 0);
+    assert!(!shown.get(), "done before the first monitor's flip");
+    // The second monitor joins, its frames held for flips that never come.
+    world.session.screen().wiring.plugged = true;
+    let now = world.now_us();
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    world.session.screen().held = false;
+    turned(&mut world);
+    assert!(world.session.screen().drawn[1] > 0);
+    assert!(!shown.get(), "done before the first monitor's flip");
+    // The first monitor's flip: done, the second's still to come.
+    world.session.screen().released.push(0);
+    let now = world.now_us();
+    world.session.flipped(now).expect("the flip read");
+    turned(&mut world);
+    assert!(shown.get(), "the monitor that joined delays it");
 }
 
 #[test]

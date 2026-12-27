@@ -16,6 +16,7 @@ mod building;
 mod connections;
 mod daemon_line;
 mod disturbing;
+mod ended;
 pub(crate) mod enrolling;
 mod failing_over;
 pub(crate) mod fixtures;

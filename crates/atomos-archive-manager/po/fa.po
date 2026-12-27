@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "تعداد پرونده‌ها"
 
-msgid "_New Archive…"
-msgstr "بایگانی _جدید…"
+msgid "_New Archive"
+msgstr "بایگانی _جدید"
 
-msgid "_Open…"
-msgstr "گشودن…"
+msgid "_Open"
+msgstr "گشودن"
 
-msgid "_Save As…"
-msgstr "_ذخیره به عنوان…"
+msgid "_Save As"
+msgstr "_ذخیره به عنوان"
 
 msgid "_Test Integrity"
 msgstr "_آزمون یکپارچگی"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "گشودن"
 
-msgid "_Open With…"
-msgstr "گشودن _با…"
+msgid "_Open With"
+msgstr "گشودن _با"
 
 msgid "Open _Item Location"
 msgstr "گشودن _مکان مورد"
 
-msgid "_Extract…"
-msgstr "ا_ستخراج…"
-
-msgid "_Rename…"
-msgstr "_تغییر نام…"
+msgid "_Rename"
+msgstr "_تغییر نام"
 
 msgid "Main Menu"
 msgstr "فهرست اصلی"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "استخراج پرونده‌ها"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_استخراج…"
+msgid "_Extract"
+msgstr "_استخراج"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -216,6 +213,41 @@ msgstr ""
 "بهنام پورنادر\n"
 "میلاد زکریا\n"
 "الناز سربر"
+
+msgid "Print version information and exit"
+msgstr "نمایش نسخه"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
 
 msgid "_Preferences"
 msgstr ""
@@ -355,9 +387,6 @@ msgstr "ایجاد شاخهٔ مقصد بدون تصدیق"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "استفاده از سیستم اعلان برای اطلاع دادن از پایان عملیات"
-
-msgid "Show version"
-msgstr "نمایش نسخه"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -553,9 +582,6 @@ msgstr "نام پروندهٔ _جدید:"
 msgid "_New folder name:"
 msgstr "نام شاخهٔ _جدید:"
 
-msgid "_Rename"
-msgstr "_تغییر نام"
-
 msgid "Save"
 msgstr "ذخیره"
 
@@ -662,26 +688,6 @@ msgstr "_گشودن بایگانی"
 
 msgid "Archive not found"
 msgstr "بایگانی پیدا نشد"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عمومی"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "نمایش راهنما"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "بستن پنجره"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "خروج"
 
 msgctxt "shortcut window"
 msgid "Archive"

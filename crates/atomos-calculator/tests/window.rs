@@ -14,16 +14,15 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_calculator::application;
 use atomos_calculator::equation::Equation;
-use atomos_calculator::keys;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::{self, AngleUnits, NumberFormat, View, keys as setting};
 use atomos_calculator::sheet::Sheet;
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::motion::Transition;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{settled, until, until_within};
+use atomos_desktop_testkit::wait::{drained, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_testkit::timeout::Timeout;
 
@@ -103,7 +102,7 @@ fn main() -> ExitCode {
     ];
     tests.extend(part_tests());
     Harness::new(tests)
-        .language(atomos_calculator::application::translate_from)
+        .language(|directory| atomos_calculator::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -229,6 +228,10 @@ fn history_tests() -> Vec<Test> {
         Test::new(
             "the_pane_is_drawn_beside_the_keys_and_over_them_at_the_smallest_size",
             history::pictures,
+        ),
+        Test::new(
+            "the_pane_is_drawn_beside_and_as_a_sheet_dark_high_contrast_and_in_german",
+            history::looks,
         ),
         Test::new(
             "the_keyboard_reaches_the_toggle_the_search_and_the_rows",
@@ -712,7 +715,7 @@ fn window(view: View) -> Window {
     let window = Window::new(&application, &fresh_settings(), &Session::detached());
     window.set_view(view);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -729,7 +732,7 @@ fn press(window: &Window, action: &str, target: Option<&glib::Variant>) {
     panel
         .activate_action(action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Emits a key press on each key controller of `widget`, in the order they
@@ -749,7 +752,7 @@ fn key_pressed(
             handled = controller.emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &modifiers]);
         }
     }
-    settled();
+    drained();
     handled
 }
 
@@ -789,7 +792,7 @@ fn looking(view: View, keypad: bool) -> Window {
     let window = window(view);
     window.set_keypad(keypad);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -833,7 +836,7 @@ fn views_move() {
         View::Basic,
     ] {
         window.set_view(view);
-        settled();
+        drained();
         assert_eq!(
             stack.visible_child_name().as_deref(),
             Some(view.word()),
@@ -889,7 +892,7 @@ fn keyboard_walk() {
                 GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
                 continue;
             }
-            settled();
+            drained();
             let Some(focused) = gtk::prelude::GtkWindowExt::focus(&window) else {
                 continue;
             };
@@ -955,11 +958,11 @@ fn undo_redo() {
     assert!(on(&window).equation().can_undo());
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "1");
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "12");
     window.destroy();
 }
@@ -983,7 +986,7 @@ fn variables() {
     let equation = on(&window).equation();
     keyed(&window, "7");
     equation.store("width");
-    settled();
+    drained();
     let listed = equation.variable_names();
     assert!(listed.iter().any(|name| name == "width"), "{listed:?}");
     equation.clear();
@@ -1070,7 +1073,7 @@ fn converter() {
     let window = window(View::Conversion);
     let converter = on(&window).converter();
     converter.set_category("length");
-    settled();
+    drained();
     assert_eq!(converter.category(), "length");
     press(&window, "cal.clear", None);
     press(&window, "cal.insert-digit", Some(&3_i32.to_variant()));
@@ -1103,7 +1106,7 @@ fn financial() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -1131,7 +1134,7 @@ fn character_code() {
         .unwrap_or_else(|| panic!("no insert button"));
     assert!(insert.is_sensitive());
     insert.emit_clicked();
-    settled();
+    drained();
     assert_eq!(on(&window).equation().display(), "65");
     assert!(window.visible_dialog().is_none());
     let combo = descendants(dialog.upcast_ref())
@@ -1148,7 +1151,7 @@ fn character_code() {
         combo.set_selected(kind);
         entry.set_text(text);
         insert.emit_clicked();
-        settled();
+        drained();
         assert_eq!(on(&window).equation().display(), code, "{text}");
     }
     on(&window).equation().clear();
@@ -1156,7 +1159,7 @@ fn character_code() {
     entry.set_text("");
     assert!(!insert.is_sensitive());
     insert.emit_clicked();
-    settled();
+    drained();
     assert_eq!(
         on(&window).equation().display(),
         "",
@@ -1258,11 +1261,12 @@ fn preferences() {
     );
     settings.reset(setting::NUMBER_FORMAT);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
-/// Every accelerator the table sets is in the shortcuts dialog.
+/// Every accelerator the whole table sets -- the kit's common rows and the
+/// Calculator's own -- is in the shortcuts dialog.
 fn shortcuts() {
     let application = registered();
     let window = window(View::Basic);
@@ -1274,7 +1278,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    for row in shortcuts::table(&application::PROGRAM) {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -1302,7 +1306,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -1314,12 +1318,12 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let window = window(View::Scientific);
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1374,9 +1378,9 @@ fn command_line_translated() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let failure = atomos_calculator::command_line::answer("1\u{f7}0", &fresh_settings());
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     assert_eq!(
         failure.map_err(|failure| failure.said),
         Err("Division durch null ist nicht definiert".to_owned())

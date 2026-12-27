@@ -64,8 +64,8 @@ msgstr "_Ausschneiden"
 msgid "_Copy"
 msgstr "_Kopieren"
 
-msgid "Rena_me…"
-msgstr "_Umbenennen …"
+msgid "Rena_me"
+msgstr "_Umbenennen"
 
 msgid "Mo_ve to Trash"
 msgstr "In den _Papierkorb verschieben"
@@ -73,8 +73,8 @@ msgstr "In den _Papierkorb verschieben"
 msgid "_Restore From Trash"
 msgstr "Aus dem Papierkorb _wiederherstellen"
 
-msgid "_Delete Permanently…"
-msgstr "_Dauerhaft löschen …"
+msgid "_Delete Permanently"
+msgstr "_Dauerhaft löschen"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Neuer _Ordner …"
+msgid "_Earlier Versions"
+msgstr "Frühere _Versionen"
+
+msgid "Restore to Current _Folder"
+msgstr "In den aktuellen _Ordner wiederherstellen"
+
+msgid "New _Folder"
+msgstr "Neuer _Ordner"
 
 msgid "_Paste"
 msgstr "_Einfügen"
@@ -91,8 +97,8 @@ msgstr "_Einfügen"
 msgid "Select _All"
 msgstr "Alles au_swählen"
 
-msgid "Empty _Trash…"
-msgstr "_Papierkorb leeren …"
+msgid "Empty _Trash"
+msgstr "_Papierkorb leeren"
 
 msgid "Files"
 msgstr "Dateien"
@@ -118,8 +124,11 @@ msgstr "Listenansicht"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Papierkorb _leeren …"
+msgid "_Empty Trash"
+msgstr "Papierkorb _leeren"
+
+msgid "_Show Current Folder"
+msgstr "Aktuellen Ordner _anzeigen"
 
 msgid "Content View"
 msgstr "Inhaltsansicht"
@@ -155,6 +164,41 @@ msgstr ""
 "Tim Sabsch <tim@sabsch.com>\n"
 "Philipp Kiemle <philipp.kiemle@gmail.com>\n"
 "Jürgen Benvenuti <gastornis@posteo.org>"
+
+msgid "Print version information and exit"
+msgstr "Die Versionsnummer des Programms anzeigen."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Reiter oder Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
 
 msgid "_Preferences"
 msgstr "_Einstellungen"
@@ -261,9 +305,6 @@ msgstr "Auf Dateien zugreifen und diese organisieren"
 
 msgid "_About Files"
 msgstr "_Info zu Dateien"
-
-msgid "Show the version of the program."
-msgstr "Die Versionsnummer des Programms anzeigen."
 
 msgid "[URI…]"
 msgstr "[ADRESSE …]"
@@ -446,9 +487,6 @@ msgstr "Papierkorb leeren?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Alle Objekte im Papierkorb werden dauerhaft gelöscht"
 
-msgid "Empty _Trash"
-msgstr "_Papierkorb leeren"
-
 msgid "Emptying Trash"
 msgstr "Papierkorb wird geleert"
 
@@ -469,9 +507,64 @@ msgstr "Weitere Aktio_nen"
 msgid "Could not run “%s”"
 msgstr "„%s“ konnte nicht ausgeführt werden"
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Anwendung"
+msgid "Earlier Versions"
+msgstr "Frühere Versionen"
+
+msgid "No Earlier Versions"
+msgstr "Keine früheren Versionen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr "Frühere Versionen werden seit %s aufbewahrt."
+
+msgid "No earlier versions have been kept here so far."
+msgstr "Hier wurden bisher keine früheren Versionen aufbewahrt."
+
+msgid "Earlier versions are not kept here."
+msgstr "Hier werden keine früheren Versionen aufbewahrt."
+
+msgid "Earlier versions are shown only of your own files."
+msgstr "Frühere Versionen werden nur von Ihren eigenen Dateien angezeigt."
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr "Dies ist eine frühere Version. Ihre eigenen früheren Versionen werden dort angezeigt, wo sie jetzt liegt."
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] "%d frühere Version wird nicht angezeigt: Sie durften sie damals nicht lesen."
+msgstr[1] "%d frühere Versionen werden nicht angezeigt: Sie durften sie damals nicht lesen."
+
+msgid "The earlier versions could not be read."
+msgstr "Die früheren Versionen konnten nicht gelesen werden."
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr "Die Version von %s wiederherstellen"
+
+msgid "Replace"
+msgstr "Ersetzen"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr "Die jetzige Datei durch die Version von %s ersetzen"
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] "%d Objekt"
+msgstr[1] "%d Objekte"
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr "Dieser Ordner, wie er am %s war. Seine Dateien sind schreibgeschützt."
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr "»%s« wird durch eine frühere Version ersetzt"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -596,26 +689,6 @@ msgstr "Suche im derzeitigen Ordner und in Unterordnern"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Neues Fenster"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Reiter oder Fenster schließen"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Beenden"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Dateinamen dürfen kein »/« enthalten"

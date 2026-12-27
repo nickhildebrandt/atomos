@@ -69,8 +69,8 @@ impl Card {
     fn open(name: &str) -> Self {
         let lookup = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
             .expect("a socket to ask by");
-        let index =
-            atomos_syscall::net::netdevice::name_to_index(&lookup, name).expect("the card named");
+        let index = atomos_syscall_process::netdevice::name_to_index(&lookup, name)
+            .expect("the card named");
         // Each made as the engine makes it: hearing nothing until it is
         // bound to the card, its filter -- every frame of its protocol --
         // locked first.

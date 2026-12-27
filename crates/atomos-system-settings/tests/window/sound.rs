@@ -5,7 +5,7 @@
 //! output and input devices and their volumes, a device that comes and
 //! goes, a choice, a volume and a muting asked of the server, a change it
 //! refuses said, a server with no devices, a server that is not there
-//! yet, one that refuses the account and one that does not answer.
+//! or goes, one that refuses the account and one that does not answer.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixListener;
@@ -27,7 +27,7 @@ use atomos_testkit::timeout::Timeout;
 use super::daemon::{Daemon, MICROPHONE, SPEAKERS};
 use super::pages::{SHORT, fed};
 use super::{
-    act, descendants, drawn_and_named, nowhere, scratch, settled, texts, until, window_on,
+    act, descendants, drained, drawn_and_named, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -47,7 +47,7 @@ pub(crate) fn sound_tests() -> Vec<Test> {
         ),
         Test::new("a_server_without_devices_says_so", without_devices),
         Test::new(
-            "a_sound_server_that_is_not_there_or_goes_is_said_and_then_followed",
+            "a_sound_server_that_is_not_there_or_goes_is_said",
             server_absent,
         ),
         Test::new(
@@ -254,17 +254,17 @@ fn without_devices() {
     window.destroy();
 }
 
-/// A server not started yet: the page says it does not answer, and shows
-/// its devices once it starts where the page looks for it; then it goes
-/// away, which is said, and is followed again as it comes back. The
+/// A server that is not there, its socket gone with it: the page says it
+/// does not answer, and its feed ends. A page opened once the server is
+/// back shows its devices; the server then goes away, which ends the
+/// connection: the page connects again at once, finds no socket, and says
+/// the server does not answer (decision 0217 as amended 2026-12-24). The
 /// journal notes the server away each time the page comes to say so.
 fn server_absent() {
-    let place = atomos_testkit::shallow::directory("pulse")
-        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    let mut daemon = Daemon::started();
+    daemon.stop();
     let directory = scratch("sources-");
-    let mut sources = nowhere(directory.path());
-    sources.sound = place.path().join("native");
-    let window = window_on(sources);
+    let window = window_on(served_by(&directory, &daemon));
     let page = fed(&window, Panel::Sound);
     assert!(
         texts(&page)
@@ -278,14 +278,15 @@ fn server_absent() {
          the sound server's socket failed",
     ));
     assert_eq!(absent.priority(), Priority::Notice);
-    let mut daemon = Daemon::started_at(place, super::daemon::DEVICES);
-    until("the devices are shown once the server starts", || {
+    window.destroy();
+    daemon.resume();
+    let window = window_on(served_by(&directory, &daemon));
+    let page = fed(&window, Panel::Sound);
+    until("the devices are shown once the server is back", || {
         texts(&page).iter().any(|text| text == "Test Speakers")
     });
-    // The server goes away, and comes back: said gone again, an entry after
-    // those said before it went -- among them, said as this test began, the
-    // end of the server of the test before, which the page of its destroyed
-    // window still follows, in the same words.
+    // The server goes away: said gone again, an entry after those said
+    // before it went.
     journal::passed_over();
     daemon.stop();
     until("the server's going is said", || {
@@ -295,10 +296,6 @@ fn server_absent() {
     });
     let gone = journal::awaited(Sought::Failure("a setting's service could not be followed"));
     assert_eq!(gone.priority(), Priority::Notice);
-    daemon.resume();
-    until("the devices are shown once the server is back", || {
-        texts(&page).iter().any(|text| text == "Test Speakers")
-    });
     window.destroy();
 }
 
@@ -450,7 +447,7 @@ fn server_breaking() {
         let broken = journal::awaited(breach);
         assert_eq!(broken.priority(), Priority::Notice);
         window.destroy();
-        settled();
+        drained();
         drop(server);
     }
 }
@@ -503,7 +500,7 @@ fn server_denying() {
     ));
     assert_eq!(denied.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
@@ -526,7 +523,7 @@ fn server_silent() {
     ));
     assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
@@ -548,14 +545,17 @@ fn server_falling_silent() {
     ));
     assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
 /// A server that hangs -- halted, its socket still taking what is sent --
 /// while the person mutes: the change goes unanswered, the page says that
 /// the server does not answer once the deadline has passed, as the journal
-/// notes, and it follows the server again once it goes on.
+/// notes, and it follows the server again once it goes on: the connection
+/// that showed the devices ended, so the page connects again at once, and
+/// its call waits in the halted server's queue until the server goes on,
+/// within the deadline.
 fn server_halted() {
     let daemon = Daemon::started();
     let directory = scratch("sources-");
@@ -670,7 +670,7 @@ fn pressed() {
         ),
     ] {
         page.show(shown_at(level, muted));
-        settled();
+        drained();
         let button: gtk::Button = descendants(page.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
@@ -705,7 +705,7 @@ fn volume_refused() {
     let window = gtk::Window::builder().child(&page).build();
     window.present();
     page.show(shown_at(40, false));
-    settled();
+    drained();
     let scale: gtk::Scale = descendants(page.upcast_ref())
         .into_iter()
         .find_map(|widget| widget.downcast::<gtk::Scale>().ok())

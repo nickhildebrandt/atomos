@@ -342,16 +342,40 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
          \n\
          [Service]\n\
          Type=oneshot\n\
-         RemainAfterExit=yes\n\
+         # Stopped by an ordered stop -- a reboot a test asks for, a power\n\
+         # off -- it ends by SIGTERM, which a oneshot counts as a failure\n\
+         # unless told: an ordered stop is no failure. And it does not remain\n\
+         # active after its end, so that systemd says every end on the\n\
+         # console -- \"Deactivated successfully\" for this one -- and the\n\
+         # harness tells a stop it ordered from a SIGTERM nobody did.\n\
+         SuccessExitStatus=SIGTERM\n\
          # Apart from every unit of the machine's, as the test's own: what a\n\
          # claim about the machine's processes passes over.\n\
          Slice={TEST_SLICE}\n\
+<<<<<<< 0f483eae02
          # In the journal, which a test image forwards to the console for\n\
          # people: the harness reads what it says on its own line\n\
          # (docs/boot/testd.md, \"Said on its line\"), never on the console,\n\
          # which the kernel and systemd write into.\n\
          StandardOutput=journal\n\
          StandardError=journal\n\
+||||||| 9cf6fc58702b
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+=======
+         # Out of the out-of-memory killer's reach: the daemon that breaks\n\
+         # what bounds the machine's memory lives through the break and says\n\
+         # what it saw (the flagship's breaking run of 2026-12-27, whose\n\
+         # attack the killer answered by taking the daemon). Everything it\n\
+         # starts runs at any process's weight again (its `weighed`).\n\
+         OOMScoreAdjust=-1000\n\
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+>>>>>>> caa90019f4
          # Every line it says reaches the harness: no rate of the journal's\n\
          # drops a line of a long answer, a service's coverage.\n\
          LogRateLimitIntervalSec=0\n\

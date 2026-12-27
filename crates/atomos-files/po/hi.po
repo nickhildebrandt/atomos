@@ -64,8 +64,8 @@ msgstr "काटें (_t)"
 msgid "_Copy"
 msgstr "कॉपी करें (_C)"
 
-msgid "Rena_me…"
-msgstr "नाम बदलें (_m)…"
+msgid "Rena_me"
+msgstr "नाम बदलें (_m)"
 
 msgid "Mo_ve to Trash"
 msgstr "रद्दी में भेजें (_v)"
@@ -73,8 +73,8 @@ msgstr "रद्दी में भेजें (_v)"
 msgid "_Restore From Trash"
 msgstr "रद्दी से पुनर्स्थापित करें (_R)"
 
-msgid "_Delete Permanently…"
-msgstr "स्थाई रूप से मिटायें (_D)…"
+msgid "_Delete Permanently"
+msgstr "स्थाई रूप से मिटायें (_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "नया फ़ोल्डर (_F)…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "नया फ़ोल्डर (_F)"
 
 msgid "_Paste"
 msgstr "चिपकाएं (_P)"
@@ -91,8 +97,8 @@ msgstr "चिपकाएं (_P)"
 msgid "Select _All"
 msgstr "सभी चुनें (_A)"
 
-msgid "Empty _Trash…"
-msgstr "रद्दी खाली करें (_T)…"
+msgid "Empty _Trash"
+msgstr "रद्दी खाली करें (_T)"
 
 msgid "Files"
 msgstr "फाइल्स"
@@ -118,8 +124,11 @@ msgstr "सूची दृश्य"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "रद्दी खाली करें (_E)…"
+msgid "_Empty Trash"
+msgstr "रद्दी खाली करें (_E)"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "विषयवस्तु दृश्य"
@@ -144,6 +153,41 @@ msgstr ""
 "राजेश रंजन (rajeshkajha@yahoo.com)\n"
 "चंदन कुमार (chandankumar.093047@gmail.com)\n"
 "Scrambled777 <weblate.scrambled777@simplelogin.com>"
+
+msgid "Print version information and exit"
+msgstr "प्रोग्राम संस्करण दिखाएं।"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
 
 msgid "_Preferences"
 msgstr "वरीयताएं (_P)"
@@ -250,9 +294,6 @@ msgstr "फाइलों तक पहुंचें और व्यवस�
 
 msgid "_About Files"
 msgstr "<i>फाइल्स</i> के बारे में (_A)"
-
-msgid "Show the version of the program."
-msgstr "प्रोग्राम संस्करण दिखाएं।"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -435,9 +476,6 @@ msgstr "रद्दी खाली करें?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "रद्दी में सभी वस्तुएं स्थायी रूप से मिटा दिए जाएंगे"
 
-msgid "Empty _Trash"
-msgstr "रद्दी खाली करें (_T)"
-
 msgid "Emptying Trash"
 msgstr "रद्दी खाली की जा रही है"
 
@@ -458,8 +496,63 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -584,26 +677,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

@@ -91,6 +91,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-search | yes | yes | yes | yes |
 | atomos-search-feed | yes | yes | yes | yes |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |
+| atomos-desktop-entry | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
 | atomos-desktop-testkit | yes | yes | yes | no -- test machinery: it reads what its own runs draw and write, and the repository's own sources -- each app's interface definitions, metainfo, schema, catalogues and descriptions -- held by every app's translation test; no outside input |
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
@@ -156,6 +157,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree` |
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
+| atomos-backup-moment | yes | no -- one reader of one grammar, held by its unit tests and by its callers' integration tests, the configuration's and Files's | yes | no -- no target under fuzz/targets/ names its library: a moment is read within a restore order, which `read_restore_order` fuzzes through atomos-config, and from the names of snapshots root makes; its property test holds the reader against jiff over every second it reads |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |
 | atomos-register | yes | yes | yes | yes |
@@ -223,11 +225,18 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
-| atomos-label-colour | yes | yes | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-namespace | yes | yes | yes | no -- it reads no input from outside the repository: every name it checks is a constant of a program, checked as the program is compiled, or a file a crate ships, read by its test; its property tests hold the check over arbitrary text |
+<<<<<<< 0f483eae02
 | atomos-openapi | yes | no -- one pure function over bytes, `read`, whose unit tests read whole documents and whose callers' tests, the API Standard's lint's, read the standard's example and every breaker made from it through it | yes | yes |
 | atomos-ecmascript-pattern | yes | no -- one pure matcher with no file, process or other crate of its own to meet, whose callers' tests, CycloneDX's published examples and the API Standard's lint, read whole schemas through it | yes | yes |
 | atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |
+||||||| 9cf6fc58702b
+| atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |
+=======
+| atomos-palette | yes | no -- an enumeration and constants: the desktop test kit holds each accent's bytes to libadwaita's own `adw_accent_color_to_rgba`, the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
+| atomos-monitor | yes | yes | yes | yes |
+| atomos-display-scale | yes | no -- one type and its arithmetic, pure functions held by its unit and property tests; `atomos-wayland`'s output and fractional-scale tests tell clients by it, and the compositor's window tests draw by it | yes | yes |
+>>>>>>> caa90019f4
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
@@ -268,7 +277,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pki | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+<<<<<<< 0f483eae02
 | atomos-user-database | yes | yes | yes | yes |
+||||||| 9cf6fc58702b
+=======
+| atomos-statistics | yes | yes | yes | no -- it reads no text and no bytes: its inputs are numbers, each refused where it is not finite, and its properties and simulations are its tests (decision 0343) |
+>>>>>>> caa90019f4
 | atomos-status | yes | yes | yes | yes |
 | atomos-system-clock | yes | yes | yes | no -- it reads nothing a person or a file hands it: the kernel's timers say a count, and the zone is jiff's to read |
 | atomos-diff | yes | yes | yes | no -- it parses nothing: it compares two sequences and writes their difference, held by its property tests, which apply each difference back as `patch` does |

@@ -1,11 +1,14 @@
 # 0263 -- The hardware test harness: a program copied to the machine, a controller in the CI folder
 
-**Date:** 2026-12-22 · **Status:** accepted (the builder's, under the
+**Date:** 2026-12-22 · **Status:** amended; accepted (the builder's, under the
 owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
 [M22.33](../planning/roadmap.md), M22.102 ·
-**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md)
+**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
+**Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
+verdict `undecided`, a latency claim's run whose samples did not decide its
+budget, its runs on a machine and image combined by `cargo xtask hardware`
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -99,6 +102,7 @@ evidence as sentences. The verdicts:
 | `held` | the machine did what the claim says | 0 |
 | `failed` | it did not: a defect of the machine or of atomos | 1 |
 | `invalid` | the measurement says nothing of the machine (the trace lost events, or its vblank handlers ran late) | 75, made again |
+| `undecided` | a latency claim's samples, at their most, decided neither way (decision 0343): its runs on the machine and image are combined until they do | 75, made again |
 | `unmet` | what the claim needs is not there (mains power for a battery's drain, no Wi-Fi network configured): neither pass nor failure | 0, said; the controller ends with 2, as the CI's skips |
 | `recorded` | measured for the trend, no bound yet (SP-20's bound is GNOME 48's figure, not yet frozen) | 0 |
 
@@ -124,7 +128,11 @@ verdict, its measures and the trend of its first measure. **A record's
 first measure is its headline**: the bounded number its trend is drawn by
 -- the slowest resume, the 95th percentile, the hottest zone, the frames
 dropped, package power -- never a count of what was done; the program puts
-it first (`Claim::headline`), the rest in the order measured.
+it first (`Claim::headline`), the rest in the order measured. The
+controller reads the file back too: a latency claim's runs on the machine
+and image are combined by the product of the e-values each stopped at, so
+a claim run again after a red cannot pass by chance (decision 0343,
+point 8).
 
 **What drew the frames.** A figure of a claim that judges a GPU's frames is
 a GPU's only where a GPU drew them. The session's compositor says once, as
@@ -152,6 +160,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `thermal` | all cores loaded; the hottest zone against its lowest real trip, no thermal throttling | M22.33 |
 | `gpu` | the render engine's time of the session's compositor's DRM client grows while it draws (the driver's engine by name: i915 `render`, xe `rcs` cycles, amdgpu `gfx`, ...), through a render node or the card node alike -- the laptop's hand fix gives it `card0` alone | R22.57, M22.33 |
 | `renderer` | the lines each running compositor wrote to the journal in this boot, read by its process and the boot's id with the shipper's reader of the format (decision 0095): held where each says its renderer on a render node (`draws with ... on /dev/dri/renderD...`) and Mesa says nothing of a shader cache; any line of Mesa's about one fails it, as does a render node that failed the compositor; a compositor drawn by the processor leaves it unmet, answered on a machine with a GPU, never held | M22.285, R22.57, measurement 0237 |
+| `cursor-plane` | the virtual pointer moved so that it shows, then each cursor plane i915 says shown in `i915_display_info` (debugfs, read-only) held to 64x64 pixels, the smallest size its planes recommend, which holds the ordinary pointer up to scale 8/3 -- a plane of 256x256 cost the lit, idle laptop 267 to 277 mW (measurement 0391); a pointer of the accessibility sizes takes a larger plane on purpose; no plane shown is unmet | M22.419 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |

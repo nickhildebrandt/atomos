@@ -30,16 +30,16 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
+use atomos_desktop_entry::entry::{Flag, List};
 use atomos_desktop_kit::program::Program;
-use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::main_loop;
+use crate::wait;
 
 /// The interface an activatable app serves (the Desktop Entry
 /// Specification, "D-Bus Activation").
@@ -273,9 +273,6 @@ pub fn tokens(data: &glib::VariantDict) -> (Option<String>, Option<String>) {
 /// source that runs on -- is not waited on past it.
 const SETTLING: Duration = Duration::from_secs(1);
 
-/// The group of a desktop entry's own keys.
-const ENTRY_GROUP: &str = "[Desktop Entry]";
-
 /// What keeps the app `program` describes, made as `application`, from
 /// being launched by D-Bus activation; its desktop entry's template is
 /// `data/<identifier>.desktop.in` under `crate_directory`. One sentence
@@ -335,14 +332,24 @@ pub fn violations(
             return found;
         }
     };
-    let value = |key: &str| entry_value(&text, key);
-    if value(ACTIVATABLE) != Some("true") {
+    let entry = match atomos_desktop_entry::entry::read(&text) {
+        Ok(entry) => entry,
+        Err(error) => {
+            found.push(format!(
+                "its desktop entry {} is none the Desktop Entry Specification allows: {}",
+                template.display(),
+                atomos_error::said(&error)
+            ));
+            return found;
+        }
+    };
+    if !entry.is(Flag::DBusActivatable) {
         found.push(format!(
             "its desktop entry does not say {ACTIVATABLE}=true: no launcher starts it"
         ));
     }
-    for action in list(value("Actions")) {
-        if application.lookup_action(action).is_none() {
+    for action in entry.list(List::Actions) {
+        if application.lookup_action(&action).is_none() {
             found.push(format!(
                 "its desktop entry's action {action} is no action of the app's (app.{action}), \
                  which ActivateAction runs"
@@ -352,7 +359,7 @@ pub fn violations(
     let opens = application
         .flags()
         .contains(gio::ApplicationFlags::HANDLES_OPEN);
-    if !list(value("MimeType")).is_empty() && !opens {
+    if !entry.list(List::MimeType).is_empty() && !opens {
         found.push(
             "its desktop entry names types of files, and the application opens no files, \
              which Open asks"
@@ -360,37 +367,6 @@ pub fn violations(
         );
     }
     found
-}
-
-/// The value of `key` in the `[Desktop Entry]` group of the desktop entry
-/// `text`, as the Desktop Entry Specification writes a key: `Key=Value`,
-/// spaces around `=` ignored.
-fn entry_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    let mut in_entry = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_entry = line == ENTRY_GROUP;
-            continue;
-        }
-        if !in_entry || line.starts_with('#') {
-            continue;
-        }
-        if let Some((found, value)) = line.split_once('=')
-            && found.trim_end() == key
-        {
-            return Some(value.trim_start());
-        }
-    }
-    None
-}
-
-/// The items of a list value, each ended by `;`, the last `;` optional.
-fn list(value: Option<&str>) -> Vec<&str> {
-    value
-        .unwrap_or_default()
-        .split(';')
-        .filter(|item| !item.is_empty())
-        .collect()
 }
 
 /// Asks the app registered as `identifier` on the session bus for
@@ -461,12 +437,26 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
         ));
     }
     let shown = || windows().iter().any(gtk::prelude::WidgetExt::is_visible);
+    let context = glib::MainContext::default();
     if activated.is_ok() {
+<<<<<<< 0f483eae02
         main_loop::ran_until(Timeout::Answer, shown);
+||||||| 9cf6fc58702b
+        main_loop::ran_until(Instant::now() + Timeout::Answer.duration(), shown);
+=======
+        // How the wait ended is what `shown` says below, by its finding: a
+        // window found only at the bound is a window shown, which is what
+        // this check asks.
+        wait::held(
+            &context,
+            &wait::Bound::on(&context, wait::LIVENESS.duration()),
+            shown,
+        );
+>>>>>>> caa90019f4
     }
     // What the activation left pending, dispatched until nothing is, or
     // for SETTLING at most.
-    main_loop::drained(Instant::now() + SETTLING);
+    wait::ran_out(&context, &wait::Bound::on(&context, SETTLING));
     if !shown() {
         found.push("Activate showed no window".to_owned());
     }

@@ -24,6 +24,7 @@
 //! A second `wp_fractional_scale_v1` of one surface is the protocol's
 //! `fractional_scale_exists`.
 
+use atomos_display_scale::Scale;
 use atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::{
     self, WpFractionalScaleManagerV1,
 };
@@ -33,7 +34,6 @@ use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::compositor::with_inner;
-use crate::output::Scale;
 
 /// The version of `wp_fractional_scale_manager_v1` served: 1, the only one.
 pub const FRACTIONAL_SCALE_VERSION: u32 = 1;
@@ -215,8 +215,8 @@ where
 #[macro_export]
 macro_rules! delegate_fractional_scale {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1: ()] => $crate::fractional_scale::FractionalScaleState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_v1::WpFractionalScaleV1: $crate::fractional_scale::FractionalScaleData] => $crate::fractional_scale::FractionalScaleState);
     };
 }

@@ -144,23 +144,23 @@ msgstr ""
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
-msgstr "_Tatari…"
+msgid "_Pause"
+msgstr "_Tatari"
 
 msgid "_Resume"
 msgstr "_Tīmata Anō"
 
-msgid "_End…"
+msgid "_End"
 msgstr ""
 
-msgid "_Force Stop…"
-msgstr "_Uruhi kia Kāti…"
+msgid "_Force Stop"
+msgstr "_Uruhi kia Kāti"
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr ""
 
 msgid "More Actions"
@@ -283,23 +283,14 @@ msgstr[1] "Kāti Rangitahi %d Tukanga Kua Tīpakohia?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr "_Uruhi kia Kāti"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_End"
 msgstr ""
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr ""
-
-msgid "_Pause"
-msgstr "_Tatari"
 
 msgid "Name"
 msgstr "Ingoa"
@@ -393,6 +384,41 @@ msgid "translator-credits"
 msgstr ""
 "Arlewatyerre Tuhoro-Bell\n"
 "Te Rōpū Whakamāori GNOME"
+
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Manakohanga"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
 
 msgid "_Preferences"
 msgstr "_Manakohanga"
@@ -498,9 +524,6 @@ msgid "View current processes and monitor system state"
 msgstr ""
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -686,34 +709,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Taupānga"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Manakohanga"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Ngā Pokatata Papapātuhi"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Āwhina"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Kati Matapihi"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Whakamutu"
 
 msgid "Today %l∶%M %p"
 msgstr ""

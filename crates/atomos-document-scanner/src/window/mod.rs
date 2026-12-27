@@ -26,7 +26,8 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::draft;
@@ -246,7 +247,7 @@ impl Window {
 
     /// The text or image choice, kept in the settings.
     fn add_setting_actions(&self) {
-        self.add_action(&self.settings().create_action(keys::DOCUMENT_TYPE));
+        atomos_desktop_kit::settings::action(self, &self.settings(), keys::DOCUMENT_TYPE);
     }
 
     /// Makes `kind` what the Scan button takes, its tooltip saying so.
@@ -634,17 +635,18 @@ impl Window {
     fn ask_reorder(&self) {
         let dialog =
             adw::AlertDialog::new(Some(&messages::translated(messages::REORDER_TITLE)), None);
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("combine", &messages::translated(messages::COMBINE_SIDES)),
-            (
-                "combine-reverse",
-                &messages::translated(messages::COMBINE_SIDES_REVERSE),
-            ),
-            ("flip-odd", &messages::translated(messages::FLIP_ODD)),
-            ("flip-even", &messages::translated(messages::FLIP_EVEN)),
-            ("reverse", &messages::translated(messages::REVERSE)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[
+                ("cancel", messages::CANCEL),
+                ("combine", messages::COMBINE_SIDES),
+                ("combine-reverse", messages::COMBINE_SIDES_REVERSE),
+                ("flip-odd", messages::FLIP_ODD),
+                ("flip-even", messages::FLIP_EVEN),
+                ("reverse", messages::REVERSE),
+            ],
+            messages::translated,
+        );
         dialog.set_prefer_wide_layout(false);
         dialog.set_close_response("cancel");
         dialog.connect_response(
@@ -819,7 +821,7 @@ impl Window {
             Some(&messages::text(&advice.heading)),
             Some(&messages::text(&advice.advice)),
         );
-        dialog.add_response("close", &messages::translated(messages::CLOSE));
+        label::add_responses(&dialog, &[("close", messages::CLOSE)], messages::translated);
         dialog.present(Some(self));
     }
 
@@ -853,10 +855,11 @@ impl Window {
             Some(&messages::translated(messages::CONFIRM_HEADING)),
             Some(&body),
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("confirm", &messages::translated(messages::CONFIRM)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("confirm", messages::CONFIRM)],
+            messages::translated,
+        );
         if changed {
             dialog.set_response_appearance("confirm", adw::ResponseAppearance::Destructive);
         }
@@ -912,11 +915,15 @@ impl Window {
             Some(&messages::translated(messages::SAVE_CURRENT)),
             Some(&messages::translated(messages::CHANGES_LOST)),
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("discard", &messages::translated(messages::DISCARD)),
-            ("save", &messages::translated(messages::SAVE)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[
+                ("cancel", messages::CANCEL),
+                ("discard", messages::DISCARD),
+                ("save", messages::SAVE),
+            ],
+            messages::translated,
+        );
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("save"));
@@ -957,14 +964,15 @@ impl Window {
             Some(&messages::translated(messages::SAVE_BEFORE_QUITTING)),
             Some(&messages::translated(messages::CHANGES_LOST)),
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            (
-                "discard",
-                &messages::translated(messages::QUIT_WITHOUT_SAVING),
-            ),
-            ("save", &messages::translated(messages::SAVE)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[
+                ("cancel", messages::CANCEL),
+                ("discard", messages::QUIT_WITHOUT_SAVING),
+                ("save", messages::SAVE),
+            ],
+            messages::translated,
+        );
         dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
         dialog.set_default_response(Some("save"));
@@ -993,7 +1001,7 @@ impl Window {
     fn save(&self, close: bool) {
         let dialog = gtk::FileDialog::new();
         dialog.set_title(&messages::translated(messages::SAVE_AS));
-        dialog.set_accept_label(Some(&messages::translated(messages::SAVE)));
+        label::set_accept_label(&dialog, messages::SAVE, messages::translated);
         let settings = self.settings();
         let kind = Kind::of(&settings.string(keys::SAVE_FORMAT)).unwrap_or(Kind::Pdf);
         dialog.set_initial_name(Some(&format!(
@@ -1064,10 +1072,11 @@ impl Window {
             Some(&messages::filled(messages::REPLACE_HEADING, &[&name])),
             None,
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("replace", &messages::translated(messages::REPLACE)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("replace", messages::REPLACE)],
+            messages::translated,
+        );
         dialog.set_response_appearance("replace", adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
@@ -1292,16 +1301,4 @@ fn identifier() -> [u8; 16] {
         chunk.copy_from_slice(&glib::random_int().to_le_bytes());
     }
     identifier
-}
-
-/// Gives `window` the size it last closed in, as the kit keeps it; says
-/// in the journal where the schema lacks the keys.
-pub fn remembered(window: &Window, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Warning,
-            "the window's size is not remembered",
-            &error,
-        );
-    }
 }

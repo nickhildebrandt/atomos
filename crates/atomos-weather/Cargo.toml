@@ -17,6 +17,7 @@ data = ["entry", "icons", "schema", "catalogue", "activation"]
 domain = "desktop/apps/weather"
 identifier = "de.ts13.atomos.Weather"
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -62,8 +63,6 @@ atomos-shell-model = { workspace = true }
 # The forecast service's protocol: the client the forecasts are asked with,
 # each wait bounded by its deadline (decision 0206 point 5, decision 0136).
 atomos-varlink = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 # The engine: GNOME Weather 50.0's forecast, conditions, units, days, hours,
 # trends, kept places and search, without a screen.
 atomos-weather-model = { workspace = true }

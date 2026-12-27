@@ -115,6 +115,7 @@
     <property name="content">
       <!-- The tab overview is the window's content, as libadwaita asks. -->
       <object class="AdwTabOverview" id="tab_overview">
+        <signal name="create-tab" handler="overview_tab_created" swapped="true"/>
         <property name="view">tab_view</property>
         <property name="enable-new-tab">true</property>
         <property name="child">

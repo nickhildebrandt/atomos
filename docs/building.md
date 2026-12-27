@@ -168,7 +168,10 @@ path, cargo's and rustup's written as neutral ones, so that no program
 carries the place it was built in or the builder's account, and the
 revision stated, which `release_build_config` computes as `ci/revision.py`
 does and hands cargo as `--config env.ATOMOS_COMMIT` and
-`--config env.ATOMOS_COMMIT_DATE`. Built with them,
+`--config env.ATOMOS_COMMIT_DATE`, and the compiler, as `rustc -vV` names
+its release and its commit, as `--config env.ATOMOS_TOOLCHAIN`: the record
+of every image those programs build names it, and a build from a record
+refuses an atomos built with another (Q-328). Built with them,
 the same commit gives the same programs wherever it is checked out, which
 the package's check holds it to (section 6). The programs are the Debian
 package's, one list -- the assets it puts in `/usr/lib/atomos` --

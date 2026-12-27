@@ -21,9 +21,9 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Reader;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
-use atomos_desktop_kit::window_state;
 use atomos_syscall_process::temporary::TemporaryDirectory;
 use gtk::gdk::{Key, ModifierType};
 
@@ -112,7 +112,6 @@ impl Window {
         self.sidebar();
         self.bound();
         self.keys();
-        remembered(self, &settings);
         settings
             .bind(keys::SHOW_HIDDEN, &session, "show-hidden")
             .get_only()
@@ -605,7 +604,7 @@ impl Window {
 
     /// Writes whether the sidebar shows and the name column's width, as
     /// upstream did as the window closed; the kit writes its size
-    /// ([`remembered`]), and the sort is written as it changes. A window
+    /// (its `window_state`), and the sort is written as it changes. A window
     /// narrow enough to collapse its sidebar hides it, which says nothing
     /// of whether the person wants it shown, so the setting is kept.
     pub(crate) fn save(&self) {
@@ -692,12 +691,9 @@ impl Window {
     /// Says a result in a toast with one action, the button `label` that
     /// does `then` (the rulebook, R23.5): the files extracted a click
     /// away, say.
-    pub fn toast_with(&self, text: &str, label: &str, then: impl Fn() + 'static) {
-        let toast = adw::Toast::builder()
-            .title(text)
-            .use_markup(false)
-            .button_label(label)
-            .build();
+    pub fn toast_with(&self, text: &str, label: Label, then: impl Fn() + 'static) {
+        let toast = adw::Toast::builder().title(text).use_markup(false).build();
+        label::set_toast_button(&toast, label, messages::translated);
         toast.connect_button_clicked(move |_| then());
         self.toasted(toast);
     }
@@ -730,20 +726,6 @@ impl Window {
         self.change_action_state(
             "list-mode",
             &settings::nick_of(ListMode::AsFolder).to_variant(),
-        );
-    }
-}
-
-/// Gives `window` the size and maximised state it had when it last closed,
-/// and has them written when it closes (the kit's `window_state`, the
-/// rulebook's R23.13). A schema without their keys is said in the journal,
-/// and the window keeps its template's size.
-pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        atomos_desktop_kit::journal::failed(
-            atomos_journal::Priority::Error,
-            "the window's size cannot be remembered",
-            &error,
         );
     }
 }

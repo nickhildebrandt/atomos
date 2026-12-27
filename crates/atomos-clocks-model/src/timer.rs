@@ -19,7 +19,7 @@
 use std::cmp::Ordering;
 use std::time::Duration;
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 /// The longest timer, in seconds: 99:59:59, the setup's largest.
 pub const MAXIMUM: u32 = 359_999;
@@ -92,7 +92,7 @@ pub struct Timer {
     /// The title a person gave it, possibly empty.
     pub name: String,
     /// The colour of its title, if a person gave it one.
-    pub colour: Option<Colour>,
+    pub colour: Option<Accent>,
     /// Where its countdown is.
     pub progress: Progress,
 }

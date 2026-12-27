@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Număr de fișiere"
 
-msgid "_New Archive…"
-msgstr "Arhivă _nouă…"
+msgid "_New Archive"
+msgstr "Arhivă _nouă"
 
-msgid "_Open…"
-msgstr "D_eschide…"
+msgid "_Open"
+msgstr "D_eschide"
 
-msgid "_Save As…"
-msgstr "_Salvează ca…"
+msgid "_Save As"
+msgstr "_Salvează ca"
 
 msgid "_Test Integrity"
 msgstr "_Testează integritatea"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Deschide"
 
-msgid "_Open With…"
-msgstr "De_schide cu…"
+msgid "_Open With"
+msgstr "De_schide cu"
 
 msgid "Open _Item Location"
 msgstr "Deschide locația _elementului"
 
-msgid "_Extract…"
-msgstr "D_ezarhivează…"
-
-msgid "_Rename…"
-msgstr "_Redenumește…"
+msgid "_Rename"
+msgstr "_Redenumește"
 
 msgid "Main Menu"
 msgstr "Meniu principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extrage fișierele"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrage…"
+msgid "_Extract"
+msgstr "_Extrage"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -220,6 +217,41 @@ msgstr ""
 "  Ionuț Jula\n"
 "  Lucian Adrian Grijincu\n"
 "  Mircea MITU"
+
+msgid "Print version information and exit"
+msgstr "Afișează versiunea"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături de tastatură"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ieșire"
 
 msgid "_Preferences"
 msgstr ""
@@ -363,9 +395,6 @@ msgstr "Creează dosarul destinație fără a cere confirmarea"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Folosește sistemul de notficare pentru a notifica despre completarea operației"
-
-msgid "Show version"
-msgstr "Afișează versiunea"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -561,9 +590,6 @@ msgstr "_Nume fișier nou:"
 msgid "_New folder name:"
 msgstr "_Nume dosar nou:"
 
-msgid "_Rename"
-msgstr "_Redenumește"
-
 msgid "Save"
 msgstr "Salvează"
 
@@ -672,26 +698,6 @@ msgstr "Deschide ar_hiva"
 
 msgid "Archive not found"
 msgstr "Arhiva nu a fost găsită"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scurtături de tastatură"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Închide fereastra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ieșire"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -78,7 +78,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -96,7 +96,7 @@ msgstr ""
 msgid "Unsaved document has been restored."
 msgstr ""
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr ""
 
 msgid "Close"
@@ -108,11 +108,11 @@ msgstr ""
 msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
-msgid "_Discard…"
-msgstr ""
+msgid "_Discard"
+msgstr "_Мап ацәкра"
 
-msgid "_Save…"
-msgstr ""
+msgid "_Save"
+msgstr "_Аиқәырхара"
 
 msgid "Loading"
 msgstr ""
@@ -278,15 +278,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,22 +299,31 @@ msgstr ""
 msgid "Document Properties"
 msgstr ""
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
 msgid "_New Window"
 msgstr "_Аҧенџьыр ҿыц"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Аиқәырхара"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Аҧшаара/Аҧсахра…"
+msgid "_Find/Replace"
+msgstr "_Аҧшаара/Аҧсахра"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -343,6 +343,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Нанба Наала <naala-nanba@rambler.ru>, 2022"
+
+msgid "Print version information and exit"
+msgstr "Аверисиа иазкны аинформациа аарԥшны аҭыҵра"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Арыдқәа реилаҵа"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ихадоу амнниу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
 
 msgid "_Preferences"
 msgstr ""
@@ -564,9 +599,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -664,9 +696,6 @@ msgstr "_Аԥыхра"
 msgid "_Clear All"
 msgstr ""
 
-msgid "_Discard"
-msgstr "_Мап ацәкра"
-
 msgid "_Discard All"
 msgstr ""
 
@@ -691,10 +720,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -759,10 +784,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Find/Replace"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -842,10 +863,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -891,18 +908,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
 msgstr ""
 
 msgctxt "shortcut window"

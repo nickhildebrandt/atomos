@@ -79,8 +79,8 @@ msgstr "Aptikti neleistini simboliai"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kilot koduotės keitimo klaida, todėl buvo naudojamas atsarginis simbolis."
 
-msgid "Change _Encoding…"
-msgstr "Keisti _koduotę…"
+msgid "Change _Encoding"
+msgstr "Keisti _koduotę"
 
 msgid "File Has Changed on Disk"
 msgstr "Failas pakeistas diske"
@@ -97,8 +97,8 @@ msgstr "Dokumentas atkurtas"
 msgid "Unsaved document has been restored."
 msgstr "Neįrašytas dokumentas buvo atkurtas."
 
-msgid "Save _As…"
-msgstr "Įrašyti _taip…"
+msgid "Save _As"
+msgstr "Įrašyti _taip"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Juodraščio pakeitimai atkurti"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Buvo atkurti neįrašyti dokumento pakeitimai."
 
-msgid "_Discard…"
-msgstr "_Atmesti…"
+msgid "_Discard"
+msgstr "_Atmesti"
 
-msgid "_Save…"
-msgstr "Į_rašyti…"
+msgid "_Save"
+msgstr "Į_rašyti"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Atitikti tik _visą žodį"
 msgid "Clear Entry"
 msgstr "Išvalyti lauką"
 
-msgid "Open a Document"
-msgstr "Atverti dokumentą"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)"
-
-msgid "_New Empty File"
-msgstr "_Naujas tuščias failas"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Pagrindinis meniu"
 msgid "Document Properties"
 msgstr "Dokumento savybės"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Atverti dokumentą"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)"
+
+msgid "_New Empty File"
+msgstr "_Naujas tuščias failas"
+
 msgid "_New Window"
 msgstr "_Naujas langas"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "Į_rašyti"
+msgid "_Discard Changes"
+msgstr "_Atmesti pakeitimus"
 
-msgid "_Discard Changes…"
-msgstr "_Atmesti pakeitimus…"
+msgid "_Find/Replace"
+msgstr "_Rasti ir pakeisti"
 
-msgid "_Find/Replace…"
-msgstr "_Rasti ir pakeisti…"
-
-msgid "_Print…"
-msgstr "S_pausdinti…"
+msgid "_Print"
+msgstr "S_pausdinti"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Aurimas Černius <aurimas.cernius@mailo.com>"
+
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rodyti klaviatūros trumpinius"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti dokumentą"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Atspausdinti versijos informaciją ir išeiti"
-
 msgid "Reset Zoom"
 msgstr "Atstatyti mastelį"
 
@@ -670,9 +702,6 @@ msgstr "_Atsisakyti"
 msgid "_Clear All"
 msgstr "Iš_valyti viską"
 
-msgid "_Discard"
-msgstr "_Atmesti"
-
 msgid "_Discard All"
 msgstr "_Atmesti viską"
 
@@ -698,10 +727,6 @@ msgstr "Naršyti dokumentus"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Užverti dokumentą"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Rasti dokumentą pagal pavadinimą"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Rasti ir pakeisti"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Pakartoti ankstesnę komandą"
 
@@ -898,18 +915,6 @@ msgstr "Žymėti dabartinę eilutę"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Žymėjimai"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Rodyti klaviatūros trumpinius"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Rodyti nuostatas"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

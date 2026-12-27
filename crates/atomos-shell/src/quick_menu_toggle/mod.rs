@@ -6,9 +6,10 @@
 //! toggle action, an item whose own press opens its menu, as the system
 //! row's power item (`status/system.js`'s `ShutdownItem`). The menu it
 //! opens is the quick settings menu's, which keeps one open at a time
-//! (`atomos_shell_model::quick_settings::submenu`); the toggle only says
-//! whether its own is asked open, by `menu-open`, and tells a screen
-//! reader so (the expanded state of the button that opens it).
+//! (`atomos_shell_model::quick_settings::submenu`) and alone says which is:
+//! it sets the button that opens each ([`QuickMenuToggle::opener`]) active
+//! or not and tells a screen reader so (its expanded state); the toggle
+//! holds no state of its own of whether its menu is open.
 
 mod imp;
 

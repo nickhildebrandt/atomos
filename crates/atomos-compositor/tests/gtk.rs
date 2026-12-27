@@ -23,8 +23,8 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_display_scale::Scale;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::output::Scale;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
     WidgetExt as _, WidgetExtManual as _,
@@ -225,7 +225,7 @@ const TYPED: &str = "z\"y";
 fn typing_client() {
     gtk::init().expect("GTK on the compositor's display");
     let entry = gtk::Entry::builder().vexpand(true).build();
-    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let button = gtk::Button::builder().vexpand(true).build();
     let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .homogeneous(true)
@@ -386,6 +386,10 @@ const SCALED_SIZE: (u32, u32) = (720, 480);
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client draws a button the compositor scales, as GTK lets any app (ci/owners.tsv)"
 )]
 fn scaled_client() {
     gtk::init().expect("GTK on the compositor's display");
@@ -1818,6 +1822,10 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client builds the menu and the button the compositor's menu test reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn menu_client() {
     adw::init().expect("libadwaita on the compositor's display");
     let model = gtk::gio::Menu::new();
@@ -2128,6 +2136,10 @@ const COLUMN: i32 = 15;
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client builds the menu and the button the compositor's context menu test reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn context_client(text: i32) {
     use gtk::gio::prelude::ActionMapExt as _;
 
@@ -2223,6 +2235,10 @@ fn context_client(text: i32) {
 /// selection, one item shown while its action is enabled and one hidden
 /// while its action is disabled. No item names its key: the keys are
 /// bound on the menu's holder, as Files binds its views' keys ([`KEYS`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu its checks read, as GTK lets any app build it (ci/owners.tsv)"
+)]
 fn context_model() -> gtk::gio::Menu {
     use gtk::prelude::ToVariant as _;
 

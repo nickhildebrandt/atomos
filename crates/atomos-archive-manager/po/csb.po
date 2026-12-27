@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr ""
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,26 +124,23 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
+msgid "_Open With"
 msgstr ""
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr ""
-
-msgid "_Rename…"
+msgid "_Rename"
 msgstr ""
 
 msgid "Main Menu"
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -211,6 +208,41 @@ msgid "translator-credits"
 msgstr ""
 "Launchpad Contributions:\n"
 "  Mark Kwidzińsczi"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
 
 msgid "_Preferences"
 msgstr ""
@@ -353,9 +385,6 @@ msgid "Create destination folder without asking confirmation"
 msgstr ""
 
 msgid "Use the notification system to notify the operation completion"
-msgstr ""
-
-msgid "Show version"
 msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -543,9 +572,6 @@ msgstr ""
 msgid "_New folder name:"
 msgstr ""
 
-msgid "_Rename"
-msgstr ""
-
 msgid "Save"
 msgstr ""
 
@@ -653,26 +679,6 @@ msgid "_Open the Archive"
 msgstr ""
 
 msgid "Archive not found"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

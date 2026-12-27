@@ -64,8 +64,8 @@ msgstr "Po_tong"
 msgid "_Copy"
 msgstr "Sa_lin"
 
-msgid "Rena_me…"
-msgstr "Na_ma Semula…"
+msgid "Rena_me"
+msgstr "Na_ma Semula"
 
 msgid "Mo_ve to Trash"
 msgstr "A_lih ke dalam Tong Sampah"
@@ -73,7 +73,7 @@ msgstr "A_lih ke dalam Tong Sampah"
 msgid "_Restore From Trash"
 msgstr "_Pulih Dari Tong Sampah"
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Folder Baharu…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "_Folder Baharu"
 
 msgid "_Paste"
 msgstr "Tam_pal"
@@ -91,8 +97,8 @@ msgstr "Tam_pal"
 msgid "Select _All"
 msgstr "Pilih Semu_a"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Kosongkan _Sampah"
 
 msgid "Files"
 msgstr "Fail"
@@ -118,7 +124,10 @@ msgstr "Pandangan Senarai"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
+msgstr ""
+
+msgid "_Show Current Folder"
 msgstr ""
 
 msgid "Content View"
@@ -144,6 +153,41 @@ msgstr ""
 "abuyop\n"
 "Ahmed Noor Kader Mustajir Md Eusoff https://launchpad.net/~sir.ade\n"
 "Hasbullah Bin Pit https://launchpad.net/~sebol"
+
+msgid "Print version information and exit"
+msgstr "Tunjuk versi program."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Am"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Kekunci"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
 
 msgid "_Preferences"
 msgstr "Ke_utamaan"
@@ -250,9 +294,6 @@ msgstr "Capai dan urus fail"
 
 msgid "_About Files"
 msgstr "Perih_al Fail"
-
-msgid "Show the version of the program."
-msgstr "Tunjuk versi program."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -435,9 +476,6 @@ msgstr ""
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
 
-msgid "Empty _Trash"
-msgstr "Kosongkan _Sampah"
-
 msgid "Emptying Trash"
 msgstr "Mengosongkan Tong Sampah"
 
@@ -458,8 +496,63 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -584,26 +677,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

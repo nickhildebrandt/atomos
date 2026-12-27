@@ -118,6 +118,41 @@ msgstr ""
 "Giovanni Almeida\n"
 "Juliano de Souza Camargo"
 
+msgid "Print version information and exit"
+msgstr "Exibe informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra as preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -309,9 +344,6 @@ msgstr "Sem conjunto de fontes"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Define o diretório de trabalho"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Nova janela"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -394,10 +414,6 @@ msgstr "Abas"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova aba"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Fechar aba"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

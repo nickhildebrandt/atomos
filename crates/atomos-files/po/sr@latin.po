@@ -64,8 +64,8 @@ msgstr "_Iseci"
 msgid "_Copy"
 msgstr "_Kopiraj"
 
-msgid "Rena_me…"
-msgstr "Prei_menuj…"
+msgid "Rena_me"
+msgstr "Prei_menuj"
 
 msgid "Mo_ve to Trash"
 msgstr "Pre_mesti u smeće"
@@ -73,8 +73,8 @@ msgstr "Pre_mesti u smeće"
 msgid "_Restore From Trash"
 msgstr "_Vrati iz smeća"
 
-msgid "_Delete Permanently…"
-msgstr "_Trajno obriši…"
+msgid "_Delete Permanently"
+msgstr "_Trajno obriši"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Nova _fascikla…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Nova _fascikla"
 
 msgid "_Paste"
 msgstr "_Ubaci"
@@ -91,8 +97,8 @@ msgstr "_Ubaci"
 msgid "Select _All"
 msgstr "Izaberi _sve"
 
-msgid "Empty _Trash…"
-msgstr "Iz_baci smeće…"
+msgid "Empty _Trash"
+msgstr "Izbaci sme_će"
 
 msgid "Files"
 msgstr "Datoteke"
@@ -118,8 +124,11 @@ msgstr "Prikaži kao spisak"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Izbaci s_meće…"
+msgid "_Empty Trash"
+msgstr "Izbaci s_meće"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Pregled sadržaja"
@@ -148,6 +157,41 @@ msgstr ""
 "Borisav Živanović <borisavzivanovic@gmail.com>\n"
 "\n"
 "https://gnom.srb — prevod Gnoma na srpski jezik."
+
+msgid "Print version information and exit"
+msgstr "Prikazuje izdanje programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
 
 msgid "_Preferences"
 msgstr "_Postavke"
@@ -262,9 +306,6 @@ msgstr "Pristupite datotekama i organizujte ih"
 
 msgid "_About Files"
 msgstr "_O programu"
-
-msgid "Show the version of the program."
-msgstr "Prikazuje izdanje programa."
 
 msgid "[URI…]"
 msgstr "[Putanja…]"
@@ -461,9 +502,6 @@ msgstr "Da izbacim smeće?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Sve stavke iz smeća će biti trajno obrisane"
 
-msgid "Empty _Trash"
-msgstr "Izbaci sme_će"
-
 msgid "Emptying Trash"
 msgstr "Praznim smeće"
 
@@ -486,8 +524,67 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -612,26 +709,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

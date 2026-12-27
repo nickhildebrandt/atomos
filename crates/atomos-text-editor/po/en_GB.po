@@ -79,8 +79,8 @@ msgstr "Invalid Characters Detected"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "There was an encoding conversion error so a fallback character was used."
 
-msgid "Change _Encoding…"
-msgstr "Change _Encoding…"
+msgid "Change _Encoding"
+msgstr "Change _Encoding"
 
 msgid "File Has Changed on Disk"
 msgstr "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Document Restored"
 msgid "Unsaved document has been restored."
 msgstr "Unsaved document has been restored."
 
-msgid "Save _As…"
-msgstr "Save _As…"
+msgid "Save _As"
+msgstr "Save _As"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Draft Changes Restored"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Unsaved changes to the document have been restored."
 
-msgid "_Discard…"
-msgstr "_Discard…"
+msgid "_Discard"
+msgstr "_Discard"
 
-msgid "_Save…"
-msgstr "_Save…"
+msgid "_Save"
+msgstr "_Save"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Match Whole _Word Only"
 msgid "Clear Entry"
 msgstr "Clear Entry"
 
-msgid "Open a Document"
-msgstr "Open a Document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_New Empty File"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Main Menu"
 msgid "Document Properties"
 msgstr "Document Properties"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Open a Document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_New Empty File"
+
 msgid "_New Window"
 msgstr "_New Window"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Save"
+msgid "_Discard Changes"
+msgstr "_Discard Changes"
 
-msgid "_Discard Changes…"
-msgstr "_Discard Changes…"
+msgid "_Find/Replace"
+msgstr "_Find/Replace"
 
-msgid "_Find/Replace…"
-msgstr "_Find/Replace…"
-
-msgid "_Print…"
-msgstr "_Print…"
+msgid "_Print"
+msgstr "_Print"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "Bruce Cowan <bruce@bcowan.me.uk>\n"
 "Andi Chandler <andi@gowling.com>"
+
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Show keyboard shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
 
 msgid "_Preferences"
 msgstr ""
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Print version information and exit"
-
 msgid "Reset Zoom"
 msgstr "Reset Zoom"
 
@@ -667,9 +699,6 @@ msgstr "_Cancel"
 msgid "_Clear All"
 msgstr "_Clear All"
 
-msgid "_Discard"
-msgstr "_Discard"
-
 msgid "_Discard All"
 msgstr "_Discard All"
 
@@ -695,10 +724,6 @@ msgstr "Browse to open document"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Close document"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -763,10 +788,6 @@ msgstr "Find document by name"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Find/Replace"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -845,10 +866,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Redo previous command"
 
@@ -895,18 +912,6 @@ msgstr "Select current line"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selections"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Show help"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Show keyboard shortcuts"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Show preferences"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

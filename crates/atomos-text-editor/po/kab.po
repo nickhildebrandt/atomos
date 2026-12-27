@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Isemli yettwarr-d"
 msgid "Unsaved document has been restored."
 msgstr "Isemli ur yettwaskelsen ara yettwarr-d."
 
-msgid "Save _As…"
-msgstr "Kles _am…"
+msgid "Save _As"
+msgstr "Kles _am"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Isenfal n urewway ttwarren-d"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Isenfal ur yettwaskelsen ara ɣef yisemli ttwarren-d."
 
-msgid "_Discard…"
-msgstr "_Eǧǧ-it …"
+msgid "_Discard"
+msgstr "Eǧǧ-it (_D)"
 
-msgid "_Save…"
-msgstr "_Sekles…"
+msgid "_Save"
+msgstr "_Sekles"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr "Sfeḍ anekcam"
 
-msgid "Open a Document"
-msgstr "Ldi-d isemli"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr "Afalu amay_nut ilem"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Umuɣ agejdan"
 msgid "Document Properties"
 msgstr "Iraten n isemli"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Ldi-d isemli"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr "Afalu amay_nut ilem"
+
 msgid "_New Window"
 msgstr "Asfaylu amay_nut"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Sekles"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "A_f-d/Semselsi…"
+msgid "_Find/Replace"
+msgstr "A_f-d/Semselsi"
 
-msgid "_Print…"
-msgstr "Siggez (_P)…"
+msgid "_Print"
+msgstr "Siggez (_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -348,6 +348,41 @@ msgstr ""
 "  Yacine Bouklif https://launchpad.net/~yacine-bouklif\n"
 "  tasutlelli17 https://launchpad.net/~tafziri13\n"
 "  ButterflyOfFire"
+
+msgid "Print version information and exit"
+msgstr "Siggez lqem aneggaru syen ffeɣ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sken-d Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel isemli"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
 
 msgid "_Preferences"
 msgstr ""
@@ -569,9 +604,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Siggez lqem aneggaru syen ffeɣ"
-
 msgid "Reset Zoom"
 msgstr "Ales awennez n usimɣeṛ"
 
@@ -669,9 +701,6 @@ msgstr "Sefsex (_C)"
 msgid "_Clear All"
 msgstr "Sfeḍ-iten akk (_C)"
 
-msgid "_Discard"
-msgstr "Eǧǧ-it (_D)"
-
 msgid "_Discard All"
 msgstr ""
 
@@ -697,10 +726,6 @@ msgstr "Inig i ulday n yisemli"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Mdel isemli"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -765,10 +790,6 @@ msgstr "Af-d isemliyen s yisem"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Af-d/Semselsi"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Amatu"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -847,10 +868,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -897,18 +914,6 @@ msgstr "Fren izirig amiran"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Tifrayin"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Sken-d tallalt"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Sken-d Inegzumen n unasiw"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Sken-d ismenyifen"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

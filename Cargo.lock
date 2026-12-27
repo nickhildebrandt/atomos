@@ -212,7 +212,6 @@ dependencies = [
  "atomos-programs",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -314,6 +313,16 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-backup-moment"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "jiff",
+ "proptest",
  "thiserror",
 ]
 
@@ -421,7 +430,6 @@ dependencies = [
  "atomos-journal",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -464,7 +472,6 @@ dependencies = [
  "atomos-qr",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
  "gdk4-wayland",
  "gio",
  "glib",
@@ -536,7 +543,12 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
+<<<<<<< 0f483eae02
  "atomos-syscall",
+||||||| 9cf6fc58702b
+=======
+ "atomos-statistics",
+>>>>>>> caa90019f4
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -556,6 +568,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-backup-moment",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",
@@ -569,8 +582,13 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-feeds",
+<<<<<<< 0f483eae02
  "atomos-frametrace",
  "atomos-git-configuration",
+||||||| 9cf6fc58702b
+ "atomos-frametrace",
+=======
+>>>>>>> caa90019f4
  "atomos-hardware",
  "atomos-hardware-harness",
  "atomos-https",
@@ -606,7 +624,12 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
+<<<<<<< 0f483eae02
  "atomos-suite-report",
+||||||| 9cf6fc58702b
+=======
+ "atomos-statistics",
+>>>>>>> caa90019f4
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-image",
@@ -623,6 +646,7 @@ dependencies = [
  "clap_mangen",
  "flate2",
  "hex",
+ "libtest-mimic",
  "memchr",
  "proptest",
  "pulldown-cmark",
@@ -646,7 +670,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -654,7 +678,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-clock",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -677,7 +700,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-programs",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -713,7 +736,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "atomos-testkit",
  "jiff",
@@ -773,12 +796,14 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-hardware",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -810,6 +835,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
@@ -930,7 +956,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -1038,6 +1063,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-desktop-entry"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
@@ -1047,8 +1081,9 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
  "atomos-motion",
+ "atomos-palette",
+ "atomos-programs",
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
@@ -1067,11 +1102,12 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
@@ -1135,6 +1171,7 @@ dependencies = [
  "atomos-error",
  "atomos-publicsuffix",
  "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -1142,6 +1179,14 @@ dependencies = [
 
 [[package]]
 name = "atomos-diff"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
+
+[[package]]
+name = "atomos-display-scale"
 version = "0.1.0"
 dependencies = [
  "atomos-testkit",
@@ -1175,6 +1220,7 @@ dependencies = [
 name = "atomos-document-scanner"
 version = "0.1.0"
 dependencies = [
+ "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-document-scanner-model",
@@ -1186,7 +1232,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-varlink",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -1296,6 +1341,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-backup-moment",
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo",
@@ -1306,6 +1352,7 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dns",
  "atomos-ecosystem",
  "atomos-epoch",
@@ -1480,6 +1527,7 @@ dependencies = [
  "atomos-files-thumbnailer",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-programs",
  "atomos-search",
  "atomos-shell-interface",
@@ -1487,7 +1535,6 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "gio-unix",
  "glib",
@@ -1502,7 +1549,9 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-backup-moment",
  "atomos-confinement",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -1571,6 +1620,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-output",
+ "atomos-statistics",
  "atomos-testkit",
  "proptest",
  "serde",
@@ -1654,6 +1704,7 @@ dependencies = [
  "atomos-compositor",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-gettext",
@@ -1671,7 +1722,6 @@ dependencies = [
  "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
- "atomos-wayland",
  "gio",
  "glib",
  "glib-unix",
@@ -1741,6 +1791,7 @@ dependencies = [
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2011,15 +2062,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-label-colour"
-version = "0.1.0"
-dependencies = [
- "atomos-palette",
- "atomos-testkit",
- "proptest",
-]
-
-[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2114,6 +2156,7 @@ dependencies = [
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-desktop-entry",
  "atomos-engine",
  "atomos-error",
  "atomos-gettext",
@@ -2166,6 +2209,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2261,6 +2305,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-backup-moment",
  "atomos-brake",
  "atomos-cache",
  "atomos-catalogue",
@@ -2268,7 +2313,9 @@ dependencies = [
  "atomos-config",
  "atomos-connection-table",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -2291,6 +2338,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-pools",
+ "atomos-power",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-realtime",
@@ -2307,6 +2355,7 @@ dependencies = [
  "atomos-update",
  "atomos-vault",
  "atomos-wake",
+ "atomos-wayland",
  "atomos-yaml",
  "hex",
  "liblzma",
@@ -2315,6 +2364,16 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -2635,6 +2694,10 @@ dependencies = [
 [[package]]
 name = "atomos-palette"
 version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+]
 
 [[package]]
 name = "atomos-pam"
@@ -2927,6 +2990,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3517,6 +3581,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-power",
+ "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -3543,8 +3608,8 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
- "atomos-label-colour",
  "atomos-notifications",
+ "atomos-palette",
  "atomos-peer",
  "atomos-settingsd",
  "atomos-shell-interface",
@@ -3576,7 +3641,7 @@ dependencies = [
  "atomos-activation",
  "atomos-desktop-testkit",
  "atomos-error",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-shell-model",
  "atomos-testkit",
  "gio",
@@ -3593,7 +3658,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-matching",
+ "atomos-palette",
  "atomos-search",
  "atomos-settingsd",
  "atomos-testkit",
@@ -3627,7 +3693,6 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-version",
  "gio",
  "glib",
  "gstreamer",
@@ -3646,6 +3711,15 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statistics"
+version = "0.1.0"
+dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3739,8 +3813,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-system-monitor-model",
  "atomos-testkit",
+<<<<<<< 0f483eae02
  "atomos-user-database",
  "atomos-version",
+||||||| 9cf6fc58702b
+ "atomos-version",
+=======
+>>>>>>> caa90019f4
  "gio",
  "glib",
  "gtk4",
@@ -3779,13 +3858,13 @@ dependencies = [
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-png",
+ "atomos-power",
  "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-system-settings-model",
  "atomos-testkit",
  "atomos-varlink",
- "atomos-version",
  "gio",
  "gio-unix",
  "glib",
@@ -3895,6 +3974,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-dyndns",
@@ -4014,7 +4094,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-text-editor-model",
- "atomos-version",
  "gio",
  "glib",
  "gtk4",
@@ -4276,6 +4355,7 @@ name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -4287,6 +4367,7 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
+ "wayland-backend",
  "wayland-client",
  "wayland-server",
  "xkbcommon",
@@ -4341,7 +4422,6 @@ dependencies = [
  "atomos-shell-model",
  "atomos-testkit",
  "atomos-varlink",
- "atomos-version",
  "atomos-weather-model",
  "gio",
  "glib",
@@ -4392,6 +4472,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "jobserver",
  "serde_json",
  "tempfile",
 ]

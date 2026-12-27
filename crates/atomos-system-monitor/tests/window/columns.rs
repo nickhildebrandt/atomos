@@ -17,8 +17,8 @@ use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::proc::stat::State;
 use atomos_system_monitor_model::processes::{Column, Process as Value};
 
-use super::source::{ADA, BOOT, FIREFOX, Scripted};
-use super::{activated, descendants, fresh_settings, read, registered, said, scripted, settled};
+use super::source::{ADA, FIREFOX, Scripted, boot};
+use super::{activated, descendants, drained, fresh_settings, read, registered, said, scripted};
 
 /// The tests of this module.
 pub(crate) fn columns_tests() -> Vec<Test> {
@@ -170,7 +170,7 @@ fn editor() -> Value {
         shared_memory: 10_000_000,
         writable_memory: Some(250_000_000),
         cpu_time: 366_123,
-        started: BOOT,
+        started: boot(),
         nice: 5,
         priority: 25,
         disk_read: Some(1_500_000.0),
@@ -203,7 +203,7 @@ fn texts() {
         (Column::SharedMemory, "10.0\u{a0}MB".to_owned()),
         (Column::Cpu, "12.5 %".to_owned()),
         (Column::CpuTime, "1:01:01".to_owned()),
-        (Column::Started, dates::started(BOOT, &now)),
+        (Column::Started, dates::started(boot(), &now)),
         (Column::Nice, "5".to_owned()),
         (Column::Pid, "4242".to_owned()),
         (Column::SecurityContext, "unconfined".to_owned()),
@@ -228,7 +228,7 @@ fn texts() {
             "{column:?}"
         );
     }
-    assert!(dates::started(BOOT, &now).ends_with("2025"));
+    assert!(dates::started(boot(), &now).ends_with("2025"));
     assert_eq!(written(&value, Column::Started, units, None), NONE);
     let unknown = Value {
         writable_memory: None,
@@ -268,7 +268,7 @@ fn binary() {
         .settings()
         .set_boolean(keys::PROCESS_MEMORY_IN_IEC, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(firefox().text(Column::Memory), "1.0\u{a0}GiB");
     read(&window);
     assert_eq!(firefox().text(Column::Memory), "1.0\u{a0}GiB");
@@ -276,7 +276,7 @@ fn binary() {
         .settings()
         .set_boolean(keys::PROCESS_MEMORY_IN_IEC, false)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(firefox().text(Column::Memory), "1.1\u{a0}GB");
     window.destroy();
 }
@@ -362,7 +362,7 @@ fn dragged() {
     let window = scripted();
     let view = processes_view(&window);
     view.insert_column(0, &column(&view, "cpu"));
-    settled();
+    drained();
     assert_eq!(
         kept_columns(&window),
         ["cpu", "name", "pid", "memory", "disk-read", "disk-write"]
@@ -370,7 +370,7 @@ fn dragged() {
     let before = kept_columns(&window);
     let hidden = column(&view, "user");
     view.insert_column(3, &hidden);
-    settled();
+    drained();
     assert_eq!(kept_columns(&window), before);
     window.destroy();
 }
@@ -389,7 +389,7 @@ fn sort() {
     page.sort_by(Column::Name, gtk::SortType::Descending);
     assert!(processes.boolean(table::SORT_DESCENDING));
     processes_view(&window).sort_by_column(None, gtk::SortType::Ascending);
-    settled();
+    drained();
     assert_eq!(processes.string(table::SORT_COLUMN), "name");
     let file_systems = window.settings().child(settings::FILE_SYSTEMS);
     file_systems_view(&window).sort_by_column(
@@ -411,7 +411,7 @@ fn next_window() {
     activated(&first, "processes.column-started", None);
     let view = processes_view(&first);
     view.insert_column(0, &column(&view, "pid"));
-    settled();
+    drained();
     first
         .processes_page()
         .sort_by(Column::Pid, gtk::SortType::Ascending);
@@ -419,7 +419,7 @@ fn next_window() {
     column(&file_systems_view(&first), "device").set_fixed_width(180);
     let shown = visible(&view);
     first.close();
-    settled();
+    drained();
     let widths = settings
         .child(settings::PROCESSES)
         .value(table::COLUMN_WIDTHS);
@@ -490,7 +490,7 @@ fn narrow() {
     );
     // A column dragged while narrow writes nothing.
     view.insert_column(0, &column(&view, "cpu"));
-    settled();
+    drained();
     assert_eq!(kept_columns(&window)[0], "name");
     page.set_narrow(false);
     assert_eq!(visible(&view).len(), 6);
@@ -499,7 +499,7 @@ fn narrow() {
         .child(settings::PROCESSES)
         .set_strv(table::COLUMNS, ["pid", "memory"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     page.set_narrow(true);
     assert_eq!(visible(&view), ["pid"]);
     page.set_narrow(false);
@@ -530,7 +530,7 @@ fn unknown_words() {
         .child(settings::PROCESSES)
         .set_strv(table::COLUMNS, ["nonsense"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(
         visible(&processes_view(&window)),
         ["name", "cpu", "pid", "memory", "disk-read", "disk-write"]
@@ -557,7 +557,7 @@ fn unknown_words() {
         .child(settings::PROCESSES)
         .set_strv(table::COLUMNS, ["name", "cpu", "name", "pid"])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(visible(&processes_view(&window)), ["name", "cpu", "pid"]);
     window.destroy();
 }

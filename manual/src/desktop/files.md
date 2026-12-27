@@ -40,9 +40,10 @@ another one or on a phone's screen:
   shows files of several folders, in a line under its name.
 - Narrower than about 600 pixels, the sidebar hides, and opens over the
   view when you ask for it.
-- Narrower than about 400 pixels, **Back**, **Forward** and **New
-  Folder** leave the header bar; Alt+Left, Alt+Right and Shift+Ctrl+N
-  still do what they did.
+- Narrower than about 400 pixels, **Back**, **Forward**, **New
+  Folder** and the button that chooses the view leave the header bar;
+  Alt+Left, Alt+Right, Shift+Ctrl+N, Ctrl+1 and Ctrl+2 still do what they
+  did.
 
 The widths are counted in units that grow with the text size you set, so
 that large text moves them.
@@ -85,6 +86,12 @@ The button beside it switches between the **grid**, a grid of icons, and
 the **list**, a list with the size and date of each file; Ctrl+1 and
 Ctrl+2 choose the list and the grid. Files remembers these choices, and
 shows the next folder and the next window the same way.
+
+The grid fills its window as GNOME Files does: each row holds as many
+icons as fit, and shares its width between them, so that the room between
+the icons grows and shrinks with the window; an icon moves to the next row
+only when its row has no more room for it. A folder with fewer items than
+a row holds shows them at the start of the row.
 
 A file is hidden by three conventions, the same as in GNOME Files:
 
@@ -365,10 +372,10 @@ Even a trash in which someone planted links cannot make Files act on a
 file outside it: the class of flaw a crafted USB stick used against GNOME
 Files in 2026.
 
-To empty the trash, open Trash and choose **Empty Trash…** in the banner
-over its files, or **Empty Trash…** in the menu its background opens on
+To empty the trash, open Trash and choose **Empty Trash** in the banner
+over its files, or **Empty Trash** in the menu its background opens on
 a right click; to delete only some files for good, select them in Trash and
-choose **Delete Permanently…** in their menu. Files asks first, as either
+choose **Delete Permanently** in their menu. Files asks first, as either
 cannot be undone, and an undo of putting a file in the trash is no longer
 offered once the trash is emptied; an emptying that stopped short keeps
 it.
@@ -378,6 +385,79 @@ Caveats:
 - A file can be put in the trash only from the file system your home
   folder is on. A file on a USB stick or another disk is refused, and
   stays where it is; the trash of each such disk comes later.
+
+## Earlier versions
+
+Where your home folder, or another folder of yours, is a dataset of one
+of the computer's ZFS pools and the computer's backup goes to a hub, the
+computer keeps earlier versions of your files: the backup takes a
+snapshot of every dataset of the pool as often
+as the project's `backup.every` says, each day unless it says otherwise,
+and keeps each snapshot on the computer for two weeks (see
+[Backups](../concepts/backups.md)). A snapshot is the whole dataset as it
+was at one moment, read-only.
+
+Select one file or folder and choose **Earlier Versions…** in its menu,
+or choose it in the menu of the folder you are in. The dialog lists the
+versions by day, newest first, each by the time it was kept, with its
+size, or the number of items in a folder, and when it was last changed.
+A version that is the same as the file now is not listed, and a file
+that did not change from one snapshot to the next is listed once.
+
+- Choose a version to open it, as any file: in the app for its type,
+  read-only. A folder's version opens in the window, under a banner that
+  says when it was kept, where nothing can be cut, renamed, put in the
+  trash, made or pasted; **Show Current Folder** in the banner returns
+  to the folder as it is now. The versions of the top of a dataset, such
+  as your home folder itself, are only opened: restore what is in them.
+- **Restore** copies the version beside the file now, under a free name,
+  such as `report (2).txt`, as a copy is (see [Copy, move and
+  rename](#copy-move-and-rename)); where the file is gone, under its own
+  name.
+- **Replace** puts the file now in the trash first and copies the
+  version in its place, so that the file now can be restored from the
+  trash. Ctrl+Z undoes it in two steps: the copy, then the trash.
+
+A file you deleted is found through its folder: open the folder's
+earlier versions, open the version that still holds the file, select it
+and choose **Restore to Current Folder**, which copies it back to the
+folder as it is now.
+
+Files reads the snapshots where ZFS shows them, in the hidden folder
+`.zfs/snapshot` at the top of each dataset, with your own rights and no
+others:
+
+- Only the person who owns the dataset is offered its versions.
+- A version is read with the rights its file had when it was kept: a file
+  that was not yours to read then is not listed, and the dialog says how
+  many it found so. A file in a folder you could not open then is not
+  found at all.
+- A snapshot cannot be written; nothing you do to a version changes it.
+- An encrypted dataset's versions can be read only while it is unlocked.
+
+Where there is no version, the dialog says why, and since when versions
+are kept. A snapshot that is removed while you have a version open stays
+until you close it; the backup removes it at a later run.
+
+Caveats:
+
+- Snapshots are taken only on a computer whose backup goes to a hub, so
+  a computer without one has no earlier versions.
+- A home folder that is a dataset of the computer's pool is yours: the
+  computer gives it to you each time it starts, and its versions are
+  offered. Where the pool is encrypted, the home is opened after that
+  moment and still belongs to the system, so its versions are not offered
+  yet; the dialog says that earlier versions are shown only of your own
+  files. Another folder of yours that is a dataset you own offers them.
+- **Replace** is offered for a file, not a folder: a folder's version is
+  restored beside the folder. It is offered only where the file is on
+  the same file system as your trash, which takes no file of another; in
+  a folder of yours that is a dataset of its own, restore the version
+  beside the file now instead.
+- The versions are of the file at its place: a file that was renamed or
+  moved since is found under its old name, through its folder.
+- Files does not offer earlier versions in a properties dialog yet, as
+  it has none; the menu is the way.
 
 ## Undo and redo
 
@@ -391,6 +471,7 @@ things you did, for all its windows together:
 | Moved | Moves each file back to the folder it came from |
 | Renamed | Renames it back |
 | Put in the trash | Restores those very files from the trash; a file the trash has since given another's place to is left alone |
+| Replaced with an earlier version | Deletes the version's copy, then, at the next Ctrl+Z, restores the file from the trash |
 | Made a folder | Deletes the folder; one that holds files since, once you agree |
 
 Doing something new forgets what you could redo. Where a file is in the

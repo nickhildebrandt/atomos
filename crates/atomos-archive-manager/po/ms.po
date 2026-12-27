@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "Arkbi _Baharu…"
+msgid "_New Archive"
+msgstr "Arkbi _Baharu"
 
-msgid "_Open…"
-msgstr "_Buka…"
+msgid "_Open"
+msgstr "_Buka"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Buka"
 
-msgid "_Open With…"
-msgstr "_Buka Dengan…"
+msgid "_Open With"
+msgstr "_Buka Dengan"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "_Ekstrak…"
-
-msgid "_Rename…"
-msgstr "_Nama Semula…"
+msgid "_Rename"
+msgstr "_Tukarnama"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -212,6 +209,41 @@ msgstr ""
 "abuyop\n"
 "Ahmed Noor Kader Mustajir Md Eusoff <\n"
 "Umarzuki Bin Mochlis Moktar"
+
+msgid "Print version information and exit"
+msgstr "Tunjuk versi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Am"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Kekunci"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
 
 msgid "_Preferences"
 msgstr ""
@@ -351,9 +383,6 @@ msgstr "Cipta folder destinasi tanpa bertanya pengesahan"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Guna sistem pemberitahuan untuk maklumkan pelengkapan operasi"
-
-msgid "Show version"
-msgstr "Tunjuk versi"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -549,9 +578,6 @@ msgstr "Nama fail _baharu:"
 msgid "_New folder name:"
 msgstr "Nama folder _baharu:"
 
-msgid "_Rename"
-msgstr "_Tukarnama"
-
 msgid "Save"
 msgstr "Simpan"
 
@@ -658,26 +684,6 @@ msgstr "_Buka Arkib"
 
 msgid "Archive not found"
 msgstr "Arkib tidak ditemui"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

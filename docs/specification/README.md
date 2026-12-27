@@ -68,7 +68,7 @@ source that owes them named in the inventory.
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent, the checks a running machine judges itself by | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`; `crates/atomos-catalogue/src/runtime/` |
-| BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
+| BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules`, `atomos-backup-moment` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | PPPOE | PPPoE and PPP as both ends of a provider's line speak them: the one automaton, the client's agreement with its concentrator, and the provider simulator a test dials | `REQ-PPPOE-<n>` | [pppoe.md](pppoe.md) | `atomos-pppoe`, `atomos-network-pppoe`, `atomos-provider-simulator` |
 | TESTIMAGE | The image a test boots: made from the image that ships by the test fitting, each difference declared once | `REQ-TESTIMAGE-<n>` | [test-image.md](test-image.md) | `atomos-test-image`, `atomos-image-names` |
@@ -93,6 +93,7 @@ source that owes them named in the inventory.
 | TEST | The test tooling | `REQ-TEST-<n>` | [test.md](test.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace`, `atomos-suite-report` |
 | SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
+| DISPLAY | The displays: which set of monitors a machine has, the configuration each set is shown in and who decides which part of it, how a change of the set is settled, where the windows go, how a change by hand is confirmed, and the scale each monitor is drawn at | `REQ-DISPLAY-<n>` | [displays.md](displays.md) | `atomos-monitor`, `atomos-display-scale` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | ENV | Development environments: a person's Debian stable userland, laid by atomos's bootstrapper and run as it is ([decision 0298](../decisions/0298-development-environments.md)) | `REQ-ENV-<n>` | [environments.md](environments.md) | -- |
 | QR | QR codes: the reader and the one writer of `atomos-qr`, and the Camera that reads its viewfinder with them | `REQ-QR-<n>` | [qr.md](qr.md) | `atomos-qr`; `crates/atomos-camera/src/codes.rs` |
@@ -143,7 +144,6 @@ at the rates that measurement assumes.
 | ci/coverage-gaps.tsv | critical | REQ-CI-422 | the lines a file may keep uncovered |
 | ci/coverage-machines.tsv | critical | REQ-CI-419; REQ-CI-420 | the figures held in the release tier |
 | ci/coverage.py | critical | REQ-CI-415; REQ-CI-416; REQ-CI-417; REQ-CI-419; REQ-CI-421; REQ-CI-422; REQ-CI-423 | the coverage verdict |
-| ci/flakes.py | critical | REQ-CI-446; REQ-CI-447; REQ-CI-448; REQ-CI-450; REQ-CI-451; REQ-CI-564; REQ-CI-565; REQ-CI-566 | the flakes stage's verdict |
 | ci/fuzz-seeds.py | major | REQ-CI-433; REQ-CI-434 | the fuzz stage's seed measurement, outside the gates |
 | ci/host-setup.sh | major | REQ-CI-374; REQ-CI-381; REQ-CI-502 | the host set up, the gate slots made |
 | ci/install-vale.sh | major | REQ-CI-569 | the pinned Vale, held to its digest |
@@ -200,6 +200,7 @@ at the rates that measurement assumes.
 | crates/atomos-archive/src/lib.rs | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | the crate's surface, no decision of its own |
 | crates/atomos-archive/src/tar/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.90 | writes atomos's packages and holds a member's kind every reader names, so a fault ships a file other than the one built |
 | crates/atomos-archive/src/zip/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.90 | writes ZIP archives and holds an entry's method, kind and time every reader names; a fault fails a write visibly |
+| crates/atomos-backup-moment/ | major | REQ-BACKUP-9; M22.23 | a moment of the backup's read once for both sides; a misread names a restore's moment or a version's time wrongly, refused or visibly |
 | crates/atomos-bluetooth/ | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.20 | Bluetooth as the desktop asks BlueZ for it; a fault leaves a device unpaired or unconnected, visibly |
 | crates/atomos-bluetooth/src/agent.rs | critical | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.105 | the pairing agent, which answers BlueZ's questions by the person's word alone and by the question's serial and digits, so an error bonds a device nobody accepted |
 | crates/atomos-bluetooth/src/client.rs | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md) | BlueZ's objects asked and followed over the system bus; a fault shows a stale adapter or device, visibly |
@@ -394,6 +395,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/deadline.rs | major | [0051](../decisions/0051-every-step-has-a-time-limit.md); [0144](../decisions/0144-test-programs-side-by-side.md); REQ-CI-398; REQ-CI-399 | ends a hung job at its deadline; a wrong deadline fails a job or waits too long, never passes one |
 | crates/atomos-ci/src/deps/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-24; REQ-CI-529; REQ-DEP-24; REQ-CI-540 | the deps stage over the locks, manifests and licences; a false pass lets a patched source, a licence that is not open, or a program under the wrong licence into a release |
 | crates/atomos-ci/src/features.rs | critical | CONTRIBUTING §13 | the features cargo resolves, written down and checked; a feature missed leaves its change out of a cache epoch |
+| crates/atomos-ci/src/flakes/ | critical | REQ-CI-447; REQ-CI-448; REQ-CI-564; REQ-CI-566; REQ-CI-655; REQ-CI-656; REQ-CI-657; REQ-CI-658; REQ-CI-659; REQ-CI-660 | the flakes stage's verdict; a test that passes only now and then let through costs another block's gate |
 | crates/atomos-ci/src/fold/ | critical | [0252](../decisions/0252-folding-a-batch-three-way.md) | merges and checks a batch's rows, locks and counts three-way; a wrong merge silently loses a deletion or a row from the repository |
 | crates/atomos-ci/src/fold/check.rs | critical | REQ-CI-512; REQ-CI-513; REQ-CI-514; REQ-CI-515 | the check after every pick, a gate |
 | crates/atomos-ci/src/fold/locks.rs | critical | REQ-CI-511 | a Cargo lock merged; a dependency lost silently |
@@ -631,6 +633,7 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/ending.rs | major | [0294](../decisions/0294-the-hand-over-between-sessions-compositors.md); M0.200 | what the compositor does between a session's end and its exit; a fault is a late or unclean end, visible |
 | crates/atomos-compositor/src/firmware_logo.rs | minor | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) | the firmware's logo kept until the first frame |
 | crates/atomos-compositor/src/frame_clock.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | when to draw the next frame; a fault drops frames, visibly |
+| crates/atomos-compositor/src/frame_record.rs | major | M7.75; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the frame record said in the journal and its drops' causes; a fault misleads the diagnosis of a slow screen, and its deadline wakes the frame loop |
 | crates/atomos-compositor/src/headless.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the headless screen tests and nested sessions draw on |
 | crates/atomos-compositor/src/input/ | major | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | devices, layout, bindings and the switcher; a fault is a visibly wrong key or motion |
 | crates/atomos-compositor/src/input/keyboard.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); [0222](../decisions/0222-input-methods.md) | the keymap's state and the keys clients are told of; a key sent to a client without the focus discloses typed secrets |
@@ -645,7 +648,6 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/login_daemon.rs | critical | M22.16; M22.17 | the login daemon's connection the greeter is handed, made by the compositor as its session's leader; a connection to another peer hands the person's password to it |
 | crates/atomos-compositor/src/logind.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); REQ-PERM-100; REQ-PERM-101 | every input and display device taken from logind |
 | crates/atomos-compositor/src/main.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the program's options and start |
-| crates/atomos-compositor/src/monitor/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a monitor as configured, without a device; a fault is a wrong mode, visible |
 | crates/atomos-compositor/src/paint.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | draws one frame of what the desktop places; what is placed while locked is the desktop's |
 | crates/atomos-compositor/src/questions.rs | critical | R22.34; M22.227 | which connection the protected dialog's role is served on, and for how long; a fault serves a forged dialog or keeps a question past its end |
 | crates/atomos-compositor/src/scene/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a frame shows and its damage; a fault is a stale region, visible |
@@ -765,6 +767,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |
 | crates/atomos-conformance/src/day.rs | critical | CONTRIBUTING §10 | the day a debt's expiry is judged by; a wrong day passes an expired debt |
+| crates/atomos-conformance/src/delegation.rs | critical | CONTRIBUTING §5d | the rule of the compositor's one delegation; a false pass lets an interface reach its handlers without the account, and a clean-up be charged to a client again |
 | crates/atomos-conformance/src/dependencies/ | critical | CONTRIBUTING §4; REQ-DEP-19; REQ-DEP-20 | the dependency tables: every direct dependency judged, its page written from the list and the locks; a false pass lets a dependency in unjudged |
 | crates/atomos-conformance/src/desktop.rs | critical | CONTRIBUTING §5d; REQ-CI-48 | the desktop's rules over the index; a false pass lets the gate pass an app without its parts |
 | crates/atomos-conformance/src/digests.rs | critical | CONTRIBUTING §13; REQ-CI-55 | the rule of one framing of a name; a false pass lets two framings of one name through |
@@ -812,6 +815,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/preconditions.rs | critical | CONTRIBUTING §3 | the rule that no unsafe stands without a test pinning its precondition; a false pass lets unchecked unsafe code through |
 | crates/atomos-conformance/src/processor.rs | critical | CONTRIBUTING §5; REQ-CI-44 | the processor level the workspace builds for; a false pass lets a build for another level through |
 | crates/atomos-conformance/src/properties.rs | critical | CONTRIBUTING §5d; REQ-CI-593 | the rule that every property test keeps its failing cases beside it; a false pass lets a found case be lost |
+| crates/atomos-conformance/src/provision.rs | critical | CONTRIBUTING §5; REQ-CI-786 | the rule that an image carries a program with every program whose interface it asks; a false pass lets an image carry an app whose service is missing |
 | crates/atomos-conformance/src/quarantine/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) §9; Q-643; CONTRIBUTING §7a; REQ-CI-454; REQ-CI-455; REQ-CI-457; REQ-CI-674 | the rules of the quarantine list and its ledger; an entry admitted without its proof or a test of security admitted lets a gate pass that should fail |
 | crates/atomos-conformance/src/records/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.2; REQ-CI-506 | the rules that the records are level: an index's id names one row, the decisions agree with their index and one another, every reference resolves; a false pass lets the gate pass a duplicate id or a dangling reference |
 | crates/atomos-conformance/src/registry.rs | critical | REQ-CI-592 | the registry of the rules' ids, each in the grammar and none twice; a false pass lets two rules share an id |
@@ -837,6 +841,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
+| crates/atomos-conformance/src/version_option.rs | critical | CONTRIBUTING §5d; decision 0068 | whether a program a member builds answers `--version`, by `atomos-version` or the desktop kit's application, for C-MANIFEST-1; a false pass lets a program without `--version` through |
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
@@ -928,6 +933,11 @@ at the rates that measurement assumes.
 | crates/atomos-dbus/src/value.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a value of each type; data only |
 | crates/atomos-debian/ | major | [0273](../decisions/0273-debian-s-formats-read-once.md) | Debian's own formats, read once; the signatures over them are checked elsewhere |
 | crates/atomos-debian/src/version.rs | major | Q-094 | Debian policy's version order to take the newest of a package's suites; a fault takes an older version, found by the scan |
+| crates/atomos-desktop-entry/ | major | [0342](../decisions/0342-one-reader-of-desktop-entries.md); REQ-SEC-18; REQ-SEC-19; REQ-SEC-20; REQ-SEC-21 | the one reader of desktop entries and their command lines outside GLib, read as GLib reads them; a misread opens a file in the wrong program or none |
+| crates/atomos-desktop-entry/src/entry.rs | major | [0342](../decisions/0342-one-reader-of-desktop-entries.md); REQ-SEC-20 | a desktop entry held to the specification before any of it is used; a misread refuses an entry or names a wrong program, visibly |
+| crates/atomos-desktop-entry/src/exec.rs | critical | [0342](../decisions/0342-one-reader-of-desktop-entries.md); REQ-SEC-21 | an entry's command line expanded into the arguments a program starts with; a wrong split hands a file name to a program as an option or a command |
+| crates/atomos-desktop-entry/src/keyfile.rs | major | [0342](../decisions/0342-one-reader-of-desktop-entries.md); REQ-SEC-18; REQ-SEC-19 | the key file read and written as GLib's GKeyFile does; a misread value is visible where it is used |
+| crates/atomos-desktop-entry/src/lib.rs | minor | [0342](../decisions/0342-one-reader-of-desktop-entries.md) | the crate's surface |
 | crates/atomos-desktop-kit/ | major | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md); [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | what every app is built on: skeleton, menus, operations, launcher, settings; a fault is visible in every app |
 | crates/atomos-desktop-kit/src/choice_row/ | minor | [0296](../decisions/0296-files-is-the-one-place-for-work-on-a-person-s-files.md); M22.213 | a row of choices each explained, cosmetic: the choice is the app's |
 | crates/atomos-desktop-kit/src/colour.rs | minor | [0267](../decisions/0267-one-overview-shape.md) | label colours from libadwaita's accents, cosmetic |
@@ -975,6 +985,7 @@ at the rates that measurement assumes.
 | crates/atomos-dhcp/src/option.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | each option's reader and writer; a misread is refused |
 | crates/atomos-dhcp/src/privacy.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); Q-539 | what a machine tells each network about itself by whose network it is; a fault discloses the machine's identity to a foreign network |
 | crates/atomos-dhcp/src/search.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0271](../decisions/0271-dns-s-wire-format-read-once.md) | option 119's compressed search domains; a misread is refused |
+| crates/atomos-display-scale/ | major | REQ-DISPLAY-12 | the one type of a monitor's scale and the arithmetic it is drawn by; a fault draws a monitor at a wrong size or a pixel off, visible |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
@@ -1140,6 +1151,7 @@ at the rates that measurement assumes.
 | crates/atomos-files-model/src/thumbnail.rs | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | which files get a thumbnail and the parent's side of the confined helper, with a deadline; a fault is a missing thumbnail |
 | crates/atomos-files-model/src/trash.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | puts files in the home trash with their .trashinfo and restores them; a fault loses a file or restores it over another |
 | crates/atomos-files-model/src/undo.rs | critical | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); CONTRIBUTING §7a rule 10 | undoes and redoes what Files did by each operation's inverse; a wrong inverse deletes or moves a person's files |
+| crates/atomos-files-model/src/versions.rs | major | M22.23; REQ-BACKUP-9 | the earlier versions of a file read from its dataset's snapshots with the person's own rights, and one restored or put in its place by the trash and the operation, which never replace; a fault lists a version wrongly or not at all, or puts the present file in the trash, from which it is restored: visible and recoverable |
 | crates/atomos-files-thumbnailer/ | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | the confined helper that decodes an untrusted image for Files's thumbnails |
 | crates/atomos-files-thumbnailer/src/lib.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | lays the helper's confinement and its limits before the work on an image it must not trust; a layer missed leaves a decoder exploit unconfined |
 | crates/atomos-files-thumbnailer/src/main.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | takes its descriptors before reading a byte of the image and confines itself; a descriptor kept reaches beyond the helper |
@@ -1170,7 +1182,6 @@ at the rates that measurement assumes.
 | crates/atomos-frametrace/src/marker.rs | major | [0225](../decisions/0225-the-fluidity-harness.md) | the harness's marks written to trace_marker |
 | crates/atomos-frametrace/src/run.rs | major | [0225](../decisions/0225-the-fluidity-harness.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): one run of an animation judged valid from its trace; a false verdict passes or hides a run |
 | crates/atomos-frametrace/src/scene.rs | minor | [0225](../decisions/0225-the-fluidity-harness.md) | scenes written as the kernel writes a trace, for tests alone |
-| crates/atomos-frametrace/src/statistics.rs | major | [0225](../decisions/0225-the-fluidity-harness.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): the order statistics and a percentile's confidence the verdicts are stated in; a wrong bound passes a regression |
 | crates/atomos-frametrace/src/trace.rs | major | [0225](../decisions/0225-the-fluidity-harness.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads the kernel's frame trace the verdicts rest on; a misread event changes every measure |
 | crates/atomos-frametrace/src/tracefs.rs | major | [0225](../decisions/0225-the-fluidity-harness.md) | sets up and reads tracefs as root in the guest; a fault fails the recording, visibly |
 | crates/atomos-gettext/ | major | [0105](../decisions/0105-the-message-catalogues-are-ours.md) | reads PO files and writes the MO files the C library translates from; a fault is a wrong or missing translation |
@@ -1344,7 +1355,14 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/esp/medium.rs | critical | REQ-BOOT-87 | every read and write of the ESP editor goes through it |
 | crates/atomos-init/src/esp/mod.rs | critical | REQ-BOOT-65, x72, x73, x74, x80, x81, x82, x84 | the ESP repair's keep rules and the machine ID's format |
 | crates/atomos-init/src/esp/shared.rs | critical | REQ-BOOT-86, x86 | edits an untrusted FAT32 volume in place; a fault corrupts the ESP |
+<<<<<<< 0f483eae02
 | crates/atomos-init/src/host.rs | major | Q-273; REQ-BOOT-78, x78 | a class's device's host name, filled from its machine ID; a wrong name is visible |
+||||||| 9cf6fc58702b
+| crates/atomos-init/src/host.rs | critical | Q-273; REQ-BOOT-78, x78 | the host ID ZFS holds every pool import to |
+=======
+| crates/atomos-init/src/held.rs | critical | [0293](../decisions/0293-the-graphics-device-s-five-rules.md) | the console of a compositor's session held by a process of root's for the session's life; a fault leaves the console to the person's processes, which switch the consoles from it |
+| crates/atomos-init/src/host.rs | critical | Q-273; REQ-BOOT-78, x78 | the host ID ZFS holds every pool import to |
+>>>>>>> caa90019f4
 | crates/atomos-init/src/layers.rs | major | [0152](../decisions/0152-layer-isolation.md); [0140](../measurements/0140-what-protects-the-base.md) | the base's floor of memory and the workload's bounds of memory and tasks worked out of the machine's memory before systemd; a wrong figure starves the base or the workload, or lets a fork bomb outlast its kill, visibly in the claims `layers:floor` and `layers:workload_bounded` |
 | crates/atomos-init/src/lib.rs | critical | Q-102; [0102](../decisions/0102-the-image-s-own-command-line.md); REQ-BOOT-149 | reads the kernel command line as the kernel does, fuzzed; a misread holds a forged line to the image's own |
 | crates/atomos-init/src/machine_id.rs | critical | Q-130; REQ-BOOT-51, x72, x75, x80, x81, x83 | puts the machine's ID from its ESP into the new root; a wrong ID gives the machine another's identity and secrets |
@@ -1397,7 +1415,6 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/serving.rs | major | [0033](../decisions/0033-the-runtime-vault.md) | the sockets that give and keep, each answered on a thread of its own until it is let go; a fault leaves one answering after the keyring stops, or keeps it from ending |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
-| crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
 | crates/atomos-ledger/src/bundle.rs | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | a log's entries and proofs carried together |
@@ -1560,6 +1577,18 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/users.rs | critical | CONTRIBUTING §5b; [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md); REQ-PERM-6; REQ-PERM-11; REQ-PERM-12; REQ-PERM-14 | the people who may log in, their groups and keys; a fault grants a group or a key |
 | crates/atomos-modules/src/wireguard.rs | critical | Q-017; Q-132 | the devices that may join a network from anywhere; a fault admits a device |
 | crates/atomos-modules/src/zfs.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); REQ-SIGN-33; REQ-SIGN-37; REQ-LOGIN-64 | OpenZFS's module built against the image's kernel and signed with the db key; a fault ships an unsigned module or a pool the kernel cannot read |
+| crates/atomos-monitor/ | major | [0341](../decisions/0341-every-set-of-monitors-remembered.md) | the monitors' decisions without a device, which the compositor applies; a fault is a wrong configuration, visible and recoverable |
+| crates/atomos-monitor/src/arrangement.rs | critical | REQ-DISPLAY-4; REQ-DISPLAY-10 | where the monitors stand beside one another, kept without a scale; a fault leaves a monitor apart or overlapping, a window out of reach |
+| crates/atomos-monitor/src/configuration.rs | major | REQ-DISPLAY-7 | the machine's layout and a person's preferences joined, and a configuration asked for checked whole; a fault is a wrong configuration, visible |
+| crates/atomos-monitor/src/edid.rs | major | REQ-DISPLAY-1; CONTRIBUTING §7 | a monitor's EDID read, input from outside the machine; a misread names a monitor wrongly, visibly |
+| crates/atomos-monitor/src/file.rs | major | REQ-DISPLAY-10 | the one form the monitors' files are written and read in; a fault refuses a file, said |
+| crates/atomos-monitor/src/layout.rs | major | REQ-DISPLAY-2; REQ-DISPLAY-9 | the machine's layout of each set, remembered, and the order of fallbacks; a fault shows a set in another layout, visibly |
+| crates/atomos-monitor/src/lib.rs | major | REQ-DISPLAY-1; REQ-DISPLAY-3; REQ-DISPLAY-11 | the crate's surface, a monitor's identity, the mode and scale chosen for it and the scales offered; a fault is a wrong mode or scale, visible |
+| crates/atomos-monitor/src/places.rs | critical | REQ-DISPLAY-6 | every window's place kept per set and returned; a fault leaves a window off every screen |
+| crates/atomos-monitor/src/preference.rs | major | REQ-DISPLAY-3 | each person's scales and primary per set; a fault is a wrong scale or primary, visible |
+| crates/atomos-monitor/src/set.rs | major | REQ-DISPLAY-1 | a set of monitors recognised by who they are; a fault takes one set for another, visibly |
+| crates/atomos-monitor/src/settling.rs | critical | REQ-DISPLAY-5 | arrivals and departures settled before anything moves; a fault moves every window for a link that bounced |
+| crates/atomos-monitor/src/trial.rs | major | REQ-DISPLAY-8 | a change by hand taken back unless confirmed; a fault keeps a change the person could not see to confirm, until changed again |
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |
@@ -1686,7 +1715,7 @@ at the rates that measurement assumes.
 | crates/atomos-operations/src/work.rs | critical | REQ-OPS-1 | a piece of work described and checked before anything is done; a fault takes work out of its bounds |
 | crates/atomos-output/ | major | CONTRIBUTING §6b; [0023](../decisions/0023-the-command-line-shows-and-says.md) | how every tool shows its route, log and summary; an error misleads an operator, visibly and recoverably |
 | crates/atomos-paint/ | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PAINT-1; REQ-PAINT-3; REQ-PAINT-11; REQ-PAINT-12; REQ-PAINT-13; REQ-PAINT-14 | draws display lists made from documents anybody may send, within the document's budget; a fault shows a wrong picture or refuses a page, visibly |
-| crates/atomos-palette/ | minor | M22.109 | the desktop's colours drawn without a stylesheet |
+| crates/atomos-palette/ | minor | M22.109, M22.288 | the desktop's colours: libadwaita's accents by their words and bytes, the label colours among them, and those drawn without a stylesheet, cosmetic |
 | crates/atomos-pam/ | major | [0039](../decisions/0039-linked-against-debian.md), amended 2026-12-24; M4.131 | Linux-PAM's binding, the one crate that links libpam, the login daemon's alone |
 | crates/atomos-pam/src/lib.rs | critical | [0039](../decisions/0039-linked-against-debian.md), amended 2026-12-24; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-42; REQ-LOGIN-43; REQ-LOGIN-44 | Linux-PAM's transactions for the login daemon, so an error logs a person in without their credential |
 | crates/atomos-pam/src/raw/ | critical | CONTRIBUTING §3; REQ-LOGIN-42; REQ-LOGIN-44 | Linux-PAM's generated declarations and the unsafe calls and conversation under PAM-1 to PAM-6 |
@@ -1973,6 +2002,7 @@ at the rates that measurement assumes.
 | crates/atomos-settingsd/src/notices.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | the battery's notifications; an error is a warning not shown |
 | crates/atomos-settingsd/src/power.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md); [0202](../decisions/0202-atomos-s-own-power-service.md) | reads the power service's state and the battery's warning levels |
 | crates/atomos-settingsd/src/program.rs | critical | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | carries out each effect, the lock among them, so an error leaves a session unlocked when it should lock |
+| crates/atomos-settingsd/src/sound/ | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md); [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md); M22.19 | the sound server's volumes served to the shell; an error shows or sets a wrong volume, and a misread packet ends the session |
 | crates/atomos-settingsd/src/state.rs | critical | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | decides what each event does, the lock at a closed lid or before a suspend among it, so an error leaves a session unlocked |
 | crates/atomos-shell-interface/ | major | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | the shell's and its providers' interfaces on the session bus |
 | crates/atomos-shell-model/ | major | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | the shell's engine without a screen; a provider's items read bounded |
@@ -2016,6 +2046,7 @@ at the rates that measurement assumes.
 | crates/atomos-sound-recorder/src/settings.rs | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the schema's keys |
 | crates/atomos-sound-recorder/src/waveform/ | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the waveform drawn |
 | crates/atomos-sound-recorder/src/window/ | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the window and its toasts |
+| crates/atomos-statistics/ | major | [0343](../decisions/0343-the-statistics-of-every-measurement.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): the statistics every measurement is judged in, defined once; a wrong bound passes a regression |
 | crates/atomos-status/ | major | [0302](../decisions/0302-what-a-machine-says-of-itself.md); REQ-STATUS-1 to REQ-STATUS-15 | the status model; a fault says "All well." where something is wrong or unknown, or shows a value to a tier below its own, and a person acts on it |
 | crates/atomos-suite-report/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the reports people's own suites write, read inside a test machine from whatever a person's command left; a misreading is a case said wrongly, visibly, and input from outside the trust boundary raises it to major |
 | crates/atomos-syscall-process/ | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md) | a process's own system calls, beneath atomos-syscall and the CI's driver |
@@ -2023,12 +2054,14 @@ at the rates that measurement assumes.
 | crates/atomos-syscall-process/src/file.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); REQ-CI-28; REQ-FILE-1; REQ-FILE-6 | the calls a replacement makes in a directory and `openat2(2)` beneath one, through which the CI's driver reads and writes each file it mends; a fault refuses the call, visibly |
 | crates/atomos-syscall-process/src/lib.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | declares the modules |
 | crates/atomos-syscall-process/src/locked.rs | major | [0125](../decisions/0125-atomos-syscall.md) | a lock on a file held for a value's life; a fault is two writers, found by their tests |
+| crates/atomos-syscall-process/src/netdevice.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md) | a network card's index and flags by its name, read and set; the CI's driver brings up the loopback of a test's own network namespace with them |
 | crates/atomos-syscall-process/src/process.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md) | signals, process groups, waits and the subreaper; an error leaves a process running or a run stopped, visibly |
 | crates/atomos-syscall-process/src/random.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0074](../decisions/0074-the-cryptography-crate.md) | the kernel's randomness for what is not secret |
 | crates/atomos-syscall-process/src/raw/ | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); CONTRIBUTING §3 | the second module that says unsafe for the kernel, beneath every program, so an error corrupts any process's memory |
 | crates/atomos-syscall-process/src/replacement.rs | critical | REQ-FILE-1; REQ-FILE-2; REQ-FILE-3; REQ-FILE-4; REQ-FILE-6; CONTRIBUTING §5d rule 52 | the one way a file's content is replaced and a name moved: every state file, key, record and document atomos keeps is written through it, so a fault loses or tears what any program keeps |
 | crates/atomos-syscall-process/src/temporary.rs | critical | REQ-FILE-5; [0052](../decisions/0052-tempfile.md) | a program's temporary directory, its owner's alone and removed with what it holds; a fault leaves what it held to others or on the disk |
 | crates/atomos-syscall-process/src/termios.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a terminal's settings and size |
+| crates/atomos-syscall-process/src/thread.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0200](../decisions/0200-the-ci-in-rust.md) | unshare(2) into namespaces of the thread's own, beneath the sandbox and the CI's driver, so an error leaves a confined program in the namespaces it was to leave |
 | crates/atomos-syscall/ | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); M4.77 | every system call atomos makes beyond the standard library's; the modules beneath PID 1, confinement and login are critical and named below |
 | crates/atomos-syscall/src/bpf.rs | critical | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-SYSCALL-105 | the bpf(2) calls the XDP program's loader makes, maps' elements held to their sizes; an error writes past a buffer of the caller's |
 | crates/atomos-syscall/src/device_mapper.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the requests PID 1 makes the verified root with, so an error boots a root dm-verity does not hold |
@@ -2099,7 +2132,6 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/ingress/ | major | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-126; REQ-FIREWALL-130; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers the XDP ingress program's claims, so an error passes a firewall that does not drop what it must |
 | crates/atomos-testd/src/journal.rs | major | Q-230; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads the journal whole for the claims about it, so an error passes a machine whose journal holds what a claim forbids |
 | crates/atomos-testd/src/kexinit.rs | major | M4.182; Q-144; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads an SSH server's identification and offer, so an error passes a server whose offer it misread |
-| crates/atomos-testd/src/keyfile.rs | major | Q-230 | reads desktop entries and mimeapps lists as GLib does |
 | crates/atomos-testd/src/lib.rs | major | Q-249 | what the fuzz targets link |
 | crates/atomos-testd/src/main.rs | major | Q-230; Q-144; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): reads the claims, asks every one and says what it found, the verdict the harness reads, so an error lets a gate pass that should fail |
 | crates/atomos-testd/src/manual.rs | major | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers whether a page of the manual is there whole, so an error passes a manual with broken references |
@@ -2127,10 +2159,12 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
 | crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
+| crates/atomos-testkit/src/card.rs | minor | CONTRIBUTING §5d | the cards of a test's own network, waited for until they transmit |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
+| crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
 | crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
@@ -2163,7 +2197,14 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
+<<<<<<< 0f483eae02
 | crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7 | a program a test runs to its end |
+||||||| 9cf6fc58702b
+| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+=======
+| crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
+| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+>>>>>>> caa90019f4
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
@@ -2341,6 +2382,7 @@ at the rates that measurement assumes.
 | crates/atomos-wayland/src/clients/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | dispatches each client on its own, so one client's fault ends that client alone |
 | crates/atomos-wayland/src/compositor/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | surfaces, regions and subsurfaces |
 | crates/atomos-wayland/src/data_device.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | copy and paste's bookkeeping; nothing is offered to a client here |
+| crates/atomos-wayland/src/descriptors.rs | major | M22.8 | one count of every descriptor a client has the compositor keep -- its shared-memory pools' files and its DMA-BUF planes together -- past which the client is ended |
 | crates/atomos-wayland/src/fractional_scale.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the preferred scale |
 | crates/atomos-wayland/src/geometry.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | points, sizes and rectangles in three spaces |
 | crates/atomos-wayland/src/harness/ | minor | CONTRIBUTING §7 | the reference compositor of the fuzz targets, built only with the harness feature |

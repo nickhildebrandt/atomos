@@ -79,7 +79,7 @@ msgstr "ਗ਼ੈਰ-ਵਾਜਬ ਅੱਖਰ ਖੋਜੇ ਗਏ"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "ਇੰਕੋਡਿੰਗ ਤਬਾਦਲੇ ਦੌਰਾਨ ਗਲਤੀ ਆਈ ਸੀ, ਜੋ ਵਾਪਸੀ ਅੱਖਰ ਨੂੰ ਵਰਤਿਆ ਗਿਆ ਸੀ।"
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr "…ਇੰਕੋਡਿੰਗ ਨੂੰ ਬਦਲੋ(_E)"
 
 msgid "File Has Changed on Disk"
@@ -97,7 +97,7 @@ msgstr "ਦਸਤਾਵੇਜ਼ ਬਹਾਲ ਕੀਤਾ"
 msgid "Unsaved document has been restored."
 msgstr "ਨਾ-ਸੰਭਾਲੇ ਦਸਤਾਵੇਜ਼ ਨੂੰ ਬਹਾਲ ਕੀਤਾ ਗਿਆ।"
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr "…ਇੰਝ ਸੰਭਾਲੋ(_A)"
 
 msgid "Close"
@@ -109,11 +109,11 @@ msgstr "ਡਰਾਫ਼ਟ ਤਬਦੀਲੀਆਂ ਨੂੰ ਬਹਾਲ ਕੀ�
 msgid "Unsaved changes to the document have been restored."
 msgstr "ਦਸਤਾਵੇਜ਼ ਲਈ ਨਾ-ਸੰਭਾਲੀਆਂ ਤਬਦੀਲੀਆਂ ਨੂੰ ਬਹਾਲ ਕੀਤਾ ਗਿਆ ਹੈ।"
 
-msgid "_Discard…"
-msgstr "…ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
+msgid "_Discard"
+msgstr "ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
 
-msgid "_Save…"
-msgstr "…ਸੰਭਾਲੋ(_S)"
+msgid "_Save"
+msgstr "ਸੰਭਾਲੋ(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "ਸਿਰਫ਼ ਪੂਰਾ ਸ਼ਬਦ ਹੀ ਮਿਲਾਓ(_W)"
 msgid "Clear Entry"
 msgstr "ਐਂਟਰੀ ਨੂੰ ਮਿਟਾਓ"
 
-msgid "Open a Document"
-msgstr "ਦਸਤਾਵੇਜ਼ ਨੂੰ ਖੋਲ੍ਹੋ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ਨਵਾਂ ਦਸਤਾਵੇਜ਼ ਬਣਾਓ (Ctrl+N), ਜਾਂ ਮੌਜੂਦਾ ਨੂੰ ਖੋਲ੍ਹੋ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ਨਵੀਂ ਖਾਲੀ ਫ਼ਾਇਲ(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,22 +300,31 @@ msgstr "ਮੁੱਖ ਮੇਨੂ"
 msgid "Document Properties"
 msgstr "ਦਸਤਾਵੇਜ਼ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "ਦਸਤਾਵੇਜ਼ ਨੂੰ ਖੋਲ੍ਹੋ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ਨਵਾਂ ਦਸਤਾਵੇਜ਼ ਬਣਾਓ (Ctrl+N), ਜਾਂ ਮੌਜੂਦਾ ਨੂੰ ਖੋਲ੍ਹੋ (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ਨਵੀਂ ਖਾਲੀ ਫ਼ਾਇਲ(_N)"
+
 msgid "_New Window"
 msgstr "ਨਵੀਂ ਵਿੰਡੋ(_N)"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ਸੰਭਾਲੋ(_S)"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr "…ਤਬਦੀਲੀਆਂ ਅਣਡਿੱਠ ਕਰੋ(_D)"
 
-msgid "_Find/Replace…"
-msgstr "ਲੱਭੋ/ਬਦਲੋ(_F)…"
+msgid "_Find/Replace"
+msgstr "ਲੱਭੋ/ਬਦਲੋ(_F)"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr "…ਪਰਿੰਟ ਕਰੋ(_P)"
 
 msgid "F_ullscreen"
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੨੨\n"
 "Punjabi OpenSource Team (POST) www.satluj.org"
+
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ਪਸੰਦਾਂ ਨੂੰ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਦਸਤਾਵੇਜ਼ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
 
 msgid "_Preferences"
 msgstr ""
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
-
 msgid "Reset Zoom"
 msgstr "ਜ਼ੂਮ ਨੂੰ ਮੁੜ-ਸੈੱਟ ਕਰੋ"
 
@@ -667,9 +699,6 @@ msgstr "ਰੱਦ ਕਰੋ(_C)"
 msgid "_Clear All"
 msgstr "ਸਭ ਨੂੰ ਮਿਟਾਓ(_C)"
 
-msgid "_Discard"
-msgstr "ਅਣਡਿੱਠਾ ਕਰੋ(_D)"
-
 msgid "_Discard All"
 msgstr "ਸਭ ਅਣਡਿੱਠੇ ਕਰੋ(_D)"
 
@@ -695,10 +724,6 @@ msgstr "ਦਸਤਾਵੇਜ਼ ਖੋਲ੍ਹਣ ਲਈ ਝਲਕ ਵੇਖੋ"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "ਦਸਤਾਵੇਜ਼ ਬੰਦ ਕਰੋ"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -763,10 +788,6 @@ msgstr "ਦਸਤਾਵੇਜ਼ਾਂ ਨੂੰ ਨਾਂ ਮੁਤਾਬਕ ਲ�
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ਲੱਭੋ/ਬਦਲੋ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -845,10 +866,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ਪਿਛਲੀ ਕਮਾਂਡ ਨੂੰ ਪਰਤਾਓ"
 
@@ -895,18 +912,6 @@ msgstr "ਮੌਜੂਦਾ ਲਾਈਨ ਚੁਣੋ"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "ਚੋਣਾਂ"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ਮਦਦ ਵੇਖੋ"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "ਪਸੰਦਾਂ ਨੂੰ ਵੇਖਾਓ"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

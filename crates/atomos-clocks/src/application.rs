@@ -7,8 +7,8 @@
 //! The application is unique, as upstream: a second launch shows the
 //! window of the first. Its alarms and timers are the alarm service's,
 //! which rings them, and sends their notifications, whether Clocks runs or
-//! not (D31, decision 0138). The settings are opened before anything
-//! else, so that a missing schema is said on the command line and the
+//! not (D31, decision 0138). The kit opens the settings as it is
+//! launched, so that a missing schema is said on the command line and the
 //! program ends, rather than GLib aborting it. Upstream's search provider
 //! and its service for GNOME Shell's world clocks are not ported (the
 //! porting specification's section 8): the Clocks are the atomos shell's
@@ -16,21 +16,16 @@
 //! [`crate::provider`]), and the actions of a stopwatch's live item are the
 //! application's.
 
-use std::cell::RefCell;
-use std::ops::ControlFlow;
-use std::path::Path;
-use std::rc::Rc;
-
 use adw::prelude::*;
 use atomos_clocks_interface::files;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_journal::Priority;
 
 use crate::clock::Clock;
 use crate::keys;
 use crate::locale;
-use crate::messages::{self, DOMAIN, translated};
+use crate::messages::{self, DOMAIN};
 use crate::provider;
 use crate::resources;
 use crate::settings::{SCHEMA, desktop_interface};
@@ -43,7 +38,7 @@ pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::CLOCKS.identifier,
     summary: messages::SUMMARY.identifier,
-    about: messages::ABOUT.identifier,
+    about: messages::ABOUT,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
     licence: Licence::Gpl3OrLater,
@@ -54,19 +49,6 @@ pub static PROGRAM: Program = Program {
         authors: &UPSTREAM_AUTHORS,
         licence: Licence::Gpl2OrLater,
     },
-    // The program links GStreamer and its base libraries, which it starts
-    // first in its `main` (`atomos_gstreamer`); the bells play through
-    // GTK's media backend, which GTK loads as its own module.
-    libraries: &[
-        Library {
-            name: "GStreamer",
-            package: "libgstreamer1.0-0",
-        },
-        Library {
-            name: "GStreamer Base Plugins",
-            package: "libgstreamer-plugins-base1.0-0",
-        },
-    ],
     sources: &[],
     manual: "desktop/clocks",
     // The Clocks have no preferences: the clock format is the desktop's
@@ -75,6 +57,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// GNOME Clocks 51.0's copyright, as its about dialog states it
@@ -109,49 +92,19 @@ const UPSTREAM_AUTHORS: [&str; 15] = [
 /// started first, which is what it takes (`atomos_gstreamer`).
 #[must_use]
 pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application().run()
+    PROGRAM.run(application)
 }
 
-/// Binds the Clocks' messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
-}
-
-/// The Clocks' application, its options and actions in place.
+/// The Clocks' application: the kit's, which says the version and opens
+/// the settings as it is launched, with the Clocks' actions and window.
 #[must_use]
 pub fn application() -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
-    let opened = Rc::new(RefCell::new(None::<gio::Settings>));
-    application.add_main_option(
-        "version",
-        glib::Char::from(b'v'),
-        glib::OptionFlags::NONE,
-        glib::OptionArg::None,
-        &translated(messages::OPTION_VERSION),
-        None,
-    );
-    application.connect_handle_local_options({
-        let opened = opened.clone();
-        move |_, options| {
-            let settings = local_options(options)?;
-            opened.replace(Some(settings));
-            ControlFlow::Continue(())
-        }
-    });
-    application.connect_startup(|application| {
-        started(resources::register());
-        // Held by the handlers it connects to the application, which lasts
-        // as long as the process.
-        let _ = provider::provided(application, settings::open(SCHEMA));
+    application.connect_startup(|_| started(resources::register()));
+    // Held by the handlers it connects to the application, which lasts as
+    // long as the process; on the settings the launch opened.
+    program::connect_startup(&application, |application, settings| {
+        let _ = provider::provided(application, settings);
     });
     application.connect_shutdown(|application| {
         for window in windows_of(application) {
@@ -159,29 +112,10 @@ pub fn application() -> adw::Application {
             // to settle, is written before the program ends.
             window.stopwatch().flush();
         }
-        gio::Settings::sync();
     });
-    application.connect_activate(move |application| {
-        activated(application, opened.borrow().as_ref());
-    });
+    program::connect_activate(&application, activated);
     actions(&application);
     application
-}
-
-/// What the options ask before the application starts: the version, or a
-/// window, for which the settings are opened now.
-fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode, gio::Settings> {
-    if options.contains("version") {
-        glib::g_print!("atomos-clocks {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    match settings::open(SCHEMA) {
-        Ok(opened) => ControlFlow::Continue(opened),
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            ControlFlow::Break(glib::ExitCode::FAILURE)
-        }
-    }
 }
 
 /// The program's icons and sounds, registered as the application starts;
@@ -199,14 +133,12 @@ pub fn started(registered: Result<(), glib::Error>) {
 }
 
 /// Shows the window, made the first time with the system's clock.
-fn activated(application: &adw::Application, settings: Option<&gio::Settings>) {
+fn activated(application: &adw::Application, settings: &gio::Settings) {
     if let Some(window) = window_of(application) {
         window.present();
         return;
     }
-    if let Some(settings) = settings {
-        opened(application, settings, Clock::system(locale::words()));
-    }
+    opened(application, settings, Clock::system(locale::words()));
 }
 
 /// Shows the window of `application` on `clock`; none, said to the

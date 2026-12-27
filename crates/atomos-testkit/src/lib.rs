@@ -34,7 +34,8 @@
 //! that same server: [`dyndns2`].
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
-//! program the testkit starts; and
+//! program the testkit starts; and Debian's [`dbus_daemon`], the reader a
+//! bus policy an image ships is held on while the images run it; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
 //! for a processor. And a performance [`budget`]'s trial in a `harness =
@@ -100,6 +101,12 @@
 //! (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And a network [`card`] of a test's own namespace, waited for until a
+//! frame sent out of it leaves it, and the cards a test makes there.
+//! And what a program keeps of work it repeats -- its heap's places that
+//! grow with every repetition, each named by the stack that allocated it,
+//! and its descriptors and threads -- under Valgrind's memcheck:
+//! [`retained`].
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
 //!
@@ -113,10 +120,12 @@ pub mod blocked;
 pub mod bound;
 pub mod budget;
 pub mod bus;
+pub mod card;
 pub mod case;
 pub mod changed;
 pub mod contention;
 pub mod credentials;
+pub mod dbus_daemon;
 pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
@@ -148,6 +157,7 @@ pub mod properties;
 pub mod published;
 pub mod qemu;
 pub mod received;
+pub mod retained;
 pub mod run;
 pub mod said_lines;
 pub mod screen;

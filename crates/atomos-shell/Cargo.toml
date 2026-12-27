@@ -14,7 +14,7 @@ description = "The atomos Desktop's shell: gnome-shell's top bar, activities ove
 # what it needs. A service of the Desktop's session: each of its parts a
 # system unit in the person's session slice (crates/atomos-modules,
 # desktop.rs).
-data = ["schema", "catalogue"]
+data = ["catalogue"]
 desktop = true
 domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.Shell"
@@ -31,6 +31,9 @@ libraries = [
     "libpango-1.0.so.0",
 ]
 role = "service"
+# The services the quick settings ask, which no image carries yet, each
+# with the roadmap row that lays it.
+waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -113,12 +116,12 @@ wayland-client = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The label colours a provider's live item is given in the tests
-# (decision 0267).
-atomos-label-colour = { workspace = true }
 # The notification daemon's names, which the quick settings' own are
 # checked against: its interface, its object and the shell's name.
 atomos-notifications = { workspace = true }
+# The label colours a provider's live item is given in the tests
+# (decision 0267).
+atomos-palette = { workspace = true }
 # The settings daemon's names and introspection (decision 0215), which the
 # quick settings' own are checked against and its fake is served from.
 atomos-settingsd = { workspace = true }

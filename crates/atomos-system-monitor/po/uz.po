@@ -143,24 +143,24 @@ msgstr ""
 msgid "_Open Files"
 msgstr "_Fayllarni oching"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Tugatish"
 
-msgid "_Force Stop…"
-msgstr "_Majburiy toʻxtatish…"
+msgid "_Force Stop"
+msgstr "_Majburiy toʻxtatish"
 
 msgid "Search processes and users"
 msgstr "Qidiruv jarayonlari va foydalanuvchilarni"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Jarayonni tahrirlash…"
+msgid "_End Process"
+msgstr "_Jarayonni tahrirlash"
 
 msgid "More Actions"
 msgstr "Ko’proq harakatlar"
@@ -282,22 +282,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Majburiy to’xtatish jarayonlari ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin"
 
-msgid "_Force Stop"
-msgstr "_Majburiy toʻxtatish"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Jarayonlarning tugashi ma’lumotlarning yo’qolishiga, ishdan chiqishiga va tizimning ishlamay qolishiga olib kelishi mumkin"
 
-msgid "_End"
-msgstr "_Tugatish"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"
@@ -390,6 +381,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
+
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
 
 msgid "_Preferences"
 msgstr "_Afzalliklar"
@@ -496,9 +522,6 @@ msgstr "Joriy jarayonlarni ko’ring va tizim holatini kuzatib boring"
 
 msgid "_About System Monitor"
 msgstr "_Tizim monitori haqida"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Jarayonlar yorlig’ini ko’rsating"
@@ -682,34 +705,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

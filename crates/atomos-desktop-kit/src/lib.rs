@@ -6,10 +6,16 @@
 //! - [`accessible`]: what GTK leaves a screen reader without, such as a
 //!   menu button's inner toggle's name;
 //! - [`program`]: what an app is -- its identifier, name, translation
-//!   domain, stylesheet, licence, origin, manual page, preferences and keys
-//!   -- and the `adw::Application` made of it, with the actions every app
-//!   has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
-//!   `app.preferences`, `window.close`) and their keys;
+//!   domain, stylesheet, licence, origin, manual page, preferences, keys
+//!   and where its windows keep their size -- and the `adw::Application`
+//!   made of it: its messages bound, `--version`, its settings opened as
+//!   it is launched and handed to every start it serves, the actions every
+//!   app has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
+//!   `app.preferences`, `window.close`) with their keys, and its main
+//!   windows' size remembered;
+//! - [`label`]: a command's label -- a button's, a menu's entry's, a
+//!   dialog's response's, a shortcut's name -- which never ends in an
+//!   ellipsis;
 //! - [`menu`]: the primary menu's standard group, added to every window,
 //!   and the one context menu, held where GTK sizes it to its content;
 //! - [`help`]: the app's page of the manual installed on the machine,
@@ -17,8 +23,9 @@
 //! - [`about`]: the about dialog: atomos and its developer, the version and
 //!   commit the program was built from, the upstream project it ports, the
 //!   libraries it links and every licence readable offline;
-//! - [`shortcuts`]: the app's key table, and the keyboard shortcuts dialog,
-//!   which libadwaita 1.7 does not have and GTK 4.18 deprecated;
+//! - [`shortcuts`]: the rows every app has, the app's key table after
+//!   them, and the keyboard shortcuts dialog, which libadwaita 1.7 does not
+//!   have and GTK 4.18 deprecated;
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
@@ -28,7 +35,7 @@
 //! - [`translation`]: the app's messages, looked up in its own domain by the
 //!   C library, as GtkBuilder looks up an interface definition's;
 //! - [`settings`]: the app's GSettings, opened without GLib's abort where a
-//!   schema is missing;
+//!   schema is missing, and a key shown as a window's stateful action;
 //! - [`operations`]: the work an app runs that can outlast a second, and
 //!   the one indicator every window shows it in, with its progress and a
 //!   Cancel each, the dock's progress under the app's icon, and the
@@ -40,6 +47,9 @@
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
 //!   and its view options;
+//! - [`utility_pane`]: the pane beside a window's content that works on it
+//!   -- a history, a folder, a document's properties -- beside the content,
+//!   over it, or a bottom sheet, as the window's width asks;
 //! - [`choice_row`]: the row that offers choices and explains each by
 //!   its effect, its sentence and facts beside its label;
 //! - [`empty_state`]: the one empty state of every view -- an icon, what
@@ -84,6 +94,7 @@ pub mod empty_state;
 pub mod help;
 pub mod inhibit;
 pub mod journal;
+pub mod label;
 pub mod layout;
 pub mod location;
 pub mod menu;
@@ -97,6 +108,7 @@ pub mod shortcuts;
 pub mod sidebar;
 pub mod toast;
 pub mod translation;
+pub mod utility_pane;
 pub mod window_state;
 pub mod worker;
 

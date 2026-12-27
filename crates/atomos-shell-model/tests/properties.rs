@@ -7,21 +7,22 @@
 //! grid is six whole weeks of days in a row around it; any list a provider
 //! sends is read within its bounds or refused whole, and a count's time
 //! never runs backwards; the quick settings' grid holds every item shown
-//! once, in the menu's order, within its columns, and the brightness slider
-//! asks back what the settings daemon shows without moving the panel; any
-//! file action's declaration is read within its bounds or refused, and what
-//! a menu offers of any actions for any selection keeps the menu's rule,
-//! whatever order the actions came in.
+//! once, in the menu's order, within its columns, the brightness slider
+//! asks back what the settings daemon shows without moving the panel, and
+//! the volume's icon rises with its level as a scroll moves it within its
+//! range; any file action's declaration is read within its bounds or
+//! refused, and what a menu offers of any actions for any selection keeps
+//! the menu's rule, whatever order the actions came in.
 
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
-use atomos_shell_model::desktop::{APP_ID_BYTES, Area, Client, Event, TITLE_BYTES, WINDOWS};
+use atomos_shell_model::desktop::{APP_ID_BYTES, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
 };
 use atomos_shell_model::launcher::{COUNT, Entry, Heard, Identity, Launchers, Refused, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
-use atomos_shell_model::quick_settings::{self, COLUMNS, Span};
+use atomos_shell_model::quick_settings::{self, COLUMNS, Direction, Span, level_icon};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
 
@@ -39,20 +40,11 @@ fn event() -> impl Strategy<Value = Event> {
         (0_u32..8).prop_map(|window| Event::Focus { window }),
         (0_u32..3).prop_map(|shown| Event::Overview { shown }),
         (0_u32..5, 0_u32..5).prop_map(|(count, active)| Event::Workspaces { count, active }),
-        (0_u32..8, -3_i32..3, -3_i32..3, -2_i32..4, -2_i32..4).prop_map(
-            |(window, x, y, width, height)| Event::Slot {
-                window,
-                area: Area {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            }
-        ),
         (proptest::collection::vec(any::<u8>(), 0..20), 0_u32..6)
             .prop_map(|(windows, chosen)| Event::Switcher { windows, chosen }),
         (0_u32..8).prop_map(|window| Event::CloseDialog { window }),
+        proptest::collection::vec(any::<u8>(), 0..24)
+            .prop_map(|windows| Event::Captions { windows }),
     ]
 }
 
@@ -80,10 +72,6 @@ proptest! {
             for window in desktop.windows().values() {
                 prop_assert!(window.app_id.len() <= APP_ID_BYTES);
                 prop_assert!(window.title.len() <= TITLE_BYTES);
-            }
-            for (window, area) in desktop.slots() {
-                prop_assert!(desktop.windows().contains_key(window));
-                prop_assert!(area.width > 0 && area.height > 0);
             }
             if let Some(chosen) = desktop.chosen() {
                 prop_assert!(chosen < desktop.switcher().len());
@@ -233,7 +221,7 @@ proptest! {
                     provided::Value::Text(word) if key == "colour" => Some(word.as_str()),
                     _ => None,
                 });
-                prop_assert_eq!(item.colour.map(atomos_label_colour::Colour::word), said);
+                prop_assert_eq!(item.colour.map(atomos_palette::Accent::word), said);
                 for action in item.buttons.iter().map(|button| &button.action).chain(item.action.as_ref()) {
                     let read = Action::read(&action.detailed());
                     prop_assert_eq!(read.as_ref(), Ok(action));
@@ -326,6 +314,36 @@ proptest! {
             prop_assert_eq!(backlight.percent(backlight.level(asked)), shown);
         }
     }
+
+    #[test]
+    fn the_volume_s_icon_rises_with_its_level_and_a_scroll_keeps_its_range(
+        level in 0_u8..=100,
+        other in 0_u8..=100,
+        steps in -60_i32..=60,
+    ) {
+        // Requirement: M22.12, the volume shown and scrolled as GNOME does.
+        // Technique: property. Oracle: StreamSlider.getIcon -- a louder
+        // level never a quieter icon, muted the quietest --, slider.js's
+        // scroll -- SLIDER_SCROLL_STEP a step, within the range.
+        let (low, high) = (level.min(other), level.max(other));
+        for direction in Direction::ALL {
+            let rank = |volume, muted| loudness(level_icon(direction, volume, muted));
+            prop_assert!(rank(low, false) <= rank(high, false));
+            prop_assert_eq!(rank(level, true), 0);
+            prop_assert_eq!(rank(level, false) == 0, level == 0);
+        }
+        let reached = quick_settings::scrolled(level, f64::from(steps));
+        let expected = (i32::from(level) - 2 * steps).clamp(0, 100);
+        prop_assert_eq!(i32::from(reached), expected);
+    }
+}
+
+/// How loud a level's icon says it is, from 0 for muted to 3 for high.
+fn loudness(icon: &str) -> usize {
+    ["-muted-", "-low-", "-medium-", "-high-"]
+        .iter()
+        .position(|word| icon.contains(word))
+        .unwrap_or_else(|| panic!("{icon} is no level's icon"))
 }
 
 /// A key of an item, of a description, or of none.

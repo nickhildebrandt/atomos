@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Antall filer"
 
-msgid "_New Archive…"
-msgstr "_Nytt arkiv …"
+msgid "_New Archive"
+msgstr "_Nytt arkiv"
 
-msgid "_Open…"
-msgstr "_Åpne …"
+msgid "_Open"
+msgstr "_Åpne"
 
-msgid "_Save As…"
-msgstr "_Lagre som …"
+msgid "_Save As"
+msgstr "_Lagre som"
 
 msgid "_Test Integrity"
 msgstr "_Test integritet"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Åpne"
 
-msgid "_Open With…"
-msgstr "_Åpne med …"
+msgid "_Open With"
+msgstr "_Åpne med"
 
 msgid "Open _Item Location"
 msgstr "Åpne p_lassering for oppføringen"
 
-msgid "_Extract…"
-msgstr "_Pakk ut …"
-
-msgid "_Rename…"
-msgstr "End_re navn …"
+msgid "_Rename"
+msgstr "_Gi nytt navn"
 
 msgid "Main Menu"
 msgstr "Hovedmeny"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Pakk ut filer"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Pakk ut …"
+msgid "_Extract"
+msgstr "_Pakk ut"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -212,6 +209,41 @@ msgstr ""
 "Lars Alvik\n"
 "Kjartan Maraas\n"
 "Torstein Adolf Winterseth"
+
+msgid "Print version information and exit"
+msgstr "Vis versjon"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
 
 msgid "_Preferences"
 msgstr ""
@@ -351,9 +383,6 @@ msgstr "Lag målmappe uten å be om bekreftelse"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Bruk varslingssystem til å varsle når handlingen er ferdig"
-
-msgid "Show version"
-msgstr "Vis versjon"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -549,9 +578,6 @@ msgstr "_Navn på ny fil:"
 msgid "_New folder name:"
 msgstr "_Navn på ny mappe:"
 
-msgid "_Rename"
-msgstr "_Gi nytt navn"
-
 msgid "Save"
 msgstr "Lagre"
 
@@ -658,26 +684,6 @@ msgstr "_Åpne arkiv"
 
 msgid "Archive not found"
 msgstr "Fant ikke arkiv"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastatursnarveier"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Lukk vindu"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgctxt "shortcut window"
 msgid "Archive"

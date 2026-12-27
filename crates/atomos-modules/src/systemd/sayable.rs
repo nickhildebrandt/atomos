@@ -6,8 +6,8 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
-    Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart, Root,
-    SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
+    AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
+    Root, SESSION_UNSET, Screen, Slice, Succeeding, SystemCalls, User,
 };
 
 use super::{Service, families, literal, unloadable};
@@ -524,18 +524,34 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families.as_slice() != Network::None.families()
+<<<<<<< 0f483eae02
                 && !case.sockets().is_some_and(|network| {
                     service.program.network == network && families.as_slice() == network.families()
                 })
                 && !(asks_the_time_service_alone(service, *case)
                     && families.as_slice() == Network::Unix.families()) =>
+||||||| 9cf6fc58702b
+                && !(case.local_sockets() && families.as_slice() == Network::Unix.families()) =>
+=======
+                && !(case.local_sockets() && families.as_slice() == Network::Unix.families())
+                && !(case.hears_the_kernel()
+                    && families.as_slice() == [AddressFamily::Unix, AddressFamily::Netlink]) =>
+>>>>>>> caa90019f4
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
                  reaches systemd or D-Bus is an administrator, whatever its capabilities: root \
+<<<<<<< 0f483eae02
                  reaches no network, and a local socket only where its case says why or it asks \
                  the time service alone, a /run of its own showing that socket and nothing \
                  else, or the service runs as an account of its own (§12b)",
+||||||| 9cf6fc58702b
+                 reaches no network, and a local socket only where its case says why, or the \
+                 service runs as an account of its own (§12b)",
+=======
+                 reaches no network, and a local socket or netlink only where its case says \
+                 why, or the service runs as an account of its own (§12b)",
+>>>>>>> caa90019f4
                 families
                     .iter()
                     .map(|family| family.word())
@@ -547,10 +563,15 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handler for (pid_namespaces(7)): a program that keeps running and
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
-        // of one.
+        // of one, and a case whose program handles `SIGTERM` ends at it.
         User::Root(case)
             if case.shares_processes().is_none()
+<<<<<<< 0f483eae02
                 && !case.handles_its_stop()
+||||||| 9cf6fc58702b
+=======
+                && !case.ends_at_its_stop()
+>>>>>>> caa90019f4
                 && !matches!(
                     service.program.kind,
                     Kind::Oneshot | Kind::Standing | Kind::Held
@@ -613,6 +634,34 @@ fn unsayable_session(service: &Service) -> Option<String> {
                 "{slice} is an account's, and the service runs as no fixed account"
             ));
         }
+    }
+    if service.program.session.is_some() && service.program.console.is_some() {
+        return Some(
+            "a session's unit holds no console of its own: its console's holder is a unit \
+             beside it, which the module writes (decision 0293, rule 2)"
+                .to_owned(),
+        );
+    }
+    if let Some(console) = service.program.console
+        && service.program.user != User::Root(Root::ConsoleHolder)
+    {
+        return Some(format!(
+            "tty{console} is held by the holder of a compositor's session's console alone, a \
+             case of root's (decision 0293, rule 2)"
+        ));
+    }
+    if service.program.user == User::Root(Root::ConsoleHolder) && service.program.console.is_none()
+    {
+        return Some(
+            "the holder of a console holds one: it is given the console it holds".to_owned(),
+        );
+    }
+    if let Some(console) = service.program.console
+        && !(1..=63).contains(&console)
+    {
+        return Some(format!(
+            "tty{console} is not a virtual console: they are numbered from 1 to 63"
+        ));
     }
     if let Some(session) = &service.program.session {
         if service.program.user == User::Dynamic {

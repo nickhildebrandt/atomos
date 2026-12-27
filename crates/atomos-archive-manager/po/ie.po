@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Númere de files"
 
-msgid "_New Archive…"
-msgstr "_Crear archive…"
+msgid "_New Archive"
+msgstr "_Crear archive"
 
-msgid "_Open…"
-msgstr "_Aperter…"
+msgid "_Open"
+msgstr "_Aperter"
 
-msgid "_Save As…"
-msgstr "_Gardar quam…"
+msgid "_Save As"
+msgstr "_Gardar quam"
 
 msgid "_Test Integrity"
 msgstr "_Provar li integritá"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Aperter"
 
-msgid "_Open With…"
-msgstr "_Aperter per…"
+msgid "_Open With"
+msgstr "_Aperter per"
 
 msgid "Open _Item Location"
 msgstr "Aperter li local_isation del element"
 
-msgid "_Extract…"
-msgstr "_Extraer…"
-
-msgid "_Rename…"
-msgstr "_Renominar…"
+msgid "_Rename"
+msgstr "_Renominar"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extraer files"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraer…"
+msgid "_Extract"
+msgstr "_Extraer"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "OIS, 2016-24"
+
+msgid "Print version information and exit"
+msgstr "Monstra li version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar auxilie"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cluder li fenestre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li carte"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
 
 msgid "_Preferences"
 msgstr ""
@@ -348,9 +380,6 @@ msgstr "Crear li fólder de destination sin questionar un confirmation"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Usar li sistema de notificationes por notificar pri completion de operationes"
-
-msgid "Show version"
-msgstr "Monstra li version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -546,9 +575,6 @@ msgstr "_Nov nómine del file:"
 msgid "_New folder name:"
 msgstr "_Nov nómine del fólder:"
 
-msgid "_Rename"
-msgstr "_Renominar"
-
 msgid "Save"
 msgstr "Gardar"
 
@@ -655,26 +681,6 @@ msgstr "_Aperter li archive"
 
 msgid "Archive not found"
 msgstr "Li archive ne esset trovat"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Monstrar auxilie"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Rapid-tastes"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Cluder li fenestre"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surtir"
 
 msgctxt "shortcut window"
 msgid "Archive"

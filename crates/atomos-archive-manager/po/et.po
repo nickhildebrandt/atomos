@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "_Uus arhiiv…"
+msgid "_New Archive"
+msgstr "_Uus arhiiv"
 
-msgid "_Open…"
-msgstr "_Ava…"
+msgid "_Open"
+msgstr "_Ava"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "Ava _rakendusega…"
+msgid "_Open With"
+msgstr "Ava _rakendusega"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "_Paki lahti…"
-
-msgid "_Rename…"
-msgstr "Muuda _nime…"
+msgid "_Rename"
+msgstr "Muuda _nime"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -215,6 +212,41 @@ msgstr ""
 "Ivar Smolin <okul linux ee>, 2005–2011.\n"
 "Priit Laes <plaes plaes org>, 2010, 2011.\n"
 "Mattias Põldaru <mahfiaz gmail com>, 2010."
+
+msgid "Print version information and exit"
+msgstr "Versiooni näitamine"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lõpeta"
 
 msgid "_Preferences"
 msgstr ""
@@ -354,9 +386,6 @@ msgstr "Sihtkataloogi loomine kinnitust küsimata"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Teatesüsteemi kasutamine operatsioonide lõpetamisest teatamiseks"
-
-msgid "Show version"
-msgstr "Versiooni näitamine"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -543,9 +572,6 @@ msgstr "Faili _uus nimi:"
 msgid "_New folder name:"
 msgstr "Kataloogi _uus nimi:"
 
-msgid "_Rename"
-msgstr "Muuda _nime"
-
 msgid "Save"
 msgstr "Salvesta"
 
@@ -652,26 +678,6 @@ msgstr "_Ava arhiiv"
 
 msgid "Archive not found"
 msgstr "Arhiivi ei leitud."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

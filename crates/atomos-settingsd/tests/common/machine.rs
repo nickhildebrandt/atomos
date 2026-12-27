@@ -6,7 +6,8 @@
 //! and the daemon itself on a thread, served until it ends.
 
 use std::convert::Infallible;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::os::unix::net::UnixListener;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -19,27 +20,42 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::bus::{Service, answer};
+use atomos_testkit::bus::{Call, Service, answer};
 use atomos_testkit::logind::{Inhibitor, Logind};
 use atomos_testkit::timeout::Timeout;
 
-use super::Journal;
 use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
+use super::sound::{Graph, Sound};
+use super::{Journal, Outcome};
 
 /// The name the notification server owns, which its stand-in takes.
 const NOTIFICATIONS: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::notices::SERVER);
 
-/// The daemon's waits in a test: a fifth of a second shown, the power
-/// service asked again after a twentieth and at most a tenth.
+/// The daemon's waits in a test: a fifth of a second shown, the sound
+/// server asked again after a twentieth and at most a tenth, its answer
+/// waited for a fifth.
 pub(crate) const PACE: Pace = Pace {
     shown: Duration::from_millis(200),
     retry_first: Duration::from_millis(50),
     retry_longest: Duration::from_millis(100),
+    answer: Duration::from_millis(200),
 };
+
+/// The power service's socket, at `power` in the machine's directory.
+pub(crate) enum Socket {
+    /// Nothing the machine lays there: none, until the test puts one
+    /// there itself.
+    Left,
+    /// Bound and listening, as systemd holds it from `sockets.target` on,
+    /// no service started on it yet: in [`Machine::held`].
+    Held,
+    /// The power service played on it.
+    Served,
+}
 
 /// The person the daemon acts for.
 pub(crate) const UID: u32 = 1000;
@@ -54,8 +70,8 @@ pub(crate) struct Setup {
     pub(crate) said: Said,
     /// What the compositor offers.
     pub(crate) offered: Offered,
-    /// Whether the power service is there at the start.
-    pub(crate) power: bool,
+    /// The power service's socket at the start.
+    pub(crate) power: Socket,
     /// Whether a notification server is there.
     pub(crate) notifications: bool,
     /// The backlights: name, type, maximum and level of each.
@@ -73,7 +89,22 @@ pub(crate) struct Setup {
     /// directory, its callers' control groups read under [`PROCESSES`]
     /// there.
     pub(crate) bluetooth: bool,
+    /// The sound server.
+    pub(crate) sound: Sounding,
 }
+
+/// The sound server of a machine.
+pub(crate) enum Sounding {
+    /// No runtime directory names a place for it.
+    Unnamed,
+    /// Its place, [`SOUND`] in the machine's directory, holds none.
+    Absent,
+    /// One is played there, holding the graph.
+    Played(Graph),
+}
+
+/// Where the sound server listens, in the machine's directory.
+pub(crate) const SOUND: &str = "runtime/pulse/native";
 
 /// Where Bluetooth is served, in the machine's directory.
 pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";
@@ -94,7 +125,7 @@ impl Setup {
                 seat: true,
                 notifier: true,
             },
-            power: true,
+            power: Socket::Served,
             notifications: true,
             backlights: vec![("intel_backlight", "firmware", 1000, 505)],
             taken: false,
@@ -102,6 +133,7 @@ impl Setup {
             compositor_gone: false,
             watchdog: None,
             bluetooth: false,
+            sound: Sounding::Unnamed,
         }
     }
 }
@@ -120,6 +152,9 @@ pub(crate) struct Machine {
     pub(crate) notifications: Option<Service>,
     /// The power service, where it is there.
     pub(crate) power: Option<Power>,
+    /// The power service's socket as systemd holds it, no service started
+    /// on it, where the machine was laid out so ([`Socket::Held`]).
+    pub(crate) held: Option<UnixListener>,
     /// The compositor.
     pub(crate) compositor: Compositor,
     /// A client of the daemon on the session bus.
@@ -134,6 +169,10 @@ pub(crate) struct Machine {
     pub(crate) session: Bus,
     /// What the daemon told systemd, in order.
     pub(crate) told: Arc<Mutex<Vec<String>>>,
+    /// The sound server, where one is played.
+    pub(crate) sound: Option<Sound>,
+    /// How many rounds the daemon's loop has gone: one a wake.
+    pub(crate) rounds: Arc<AtomicUsize>,
 }
 
 /// systemd as a test plays it: what it is told kept, its watchdog the
@@ -150,6 +189,15 @@ impl Supervisor for Watching {
 
     fn watchdog(&self) -> Option<Duration> {
         self.watchdog
+    }
+}
+
+/// The daemon's thread's end, told to the journal's waits when dropped.
+struct Ending(Journal);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        self.0.end();
     }
 }
 
@@ -175,7 +223,23 @@ impl Machine {
         let systemd = logind::systemd(&system, &setup.said);
         let notifications = setup.notifications.then(|| notification_server(&session));
         let power_place = directory.path().join("power");
-        let power = setup.power.then(|| Power::start(&power_place));
+        let (power, held) = match setup.power {
+            Socket::Left => (None, None),
+            Socket::Held => (
+                None,
+                Some(UnixListener::bind(&power_place).expect("the power service's socket")),
+            ),
+            Socket::Served => (Some(Power::start(&power_place)), None),
+        };
+        let sound_place = directory.path().join(SOUND);
+        let (sound_named, sound) = match setup.sound {
+            Sounding::Unnamed => (None, None),
+            Sounding::Absent => (Some(sound_place), None),
+            Sounding::Played(graph) => (
+                Some(sound_place.clone()),
+                Some(Sound::start(&sound_place, graph)),
+            ),
+        };
         let (compositor, stream) = Compositor::start(setup.offered);
         if setup.compositor_gone {
             compositor.order(Order::End);
@@ -201,20 +265,27 @@ impl Machine {
                 socket: directory.path().join(BLUETOOTH),
                 processes: directory.path().join(PROCESSES),
             }),
+            sound: sound_named,
             uid: UID,
         };
         let journal = Journal::default();
         let told = Arc::new(Mutex::new(Vec::new()));
+        let rounds = Arc::new(AtomicUsize::new(0));
         let daemon = {
+            let rounds = Arc::clone(&rounds);
             let mut journal = journal.clone();
             let mut watching = Watching {
                 told: Arc::clone(&told),
                 watchdog: setup.watchdog,
             };
             std::thread::spawn(move || {
+                // Told to every wait on the journal as the thread ends,
+                // with an error, a panic or none.
+                let _ending = Ending(journal.clone());
                 let mut daemon = Daemon::start(places, PACE, &mut journal)?;
                 loop {
                     daemon.serve_once(&mut journal, &mut watching)?;
+                    rounds.fetch_add(1, Ordering::Relaxed);
                 }
             })
         };
@@ -225,6 +296,7 @@ impl Machine {
             losses,
             notifications,
             power,
+            held,
             compositor,
             client,
             directory,
@@ -232,16 +304,60 @@ impl Machine {
             system,
             session,
             told,
+            sound,
+            rounds,
         }
     }
 
-    /// The machine laid out as `setup` says, its daemon serving.
+    /// The machine laid out as `setup` says, its daemon serving. Where it
+    /// did not come to serve, the failure says all the daemon said, and
+    /// why its thread ended -- its error, or its panic -- or, where it still
+    /// runs, every call logind, systemd and the notification server were
+    /// asked and answered, in order, and the idle notifications the
+    /// compositor was asked for. The bus's own calls (`AddMatch`,
+    /// `GetNameOwner`, `RequestName`) no stand-in answers, and none is
+    /// listed.
     pub(crate) fn serving(setup: Setup) -> Self {
-        let machine = Self::start(setup);
-        machine
+        let mut machine = Self::start(setup);
+        match machine
             .journal
-            .awaited("serving de.ts13.atomos.SettingsDaemon");
-        machine
+            .said_unless_ended("serving de.ts13.atomos.SettingsDaemon")
+        {
+            Outcome::Said => machine,
+            Outcome::Ended => {
+                let daemon = machine.daemon.take().expect("the daemon ran");
+                let why = match daemon.join() {
+                    Ok(Err(error)) => format!("with {}", atomos_error::said(&error)),
+                    Ok(Ok(never)) => match never {},
+                    Err(panic) => format!(
+                        "by a panic: {}",
+                        panic
+                            .downcast_ref::<String>()
+                            .map(String::as_str)
+                            .or_else(|| panic.downcast_ref::<&str>().copied())
+                            .unwrap_or("of no words")
+                    ),
+                };
+                panic!(
+                    "the daemon ended before it served, {why}; all it said: {}",
+                    machine.journal.text()
+                )
+            }
+            Outcome::Running => panic!(
+                "the daemon still runs and has not served within {:?}; all it said: {}; \
+                 logind was asked {:?}, systemd {:?}, the notification server {:?}; the \
+                 compositor was asked for idle notifications of {:?} ms",
+                Timeout::Answer.duration(),
+                machine.journal.text(),
+                members(&machine.logind.calls()),
+                members(&machine.systemd.calls()),
+                machine
+                    .notifications
+                    .as_ref()
+                    .map(|server| members(&server.calls())),
+                machine.compositor.asked()
+            ),
+        }
     }
 
     /// Why the daemon ended, waited for.
@@ -360,4 +476,9 @@ fn notification_server(bus: &Bus) -> Service {
         };
         vec![answer(call, body)]
     })
+}
+
+/// The members of `calls`, in order.
+fn members(calls: &[Call]) -> Vec<String> {
+    calls.iter().map(|call| call.member.clone()).collect()
 }

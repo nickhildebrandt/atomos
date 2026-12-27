@@ -707,12 +707,12 @@ pub(crate) fn shell_error(wm_base: &XdgWmBase, error: xdg_wm_base::Error, why: &
 #[macro_export]
 macro_rules! delegate_xdg_shell {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: ()] => $crate::xdg::XdgShellState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase: $crate::xdg::WmBaseData] => $crate::xdg::XdgShellState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_positioner::XdgPositioner: $crate::xdg::PositionerData] => $crate::xdg::XdgShellState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface: $crate::xdg::XdgSurfaceData] => $crate::xdg::XdgShellState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::XdgToplevel: $crate::xdg::ToplevelData] => $crate::xdg::XdgShellState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_shell::server::xdg_popup::XdgPopup: $crate::xdg::PopupData] => $crate::xdg::XdgShellState);
     };
 }
 

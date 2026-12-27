@@ -46,6 +46,7 @@ fn exercise(data: &[u8], project: &[Spanned<Variable>], shared: &Values) {
         "fuzz.atomos.yaml",
         &declared,
         std::path::Path::new("/nonexistent"),
+        None,
     ) else {
         return;
     };

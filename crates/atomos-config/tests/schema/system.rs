@@ -54,12 +54,19 @@ fn a_machine_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
 
 #[test]
 fn a_description_is_one_line() {
-    // It becomes a line of os-release: a newline in it would end that line and
-    // start another the file's readers take for a key of its own.
+    // It becomes a line of machine-info: a newline in it would end that line
+    // and start another the file's readers take for a key of its own, and
+    // the refusal says so.
     // As YAML spells them in double quotes.
     for bad in [r#""two\nlines""#, r#""a\ttab""#, r#""a\x7fdelete""#] {
         let invalid = expect_invalid(&format!("description: {bad}\n"));
         assert_eq!(invalid.field, "description", "for {bad:?}");
+        assert!(
+            invalid
+                .remedy
+                .contains("in machine-info; write it on one line"),
+            "for {bad:?}: {invalid:?}"
+        );
     }
     alone("description: 'Ben''s \"lab\" box, $5 a `month` \\o/'\n")
         .expect("anything printable is fine: it is escaped, not refused");

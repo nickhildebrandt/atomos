@@ -118,6 +118,41 @@ msgstr ""
 "Gabriel Brand\n"
 "Froschi"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
@@ -309,9 +344,6 @@ msgstr "Keine Schriftart gesetzt"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Den Arbeitsordner festlegen"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Neues Fenster"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -394,10 +414,6 @@ msgstr "Reiter"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Neuer Reiter"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Reiter schließen"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

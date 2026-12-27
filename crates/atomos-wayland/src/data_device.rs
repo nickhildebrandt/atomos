@@ -278,6 +278,13 @@ impl Protocol for Clipboard {
         source.cancelled();
     }
 
+    /// From version 3, as wayland.xml has it: an older source is told
+    /// `cancelled` "only ... if the data source was replaced by another",
+    /// and so is told nothing of a refusal, as of a drag's end (`cancel`).
+    fn refused(source: &WlDataSource) {
+        cancel(Some(source));
+    }
+
     fn offers(source: &WlDataSource, mime_type: &str) -> bool {
         source
             .data::<DataSourceData>()
@@ -1026,11 +1033,11 @@ fn is_drag_source(source: &WlDataSource) -> bool {
 #[macro_export]
 macro_rules! delegate_data_device {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager: ()] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_source::WlDataSource: $crate::data_device::DataSourceData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice: $crate::data_device::DataDeviceData] => $crate::data_device::DataDeviceState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_data_offer::WlDataOffer: $crate::data_device::DataOfferData] => $crate::data_device::DataDeviceState);
     };
 }
 

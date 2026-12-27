@@ -79,8 +79,8 @@ msgstr "Geçersiz Karakterler Algılandı"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kodlama dönüştürme hatası vardı, bu nedenle yedek karakter kullanıldı."
 
-msgid "Change _Encoding…"
-msgstr "_Kodlamayı Değiştir…"
+msgid "Change _Encoding"
+msgstr "_Kodlamayı Değiştir"
 
 msgid "File Has Changed on Disk"
 msgstr "Dosya Diskte Değiştirildi"
@@ -97,8 +97,8 @@ msgstr "Belge Geri Yüklendi"
 msgid "Unsaved document has been restored."
 msgstr "Kaydedilmemiş belge geri yüklendi."
 
-msgid "Save _As…"
-msgstr "Farklı _Kaydet…"
+msgid "Save _As"
+msgstr "Farklı _Kaydet"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Taslak Değişiklikler Geri Yüklendi"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Belgedeki kaydedilmemiş değişiklikler geri yüklendi."
 
-msgid "_Discard…"
-msgstr "_Gözden Çıkar…"
+msgid "_Discard"
+msgstr "_Gözden Çıkar"
 
-msgid "_Save…"
-msgstr "_Kaydet…"
+msgid "_Save"
+msgstr "_Kaydet"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Yalnızca Tüm _Sözcüğü Eşleştir"
 msgid "Clear Entry"
 msgstr "Girdiyi Temizle"
 
-msgid "Open a Document"
-msgstr "Belge Aç"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Yeni belge oluştur (Ctrl+N) ya da var olan belgeyi aç (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Yeni Boş Dosya"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Ana Menü"
 msgid "Document Properties"
 msgstr "Belge Özellikleri"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Belge Aç"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Yeni belge oluştur (Ctrl+N) ya da var olan belgeyi aç (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Yeni Boş Dosya"
+
 msgid "_New Window"
 msgstr "_Yeni Pencere"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Kaydet"
+msgid "_Discard Changes"
+msgstr "Değişiklikleri _Gözden Çıkar"
 
-msgid "_Discard Changes…"
-msgstr "Değişiklikleri _Gözden Çıkar…"
+msgid "_Find/Replace"
+msgstr "_Bul/Değiştir"
 
-msgid "_Find/Replace…"
-msgstr "_Bul/Değiştir…"
-
-msgid "_Print…"
-msgstr "_Yazdır…"
+msgid "_Print"
+msgstr "_Yazdır"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -347,6 +347,41 @@ msgstr ""
 "Emin Tufan Çetin <etcetin@gmail.com>\n"
 "Hasan Merkit <hasanmerkit@outlook.com>\n"
 "Mehmet Kerem Gökcek <mehmetkeremgokcek654@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayollarını göster"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Belgeyi kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
 
 msgid "_Preferences"
 msgstr ""
@@ -563,9 +598,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Sürüm bilgisini yazdır ve çık"
-
 msgid "Reset Zoom"
 msgstr "Yakınlaştırmayı Sıfırla"
 
@@ -663,9 +695,6 @@ msgstr "İ_ptal"
 msgid "_Clear All"
 msgstr "Tümünü _Temizle"
 
-msgid "_Discard"
-msgstr "_Gözden Çıkar"
-
 msgid "_Discard All"
 msgstr "Tümünü _Gözden Çıkar"
 
@@ -691,10 +720,6 @@ msgstr "Belge açmak için göz at"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Belgeyi kapat"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -759,10 +784,6 @@ msgstr "Adıyla dosya bul"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Bul/Değiştir"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +862,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Son komutu yinele"
 
@@ -891,18 +908,6 @@ msgstr "Geçerli satırı seç"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seçimler"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yardımı göster"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Klavye kısayollarını göster"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Tercihleri göster"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Display;
-use atomos_testkit::qemu::{Machine, Workspace, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
@@ -64,6 +64,9 @@ pub(crate) struct Kiosk {
     root: PathBuf,
     /// Where its files are.
     at: PathBuf,
+    /// The proof that the machine's claims were told before the value was
+    /// made, as one of them restarts the session: held, never read.
+    _told: ClaimsTold,
 }
 
 impl Kiosk {
@@ -116,10 +119,22 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
     let (machine, port) = with_ssh_forwarded(|intranet| {
         kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::for_screen(true), intranet)
     });
+<<<<<<< 0f483eae02
     reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     it_handed_over(&said);
 
+||||||| 9cf6fc58702b
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Timeout::Boot.duration(),
+    ));
+    it_handed_over(&said);
+
+=======
+    let told = machine.claims_told();
+    it_handed_over(&plain(told.said()));
+>>>>>>> caa90019f4
     let kiosk = Kiosk {
         machine,
         _world: world,
@@ -127,6 +142,7 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
         port,
         root: at.join("keys/ssh-root"),
         at: kiosk_at.clone(),
+        _told: told,
     };
     // Root asked once sshd is ready, and the kiosk running, each as the
     // machine says it on its console: its unit started, logind's session of

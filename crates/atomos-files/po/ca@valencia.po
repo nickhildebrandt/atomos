@@ -64,8 +64,8 @@ msgstr "_Retalla"
 msgid "_Copy"
 msgstr "_Copia"
 
-msgid "Rena_me…"
-msgstr "_Canvia el nom…"
+msgid "Rena_me"
+msgstr "_Canvia el nom"
 
 msgid "Mo_ve to Trash"
 msgstr "Mo_u a la paperera"
@@ -73,8 +73,8 @@ msgstr "Mo_u a la paperera"
 msgid "_Restore From Trash"
 msgstr "_Restaura des de la paperera"
 
-msgid "_Delete Permanently…"
-msgstr "_Suprimeix definitivament…"
+msgid "_Delete Permanently"
+msgstr "_Suprimeix definitivament"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Carpeta nova…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "_Carpeta nova"
 
 msgid "_Paste"
 msgstr "_Enganxa"
@@ -91,8 +97,8 @@ msgstr "_Enganxa"
 msgid "Select _All"
 msgstr "Selecciona-ho _tot"
 
-msgid "Empty _Trash…"
-msgstr "Buida la _paperera…"
+msgid "Empty _Trash"
+msgstr "Buida la _paperera"
 
 msgid "Files"
 msgstr "Fitxers"
@@ -118,8 +124,11 @@ msgstr "Visualització de llista"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Buida la paperera…"
+msgid "_Empty Trash"
+msgstr "_Buida la paperera"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Visualització de contingut"
@@ -148,6 +157,41 @@ msgstr ""
 "Jordi Mas i Hernàndez <jmas@softcatala.org>\n"
 "Victor Dargallo <victordargallo@disroot.org>\n"
 "Xavi Ivars <xavi.ivars@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Mostra la versió del programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra o la pestanya"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ix"
 
 msgid "_Preferences"
 msgstr "_Preferències"
@@ -254,9 +298,6 @@ msgstr "Organitzeu i accediu a fitxers"
 
 msgid "_About Files"
 msgstr "_Quant al Fitxers"
-
-msgid "Show the version of the program."
-msgstr "Mostra la versió del programa."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -439,9 +480,6 @@ msgstr "Voleu buidar la paperera?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Se suprimiran de forma permanent tots els elements de la paperera"
 
-msgid "Empty _Trash"
-msgstr "Buida la _paperera"
-
 msgid "Emptying Trash"
 msgstr "S'està buidant la paperera"
 
@@ -462,9 +500,64 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicació"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -589,26 +682,6 @@ msgstr "Cerca a la carpeta actual"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Finestra nova"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Tanca la finestra o la pestanya"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Dreceres"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostra l'ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ix"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Els noms de fitxers no poden contindre «/»"

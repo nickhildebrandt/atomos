@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Файлдар саны"
 
-msgid "_New Archive…"
-msgstr "Жаң_а архив…"
+msgid "_New Archive"
+msgstr "Жаң_а архив"
 
-msgid "_Open…"
-msgstr "_Ашу…"
+msgid "_Open"
+msgstr "_Ашу"
 
-msgid "_Save As…"
-msgstr "Қ_алайша сақтау…"
+msgid "_Save As"
+msgstr "Қ_алайша сақтау"
 
 msgid "_Test Integrity"
 msgstr "Бү_тіндігін тексеру"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Ашу"
 
-msgid "_Open With…"
-msgstr "_Көмегімен ашу…"
+msgid "_Open With"
+msgstr "_Көмегімен ашу"
 
 msgid "Open _Item Location"
 msgstr "Нә_рсе орналасуын ашу"
 
-msgid "_Extract…"
-msgstr "_Тарқату…"
-
-msgid "_Rename…"
-msgstr "Атын ауысты_ру…"
+msgid "_Rename"
+msgstr "Атын ауысты_ру"
 
 msgid "Main Menu"
 msgstr "Басты мәзір"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Файлдарды тарқату"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Тарқату…"
+msgid "_Extract"
+msgstr "_Тарқату"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
+
+msgid "Print version information and exit"
+msgstr "Нұсқасын көрсету"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
 
 msgid "_Preferences"
 msgstr ""
@@ -344,9 +376,6 @@ msgstr "Мақсат бумасын растауды сұрамай жасау"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Әрекеттің аяқталғаны жөнінде хабарлау үшін хабарлама жүйесін қолдану"
-
-msgid "Show version"
-msgstr "Нұсқасын көрсету"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -542,9 +571,6 @@ msgstr "Жаңа фа_йл аты:"
 msgid "_New folder name:"
 msgstr "Жаңа бу_ма аты:"
 
-msgid "_Rename"
-msgstr "Атын ауысты_ру"
-
 msgid "Save"
 msgstr "Сақтау"
 
@@ -649,26 +675,6 @@ msgstr "_Архивті ашу"
 
 msgid "Archive not found"
 msgstr "Архив табылмады"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Пернетақта жарлықтары"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Терезені жабу"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Archive"

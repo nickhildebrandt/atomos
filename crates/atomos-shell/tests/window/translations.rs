@@ -12,14 +12,13 @@ use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::translations;
-use atomos_shell::application;
 use atomos_shell::close_dialog::CloseDialog;
 use atomos_shell::messages::DOMAIN;
 use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
 
 use crate::panel::{clock, menu_window, opened, panel};
-use crate::{looks, registered, said, state, test, texts, told, until, window};
+use crate::{looks, registered, said, state, test, texts, told, until_undrained, window};
 
 pub(crate) fn translations_tests() -> Vec<Test> {
     vec![test(
@@ -42,7 +41,6 @@ fn the_shell_in_german() {
         &mut client,
         vec![
             window(1, "test.atomos.Files", "Pers\u{f6}nlicher Ordner", 0),
-            crate::slot(1, 300, 160, 420, 280),
             Event::Workspaces {
                 count: 2,
                 active: 0,
@@ -50,14 +48,14 @@ fn the_shell_in_german() {
             Event::Overview { shown: 1 },
         ],
     );
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     assert_eq!(
         overview.search().placeholder_text().as_deref(),
         Some("Suchbegriff eingeben")
     );
     looks(&overview, "overview-de");
     overview.search().set_text("zzzz");
-    until("no results", || state.no_results());
+    until_undrained("no results", || state.no_results());
     assert!(texts(&overview).contains(&"Keine Ergebnisse".to_owned()));
     overview.destroy();
     // The close dialog in gnome-shell's German.
@@ -100,7 +98,7 @@ fn the_shell_in_german() {
     let model = crate::quick_settings::followed(&settings_state);
     let (window, menu) = crate::quick_settings::quick_settings_window(&model, &settings_state);
     menu.set_submenu(atomos_shell_model::quick_settings::Item::System, true);
-    until("the power menu revealed", || {
+    until_undrained("the power menu revealed", || {
         menu.submenu_of(atomos_shell_model::quick_settings::Item::System)
             .is_some_and(|(_, power)| power.is_child_revealed())
     });
@@ -110,9 +108,15 @@ fn the_shell_in_german() {
     drop(owners);
     // A directory GLib cannot take is said, and the messages stay as they
     // were bound.
-    application::translate_from(Path::new("in\0valid"));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new("in\0valid"),
+    );
     assert_eq!(overview_placeholder(), "Suchbegriff eingeben");
-    application::translate_from(Path::new(LOCALE_DIRECTORY));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_shell::messages::DOMAIN,
+        Path::new(LOCALE_DIRECTORY),
+    );
 }
 
 /// The search's placeholder in the language bound now.

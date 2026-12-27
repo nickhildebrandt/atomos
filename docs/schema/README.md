@@ -87,9 +87,19 @@ is reached by naming the network it reaches into (Q-336).
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required wherever something needs a vault -- a secret referenced, the host key of SSH beside a pool, an encrypted pool's key, the backup's keys, a WireGuard tunnel's end, a link, the internal CA's certificates, the receiver's key of a machine versions are pushed to -- and without a default: which way decides who can open the machine's secrets. Refused where nothing is kept in it ([how the vault opens](#how-the-vault-opens)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+<<<<<<< 0f483eae02
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`, or `report`, the file a person's suite writes, each of its cases a result of its own), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` \| `test_world` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation, `vm` for a virtual machine's disk, and `test_world` for a machine of the project's test world alone, which `atomos test` boots and nothing delivers ([machines of the test world alone](#machines-of-the-test-world-alone)); whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
+||||||| 9cf6fc58702b
+| `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
+=======
+| `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares; every application of the atomos Desktop, or those `applications` names alone, or every one but those `without` names. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
+>>>>>>> caa90019f4
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests, until `for: guests` names one -- and one kept apart that the machine takes its address on by DHCP or from a session -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
 | `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; `digest`, the digest of the facts it answers, as the refusal of the finding says it to copy -- required of every finding of the configuration, which an acknowledgement without one answers nothing of; `expires`, its last day where it has one; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
 
@@ -779,6 +789,48 @@ holds a written minimum -- every account's password is locked, and nothing
 sets one -- so a `passwords` block is the held finding
 `unbuilt-password-policy`, acknowledged once in the project's file.
 
+## Roles: what people may use, never who they are
+
+```yaml
+# atomos.project.yaml
+roles:
+  - name: household
+    description: The people who run the house's automation
+  - name: accounting
+```
+
+A role is what the project's people may use, declared once in the
+project's file (Q-356): permissions arise only in configuration, so a role
+is written here and checked with everything else. Who holds it is not: the
+organisation's people and their groups are runtime data (Q-356, Q-392),
+and a person is to hold a role because atomos Identity assigns it to a
+group the person is in, at run time through the management API, recorded
+in the ledger (Q-354; roadmap M6.10). An Identity group permits nothing of
+its own and is never written in a file -- nor is it the `groups` of an
+account a machine declares, which are the machine's Unix groups.
+
+Each role has a `name`, once in the project, by [the grammar of
+names](rules.md#names) and by none of the administrators' rights' words:
+those are the control plane's, atomos's own and the signed administrator
+list's (Q-482, Q-392), and a role is the operational plane's. A
+`description`, one line, says what the role is for to whoever assigns it.
+A machine's file that writes `roles` is refused at the key.
+
+What a role permits is written with it, each kind of thing as its block is
+built: dashboards and an application's data, metrics and logs (the owner,
+2026-12-22; roadmap M7.6), printing (M12.2), a person's SSH access with
+the key Identity holds for them (decision 0096). No role ever permits root
+or a network: elevation is the administrator list's alone, and a device's
+network follows from its certificate or its port -- what a port or a RADIUS
+answer gives a device is its class (Q-487), never a role. How the permissions of
+several roles add up is one rule for every kind ([the
+rules](rules.md#roles-and-groups)).
+
+Until a kind is built and Identity assigns roles, a role is its name alone
+and nothing holds it, so a `roles` block is the held finding
+[`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
+project's file.
+
 ## Why the output block sits last
 
 It is the last thing you want to know when reading a file: first what the system
@@ -945,9 +997,11 @@ and its default: the place a field is looked up, not a design to copy. Its
 [`reference.atomos.yaml`](reference/reference.atomos.yaml) is one machine
 with every field one machine can have; what excludes one of those -- a
 virtual machine's disk, a program on a kiosk in place of a page, DynDNS by
-DNS UPDATE, a way out chosen among several -- is on
-[`branch.atomos.yaml`](reference/branch.atomos.yaml) and
-[`desk.atomos.yaml`](reference/desk.atomos.yaml), and the project's own
+DNS UPDATE, a way out chosen among several, the applications a desktop
+leaves out against the ones it takes -- is on
+[`branch.atomos.yaml`](reference/branch.atomos.yaml),
+[`desk.atomos.yaml`](reference/desk.atomos.yaml) and
+[`lab.atomos.yaml`](reference/lab.atomos.yaml), and the project's own
 fields, the administrators' signed list among them, in its project file.
 
 A test walks the schema's types as the reader reads a file -- through serde,
@@ -1079,8 +1133,9 @@ module](../modules/desktop.md)):
 
 - **The atomos Desktop**: the person's session at boot, on the first
   console -- the compositor under the baseline every unit carries, its
-  devices handed over by logind alone -- and every app of the kit in it,
-  with their libraries, entries, icons, catalogues and settings schemas.
+  devices handed over by logind alone, and the Settings -- and its
+  applications, with their libraries, entries, icons, catalogues and
+  settings schemas.
   The build takes the desktop's own programs from beside the `atomos` that
   runs it, where a release puts them, or from `--desktop`.
 - **The atomos Manual**, built as HTML with its own offline search, at
@@ -1093,13 +1148,39 @@ module](../modules/desktop.md)):
   `/usr/share/applications/mimeapps.list`, where a person's own choice in
   their `~/.config/mimeapps.list` still comes first.
 
+**Which applications** is the block's one choice, and it need not be
+written: the default is the best there is, so a desktop takes every
+application, the atomos Desktop Utilities whole, and an application atomos
+adds later reaches it by itself. A machine that wants fewer says so one of
+two ways, never both:
+
+```yaml
+desktop:
+  users: [ben]
+  without: [text_editor]          # every application but the Text Editor
+```
+
+```yaml
+desktop:
+  users: [ben]
+  applications: [files, calculator]   # these alone; [] for the session alone
+```
+
+`without` leaves some out and takes everything else, a new application
+too; `applications` takes those it names and nothing more. Each is named by
+its program's name without `atomos-`, in `snake_case` as every value, and
+what an application needs comes with it and is never named: the Clocks
+bring the service that rings their alarms and the broker that wakes the
+machine for them, Files its thumbnailer. What the session itself is -- the
+compositor, the Secret Service, the Settings -- comes with every desktop.
+
 **Not beside a kiosk.** A kiosk is the machine's screen given to one page or
 one program; a desktop session is the screen given to people. The two are
 refused together, at `desktop`.
 
 The login screen, the shell and the apps' own confinement are rows of their
 own (M22.17, the shell's rows, M22.3); until they are built, the session
-opens without a login, and starts every app of the kit itself.
+opens without a login, and starts every app it carries itself.
 
 ## SSH, because it is the case everything else follows
 
@@ -1535,7 +1616,12 @@ one ZFS reads as a kind of device — `mirror`, `raidz`, `draid` or `spare`, or
 a name that begins with one, `log`, or `c` and a digit — which `zpool create`
 refuses. `encrypted: true` is `aes-256-gcm`, its key derived from the vault
 and loaded at boot, written nowhere, so a pool that says it needs a vault and
-a way it opens ([`storage`](../modules/storage.md)).
+a way it opens ([`storage`](../modules/storage.md)). A dataset at a person's
+home, or above it, is given to the person at every start -- but on an
+encrypted pool it is mounted after that, once the pool has its key, and the
+home stays root's until roadmap M6.39 gives it to them after the key: the
+held finding
+[`unbuilt-encrypted-home`](../warnings/unbuilt-encrypted-home.md).
 
 `external: true` lets a pool's members be on disks anybody can take out —
 USB, an SD card, Thunderbolt, FireWire — as a machine started from a stick,

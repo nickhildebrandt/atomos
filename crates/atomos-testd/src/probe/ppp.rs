@@ -94,7 +94,7 @@ fn attached(card: &str) -> Option<()> {
     let lookup = net::socket(AddressFamily::INET, SocketType::DGRAM, None).ok()?;
     let card_index = told(
         "card",
-        net::netdevice::name_to_index(&lookup, card),
+        atomos_syscall_process::netdevice::name_to_index(&lookup, card),
         u32::to_string,
     )?;
     let session = NonZeroU16::new(SESSION)?;
@@ -134,7 +134,7 @@ fn attached(card: &str) -> Option<()> {
     let interface = format!("ppp{}", unit.number());
     told(
         "interface",
-        net::netdevice::name_to_index(&lookup, &interface),
+        atomos_syscall_process::netdevice::name_to_index(&lookup, &interface),
         nothing,
     );
     told("connect-unit", ppp::connect(&channel, &unit), nothing)?;

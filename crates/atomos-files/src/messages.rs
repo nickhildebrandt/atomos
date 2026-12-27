@@ -14,6 +14,7 @@
 //! [`atomos_gettext::filled`] fills, the desktop's one way; a message with
 //! a placeholder says to its translator what it stands for ([`note`]).
 
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_files_model::messages::Text;
 use atomos_gettext::Message;
@@ -27,6 +28,56 @@ pub const MORE_ACTIONS: Message = Message::new("More Actio_ns");
 /// A file action the app did not run, or Files did not hand it.
 pub const COULD_NOT_RUN: Message = Message::new("Could not run “%s”");
 
+// Earlier versions of a file (roadmap M22.23): new in the port, which
+// GNOME Files has no such feature of.
+
+/// The title of the dialog of a file's or a folder's earlier versions.
+pub const EARLIER_VERSIONS: Message = Message::new("Earlier Versions");
+/// The dialog's page where no earlier version is shown.
+pub const NO_EARLIER_VERSIONS: Message = Message::new("No Earlier Versions");
+/// Since when versions are kept, `%s` the day and time of the oldest
+/// snapshot.
+pub const KEPT_FROM: Message = Message::new("Earlier versions are kept from %s.");
+/// A dataset that has no snapshot: said so, and nothing promised -- a
+/// machine whose backup goes to no hub takes none (Q-697).
+pub const NONE_KEPT: Message = Message::new("No earlier versions have been kept here so far.");
+/// A place on a file system or a dataset whose snapshots are not kept.
+pub const NOT_KEPT_HERE: Message = Message::new("Earlier versions are not kept here.");
+/// A place on a dataset that is not the person's own.
+pub const NOT_YOURS: Message = Message::new("Earlier versions are shown only of your own files.");
+/// A place that is an earlier version itself.
+pub const A_VERSION_ITSELF: Message =
+    Message::new("This is an earlier version. Its own earlier versions are shown where it is now.");
+/// Versions not shown since they were not the person's to read when they
+/// were kept, `%d` their count.
+pub const WITHHELD: Message = Message::counted(
+    "%d earlier version is not shown: it was not yours to read then.",
+    "%d earlier versions are not shown: they were not yours to read then.",
+);
+/// The versions could not be read.
+pub const VERSIONS_UNREAD: Message = Message::new("The earlier versions could not be read.");
+/// A version's button that copies it beside the file now: no access key,
+/// which every row would repeat.
+pub const RESTORE: Label = Label::new("Restore");
+/// [`RESTORE`]'s name for assistive technology, `%s` the day and time the
+/// version was kept.
+pub const RESTORE_VERSION: Message = Message::new("Restore the version of %s");
+/// A version's button that puts the file now in the trash and the version
+/// in its place: no access key, which every row would repeat.
+pub const REPLACE: Label = Label::new("Replace");
+/// [`REPLACE`]'s name for assistive technology, `%s` the day and time the
+/// version was kept.
+pub const REPLACE_VERSION: Message = Message::new("Replace the file now with the version of %s");
+/// How many entries a folder's version held, `%d` their count.
+pub const ITEMS: Message = Message::counted("%d item", "%d items");
+/// The banner over an earlier version of a folder, `%s` the day and time
+/// it was kept.
+pub const AS_IT_WAS: Message =
+    Message::new("This folder as it was on %s. Its files are read-only.");
+/// What putting the file now in the trash and a version in its place is
+/// called while it runs, `%s` the file's name.
+pub const REPLACING: Message = Message::new("Replacing “%s” with an earlier version");
+
 /// The context of the shortcuts dialog's titles, as upstream gives them.
 const SHORTCUTS: &str = "shortcuts dialog";
 
@@ -35,10 +86,8 @@ pub const FILES: Message = Message::new("Files");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Access and organize files");
 /// The primary menu's item that shows the about dialog.
-pub const ABOUT: Message = Message::new("_About Files");
+pub const ABOUT: Label = Label::new("_About Files");
 
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Show the version of the program.");
 /// What the command line takes beside its options.
 pub const OPTION_URIS: Message = Message::new("[URI…]");
 
@@ -67,7 +116,7 @@ pub const NEW_FOLDER: Message = Message::new("New Folder");
 /// The New Folder dialog's entry.
 pub const FOLDER_NAME: Message = Message::new("_Folder Name");
 /// The New Folder dialog's button.
-pub const CREATE: Message = Message::new("_Create");
+pub const CREATE: Label = Label::new("_Create");
 /// The rename dialog's title, of a file.
 pub const RENAME_FILE: Message = Message::new("Rename File");
 /// The rename dialog's title, of a folder.
@@ -75,7 +124,7 @@ pub const RENAME_FOLDER: Message = Message::new("Rename Folder");
 /// The rename dialog's entry.
 pub const NEW_FILENAME: Message = Message::new("New Filename");
 /// The rename dialog's button.
-pub const RENAME: Message = Message::new("_Rename");
+pub const RENAME: Label = Label::new("_Rename");
 
 /// An empty folder.
 pub const FOLDER_EMPTY: Message = Message::new("Folder is Empty");
@@ -102,7 +151,7 @@ pub const UNSTARRED: Message = Message::new("“%s” unstarred");
 /// Several files unstarred, their toast.
 pub const UNSTARRED_COUNTED: Message = Message::counted("%d file unstarred", "%d files unstarred");
 /// A toast's button that undoes what it says.
-pub const UNDO: Message = Message::new("Undo");
+pub const UNDO: Label = Label::new("Undo");
 
 /// One file being copied, an operation's title.
 pub const COPYING: Message = Message::new("Copying “%s” to “%s”");
@@ -148,16 +197,16 @@ pub const PERMANENTLY_DELETE_COUNTED: Message = Message::counted(
 pub const CANNOT_BE_RESTORED: Message =
     Message::new("Permanently deleted items can not be restored");
 /// The answer that deletes.
-pub const DELETE: Message = Message::new("_Delete");
+pub const DELETE: Label = Label::new("_Delete");
 /// The answer that declines.
-pub const CANCEL: Message = Message::new("_Cancel");
+pub const CANCEL: Label = Label::new("_Cancel");
 /// The question before the trash is emptied.
 pub const EMPTY_TRASH_HEADING: Message = Message::new("Empty Trash?");
 /// What it says under it.
 pub const EMPTY_TRASH_BODY: Message =
     Message::new("All items in the Trash will be permanently deleted");
 /// The answer that empties the trash.
-pub const EMPTY_TRASH_RESPONSE: Message = Message::new("Empty _Trash");
+pub const EMPTY_TRASH_RESPONSE: Label = Label::new("Empty _Trash");
 /// The title of the operation that empties the trash.
 pub const EMPTYING_TRASH: Message = Message::new("Emptying Trash");
 /// The title of the operation that deletes a file, `%s`, for good.
@@ -167,8 +216,6 @@ pub const DELETING_COUNTED: Message = Message::counted("Deleting %'d file", "Del
 /// What is said where an operation's work ended unexpectedly (R12.2).
 pub const WORK_FAILED: Message = Message::new("The operation could not be finished.");
 
-/// The section of the shortcuts dialog of the app's own keys.
-pub const SECTION_APP: Message = Message::in_context(SHORTCUTS, "App");
 /// The section of the shortcuts dialog of actions on files.
 pub const SECTION_ACTIONS: Message = Message::in_context(SHORTCUTS, "Actions");
 /// The section of the shortcuts dialog of the view.
@@ -182,73 +229,77 @@ pub const SECTION_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
 /// The section of the shortcuts dialog of windows.
 pub const SECTION_WINDOWS: Message = Message::in_context(SHORTCUTS, "Windows & Tabs");
 /// Opening the selection.
-pub const SHORTCUT_OPEN: Message = Message::in_context(SHORTCUTS, "Open");
+pub const SHORTCUT_OPEN: Label = Label::in_context(SHORTCUTS, "Open");
 /// The context menu.
-pub const SHORTCUT_CONTEXT_MENU: Message = Message::in_context(SHORTCUTS, "Open Context Menu");
+pub const SHORTCUT_CONTEXT_MENU: Label = Label::in_context(SHORTCUTS, "Open Context Menu");
 /// A new folder.
-pub const SHORTCUT_NEW_FOLDER: Message = Message::in_context(SHORTCUTS, "Create Folder");
+pub const SHORTCUT_NEW_FOLDER: Label = Label::in_context(SHORTCUTS, "Create Folder");
 /// Cutting.
-pub const SHORTCUT_CUT: Message = Message::in_context(SHORTCUTS, "Cut");
+pub const SHORTCUT_CUT: Label = Label::in_context(SHORTCUTS, "Cut");
 /// Copying.
-pub const SHORTCUT_COPY: Message = Message::in_context(SHORTCUTS, "Copy");
+pub const SHORTCUT_COPY: Label = Label::in_context(SHORTCUTS, "Copy");
 /// Pasting.
-pub const SHORTCUT_PASTE: Message = Message::in_context(SHORTCUTS, "Paste");
+pub const SHORTCUT_PASTE: Label = Label::in_context(SHORTCUTS, "Paste");
 /// Renaming.
-pub const SHORTCUT_RENAME: Message = Message::in_context(SHORTCUTS, "Rename");
+pub const SHORTCUT_RENAME: Label = Label::in_context(SHORTCUTS, "Rename");
 /// Undoing.
-pub const SHORTCUT_UNDO: Message = Message::in_context(SHORTCUTS, "Undo");
+pub const SHORTCUT_UNDO: Label = Label::in_context(SHORTCUTS, "Undo");
 /// Redoing.
-pub const SHORTCUT_REDO: Message = Message::in_context(SHORTCUTS, "Redo");
+pub const SHORTCUT_REDO: Label = Label::in_context(SHORTCUTS, "Redo");
 /// Putting in the trash.
-pub const SHORTCUT_TRASH: Message = Message::in_context(SHORTCUTS, "Move to Trash");
+pub const SHORTCUT_TRASH: Label = Label::in_context(SHORTCUTS, "Move to Trash");
 /// The list view.
-pub const SHORTCUT_LIST: Message = Message::in_context(SHORTCUTS, "List View");
+pub const SHORTCUT_LIST: Label = Label::in_context(SHORTCUTS, "List View");
 /// The grid view.
-pub const SHORTCUT_GRID: Message = Message::in_context(SHORTCUTS, "Grid View");
+pub const SHORTCUT_GRID: Label = Label::in_context(SHORTCUTS, "Grid View");
 /// Reading the folder again.
-pub const SHORTCUT_REFRESH: Message = Message::in_context(SHORTCUTS, "Refresh View");
+pub const SHORTCUT_REFRESH: Label = Label::in_context(SHORTCUTS, "Refresh View");
 /// Hidden files.
-pub const SHORTCUT_HIDDEN: Message = Message::in_context(SHORTCUTS, "Show/Hide Hidden Files");
+pub const SHORTCUT_HIDDEN: Label = Label::in_context(SHORTCUTS, "Show/Hide Hidden Files");
 /// The sidebar.
-pub const SHORTCUT_SIDEBAR: Message = Message::in_context(SHORTCUTS, "Show/Hide Sidebar");
+pub const SHORTCUT_SIDEBAR: Label = Label::in_context(SHORTCUTS, "Show/Hide Sidebar");
 /// Selecting all.
-pub const SHORTCUT_SELECT_ALL: Message = Message::in_context(SHORTCUTS, "Select All");
+pub const SHORTCUT_SELECT_ALL: Label = Label::in_context(SHORTCUTS, "Select All");
 /// Back.
-pub const SHORTCUT_BACK: Message = Message::in_context(SHORTCUTS, "Go Back");
+pub const SHORTCUT_BACK: Label = Label::in_context(SHORTCUTS, "Go Back");
 /// Forward.
-pub const SHORTCUT_FORWARD: Message = Message::in_context(SHORTCUTS, "Go Forward");
+pub const SHORTCUT_FORWARD: Label = Label::in_context(SHORTCUTS, "Go Forward");
 /// Up.
-pub const SHORTCUT_UP: Message = Message::in_context(SHORTCUTS, "Go Up");
+pub const SHORTCUT_UP: Label = Label::in_context(SHORTCUTS, "Go Up");
 /// Home.
-pub const SHORTCUT_HOME: Message = Message::in_context(SHORTCUTS, "Go to Home Folder");
+pub const SHORTCUT_HOME: Label = Label::in_context(SHORTCUTS, "Go to Home Folder");
 /// The location entry.
-pub const SHORTCUT_LOCATION: Message = Message::in_context(SHORTCUTS, "Enter Location");
+pub const SHORTCUT_LOCATION: Label = Label::in_context(SHORTCUTS, "Enter Location");
 /// The location entry at the root.
-pub const SHORTCUT_ROOT: Message =
-    Message::in_context(SHORTCUTS, "Location Bar With Root Location");
+pub const SHORTCUT_ROOT: Label = Label::in_context(SHORTCUTS, "Location Bar With Root Location");
 /// The location entry at home.
-pub const SHORTCUT_TILDE: Message =
-    Message::in_context(SHORTCUTS, "Location Bar With Home Location");
+pub const SHORTCUT_TILDE: Label = Label::in_context(SHORTCUTS, "Location Bar With Home Location");
 /// Searching the folder.
-pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search Current Folder");
+pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search Current Folder");
 /// A new window.
-pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
-/// Closing the window.
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window or Tab");
-/// The shortcuts dialog.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Shortcuts");
-/// Help.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// Quitting.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
-/// The primary menu, a title the port adds: upstream's dialog lists no
-/// key for it.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
+pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
+
+/// Every label of the program's own -- a button's, a dialog's response,
+/// a menu's entry, a toast's or a banner's button -- marked so in its
+/// translations, whose catalogues end it in no ellipsis in any language
+/// (the desktop's rulebook, R23.6); the shortcuts' names are
+/// [`crate::application::PROGRAM`]'s.
+pub const LABELS: [Label; 9] = [
+    ABOUT,
+    CANCEL,
+    UNDO,
+    CREATE,
+    RENAME,
+    DELETE,
+    EMPTY_TRASH_RESPONSE,
+    RESTORE,
+    REPLACE,
+];
 
 /// Every message of the program's own code, for the template.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    [places(), states(), work(), shortcuts()].concat()
+    [places(), states(), work(), versions(), shortcuts()].concat()
 }
 
 /// The program's names and its places.
@@ -256,8 +307,7 @@ fn places() -> Vec<Message> {
     vec![
         FILES,
         SUMMARY,
-        ABOUT,
-        OPTION_VERSION,
+        ABOUT.message(),
         OPTION_URIS,
         HOME,
         HOME_TOOLTIP,
@@ -270,11 +320,11 @@ fn places() -> Vec<Message> {
         COMPUTER,
         NEW_FOLDER,
         FOLDER_NAME,
-        CREATE,
+        CREATE.message(),
         RENAME_FILE,
         RENAME_FOLDER,
         NEW_FILENAME,
-        RENAME,
+        RENAME.message(),
     ]
 }
 
@@ -298,7 +348,7 @@ fn work() -> Vec<Message> {
         MOVED_TO_TRASH_COUNTED,
         UNSTARRED,
         UNSTARRED_COUNTED,
-        UNDO,
+        UNDO.message(),
         COPYING,
         COPYING_COUNTED,
         MOVING,
@@ -317,11 +367,11 @@ fn work() -> Vec<Message> {
         PERMANENTLY_DELETE,
         PERMANENTLY_DELETE_COUNTED,
         CANNOT_BE_RESTORED,
-        DELETE,
-        CANCEL,
+        DELETE.message(),
+        CANCEL.message(),
         EMPTY_TRASH_HEADING,
         EMPTY_TRASH_BODY,
-        EMPTY_TRASH_RESPONSE,
+        EMPTY_TRASH_RESPONSE.message(),
         EMPTYING_TRASH,
         DELETING,
         DELETING_COUNTED,
@@ -330,46 +380,62 @@ fn work() -> Vec<Message> {
     ]
 }
 
+/// What the earlier versions say.
+fn versions() -> Vec<Message> {
+    vec![
+        EARLIER_VERSIONS,
+        NO_EARLIER_VERSIONS,
+        KEPT_FROM,
+        NONE_KEPT,
+        NOT_KEPT_HERE,
+        NOT_YOURS,
+        A_VERSION_ITSELF,
+        WITHHELD,
+        VERSIONS_UNREAD,
+        RESTORE.message(),
+        RESTORE_VERSION,
+        REPLACE.message(),
+        REPLACE_VERSION,
+        ITEMS,
+        AS_IT_WAS,
+        REPLACING,
+    ]
+}
+
 /// The shortcuts dialog's sections and titles.
 fn shortcuts() -> Vec<Message> {
     vec![
-        SECTION_APP,
         SECTION_ACTIONS,
         SECTION_VIEW,
         SECTION_SELECT,
         SECTION_NAVIGATION,
         SECTION_SEARCH,
         SECTION_WINDOWS,
-        SHORTCUT_OPEN,
-        SHORTCUT_CONTEXT_MENU,
-        SHORTCUT_NEW_FOLDER,
-        SHORTCUT_CUT,
-        SHORTCUT_COPY,
-        SHORTCUT_PASTE,
-        SHORTCUT_RENAME,
-        SHORTCUT_UNDO,
-        SHORTCUT_REDO,
-        SHORTCUT_TRASH,
-        SHORTCUT_LIST,
-        SHORTCUT_GRID,
-        SHORTCUT_REFRESH,
-        SHORTCUT_HIDDEN,
-        SHORTCUT_SIDEBAR,
-        SHORTCUT_SELECT_ALL,
-        SHORTCUT_BACK,
-        SHORTCUT_FORWARD,
-        SHORTCUT_UP,
-        SHORTCUT_HOME,
-        SHORTCUT_LOCATION,
-        SHORTCUT_ROOT,
-        SHORTCUT_TILDE,
-        SHORTCUT_SEARCH,
-        SHORTCUT_NEW_WINDOW,
-        SHORTCUT_CLOSE,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_HELP,
-        SHORTCUT_QUIT,
-        SHORTCUT_MENU,
+        SHORTCUT_OPEN.message(),
+        SHORTCUT_CONTEXT_MENU.message(),
+        SHORTCUT_NEW_FOLDER.message(),
+        SHORTCUT_CUT.message(),
+        SHORTCUT_COPY.message(),
+        SHORTCUT_PASTE.message(),
+        SHORTCUT_RENAME.message(),
+        SHORTCUT_UNDO.message(),
+        SHORTCUT_REDO.message(),
+        SHORTCUT_TRASH.message(),
+        SHORTCUT_LIST.message(),
+        SHORTCUT_GRID.message(),
+        SHORTCUT_REFRESH.message(),
+        SHORTCUT_HIDDEN.message(),
+        SHORTCUT_SIDEBAR.message(),
+        SHORTCUT_SELECT_ALL.message(),
+        SHORTCUT_BACK.message(),
+        SHORTCUT_FORWARD.message(),
+        SHORTCUT_UP.message(),
+        SHORTCUT_HOME.message(),
+        SHORTCUT_LOCATION.message(),
+        SHORTCUT_ROOT.message(),
+        SHORTCUT_TILDE.message(),
+        SHORTCUT_SEARCH.message(),
+        SHORTCUT_NEW_WINDOW.message(),
     ]
 }
 
@@ -427,8 +493,13 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("Translators: %d is a number of files, %s the name of the folder they go to.")
         }
         TRASHING | RESTORING | DELETING | PERMANENTLY_DELETE | COULD_NOT_OPEN
-        | UNABLE_TO_ACCESS => Some("Translators: %s is the name of a file or folder."),
+        | UNABLE_TO_ACCESS | REPLACING => Some("Translators: %s is the name of a file or folder."),
         NO_APP => Some("Translators: %s is a type of file, such as PNG image."),
+        KEPT_FROM | AS_IT_WAS | RESTORE_VERSION | REPLACE_VERSION => {
+            Some("Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.")
+        }
+        WITHHELD => Some("Translators: %d is a number of earlier versions of a file."),
+        ITEMS => Some("Translators: %d is a number of files and folders in a folder."),
         COULD_NOT_RUN => {
             Some("Translators: %s is what an app offers to do with files, such as Open in Console.")
         }

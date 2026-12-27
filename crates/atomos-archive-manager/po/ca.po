@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Nombre de fitxers"
 
-msgid "_New Archive…"
-msgstr "Arxiu _nou…"
+msgid "_New Archive"
+msgstr "Arxiu _nou"
 
-msgid "_Open…"
-msgstr "_Obre…"
+msgid "_Open"
+msgstr "_Obre"
 
-msgid "_Save As…"
-msgstr "_Anomena i desa…"
+msgid "_Save As"
+msgstr "_Anomena i desa"
 
 msgid "_Test Integrity"
 msgstr "_Comprova la integritat"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Obre"
 
-msgid "_Open With…"
-msgstr "Obre _amb…"
+msgid "_Open With"
+msgstr "Obre _amb"
 
 msgid "Open _Item Location"
 msgstr "O_bre la ubicació de l'element"
 
-msgid "_Extract…"
-msgstr "_Extreu…"
-
-msgid "_Rename…"
-msgstr "_Canvia el nom…"
+msgid "_Rename"
+msgstr "_Canvia el nom"
 
 msgid "Main Menu"
 msgstr "Menú principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extreu els fitxers"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extreu…"
+msgid "_Extract"
+msgstr "_Extreu"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -214,6 +211,41 @@ msgstr ""
 "Gil Forcada\n"
 "Jordi Serratosa\n"
 "Jordi Mas i Hernàndez"
+
+msgid "Print version information and exit"
+msgstr "Mostra la versió"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
 
 msgid "_Preferences"
 msgstr ""
@@ -353,9 +385,6 @@ msgstr "Crea la carpeta de destinació sense demanar confirmació"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Utilitza el sistema de notificacions per a avisar quan s'hagi completat una operació"
-
-msgid "Show version"
-msgstr "Mostra la versió"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -551,9 +580,6 @@ msgstr "_Nom nou del fitxer:"
 msgid "_New folder name:"
 msgstr "_Nom nou de la carpeta:"
 
-msgid "_Rename"
-msgstr "_Canvia el nom"
-
 msgid "Save"
 msgstr "Desa"
 
@@ -660,26 +686,6 @@ msgstr "_Obre l'arxiu"
 
 msgid "Archive not found"
 msgstr "No s'ha trobat l'arxiu"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostra l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Dreceres de teclat"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Tanca la finestra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surt"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -79,8 +79,8 @@ msgstr "Caractèr invalid detectat"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "I aguèt una error de conversion de l'encodatge, doncas un caractèr de remplaçament es estat utilizat."
 
-msgid "Change _Encoding…"
-msgstr "Cambiar l’encodatge…"
+msgid "Change _Encoding"
+msgstr "Cambiar l’encodatge"
 
 msgid "File Has Changed on Disk"
 msgstr "Lo fichièr a cambiat sul disc"
@@ -97,8 +97,8 @@ msgstr "Document restaurat"
 msgid "Unsaved document has been restored."
 msgstr "Lo ducument non enregistrat es estat restablit."
 
-msgid "Save _As…"
-msgstr "Enregistrar _jos…"
+msgid "Save _As"
+msgstr "Enregistrar _jos"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Modificacions del borrolhon restauradas"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Las modificacions del document non enregistradas son estadas restauradas."
 
-msgid "_Discard…"
-msgstr "_Ignorar…"
+msgid "_Discard"
+msgstr "_Ignorar"
 
-msgid "_Save…"
-msgstr "_Enregistrar…"
+msgid "_Save"
+msgstr "_Enregistrar"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Correspondéncia unicament amb l’ensemble del mot"
 msgid "Clear Entry"
 msgstr "Escafar l’entrada"
 
-msgid "Open a Document"
-msgstr "Dobrir un document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Fichièr void novèl"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Menú principal"
 msgid "Document Properties"
 msgstr "Proprietats del document"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Dobrir un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Fichièr void novèl"
+
 msgid "_New Window"
 msgstr "Fenèstra _novèla"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Enregistrar"
+msgid "_Discard Changes"
+msgstr "_Abandonar las modificacions"
 
-msgid "_Discard Changes…"
-msgstr "_Abandonar las modificacions…"
+msgid "_Find/Replace"
+msgstr "_Cercar/Remplaçar"
 
-msgid "_Find/Replace…"
-msgstr "_Cercar/Remplaçar…"
-
-msgid "_Print…"
-msgstr "_Imprimir…"
+msgid "_Print"
+msgstr "_Imprimir"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Desplaçar amont la linha actuala o seleccionadaQuentin PAGÈS"
+
+msgid "Print version information and exit"
+msgstr "Imprimir las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar los acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l’ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar lo document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
 
 msgid "_Preferences"
 msgstr ""
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Imprimir las informacions de version e quitar"
-
 msgid "Reset Zoom"
 msgstr "Reïnicializar lo zoom"
 
@@ -665,9 +697,6 @@ msgstr "_Anullar"
 msgid "_Clear All"
 msgstr "_Tot escafar"
 
-msgid "_Discard"
-msgstr "_Ignorar"
-
 msgid "_Discard All"
 msgstr "_Tot ignorar"
 
@@ -693,10 +722,6 @@ msgstr "Percórrer lo document dobèrt"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Tampar lo document"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -761,10 +786,6 @@ msgstr "Trapar lo document per nom"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Cercar/Remplaçar"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -843,10 +864,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Restablir la comanda precedenta"
 
@@ -893,18 +910,6 @@ msgstr "Metre en susbrilhança la linha actuala"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleccions"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Afichar l’ajuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostrar los acorchis clavièr"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Afichar las preferéncias"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

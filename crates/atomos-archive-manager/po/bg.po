@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Брой файлове"
 
-msgid "_New Archive…"
-msgstr "_Нов архив…"
+msgid "_New Archive"
+msgstr "_Нов архив"
 
-msgid "_Open…"
-msgstr "_Отваряне…"
+msgid "_Open"
+msgstr "_Отваряне"
 
-msgid "_Save As…"
-msgstr "_Запазване като…"
+msgid "_Save As"
+msgstr "_Запазване като"
 
 msgid "_Test Integrity"
 msgstr "_Проверка на архива"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Отваряне"
 
-msgid "_Open With…"
-msgstr "Отваряне _с…"
+msgid "_Open With"
+msgstr "Отваряне _с"
 
 msgid "Open _Item Location"
 msgstr "Отваряне на _местоположение"
 
-msgid "_Extract…"
-msgstr "_Разархивиране…"
-
-msgid "_Rename…"
-msgstr "Преи_менуване…"
+msgid "_Rename"
+msgstr "П_реименуване"
 
 msgid "Main Menu"
 msgstr "Основно меню"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Разархивиране на файлове"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Разархивиране…"
+msgid "_Extract"
+msgstr "_Разархивиране"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -217,6 +214,41 @@ msgstr ""
 "Проектът за превод на GNOME има нужда от подкрепа.\n"
 "Научете повече за нас на <a href=' сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href=' раздел</a>."
+
+msgid "Print version information and exit"
+msgstr "Извеждане на версията"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
 
 msgid "_Preferences"
 msgstr ""
@@ -356,9 +388,6 @@ msgstr "Създаване на папката за файловете, без �
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Оповестяване за завършване на операция чрез системата за известяване"
-
-msgid "Show version"
-msgstr "Извеждане на версията"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -554,9 +583,6 @@ msgstr "_Ново име на файл:"
 msgid "_New folder name:"
 msgstr "_Ново име на папка:"
 
-msgid "_Rename"
-msgstr "П_реименуване"
-
 msgid "Save"
 msgstr "Запазване"
 
@@ -663,26 +689,6 @@ msgstr "_Отваряне на архив"
 
 msgid "Archive not found"
 msgstr "Архивът не е намерен."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Затваряне на прозореца"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Спиране на програмата"
 
 msgctxt "shortcut window"
 msgid "Archive"

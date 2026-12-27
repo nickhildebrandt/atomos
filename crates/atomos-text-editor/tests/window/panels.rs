@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::layout;
+use atomos_desktop_kit::utility_pane::Presentation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::typing;
@@ -28,7 +30,7 @@ use atomos_text_editor::window::Window;
 use glib::translate::IntoGlib as _;
 use sourceview5::prelude::*;
 
-use super::{activate, descendants, opened, page, said, scratch, session, settled, until, window};
+use super::{activate, descendants, drained, opened, page, said, scratch, session, until, window};
 
 /// The tests of this part.
 pub(super) fn panel_tests() -> Vec<Test> {
@@ -37,6 +39,10 @@ pub(super) fn panel_tests() -> Vec<Test> {
         Test::new(
             "the_properties_panel_counts_and_edits_the_page",
             panel_edits,
+        ),
+        Test::new(
+            "the_properties_and_the_folder_fit_the_pane_s_narrowest_width",
+            panes_fit,
         ),
         Test::new("a_remote_document_s_folder_failing_is_said", remote_folder),
         Test::new("a_draft_has_no_folder_to_open", draft_folder),
@@ -147,6 +153,34 @@ fn nothing_shown() {
         assert_eq!(panel.properties().page(), None);
         assert!(!panel.properties().can_open());
     }
+}
+
+/// Verifies: R23.7 (a utility pane is between 280 and 360 `sp` wide
+/// beside the content) for the Text Editor's two panes, whose content the
+/// pane would scroll sideways were it wider. Technique: boundary-value
+/// analysis at the pane's narrowest width, at the default text scale,
+/// where one `sp` is one pixel. Oracle: each pane's content asks for no
+/// more than `layout::PANE_MINIMUM_WIDTH`, shown beside the text.
+fn panes_fit() {
+    let window = window();
+    activate(&window, "win.toggle-properties");
+    drained();
+    for pane in [
+        window.properties_utility_pane(),
+        window.folder_utility_pane(),
+    ] {
+        let content = pane
+            .pane()
+            .unwrap_or_else(|| panic!("{}: no pane", pane.title()));
+        let (minimum, ..) = content.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            f64::from(minimum) <= layout::PANE_MINIMUM_WIDTH,
+            "{}: {minimum}",
+            pane.title()
+        );
+    }
+    let properties = window.properties_utility_pane();
+    assert!(properties.open() && properties.presentation() == Presentation::Beside);
 }
 
 /// The panel shown beside a draft counts its text, keeps the counts current
@@ -330,7 +364,7 @@ fn file_folder() {
     activate(&panel, "panel.open-folder");
     until("the file manager asked", || !asked.borrow().is_empty());
     assert_eq!(*asked.borrow(), [file.uri().to_string()]);
-    settled();
+    drained();
     assert!(
         window.visible_dialog().is_none(),
         "a folder shown was said to fail"
@@ -996,7 +1030,7 @@ fn print_dialog_of(window: &Window, page: &atomos_text_editor::page::Page) -> gt
 /// Answers the print dialog as its Print button does.
 fn print_with(dialog: &gtk::Window) {
     dialog.emit_by_name::<()>("response", &[&gtk::ResponseType::Ok.into_glib()]);
-    settled();
+    drained();
 }
 
 /// The files in `directory`.

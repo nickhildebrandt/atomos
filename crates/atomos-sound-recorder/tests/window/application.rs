@@ -9,11 +9,10 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture, translations};
+use atomos_desktop_testkit::{accessibility, picture, translations, window_state};
 use atomos_sound_recorder::application;
-use atomos_sound_recorder::keys;
 use atomos_sound_recorder::preferences::{self, Choice};
 use atomos_sound_recorder::settings::{
     self, AudioChannel, AudioProfile, AudioQuality, keys as key,
@@ -23,7 +22,7 @@ use atomos_sound_recorder_model::location;
 use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
 use super::{
-    fixture, fresh_settings, golden, places, registered, said, scratch, settled, three, until,
+    drained, fixture, fresh_settings, golden, places, registered, said, scratch, three, until,
     window,
 };
 
@@ -35,6 +34,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
             before_the_command_line,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new(
@@ -67,7 +70,7 @@ fn before_the_command_line() {
     let application = registered();
     let before = application.windows().len();
     application.activate();
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
 }
 
@@ -93,7 +96,7 @@ fn runs() {
     let body = RefCell::new(Some(move |application: &adw::Application| {
         let first = application.windows().len();
         application.activate();
-        settled();
+        drained();
         held.borrow_mut().windows = (first, application.windows().len());
         application.activate_action("quit", None);
     }));
@@ -122,7 +125,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&application::PROGRAM) {
         let first = row
             .keys
             .first()
@@ -136,8 +139,25 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
+}
+
+/// A window closed at a size leaves it in the settings, and the window
+/// opened next opens at it (the rulebook, R23.13): the kit's, through the
+/// Sound Recorder's own window.
+fn reopened() {
+    let application = registered();
+    let root = scratch("reopened-");
+    let places = places(root.path());
+    let settings = fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(&application, &settings, &places, super::TONE).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    fresh_settings();
 }
 
 /// The list in German: its picture and its tree.
@@ -148,17 +168,17 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    application::PROGRAM.translate_from(compiled.path());
     let root = scratch("german-");
     let places = places(root.path());
     three(&places);
     let window = window(&places);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(&window);
     let tree = accessibility::tree(&window);
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("german", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -168,7 +188,7 @@ fn german() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations_refused() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_sound_recorder::messages::translated(
             atomos_sound_recorder::messages::SOUND_RECORDER
@@ -189,7 +209,7 @@ fn drawn_in(topic: &str) {
         !interview.recording().peaks().is_empty()
     });
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
     picture::compare(&drawn, &golden(topic, "window.png"))
@@ -200,11 +220,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, the waveform's unplayed bars stronger.
@@ -214,11 +234,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// Runs the program with `arguments` and the environment's schemas, or

@@ -79,8 +79,8 @@ msgstr "ตรวจพบอักขระที่ไม่ถูกต้อ
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "มีข้อผิดพลาดขณะแปลงรหัสอักขระ ดังนั้นอักขระทดแทนจึงถูกใช้แทน"
 
-msgid "Change _Encoding…"
-msgstr "เปลี่ยน_รหัสอักขระ…"
+msgid "Change _Encoding"
+msgstr "เปลี่ยน_รหัสอักขระ"
 
 msgid "File Has Changed on Disk"
 msgstr "ไฟล์ถูกเปลี่ยนแปลงบนดิสก์"
@@ -97,8 +97,8 @@ msgstr "เรียกคืนเอกสารแล้ว"
 msgid "Unsaved document has been restored."
 msgstr "เอกสารที่ไม่ได้บันทึกได้ถูกเรียกคืนแล้ว"
 
-msgid "Save _As…"
-msgstr "บันทึกเป็_น…"
+msgid "Save _As"
+msgstr "บันทึกเป็_น"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "เรียกคืนการเปลี่ยนแปลงฉบ
 msgid "Unsaved changes to the document have been restored."
 msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกของเอกสารได้ถูกเรียกคืนแล้ว"
 
-msgid "_Discard…"
-msgstr "_ทิ้ง…"
+msgid "_Discard"
+msgstr "_ทิ้ง"
 
-msgid "_Save…"
-msgstr "_บันทึก…"
+msgid "_Save"
+msgstr "_บันทึก"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "เทียบทั้ง_คำเท่านั้น"
 msgid "Clear Entry"
 msgstr "ล้างรายการ"
 
-msgid "Open a Document"
-msgstr "เปิดเอกสาร"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ไฟล์เปล่าใ_หม่"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "เมนูหลัก"
 msgid "Document Properties"
 msgstr "คุณสมบัติเอกสาร"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "เปิดเอกสาร"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ไฟล์เปล่าใ_หม่"
+
 msgid "_New Window"
 msgstr "หน้าต่างใ_หม่"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_บันทึก"
+msgid "_Discard Changes"
+msgstr "_ทิ้งการเปลี่ยนแปลง"
 
-msgid "_Discard Changes…"
-msgstr "_ทิ้งการเปลี่ยนแปลง…"
+msgid "_Find/Replace"
+msgstr "_หา/แทนที่"
 
-msgid "_Find/Replace…"
-msgstr "_หา/แทนที่…"
-
-msgid "_Print…"
-msgstr "_พิมพ์…"
+msgid "_Print"
+msgstr "_พิมพ์"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Aefgh Threenine <aefgh39622@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วออก"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "แสดงปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงการปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
 
 msgid "_Preferences"
 msgstr ""
@@ -560,9 +595,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "แสดงข้อมูลรุ่นแล้วออก"
-
 msgid "Reset Zoom"
 msgstr "ล้างค่าการซูม"
 
@@ -660,9 +692,6 @@ msgstr "_ยกเลิก"
 msgid "_Clear All"
 msgstr "_ล้างทั้งหมด"
 
-msgid "_Discard"
-msgstr "_ทิ้ง"
-
 msgid "_Discard All"
 msgstr "_ทิ้งทั้งหมด"
 
@@ -688,10 +717,6 @@ msgstr "เรียกดูเพื่อเปิดเอกสาร"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "ปิดเอกสาร"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -756,10 +781,6 @@ msgstr "หาเอกสารด้วยชื่อ"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "หา/แทนที่"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -838,10 +859,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ทำซ้ำคำสั่งที่แล้ว"
 
@@ -888,18 +905,6 @@ msgstr "เลือกบรรทัดปัจจุบัน"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "การเลือก"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "แสดงปุ่มลัดแป้นพิมพ์"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "แสดงการปรับแต่ง"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

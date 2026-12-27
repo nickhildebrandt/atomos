@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr ""
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "បើក​ជាមួយ…"
+msgid "_Open With"
+msgstr "បើក​ជាមួយ"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "ស្រង់ចេញ…"
-
-msgid "_Rename…"
-msgstr "ប្ដូរ​ឈ្មោះ…"
+msgid "_Rename"
+msgstr "ប្ដូរឈ្មោះ"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "ខឹម សុខែម, ម៉ន ម៉េត, សេង សុត្ថា, ចាន់ សម្បត្តិរតនៈ, សុខ សុភា"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
 
 msgid "_Preferences"
 msgstr ""
@@ -343,9 +375,6 @@ msgid "Create destination folder without asking confirmation"
 msgstr "បង្កើត​ថត​ទិសដៅ​ដោយ​មិន​ចាំបាច់​សួរ​រក​ការ​អះអាង"
 
 msgid "Use the notification system to notify the operation completion"
-msgstr ""
-
-msgid "Show version"
 msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -533,9 +562,6 @@ msgstr "ឈ្មោះ​ថត​ថ្មី ៖"
 msgid "_New folder name:"
 msgstr "ឈ្មោះ​ថត​ថ្មី ៖"
 
-msgid "_Rename"
-msgstr "ប្ដូរឈ្មោះ"
-
 msgid "Save"
 msgstr ""
 
@@ -640,26 +666,6 @@ msgstr "បើក​ប័ណ្ណសារ"
 
 msgid "Archive not found"
 msgstr "រក​មិន​ឃើញ​ប័ណ្ណសារ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

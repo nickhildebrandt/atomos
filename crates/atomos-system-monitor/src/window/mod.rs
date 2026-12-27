@@ -43,7 +43,8 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::{journal, window_state};
+use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label;
 use atomos_journal::Priority;
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::resources;
@@ -269,13 +270,15 @@ impl Window {
             keys::CPU_STACKED_AREA_CHART,
             keys::LOGARITHMIC_SCALE,
         ] {
-            self.add_action(&settings.create_action(key));
+            atomos_desktop_kit::settings::action(self, &settings, key);
         }
         let processes = imp.processes_page.keep(settings.child(settings::PROCESSES));
         self.insert_action_group(crate::processes_page::ACTIONS, Some(&processes.actions()));
-        imp.view_menu.append_submenu(
-            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+        label::append_submenu(
+            &imp.view_menu,
+            messages::INFORMATION_FIELDS,
             &processes.menu(),
+            messages::translated,
         );
         let file_systems = imp
             .file_systems_page
@@ -284,9 +287,11 @@ impl Window {
             crate::file_systems_page::ACTIONS,
             Some(&file_systems.actions()),
         );
-        imp.file_systems_menu.append_submenu(
-            Some(&messages::translated(messages::INFORMATION_FIELDS)),
+        label::append_submenu(
+            &imp.file_systems_menu,
+            messages::INFORMATION_FIELDS,
             &file_systems.menu(),
+            messages::translated,
         );
         imp.kept.replace(vec![processes, file_systems]);
         imp.resources_page.bind_settings(&settings);
@@ -673,7 +678,7 @@ impl Window {
         let confirmation = action
             .confirmation(&targets)
             .filter(|_| self.settings().boolean(keys::KILL_DIALOG));
-        let Some(confirmation) = confirmation else {
+        let Some((confirmation, sending)) = confirmation.zip(messages::sending(action)) else {
             self.sent(sampler, targets, action);
             return;
         };
@@ -681,10 +686,11 @@ impl Window {
             Some(&messages::text(&confirmation.question)),
             Some(&messages::translated(confirmation.warning)),
         );
-        dialog.add_responses(&[
-            ("cancel", &messages::translated(messages::CANCEL)),
-            ("apply", &messages::translated(confirmation.button)),
-        ]);
+        label::add_responses(
+            &dialog,
+            &[("cancel", messages::CANCEL), ("apply", sending)],
+            messages::translated,
+        );
         dialog.set_default_response(Some("cancel"));
         dialog.set_close_response("cancel");
         dialog.set_response_appearance("apply", adw::ResponseAppearance::Destructive);
@@ -740,7 +746,7 @@ impl Window {
             Some(&messages::translated(signal::CANNOT_KILL)),
             Some(&said.join("\n")),
         );
-        dialog.add_response("close", &messages::translated(messages::CLOSE));
+        label::add_responses(&dialog, &[("close", messages::CLOSE)], messages::translated);
         dialog.present(Some(self));
     }
 
@@ -763,37 +769,9 @@ fn centiseconds(milliseconds: u32) -> u64 {
     u64::from(milliseconds / 10)
 }
 
-/// Gives `window` the size it last closed in, as the kit keeps it; says
-/// in the journal where the schema lacks the keys.
-pub fn remembered(window: &Window, settings: &gio::Settings) {
-    said(window_state::remember(window, settings));
-}
-
-/// Says in the journal a window's size that is not remembered.
-fn said(result: Result<(), window_state::Error>) {
-    if let Err(error) = result {
-        journal::failed(
-            Priority::Warning,
-            "the window's size is not remembered",
-            &error,
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_desktop_kit::window_state;
-
-    use super::{centiseconds, said};
-
-    #[test]
-    fn a_window_s_size_not_remembered_is_said() {
-        said(Err(window_state::Error {
-            schema: crate::settings::SCHEMA.to_owned(),
-            key: window_state::WIDTH,
-        }));
-        said(Ok(()));
-    }
+    use super::centiseconds;
 
     #[test]
     fn an_interval_is_counted_in_the_kernel_s_centiseconds() {

@@ -143,23 +143,23 @@ msgstr "_Mapaí Cuimhne"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr ""
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "Cuir _Deireadh Leis"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr ""
 
 msgid "Search processes and users"
 msgstr ""
 
 msgctxt "interface"
-msgid "_End Process…"
+msgid "_End Process"
 msgstr ""
 
 msgid "More Actions"
@@ -282,22 +282,13 @@ msgstr[1] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_Force Stop"
-msgstr ""
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr ""
 
-msgid "_End"
-msgstr "Cuir _Deireadh Leis"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"
@@ -393,6 +384,41 @@ msgstr ""
 "Paul Duffy\n"
 "Alastair McKinstry\n"
 "Seán de Búrca"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Aicearraí Méarchláir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Scoir"
 
 msgid "_Preferences"
 msgstr ""
@@ -498,9 +524,6 @@ msgid "View current processes and monitor system state"
 msgstr "Taispeáin próisis reatha agus déan monatóireacht ar staid an chórais"
 
 msgid "_About System Monitor"
-msgstr ""
-
-msgid "Print version information and exit"
 msgstr ""
 
 msgid "Show the Processes tab"
@@ -685,34 +708,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
 msgstr ""
 
 msgid "Today %l∶%M %p"

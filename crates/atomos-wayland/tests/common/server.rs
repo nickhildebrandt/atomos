@@ -7,15 +7,17 @@
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
+use atomos_display_scale::Scale;
 use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
 use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
-use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
+use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{
@@ -155,6 +157,7 @@ pub(crate) enum Grants {
 pub(crate) struct Server {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
+    pub(crate) descriptors: Descriptors,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) output: Output,
@@ -200,6 +203,8 @@ pub(crate) struct Server {
     pub(crate) drags_refused: usize,
     /// Each cursor a client asked for, in order.
     pub(crate) cursors: Vec<CursorImage>,
+    /// Each caption the shell set: its window, its icon and its title.
+    pub(crate) captions: Vec<(u32, WlSurface, WlSurface)>,
     /// Each grab a popup asked for, with its serial, in order: granted.
     pub(crate) grabs: Vec<(PopupSurface, Serial)>,
     /// xdg-activation's global and the tokens held.
@@ -274,6 +279,7 @@ impl Served for Server {
             seat,
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -297,6 +303,7 @@ impl Served for Server {
             drags_ended: 0,
             drags_refused: 0,
             cursors: Vec::new(),
+            captions: Vec::new(),
             grabs: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
             now_us: 1_000_000,
@@ -418,6 +425,12 @@ impl DataDeviceHandler for Server {
     }
 }
 
+impl DescriptorHandler for Server {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
+}
+
 /// Why the tests' compositor refused a buffer: what the test said.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -458,6 +471,7 @@ impl DmabufHandler for Server {
 pub(crate) struct Quiet {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
+    pub(crate) descriptors: Descriptors,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) primary_selection: PrimarySelectionState,
@@ -473,6 +487,7 @@ impl Served for Quiet {
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
+            descriptors: Descriptors::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -505,6 +520,12 @@ impl DataDeviceHandler for Quiet {
     fn drag_ended(&mut self) {}
 
     fn drag_refused(&mut self, _origin: &WlSurface, _serial: Serial) {}
+}
+
+impl DescriptorHandler for Quiet {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
 }
 
 impl SeatHandler for Quiet {
@@ -569,7 +590,8 @@ impl VirtualKeyboardHandler for Server {
 }
 atomos_wayland::delegate_shell!(Server);
 
-// The shell's global is only shown and bound here: nothing is asked of it.
+// The shell's global is shown and bound here, and a caption set kept;
+// nothing else is asked of it.
 impl ShellHandler for Server {
     fn shell_state(&mut self) -> &mut ShellState {
         &mut self.shell
@@ -600,6 +622,10 @@ impl ShellHandler for Server {
     fn wait_for_window(&mut self, _window: u32) {}
 
     fn force_quit_window(&mut self, _window: u32) {}
+
+    fn set_caption(&mut self, window: u32, icon: WlSurface, title: WlSurface) {
+        self.captions.push((window, icon, title));
+    }
 }
 
 atomos_wayland::delegate_activation!(Server);

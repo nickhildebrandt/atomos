@@ -29,7 +29,7 @@ use atomos_document_scanner_model::text::Text;
 
 use crate::service::ScanService;
 
-pub(crate) use atomos_desktop_testkit::main_loop::until;
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -73,7 +73,9 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     let code = Harness::new(tests)
-        .language(atomos_document_scanner::application::translate_from)
+        .language(|directory| {
+            atomos_document_scanner::application::PROGRAM.translate_from(directory);
+        })
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -211,13 +213,7 @@ pub(crate) fn scanned(window: &Window, word: &str) {
 pub(crate) fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
+    drained();
 }
 
 /// `message`, as the app says it.
@@ -265,7 +261,7 @@ pub(crate) fn pressed(window: &Window, accelerator: &str) -> bool {
     let taken = capture
         .chain(bubble)
         .any(|(widget, phase)| shortcut_taken(widget, phase, key, modifiers));
-    settled();
+    drained();
     taken
 }
 
@@ -392,7 +388,7 @@ pub(crate) fn select(window: &Window, index: u32) {
         .and_downcast::<gtk::SingleSelection>()
         .unwrap_or_else(|| panic!("the pages are chosen one at a time"))
         .set_selected(index);
-    settled();
+    drained();
 }
 
 /// The index of the page selected in `window`'s list.
@@ -462,7 +458,7 @@ pub(crate) fn respond(window: &Window, label: &str) {
 /// Closes the alert `window` shows by its Close.
 #[track_caller]
 pub(crate) fn dismissed(window: &Window) {
-    respond(window, &text(messages::CLOSE));
+    respond(window, &text(messages::CLOSE.message()));
 }
 
 /// Destroys `window`, and holds that nothing it held is left: its

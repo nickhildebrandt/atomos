@@ -144,24 +144,24 @@ msgstr "_Karte pomnilnika"
 msgid "_Open Files"
 msgstr "_Odpri datoteke"
 
-msgid "_Pause…"
-msgstr "_Premor …"
+msgid "_Pause"
+msgstr "_Premor"
 
 msgid "_Resume"
 msgstr "Na_daljuj"
 
-msgid "_End…"
-msgstr "_Končaj …"
+msgid "_End"
+msgstr "_Končaj"
 
-msgid "_Force Stop…"
-msgstr "Vsili _zaustavitev …"
+msgid "_Force Stop"
+msgstr "Vsili _zaustavitev"
 
 msgid "Search processes and users"
 msgstr "Iskanje opravil in uporabnikov"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Končaj opravilo …"
+msgid "_End Process"
+msgstr "_Končaj opravilo"
 
 msgid "More Actions"
 msgstr "Več dejanj"
@@ -289,23 +289,14 @@ msgstr[3] "Ali želite začasno ustaviti %d izbrane procese?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Prisilno ustavljanje procesov lahko povzroči izgubo podatkov, zrušitve in okvare sistema"
 
-msgid "_Force Stop"
-msgstr "Vsili _zaustavitev"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Končanje procesov lahko povzroči izgubo podatkov, zrušitve in sistemske napake"
-
-msgid "_End"
-msgstr "_Končaj"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Zaustavitev (premor) procesov lahko povzroči izgubo podatkov, sesutja in sistemske napake"
-
-msgid "_Pause"
-msgstr "_Premor"
 
 msgid "Name"
 msgstr "Ime"
@@ -401,6 +392,41 @@ msgstr ""
 "Matic Žgur\n"
 "Andraž Tori\n"
 "Tilen Travnik"
+
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Odpri meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Nastavitve"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izhod"
 
 msgid "_Preferences"
 msgstr "_Možnosti"
@@ -515,9 +541,6 @@ msgstr "Ogled trenutnih opravil in nadzor stanja sistema"
 
 msgid "_About System Monitor"
 msgstr "O programu Sistemski nadzornik"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Pokaži zavihek opravil"
@@ -702,34 +725,6 @@ msgstr "Preklopi na opravila"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Preklopi na datotečne sisteme"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Odpri meni"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Nastavitve"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tipkovne bližnjice"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Pomoč"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Zapri okno"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Izhod"
 
 msgid "Today %l∶%M %p"
 msgstr "Danes %l∶%M %p"

@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Li document sta restituet"
 msgid "Unsaved document has been restored."
 msgstr "Íngardat document esset restituet."
 
-msgid "Save _As…"
-msgstr "Gardar _quam..."
+msgid "Save _As"
+msgstr "Gardar _quam"
 
 msgid "Close"
 msgstr ""
@@ -110,11 +110,11 @@ msgstr "Esquisse"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Íngardat modificationes al document esset restituet."
 
-msgid "_Discard…"
-msgstr "_Rejecter…"
+msgid "_Discard"
+msgstr "_Rejecter"
 
-msgid "_Save…"
-msgstr "_Gardar…"
+msgid "_Save"
+msgstr "_Gardar"
 
 msgid "Loading"
 msgstr ""
@@ -280,15 +280,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -310,22 +301,31 @@ msgstr ""
 msgid "Document Properties"
 msgstr ""
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
 msgid "_New Window"
 msgstr "_Nov fenestre"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Gardar"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Trovar e substituer…"
+msgid "_Find/Replace"
+msgstr "_Trovar e substituer"
 
-msgid "_Print…"
+msgid "_Print"
 msgstr ""
 
 msgid "F_ullscreen"
@@ -345,6 +345,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "OIS <mistresssilvara@hotmail.com>, 2022"
+
+msgid "Print version information and exit"
+msgstr "Monstrar li information del version, poy surtir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cluder li document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
 
 msgid "_Preferences"
 msgstr ""
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Monstrar li information del version, poy surtir"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -667,9 +699,6 @@ msgstr "_Anullar"
 msgid "_Clear All"
 msgstr ""
 
-msgid "_Discard"
-msgstr "_Rejecter"
-
 msgid "_Discard All"
 msgstr "_Rejecter omni"
 
@@ -695,10 +724,6 @@ msgstr "Trovar un document a aperter"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Cluder li document"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -763,10 +788,6 @@ msgstr "Trovar un document secun su nómine"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Trovar e substituer"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -845,10 +866,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refar li precedent comande"
 
@@ -895,18 +912,6 @@ msgstr "Selecter li actual linea"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selectiones"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

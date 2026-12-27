@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr ""
 
-msgid "_Open…"
+msgid "_Open"
 msgstr ""
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "_Oscail Le…"
+msgid "_Open With"
+msgstr "_Oscail Le"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "_Asbhain…"
-
-msgid "_Rename…"
-msgstr "_Athainmnigh…"
+msgid "_Rename"
+msgstr "_Athainmigh"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -212,6 +209,41 @@ msgstr ""
 "Paul Duffy\n"
 "Alastair McKinstry\n"
 "Seán de Búrca"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Aicearraí Méarchláir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Scoir"
 
 msgid "_Preferences"
 msgstr ""
@@ -362,9 +394,6 @@ msgid "Create destination folder without asking confirmation"
 msgstr ""
 
 msgid "Use the notification system to notify the operation completion"
-msgstr ""
-
-msgid "Show version"
 msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -552,9 +581,6 @@ msgstr "Ainm _nua an chomhaid:"
 msgid "_New folder name:"
 msgstr "Ainm _nua an fhillteáin:"
 
-msgid "_Rename"
-msgstr "_Athainmigh"
-
 msgid "Save"
 msgstr "Sábháil"
 
@@ -668,26 +694,6 @@ msgstr "_Oscail an Chartlann"
 #, fuzzy
 msgid "Archive not found"
 msgstr "Cartlann gan cruthú"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

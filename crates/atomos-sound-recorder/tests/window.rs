@@ -30,7 +30,7 @@ use atomos_sound_recorder::window::Window;
 use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use common::elements::{
     TONE, asked, kept_tone, missing, no_source, posted, silence, tone, unreadable,
 };
@@ -80,7 +80,7 @@ fn main() -> ExitCode {
     tests.extend(sound_server::sound_server_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
-        .language(atomos_sound_recorder::application::translate_from)
+        .language(|directory| atomos_sound_recorder::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -314,14 +314,14 @@ pub(crate) fn names(window: &Window) -> Vec<String> {
 pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(widget, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
@@ -373,7 +373,7 @@ fn opened_row() {
     let window = window(&places);
     let interview = row(&window, "Interview");
     interview.activate();
-    settled();
+    drained();
     assert!(interview.expanded());
     until("the waveform is read", || {
         !interview.recording().peaks().is_empty()
@@ -386,11 +386,11 @@ fn opened_row() {
     drawn_and_named(&window, "opened");
     let lecture = row(&window, "Lecture");
     lecture.activate();
-    settled();
+    drained();
     assert!(lecture.expanded());
     assert!(!interview.expanded(), "one row is open at a time");
     lecture.activate();
-    settled();
+    drained();
     assert!(!lecture.expanded());
     window.destroy();
 }
@@ -470,7 +470,7 @@ fn keyboard_walk() {
             GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = GtkWindowExt::focus(&window) else {
             continue;
         };

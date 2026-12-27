@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "Tasgla_nn ùr…"
+msgid "_New Archive"
+msgstr "Tasgla_nn ùr"
 
-msgid "_Open…"
-msgstr "F_osgail…"
+msgid "_Open"
+msgstr "F_osgail"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Fosgail"
 
-msgid "_Open With…"
-msgstr "F_osgail le…"
+msgid "_Open With"
+msgstr "F_osgail le"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "Dì-dhù_mhlaich…"
-
-msgid "_Rename…"
-msgstr "Thoi_r ainm ùr air…"
+msgid "_Rename"
+msgstr "Thoi_r ainm ùr air"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "GunChleoc"
+
+msgid "Print version information and exit"
+msgstr "Seall an tionndadh"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Coitcheann"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ath-ghoiridean a’ mheur-chlàir"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Fàg an-seo"
 
 msgid "_Preferences"
 msgstr ""
@@ -356,9 +388,6 @@ msgstr "Cruthaich pasgan-uidhe gun a bhith ag iarraidh dearbhadh"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Cleachd siostam nam brathan airson brath mu choileanas an obrachaidh"
-
-msgid "Show version"
-msgstr "Seall an tionndadh"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -554,9 +583,6 @@ msgstr "Ai_nm ùr an fhaidhle:"
 msgid "_New folder name:"
 msgstr "Ai_nm ùr a’ phasgain:"
 
-msgid "_Rename"
-msgstr "Thoi_r ainm ùr air"
-
 msgid "Save"
 msgstr "Sàbhail"
 
@@ -667,26 +693,6 @@ msgstr "F_osgail an tasglann"
 
 msgid "Archive not found"
 msgstr "Cha deach an tasglann a lorg"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

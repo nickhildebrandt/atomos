@@ -38,6 +38,10 @@
 	The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again.	new in the port: the sentence under a failure's heading that says what to do (the rulebook, R22.23; SC-21); upstream shows SANE's error or nothing there
 	Scan a page before saving the document.	new in the port: the sentence under a failure's heading that says what to do (the rulebook, R22.23; SC-21); upstream shows SANE's error or nothing there
 	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only in the context "shortcut window"
+	Print version information and exit	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
+shortcut window	Main Menu	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
+shortcut window	Close Window	new in the port: the shortcut of window.close, which every app of the desktop has (the rulebook, R7.1)
+shortcut window	Close Tab	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
 	Part of the atomos Desktop.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	This program comes with absolutely no warranty. You may share and change it under the terms of the <a href="%1$s">%2$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	Licensed under the <a href="%1$s">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href="%4$s">%5$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
@@ -69,7 +73,6 @@
 	Confirm the Scanner	new in the port: the heading of the confirmation of a scanner's key (decision 0224)
 	Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n\nCertificate (SHA-256): %2$s\n\nPublic key (SHA-256): %3$s	new in the port: the body of the confirmation of a scanner's key (decision 0224)
 	C_onfirm	new in the port: the button of the confirmation of a scanner's key (decision 0224)
-shortcut window	Close Window	new in the port: the shortcut of window.close, which every app of the desktop has (the rulebook, R7.1)
 	scan;scanner;flatbed;adf;	new in the port: the desktop entry's keywords without upstream's last two, "simple-scan;simplescan;", the program's name upstream (the rulebook, §17)
 	A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images.	new in the port: the metainfo's first paragraph without printing, which the port does not do; upstream's names printing and "pdf"
 	This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan).	new in the port: the metainfo's second paragraph, the scan service in place of upstream's SANE sentence

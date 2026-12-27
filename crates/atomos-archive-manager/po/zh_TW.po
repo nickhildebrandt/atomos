@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "檔案數目"
 
-msgid "_New Archive…"
-msgstr "新增封存檔(_N)…"
+msgid "_New Archive"
+msgstr "新增封存檔(_N)"
 
-msgid "_Open…"
-msgstr "開啟(_O)…"
+msgid "_Open"
+msgstr "開啟(_O)"
 
-msgid "_Save As…"
-msgstr "另存為(_S)…"
+msgid "_Save As"
+msgstr "另存為(_S)"
 
 msgid "_Test Integrity"
 msgstr "測試完整性(_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "開啟"
 
-msgid "_Open With…"
-msgstr "開啟使用(_O)…"
+msgid "_Open With"
+msgstr "開啟使用(_O)"
 
 msgid "Open _Item Location"
 msgstr "開啟項目位置(_I)"
 
-msgid "_Extract…"
-msgstr "取出(_E)…"
-
-msgid "_Rename…"
-msgstr "重新命名(_R)…"
+msgid "_Rename"
+msgstr "重新命名(_R)"
 
 msgid "Main Menu"
 msgstr "主選單"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "取出檔案"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "取出(_E)…"
+msgid "_Extract"
+msgstr "取出(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -213,6 +210,41 @@ msgstr ""
 "Wei-Lun Chao, 2010.\n"
 "Cheng-Chia Tseng, 2020-2022.\n"
 "Freddy Cheng, 2022."
+
+msgid "Print version information and exit"
+msgstr "顯示版本"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "顯示求助說明"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主選單"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "關閉視窗"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "關閉分頁"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
 
 msgid "_Preferences"
 msgstr ""
@@ -348,9 +380,6 @@ msgstr "無需確認便建立目的端資料夾"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "使用通知系統來通知操作完成"
-
-msgid "Show version"
-msgstr "顯示版本"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -546,9 +575,6 @@ msgstr "新檔案名稱(_N)："
 msgid "_New folder name:"
 msgstr "新資料夾名稱(_N)："
 
-msgid "_Rename"
-msgstr "重新命名(_R)"
-
 msgid "Save"
 msgstr "儲存"
 
@@ -653,26 +679,6 @@ msgstr "開啟封存檔(_O)"
 
 msgid "Archive not found"
 msgstr "找不到封存檔"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "一般"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "顯示求助說明"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "鍵盤快捷鍵"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "關閉視窗"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Archive"

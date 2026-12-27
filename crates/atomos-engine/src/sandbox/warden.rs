@@ -391,7 +391,7 @@ pub(super) fn ward(warded: &Path) -> Result<(), Error> {
     // signal: it outlives the build by as long as the removal takes.
     atomos_syscall_process::process::note_signals(&OUTLIVED)
         .or_unavailable("the warden could not outlive the build's signals")?;
-    super::own_namespaces(atomos_syscall::thread::UnshareFlags::NEWUSER)?;
+    super::own_namespaces(atomos_syscall_process::thread::UnshareFlags::NEWUSER)?;
     let at = |source| Error::Io {
         path: warded.display().to_string(),
         source,

@@ -64,8 +64,8 @@ msgstr "كەس(_T)"
 msgid "_Copy"
 msgstr "كۆچۈر(_C)"
 
-msgid "Rena_me…"
-msgstr "ئاتىنى ئۆزگەرت(_M)…"
+msgid "Rena_me"
+msgstr "ئاتىنى ئۆزگەرت(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "ئەخلەتخانىغا يۆتكە(_V)"
@@ -73,8 +73,8 @@ msgstr "ئەخلەتخانىغا يۆتكە(_V)"
 msgid "_Restore From Trash"
 msgstr "ئەخلەتخانىدىن ئەسلىگە كەلتۈر(_R)"
 
-msgid "_Delete Permanently…"
-msgstr "مەڭگۈلۈك ئۆچۈر(_D)…"
+msgid "_Delete Permanently"
+msgstr "مەڭگۈلۈك ئۆچۈر(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "يېڭى قىسقۇچ(_F)…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "يېڭى قىسقۇچ(_F)"
 
 msgid "_Paste"
 msgstr "چاپلا(_P)"
@@ -91,8 +97,8 @@ msgstr "چاپلا(_P)"
 msgid "Select _All"
 msgstr "ھەممىنى تاللا(_A)"
 
-msgid "Empty _Trash…"
-msgstr "ئەخلەتخانىنى تازىلا(_T)…"
+msgid "Empty _Trash"
+msgstr "ئەخلەتخانىنى تازىلا(_T)"
 
 msgid "Files"
 msgstr "ھۆججەت"
@@ -118,8 +124,11 @@ msgstr "تىزىم كۆرۈنۈش"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
 msgstr "ئەخلەتخانا بوشات(_E)"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "مەزمۇن كۆرۈنۈشى"
@@ -143,6 +152,41 @@ msgid "translator-credits"
 msgstr ""
 "غەيرەت ت.كەنجى <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "پىروگراممىنىڭ نەشرىنى كۆرسىتىدۇ."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "تېزلەتمە"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياكى بەتكۈچنى ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
 
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
@@ -245,9 +289,6 @@ msgstr "ھۆججەتلەرنى تەشكىللەش ۋە زىيارەت"
 
 msgid "_About Files"
 msgstr "ھۆججەت ھەققىدە(_A)"
-
-msgid "Show the version of the program."
-msgstr "پىروگراممىنىڭ نەشرىنى كۆرسىتىدۇ."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -423,9 +464,6 @@ msgstr "ئەخلەتخانىنى بوشىتامدۇ؟"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "ئەخلەتخانىدىكى ھەممە تۈر مەڭگۈلۈك ئۆچۈرۈلىدۇ"
 
-msgid "Empty _Trash"
-msgstr "ئەخلەتخانىنى تازىلا(_T)"
-
 msgid "Emptying Trash"
 msgstr "ئەخلەتخانىنى بوشىتىۋاتىدۇ"
 
@@ -445,9 +483,62 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "ئەپ"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -572,26 +663,6 @@ msgstr "نۆۋەتتىكى قىسقۇچنى ئىزدە"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "يېڭى كۆزنەك"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "كۆزنەك ياكى بەتكۈچنى ياپ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "تېزلەتمە"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "چېكىن"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ھۆججەت ئاتىدا «/» بولسا بولمايدۇ"

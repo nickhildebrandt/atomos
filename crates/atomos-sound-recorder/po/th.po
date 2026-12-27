@@ -193,6 +193,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aefgh39622"
 
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -342,13 +377,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "บันทึก"
@@ -364,30 +392,6 @@ msgstr "เล่น / พัก / ต่อ"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "ลบ"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Recording"

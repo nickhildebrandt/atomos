@@ -29,7 +29,7 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use crate::fakes::{Said, connection, fixed_clock};
-use crate::{settled, until};
+use crate::{drained, until};
 
 pub(crate) fn program_tests() -> Vec<Test> {
     vec![
@@ -157,7 +157,7 @@ fn the_end_is_asked_by_a_signal() {
             kept.set(true);
         });
         // Waited for, so that GLib holds the signals before one is sent.
-        settled();
+        drained();
         let output = Run::new("kill")
             .args(["-s", signal, &std::process::id().to_string()])
             .output()
@@ -385,10 +385,16 @@ fn the_machine_s_settings_are_the_greeter_s() {
 }
 
 fn a_binding_refused_leaves_the_messages_english() {
-    program::translate_from(Path::new("/nonexistent/a\0b"));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_greeter::messages::DOMAIN,
+        Path::new("/nonexistent/a\0b"),
+    );
     assert_eq!(
         atomos_greeter::messages::translated(atomos_greeter_model::text::NOT_LISTED),
         "Not listed?"
     );
-    program::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    atomos_desktop_kit::translation::bind_or_warn(
+        atomos_greeter::messages::DOMAIN,
+        Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY),
+    );
 }

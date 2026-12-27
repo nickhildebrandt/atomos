@@ -18,9 +18,9 @@
 //! fetched.
 //!
 //! A snapshot's stamp, `YYYYMMDDTHHMMSSZ`, has one reader of its spelling,
-//! [`atomos_config::schema::backup::Moment`], which decides whether a text
-//! is one; [`of_stamp`] asks it first and then reads the moment from the
-//! fields by the rule above, and no third reader of the spelling is written.
+//! [`atomos_backup_moment::Moment`], which decides whether a text is one
+//! and which second it names; [`of_stamp`] takes that second, and no second
+//! reader of the spelling is written.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -158,7 +158,7 @@ pub fn of_version(text: &str) -> Option<SystemTime> {
 
 /// As snapshot.debian.org names an import of an archive, and the backup a
 /// snapshot (Q-454): `20261121T093758Z`, the spelling
-/// [`atomos_config::schema::backup::Moment`] reads.
+/// [`atomos_backup_moment::Moment`] reads.
 #[must_use]
 pub fn stamped(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
@@ -167,17 +167,13 @@ pub fn stamped(moment: SystemTime) -> String {
 
 /// The moment snapshot.debian.org's name of an import names, as
 /// [`stamped`] writes one: what the one reader of the spelling,
-/// [`atomos_config::schema::backup::Moment`], takes -- its shape, a second of
-/// the calendar, from 1970. None for anything else.
+/// [`atomos_backup_moment::Moment`], takes -- its shape, a second of the
+/// calendar, from 1970 -- at the second of the Unix clock it counts. None
+/// for anything else.
 #[must_use]
 pub fn of_stamp(text: &str) -> Option<SystemTime> {
-    text.parse::<atomos_config::schema::backup::Moment>().ok()?;
-    let field = |range: std::ops::Range<usize>| {
-        let width = range.len();
-        digits(text.get(range)?, width..=width)
-    };
-    let days = days_since_1970(&Year::of(field(0..4)?)?, field(4..6)?, field(6..8)?)?;
-    at(days, field(9..11)?, field(11..13)?, field(13..15)?)
+    let moment = text.parse::<atomos_backup_moment::Moment>().ok()?;
+    Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(moment.seconds()).ok()?))
 }
 
 /// A moment as [`recorded`] writes one, `2024-02-29T12:00:00Z`: when

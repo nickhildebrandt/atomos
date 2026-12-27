@@ -287,12 +287,21 @@ pub(crate) enum IntRequest {
     BlockSize,
     /// `VT_OPENQRY`: the first virtual console no process has open.
     FreeConsole,
+<<<<<<< 0f483eae02
     /// `SIOCOUTQ`: what a socket wrote that its peer has not taken yet.
     Unsent,
     /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
     /// pipe any process may make, where only a block device answers the
     /// other: the answer is read the same way for both.
     #[cfg(test)]
+||||||| 9cf6fc58702b
+    /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
+    /// pipe any process may make, where only a block device answers the
+    /// other: the answer is read the same way for both.
+    #[cfg(test)]
+=======
+    /// `FIONREAD`: the bytes waiting to be read.
+>>>>>>> caa90019f4
     Waiting,
 }
 
@@ -305,10 +314,15 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     let request = match request {
         IntRequest::BlockSize => libc::BLKSSZGET,
         IntRequest::FreeConsole => VT_OPENQRY,
+<<<<<<< 0f483eae02
         // `SIOCOUTQ` is `TIOCOUTQ` (`linux/sockios.h`), the name the
         // `libc` crate has.
         IntRequest::Unsent => libc::TIOCOUTQ,
         #[cfg(test)]
+||||||| 9cf6fc58702b
+        #[cfg(test)]
+=======
+>>>>>>> caa90019f4
         IntRequest::Waiting => libc::FIONREAD,
     };
     let mut answer: libc::c_int = 0;

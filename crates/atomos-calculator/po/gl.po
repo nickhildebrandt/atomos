@@ -1977,6 +1977,41 @@ msgstr ""
 "Mancomún - Centro de Referencia e Servizos de Software Libre, 2009.\n"
 "Ignacio Casal Quinteiro, 2004, 2005, 2006, 2007, 2008."
 
+msgid "Print version information and exit"
+msgstr "Mostrar o número de versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar a axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír da aplicación"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -2126,9 +2161,6 @@ msgstr "Solucionar a ecuación fornecida"
 msgid "Start with given equation"
 msgstr "Iniciar coa ecuación fornecida"
 
-msgid "Show release version"
-msgstr "Mostrar o número de versión"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unidades de ángulo: %s"
@@ -2206,19 +2238,11 @@ msgid "Defined Variables"
 msgstr "Variábeis definidas"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Xeral"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Abrir unha nova xanela"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2232,26 +2256,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Saír da aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostrar a axuda"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Mostrar as preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atallos de teclado"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

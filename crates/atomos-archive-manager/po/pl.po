@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Liczba plików"
 
-msgid "_New Archive…"
-msgstr "_Nowe archiwum…"
+msgid "_New Archive"
+msgstr "_Nowe archiwum"
 
-msgid "_Open…"
-msgstr "_Otwórz…"
+msgid "_Open"
+msgstr "_Otwórz"
 
-msgid "_Save As…"
-msgstr "Z_apisz jako…"
+msgid "_Save As"
+msgstr "Z_apisz jako"
 
 msgid "_Test Integrity"
 msgstr "Sprawdź _spójność"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Otwórz"
 
-msgid "_Open With…"
-msgstr "_Otwórz za pomocą…"
+msgid "_Open With"
+msgstr "_Otwórz za pomocą"
 
 msgid "Open _Item Location"
 msgstr "Ot_wórz położenie elementu"
 
-msgid "_Extract…"
-msgstr "_Rozpakuj…"
-
-msgid "_Rename…"
-msgstr "Zmień n_azwę…"
+msgid "_Rename"
+msgstr "Zmień n_azwę"
 
 msgid "Main Menu"
 msgstr "Menu główne"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Rozpakowuje pliki"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozpakuj…"
+msgid "_Extract"
+msgstr "_Rozpakuj"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -217,6 +214,41 @@ msgstr ""
 "Piotr Drąg, 2009-2023\n"
 "Paweł Żołnowski, 2014-2015\n"
 "Aviary.pl, 2007-2023"
+
+msgid "Print version information and exit"
+msgstr "Wyświetla wersję"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
 
 msgid "_Preferences"
 msgstr ""
@@ -360,9 +392,6 @@ msgstr "Tworzy katalog docelowy bez potwierdzenia"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Używa systemu powiadamiania do powiadomienia o ukończeniu działania"
-
-msgid "Show version"
-msgstr "Wyświetla wersję"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -558,9 +587,6 @@ msgstr "_Nowa nazwa pliku:"
 msgid "_New folder name:"
 msgstr "_Nowa nazwa katalogu:"
 
-msgid "_Rename"
-msgstr "Zmień n_azwę"
-
 msgid "Save"
 msgstr "Zapisz"
 
@@ -669,26 +695,6 @@ msgstr "_Otwórz archiwum"
 
 msgid "Archive not found"
 msgstr "Nie odnaleziono archiwum"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zamknięcie okna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgctxt "shortcut window"
 msgid "Archive"

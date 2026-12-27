@@ -22,7 +22,7 @@ use serde_json::json;
 
 use crate::provider::shell;
 use crate::service::{self, Answer, fake};
-use crate::{OSLO, in_oslo, said, settled, test, until};
+use crate::{OSLO, drained, in_oslo, said, test, until_undrained};
 
 /// The tests of the date menu's entry.
 pub(crate) fn date_menu_tests() -> Vec<Test> {
@@ -105,7 +105,7 @@ fn served_by(
             )));
         },
     );
-    until(what, || match &*last.borrow() {
+    until_undrained(what, || match &*last.borrow() {
         None => false,
         Some(Ok(entries)) => done(entries),
         Some(Err(why)) => panic!("the date menu's entries: {why}"),
@@ -138,7 +138,7 @@ fn place_shown() {
         &serving,
         &crate::registered(),
         &crate::sources_of(&own),
-        Places::system(),
+        Places::of(&crate::launched()),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let menu = serving
@@ -215,7 +215,7 @@ fn changed() {
         },
     );
     set(&settings, keys::SHOWN, "NO/Bergen");
-    until("the change said", || {
+    until_undrained("the change said", || {
         heard
             .borrow()
             .iter()
@@ -233,7 +233,7 @@ fn fallen_back() {
     for window in crate::registered().windows() {
         window.destroy();
     }
-    settled();
+    drained();
     settings
         .set_strv(keys::PLACES, ["NO/Bergen", OSLO])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -258,7 +258,7 @@ fn current() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
     let window = crate::window_with(&settings);
     set(&settings, keys::SHOWN, "");
     let shell = shell();
@@ -282,8 +282,7 @@ fn current() {
 }
 
 /// An answer overtaken by a later asking is dropped, the later one
-/// served; settings that could not be opened or a table that does not read
-/// serve no entry; an entry served once is refused a second time on its
+/// served; a table that does not read serves no entry; an entry served once is refused a second time on its
 /// connection, and an application on no bus serves none; a list the shell
 /// could not be told of is served all the same.
 fn overtaken() {
@@ -291,11 +290,16 @@ fn overtaken() {
     in_oslo("hourly");
     let application = crate::registered();
     let own = shell();
-    let menu = DateMenu::on(&own, &application, &crate::sources(), Places::system())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let menu = DateMenu::on(
+        &own,
+        &application,
+        &crate::sources(),
+        Places::of(&crate::launched()),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     menu.refresh();
     menu.refresh();
-    until("the later answer", || {
+    until_undrained("the later answer", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_some())
@@ -309,13 +313,19 @@ fn overtaken() {
             Some(&connection),
             &application,
             &crate::sources(),
-            Places::system()
+            Places::of(&crate::launched())
         )
         .is_none(),
         "the entry is served already"
     );
     assert!(
-        registered(None, &application, &crate::sources(), Places::system()).is_none(),
+        registered(
+            None,
+            &application,
+            &crate::sources(),
+            Places::of(&crate::launched())
+        )
+        .is_none(),
         "no bus, no entry"
     );
     // The shell is not told once the connection is closed; the entry is
@@ -323,32 +333,27 @@ fn overtaken() {
     let _ = own.close_sync(gio::Cancellable::NONE);
     fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     menu.refresh();
-    until("the entry without a forecast", || {
+    until_undrained("the entry without a forecast", || {
         menu.items()
             .first()
             .is_some_and(|entry| entry.subtitle.is_none())
     });
     drop(menu);
-    let missing = atomos_desktop_kit::settings::open("de.ts13.atomos.Nowhere")
-        .err()
-        .unwrap_or_else(|| panic!("a schema nobody installed opened"));
-    for places in [
+    // A table that does not read serves no entry.
+    let own = shell();
+    let menu = DateMenu::on(
+        &own,
+        &application,
+        &crate::sources(),
         Places {
-            settings: Err(missing.clone()),
-            table: atomos_weather::places::table,
-        },
-        Places {
-            settings: Ok(crate::fresh_settings()),
+            settings: crate::launched(),
             table: || None,
         },
-    ] {
-        let own = shell();
-        let menu = DateMenu::on(&own, &application, &crate::sources(), places)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
-        assert_eq!(menu.items(), Vec::new());
-        drop(menu);
-        let _ = own.close_sync(gio::Cancellable::NONE);
-    }
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(menu.items(), Vec::new());
+    drop(menu);
+    let _ = own.close_sync(gio::Cancellable::NONE);
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }

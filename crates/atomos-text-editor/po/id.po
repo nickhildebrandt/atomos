@@ -79,8 +79,8 @@ msgstr "Karakter Tidak Valid Terdeteksi"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Terdapat kesalahan konversi pengkodean, sehingga karakter fallback digunakan."
 
-msgid "Change _Encoding…"
-msgstr "Ubah P_engkodean…"
+msgid "Change _Encoding"
+msgstr "Ubah P_engkodean"
 
 msgid "File Has Changed on Disk"
 msgstr "Berkas Telah Berubah pada Disk"
@@ -97,8 +97,8 @@ msgstr "Dokumen Dipulihkan"
 msgid "Unsaved document has been restored."
 msgstr "Dokumen yang belum disimpan telah dipulihkan."
 
-msgid "Save _As…"
-msgstr "Simp_an Sebagai…"
+msgid "Save _As"
+msgstr "Simp_an Sebagai"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Perubahan Draf Dipulihkan"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Perubahan yang belum disimpan ke dokumen telah dipulihkan."
 
-msgid "_Discard…"
-msgstr "_Buang…"
+msgid "_Discard"
+msgstr "_Buang"
 
-msgid "_Save…"
-msgstr "_Simpan…"
+msgid "_Save"
+msgstr "_Simpan"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Hanya Cocok Seluruh _Kata"
 msgid "Clear Entry"
 msgstr "Bersihkan Entri"
 
-msgid "Open a Document"
-msgstr "Buka Dokumen"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Membuat dokumen baru (Ctrl+N), atau membuka dokumen yang sudah ada (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Berkas Koso_ng Baru"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Menu Utama"
 msgid "Document Properties"
 msgstr "Properti Dokumen"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Buka Dokumen"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Membuat dokumen baru (Ctrl+N), atau membuka dokumen yang sudah ada (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "Berkas Koso_ng Baru"
+
 msgid "_New Window"
 msgstr "Je_ndela Baru"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Simpan"
+msgid "_Discard Changes"
+msgstr "_Buang Perubahan"
 
-msgid "_Discard Changes…"
-msgstr "_Buang Perubahan…"
+msgid "_Find/Replace"
+msgstr "_Cari/Ganti"
 
-msgid "_Find/Replace…"
-msgstr "_Cari/Ganti…"
-
-msgid "_Print…"
-msgstr "_Cetak…"
+msgid "_Print"
+msgstr "_Cetak"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -347,6 +347,41 @@ msgstr ""
 "Andika Triwidada <andika@gmail.com>, 2021, 2024-2026.\n"
 "Rofiquzzaki <babisayabundar@gmail.com>, 2021.\n"
 "Kukuh Syafaat <kukuhsyafaat@gnome.org>, 2021-2024."
+
+msgid "Print version information and exit"
+msgstr "Cetak informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tampilkan pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup dokumen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
 
 msgid "_Preferences"
 msgstr ""
@@ -563,9 +598,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Cetak informasi versi dan keluar"
-
 msgid "Reset Zoom"
 msgstr "Reset Zum"
 
@@ -663,9 +695,6 @@ msgstr "_Batal"
 msgid "_Clear All"
 msgstr "_Bersihkan Semua"
 
-msgid "_Discard"
-msgstr "_Buang"
-
 msgid "_Discard All"
 msgstr "_Buang Semua"
 
@@ -691,10 +720,6 @@ msgstr "Ramban untuk membuka dokumen"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Tutup dokumen"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -759,10 +784,6 @@ msgstr "Temukan dokumen berdasarkan nama"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Cari/Ganti"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +862,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Jadi Lagi jalankan perintah sebelumnya"
 
@@ -891,18 +908,6 @@ msgstr "Pilih baris ini"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Pilihan"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Tampilkan bantuan"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Tampilkan pintasan papan tik"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Tampilkan preferensi"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

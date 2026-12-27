@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Število datotek"
 
-msgid "_New Archive…"
-msgstr "_Nov arhiv ..."
+msgid "_New Archive"
+msgstr "_Nov arhiv"
 
-msgid "_Open…"
-msgstr "_Odpri ..."
+msgid "_Open"
+msgstr "_Odpri"
 
-msgid "_Save As…"
-msgstr "_Shrani kot …"
+msgid "_Save As"
+msgstr "_Shrani kot"
 
 msgid "_Test Integrity"
 msgstr "Preveri celovi_tost"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Odpri"
 
-msgid "_Open With…"
-msgstr "_Odpri z ..."
+msgid "_Open With"
+msgstr "_Odpri z"
 
 msgid "Open _Item Location"
 msgstr "Odpri _mesto predmeta"
 
-msgid "_Extract…"
-msgstr "_Odpakiraj ..."
-
-msgid "_Rename…"
-msgstr "P_reimenuj ..."
+msgid "_Rename"
+msgstr "P_reimenuj"
 
 msgid "Main Menu"
 msgstr "Glavni meni"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Odpakiraj datoteke"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Odpakiraj ..."
+msgid "_Extract"
+msgstr "_Odpakiraj"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -213,6 +210,41 @@ msgstr ""
 "Matjaž Horvat\n"
 "Matic Žgur\n"
 "Andraž Tori"
+
+msgid "Print version information and exit"
+msgstr "Pokaži različico"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice‫"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapre okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
 
 msgid "_Preferences"
 msgstr ""
@@ -360,9 +392,6 @@ msgstr "Ustvari ciljno mapo, brez spraševanja za potrditev"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Uporabi obvestilni sistem za obveščanje o končanju opravil"
-
-msgid "Show version"
-msgstr "Pokaži različico"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -558,9 +587,6 @@ msgstr "_Novo ime datoteke:"
 msgid "_New folder name:"
 msgstr "_Novo ime mape:"
 
-msgid "_Rename"
-msgstr "P_reimenuj"
-
 msgid "Save"
 msgstr "Shrani"
 
@@ -671,26 +697,6 @@ msgstr "_Odpri arhiv"
 
 msgid "Archive not found"
 msgstr "Arhiva ni mogoče najti"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Splošno"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tipkovne bližnjice‫"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zapre okno"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Konča program"
 
 msgctxt "shortcut window"
 msgid "Archive"

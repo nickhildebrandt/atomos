@@ -20,22 +20,31 @@
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209); and an app on a
+//! and outliving a lost network (decision 0224, roadmap M22.96); an app's
+//! unsaved work holding the session's end (decision 0209); an app on a
 //! monitor whose density asks for a scale of 1.5, drawn at it on the KMS
-//! path and clicked where it is drawn (roadmap M22.9). And a file made
-//! in the person's home found by the shell's search provider (decision
-//! 0205, roadmap M22.48). In the person's session, a change of the
-//! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331).
+//! path and clicked where it is drawn (roadmap M22.9); and the desktop
+//! alone and with one application chosen, each claiming what it carries
+//! (roadmap M22.298). And a file made in the person's home found by the
+//! shell's search provider (decision 0205, roadmap M22.48). In the person's
+//! session, a change of the machine's zone followed by the Clocks and their
+//! alarm service (decision 0331). And a person's earlier versions of their
+//! files, read from their home's snapshots and restored in Files (roadmap
+//! M22.23).
 
 use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine::Display;
+<<<<<<< 0f483eae02
 use atomos_test_world::answer::Speaker;
 use atomos_test_world::summary::Summary;
 use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
+||||||| 9cf6fc58702b
+use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
+=======
+use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, plain, user_network, workspace};
+>>>>>>> caa90019f4
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -45,8 +54,9 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_on,
-    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    DesktopMachine, a_desktop_built, a_desktop_built_choosing, a_desktop_machine,
+    a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing, a_desktop_started,
+    a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
@@ -55,7 +65,9 @@ use crate::acceptance::desktop::{
 };
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::frames::frames_of_a_session;
-use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
+use crate::acceptance::graphics_device::{
+    the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
+};
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
@@ -69,7 +81,9 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // takes it, the claim `desktop:screen/console` says so on the machine
     // -- until the compositor takes the screen with the same picture, its
     // handover frame, and reveals the session through it; no picture
-    // between is black but at the mode set, which this card clears. The
+    // between is black but at the mode set, which this card clears, until
+    // the flip of the compositor's first frame since, within the bound by
+    // its own clock and the kernel's stamp of that flip. The
     // screen is read as fast as QEMU answers, and the times and the
     // compositor's cost are said for measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
@@ -79,11 +93,17 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // crashing in it would, the consoles take it again, the compositor
     // never run.
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine(&at);
-    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    let powered_on = a_desktop_machine(&at);
+    let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
     handed_over_from_the_firmware(&watched, Display::Vga);
-    the_screen_s_console_claimed(&machine);
-    the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        told,
+    } = powered_on.session();
+    the_screen_s_console_claimed(&told);
+    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
@@ -108,11 +128,17 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // when the console comes back. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
-    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
     handed_over_from_the_firmware(&watched, Display::VirtioVga);
-    the_screen_s_console_claimed(&machine);
-    the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        told,
+    } = powered_on.session();
+    the_screen_s_console_claimed(&told);
+    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
     a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &machine,
@@ -124,6 +150,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+<<<<<<< 0f483eae02
 /// What `machine`'s console said, once every answer its summary counts was
 /// read whole from the daemon's line, `answered` -- each round held to its
 /// summary as it is read (`Machine::answered`) -- the run that lost six
@@ -164,10 +191,22 @@ fn the_console_beside_the_daemon_s_line(
 /// (`desktop:screen/console`), read from what its daemon answered on its
 /// own line once it said its summary: a whole line, as nothing else
 /// writes there.
+||||||| 9cf6fc58702b
+/// That `machine` claimed no virtual console on its screen
+/// (`desktop:screen/console`), read from its claims' summary: anywhere in
+/// a line, as the serial line runs together what two writers said at once
+/// -- the claim's answer after another's and the terminal's queries.
+=======
+/// That the machine claimed no virtual console on its screen
+/// (`desktop:screen/console`), read from what it `told` of its claims: anywhere in
+/// a line, as the serial line runs together what two writers said at once
+/// -- the claim's answer after another's and the terminal's queries.
+>>>>>>> caa90019f4
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+<<<<<<< 0f483eae02
 fn the_screen_s_console_claimed(machine: &Machine) {
     let answered = reported_at(machine, 0, Timeout::Boot);
     let claim = "TESTD ok desktop:screen/console ";
@@ -175,6 +214,23 @@ fn the_screen_s_console_claimed(machine: &Machine) {
         .into_iter()
         .find(|line| line.starts_with(claim))
         .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&answered)));
+||||||| 9cf6fc58702b
+fn the_screen_s_console_claimed(machine: &Machine) {
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let claim = "TESTD ok desktop:screen/console";
+    let console = said
+        .lines()
+        .find_map(|line| line.find(claim).map(|at| &line[at..]))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+=======
+fn the_screen_s_console_claimed(told: &ClaimsTold) {
+    let said = plain(told.said());
+    let claim = "TESTD ok desktop:screen/console";
+    let console = said
+        .lines()
+        .find_map(|line| line.find(claim).map(|at| &line[at..]))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+>>>>>>> caa90019f4
     println!("{console}");
 }
 
@@ -260,8 +316,8 @@ fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // frame it draws by its damage to the same frame drawn whole, while the
     // session's apps draw and a sentence is typed -- and none differs.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    frames_of_a_session(&machine, port, &key, true);
+    let desktop = a_desktop_machine(&at).session();
+    frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, true);
 }
 
 #[test]
@@ -270,8 +326,8 @@ fn a_desktop_session_s_frames_measured() {
     // Measurement 0155: the same session unchecked, its frame statistics
     // printed on lines that start with MEASURED 0155.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    frames_of_a_session(&machine, port, &key, false);
+    let desktop = a_desktop_machine(&at).session();
+    frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, false);
 }
 
 #[test]
@@ -281,11 +337,11 @@ fn the_shell_s_memory_through_a_session_measured() {
     // mapping, every ten seconds, through ten idle minutes and each action
     // repeated 200 times, GTK and Mesa drawing as the image sets them.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
+    let desktop = a_desktop_machine(&at).session();
     acceptance::shell_memory::the_shell_s_memory_measured(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
         &acceptance::shell_memory::AS_THE_IMAGE,
     );
 }
@@ -297,11 +353,11 @@ fn the_shell_s_memory_through_a_session_without_huge_pages_measured() {
     // pages: what the actions repeated grow themselves, without khugepaged
     // filling a sparse heap beside them.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
+    let desktop = a_desktop_machine(&at).session();
     acceptance::shell_memory::the_shell_s_memory_measured(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
         &acceptance::shell_memory::NO_HUGE_PAGES,
     );
 }
@@ -312,11 +368,11 @@ fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measu
     // The compositor and the shell on Mesa's llvmpipe, briefly: the
     // compositor's processor time and the parts' frames there.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
+    let desktop = a_desktop_machine(&at).session();
     acceptance::shell_memory::the_shell_s_memory_measured(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
         &acceptance::shell_memory::ALL_ON_LLVMPIPE,
     );
 }
@@ -327,11 +383,11 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
     // The shell drawn by GSK's GL renderer on Mesa's llvmpipe in place of
     // softpipe, briefly: what of the shell's memory is softpipe's.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
+    let desktop = a_desktop_machine(&at).session();
     acceptance::shell_memory::the_shell_s_memory_measured(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
         &acceptance::shell_memory::LLVMPIPE,
     );
 }
@@ -344,9 +400,12 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
     // start spent, and fontconfig's start alone -- on the image as built,
     // and on one built without its caches for the difference they make.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
-    acceptance::caches::the_starts_measured(port, (&key, &at.join("keys/ssh-root")));
+    let desktop = a_desktop_machine(&at).session();
+    acceptance::desktop::the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::caches::the_starts_measured(
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
+    );
 }
 
 #[test]
@@ -380,9 +439,22 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     };
 
     let at = workspace();
+<<<<<<< 0f483eae02
     let (machine, port, key) = a_desktop_machine(&at);
     reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
+||||||| 9cf6fc58702b
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
+>>>>>>> caa90019f4
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -408,8 +480,21 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     use acceptance::dock_progress::an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing;
 
     let at = workspace();
+<<<<<<< 0f483eae02
     let (machine, port, key) = a_desktop_machine(&at);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
+||||||| 9cf6fc58702b
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
+>>>>>>> caa90019f4
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -434,8 +519,21 @@ fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     use acceptance::inhibitions::{keep_awake_is_held_while_it_is_on, the_session_manager_serves};
 
     let at = workspace();
+<<<<<<< 0f483eae02
     let (machine, port, key) = a_desktop_machine(&at);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
+||||||| 9cf6fc58702b
+    let (machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
+>>>>>>> caa90019f4
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -537,17 +635,56 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // (startpressure, 2026-12-25), so the logins are driven to their bounds
     // on the start after it, which asks no round: from a machine at rest,
     // whose apps are in memory, as the person meets it after every start.
+<<<<<<< 0f483eae02
     let (mut attacked, _, key) = a_desktop_machine_attacked(&at);
     let answered_attacked = reported_at(&attacked, 0, Timeout::Boot);
     it_handed_over(&plain(&attacked.said()));
     every_attack_made(&answered_attacked);
     every_claim_it_makes_about_itself(&answered_attacked, &[], 30);
+||||||| 9cf6fc58702b
+    let (mut attacked, _, key) = a_desktop_machine_attacked(&at);
+    let said = plain(&attacked.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_attack_made(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+=======
+    let DesktopMachine {
+        machine: mut attacked,
+        port: attacked_port,
+        key,
+        told,
+    } = a_desktop_machine_attacked(&at).session();
+    let said = plain(told.said());
+    it_handed_over(&said);
+    every_attack_made(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    let root = at.join("keys/ssh-root");
+    // The round that kills the workload is the attack round's, which only
+    // a start that asks it makes (decision 0152): read from that start's
+    // journal.
+    the_holder_followed_the_session_s_asked_stop(attacked_port, &root);
+>>>>>>> caa90019f4
     attacked
         .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
+<<<<<<< 0f483eae02
     let (mut machine, port) = a_desktop_started(&at, &at);
     let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
+||||||| 9cf6fc58702b
+    let (mut machine, port) = a_desktop_started(&at, &at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+=======
+    let DesktopMachine {
+        mut machine,
+        port,
+        told,
+        ..
+    } = a_desktop_started(&at, &at, &key).session();
+    let said = plain(told.said());
+    it_handed_over(&said);
+>>>>>>> caa90019f4
     for claim in [
         "memory:logins/each",
         "memory:logins/bounded",
@@ -566,14 +703,178 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
             tail(&answered)
         );
     }
+<<<<<<< 0f483eae02
     every_claim_it_makes_about_itself(&answered, &[], 30);
     let root = at.join("keys/ssh-root");
+||||||| 9cf6fc58702b
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    let root = at.join("keys/ssh-root");
+=======
+    every_claim_it_makes_about_itself(&said, &[], 30);
+>>>>>>> caa90019f4
     a_machine_at_rest_has_swapped_none_of_its_session(&machine, port, (&key, &root));
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
     let again = machine.ask_again(Timeout::Scenario);
     every_claim_it_makes_about_itself(&again, &[], 30);
+}
+
+/// The attack round of the start of the machine at `port` that asked it
+/// (root's key at `root`): the console's holder ended by the session's stop
+/// that the round asks for, and was never killed.
+fn the_holder_followed_the_session_s_asked_stop(port: u16, root: &Path) {
+    // The round kills the workload whole and stops it
+    // (`layers:lower_layers_serve`, decision 0152), the person's session
+    // with it: the session comes back -- every claim of the machine holds
+    // again, its desktop's among them. The console's holder stands in the
+    // agent's layer and is part of the session's unit, so it follows the
+    // stop that is asked for: read from the journal of this boot, the
+    // holder's first run ends by that stop and fails not (no `UNIT_RESULT`),
+    // the consoles are never put back on the screen, and exactly one new
+    // holder starts, before the session's unit starts again and binds to
+    // it. A holder killed, or a session that ends unasked, turns this red.
+    let holders = its_entries(port, root, HOLDER);
+    let started: Vec<&serde_json::Value> = holders
+        .iter()
+        .filter(|entry| {
+            field(entry, "JOB_TYPE") == Some("start") && field(entry, "JOB_RESULT") == Some("done")
+        })
+        .collect();
+    let [first, new] = started[..] else {
+        panic!(
+            "{} holders started in the boot, not the boot's and the round's:\n{}",
+            started.len(),
+            said_of(&holders.iter().collect::<Vec<_>>())
+        )
+    };
+    let held = field(first, "INVOCATION_ID").unwrap_or_else(|| {
+        panic!(
+            "the holder's first start names no run:\n{}",
+            said_of(&[first])
+        )
+    });
+    let ended: Vec<&serde_json::Value> = holders
+        .iter()
+        .filter(|entry| field(entry, "INVOCATION_ID") == Some(held))
+        .collect();
+    assert!(
+        ended
+            .iter()
+            .any(|entry| field(entry, "JOB_TYPE") == Some("stop")
+                && field(entry, "JOB_RESULT") == Some("done")),
+        "the holder's run {held} did not end by a stop asked for:\n{}",
+        said_of(&ended)
+    );
+    assert!(
+        ended
+            .iter()
+            .all(|entry| field(entry, "UNIT_RESULT").is_none()),
+        "the holder's run {held} failed:\n{}",
+        said_of(&ended)
+    );
+    let invocation = |unit: &str| {
+        acceptance::pooled::as_root(
+            port,
+            root,
+            &format!("systemctl show -P InvocationID {unit}"),
+        )
+        .trim()
+        .to_owned()
+    };
+    let now = invocation(HOLDER);
+    assert!(
+        now != held && field(new, "INVOCATION_ID") == Some(now.as_str()),
+        "the holder running ({now}) is not the one started in the round, after {held}:\n{}",
+        said_of(&started)
+    );
+    let stopped = ended
+        .iter()
+        .copied()
+        .filter(|entry| field(entry, "JOB_TYPE") == Some("stop"))
+        .filter_map(written_at)
+        .min()
+        .unwrap_or_else(|| panic!("the holder's stop has no time:\n{}", said_of(&ended)));
+    let session = its_entries(port, root, SESSION);
+    let session_starts = session
+        .iter()
+        .filter(|entry| field(entry, "JOB_TYPE") == Some("start"))
+        .filter_map(written_at)
+        .filter(|at| *at >= stopped)
+        .min()
+        .unwrap_or_else(|| {
+            panic!(
+                "{SESSION} did not start again:\n{}",
+                said_of(&session.iter().collect::<Vec<_>>())
+            )
+        });
+    assert!(
+        written_at(new).is_some_and(|holder_started| holder_started < session_starts),
+        "the new holder did not start before {SESSION}:\n{}\n{}",
+        said_of(&[new]),
+        said_of(&session.iter().collect::<Vec<_>>())
+    );
+    let consoles = invocation("atomos-consoles.service");
+    assert!(
+        consoles.is_empty(),
+        "atomos-consoles.service ran ({consoles}): the consoles were put back on the screen"
+    );
+}
+
+/// The unit that holds the console for the desktop's session.
+const HOLDER: &str = "atomos-desktop-console.service";
+
+/// The desktop's session, which binds to [`HOLDER`].
+const SESSION: &str = "atomos-desktop.service";
+
+/// The service manager's own entries about `unit` of this boot, each a
+/// JSON object of the journal's fields, as root reads them.
+fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<serde_json::Value> {
+    acceptance::pooled::as_root(
+        port,
+        root,
+        &format!("journalctl --no-pager --quiet -o json --boot _PID=1 UNIT={unit}"),
+    )
+    .lines()
+    .map(|line| {
+        serde_json::from_str(line).unwrap_or_else(|error| {
+            panic!(
+                "a journal entry that is no JSON ({}): {line}",
+                atomos_error::said(&error)
+            )
+        })
+    })
+    .collect()
+}
+
+/// The field `name` of the journal's `entry`, where it is text.
+fn field<'a>(entry: &'a serde_json::Value, name: &str) -> Option<&'a str> {
+    entry.get(name).and_then(serde_json::Value::as_str)
+}
+
+/// When the journal's `entry` was written, in microseconds of the
+/// monotonic clock.
+fn written_at(entry: &serde_json::Value) -> Option<u64> {
+    field(entry, "__MONOTONIC_TIMESTAMP")?.parse().ok()
+}
+
+/// What `entries` say, one line each, with their run and job fields.
+fn said_of(entries: &[&serde_json::Value]) -> String {
+    entries
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {} job={}/{} result={} {}",
+                field(entry, "__MONOTONIC_TIMESTAMP").unwrap_or("-"),
+                field(entry, "INVOCATION_ID").unwrap_or("-"),
+                field(entry, "JOB_TYPE").unwrap_or("-"),
+                field(entry, "JOB_RESULT").unwrap_or("-"),
+                field(entry, "UNIT_RESULT").unwrap_or("-"),
+                field(entry, "MESSAGE").unwrap_or("-"),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
@@ -607,7 +908,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // copied and pasted, pasted from the primary selection by the middle
     // button, and dragged and dropped. And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
-    // Console (decision 0329).
+    // Console (decision 0329), whose host service starts ada's shell there,
+    // and a command typed into the Console's window runs in it (M22.411).
     // A change of the machine's zone followed by the Clocks and their alarm
     // service (decision 0331).
     // And through all of it no process killed for its memory, the memory's
@@ -627,6 +929,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
+<<<<<<< 0f483eae02
     let (mut machine, port, key) = a_desktop_machine(&at);
     let powered_on = std::time::Instant::now();
     acceptance::desktop::the_machine_has_nothing_of_the_test_s_environment(&machine);
@@ -643,6 +946,35 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     println!("the first app's window: {first_app:?} after power-on");
     let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&the_console_beside_the_daemon_s_line(&machine, &answered));
+||||||| 9cf6fc58702b
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let powered_on = std::time::Instant::now();
+    acceptance::desktop::the_machine_has_nothing_of_the_test_s_environment(&machine);
+    acceptance::building::say_what_was_built(&at);
+    // The time is said for the reader of the run, and judged by nothing:
+    // what a person waits is measured on a quiet machine (CONTRIBUTING.md
+    // §5d rule 45), and this test shares its machine.
+    let after = served(&machine);
+    // From power-on to the first app's window, read from the screen only
+    // once the compositor serves, so as not to slow the start measured
+    // above: what the kiosk's power-on time is compared with.
+    let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
+    println!("the compositor served {after:?} after the kernel started");
+    println!("the first app's window: {first_app:?} after power-on");
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    let powered_on = a_desktop_machine(&at);
+    its_start_said(&powered_on, &at);
+    // Nothing of the session is acted on before the machine's claims are
+    // told: one of them stops the session and starts it anew.
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        told,
+    } = powered_on.session();
+    let said = plain(told.said());
+>>>>>>> caa90019f4
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -720,8 +1052,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
-    acceptance::desktop::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
-    acceptance::desktop::chromium_keeps_its_app_identity(port, &key);
+    acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
+    acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     let root = at.join("keys/ssh-root");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
@@ -740,13 +1072,17 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
-    // Its compositor killed, last (M0.203): another serves, and every app
+    // Its compositor killed (M0.203): another serves, and every app
     // runs again for it.
     acceptance::desktop_logout::the_compositor_killed_comes_back_with_every_app(
         &machine,
         port,
         (&key, &root),
     );
+
+    // Last of all, as it ends the session: the console held against every
+    // way her processes took it, and the session ended with its holder.
+    the_console_stays_its_holder_s(&machine, port, (&key, &root));
     machine
         .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
@@ -758,6 +1094,30 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at,
         (&[], &[]),
     );
+}
+
+/// The start of the desktop machine `powered_on`, built in `at`, as it is
+/// watched from power-on: handed nothing of the test's environment, what
+/// was built said, and the times to the compositor serving and to the
+/// first app's window said.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
+    acceptance::desktop::the_machine_has_nothing_of_the_test_s_environment(powered_on.watched());
+    acceptance::building::say_what_was_built(at);
+    // The time is said for the reader of the run, and judged by nothing:
+    // what a person waits is measured on a quiet machine (CONTRIBUTING.md
+    // §5d rule 45), and this test shares its machine.
+    let after = served(powered_on.watched());
+    // From power-on to the first app's window, read from the screen only
+    // once the compositor serves, so as not to slow the start measured
+    // above: what the kiosk's power-on time is compared with.
+    let first_app =
+        acceptance::desktop::first_app_frame(powered_on.watched(), powered_on.powered_on(), after);
+    println!("the compositor served {after:?} after the kernel started");
+    println!("the first app's window: {first_app:?} after power-on");
 }
 
 /// The shell of her first session (D-20261222-2030): each component a
@@ -796,6 +1156,63 @@ fn the_shell_of_her_first_session(
     counted
 }
 
+#[test]
+fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
+    // Roadmap M22.298 (the owner, 2026-12-22: the desktop in sensible
+    // blocks): the desktop alone -- `applications: []`, the session with
+    // the Settings and no application -- and the desktop with one
+    // application, `applications: [calculator]`, each built and started
+    // under Secure Boot. Each claims its session and each app it carries,
+    // and no other (`desktop:session`, `desktop:app/<application>`): every
+    // claim it makes about itself holds, no unit failed to start -- the
+    // libraries of the one application chosen are there, its program held
+    // to them by the build first (decision 0039) -- and booted once more,
+    // each claim is broken (Q-230).
+    let at = workspace();
+    for (name, choice, apps) in [
+        ("alone", "[]", &["system_settings"][..]),
+        (
+            "calculator",
+            "[calculator]",
+            &["calculator", "system_settings"],
+        ),
+    ] {
+        let each = at.join(name);
+        std::fs::create_dir_all(&each).unwrap_or_else(|why| panic!("{why}"));
+        let key = a_desktop_built_choosing(&each, &format!("  applications: {choice}\n"));
+        let DesktopMachine {
+            mut machine, told, ..
+        } = a_desktop_started(&each, &each, &key).session();
+        let said = plain(told.said());
+        it_handed_over(&said);
+        let mut claimed: Vec<&str> = reported(&said)
+            .into_iter()
+            .filter_map(|line| line.strip_prefix("TESTD ok desktop:app/"))
+            .filter_map(|rest| rest.split_whitespace().next())
+            .collect();
+        claimed.sort_unstable();
+        assert_eq!(claimed, apps, "{name}:\n{}", tail(&said));
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with("TESTD ok desktop:session ")),
+            "{name}: desktop:session was not held:\n{}",
+            tail(&said)
+        );
+        every_claim_it_makes_about_itself(&said, &[], 30);
+        nothing_failed_to_start(&said);
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        broken_again(
+            &its_raw_disk(&each),
+            its_hardware(&each, user_network()),
+            &each,
+            (&[], &[]),
+        );
+    }
+}
+
 /// How many machines the measurement of the desktop's time to serve
 /// starts, each twice: the fewest whose 90th percentile has an upper bound
 /// at 95 % confidence from the order statistics alone -- the largest of n
@@ -815,10 +1232,27 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     // the moves it showed on the plane and never gave the plane up. The
     // laptop's i915 is stage 3's (measurement 0200).
     let at = workspace();
+<<<<<<< 0f483eae02
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
     acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
     machine
         .power_off(Timeout::Boot)
+||||||| 9cf6fc58702b
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+=======
+    let mut desktop = a_desktop_machine_showing(&at, Display::VirtioVga).session();
+    acceptance::pointer::the_pointer_moves_on_its_plane(
+        &desktop.machine,
+        desktop.port,
+        &desktop.key,
+    );
+    desktop
+        .machine
+        .power_off(Timeout::Boot.duration())
+>>>>>>> caa90019f4
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -841,7 +1275,12 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     };
 
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine_on(&at, vec![DENSE]);
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine_on(&at, vec![DENSE]).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
@@ -878,7 +1317,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
     // serves fails it, at the liveness bound the desktop test waits by.
     use atomos_testkit::contention::Contention;
     let at = workspace();
-    a_desktop_built(&at);
+    let key = a_desktop_built(&at);
     let (mut first, mut again) = (Vec::new(), Vec::new());
     for number in 1..=SERVED_MACHINES {
         let one = at.join(format!("machine-{number}"));
@@ -886,18 +1325,29 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
         atomos_testkit::mode::copied(started_from(&at), started_from(&one))
             .expect("a copy of the disk not yet started from");
         for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
-            let (mut machine, _) = a_desktop_started(&at, &one);
-            let took = served(&machine);
+            let powered_on = a_desktop_started(&at, &one, &key);
+            let took = served(powered_on.watched());
             let met = Contention::now();
-            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), took)
-                .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
+            let stretch =
+                atomos_testkit::timed::slowest(&plain(&powered_on.watched().said()), took)
+                    .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());
             println!(
                 "machine {number}, started {boot}: the compositor served {took:?} after the \
                kernel started\n  its slowest stretch: {stretch}\n  the load it met: {met}"
             );
             boots.push((took, met));
+<<<<<<< 0f483eae02
             machine
                 .power_off(Timeout::Boot)
+||||||| 9cf6fc58702b
+            machine
+                .power_off(Timeout::Boot.duration())
+=======
+            // Powered off once the compositor serves (measurement 0208),
+            // nothing of its session used.
+            powered_on
+                .power_off(Timeout::Boot.duration())
+>>>>>>> caa90019f4
                 .unwrap_or_else(|why| panic!("{why}"));
         }
         std::fs::remove_dir_all(&one).expect("the machine's directory, removed");
@@ -996,8 +1446,21 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
     // it carried them. What the faces would be without the image's order of
     // the families is said beside, for the record.
     let at = workspace();
+<<<<<<< 0f483eae02
     let (mut machine, port, key) = a_desktop_machine(&at);
     let answered = reported_at(&machine, 0, Timeout::Boot);
+||||||| 9cf6fc58702b
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
+>>>>>>> caa90019f4
     let claim = "TESTD ok desktop:fonts/scripts";
     let scripts = answered
         .lines()
@@ -1024,6 +1487,33 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+#[test]
+fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files() {
+    // Roadmap M22.23 (the owner, 2026-12-18): ada's home a dataset of the
+    // machine's pool, snapshotted by the backup's names; Files, in its
+    // app's unit, lists her file's version from the snapshot directory and
+    // restores it beside the file by the keys a person presses; she reads
+    // her snapshots herself, the first look's time said; and the breakers
+    // of the boundaries -- a snapshot is read-only, a file she could not
+    // read then she cannot read in it now, another account reads nothing of
+    // it, and a snapshot open while it is thinned stays until it is closed.
+    // Her home is hers as the image gives it, the dataset's top root's as
+    // ZFS made it: her session keeps its secrets and alarms there.
+    use acceptance::desktop::the_session_s_apps_run;
+    use acceptance::versions::{
+        a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
+    };
+
+    let at = workspace();
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+    the_session_s_apps_run(&machine, port, &key);
+    her_home_is_hers(&said, port, (&key, &root));
+    earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
+}
+
 /// How many starts of each kind measurement 0404 reads: with the attack
 /// round and without it.
 const STARTS_OF_EACH_KIND: usize = 10;
@@ -1046,7 +1536,7 @@ fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round()
     // said in one line, and each kind in how many of its starts swapped,
     // met the logins' bound in swap, or were reclaimed below what the
     // logins are kept.
-    use acceptance::desktop::a_desktop_started_attacked;
+    use acceptance::desktop::a_desktop_started_read_as_root;
     use acceptance::desktop_memory::{MemoryOverStart, over_its_start};
 
     let at = workspace();
@@ -1070,19 +1560,15 @@ fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round()
                             std::fs::create_dir(&one).expect("a directory of the machine's own");
                             atomos_testkit::mode::copied(started_from(at), started_from(&one))
                                 .expect("a copy of the disk not yet started from");
-                            let (machine, port) = if attacked {
-                                a_desktop_started_attacked(at, &one)
-                            } else {
-                                a_desktop_started(at, &one)
-                            };
+                            let (powered_on, files) =
+                                a_desktop_started_read_as_root(at, &one, key, attacked);
                             let start = over_its_start(
-                                &machine,
-                                port,
-                                (key, root),
+                                powered_on,
+                                &files,
+                                root,
                                 attacked,
                                 &format!("machine {number}"),
                             );
-                            drop(machine);
                             std::fs::remove_dir_all(&one)
                                 .expect("the machine's directory, removed");
                             start
@@ -1197,11 +1683,24 @@ fn a_workload_s_memory_bomb_beside_a_desktop_session_kept_three_ways() {
                         std::fs::create_dir(&one).expect("a directory of the machine's own");
                         atomos_testkit::mode::copied(started_from(at), started_from(&one))
                             .expect("a copy of the disk not yet started from");
+<<<<<<< 0f483eae02
                         let (machine, port) = a_desktop_started(at, &one);
                         // Its first round summarised on the daemon's line,
                         // the console's hand-over said before it.
                         reported_at(&machine, 0, Timeout::Boot);
                         it_handed_over(&plain(&machine.said()));
+||||||| 9cf6fc58702b
+                        let (machine, port) = a_desktop_started(at, &one);
+                        it_handed_over(&plain(
+                            &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
+                        ));
+=======
+                        let DesktopMachine { machine, port, .. } =
+                            a_desktop_started(at, &one, key).session();
+                        it_handed_over(&plain(
+                            &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
+                        ));
+>>>>>>> caa90019f4
                         let attacked = a_workload_attacks(
                             &machine,
                             port,
@@ -1326,11 +1825,24 @@ fn a_desktop_machine_s_logins_kept_and_weighed_against_attacks_beside_and_inside
                             std::fs::create_dir(&one).expect("a directory of the machine's own");
                             atomos_testkit::mode::copied(started_from(at), started_from(&one))
                                 .expect("a copy of the disk not yet started from");
+<<<<<<< 0f483eae02
                             let (machine, port) = a_desktop_started(at, &one);
                             // Its first round summarised on the daemon's
                             // line, the console's hand-over said before it.
                             reported_at(&machine, 0, Timeout::Boot);
                             it_handed_over(&plain(&machine.said()));
+||||||| 9cf6fc58702b
+                            let (machine, port) = a_desktop_started(at, &one);
+                            it_handed_over(&plain(
+                                &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
+                            ));
+=======
+                            let DesktopMachine { machine, port, .. } =
+                                a_desktop_started(at, &one, key).session();
+                            it_handed_over(&plain(
+                                &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
+                            ));
+>>>>>>> caa90019f4
                             let name = format!("machine {number}");
                             a_machine_at_rest_has_swapped_none_of_its_session(
                                 &machine,

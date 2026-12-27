@@ -97,6 +97,9 @@ atomos-archive = { workspace = true }
 # A kernel module compressed as Debian's are, xz, read by the one bounded
 # decoder (roadmap M4.80): a larger one than a module may be is refused.
 atomos-archive-decoder = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# which the snapshots' program names them by (Q-454).
+atomos-backup-moment = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
@@ -115,6 +118,9 @@ atomos-cryptography = { workspace = true }
 # Debian's own formats (decision 0273): a package's control file written
 # as a paragraph, and its members as deb(5) lays them out.
 atomos-debian = { workspace = true }
+# The alarm service's desktop entry, written by the one writer of the
+# format (decision 0342).
+atomos-desktop-entry = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.
@@ -212,6 +218,11 @@ atomos-vault = { workspace = true }
 # where its socket is, which the desktop's units name -- one place, as the
 # ingress module's are with its loader.
 atomos-wake = { workspace = true }
+# The compositor's bounds on what its clients have it hold
+# (`atomos_wayland::quota`): the desktop's unit lets it open every
+# descriptor they allow and its own besides, derived from them in one
+# place rather than written as a number of its own.
+atomos-wayland = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
@@ -239,6 +250,10 @@ atomos-config = { features = ["recommended"], workspace = true }
 # module carries, whose own reader and places are what the module writes:
 # the two held together, as the dyndns module's are.
 atomos-connection-table = { workspace = true }
+# The client the bus policies the modules write are held to on a running
+# bus with: each call a policy grants made, and refused to an account
+# outside it.
+atomos-dbus = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
@@ -250,6 +265,19 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
+<<<<<<< 0f483eae02
+||||||| 9cf6fc58702b
+# The libraries the keyring is linked against, which the keyring module's
+# oracle asks Debian about: held in one place with the program's own test.
+atomos-keyring = { workspace = true }
+=======
+# The libraries the keyring is linked against, which the keyring module's
+# oracle asks Debian about: held in one place with the program's own test.
+atomos-keyring = { workspace = true }
+# BlueZ's name the bus policy's test asks the bus for, a standard's
+# atomos does not coin (decision 0319).
+atomos-namespace = { workspace = true }
+>>>>>>> caa90019f4
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
@@ -261,6 +289,11 @@ atomos-pki = { workspace = true }
 # parameter and file are what the module writes: the two held together, as
 # the dyndns module's are.
 atomos-pools = { workspace = true }
+# The power service, whose socket and knobs the desktop module's units
+# name: held together with the program's own places without the build
+# linking it, as the dyndns module's are -- linked, its Varlink would turn
+# features on beneath the command line's epoch.
+atomos-power = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
 # as amended).

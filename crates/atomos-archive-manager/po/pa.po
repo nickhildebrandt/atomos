@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
+msgid "_New Archive"
 msgstr "...ਨਵਾਂ ਅਕਾਇਵ(_N)"
 
-msgid "_Open…"
+msgid "_Open"
 msgstr "...ਖੋਲ੍ਹੋ(_O)"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr "…ਵਜੋਂ ਸੰਭਾਲੋ(_S)"
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "ਖੋਲ੍ਹੋ"
 
-msgid "_Open With…"
+msgid "_Open With"
 msgstr "...ਨਾਲ ਖੋਲ੍ਹੋ(_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "ਖਿਲਾਰੋ(_E)…"
-
-msgid "_Rename…"
-msgstr "ਨਾਂ ਬਦਲੋ(_R)..."
+msgid "_Rename"
+msgstr "ਨਾਂ-ਬਦਲੋ(_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -211,6 +208,41 @@ msgid "translator-credits"
 msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੦੩-੨੦੨੧\n"
 "Punjabi OpenSource Team (POST) www.satluj.org"
+
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ਵਿੰਡੋ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਟੈਬ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
 
 msgid "_Preferences"
 msgstr ""
@@ -350,9 +382,6 @@ msgstr "ਟਿਕਾਣਾ ਫੋਲਡਰ ਬਿਨਾਂ ਪੁੱਛੇ ਹ�
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "ਕਾਰਵਾਈ ਪੂਰਾ ਹੋਣ ਦੀ ਸੂਚਨਾ ਦੇਣ ਲਈ ਨੋਟੀਫਿਕੇਸ਼ਨ ਸਿਸਟਮ ਵਰਤੋਂ"
-
-msgid "Show version"
-msgstr "ਵਰਜ਼ਨ ਵੇਖੋ"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -548,9 +577,6 @@ msgstr "ਨਵਾਂ ਫਾਇਲ ਨਾਂ(_N):"
 msgid "_New folder name:"
 msgstr "ਨਵਾਂ ਫੋਲਡਰ ਨਾਂ(_N):"
 
-msgid "_Rename"
-msgstr "ਨਾਂ-ਬਦਲੋ(_R)"
-
 msgid "Save"
 msgstr "ਸੰਭਾਲੋ"
 
@@ -657,26 +683,6 @@ msgstr "ਅਕਾਇਵ ਖੋਲ੍ਹੋ(_O)"
 
 msgid "Archive not found"
 msgstr "ਅਕਾਇਵ ਨਹੀਂ ਲੱਭਿਆ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ਮਦਦ ਵੇਖੋ"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ਵਿੰਡੋ ਬੰਦ ਕਰੋ"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ਬਾਹਰ"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -196,6 +196,41 @@ msgstr ""
 "Andika Triwidada, 2014-2016, 2024.\n"
 "Kukuh Syafaat, 2017, 2019, 2020."
 
+msgid "Print version information and exit"
+msgstr "Menampilkan informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -345,13 +380,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Rekam"
@@ -367,30 +395,6 @@ msgstr "Putar / Jeda / Lanjutkan"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Hapus"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Buka menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Pintasan papan tik"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Keluar"
 
 msgctxt "shortcut window"
 msgid "Recording"

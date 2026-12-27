@@ -340,11 +340,25 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
     writer.join().expect("the writer");
     assert_eq!(error, std::io::ErrorKind::BrokenPipe);
     let _killed = login.kill();
+<<<<<<< 0f483eae02
     let _ = atomos_testkit::run::reaped(&mut login, Timeout::Answer);
     said_on_the_console(
+||||||| 9cf6fc58702b
+    let _ = login.wait();
+    said_on_the_console(
+=======
+    let _ = login.wait();
+    // Its line names the kind of request its time went to most: the copy
+    // of the region it asks for without end.
+    let line = said_on_the_console(
+>>>>>>> caa90019f4
         machine,
         &[&format!("the client of process {pid} was disconnected: ")],
         Timeout::Boot,
+    );
+    assert!(
+        line.contains(" ms accounted, wl_surface.set_opaque_region took "),
+        "{line}"
     );
     pid
 }
@@ -404,3 +418,57 @@ fn a_client_past_its_objects_is_ended(machine: &Machine, port: u16, key: &Path, 
     );
     pid
 }
+<<<<<<< 0f483eae02
+||||||| 9cf6fc58702b
+
+/// Waits until the console has a line with `what` in it.
+fn said_on_the_console(machine: &Machine, what: &str) {
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let console = plain(&machine.said());
+        if let Some(line) = console.lines().find(|line| line.contains(what)) {
+            println!("{line}");
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the console never said {what:?}\n{}",
+            tail(&console)
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+=======
+
+/// Waits until the console has a line with `what` in it, whole: the line.
+/// A line is whole once its end was written -- the console is read while
+/// QEMU writes it, and a long line can be read half written.
+fn said_on_the_console(machine: &Machine, what: &str) -> String {
+    let deadline = Instant::now() + Timeout::Boot.duration();
+    loop {
+        let console = plain(&machine.said());
+        if let Some(line) = console
+            .split_inclusive('\n')
+            .filter_map(|line| line.strip_suffix('\n'))
+            .find(|line| line.contains(what))
+        {
+            println!("{line}");
+            return line.trim_end_matches('\r').to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the console never said {what:?}\n{}",
+            tail(&console)
+        );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        )]
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+>>>>>>> caa90019f4

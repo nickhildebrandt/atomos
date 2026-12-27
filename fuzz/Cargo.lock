@@ -230,6 +230,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-backup-moment"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -345,6 +353,7 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
+ "atomos-statistics",
  "atomos-syscall-process",
  "atomos-toolchain-file",
  "jiff",
@@ -361,7 +370,7 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-palette",
  "atomos-places",
  "jiff",
  "thiserror",
@@ -403,12 +412,14 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-hardware",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -434,6 +445,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-cryptography",
@@ -467,7 +479,6 @@ dependencies = [
  "atomos-vault",
  "atomos-yaml",
  "hex",
- "jiff",
  "serde",
  "serde_json",
  "thiserror",
@@ -577,6 +588,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-desktop-entry"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
@@ -600,6 +618,10 @@ dependencies = [
 
 [[package]]
 name = "atomos-diff"
+version = "0.1.0"
+
+[[package]]
+name = "atomos-display-scale"
 version = "0.1.0"
 
 [[package]]
@@ -697,6 +719,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-backup-moment",
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
@@ -705,6 +728,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dns",
  "atomos-ecosystem",
  "atomos-epoch",
@@ -829,7 +853,9 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-backup-moment",
  "atomos-confinement",
+ "atomos-desktop-entry",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -878,6 +904,7 @@ name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
  "atomos-output",
+ "atomos-statistics",
  "serde",
  "serde_json",
  "thiserror",
@@ -924,7 +951,9 @@ dependencies = [
  "atomos-cyclonedx",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-desktop-entry",
  "atomos-dhcp",
+ "atomos-display-scale",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-document-scanner-model",
@@ -977,6 +1006,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-migrate-simulator",
  "atomos-modulekit",
+ "atomos-monitor",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-netlink",
@@ -1166,6 +1196,7 @@ dependencies = [
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
+ "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -1349,10 +1380,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-label-colour"
-version = "0.1.0"
-
-[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1420,6 +1447,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1470,6 +1498,14 @@ dependencies = [
  "atomos-graph",
  "atomos-objects",
  "atomos-programs",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
  "thiserror",
 ]
 
@@ -1907,6 +1943,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -2298,6 +2335,7 @@ dependencies = [
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -2314,7 +2352,8 @@ name = "atomos-shell-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
- "atomos-label-colour",
+ "atomos-matching",
+ "atomos-palette",
  "jiff",
  "thiserror",
 ]
@@ -2334,6 +2373,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-statistics"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -2444,6 +2490,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-desktop-entry",
  "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
@@ -2695,6 +2742,7 @@ name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -2703,6 +2751,7 @@ dependencies = [
  "atomos-wayland-protocols",
  "hex",
  "thiserror",
+ "wayland-backend",
  "wayland-server",
 ]
 

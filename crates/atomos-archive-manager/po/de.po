@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Anzahl der Dateien"
 
-msgid "_New Archive…"
-msgstr "_Neues Archiv …"
+msgid "_New Archive"
+msgstr "_Neues Archiv"
 
-msgid "_Open…"
-msgstr "Ö_ffnen …"
+msgid "_Open"
+msgstr "Ö_ffnen"
 
-msgid "_Save As…"
-msgstr "Speichern _unter …"
+msgid "_Save As"
+msgstr "Speichern _unter"
 
 msgid "_Test Integrity"
 msgstr "_Integritätsprüfung"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Öffnen"
 
-msgid "_Open With…"
-msgstr "Öffnen _mit …"
+msgid "_Open With"
+msgstr "Öffnen _mit"
 
 msgid "Open _Item Location"
 msgstr "_Objektort öffnen"
 
-msgid "_Extract…"
-msgstr "_Entpacken …"
-
-msgid "_Rename…"
-msgstr "_Umbenennen …"
+msgid "_Rename"
+msgstr "_Umbenennen"
 
 msgid "Main Menu"
 msgstr "Hauptmenü"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Dateien entpacken"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Entpacken …"
+msgid "_Extract"
+msgstr "_Entpacken"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -220,6 +217,41 @@ msgstr ""
 "Bernd Homuth\n"
 "Philipp Kiemle\n"
 "Jürgen Benvenuti"
+
+msgid "Print version information and exit"
+msgstr "Version anzeigen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkombinationen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
 
 msgid "_Preferences"
 msgstr ""
@@ -359,9 +391,6 @@ msgstr "Den Zielordner ohne Nachfrage anlegen"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Benachrichtigungssystem nutzen, um den Abschluss des Vorgangs zu melden"
-
-msgid "Show version"
-msgstr "Version anzeigen"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -557,9 +586,6 @@ msgstr "_Neuer Dateiname:"
 msgid "_New folder name:"
 msgstr "_Neuer Ordnername:"
 
-msgid "_Rename"
-msgstr "_Umbenennen"
-
 msgid "Save"
 msgstr "Speichern"
 
@@ -666,26 +692,6 @@ msgstr "Archiv ö_ffnen"
 
 msgid "Archive not found"
 msgstr "Archiv wurde nicht gefunden"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastenkombinationen"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Fenster schließen"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Archive"

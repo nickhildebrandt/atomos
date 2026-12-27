@@ -103,7 +103,7 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">Rena_me…</attribute>
+        <attribute name="label" translatable="yes">Rena_me</attribute>
         <attribute name="action">win.rename</attribute>
       </item>
       <item>
@@ -117,7 +117,7 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Delete Permanently…</attribute>
+        <attribute name="label" translatable="yes">_Delete Permanently</attribute>
         <attribute name="action">win.delete</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
@@ -134,11 +134,25 @@
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
+    <!-- Earlier versions of a file (roadmap M22.23): its versions, offered where the -->
+    <!-- dataset it lies on keeps them; and in a version, a copy back where it is now. -->
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Earlier Versions</attribute>
+        <attribute name="action">win.versions</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Restore to Current _Folder</attribute>
+        <attribute name="action">win.restore-version</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
   </menu>
   <menu id="background_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">New _Folder…</attribute>
+        <attribute name="label" translatable="yes">New _Folder</attribute>
         <attribute name="action">win.new-folder</attribute>
       </item>
     </section>
@@ -154,8 +168,16 @@
     </section>
     <section>
       <item>
-        <attribute name="label" translatable="yes">Empty _Trash…</attribute>
+        <attribute name="label" translatable="yes">Empty _Trash</attribute>
         <attribute name="action">win.empty-trash</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <!-- The folder's own earlier versions, where a deleted file is found. -->
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Earlier Versions</attribute>
+        <attribute name="action">win.folder-versions</attribute>
         <attribute name="hidden-when">action-disabled</attribute>
       </item>
     </section>
@@ -339,8 +361,16 @@
                 <child type="top">
                   <!-- Upstream's trash banner: its button empties the trash. -->
                   <object class="AdwBanner" id="trash_banner">
-                    <property name="button-label" translatable="yes">_Empty Trash…</property>
+                    <property name="button-label" translatable="yes">_Empty Trash</property>
                     <property name="action-name">win.empty-trash</property>
+                  </object>
+                </child>
+                <child type="top">
+                  <!-- Shown in an earlier version of a folder: when it was kept, that it is -->
+                  <!-- read-only, and a way to the folder as it is now. -->
+                  <object class="AdwBanner" id="version_banner">
+                    <property name="button-label" translatable="yes">_Show Current Folder</property>
+                    <property name="action-name">win.current-folder</property>
                   </object>
                 </child>
                 <property name="content">
@@ -359,8 +389,13 @@
                                 <property name="vexpand">true</property>
                                 <property name="hscrollbar-policy">never</property>
                                 <property name="child">
+                                  <!-- Upstream's grid: at most 20 columns of its cells -->
+                                  <!-- (src/grid_cell/), sharing each row's room. -->
                                   <object class="GtkGridView" id="grid">
                                     <property name="max-columns">20</property>
+                                    <style>
+                                      <class name="files-grid"/>
+                                    </style>
                                     <property name="enable-rubberband">true</property>
                                     <accessibility>
                                       <property name="label" translatable="yes">Content View</property>
@@ -371,36 +406,10 @@
 <interface>
   <template class="GtkListItem">
     <property name="child">
-      <object class="GtkBox">
-        <property name="orientation">vertical</property>
-        <property name="spacing">6</property>
-        <property name="width-request">112</property>
-        <style>
-          <class name="grid-cell"/>
-        </style>
-        <child>
-          <object class="AtomosFilesIcon">
-            <property name="pixel-size">96</property>
-            <binding name="item">
-              <lookup name="item">GtkListItem</lookup>
-            </binding>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel">
-            <property name="justify">center</property>
-            <property name="wrap">true</property>
-            <property name="wrap-mode">word-char</property>
-            <property name="lines">3</property>
-            <property name="ellipsize">middle</property>
-            <property name="max-width-chars">16</property>
-            <binding name="label">
-              <lookup name="name" type="AtomosFilesItem">
-                <lookup name="item">GtkListItem</lookup>
-              </lookup>
-            </binding>
-          </object>
-        </child>
+      <object class="AtomosFilesGridCell">
+        <binding name="item">
+          <lookup name="item">GtkListItem</lookup>
+        </binding>
       </object>
     </property>
   </template>

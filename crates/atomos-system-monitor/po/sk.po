@@ -144,24 +144,24 @@ msgstr "_Mapy pamäte"
 msgid "_Open Files"
 msgstr "_Otvorené súbory"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr ""
 
 msgid "_Resume"
 msgstr "_Pokračovať"
 
-msgid "_End…"
-msgstr ""
+msgid "_End"
+msgstr "_Ukončiť"
 
-msgid "_Force Stop…"
-msgstr "Vynú_tiť zastavenie…"
+msgid "_Force Stop"
+msgstr "_Vynútiť zastavenie"
 
 msgid "Search processes and users"
 msgstr "Vyhľadajte procesy a používateľov"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Ukončiť proces…"
+msgid "_End Process"
+msgstr "_Ukončiť proces"
 
 msgid "More Actions"
 msgstr "Ďalšie akcie"
@@ -286,22 +286,13 @@ msgstr[2] ""
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Vynútené zastavenie procesov môže mať za následok stratu údajov, pády a zlyhania systému"
 
-msgid "_Force Stop"
-msgstr "_Vynútiť zastavenie"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Ukončenie procesov môže mať za následok stratu údajov, pády a zlyhania systému"
 
-msgid "_End"
-msgstr "_Ukončiť"
-
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
-msgstr ""
-
-msgid "_Pause"
 msgstr ""
 
 msgid "Name"
@@ -399,6 +390,41 @@ msgstr ""
 "Marián Bača\n"
 "Pavol Klačanský\n"
 "Dušan Kazik"
+
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pomocník"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Nastavenia"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavrieť okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
 
 msgid "_Preferences"
 msgstr "_Nastavenia"
@@ -509,9 +535,6 @@ msgstr "Zobrazuje aktuálne procesy a monitoruje stav systému"
 
 msgid "_About System Monitor"
 msgstr "_O aplikácii Monitor systému"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Zobrazí kartu „Procesy“"
@@ -696,34 +719,6 @@ msgstr "Prepnúť na procesy"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Prepnúť na súborové systémy"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikácia"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otvoriť ponuku"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Nastavenia"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Pomocník"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Zavrieť okno"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončiť"
 
 msgid "Today %l∶%M %p"
 msgstr "Dnes %k:%M"

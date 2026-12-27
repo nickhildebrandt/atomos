@@ -35,6 +35,7 @@
 
 mod accepting;
 mod commands;
+mod console;
 mod container_host;
 mod drop_ins;
 mod mounts;
@@ -397,6 +398,19 @@ fn what_it_is(out: &mut String, service: &Service) {
         let getty = format!("getty@tty{}.service", session.console);
         let _ = writeln!(out, "Conflicts={getty}");
         let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
+        if session.screen == Screen::NodesFromLogind {
+            // A compositor's console is its holder's, which the session
+            // lives no longer than (`console::console_holder`).
+            let holder = format!("{}.service", console::holder_name(&service.program.name));
+            let _ = writeln!(out, "BindsTo={holder}");
+            let _ = writeln!(out, "After={holder}");
+        }
+    }
+    if let Some(console) = service.program.console {
+        // The console's getty makes way for its holder as well.
+        let getty = format!("getty@tty{console}.service");
+        let _ = writeln!(out, "Conflicts={getty}");
+        let _ = writeln!(out, "After={getty}");
     }
 }
 
@@ -554,6 +568,13 @@ fn what_it_does(out: &mut String, service: &Service) {
     restarting(out, service);
     if let Some(watchdog) = &service.program.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+        // The first of a PID namespace is given no signal it has no handler
+        // for (pid_namespaces(7)) but `SIGKILL`: systemd's `SIGABRT` would
+        // fall on nothing, and a hung service would be killed only once
+        // the abort's time had passed as well.
+        if first_of_its_own(service) {
+            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+        }
     }
     if let Some(kept) = service.program.kept_descriptors {
         let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
@@ -583,6 +604,9 @@ fn what_it_does(out: &mut String, service: &Service) {
 
     who(out, service);
     if let Some(weight) = service.program.oom_score_adjust {
+        if service.program.console.is_some() {
+            let _ = writeln!(out, "# {}", atomos_program_manifest::UNKILLED);
+        }
         let _ = writeln!(out, "OOMScoreAdjust={weight}");
     }
     if matches!(service.program.slice, Slice::Account(_)) {
@@ -597,6 +621,11 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(session) = &service.program.session {
         session_on_its_console(out, session, service.program.directories.group_access);
+    }
+    if let Some(console) = service.program.console {
+        for line in atomos_program_manifest::console_held(console) {
+            let _ = writeln!(out, "{line}");
+        }
     }
 
     environment(out, service);
@@ -711,6 +740,16 @@ fn who(out: &mut String, service: &Service) {
     }
 }
 
+/// Whether each process `service` runs is the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`), as [`who`] writes it.
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.program.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.program.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
+    }
+}
+
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(out: &mut String, service: &Service) {
@@ -782,18 +821,25 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     }
 }
 
-/// A session opened through PAM on its console, which the service holds as
-/// its terminal: what logind needs to make the session the console's, and to
-/// hand it the screen.
+/// A session opened through PAM on its console: what logind needs to make
+/// the session the console's, and to hand it the screen. PAM is told the
+/// console by its path (`TTYPath=`), which is what makes the session the
+/// console's for logind. A program that draws in text holds the console as
+/// its terminal; a compositor holds none -- the console's holder does
+/// ([`console::console_holder`], decision 0293, rule 2), and the session's
+/// unit leaves the console alone: a hang-up of its own would take the
+/// console from the holder.
 fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
     let tty = format!("tty{}", session.console);
     let _ = writeln!(out, "PAMName={}", session.pam);
     let _ = writeln!(out, "TTYPath=/dev/{tty}");
-    for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
-        let _ = writeln!(out, "{directive}=yes");
+    if session.screen == Screen::Text {
+        for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+            let _ = writeln!(out, "{directive}=yes");
+        }
+        // It has to be the console's, or it is not the session on the screen.
+        let _ = writeln!(out, "StandardInput=tty-fail");
     }
-    // It has to be the console's, or it is not the session on the screen.
-    let _ = writeln!(out, "StandardInput=tty-fail");
     // What it makes under /run is the account's alone, as a session's runtime
     // directory is -- but where its group is given more, in its directories.
     if group_access == GroupAccess::None {
@@ -870,10 +916,12 @@ fn excepted(out: &mut String, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, and the preset's line that enables it -- what a step that
-/// runs no program says it writes (Q-106).
+/// that wants it, its socket's, its console holder's, and the preset's line
+/// that enables it -- what a step that runs no program says it writes
+/// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
+    let holder = console::console_holder(service);
     let enabled =
         !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
@@ -899,6 +947,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(holder.iter().flat_map(written_by))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -1073,6 +1122,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             format!("enabling {file} for {target}"),
         )?;
     }
+    if let Some(holder) = console::console_holder(service) {
+        install(rootfs, module, &holder)?;
+    }
     if let Some(contents) = socket_unit {
         let socket = format!("{}.socket", service.program.name);
         write_unit(
@@ -1169,10 +1221,54 @@ impl Module for SystemdUnit {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use atomos_program_manifest::BASELINE;
 
+<<<<<<< 0f483eae02
     /// A generator of atomos's is placed one way, a link of its
+||||||| 9cf6fc58702b
+    /// Requirement: a generator of atomos's is placed one way, a link of its
+=======
+    /// The unit `file`, as the image's `systemd-analyze security` --
+    /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
+    /// under a root of its own, beside a stand-in for each program it runs.
+    pub(crate) fn scored(file: &str, unit: &str) -> u32 {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unit-scored-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let units = root.join("etc/systemd/system");
+        std::fs::create_dir_all(&units).expect("a tree");
+        std::fs::write(units.join(file), unit).expect("the unit");
+        for line in unit.lines().filter(|line| line.starts_with("Exec")) {
+            let program = line
+                .split_once('=')
+                .and_then(|(_, command)| command.split_whitespace().next())
+                .expect("a program");
+            let program = root.join(program.trim_start_matches('/'));
+            std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
+            std::fs::write(&program, b"").expect("the program");
+        }
+        let out = atomos_testkit::run::pinned("systemd-analyze")
+            .args(["security", "--offline=true"])
+            .arg(format!("--root={}", root.display()))
+            .arg(file)
+            .env("LANG", "C")
+            .output()
+            .expect("unshare runs; the mechanism stage lays the environment out");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let level = said
+            .lines()
+            .find_map(|line| line.split(&format!("{file}: ")).nth(1))
+            .and_then(|rest| rest.split_whitespace().next())
+            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+        let (whole, tenth) = level.split_once('.').expect("one decimal");
+        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
+    }
+
+    /// Requirement: a generator of atomos's is placed one way, a link of its
+>>>>>>> caa90019f4
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:

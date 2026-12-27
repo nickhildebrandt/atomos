@@ -11,6 +11,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
@@ -19,7 +20,7 @@ use atomos_document_scanner::jpeg;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::{SCHEMA, keys};
-use atomos_document_scanner::window::{self, Window};
+use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
@@ -29,9 +30,8 @@ use atomos_journal::Priority;
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
 use super::{
-    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents,
-    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, settled, text,
-    until,
+    act, alert, chooser_answered, dialog_of, dismissed, display_variable, documents, drained,
+    fresh_settings, idle, opened, registered, respond, said, scanned, scratch, text, until,
 };
 
 /// The tests of this module that run before any other names the Documents
@@ -218,7 +218,7 @@ fn changed_while_saving() {
     idle(&window);
     assert_eq!(starts(&path), PDF);
     assert!(window.changed());
-    until("the draft holds the page turned", || {
+    drafted_until("the draft holds the page turned", &directory, || {
         drafting::restored(&directory).is_ok_and(|pages| {
             pages
                 .first()
@@ -447,8 +447,8 @@ fn replace_pages() {
         Some("pages.png"),
     );
     replace_asked(&window, &first_name);
-    respond(&window, &text(messages::CANCEL));
-    settled();
+    respond(&window, &text(messages::CANCEL.message()));
+    drained();
     assert_eq!(
         std::fs::read(&first).unwrap_or_else(|error| panic!("{}", said(&error))),
         b"kept"
@@ -462,7 +462,7 @@ fn replace_pages() {
         Some("pages.png"),
     );
     replace_asked(&window, &first_name);
-    respond(&window, &text(messages::REPLACE));
+    respond(&window, &text(messages::REPLACE.message()));
     until("the pages are saved", || !window.changed());
     for path in [&first, &second] {
         assert_eq!(starts(path), PNG, "{}", path.display());
@@ -486,7 +486,7 @@ fn replace_extended() {
         Some("letter"),
     );
     replace_asked(&window, "letter.pdf");
-    respond(&window, &text(messages::REPLACE));
+    respond(&window, &text(messages::REPLACE.message()));
     until("the document is saved", || !window.changed());
     assert_eq!(starts(&taken), PDF);
     act(&window, "win.rotate-right", None);
@@ -545,16 +545,16 @@ fn new_changed() {
     );
     assert_eq!(dialog.body(), text(messages::CHANGES_LOST));
     assert_eq!(dialog.default_response().as_deref(), Some("save"));
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     assert_eq!(window.pages().len(), 1);
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::SAVE));
+    respond(&window, &text(messages::SAVE.message()));
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()), None);
     until("the document is saved", || !window.changed());
     assert_eq!(window.pages().len(), 1);
     act(&window, "win.rotate-right", None);
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::DISCARD));
+    respond(&window, &text(messages::DISCARD.message()));
     assert_eq!(window.pages(), []);
     assert!(!window.changed());
     assert_eq!(window.stack_page(), "startup");
@@ -573,15 +573,15 @@ fn closing() {
         dialog.heading().as_deref(),
         Some(text(messages::SAVE_BEFORE_QUITTING).as_str())
     );
-    respond(&window, &text(messages::CANCEL));
+    respond(&window, &text(messages::CANCEL.message()));
     assert!(window.is_visible());
     window.close();
-    respond(&window, &text(messages::QUIT_WITHOUT_SAVING));
+    respond(&window, &text(messages::QUIT_WITHOUT_SAVING.message()));
     until("the window closes", || !window.is_visible());
     let window = with_pages(&service, &[Shade::Blue], false);
     let directory = scratch("closing-");
     window.close();
-    respond(&window, &text(messages::SAVE));
+    respond(&window, &text(messages::SAVE.message()));
     chooser_answered(gtk::ResponseType::Accept, Some(directory.path()), None);
     until("the window closes once saved", || !window.is_visible());
     assert_eq!(
@@ -620,7 +620,7 @@ fn inhibited() {
         services.held() == [held.clone()]
     });
     act(&window, "win.new-document", None);
-    respond(&window, &text(messages::DISCARD));
+    respond(&window, &text(messages::DISCARD.message()));
     until("the session lets it go again", || {
         services.held().is_empty()
     });
@@ -630,7 +630,7 @@ fn inhibited() {
 /// Runs the main loop until `done`, woken by what the draft's worker
 /// writes into `directory`. The worker is a thread of its own and
 /// dispatches nothing on the main context, so a monitor of the directory
-/// tells the wait (the test kit's `main_loop`); the directory is made
+/// tells the wait (the test kit's `wait`); the directory is made
 /// first where the worker has not made it yet, as the worker makes it.
 fn drafted_until(what: &str, directory: &Path, done: impl Fn() -> bool) {
     std::fs::DirBuilder::new()
@@ -786,8 +786,9 @@ fn draft_ended() {
     window.destroy();
 }
 
-/// The window takes the size it last closed in from its settings; settings
-/// without the window's keys are said in the journal, and change nothing.
+/// The window takes the size it last closed in from the settings the kit
+/// keeps it in; settings without the window's keys are said in the
+/// journal, and leave the window its template's size (data/ui/window.ui).
 fn remembered() {
     let service = ScanService::serving(Script::no_scanner());
     let settings = fresh_settings();
@@ -797,11 +798,14 @@ fn remembered() {
     settings
         .set_int("window-height", 480)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    program::set_settings(&registered(), &settings);
     let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
-    window::remembered(&window, &settings);
-    assert_eq!(window.default_size(), (640, 480));
-    let other = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    window::remembered(&window, &other);
     assert_eq!(window.default_size(), (640, 480));
     window.destroy();
+    let other = gio::Settings::new("org.gnome.desktop.a11y.interface");
+    program::set_settings(&registered(), &other);
+    let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
+    assert_eq!(window.default_size(), (800, 600));
+    window.destroy();
+    program::set_settings(&registered(), &fresh_settings());
 }

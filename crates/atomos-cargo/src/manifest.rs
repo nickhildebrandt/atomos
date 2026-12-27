@@ -74,8 +74,8 @@ pub struct Manifest {
 pub const PLACE: [&str; 2] = ["domain", "renamed"];
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
-/// `false`, or an array of strings -- the three forms its facts are written
-/// in.
+/// `false`, an array of strings, or an inline table of strings -- the four
+/// forms its facts are written in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fact {
     /// `key = "text"`.
@@ -84,6 +84,9 @@ pub enum Fact {
     Truth(bool),
     /// `key = ["a", "b"]`.
     Texts(Vec<String>),
+    /// `key = { a = "x", b = "y" }`, each name once and plain, by its
+    /// name.
+    Pairs(BTreeMap<String, String>),
 }
 
 impl Manifest {
@@ -133,8 +136,9 @@ enum Table {
 /// `[package.metadata.atomos]` -- in another table under it than the
 /// crate's origin, `[package.metadata.atomos.origin]` and its
 /// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
-/// under a dotted key, of another form than a
-/// string, `true`, `false` or an array of strings, or declared twice.
+/// under a dotted key, of another form than a string, `true`, `false`, an
+/// array of strings or an inline table of strings under plain names each
+/// written once, or declared twice.
 pub fn read(text: &str) -> Result<Manifest, Error> {
     let mut manifest = Manifest::default();
     let mut table = Table::Root;
@@ -318,7 +322,7 @@ fn reaches_the_facts(at: &[String], key: &[String], value: &[Token]) -> bool {
                 .any(|token| matches!(token, Token::Word(word) if word == FACTS[2])))
 }
 
-/// A fact of `[package.metadata.atomos]`, where `value` is one of its three
+/// A fact of `[package.metadata.atomos]`, where `value` is one of its four
 /// forms.
 fn fact_of(value: &[Token]) -> Option<Fact> {
     if let Some(text) = string(value) {
@@ -326,6 +330,18 @@ fn fact_of(value: &[Token]) -> Option<Fact> {
     }
     if let Some(texts) = strings(value) {
         return Some(Fact::Texts(texts.into_iter().map(str::to_owned).collect()));
+    }
+    if let Some(pairs) = inline(value) {
+        let mut read = BTreeMap::new();
+        for (names, value) in pairs {
+            let ([name], Some(text)) = (names.as_slice(), string(value)) else {
+                return None;
+            };
+            if read.insert((*name).to_owned(), text.to_owned()).is_some() {
+                return None;
+            }
+        }
+        return Some(Fact::Pairs(read));
     }
     match value {
         [Token::Word(word)] if word == "true" => Some(Fact::Truth(true)),
@@ -426,11 +442,27 @@ mod tests {
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
+<<<<<<< 0f483eae02
     /// The one table of programs is derived from what each package's
     /// manifest declares (`atomos-programs`). The cases: the three forms a
     /// fact is written in, with the tables around them and the keys of the
     /// crate's place beside them that say nothing of the program; decided
     /// by the manifest as Cargo's reference documents its fields.
+||||||| 9cf6fc58702b
+    /// Requirement: the one table of programs is derived from what each
+    /// package's manifest declares (`atomos-programs`). Technique:
+    /// equivalence classes of the three forms a fact is written in, with
+    /// the tables around them and the keys of the crate's place beside them
+    /// that say nothing of the program. Oracle: the
+    /// manifest as Cargo's reference documents its fields.
+=======
+    /// Requirement: the one table of programs is derived from what each
+    /// package's manifest declares (`atomos-programs`). Technique:
+    /// equivalence classes of the four forms a fact is written in, with
+    /// the tables around them and the keys of the crate's place beside them
+    /// that say nothing of the program. Oracle: the
+    /// manifest as Cargo's reference documents its fields.
+>>>>>>> caa90019f4
     #[test]
     fn a_program_s_name_targets_and_facts_are_read_as_its_manifest_declares_them() {
         let manifest = read_whole(
@@ -439,7 +471,8 @@ mod tests {
              [package.metadata.deb]\nassets = [[\"a\", \"b\", \"644\"]]\n\n\
              [package.metadata.atomos]\ndomain = \"desktop/apps/clocks\"\nrole = \"app\"\n\
              renamed = \"atomos-clocks-app\"\nsession = false\n\
-             needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\n\
+             needs = [\"atomos-wake\", \"atomos-clocks-alarms\"]\nentry = true\n\
+             waits = { atomos-power = \"M12.50\", \"atomos-scand\" = \"M22.130\" }\n\n\
              [[bin]]\nname = \"one\"\npath = \"src/one.rs\"\n\n[[bin]]\nname = \"two\"\n\n\
              [lints]\nworkspace = true\n",
         );
@@ -458,6 +491,13 @@ mod tests {
                     ])
                 ),
                 ("entry".to_owned(), Fact::Truth(true)),
+                (
+                    "waits".to_owned(),
+                    Fact::Pairs(BTreeMap::from([
+                        ("atomos-power".to_owned(), "M12.50".to_owned()),
+                        ("atomos-scand".to_owned(), "M22.130".to_owned()),
+                    ]))
+                ),
             ])
         );
         let workspace = read_whole(
@@ -477,6 +517,21 @@ mod tests {
         for (text, line, form) in [
             (
                 "[package.metadata.atomos]\nrole = 3\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { atomos-power = 3 }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { atomos.power = \"M12.50\" }\n",
+                2,
+                "a program's fact of another form",
+            ),
+            (
+                "[package.metadata.atomos]\nwaits = { a = \"M1.1\", a = \"M1.2\" }\n",
                 2,
                 "a program's fact of another form",
             ),

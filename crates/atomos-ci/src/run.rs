@@ -24,7 +24,9 @@
 //! starts by the one rule of [`crate::deadline`] -- from its stage's own
 //! runs on the machine, in the run's tier -- and held at every look: past
 //! it, a program's group is asked to end (`SIGTERM`) and ended (`SIGKILL`)
-//! ten seconds later ([`crate::process::Started::hold_to`]). The job
+//! ten seconds later ([`crate::process::Started::hold_to`]); and a
+//! program that ended later than it ran past it, however late the look
+//! that learnt its end ([`crate::process::Started::overran`]). The job
 //! failed, named with its deadline, what that was drawn from, how long it
 //! ran and its log ([`Overrun`]), and the run ends the rest as on any
 //! failure. A deadline is part of what a running job is, in the run's
@@ -263,6 +265,8 @@ struct Supervised {
     started: Started,
     /// The jobserver's token it holds.
     tokens: Tokens,
+    /// When its job's first program was asked to start
+    /// ([`Started::began`]): what the time the job ran is counted from.
     began: Instant,
     at: SystemTime,
     deadline: Deadline,
@@ -379,9 +383,11 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
                 slot.running = Some(Supervised {
+                    // Its program's own start, which its deadline is held
+                    // from and the time it ran counted from.
+                    began: started.began(),
                     started,
                     tokens,
-                    began: Instant::now(),
                     at: SystemTime::now(),
                     within: deadline.within,
                     deadline,
@@ -562,6 +568,13 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// what it skipped, as a stage of the shell script is.
 fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
+    program(job, slot, setting)
+        .start(&log, Some(setting.jobserver))
+        .map_err(std::io::Error::other)
+}
+
+/// The program of `job`, in `slot`, as [`start`] starts it.
+fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
     let program = match &job.work {
         Work::Legacy { arguments } => Program::new("bash")
             .arg(setting.root.join("ci/legacy.sh"))
@@ -575,6 +588,15 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
         Work::Cargo { arguments } => Program::cargo().args(arguments),
         // rustfmt, as cargo runs it over the workspace.
         Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
+        // In a delegated scope of its own (plan::FLAKES_SCOPE), which
+        // becomes the job's program.
+        Work::Flakes => Program::new(crate::plan::FLAKES_SCOPE[0])
+            .args(&crate::plan::FLAKES_SCOPE[1..])
+            .arg("--")
+            .arg(setting.driver)
+            .arg(crate::task::JOB)
+            .arg(job.id())
+            .env(crate::inputs::SKIPS, &slot.skips),
         own => Program::new(setting.driver)
             .arg(crate::task::JOB)
             .arg(job.id())
@@ -590,8 +612,6 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             program.current_dir(setting.root),
             |program, (name, value)| program.env(name, value),
         )
-        .start(&log, Some(setting.jobserver))
-        .map_err(std::io::Error::other)
 }
 
 /// How the job of `slot`, doing `work`, ended, where it has since the
@@ -601,23 +621,27 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
 /// machine; the effect stage's, its log ended with its tests' programs
 /// summed by phase ([`crate::timelines`]).
 fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
-    let finished = match &mut slot.running {
-        None => false,
-        Some(Supervised { started, .. }) => started.ended()?,
+    let end = match &mut slot.running {
+        None => None,
+        Some(Supervised { started, .. }) => started.ended_at()?,
     };
-    let Some(Supervised {
-        mut started,
-        tokens,
-        began,
-        at,
-        deadline,
-        unjudged,
-        ..
-    }) = slot.running.take_if(|_| finished)
+    let Some((
+        Supervised {
+            mut started,
+            tokens,
+            began,
+            at,
+            deadline,
+            within,
+            unjudged,
+        },
+        end,
+    )) = slot.running.take_if(|_| end.is_some()).zip(end)
     else {
         return Ok(None);
     };
-    let ran = began.elapsed();
+    // To its end, however late this look learnt it.
+    let ran = end.duration_since(began);
     // What it started may outlive it in its group: ended too, while it is
     // unreaped and its ID is its group's alone.
     started.kill();
@@ -630,7 +654,8 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         .into_iter()
         .chain(started.processor())
         .reduce(|one, other| one + other);
-    let outcome = if started.overran() {
+    // By the time of its end, however late this look learnt it.
+    let outcome = if started.overran(within) {
         Outcome::Overran(Overrun {
             deadline,
             ran,
@@ -655,15 +680,22 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
             // Its share of the job's deadline, from its program's end.
             let share = deadline.within / crate::verdict::JUDGING_SHARE;
             let log = File::options().append(true).open(&slot.log)?;
+            let started = judging
+                .arg(format!("{:.3}", share.as_secs_f64()))
+                .start(&log, None)
+                .map_err(std::io::Error::other)?;
+            // What is left of the job's deadline, held from the judging's
+            // own start: the job's whole time stays within it, however late
+            // the look that learnt its program's end.
+            let within = deadline
+                .within
+                .saturating_sub(started.began().duration_since(began));
             slot.running = Some(Supervised {
-                started: judging
-                    .arg(format!("{:.3}", share.as_secs_f64()))
-                    .start(&log, None)
-                    .map_err(std::io::Error::other)?,
+                started,
                 tokens,
                 began,
                 at,
-                within: deadline.within.saturating_sub(ran),
+                within,
                 deadline,
                 unjudged: Some(Unjudged { outcome, processor }),
             });
@@ -1083,7 +1115,7 @@ mod tests {
 
     use super::{
         Done, Outcome, Overrun, Setting, Slot, Supervised, closed, divided, ended, event,
-        outcome_of, pruned, relay,
+        outcome_of, program, pruned, relay,
     };
     use crate::allotment::Tokens;
     use crate::deadline::{Basis, Deadline};
@@ -1299,10 +1331,69 @@ mod tests {
         );
     }
 
+<<<<<<< 0f483eae02
     /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
     ///
     /// Decision 0154, a finding names what failed and how; the CI's, the job,
     /// its deadline, how long it ran and its log. The partition: the outcomes.
+||||||| 9cf6fc58702b
+    // Requirement: decision 0154, a finding names what failed and how;
+    // the CI's, the job, its deadline, how long it ran and its log.
+    // Technique: partition over the outcomes. Oracle: the outcome's words.
+=======
+    // Verifies: REQ-CI-785 (decisions 0051 and 0200, every job held to its
+    // deadline): a job whose program ended later than its deadline overran
+    // it, however late the supervisor's look that learnt its end. Technique: state transition,
+    // the order forced -- the program ends past its deadline before the
+    // run ever holds it to it or looks. Oracle: a deadline of zero, which
+    // no program meets.
+    #[test]
+    fn a_job_that_ended_past_its_deadline_overran_however_late_the_look() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("lint-legacy.log");
+        let file = std::fs::File::create(&log).expect("made");
+        let started = Program::new("/bin/true")
+            .start(&file, None)
+            .expect("started");
+        started.after_its_end();
+        let began = started.began();
+        let deadline = Deadline {
+            within: Duration::ZERO,
+            basis: Basis::Floor,
+        };
+        let mut slot = Slot {
+            skips: log.with_extension("skips"),
+            division: log.with_extension("division"),
+            log: log.clone(),
+            running: Some(Supervised {
+                started,
+                tokens: Tokens::default(),
+                began,
+                at: SystemTime::now(),
+                deadline,
+                within: deadline.within,
+                unjudged: None,
+            }),
+            done: None,
+            relayed: 0,
+            judging: None,
+            verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
+        };
+        let done = ended(&Work::Rules(Set::Lint), &mut slot, false)
+            .expect("looked")
+            .expect("it ended");
+        let Outcome::Overran(overrun) = done.outcome else {
+            panic!("not an overrun: {:?}", done.outcome);
+        };
+        assert_eq!(overrun.deadline, deadline);
+        assert_eq!(overrun.log, log);
+        assert!(overrun.ran > deadline.within, "{:?}", overrun.ran);
+    }
+
+    // Requirement: decision 0154, a finding names what failed and how;
+    // the CI's, the job, its deadline, how long it ran and its log.
+    // Technique: partition over the outcomes. Oracle: the outcome's words.
+>>>>>>> caa90019f4
     #[test]
     fn an_overrun_is_a_failure_said_with_its_deadline_its_time_and_its_log() {
         let overrun = Overrun {
@@ -1512,6 +1603,44 @@ mod tests {
         assert!(
             line["why"].as_str().is_some_and(|why| !why.is_empty()),
             "{written}"
+        );
+    }
+
+    /// Verifies: REQ-CI-657. Technique: example. Oracle: specification --
+    /// the flakes stage's job is the driver's own program in a delegated
+    /// scope of the user's service manager (`plan::FLAKES_SCOPE`).
+    #[test]
+    fn the_flakes_job_starts_in_a_delegated_scope() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let output = Output::new(false);
+        let setting = Setting {
+            root: Path::new("/repository"),
+            driver: Path::new("/bin/atomos-xtask"),
+            directory: Path::new("/run"),
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            opening: None,
+        };
+        let job = Job {
+            stage: Stage::Flakes,
+            name: "rounds",
+            work: Work::Flakes,
+            need: crate::plan::OWN,
+            why: String::new(),
+            handed: &[],
+        };
+        let slot = finished(Path::new("/run/flakes-rounds.log"));
+        assert_eq!(
+            program(&job, &slot, &setting).said(),
+            "systemd-run --user --scope --quiet --collect --property=Delegate=yes -- \
+             /bin/atomos-xtask job flakes/rounds"
         );
     }
 

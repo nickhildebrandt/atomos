@@ -1,0 +1,32 @@
+[package]
+name = "atomos-backup-moment"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A moment of the backup's, written one way (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, read and written once for both sides -- the configuration's restore orders and lists, Files's earlier versions -- and the second of the Unix clock it is"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one calendar (decision 0107): whether a moment's date is a day of the
+# Gregorian calendar, and how many days it is after 1970, is jiff's civil
+# calendar's to say, not a month table or a count of this crate's.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every second the grammar can name, printed and read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

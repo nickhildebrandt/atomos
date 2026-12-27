@@ -33,6 +33,36 @@ the former name read nowhere (decision 0082).
 > (roadmap M22.254). The open point on who may follow the networks stays
 > open.
 
+**Amended 2026-12-25** (roadmap M21.35, linkcarrier; the coordinator's
+ruling of 2026-12-25 on its review): the Network Manager's link model
+carries the link's carrier (`carrier`, the kernel's `IFF_LOWER_UP`, read
+at every look; the coordinator's ruling of 2026-12-25 on joining train C:
+one carrier for every reader, the flag the kernel sets only for a running
+link with its carrier, and never `IFLA_CARRIER`, which says a carrier of a
+link that is down too), beside `up`, which is the administrative state as the
+kernel says it (`IFF_UP`), and a VLAN device's or macvlan link's `parent`.
+The kernel says the carrier of every link it has, on where a driver tracks
+none; `null` is a link the kernel does not have. The Network page says
+"Cable unplugged" for a link held up without a carrier that carries a
+cable -- a card; a bond or a bridge where a member or port that carries
+one names it as master; a VLAN device or a macvlan link on a link that
+carries one -- before "Connected": upstream's
+`panel_device_status_to_localized_string` says it of an Ethernet device
+without a carrier in any managed state, since the addresses stay on a card
+whose cable is out. A bridge without such a port (one for guests, say), a
+link on a wireless card, and a dummy or `WireGuard` link are never said
+unplugged; a wireless link's carrier, its association, is the Wi-Fi page's
+(M22.77). A link held down has no carrier and says "Disabled", never
+"Cable unplugged". The kernel's RFC
+2863 operational state (`IFLA_OPERSTATE`) is not carried by the link model
+-- `atomos-netlink` reads it for when a card transmits (roadmap M0.310),
+and no page reads it -- an omission from
+the brief the coordinator accepted on 2026-12-25, not the owner's word: it
+follows the carrier through the kernel's link watch, later, and says beside
+it `unknown` (a driver that tracks no carrier, which keeps it on), `dormant` (802.1X not yet authorised), `testing`, `notpresent` and
+`lowerlayerdown`, none of which a page shows yet. The table's row below is
+read with this.
+
 ## Context
 
 The atomos Desktop needs the Settings a laptop is used with daily: its
@@ -205,3 +235,38 @@ Three facts of atomos shape the port:
   its own: without either it says which is missing where it was started,
   and fails, rather than opening a Date & Time page that cannot keep the
   person's clock format.
+
+## Amended 2026-12-24: no wait before a service is followed again
+
+Every makeshift in what atomos ships goes (the owner's rule of
+2026-12-23 07:20, D-20261223-0720-2), and the power service is now
+socket-activated (roadmap M12.50): systemd holds its socket from
+`sockets.target` on and starts the service for a connection, which waits
+in the socket's queue until the service accepts it. The waits of point 2
+-- "two seconds after the first failure and twice as long after each
+further one, up to once a minute" -- stood in for that, and are gone;
+this replaces that sentence. A page follows its service so:
+
+1. A call that cannot be made -- no socket, or one that refuses the
+   connection -- is said on the page once, and the page follows the
+   service no further. The Network Manager's socket, on an image without
+   it, is said so, and never asked again.
+2. A stream's replies are shown as they come; a stream that asks to be
+   subscribed to anew is called again at once.
+3. A stream that ends -- the service ends the connection, sends its final
+   reply, an error or what the protocol does not allow, or no first reply
+   within ten seconds -- is said where it ended in a failure. Where it
+   ran -- it showed a reply that continues -- it is called again at once,
+   and that connection is what starts a service that ended again. Where
+   it ended before it ran -- the connection ended under it, or its one
+   reply was final -- it is called once more, and a second such in a row
+   ends the follow: a service that ends every stream so, failing or not,
+   is not called as fast as the loop turns. A refusal, a broken reply or
+   no first reply before it ran ends the follow at once. A service that
+   keeps failing is bounded by its unit's restarts: once systemd gives its
+   socket up, the connection fails and rule 1 ends the follow.
+
+The Sound page follows PipeWire's `PulseAudio` server by the same rules:
+its socket is the person's socket unit's, which starts the server for a
+connection. A page that follows its service no further shows what it
+said until its window is opened again.

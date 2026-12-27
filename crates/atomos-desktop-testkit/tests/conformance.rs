@@ -11,17 +11,19 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
 use atomos_desktop_kit::operations::{Indicator, Placement};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
+use atomos_desktop_kit::utility_pane::UtilityPane;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
-    activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
-    picture, sidebar, warnings,
+    activation, conformance, keys, label, layout, location, manual, menu, motion, operations,
+    picture, sidebar, utility_pane, wait, warnings,
 };
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
@@ -30,28 +32,8 @@ use atomos_testkit::timeout::Timeout;
 mod declared;
 
 fn main() -> ExitCode {
-    let mut tests = vec![
-        Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
-        Test::new(
-            "a_menu_with_preferences_leads_the_standard_group_with_them",
-            menu_with_preferences,
-        ),
-        Test::new("a_window_without_one_primary_menu_is_said", menu_counted),
-        Test::new("a_primary_button_of_another_look_is_said", menu_button),
-        Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
-        Test::new("a_menu_too_large_is_said", menu_large),
-        Test::new(
-            "the_actions_apps_offer_on_the_file_shown_are_a_group_apart",
-            menu_with_file_actions,
-        ),
-        Test::new(
-            "a_view_row_is_the_first_group_alone_and_no_counted_item",
-            menu_view_row,
-        ),
-        Test::new(
-            "a_tab_overview_s_own_button_shows_the_primary_menu_or_none",
-            menu_tab_overview,
-        ),
+    let mut tests = menu_tests();
+    tests.extend([
         Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
         Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
         Test::new("breakpoints_at_other_widths_are_said", conditions),
@@ -73,6 +55,7 @@ fn main() -> ExitCode {
             "a_sidebar_without_the_menu_or_uncollapsed_is_said",
             sidebars,
         ),
+        Test::new("a_split_view_of_the_app_s_own_is_found", split_views),
         Test::new("a_path_bar_beside_a_search_of_its_own_is_said", path_bars),
         Test::new(
             "stacks_the_kit_moves_pass_and_every_other_motion_is_said",
@@ -113,6 +96,10 @@ fn main() -> ExitCode {
             unreachable,
         ),
         Test::new(
+            "an_app_whose_desktop_entry_the_specification_does_not_allow_is_found",
+            invalid_entry,
+        ),
+        Test::new(
             "an_app_shows_a_window_when_activated_and_refuses_files_it_cannot_open",
             answering,
         ),
@@ -120,15 +107,61 @@ fn main() -> ExitCode {
             "an_app_that_opens_no_files_and_takes_open_is_said",
             open_taken,
         ),
-        Test::new(
-            "a_main_loop_that_never_idles_is_drained_until_the_deadline",
-            never_idle,
-        ),
-    ];
+    ]);
     tests.extend(context_menu_tests());
+    tests.extend(label_tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The menu rule's tests.
+fn menu_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
+        Test::new(
+            "a_menu_with_preferences_leads_the_standard_group_with_them",
+            menu_with_preferences,
+        ),
+        Test::new("a_window_without_one_primary_menu_is_said", menu_counted),
+        Test::new("a_primary_button_of_another_look_is_said", menu_button),
+        Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
+        Test::new("a_menu_too_large_is_said", menu_large),
+        Test::new(
+            "the_actions_apps_offer_on_the_file_shown_are_a_group_apart",
+            menu_with_file_actions,
+        ),
+        Test::new(
+            "a_view_row_is_the_first_group_alone_and_no_counted_item",
+            menu_view_row,
+        ),
+        Test::new(
+            "a_tab_overview_s_own_button_shows_the_primary_menu_or_none",
+            menu_tab_overview,
+        ),
+    ]
+}
+
+/// The label rule's tests (the desktop's rulebook, R23.6).
+fn label_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "commands_labelled_without_an_ellipsis_are_passed",
+            labels_kept,
+        ),
+        Test::new(
+            "every_label_a_window_holds_and_every_entry_of_its_menus_is_held_to_the_rule",
+            labels_held,
+        ),
+        Test::new(
+            "every_command_an_interface_definition_declares_is_held_to_the_rule",
+            labels_declared,
+        ),
+        Test::new(
+            "interface_definitions_that_cannot_be_read_are_found",
+            labels_unread,
+        ),
+    ]
 }
 
 /// A fixture directory of this target's.
@@ -141,46 +174,27 @@ fn fixture(topic: &str) -> PathBuf {
 /// The section of the conforming app's keys.
 const GENERAL: Message = Message::new("General");
 
-/// The conforming app's key table: the common keys, and F10 for its menu.
-static KEYS: [Shortcut; 5] = [
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: GENERAL,
-        title: Message::new("Quit"),
-    },
-    Shortcut {
-        action: Some(program::CLOSE_WINDOW),
-        keys: &["<Control>w"],
-        section: GENERAL,
-        title: Message::new("Close Window"),
-    },
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: GENERAL,
-        title: Message::new("Keyboard Shortcuts"),
-    },
-    Shortcut {
-        action: Some("app.help"),
-        keys: &["F1"],
-        section: GENERAL,
-        title: Message::new("Help"),
-    },
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: GENERAL,
-        title: Message::new("Main Menu"),
-    },
-];
+/// The conforming app's own key table, after the kit's common rows: a key
+/// its view handles itself.
+static KEYS: [Shortcut; 1] = [Shortcut::focused(
+    GENERAL,
+    Label::new("Leave the Search"),
+    &["Escape"],
+)];
+
+/// The departing app's own key table: a key the system reserves.
+static RESERVED_KEYS: [Shortcut; 1] = [Shortcut::focused(
+    GENERAL,
+    Label::new("Switch Windows"),
+    &["<Alt>Tab"],
+)];
 
 /// An app that keeps every rule of §23.
 static CONFORMING: Program = Program {
     identifier: "de.ts13.atomos.TestkitConforming",
     name: "Conforming",
     summary: "Keeps the rules",
-    about: "_About Conforming",
+    about: Label::new("_About Conforming"),
     domain: "atomos-testkit-conforming",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -191,21 +205,21 @@ static CONFORMING: Program = Program {
         authors: &[],
         licence: Licence::Apache20,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/conforming",
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
-/// The conforming app without its key table and with a page the manual
+/// The conforming app with a key the system reserves and a page the manual
 /// does not have.
 static DEPARTING: Program = Program {
     identifier: "de.ts13.atomos.TestkitDeparting",
     manual: "desktop/departing",
-    keys: &[],
+    keys: &RESERVED_KEYS,
     ..CONFORMING
 };
 
@@ -234,6 +248,10 @@ fn application() -> gtk::Application {
 }
 
 /// A group of `(label, action)` items.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the menus the checks read as GTK lets any app build them (ci/owners.tsv)"
+)]
 fn group(items: &[(&str, &str)]) -> gtk::gio::Menu {
     let group = gtk::gio::Menu::new();
     for (label, action) in items {
@@ -316,7 +334,7 @@ fn list_in_host() -> (adw::ApplicationWindow, adw::Bin, gtk::ListView) {
 fn opened(menu: &gtk::PopoverMenu) {
     menu.set_autohide(false);
     atomos_desktop_kit::menu::open(menu);
-    main_loop::until("the menu is shown", || menu.is_mapped());
+    wait::until("the menu is shown", || menu.is_mapped());
 }
 
 /// A context menu the kit's host holds, opened as soon as it is made, is
@@ -328,7 +346,7 @@ fn context_menu_kept() {
     let (window, host, list) = list_in_host();
     let held = atomos_desktop_kit::menu::context(&host, &list, &context_model(), None);
     opened(&held);
-    main_loop::until("the menu is drawn whole", || {
+    wait::until("the menu is drawn whole", || {
         menu::context_violations(&held).is_empty()
     });
     assert_eq!(menu::context_violations(&held), Vec::<String>::new());
@@ -352,8 +370,8 @@ fn context_menu_broken() {
     cut.set_parent(&list);
     cut.set_autohide(false);
     cut.popup();
-    main_loop::until("the menu is shown", || cut.is_mapped());
-    main_loop::settled();
+    wait::until("the menu is shown", || cut.is_mapped());
+    wait::drained();
     // Two separators short: 13 pixels each, a pixel of line and libadwaita's
     // margins of 6 above and below it. The first item begins below the
     // menu's border of 1 and its box's padding of 6; the last, which should
@@ -459,14 +477,16 @@ fn menu_button() {
     window.destroy();
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the menus the checks read, refused ones among them (ci/owners.tsv)"
+)]
 fn menu_broken() {
     let menu = gtk::gio::Menu::new();
     menu.append(Some("_Loose"), Some("app.loose"));
     let first = group(&[
         ("Quit", "app.quit"),
         ("_Close", "window.close"),
-        ("_Preferences\u{2026}", "app.preferences"),
-        ("_Settings...", "app.preferences"),
         ("_Dark", "app.dark"),
         ("_Wide", "win.wide"),
         ("_Elsewhere", "other.thing"),
@@ -491,8 +511,6 @@ fn menu_broken() {
             "\"Quit\" has no access key",
             "\"Quit\" activates app.quit, which keys and the window's controls do",
             "\"_Close\" activates window.close, which keys and the window's controls do",
-            "\"_Preferences\u{2026}\" has an ellipsis, which Preferences has not",
-            "\"_Settings...\" has an ellipsis, which Preferences has not",
             "\"_Dark\" is a setting, which belongs in Preferences or beside the content",
             "\"_Wide\" is a setting, which belongs in Preferences or beside the content",
             "\"_Basic\" is a setting, which belongs in Preferences or beside the content",
@@ -505,6 +523,10 @@ fn menu_broken() {
 
 /// A group of the actions apps offer on the file shown: `shown` of them,
 /// and `more` under the submenu.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the actions other apps offer, in those apps' own words, as GTK lets any app set them (ci/owners.tsv)"
+)]
 fn file_actions(shown: &[&str], more: &[&str]) -> gtk::gio::Menu {
     let item = |label: &str| {
         let item = gtk::gio::MenuItem::new(Some(label), None);
@@ -529,6 +551,10 @@ fn file_actions(shown: &[&str], more: &[&str]) -> gtk::gio::Menu {
 /// group before the standard group, full, with its submenu, or empty, and
 /// elsewhere. Oracle: specification (the apps' names with no access key,
 /// targeted and under one submenu, a group apart only there).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menus the rule reads, refused ones among them, as GTK lets any app (ci/owners.tsv)"
+)]
 fn menu_with_file_actions() {
     let menu = gtk::gio::Menu::new();
     menu.append_section(None, &group(&[("_New Window", "app.new-window")]));
@@ -583,6 +609,179 @@ fn menu_with_file_actions() {
     window.destroy();
 }
 
+/// The finding of a command's label `what` that ends in an ellipsis.
+fn ellipsis(what: &str, label: &str) -> String {
+    format!("{what} {label:?} ends in an ellipsis, which a command's label never does (R23.6)")
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the labels the rule reads as GTK lets any app set them (ci/owners.tsv)"
+)]
+fn labels_kept() {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&gtk::Button::with_mnemonic("_Open"));
+    // A status may end in an ellipsis, and a section's heading: neither is
+    // a command.
+    content.append(&gtk::Label::new(Some("Loading\u{2026}")));
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(
+        Some("Sort By\u{2026}"),
+        &group(&[("_Export Laps", "win.export")]),
+    );
+    content.append(
+        &gtk::MenuButton::builder()
+            .label("_More")
+            .menu_model(&menu)
+            .build(),
+    );
+    content.append(
+        &gtk::Button::builder()
+            .child(&adw::ButtonContent::builder().label("_Add").build())
+            .build(),
+    );
+    let window = showing(&content, 360);
+    assert_eq!(label::violations(&window), Vec::<String>::new());
+    assert_eq!(
+        label::declared(&fixture("labels/kept")),
+        Vec::<String>::new()
+    );
+    window.destroy();
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the labels the rule refuses, as GTK lets any app set them (ci/owners.tsv)"
+)]
+fn labels_held() {
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&gtk::Button::with_mnemonic("_Open\u{2026}"));
+    content.append(&gtk::ToggleButton::with_label("Save..."));
+    content.append(&gtk::CheckButton::with_label("Show\u{2026}"));
+    // A split button and a banner are buttons inside.
+    content.append(
+        &adw::SplitButton::builder()
+            .label("_Scan\u{2026}")
+            .menu_model(&group(&[("_Rescan\u{2026}", "win.rescan")]))
+            .build(),
+    );
+    let more = gtk::gio::Menu::new();
+    more.append_section(
+        Some("Sort\u{2026}"),
+        &group(&[("_Edit\u{2026}", "win.edit")]),
+    );
+    more.append_submenu(
+        Some("_Deeper\u{2026}"),
+        &group(&[("_Deepest\u{2026}", "win.deepest")]),
+    );
+    content.append(
+        &gtk::MenuButton::builder()
+            .label("_More\u{2026}")
+            .menu_model(&more)
+            .build(),
+    );
+    content.append(
+        &gtk::Button::builder()
+            .child(&adw::ButtonContent::builder().label("_Add\u{2026}").build())
+            .build(),
+    );
+    let rows = gtk::ListBox::new();
+    rows.append(&adw::ButtonRow::builder().title("_Add Row\u{2026}").build());
+    content.append(&rows);
+    content.append(
+        &adw::Banner::builder()
+            .button_label("_Empty\u{2026}")
+            .build(),
+    );
+    let file = gtk::gio::Menu::new();
+    file.append_submenu(Some("_File"), &group(&[("_Close\u{2026}", "win.close")]));
+    content.append(&gtk::PopoverMenuBar::from_model(Some(&file)));
+    let text = gtk::Text::new();
+    text.set_extra_menu(Some(&group(&[("_Insert\u{2026}", "win.insert")])));
+    content.append(&text);
+    let view = gtk::TextView::new();
+    view.set_extra_menu(Some(&group(&[("_Paste Special\u{2026}", "win.paste")])));
+    content.append(&view);
+    let link = gtk::Label::new(Some("atomos"));
+    link.set_extra_menu(Some(&group(&[("_Copy Link\u{2026}", "win.copy")])));
+    content.append(&link);
+    let window = showing(&content, 360);
+    let application = window
+        .application()
+        .unwrap_or_else(|| panic!("the window is the test app's"));
+    application.set_menubar(Some(&group(&[("_Quit\u{2026}", "app.quit")])));
+    let found = label::violations(&window);
+    application.set_menubar(None::<&gtk::gio::MenuModel>);
+    window.destroy();
+    assert_eq!(
+        found,
+        [
+            ellipsis("GtkButton", "_Open\u{2026}"),
+            ellipsis("GtkToggleButton", "Save..."),
+            ellipsis("GtkCheckButton", "Show\u{2026}"),
+            ellipsis("GtkButton", "_Scan\u{2026}"),
+            ellipsis("GtkMenuButton", "_More\u{2026}"),
+            ellipsis("AdwButtonContent", "_Add\u{2026}"),
+            ellipsis("AdwButtonRow", "_Add Row\u{2026}"),
+            ellipsis("GtkButton button", "_Empty\u{2026}"),
+            ellipsis("the menu of GtkPopoverMenu: the entry", "_Rescan\u{2026}"),
+            ellipsis("the menu of GtkPopoverMenu: the entry", "_Edit\u{2026}"),
+            ellipsis("the menu of GtkPopoverMenu: the entry", "_Deeper\u{2026}"),
+            ellipsis("the menu of GtkPopoverMenu: the entry", "_Deepest\u{2026}"),
+            ellipsis("the menu of GtkPopoverMenu: the entry", "_Close\u{2026}"),
+            ellipsis("the menu of GtkText: the entry", "_Insert\u{2026}"),
+            ellipsis(
+                "the menu of GtkTextView: the entry",
+                "_Paste Special\u{2026}"
+            ),
+            ellipsis("the menu of GtkLabel: the entry", "_Copy Link\u{2026}"),
+            ellipsis("the application's menu bar: the entry", "_Quit\u{2026}"),
+        ]
+    );
+}
+
+fn labels_declared() {
+    assert_eq!(
+        label::declared(&fixture("labels/refused")),
+        [
+            ellipsis("a.ui: the menu's entry", "_Edit\u{2026}"),
+            ellipsis("a.ui: the menu's entry", "_More..."),
+            ellipsis("a.ui: the menu's entry", "_Export Laps\u{22ef}"),
+            ellipsis("a.ui: GtkButton's label", "_Save As\u{2026}"),
+            ellipsis(
+                "a.ui: the dialog's response \"empty\"",
+                "_Empty Trash\u{2026}"
+            ),
+            ellipsis("b.ui: GtkCheckButton's label", "Show _Hidden Files\u{2026}"),
+            ellipsis("b.ui: AdwButtonRow's title", "_Add Alarm\u{2026}"),
+            ellipsis("b.ui: AdwBanner's button-label", "_Empty\u{2026}"),
+            ellipsis("b.ui: AtomosKitEmptyState's label", "_Add Alarm\u{2026}"),
+        ]
+    );
+}
+
+fn labels_unread() {
+    let absent = fixture("labels/absent");
+    assert_eq!(
+        label::declared(&absent),
+        [format!(
+            "{} could not be read: No such file or directory (os error 2)",
+            absent.display()
+        )]
+    );
+    let directory = sources_written("labels-unread-", &[("broken.ui", b"<interface><menu>")]);
+    let broken = directory.path().join("src/broken.ui");
+    let found = label::declared(&directory.path().join("src"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "{} is no XML the template is made of: ",
+            broken.display()
+        )),
+        "{found:?}"
+    );
+}
+
 fn menu_large() {
     let menu = gtk::gio::Menu::new();
     for index in 0..5 {
@@ -611,6 +810,10 @@ fn menu_large() {
 }
 
 /// A row of controls drawn in a menu, named `name` (`custom`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the menus the checks read as GTK lets any app build them (ci/owners.tsv)"
+)]
 fn row(name: &str) -> gtk::gio::Menu {
     let group = gtk::gio::Menu::new();
     let item = gtk::gio::MenuItem::new(None, None);
@@ -619,6 +822,10 @@ fn row(name: &str) -> gtk::gio::Menu {
     group
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the tests build the menus the checks read as GTK lets any app build them (ci/owners.tsv)"
+)]
 fn menu_view_row() {
     // The zoom row, then twelve items: the row is no item of the count,
     // and has no label to hold an access key.
@@ -689,9 +896,6 @@ fn menu_tab_overview() {
     window.destroy();
 }
 
-/// The kit's common keys, as the kit names them.
-const COMMON: [(&str, &str); 2] = [("app.quit", "<Control>q"), ("app.help", "F1")];
-
 fn keys_kept() {
     let application = application();
     application.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -703,10 +907,7 @@ fn keys_kept() {
         (Some("win.undo"), &["<Control>z", "Undo"]),
         (None, &["Escape"]),
     ];
-    assert_eq!(
-        keys::violations(&application, &table, &COMMON),
-        Vec::<String>::new()
-    );
+    assert_eq!(keys::violations(&application, &table), Vec::<String>::new());
 }
 
 fn keys_broken() {
@@ -724,9 +925,8 @@ fn keys_broken() {
         (None, &["F5"]),
     ];
     assert_eq!(
-        keys::violations(&application, &table, &COMMON),
+        keys::violations(&application, &table),
         [
-            "the table does not list app.help with its key F1",
             "win.redo has the keys [], and the table says [\"<Shift><Control>z\"]",
             "a key without an action: \"<Bogus\" is no key",
             "a key without an action: \"<Alt>Tab\" is a key the system reserves",
@@ -1024,10 +1224,7 @@ fn departing() {
     assert_eq!(
         conformance::violations(&DEPARTING, &application, &window, &app_crate()),
         vec![
-            "the table does not list app.quit with its key <Control>q".to_owned(),
-            "the table does not list window.close with its key <Control>w".to_owned(),
-            "the table does not list app.shortcuts with its key <Control>question".to_owned(),
-            "the table does not list app.help with its key F1".to_owned(),
+            "a key without an action: \"<Alt>Tab\" is a key the system reserves".to_owned(),
             "the manual has no page desktop/departing.md".to_owned(),
             "the manual's SUMMARY.md does not list desktop/departing.md".to_owned(),
             "GtkStack pages moves in no way of the kit's (None, 200 ms); a view's content is an \
@@ -1196,6 +1393,55 @@ fn sidebars() {
     );
     navigation.set_collapsed(true);
     assert_eq!(sidebar::violations(&window, true), Vec::<String>::new());
+    window.destroy();
+}
+
+/// Verifies: R23.7 (a pane that works on the content is the kit's
+/// utility pane; navigation beside it the kit's sidebar, K9). Technique:
+/// equivalence partitioning -- the kit's pane, a split view of the kit's
+/// sidebar, a split view of the app's own beside the content, hidden, and
+/// one inside a utility pane's content. Oracle: nothing said of the kit's
+/// two, each of the app's own named.
+fn split_views() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &standard(false));
+    let pane = UtilityPane::new(
+        "History",
+        gtk::PackType::End,
+        &gtk::Label::new(Some("Content")),
+        &gtk::Label::new(Some("Pane")),
+    );
+    let navigation = adw::OverlaySplitView::new();
+    split_with(&navigation, &primary(&menu), SidebarMode::Sidebar);
+    let all = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    all.append(&pane);
+    all.append(&navigation);
+    let window = showing(&all, 1024);
+    assert_eq!(utility_pane::violations(&window), Vec::<String>::new());
+    // A split view of the app's own, hidden or not, and one in a utility
+    // pane's content, which is the app's: said.
+    let own = identified::<adw::OverlaySplitView>("AdwOverlaySplitView", "history");
+    own.set_sidebar(Some(&gtk::ListBox::new()));
+    own.set_content(Some(&gtk::Label::new(Some("Keys"))));
+    own.set_visible(false);
+    let inner = identified::<adw::OverlaySplitView>("AdwOverlaySplitView", "properties");
+    inner.set_sidebar(Some(&gtk::Label::new(Some("Properties"))));
+    let outer = UtilityPane::new(
+        "Folder",
+        gtk::PackType::Start,
+        &inner,
+        &gtk::Label::new(Some("Folder")),
+    );
+    all.append(&own);
+    all.append(&outer);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        utility_pane::violations(&window),
+        [
+            "AdwOverlaySplitView history is a split view of the app's own: a pane that works on the content is the kit's utility pane, and navigation beside it the kit's sidebar",
+            "AdwOverlaySplitView properties is a split view of the app's own: a pane that works on the content is the kit's utility pane, and navigation beside it the kit's sidebar",
+        ]
+    );
     window.destroy();
 }
 
@@ -1586,9 +1832,9 @@ fn unreachable() {
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = crate_with(Some(
-        "[Desktop Entry]\n# DBusActivatable=false\nDBusActivatable = true\n\
-         Actions=new-window;\nMimeType=text/plain;\n\n\
-         [Desktop Action new-window]\nDBusActivatable=false\nActions=other;\n",
+        "[Desktop Entry]\nType=Application\nName=Activated\n# DBusActivatable=false\n\
+         DBusActivatable = true\nActions=new-window;\nMimeType=text/plain;\n\n\
+         [Desktop Action new-window]\nName=New Window\nDBusActivatable=false\nActions=other;\n",
     ));
     assert_eq!(
         activation::violations(&ACTIVATED, &application, kept.path()),
@@ -1601,7 +1847,9 @@ fn unreachable() {
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let broken = crate_with(Some(
-        "[Desktop Entry]\nDBusActivatable=false\nActions=new-tab;\nMimeType=text/plain;\n",
+        "[Desktop Entry]\nType=Application\nName=Other\nExec=other\nDBusActivatable=false\n\
+         Actions=new-tab;\nMimeType=text/plain;\n\
+         [Desktop Action new-tab]\nName=New Tab\nExec=other --new-tab\n",
     ));
     assert_eq!(
         activation::violations(&ACTIVATED, &plain, broken.path()),
@@ -1659,6 +1907,32 @@ fn unreachable() {
             "the identifier atomos is no well-known name a launcher reaches on the bus",
             "the application is Some(\"de.ts13.atomos.TestkitActivated\"), and is atomos: a \
              launcher reaches it by its desktop file ID",
+        ]
+    );
+}
+
+/// Verifies: REQ-SEC-20. Technique: partition. Oracle: specification.
+fn invalid_entry() {
+    // An entry the specification does not allow: said, with why.
+    let unregistered = gtk::gio::Application::new(
+        Some(ACTIVATED.identifier),
+        gtk::gio::ApplicationFlags::empty(),
+    );
+    let invalid = crate_with(Some(
+        "[Desktop Entry]\nType=Application\nDBusActivatable=yes\n",
+    ));
+    assert_eq!(
+        activation::violations(&ACTIVATED, &unregistered, invalid.path()),
+        [
+            "the application is not registered on the bus".to_owned(),
+            format!(
+                "its desktop entry {} is none the Desktop Entry Specification allows: \
+                 DBusActivatable in [Desktop Entry] is \"yes\", and a boolean is true or false",
+                invalid
+                    .path()
+                    .join("data/de.ts13.atomos.TestkitActivated.desktop.in")
+                    .display()
+            ),
         ]
     );
 }
@@ -1746,21 +2020,6 @@ fn answering() {
     assert!(
         said[2].starts_with("an app that opens no files refused Open other than as unsupported: "),
         "{said:?}"
-    );
-}
-
-/// A main loop that never idles -- a source that runs on, as an
-/// animation's does -- is drained until the deadline, not for ever: one
-/// already passed ends the drain at once.
-fn never_idle() {
-    let running = gtk::glib::idle_add_local(|| gtk::glib::ControlFlow::Continue);
-    let asked = std::time::Instant::now();
-    main_loop::drained(asked);
-    let took = asked.elapsed();
-    running.remove();
-    assert!(
-        took < atomos_testkit::timeout::Timeout::Answer.duration(),
-        "drained for {took:?}"
     );
 }
 

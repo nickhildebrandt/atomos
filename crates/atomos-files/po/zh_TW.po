@@ -64,8 +64,8 @@ msgstr "剪下(_T)"
 msgid "_Copy"
 msgstr "複製(_C)"
 
-msgid "Rena_me…"
-msgstr "重新命名(_M)…"
+msgid "Rena_me"
+msgstr "重新命名(_M)"
 
 msgid "Mo_ve to Trash"
 msgstr "丟進垃圾桶(_V)"
@@ -73,8 +73,8 @@ msgstr "丟進垃圾桶(_V)"
 msgid "_Restore From Trash"
 msgstr "從垃圾桶還原(_U)"
 
-msgid "_Delete Permanently…"
-msgstr "永久刪除(_D)…"
+msgid "_Delete Permanently"
+msgstr "永久刪除(_D)"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "新增資料夾(_F)…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "新增資料夾(_F)"
 
 msgid "_Paste"
 msgstr "貼上(_P)"
@@ -91,8 +97,8 @@ msgstr "貼上(_P)"
 msgid "Select _All"
 msgstr "全選(_A)"
 
-msgid "Empty _Trash…"
-msgstr "清空回收筒(_T)…"
+msgid "Empty _Trash"
+msgstr "清空垃圾桶(_T)"
 
 msgid "Files"
 msgstr "檔案"
@@ -118,8 +124,11 @@ msgstr "列表檢視"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "清空垃圾桶(_E)…"
+msgid "_Empty Trash"
+msgstr "清空垃圾桶(_E)"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "內容檢視模式"
@@ -147,6 +156,41 @@ msgstr ""
 "Freddy Cheng <freddy4212@gmail.com>, 2022.\n"
 "Cheng-Chia Tseng <zerngjia@gmail.com>, 2024-2025.\n"
 "Tai-Juin Lee <taijuin@gmail.com>, 2025."
+
+msgid "Print version information and exit"
+msgstr "顯示程式版本。"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "顯示求助說明"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主選單"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "關閉視窗或分頁"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "關閉分頁"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
 
 msgid "_Preferences"
 msgstr "偏好設定(_P)"
@@ -249,9 +293,6 @@ msgstr "存取與管理檔案"
 
 msgid "_About Files"
 msgstr "關於檔案(_A)"
-
-msgid "Show the version of the program."
-msgstr "顯示程式版本。"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -427,9 +468,6 @@ msgstr "清空垃圾桶？"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "所有垃圾桶中的項目將永久刪除"
 
-msgid "Empty _Trash"
-msgstr "清空垃圾桶(_T)"
-
 msgid "Emptying Trash"
 msgstr "正在清空垃圾桶"
 
@@ -449,9 +487,62 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "應用程式"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -576,26 +667,6 @@ msgstr "搜尋目前的資料夾"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "新視窗"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "關閉視窗或分頁"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "快捷鍵"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "顯示求助說明"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "退出"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "檔名不可包含「/」"

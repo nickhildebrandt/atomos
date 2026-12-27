@@ -220,6 +220,8 @@ bitflags! {
         const READ_OK = libc::R_OK as u32;
         /// `W_OK`: writing.
         const WRITE_OK = libc::W_OK as u32;
+        /// `X_OK`: executing a file, entering a directory.
+        const EXEC_OK = libc::X_OK as u32;
     }
 }
 
@@ -333,9 +335,14 @@ mod tests {
             (StatxFlags::TYPE.bits(), kernel::STATX_TYPE),
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
+<<<<<<< 0f483eae02
             (StatxFlags::INO.bits(), kernel::STATX_INO),
+||||||| 9cf6fc58702b
+=======
+>>>>>>> caa90019f4
             (Access::READ_OK.bits(), kernel::R_OK),
             (Access::WRITE_OK.bits(), kernel::W_OK),
+            (Access::EXEC_OK.bits(), kernel::X_OK),
             (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),
             (MemfdFlags::HUGETLB.bits(), kernel::MFD_HUGETLB),

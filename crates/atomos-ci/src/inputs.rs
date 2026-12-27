@@ -71,20 +71,27 @@ pub const INPUTS: &[Input] = &[
                  /var/tmp/atomos-distros/work)",
     },
     Input {
-        name: "ATOMOS_FLAKES_BASE",
-        reason: "a hunt for the flaky tests of another range than the last release's",
-        effect: "the commit the flakes stage compares with (default: main)",
+        name: "ATOMOS_FLAKES_PROGRAMS",
+        reason: "a test that failed in a flakes run, run again by itself",
+        effect: "the programs the flakes stage runs alone, <crate> <kind>/<name> with a comma \
+                 between (default: every program of the scope)",
     },
     Input {
         name: "ATOMOS_FLAKES_ROUNDS",
         reason: "a machine given more time, or less, than a release's run",
-        effect: "how many rounds the flakes stage runs (default: 42)",
+        effect: "how many rounds the flakes stage runs (default: 42 in the release tier, 7 \
+                 otherwise)",
     },
     Input {
         name: "ATOMOS_FLAKES_ROWS",
         reason: "a flaky test hunted under the conditions it failed in",
-        effect: "the rows of ci/flakes.py the flakes stage's rounds take, by number (default: \
-                 all six)",
+        effect: "the rows of its conditions the flakes stage's rounds take, by number (default: \
+                 all seven)",
+    },
+    Input {
+        name: "ATOMOS_FLAKES_SEED",
+        reason: "a failure of a flakes run, run again as it ran",
+        effect: "the seed a flakes run said, which draws its rounds again (default: drawn anew)",
     },
     Input {
         name: "ATOMOS_FUZZ_SECONDS",
@@ -144,12 +151,6 @@ pub const INPUTS: &[Input] = &[
         name: "ATOMOS_TEST_PROGRAMS_JOBS",
         reason: "a machine whose test programs contend with other runs",
         effect: "how many test programs run at once (default: a quarter of the cores)",
-    },
-    Input {
-        name: "ATOMOS_VARIANT",
-        reason: "a variant that failed, booted again in the tier it failed in",
-        effect: "the one pairwise variant the acceptance tests boot, by name (default: every \
-                 one in the release tier, the day's in another)",
     },
 ];
 

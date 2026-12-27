@@ -289,12 +289,17 @@ under a comment in the unit that says atomos decided them:
   The build's audit asks the same of every service unit of the finished
   image, whoever wrote it ([below](#what-the-build-asks-of-every-unit)).
 - **A session on a console** (`Session`, Q-109), for a service that draws on the
-  screen: `PAMName=` with the caller's PAM service, the console as its terminal
-  (`TTYPath=/dev/ttyN`, reset, hung up and deallocated around it,
-  `StandardInput=tty-fail` with the output in the journal, a `utmp` entry), the
+  screen: `PAMName=` with the caller's PAM service, the console named to PAM
+  (`TTYPath=/dev/ttyN`, which makes the session the console's for logind, a
+  `utmp` entry), the
   console's getty made way for (`Conflicts=` and `After=`, and after logins are
   allowed at all), `RuntimeDirectoryMode=0700` unless its `group_access`
-  opens the directory to its group, `DeviceAllow=/dev/ttyN rw` —
+  opens the directory to its group, and `AF_UNIX AF_NETLINK` added to the socket
+  families whatever the network says: a compositor's clients connect locally,
+  and udev reports screens and keyboards over netlink. A program that draws
+  in text (`Screen::Text`) holds the console as its terminal (reset, hung up
+  and deallocated around it, `StandardInput=tty-fail`, its output the
+  console's) and is granted it, `DeviceAllow=/dev/ttyN rw` —
   the one device it opens itself, because the screen and the input are handed
   over by logind; a policy of the unit's cgroup, which the
   session's processes leave for the scope logind makes for them, so that it
@@ -308,10 +313,24 @@ under a comment in the unit that says atomos decided them:
   where it draws in software (`GALLIUM_DRIVER=softpipe`), since
   `MemoryDenyWriteExecute` kills llvmpipe, and no shader cache on disk
   (`MESA_SHADER_CACHE_DISABLE=true`), since `ProtectHome` hides the home
-  Mesa would keep it in and a cache elsewhere gains nothing measurable.
-  Refused for a dynamic user, whose session would be nobody's, for a PAM name
-  that is not one, for a console outside 1 to 63, and for a compositor's unit
-  whose own environment says either of Mesa's variables again.
+  Mesa would keep it in and a cache elsewhere gains nothing measurable. A
+  compositor holds no terminal and has no console in its `/dev`: `install` writes beside
+  its unit the **console's holder**, `<unit>-console.service`, which runs
+  `atomos-init hold-the-console` as `Root::ConsoleHolder` -- the console as
+  its terminal, reset, hung up and deallocated around it, the console its one
+  device, no capability, no socket, out of the out-of-memory killer's
+  reach (`OOMScoreAdjust=-1000`) and out of the workload's (it stands in the
+  agent's layer, `base-agent.slice`, decision 0152), the getty made way for, stopped and
+  started again with the session where its stop or restart is asked for
+  (`PartOf=`) but holding the console across an end of the session's own
+  -- a logout or a crash -- that the session's restart answers, and its failure the session's (`OnFailure=`
+  the same) -- and binds the session's unit to it (`BindsTo=`, `After=`): the
+  holder gone, the session ends ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
+  rule 2). Refused for a
+  dynamic user, whose session would be nobody's, for a PAM name that is not one,
+  for a console outside 1 to 63, for a console held by anything but its
+  holder, and for a compositor's unit whose own environment says either of
+  Mesa's variables again.
 
 **Mounts** (`Mount`, `systemd::mount`, Q-061), the second kind of unit it
 writes, because there is no `/etc/fstab` (master prompt D-30): what, where, the
@@ -399,8 +418,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   (zfsjoincover's, red under 257) is the systemd recipe's acceptance test
   once 263 boots in a guest (roadmap M24.78). The one exception
   is a case that cannot see the machine's processes from a namespace of its
-  own because it tells who asks it by the asking process's number
-  (`Root::shares_processes`): it runs among the machine's processes, keeps
+  own because it tells who asks it by the asking process's number, or must
+  itself lead the session its console is held by (`Root::shares_processes`):
+  it runs among the machine's processes, keeps
   running, and says why in its unit, as `X-AtomosMachinePIDs=` in place of
   `PrivatePIDs=yes` -- the rule of 2026-12-14 (roadmap M19.5) that root runs
   to its end in a namespace of its own, and the keyring, its early half and
@@ -438,6 +458,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     decisions 0067, 0078, 0097, 0098): the slots' partitions, the ESP, the
     TPM and the firmware's variables are root's. Each runs to its end in a
     namespace of its own, with no socket of any family.
+<<<<<<< 0f483eae02
   - `Root::KernelParameters` -- what gives the kernel at every start a
     parameter only the running machine knows: the ARC's most, of its memory,
     and the host ID, of its machine ID ([storage](storage.md#the-arc),
@@ -463,6 +484,32 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     USB gate where the admission service failed for good (`OnFailure=`):
     the same switches, no capability, no device, no socket, Landlock's
     calls; it runs to its end.
+||||||| 9cf6fc58702b
+  - `Root::Sizing` -- what sizes one of the kernel's tables by the
+    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
+    decision 0054) and the connection table with the SYN proxy's thresholds
+    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
+    and the files of the image's that `systemd-sysctl` and the ruleset read
+    are root's, and none asks a capability of root, so the unit holds none
+    and may write those paths alone (`ReadWritePaths=`, beneath
+    `ProtectKernelTunables=yes`).
+=======
+  - `Root::Sizing` -- what sizes one of the kernel's tables by the
+    machine's memory at every start: the ARC's most ([storage](storage.md#the-arc),
+    decision 0054) and the connection table with the SYN proxy's thresholds
+    of it ([firewall](firewall.md), measurement 0097). OpenZFS's parameter
+    and the files of the image's that `systemd-sysctl` and the ruleset read
+    are root's, and none asks a capability of root, so the unit holds none
+    and may write those paths alone (`ReadWritePaths=`, beneath
+    `ProtectKernelTunables=yes`).
+  - `Root::ConsoleHolder` -- the holder of a compositor's session's console
+    (decision 0293, rule 2): the leader of a session of its own whose
+    controlling terminal the console is, in root's name, which no process of
+    the person's can end -- a holder in the person's name would let the
+    console go to the person's processes as it ended. It holds the console's
+    descriptor and nothing else. Keeps running among the machine's
+    processes, so that it is the leader itself, with no socket of any family.
+>>>>>>> caa90019f4
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,

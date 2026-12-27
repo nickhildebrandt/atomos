@@ -50,9 +50,9 @@ use gstreamer::prelude::PluginFeatureExtManual as _;
 
 use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
-    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, files,
+    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, drained, files,
     fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
-    scratch, settled, streaming, toasted, turn, until,
+    scratch, streaming, toasted, turn, until,
 };
 
 /// The tests of the encoder the machine records a video with: the first
@@ -195,7 +195,7 @@ fn set(settings: &gio::Settings, key: &str, value: &str) {
     settings
         .set_string(key, value)
         .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Writes `value` to the settings' boolean `key`.
@@ -203,7 +203,7 @@ fn set_boolean(settings: &gio::Settings, key: &str, value: bool) {
     settings
         .set_boolean(key, value)
         .unwrap_or_else(|error| panic!("{key}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Three seconds of countdown: its seconds shown over the viewfinder, the
@@ -235,7 +235,7 @@ fn countdown() {
     // A camera switched under a countdown would take a picture not
     // framed: the switch is refused.
     let _ = WidgetExt::activate_action(&window, "win.switch-camera", None);
-    settled();
+    drained();
     assert_eq!(window.state(), State::Counting);
     assert_eq!(window.current().as_deref(), Some(FRONT.name));
     assert_eq!(
@@ -486,7 +486,7 @@ fn no_encoder() {
     }
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
-    settled();
+    drained();
     let state = window.state();
     let added: Vec<bool> = removed
         .iter()
@@ -545,17 +545,25 @@ fn next_encoder() {
     let root = scratch("next-encoder-");
     let window = started_with(root.path(), &[UNNEGOTIATED, LIBVPX]);
     assert_eq!(window.state(), State::Recording);
-    // The video's own frames, not the clock's seconds: three seconds run
-    // recorded 733 to 900 ms where the flakes stage starved the program
-    // (row 7, 2026-12-25), the first encoder's failure and the next's
-    // start taking the rest.
+    // The next encoder's video begun -- its file made as the first gives
+    // way -- and then its own frames, not the clock's seconds: three
+    // seconds run recorded 733 to 900 ms where the flakes stage starved
+    // the program (row 7, 2026-12-25), the first encoder's failure and the
+    // next's start taking the rest; and the first encoder's frames, counted
+    // before it failed, ended its video before it gave way.
+    let videos = root.path().join("Videos");
+    until("the next encoder records", || {
+        files(&videos)
+            .iter()
+            .any(|file| file.extension().and_then(|extension| extension.to_str()) == Some("webm"))
+    });
     recorded_for(&window, 2);
     assert_eq!(window.state(), State::Recording);
     act(&window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
     draws_on(&window);
     // The first encoder's file, empty, is gone with it.
-    let written = files(&root.path().join("Videos"));
+    let written = files(&videos);
     assert_eq!(written.len(), 1, "{written:?}");
     assert_eq!(
         written[0]
@@ -849,7 +857,7 @@ fn gallery_at_start() {
         Some("image-x-generic-symbolic")
     );
     window.destroy();
-    settled();
+    drained();
 }
 
 /// The camera shows a QR code of a link: in the code mode it is read, its
@@ -1011,7 +1019,7 @@ fn preferred_mode() {
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     let resolution: ChoiceRow = part(&preferences, "resolution");
     let rate: ChoiceRow = part(&preferences, "rate");
     let automatic = translated(explanation::AUTOMATIC);
@@ -1027,7 +1035,7 @@ fn preferred_mode() {
     assert_eq!(choice_labels(&rate), std::slice::from_ref(&automatic));
     assert!(!rate.is_sensitive());
     resolution.set_selected(2);
-    settled();
+    drained();
     assert_eq!(choice_labels(&rate), ["30 fps"]);
     let thirty = Rate::new(30, 1).unwrap_or_else(|| panic!("a rate"));
     assert_eq!(
@@ -1047,12 +1055,12 @@ fn preferred_mode() {
     // The larger size offers two rates, the fastest first; the slower one
     // chosen holds the camera to it.
     resolution.set_selected(1);
-    settled();
+    drained();
     assert_eq!(choice_labels(&rate), ["30 fps", "15 fps"]);
     assert!(rate.is_sensitive());
     let fifteen = Rate::new(15, 1).unwrap_or_else(|| panic!("a rate"));
     rate.set_selected(1);
-    settled();
+    drained();
     let slow = Wanted {
         width: 640,
         height: 480,
@@ -1066,11 +1074,11 @@ fn preferred_mode() {
                 .is_some_and(|pipeline| pipeline.choice().rate == fifteen)
     });
     preferences.close();
-    settled();
+    drained();
     // Opened again, the preferences select the size and rate chosen.
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     let resolution: ChoiceRow = part(&preferences, "resolution");
     let rate: ChoiceRow = part(&preferences, "rate");
     assert_eq!((resolution.selected(), rate.selected()), (1, 1));
@@ -1082,7 +1090,7 @@ fn preferred_mode() {
         ]
     );
     resolution.set_selected(0);
-    settled();
+    drained();
     assert_eq!(window.wanted(FRONT.name), None);
     until("the camera opens again in its automatic mode", || {
         window.state() == State::Viewing
@@ -1113,7 +1121,7 @@ fn preferred_devices() {
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     let microphone: adw::ComboRow = part(&preferences, "microphone");
     let count = |row: &adw::ComboRow| row.model().map_or(0, |model| model.n_items());
     until("the microphones are listed", || count(&microphone) == 3);
@@ -1134,7 +1142,7 @@ fn preferred_devices() {
         ]
     );
     microphone.set_selected(2);
-    settled();
+    drained();
     assert_eq!(
         settings::microphone(&settings),
         ("mic.usb".to_owned(), "USB Microphone".to_owned())
@@ -1152,7 +1160,7 @@ fn preferred_devices() {
     assert_eq!(words(&microphone, 1).as_deref(), Some("Headset Microphone"));
     assert_eq!(microphone.selected(), 3);
     microphone.set_selected(0);
-    settled();
+    drained();
     assert_eq!(
         settings::microphone(&settings),
         (String::new(), String::new())
@@ -1167,12 +1175,12 @@ fn preferred_devices() {
     let picture_quality: ChoiceRow = part(&preferences, "picture_quality");
     assert!(picture_quality.is_sensitive());
     picture_format.set_selected(2);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::PICTURE_FORMAT), "png");
     // PNG is lossless: it has no quality to choose.
     assert!(!picture_quality.is_sensitive());
     picture_format.set_selected(0);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::PICTURE_FORMAT), "automatic");
     preferences.close();
     closed(&window);
@@ -1185,7 +1193,7 @@ fn preferred_devices() {
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     let microphone: adw::ComboRow = part(&preferences, "microphone");
     until("the microphones are listed", || count(&microphone) == 2);
     assert_eq!(
@@ -1248,7 +1256,7 @@ fn preferred_encoding() {
     let window = shown_with(root.path(), &[FRONT], &settings);
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     let automatic = translated(explanation::AUTOMATIC);
     let format: ChoiceRow = part(&preferences, "video_format");
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
@@ -1299,7 +1307,7 @@ fn preferred_encoding() {
     }
     let standard = size(&video, 3);
     video.set_selected(5);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::VIDEO_QUALITY), "best");
     // The format's size follows the quality chosen, and the format says
     // who does the work beside it.
@@ -1313,16 +1321,16 @@ fn preferred_encoding() {
     assert_eq!(size(&video, 3), standard);
     sound.set_selected(1);
     picture.set_selected(2);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::SOUND_QUALITY), "smallest");
     assert_eq!(settings.string(keys::PICTURE_QUALITY), "small");
     if let Some(last) = codecs.last() {
         format.set_selected(u32::try_from(codecs.len()).unwrap_or(0));
-        settled();
+        drained();
         assert_eq!(settings.string(keys::VIDEO_FORMAT), last.word());
     }
     format.set_selected(0);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::VIDEO_FORMAT), "automatic");
     preferences.close();
     closed(&window);
@@ -1389,7 +1397,7 @@ fn pressed(window: &Window, key: &str) -> bool {
         .action()
         .unwrap_or_else(|| panic!("{key} does nothing"));
     let taken = action.activate(gtk::ShortcutActionFlags::EXCLUSIVE, window, None);
-    settled();
+    drained();
     taken
 }
 
@@ -1427,11 +1435,11 @@ fn shutter_keys() {
     window.set_focus_visible(false);
     let preferences = Preferences::new(&window);
     preferences.present(Some(&window));
-    settled();
+    drained();
     part::<adw::SwitchRow>(&preferences, "shutter_sound").grab_focus();
     assert!(!struck(&window, "space"));
     preferences.close();
-    settled();
+    drained();
     act(&window, "win.mode", Some(&"qr-detection".to_variant()));
     assert!(!struck(&window, "space"));
     assert_eq!(files(&pictures).len(), 2);
@@ -1808,15 +1816,15 @@ fn preferences_presented() {
         .unwrap_or_else(|| panic!("the preferences are presented"));
     assert!(!part::<adw::PreferencesGroup>(&preferences, "camera_group").is_visible());
     part::<ChoiceRow>(&preferences, "picture_format").set_selected(gtk::INVALID_LIST_POSITION);
-    settled();
+    drained();
     assert_eq!(settings.string(keys::PICTURE_FORMAT), "automatic");
     preferences.close();
-    settled();
+    drained();
     // Over a window not the Camera's: nothing.
     let other = gtk::Window::new();
     let before = gtk::Window::list_toplevels().len();
     atomos_camera::preferences::present(&other);
-    settled();
+    drained();
     assert_eq!(gtk::Window::list_toplevels().len(), before);
     other.destroy();
     closed(&window);
@@ -1921,7 +1929,7 @@ fn released(window: &Window, key: gtk::gdk::Key) {
         "key-released",
         &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
     );
-    settled();
+    drained();
 }
 
 /// Space held down repeats its press: a countdown it started is not

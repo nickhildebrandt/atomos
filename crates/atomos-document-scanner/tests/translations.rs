@@ -42,10 +42,11 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-document-scanner --test translations`
 //! writes the template, merges every catalogue with it -- a translation kept
 //! by its context and identifier, a new message added untranslated, a
-//! message no longer in the template dropped, the header kept -- writes each
-//! in the canonical form `atomos_gettext` writes, and writes `LINGUAS`. The
-//! list of untranslated messages is written by hand: it grows only by
-//! messages new in the port (R9.5).
+//! message no longer in the template dropped, the header kept, and a
+//! translation of a message that ends in no ellipsis written without one --
+//! writes each in the canonical form `atomos_gettext` writes, and writes
+//! `LINGUAS`. The list of untranslated messages is written by hand: it grows
+//! only by messages new in the port (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the
@@ -88,6 +89,11 @@ fn a_listed_language_leaves_nothing_unlisted_untranslated() {
     assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
 }
 
+#[test]
+fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
+    assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {
@@ -112,6 +118,11 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         )?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
+        .labels("the program's labels", messages::LABELS)?
+        .labels(
+            "the shortcuts' names",
+            PROGRAM.keys.iter().map(|row| row.title),
+        )?
         .descriptions(&data, PROGRAM.identifier)?;
     Catalogues::load(&directory.join("po"), &template)
 }

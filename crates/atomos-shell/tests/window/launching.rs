@@ -24,7 +24,7 @@ use atomos_shell::overview::Overview;
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Client, Event};
 
-use crate::{registered, said, settled, state, test, told, until};
+use crate::{drained, registered, said, state, test, told, until_undrained};
 
 pub(crate) fn launching_tests() -> Vec<Test> {
     vec![
@@ -195,7 +195,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
     overview.set_default_size(1024, 640);
     let mut client = Client::new();
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     let position = state
         .dock()
@@ -204,10 +204,10 @@ fn a_refusal_is_said_and_the_overview_stays() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no Music in the dock"));
     overview.dock().emit_by_name::<()>("activate", &[&position]);
-    until("the app asked", || !app.activated().is_empty());
+    until_undrained("the app asked", || !app.activated().is_empty());
     // The refusal comes back on the bus after the ask: its reply is the
     // event the failure is said on.
-    until("the launch's failure said", || {
+    until_undrained("the launch's failure said", || {
         overview.launch_failure().is_visible()
     });
     let refusal = journal::awaited(Sought::Failure("the app could not be launched"));
@@ -223,7 +223,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
     // its request: waited for itself, never assumed by the time the request
     // has (2026-12-23: "failure.is_visible()" on a busy machine).
     let failure = overview.launch_failure();
-    until("the refusal said", || failure.is_visible());
+    until_undrained("the refusal said", || failure.is_visible());
     assert_eq!(failure.text(), "Failed to launch “Music”");
     overview.destroy();
 }
@@ -246,7 +246,7 @@ fn a_failure_is_not_said_to_a_later_opening() {
     // the failure said to the journal as a warning, which is the launch's
     // end, and the label, hidden then.
     let state = State::new();
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let mut client = Client::new();
     let overview = overview_shown(&state, &mut client);
     let position = state
@@ -258,7 +258,7 @@ fn a_failure_is_not_said_to_a_later_opening() {
     overview.dock().emit_by_name::<()>("activate", &[&position]);
     told_at_once(&state, &mut client, 0);
     told_at_once(&state, &mut client, 1);
-    settled();
+    drained();
     let failure = journal::awaited(Sought::Failure("the app could not be launched"));
     assert_eq!(failure.priority(), Priority::Warning);
     assert!(overview.is_visible());
@@ -271,7 +271,7 @@ fn overview_shown(state: &State, client: &mut Client) -> Overview {
     let overview = Overview::new(&registered(), state);
     overview.set_default_size(1024, 640);
     told(state, client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown", || overview.is_visible());
+    until_undrained("the overview shown", || overview.is_visible());
     overview
 }
 
@@ -287,7 +287,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         let asked = asked.clone();
         move |request| asked.borrow_mut().push(request.clone())
     }));
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let app = music();
     let mut client = Client::new();
     let overview = overview_shown(&state, &mut client);
@@ -299,7 +299,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no Music in the dock"));
     overview.dock().emit_by_name::<()>("activate", &[&position]);
-    until("the failure said", || {
+    until_undrained("the failure said", || {
         overview.launch_failure().is_visible()
     });
     let failure = journal::awaited(Sought::Failure("the app could not be launched"));
@@ -314,16 +314,16 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     );
     // Left and opened again: what was said is gone.
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    until("the overview left", || !overview.is_visible());
+    until_undrained("the overview left", || !overview.is_visible());
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until("the overview shown again", || overview.is_visible());
+    until_undrained("the overview shown again", || overview.is_visible());
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
 
 fn without_a_bus_nothing_starts() {
     let state = State::new();
-    atomos_shell::application::read_apps(&state, atomos_shell::handed::Handed::HERS);
+    atomos_shell::application::read_apps(&state);
     let app = music();
     let context = gio::AppLaunchContext::new();
     let started =

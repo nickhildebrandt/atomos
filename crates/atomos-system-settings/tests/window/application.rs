@@ -10,20 +10,19 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::{program, settings};
+use atomos_desktop_kit::{program, settings, shortcuts};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
-use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
+use atomos_desktop_testkit::{accessibility, conformance, picture, translations, window_state};
 use atomos_journal::Priority;
 use atomos_system_settings::application::{self, PROGRAM};
-use atomos_system_settings::keys;
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
 use super::{
-    descendants, drawn_and_named, fixture, fresh_settings, golden, nowhere, registered, said,
-    scratch, settled, until, window_on,
+    descendants, drained, drawn_and_named, fixture, fresh_interface, fresh_settings, golden,
+    nowhere, registered, said, scratch, until, window_on,
 };
 
 /// The tests of this module.
@@ -35,6 +34,14 @@ pub(crate) fn application_tests() -> Vec<Test> {
             activation_shown,
         ),
         Test::new("the_application_opens_one_window_at_the_panel_named", runs),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_action_after_a_window,
+        ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new(
@@ -48,6 +55,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_command_line_lists_the_panels", list),
         Test::new("the_command_line_refuses_a_panel_it_does_not_know", unknown),
         Test::new("the_command_line_without_settings_fails", without_settings),
+        Test::new(
+            "the_command_line_outside_the_person_s_session_says_so",
+            outside_the_session,
+        ),
         Test::new(
             "the_command_line_without_the_desktop_settings_fails",
             without_the_desktop_settings,
@@ -92,7 +103,7 @@ fn activation_shown() {
     application::shown(Err(settings::Error::Missing {
         schema: "de.ts13.atomos.SystemSettings.Missing".to_owned(),
     }));
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
     let unshown = journal::awaited(Sought::Failure("the Settings could not be shown"));
     assert_eq!(unshown.priority(), Priority::Error);
@@ -146,7 +157,7 @@ fn runs() {
     let seen = Rc::new(RefCell::new(Seen::default()));
     let held = seen.clone();
     let body = RefCell::new(Some(move |application: &adw::Application| {
-        settled();
+        drained();
         let window = application
             .active_window()
             .and_downcast::<Window>()
@@ -169,7 +180,7 @@ fn runs() {
         // would end with its last window.
         let running = application.hold();
         window.destroy();
-        settled();
+        drained();
         forwarded(&[]);
         seen.reopened = application
             .active_window()
@@ -202,23 +213,97 @@ fn runs() {
 
 /// The program run again with `arguments` while the application runs: a
 /// second instance, which hands its command line to the first and ends.
-/// The main loop runs while it does, as the first answers it there.
+/// The main loop runs while it does, as the first answers it there; the
+/// second's end is told to it by a call dispatched on it, as a thread's
+/// end is no event of the main loop's and nothing else need come to wake
+/// it after the command line was answered.
 fn forwarded(arguments: &[&str]) {
     let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
-    let second = std::thread::spawn(move || {
-        atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
+    let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let second = std::thread::spawn({
+        let ended = std::sync::Arc::clone(&ended);
+        move || {
+            let output =
+                atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
+                    .args(arguments)
+                    .output()
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+            ended.store(true, std::sync::atomic::Ordering::SeqCst);
+            glib::MainContext::default().invoke(|| ());
+            output
+        }
     });
-    until("the second instance ends", || second.is_finished());
+    until("the second instance ends", || {
+        ended.load(std::sync::atomic::Ordering::SeqCst)
+    });
     let output = second
         .join()
         .unwrap_or_else(|_| panic!("the second instance's thread panicked"));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
 }
 
-/// Every key of the table is in the shortcuts dialog, as GTK names it.
+/// The main window opens at the size the last one closed at, which the
+/// kit keeps in the settings (R23.13).
+fn reopened() {
+    let application = registered();
+    let directory = scratch("sources-");
+    let settings = fresh_settings();
+    let interface = fresh_interface();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(
+                &application,
+                &settings,
+                &interface,
+                nowhere(directory.path()),
+            )
+            .upcast()
+        }),
+        Vec::<String>::new()
+    );
+    drained();
+}
+
+/// The desktop's clock format, which a window shows as its action, changed
+/// after a window closed, is followed by the window opened next, and the
+/// application runs on (camerafeatures' M22.181: the settings' own action
+/// outlived its window).
+fn setting_action_after_a_window() {
+    let application = registered();
+    let directory = scratch("sources-");
+    let interface = fresh_interface();
+    let key = atomos_system_settings::settings::keys::CLOCK_FORMAT;
+    let opened = || {
+        Window::new(
+            &application,
+            &fresh_settings(),
+            &interface,
+            nowhere(directory.path()),
+        )
+    };
+    let first = opened();
+    picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
+    first.close();
+    first.destroy();
+    interface
+        .set_string(key, "12h")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    let next = opened();
+    picture::presented(&next).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(next.action_state(key), Some("12h".to_variant()));
+    interface
+        .set_string(key, "24h")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(next.action_state(key), Some("24h".to_variant()));
+    next.destroy();
+    interface.reset(key);
+    drained();
+}
+
+/// Every key of the whole table -- the kit's common rows and the Settings'
+/// own -- is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
     let directory = scratch("sources-");
@@ -231,7 +316,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&PROGRAM) {
         let first = row
             .keys
             .first()
@@ -245,7 +330,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -257,18 +342,20 @@ fn german() {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
+    application::layouts_from(compiled.path());
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     drawn_and_named(&window, "german");
     window.destroy();
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    application::layouts_from(Path::new(program::LOCALE_DIRECTORY));
 }
 
 /// A directory the C library cannot take leaves the messages as written.
 fn translations_refused() {
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         atomos_system_settings::messages::translated(atomos_system_settings::messages::SETTINGS),
         "Settings"
@@ -288,11 +375,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style.
@@ -302,11 +389,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// Whether a widget is a control a person acts on, shown and enabled: a
@@ -339,7 +426,7 @@ fn keyboard_walk() {
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::System);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let wanted: Vec<gtk::Widget> = descendants(window.upcast_ref())
         .into_iter()
         .filter(is_control)
@@ -357,7 +444,7 @@ fn keyboard_walk() {
             gtk::prelude::GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = gtk::prelude::GtkWindowExt::focus(&window) else {
             continue;
         };
@@ -484,6 +571,28 @@ fn without_settings() {
         String::from_utf8_lossy(&output.stderr).contains(atomos_system_settings::settings::SCHEMA),
         "{}",
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The program started where nothing names the desktop's schemas -- from a
+/// login by ssh, outside the person's session -- says in one line that it
+/// is started from the session, and ends with 1, not by a signal.
+fn outside_the_session() {
+    let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-system-settings"))
+        .args(["power"])
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove(atomos_desktop_kit::settings::SCHEMA_DIRECTORY)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(output.stdout, b"");
+    let why = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(why.lines().count(), 1, "{why}");
+    assert!(
+        why.starts_with(atomos_system_settings::settings::SCHEMA)
+            && why.contains("the person's session"),
+        "{why}"
     );
 }
 

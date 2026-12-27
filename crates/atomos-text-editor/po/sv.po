@@ -79,8 +79,8 @@ msgstr "Ogiltiga tecken upptäcktes"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Ett kodningskonverteringsfel uppstod, så ett tecken att falla tillbaka på användes."
 
-msgid "Change _Encoding…"
-msgstr "Ändra _kodning…"
+msgid "Change _Encoding"
+msgstr "Ändra _kodning"
 
 msgid "File Has Changed on Disk"
 msgstr "Filen har ändrats på disk"
@@ -97,8 +97,8 @@ msgstr "Dokument återställt"
 msgid "Unsaved document has been restored."
 msgstr "Ett osparat dokument har återställts."
 
-msgid "Save _As…"
-msgstr "Spara s_om…"
+msgid "Save _As"
+msgstr "Spara s_om"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Utkastsändringar återställda"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Osparade ändringar till dokumentet har återställts."
 
-msgid "_Discard…"
-msgstr "_Förkasta…"
+msgid "_Discard"
+msgstr "_Förkasta"
 
-msgid "_Save…"
-msgstr "_Spara…"
+msgid "_Save"
+msgstr "_Spara"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Matcha endast hela _ord"
 msgid "Clear Entry"
 msgstr "Töm sökruta"
 
-msgid "Open a Document"
-msgstr "Öppna ett dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Skapa ett nytt dokument (Ctrl+N), eller öppna ett befintligt (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Ny tom fil"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Huvudmeny"
 msgid "Document Properties"
 msgstr "Dokumentegenskaper"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Öppna ett dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Skapa ett nytt dokument (Ctrl+N), eller öppna ett befintligt (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Ny tom fil"
+
 msgid "_New Window"
 msgstr "_Nytt fönster"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Spara"
+msgid "_Discard Changes"
+msgstr "_Förkasta ändringar"
 
-msgid "_Discard Changes…"
-msgstr "_Förkasta ändringar…"
+msgid "_Find/Replace"
+msgstr "_Sök/ersätt"
 
-msgid "_Find/Replace…"
-msgstr "_Sök/ersätt…"
-
-msgid "_Print…"
-msgstr "S_kriv ut…"
+msgid "_Print"
+msgstr "S_kriv ut"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -349,6 +349,41 @@ msgstr ""
 "\n"
 "Skicka synpunkter på översättningen till\n"
 "<tp-sv@listor.tp-sv.se>."
+
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Visa tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Skriv ut versionsinformation och avsluta"
-
 msgid "Reset Zoom"
 msgstr "Återställ zoomnivå"
 
@@ -670,9 +702,6 @@ msgstr "A_vbryt"
 msgid "_Clear All"
 msgstr "_Töm allt"
 
-msgid "_Discard"
-msgstr "_Förkasta"
-
 msgid "_Discard All"
 msgstr "_Förkasta alla"
 
@@ -698,10 +727,6 @@ msgstr "Bläddra för att öppna dokument"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Stäng dokument"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Sök dokument efter namn"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Sök/ersätt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Gör om föregående kommando"
 
@@ -898,18 +915,6 @@ msgstr "Markera aktuell rad"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Markering"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Visa tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Visa inställningar"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

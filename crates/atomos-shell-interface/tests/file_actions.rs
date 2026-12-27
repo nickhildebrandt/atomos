@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::until_unsettled as until;
+use atomos_desktop_testkit::wait::until_undrained as until;
 use atomos_shell_interface::file_actions::{self, Catalogue, Error};
 use atomos_shell_model::file_action::{
     self, Access, Declared, FOLDER, FileAction, Malformed, Offer,
@@ -350,6 +350,10 @@ fn catalogue_offers() {
 /// Verifies: R23.17. Technique: scenario, a section inserted after the
 /// first item, and after none. Oracle: specification (the menu's own
 /// items whole, the section after the first).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menus the actions are inserted into, as GTK lets any app (ci/owners.tsv)"
+)]
 fn sections_inserted() {
     let menu = gio::Menu::new();
     menu.append(Some("_Open"), Some("win.open"));
@@ -429,6 +433,10 @@ fn section_of_an_offer() {
 
 /// Verifies: R23.17. Technique: scenario, a menu of sections and a
 /// submenu. Oracle: specification.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu whose labels it reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn labels_of_a_menu() {
     let menu = gio::Menu::new();
     let first = gio::Menu::new();

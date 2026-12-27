@@ -403,8 +403,9 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_wayland::geometry::{Point, Size, Transform};
-    use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
+    use atomos_wayland::output::{Identity, Mode, Output, State};
     use atomos_wayland::seat::KeymapFile;
     use atomos_wayland_protocols::WireString;
     use wayland_server::Display;

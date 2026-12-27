@@ -79,8 +79,8 @@ msgstr "Caracteres inválidos detetados"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Detetamos um erro na conversão por isso usamos um caracter por omissão."
 
-msgid "Change _Encoding…"
-msgstr "Codificação de caracteres…"
+msgid "Change _Encoding"
+msgstr "Codificação de caracteres"
 
 msgid "File Has Changed on Disk"
 msgstr "O ficheiro foi alterado no disco"
@@ -97,8 +97,8 @@ msgstr "Documento restaurado"
 msgid "Unsaved document has been restored."
 msgstr "Um documento não gravado foi restaurado."
 
-msgid "Save _As…"
-msgstr "Gr_avar como…"
+msgid "Save _As"
+msgstr "Gr_avar como"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Alterações no rascunho restauradas"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Alterações não gravadas no documento foram restauradas."
 
-msgid "_Discard…"
-msgstr "_Descartar…"
+msgid "_Discard"
+msgstr "_Descartar"
 
-msgid "_Save…"
-msgstr "_Gravar…"
+msgid "_Save"
+msgstr "_Gravar"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Corre_sponder à palavra inteira"
 msgid "Clear Entry"
 msgstr "_Limpar entrada"
 
-msgid "Open a Document"
-msgstr "Abrir um documento"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Criar um novo documento (Ctrl+N), ou abra um existente (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Novo ficheiro vazio"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Menu Principal"
 msgid "Document Properties"
 msgstr "Propriedades do documento"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Abrir um documento"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Criar um novo documento (Ctrl+N), ou abra um existente (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Novo ficheiro vazio"
+
 msgid "_New Window"
 msgstr "_Nova janela"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Gravar"
+msgid "_Discard Changes"
+msgstr "_Descartar alterações"
 
-msgid "_Discard Changes…"
-msgstr "_Descartar alterações…"
+msgid "_Find/Replace"
+msgstr "Procurar/substituir"
 
-msgid "_Find/Replace…"
-msgstr "Procurar/substituir…"
-
-msgid "_Print…"
-msgstr "_Imprimir…"
+msgid "_Print"
+msgstr "_Imprimir"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -347,6 +347,41 @@ msgstr ""
 "Juliano de Souza Camargo <julianosc@pm.me>\n"
 "Hugo Carvalho <hugokarvalho@hotmail.com>\n"
 "João Carvalhinho <joao.carvalhinho@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Mostrar informação da versão e sair"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar documento"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
 
 msgid "_Preferences"
 msgstr ""
@@ -568,9 +603,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Mostrar informação da versão e sair"
-
 msgid "Reset Zoom"
 msgstr "Repor ampliação"
 
@@ -668,9 +700,6 @@ msgstr "_Cancelar"
 msgid "_Clear All"
 msgstr "_Descartar tudo"
 
-msgid "_Discard"
-msgstr "_Descartar"
-
 msgid "_Discard All"
 msgstr "_Descartar tudo"
 
@@ -696,10 +725,6 @@ msgstr "Navegar para abrir documento"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Fechar documento"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -764,10 +789,6 @@ msgstr "Procurar documento por nome"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Procurar/substituir"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -846,10 +867,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refazer o comando anterior"
 
@@ -896,18 +913,6 @@ msgstr "Selecionar a linha atual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleção"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar ajuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostrar teclas de atalho"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostrar preferências"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

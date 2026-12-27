@@ -25,10 +25,19 @@ use atomos_console::settings::{self, keys};
 use atomos_console::tab::Tab;
 use atomos_console::window::Window;
 use atomos_console_model::status::Status;
+use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
+<<<<<<< 0f483eae02
 use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
+||||||| 9cf6fc58702b
+use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
+=======
+use atomos_desktop_testkit::wait::{drained, ran_for, until};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
+>>>>>>> caa90019f4
 use atomos_journal::Priority;
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
@@ -89,6 +98,14 @@ fn main() -> ExitCode {
         Test::new("a_tab_moves_to_a_new_window", move_tab),
         Test::new("the_preferences_change_the_terminals", preferences),
         Test::new("the_window_keeps_the_rulebook", rulebook),
+        Test::new(
+            "the_shortcuts_dialog_shows_every_key_help_on_ctrl_f1",
+            shortcuts,
+        ),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
         Test::new("the_status_icons_are_in_the_resource", icons),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -124,7 +141,7 @@ fn main() -> ExitCode {
         ),
     ];
     Harness::new(tests)
-        .language(atomos_console::application::translate_from)
+        .language(|directory| atomos_console::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -154,7 +171,13 @@ fn said(error: &dyn std::error::Error) -> String {
 thread_local! {
     /// The Console: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
-    static APPLICATION: adw::Application = application::application(&gio::Settings::new(settings::SCHEMA));
+    static APPLICATION: adw::Application = {
+        let application = application::application();
+        // The settings a launch opens, which the tests' application, never
+        // launched, is given as the launch would give them.
+        program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
+        application
+    };
 }
 
 /// The Console, registered, its startup run, and the tests' host service
@@ -183,6 +206,7 @@ fn fresh_settings() -> gio::Settings {
     settings
 }
 
+<<<<<<< 0f483eae02
 /// Waits until the host's service has answered a ping of the Console's
 /// own connection, sent now, and what came before it has run. The service
 /// answers on one connection, one call after another, so its answers to
@@ -240,6 +264,15 @@ fn inspected_past(before: usize) {
     host_answered_behind();
 }
 
+||||||| 9cf6fc58702b
+/// Runs the main context for `time`.
+fn waited(time: Duration) {
+    ran_for(time);
+    settled();
+}
+
+=======
+>>>>>>> caa90019f4
 /// Every widget under `root`, depth first.
 fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     let mut found = Vec::new();
@@ -265,7 +298,7 @@ fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> 
 fn act(widget: &impl IsA<gtk::Widget>, action: &str) {
     WidgetExt::activate_action(widget, action, None)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The requests the host's service was sent, once it was sent `count`: a
@@ -321,14 +354,14 @@ fn closed() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
 fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
@@ -414,7 +447,7 @@ fn dark() {
     );
     drawn_and_named(&window, "dark");
     style.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
     let background = tab.terminal().color_background_for_draw();
     assert_eq!(
         (background.red(), background.green(), background.blue()),
@@ -547,23 +580,23 @@ fn zoom() {
     );
     application.activate_action("zoom-in", None);
     application.activate_action("zoom-in", None);
-    settled();
+    drained();
     assert!((settings.double(keys::FONT_SCALE) - 1.2).abs() < 1e-9);
     assert!((tab.terminal().font_scale() - 1.2).abs() < 1e-9);
     assert_eq!(level.label().as_deref(), Some("120%"));
     application.activate_action("zoom-normal", None);
     application.activate_action("zoom-out", None);
-    settled();
+    drained();
     assert_eq!(level.label().as_deref(), Some("90%"));
     settings.set_double(keys::FONT_SCALE, 4.0).expect("written");
-    settled();
+    drained();
     assert!(
         !application
             .lookup_action("zoom-in")
             .is_some_and(|action| action.is_enabled())
     );
     settings.set_double(keys::FONT_SCALE, 0.5).expect("written");
-    settled();
+    drained();
     assert!(
         !application
             .lookup_action("zoom-out")
@@ -571,10 +604,10 @@ fn zoom() {
     );
     // VTE's own keys zoom through the application's actions.
     tab.terminal().emit_by_name::<()>("increase-font-size", &[]);
-    settled();
+    drained();
     assert!((settings.double(keys::FONT_SCALE) - 0.6).abs() < 1e-9);
     tab.terminal().emit_by_name::<()>("decrease-font-size", &[]);
-    settled();
+    drained();
     assert!((settings.double(keys::FONT_SCALE) - 0.5).abs() < 1e-9);
     settings.reset(keys::FONT_SCALE);
     closed();
@@ -600,7 +633,7 @@ fn search() {
     part::<gtk::Button>(&tab, "next_button").emit_clicked();
     entry.emit_by_name::<()>("next-match", &[]);
     entry.emit_by_name::<()>("previous-match", &[]);
-    settled();
+    drained();
     assert!(tab.terminal().has_selection());
     entry.set_text("");
     until("the search ends", || {
@@ -614,7 +647,7 @@ fn search() {
         tab.terminal().search_get_regex().is_some(),
         "the key searched what is typed first"
     );
-    settled();
+    drained();
     assert_eq!(
         tab.terminal().text_selected(vte4::Format::Text).as_deref(),
         Some("a.b")
@@ -673,7 +706,7 @@ fn copy_paste() {
 fn paste_question() {
     let (window, tab) = window();
     tab.paste("echo sudo-$((2+2))\necho second\n");
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .and_downcast::<adw::AlertDialog>()
@@ -690,7 +723,7 @@ fn paste_question() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     drawn_and_named(&window, "paste");
     respond(&window, "_Cancel");
-    settled();
+    drained();
     // What the shell is given it runs in order: once a line typed after the
     // cancel has run, a paste the cancel had let through would have too.
     typed(&tab, "echo cancelled-$((3+4))\n");
@@ -700,7 +733,7 @@ fn paste_question() {
         "a cancelled paste does not run"
     );
     tab.paste("echo sudo-$((2+2))\n");
-    settled();
+    drained();
     question(
         &window,
         "You are pasting a command that runs as an administrator",
@@ -710,7 +743,7 @@ fn paste_question() {
     // A long paste is shown cut.
     let long = format!("sudo true\n{}", "word ".repeat(1800));
     tab.paste(&long);
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .and_downcast::<adw::AlertDialog>()
@@ -730,7 +763,7 @@ fn respond(window: &Window, label: &str) {
         .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no button {label}"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 /// The dialog shown over `window`, its heading `heading`.
@@ -767,7 +800,7 @@ fn close_tab() {
     assert_eq!(rows, ["make -j8"]);
     drawn_and_named(&window, "close-tab");
     respond(&window, "_Cancel");
-    settled();
+    drained();
     assert_eq!(window.tab_view().n_pages(), 1, "cancelled");
     // The tab menu's Close, for the page it was opened on.
     let second = window.add_tab(None, None, None);
@@ -795,7 +828,7 @@ fn close_window() {
         "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
     );
     respond(&window, "_Cancel");
-    settled();
+    drained();
     assert!(window.is_visible());
     window.close();
     question(&window, "Close Window?");
@@ -1022,7 +1055,13 @@ fn stray_ends() {
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
+<<<<<<< 0f483eae02
     owner_checked_past(before);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(800));
+=======
+    ran_for(Duration::from_millis(800));
+>>>>>>> caa90019f4
     assert!(
         !tab.ended(),
         "an end a stranger says, in its form or another"
@@ -1044,7 +1083,13 @@ fn stray_ends() {
     stranger
         .send(&end, Timeout::Answer.duration())
         .expect("sent");
+<<<<<<< 0f483eae02
     owner_checked_past(before);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(800));
+=======
+    ran_for(Duration::from_millis(800));
+>>>>>>> caa90019f4
     assert!(!tab.ended(), "an end said while the owner is no image's");
     let unchecked = journal::awaited(Sought::Failure(
         "an end of a shell said by another name was not checked",
@@ -1086,6 +1131,7 @@ fn restarted() {
     Host::get().restart();
     Host::get().state().status = Status::REMOTE;
     typed(&first, "x");
+<<<<<<< 0f483eae02
     let connection = application
         .dbus_connection()
         .expect("the Console's connection");
@@ -1102,6 +1148,11 @@ fn restarted() {
         Some(None),
         "no inspection from an owner the check refuses"
     );
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(800));
+=======
+    ran_for(Duration::from_millis(800));
+>>>>>>> caa90019f4
     assert_eq!(
         first.status(),
         0,
@@ -1143,8 +1194,14 @@ fn closed_while_checked() {
     let view = window.tab_view();
     view.close_page(&view.page(&tab));
     until("the tab closes", || tab.root().is_none());
+<<<<<<< 0f483eae02
     owner_checked_past(before);
     host_answered_behind();
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(200));
+=======
+    ran_for(Duration::from_millis(200));
+>>>>>>> caa90019f4
     assert!(
         Host::get().state().opened.is_empty(),
         "no shell for a closed tab"
@@ -1235,7 +1292,7 @@ fn tabs() {
     act(&overview, "overview.close");
     application.activate_action("new-tab", None);
     application.activate_action("new-window", None);
-    settled();
+    drained();
     assert_eq!(application.windows().len(), 3);
     act(&window, "win.toggle-fullscreen");
     act(&window, "win.unfullscreen");
@@ -1289,7 +1346,7 @@ fn preferences() {
     settings
         .set_string(keys::CUSTOM_FONT, "Monospace Bold 15")
         .expect("written");
-    settled();
+    drained();
     assert_eq!(label.label(), "Monospace Bold 15");
     let font = tab.terminal().font().expect("a font");
     assert_eq!(font.size(), 15 * gtk::pango::SCALE);
@@ -1300,7 +1357,7 @@ fn preferences() {
     assert_eq!(tab.terminal().scrollback_lines(), 2000);
     part::<adw::SwitchRow>(&dialog, "unlimited_scrollback").set_active(true);
     assert!(settings.boolean(keys::IGNORE_SCROLLBACK_LIMIT));
-    settled();
+    drained();
     assert!(!lines.is_sensitive());
     // VTE keeps "every line", -1, as the largest count it has.
     assert_eq!(tab.terminal().scrollback_lines(), i64::MAX);
@@ -1322,7 +1379,7 @@ fn preferences() {
     // tab heard no bell for the BEL written here, the test passed all the
     // same, and the bell's refusal went unmeasured.
     tab.terminal().emit_by_name::<()>("bell", &[]);
-    settled();
+    drained();
     assert_eq!(rung.get(), 0, "the visual bell is off");
     assert!(!tab.ringing());
     dialog.close();
@@ -1352,6 +1409,78 @@ fn rulebook() {
         ),
         Vec::<String>::new()
     );
+    closed();
+}
+
+/// The shortcuts dialog shows every key of the whole table -- the kit's
+/// common rows in the terminal's keyboard and the Console's own -- as the
+/// application has them: Help on Ctrl+F1 among the kit's General rows, so
+/// that F1 is left to the program in the terminal (the rulebook, R7.1).
+/// Technique: golden of the dialog's tree; oracle: the table's first keys,
+/// as GTK labels them, and the application's accelerators.
+fn shortcuts() {
+    let (window, _) = window();
+    let application = APPLICATION.with(Clone::clone);
+    application.activate_action("shortcuts", None);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let dialog = window
+        .visible_dialog()
+        .unwrap_or_else(|| panic!("no shortcuts dialog"));
+    let tree = accessibility::tree(&dialog);
+    accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        application
+            .accels_for_action("app.help")
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["<Control>F1"]
+    );
+    // The label after the row's title is its key.
+    let help_key = tree
+        .lines()
+        .skip_while(|line| !line.ends_with("Label GtkLabel \"Show Help\" [named]"))
+        .filter(|line| line.contains("Label GtkLabel"))
+        .nth(1)
+        .map(str::trim);
+    assert_eq!(help_key, Some("Label GtkLabel \"Ctrl+F1\" [named]"));
+    for row in shortcuts::table(&PROGRAM) {
+        let first = row
+            .keys
+            .first()
+            .unwrap_or_else(|| panic!("a row without keys"));
+        let (key, modifiers) =
+            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let label = gtk::accelerator_get_label(key, modifiers);
+        assert!(
+            tree.contains(&label.escape_default().to_string()),
+            "{first} ({label}) is not in the dialog"
+        );
+    }
+    dialog.close();
+    drained();
+    closed();
+}
+
+/// The main window opens at the size the last one closed at, which the kit
+/// keeps in the Console's settings (the rulebook, R23.13). Technique:
+/// state transition, a window closed and one opened; oracle: the size the
+/// first was closed at.
+fn reopened() {
+    let application = registered();
+    let settings = fresh_settings();
+    let opened = || {
+        let window = Window::new(&application, &settings);
+        window.add_tab(None, None, Some("Shell"));
+        window.upcast::<gtk::Window>()
+    };
+    assert_eq!(
+        window_state::reopened(&application, &settings, opened),
+        Vec::<String>::new()
+    );
+    fresh_settings();
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
     closed();
 }
 
@@ -1559,7 +1688,7 @@ fn show_in_files() {
     until("the terminal says the place and the title again", || {
         heard.iter().all(|said| said.get())
     });
-    settled();
+    drained();
     assert_eq!(
         (tab.title().as_str(), tab.subtitle().as_str()),
         ("Shell", "/usr")
@@ -1602,12 +1731,24 @@ fn clipboard_without_text() {
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
     act(&tab, "term.paste");
+<<<<<<< 0f483eae02
     read_behind(&clipboard);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(200));
+=======
+    ran_for(Duration::from_millis(200));
+>>>>>>> caa90019f4
     clipboard
         .set_content(None::<&gtk::gdk::ContentProvider>)
         .expect("cleared");
     act(&tab, "term.paste");
+<<<<<<< 0f483eae02
     read_behind(&clipboard);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(200));
+=======
+    ran_for(Duration::from_millis(200));
+>>>>>>> caa90019f4
     closed();
 }
 
@@ -1653,7 +1794,13 @@ fn refusals() {
         state.inspected
     };
     typed(&tab, "echo refused\n");
+<<<<<<< 0f483eae02
     inspected_past(before);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(800));
+=======
+    ran_for(Duration::from_millis(800));
+>>>>>>> caa90019f4
     assert_eq!(tab.status(), 0);
     let before = {
         let mut state = Host::get().state();
@@ -1662,7 +1809,13 @@ fn refusals() {
         state.inspected
     };
     typed(&tab, "echo malformed\n");
+<<<<<<< 0f483eae02
     inspected_past(before);
+||||||| 9cf6fc58702b
+    waited(Duration::from_millis(800));
+=======
+    ran_for(Duration::from_millis(800));
+>>>>>>> caa90019f4
     assert_eq!(tab.status(), 0, "an answer of another form is no status");
     let malformed = window.add_tab(None, None, Some("Malformed"));
     until("the malformed answer", || malformed.ended());
@@ -1696,7 +1849,7 @@ fn bare() {
     let plain = gtk::Window::new();
     let toplevels = gtk::Window::list_toplevels().len();
     atomos_console::preferences::present(&plain);
-    settled();
+    drained();
     assert_eq!(
         gtk::Window::list_toplevels().len(),
         toplevels,
@@ -1717,15 +1870,20 @@ fn bare() {
     let view = orphan.tab_view();
     view.emit_by_name::<()>("setup-menu", &[&view.page(&orphan.tabs()[0])]);
     act(&orphan, "tab.move-to-new-window");
-    // A window whose settings have no keys of its size keeps its template's.
-    let before = plain.default_size();
-    atomos_console::window::remembered(
-        &plain,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    assert_eq!(plain.default_size(), before);
     plain.destroy();
     orphan.destroy();
+    // Settings without the keys of a window's size, given the kit as a
+    // launch gives them, leave a window its template's size
+    // (data/ui/window.ui).
+    let application = APPLICATION.with(Clone::clone);
+    program::set_settings(
+        &application,
+        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
+    );
+    let kept = Window::new(&application, &fresh_settings());
+    assert_eq!(kept.default_size(), (720, 480));
+    kept.destroy();
+    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA));
     closed();
 }
 
@@ -1789,7 +1947,7 @@ fn font_dialog() {
             gtk::ResponseType::Cancel,
         )],
     );
-    settled();
+    drained();
     assert_eq!(settings.string(keys::CUSTOM_FONT), "Monospace 13");
     // A custom font of neither family nor size is no font.
     settings
@@ -1814,15 +1972,15 @@ fn application_paths() {
         journal::awaited(Sought::Failure("the status icons could not be registered"));
     assert_eq!(unregistered.priority(), Priority::Error);
     application::started(Ok(()));
-    application::translate_from(Path::new("in\0valid"));
+    PROGRAM.translate_from(Path::new("in\0valid"));
     let unbound = journal::awaited(Sought::Failure("the translations could not be bound"));
     assert_eq!(unbound.priority(), Priority::Warning);
-    application::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     application.activate();
     until("a window", || application.active_window().is_some());
     let first = application.active_window().expect("the window");
     application.activate();
-    settled();
+    drained();
     assert_eq!(
         application.windows().len(),
         1,
@@ -1886,7 +2044,7 @@ fn launched_folders() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     ask(&["trash:///".to_owned()]);
-    settled();
+    drained();
     assert!(application.windows().is_empty(), "a window for no folder");
     ask(&["/usr", "/tmp"].map(|folder| gio::File::for_path(folder).uri().to_string()));
     until("the window", || application.windows().len() == 1);

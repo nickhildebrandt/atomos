@@ -16,17 +16,18 @@ use atomos_clocks::settings::keys as setting;
 use atomos_clocks::stopwatch_item::StopwatchItem;
 use atomos_clocks::window::Window;
 use atomos_clocks_model::stopwatch::State;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
 
 use crate::{
-    BOOT, SECOND, advance, clock, fresh_settings, registered, said, settled, test, until,
-    window_with,
+    BOOT, SECOND, advance, bus_drained, clock, fresh_settings, registered, said, test,
+    until_undrained, window_with,
 };
 
 /// The object the Clocks serve at: their application's.
@@ -57,7 +58,7 @@ pub(crate) fn provider_tests() -> Vec<Test> {
             world,
         ),
         test(
-            "clocks_that_cannot_be_served_or_read_say_so_and_serve_what_they_can",
+            "clocks_are_served_once_on_a_bus_from_the_settings_they_are_handed",
             refused,
         ),
     ]
@@ -89,7 +90,7 @@ pub(crate) fn asked_of(name: &str, path: &str, interface: &str) -> Vec<Item> {
             kept.replace(Some(result));
         },
     );
-    until(GET_ITEMS, || answer.borrow().is_some());
+    until_undrained(GET_ITEMS, || answer.borrow().is_some());
     let answered = answer
         .take()
         .unwrap_or_else(|| panic!("answered"))
@@ -104,7 +105,7 @@ fn only_window() -> (Window, atomos_clocks::clock::Clock) {
     for window in registered().windows() {
         window.destroy();
     }
-    settled();
+    bus_drained();
     let clock = clock();
     let settings = fresh_settings();
     settings
@@ -138,7 +139,7 @@ fn stopwatches() {
     let stopwatch = first_stopwatch(&window);
     let id = stopwatch.identifier();
     stopwatch.primary();
-    settled();
+    bus_drained();
     let started = asked(LIVE_ITEMS);
     assert_eq!(started.len(), 1, "{started:?}");
     assert_eq!(started[0].id, format!("stopwatch-{id}"));
@@ -156,7 +157,7 @@ fn stopwatches() {
     advance(&clock, 5 * SECOND);
     assert_eq!(asked(LIVE_ITEMS), started);
     application.activate_action(PAUSE_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Stopped);
     let paused = asked(LIVE_ITEMS);
     assert_eq!(
@@ -171,35 +172,35 @@ fn stopwatches() {
     assert_eq!(actions, [START_ACTION, RESET_ACTION]);
     // Start and Reset of a running stopwatch, or of none, change nothing.
     application.activate_action(START_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Running);
     application.activate_action(START_ACTION, Some(&id.to_variant()));
     application.activate_action(RESET_ACTION, Some(&id.to_variant()));
     application.activate_action(PAUSE_ACTION, Some(&"no-such-stopwatch".to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Running);
     stopwatch.primary();
     application.activate_action(RESET_ACTION, Some(&id.to_variant()));
-    settled();
+    bus_drained();
     assert_eq!(stopwatch.state(), State::Reset);
     assert!(asked(LIVE_ITEMS).is_empty(), "reset");
     // Renamed while it runs: its item's title follows.
     stopwatch.primary();
     stopwatch.set_name("Run");
-    settled();
+    bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].title, "Run");
     // Coloured, as its dialog colours it: its item carries the colour,
     // and none once it is taken away.
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
-    stopwatch.set_colour(Colour::Orange.word());
-    settled();
-    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Colour::Orange));
+    stopwatch.set_colour(Accent::Orange.word());
+    bus_drained();
+    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Accent::Orange));
     stopwatch.set_colour("");
-    settled();
+    bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
     stopwatch.primary();
     window.destroy();
-    settled();
+    bus_drained();
     assert!(asked(LIVE_ITEMS).is_empty(), "its window gone");
 }
 
@@ -211,24 +212,24 @@ fn hidden() {
     let application = registered();
     let stopwatch = first_stopwatch(&window);
     stopwatch.primary();
-    settled();
+    bus_drained();
     assert!(window.hides_on_close());
     window.close();
-    settled();
+    bus_drained();
     assert!(!window.is_visible());
     assert_eq!(application.windows().len(), 1, "the window is kept");
     assert_eq!(asked(LIVE_ITEMS).len(), 1, "the item stays");
     application.activate();
-    settled();
+    bus_drained();
     assert!(window.is_visible(), "shown again");
     stopwatch.primary();
-    settled();
+    bus_drained();
     assert!(
         window.hides_on_close(),
         "paused, the window still only hides"
     );
     window.destroy();
-    settled();
+    bus_drained();
 }
 
 /// The world clocks the settings keep are the date menu's entries -- each
@@ -238,7 +239,7 @@ fn hidden() {
 fn world() {
     let _ = registered();
     let settings = fresh_settings();
-    settled();
+    bus_drained();
     assert!(asked(DATE_MENU).is_empty(), "no world clock kept");
     settings
         .set_strv(
@@ -246,7 +247,7 @@ fn world() {
             ["XX/Nowhere/Atlantis", BERLIN, SAO_PAULO, BERLIN],
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     let entries = asked(DATE_MENU);
     let shown: Vec<(&str, &str, Option<&Time>)> = entries
         .iter()
@@ -279,27 +280,32 @@ fn world() {
     settings
         .set_strv(setting::WORLD_CLOCKS, many)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert_eq!(asked(DATE_MENU).len(), atomos_shell_model::provided::ITEMS);
     fresh_settings();
-    settled();
+    bus_drained();
     assert_eq!(asked(DATE_MENU), Vec::new());
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
 /// say so, in the journal as an error; an application on no bus serves
-/// none; and without their settings they serve the stopwatches alone, the
-/// world clocks said to the journal as left out, as a warning.
+/// none; and an application's lists follow the settings they are handed
+/// -- the launch's, here of a memory backend of the test's own -- not
+/// settings opened anew.
 fn refused() {
     let application = registered();
+    let launched = program::settings(&application)
+        .unwrap_or_else(|| panic!("the tests' application holds no settings"));
     assert!(
-        provider::provided(
-            &application,
-            atomos_desktop_kit::settings::open(atomos_clocks::settings::SCHEMA)
-        )
-        .is_none(),
+        provider::provided(&application, &launched).is_none(),
         "served already, at startup"
     );
+    let own = gio::Settings::with_backend(
+        atomos_clocks::settings::SCHEMA,
+        &gio::memory_settings_backend_new(),
+    );
+    own.set_strv(setting::WORLD_CLOCKS, [BERLIN])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unserved = journal::awaited(Sought::Failure(
         "the Clocks could not be served to the shell",
     ));
@@ -309,7 +315,7 @@ fn refused() {
         gio::ApplicationFlags::NON_UNIQUE,
     );
     assert!(
-        provider::provided(&unregistered, Err(missing())).is_none(),
+        provider::provided(&unregistered, &own).is_none(),
         "on no bus"
     );
     let other = adw::Application::new(
@@ -319,22 +325,19 @@ fn refused() {
     other
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let served = provider::provided(&other, Err(missing()))
-        .unwrap_or_else(|| panic!("served without settings"));
-    let unsaid = journal::awaited(Sought::Failure(
-        "the world clocks are not said to the shell",
-    ));
-    assert_eq!(unsaid.priority(), Priority::Warning);
-    assert!(served.entries().is_empty(), "no world clock");
+    let served = provider::provided(&other, &own)
+        .unwrap_or_else(|| panic!("not served on its own connection"));
+    assert_eq!(
+        served
+            .entries()
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect::<Vec<_>>(),
+        [BERLIN],
+        "the world clock of the settings it was handed"
+    );
     assert!(served.live_items().is_empty(), "no window");
     // Not finalised while it is registered, as a program's application is
     // not either.
     std::mem::forget(other);
-}
-
-/// The settings' schema not installed.
-fn missing() -> atomos_desktop_kit::settings::Error {
-    atomos_desktop_kit::settings::Error::Missing {
-        schema: atomos_clocks::settings::SCHEMA.to_owned(),
-    }
 }

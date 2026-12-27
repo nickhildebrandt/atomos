@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_kit::journal;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_kit::worker;
 use atomos_files_model::conflict::{self, Appendix};
@@ -26,6 +27,7 @@ use atomos_files_model::operation::{self, Bounds, Outcome, Placed, Progress, Sto
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
 use atomos_files_model::undo::{self, Kept, Record};
+use atomos_files_model::versions::{self, Unreplaced};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
@@ -249,7 +251,7 @@ impl Window {
                 };
                 history.record(Record::Trashed(trashed));
                 if let Some(window) = window {
-                    window.toast(&toast, Some((&translated(messages::UNDO), "win.undo")));
+                    window.toast(&toast, Some((messages::UNDO, "win.undo")));
                 }
             },
         );
@@ -291,6 +293,74 @@ impl Window {
                 Finished::whole(restored)
             },
             |window, _| reread(window.as_ref()),
+        );
+    }
+
+    /// Puts the file at `present` in the trash and the earlier version at
+    /// `version` in its place, as an operation (roadmap M22.23): the file
+    /// now is kept in the trash first, so that each step is undone as its
+    /// own, the copy first, then the trashing.
+    pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf) {
+        let title = filled(messages::REPLACING, &[&display_name(&present)]);
+        let history = self.history();
+        let trash = Trash::home(&glib::user_data_dir());
+        self.run(
+            &title,
+            Scope::Write,
+            (None, Outcome::default()),
+            move |cancel, progress| {
+                let first = translated(conflict::COPY);
+                let nth = translated(conflict::NTH_COPY);
+                let appendix = Appendix {
+                    first: &first,
+                    nth: &nth,
+                };
+                let replaced = versions::replace(
+                    &version,
+                    &present,
+                    &trash,
+                    &civil_now(),
+                    &appendix,
+                    &Bounds::DEFAULT,
+                    cancel,
+                    progress,
+                );
+                match replaced {
+                    Ok(replaced) => Finished::whole((Some(replaced.trashed), replaced.copied)),
+                    Err(Unreplaced::Trash(error)) => {
+                        Finished::short((None, Outcome::default()), said(&error.text()))
+                    }
+                    Err(Unreplaced::Copy { trashed, stopped }) => {
+                        let item = display_name(&version);
+                        let folder = present.parent().map_or_default(display_name);
+                        let subject = Subject {
+                            item: &item,
+                            name: &item,
+                            folder: &folder,
+                        };
+                        let why =
+                            operation_failure(&stopped.error, operation::Operation::Copy, &subject);
+                        Finished::short((Some(trashed), stopped.outcome), why)
+                    }
+                }
+            },
+            move |window, (trashed, copied)| {
+                if let Some(trashed) = trashed {
+                    history.record(Record::Trashed(vec![trashed]));
+                }
+                if copied.placed.is_empty() {
+                    return;
+                }
+                let placed: Vec<PathBuf> = copied
+                    .placed
+                    .iter()
+                    .map(|placed| placed.to.clone())
+                    .collect();
+                history.record(Record::Copied(copied.placed));
+                if let Some(window) = window {
+                    window.select_paths(&placed);
+                }
+            },
         );
     }
 
@@ -386,13 +456,16 @@ impl Window {
         &self,
         heading: &str,
         body: Message,
-        response: Message,
+        response: Label,
         then: impl FnOnce(&Self) + 'static,
         otherwise: impl FnOnce() + 'static,
     ) {
         let dialog = adw::AlertDialog::new(Some(heading), Some(&translated(body)));
-        dialog.add_response(CANCEL, &translated(messages::CANCEL));
-        dialog.add_response(AGREED, &translated(response));
+        label::add_responses(
+            &dialog,
+            &[(CANCEL, messages::CANCEL), (AGREED, response)],
+            translated,
+        );
         dialog.set_response_appearance(AGREED, adw::ResponseAppearance::Destructive);
         dialog.set_default_response(Some(AGREED));
         dialog.set_close_response(CANCEL);

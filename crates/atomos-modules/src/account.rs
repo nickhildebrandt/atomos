@@ -53,6 +53,7 @@ use atomos_config::accounts::{
     Own, PEOPLE, SERVICES, derived, first_free, kept_numbers, numbered_by_name,
 };
 use atomos_config::expectations::authorised_keys;
+use atomos_config::schema::HOME_MODE;
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
@@ -584,10 +585,11 @@ fn free_ids(account: &Account, users: &str, groups: &str) -> Result<Ids, Error> 
 fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Error> {
     let home = account.directory();
 
-    // 0700, and not an argument: a home directory nobody else can read is the
-    // one nobody has to think about, and OpenSSH refuses a wider one anyway.
+    // The one mode of every home, and not an argument: a home directory
+    // nobody else can read is the one nobody has to think about, and
+    // OpenSSH refuses a wider one anyway.
     rootfs
-        .directory(&home, 0o700, Owner::from(ids))
+        .directory(&home, HOME_MODE, Owner::from(ids))
         .map_err(|source| Error::tree(ID, format!("making {home}"), source))
 }
 

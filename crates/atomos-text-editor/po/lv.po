@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Dokuments ir atjaunots"
 msgid "Unsaved document has been restored."
 msgstr "Nesaglabātais dokuments tika atjaunots."
 
-msgid "Save _As…"
-msgstr "S_aglabāt kā…"
+msgid "Save _As"
+msgstr "S_aglabāt kā"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Melnraksta izmaiņas ir atjaunotas"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Dokumentā nesaglabātās izmaiņās tika atjaunotas."
 
-msgid "_Discard…"
-msgstr "Nesa_glabāt…"
+msgid "_Discard"
+msgstr "Nesa_glabāt"
 
-msgid "_Save…"
-msgstr "_Saglabāt…"
+msgid "_Save"
+msgstr "_Saglabāt"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr ""
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Galvenā izvēlne"
 msgid "Document Properties"
 msgstr ""
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
 msgid "_New Window"
 msgstr "Jau_ns logs"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Saglabāt"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
-msgstr "_Meklēt/aizstāt…"
+msgid "_Find/Replace"
+msgstr "_Meklēt/aizstāt"
 
-msgid "_Print…"
-msgstr "_Drukāt…"
+msgid "_Print"
+msgstr "_Drukāt"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rādīt tastatūras saīsnes"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rādīt iestatījumus"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt dokumentu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Parādīt informāciju par versiju un iziet"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -670,9 +702,6 @@ msgstr "At_celt"
 msgid "_Clear All"
 msgstr ""
 
-msgid "_Discard"
-msgstr "Nesa_glabāt"
-
 msgid "_Discard All"
 msgstr "Nesa_glabāt visu"
 
@@ -698,10 +727,6 @@ msgstr "Pārlūkot, lai atvērtu dokumentu"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Aizvērt dokumentu"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Atrast dokumentu pēc nosaukuma"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Meklēt/aizstāt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārīgi"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Atcelt iepriekšējās komandas atsaukšanu"
 
@@ -898,18 +915,6 @@ msgstr "Atlasīt aktīvo rindu"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Atlases"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rādīt palīdzību"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Rādīt tastatūras saīsnes"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Rādīt iestatījumus"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Número de ficheiros"
 
-msgid "_New Archive…"
-msgstr "_Novo arquivo…"
+msgid "_New Archive"
+msgstr "_Novo arquivo"
 
-msgid "_Open…"
-msgstr "_Abrir…"
+msgid "_Open"
+msgstr "_Abrir"
 
-msgid "_Save As…"
-msgstr "Gr_avar como…"
+msgid "_Save As"
+msgstr "Gr_avar como"
 
 msgid "_Test Integrity"
 msgstr "_Testar a integridade"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Abrir"
 
-msgid "_Open With…"
-msgstr "Abrir c_om…"
+msgid "_Open With"
+msgstr "Abrir c_om"
 
 msgid "Open _Item Location"
 msgstr "_Abrir a localização do item"
 
-msgid "_Extract…"
-msgstr "_Extrair…"
-
-msgid "_Rename…"
-msgstr "_Mudar o nome…"
+msgid "_Rename"
+msgstr "_Mudar o nome"
 
 msgid "Main Menu"
 msgstr "Menu Principal"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Extrair ficheiros"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extrair…"
+msgid "_Extract"
+msgstr "_Extrair"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -213,6 +210,41 @@ msgstr ""
 "Pedro Albuquerque\n"
 "Tiago Santos\n"
 "Hugo Carvalho"
+
+msgid "Print version information and exit"
+msgstr "Mostrar versão"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
 
 msgid "_Preferences"
 msgstr ""
@@ -352,9 +384,6 @@ msgstr "Criar pasta de destino sem pedir confirmação"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Utilizar o sistema de notificações para avisar ao terminar a operação"
-
-msgid "Show version"
-msgstr "Mostrar versão"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -550,9 +579,6 @@ msgstr "_Nome do novo ficheiro:"
 msgid "_New folder name:"
 msgstr "_Nome da nova pasta:"
 
-msgid "_Rename"
-msgstr "_Mudar o nome"
-
 msgid "Save"
 msgstr "Gravar"
 
@@ -659,26 +685,6 @@ msgstr "_Abrir o arquivo"
 
 msgid "Archive not found"
 msgstr "Arquivo não encontrado"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar a ajuda"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Teclas de atalho"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Fechar janela"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Sair"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -314,10 +314,11 @@ pub fn environment(left: &[Left]) -> [(String, String); 2] {
     ]
 }
 
-/// The stages of the shell script whose steps hand every test program
-/// they run the words of [`VARIABLE`]: those that run cargo's test steps
-/// (the README's, the manual's and the transcripts' in `contract` and
-/// `docbuild`), the coverage's measurement, and the flakes' plan. The doc
+/// The stages whose steps hand every test program they run the words of
+/// [`VARIABLE`]: the shell script's that run cargo's test steps (the
+/// README's, the manual's and the transcripts' in `contract` and
+/// `docbuild`) and the coverage's measurement, and the driver's flakes
+/// rounds (`flakes::rounds::words`). The doc
 /// tests are rustdoc's, which no row names; `effect` runs claims, which no
 /// row leaves out.
 pub const LEAVING: [Stage; 6] = [
@@ -330,12 +331,14 @@ pub const LEAVING: [Stage; 6] = [
 ];
 
 /// The jobs of `plan` that leave out what a run leaves out: the script's
-/// stages of [`LEAVING`].
+/// stages of [`LEAVING`], and the driver's flakes rounds.
 #[must_use]
 pub fn leaving(plan: &Plan) -> Vec<&Job> {
     plan.jobs
         .iter()
-        .filter(|job| matches!(job.work, Work::Legacy { .. }) && LEAVING.contains(&job.stage))
+        .filter(|job| {
+            matches!(job.work, Work::Legacy { .. } | Work::Flakes) && LEAVING.contains(&job.stage)
+        })
         .collect()
 }
 
@@ -792,7 +795,8 @@ mod tests {
                 "contract/legacy",
                 "docbuild/legacy",
                 "affected/legacy",
-                "coverage/legacy"
+                "coverage/legacy",
+                "flakes/rounds"
             ]
         );
         let release = of(Tier::Release);
@@ -804,7 +808,7 @@ mod tests {
                 "docbuild/legacy",
                 "mechanism/legacy",
                 "coverage/legacy",
-                "flakes/legacy"
+                "flakes/rounds"
             ]
         );
         assert_eq!(leaving(&commit), Vec::<&crate::plan::Job>::new());
@@ -814,7 +818,7 @@ mod tests {
             title,
             format!(
                 "2 test(s) left out by {LIST}, of contract/legacy, docbuild/legacy, \
-                 affected/legacy, coverage/legacy"
+                 affected/legacy, coverage/legacy, flakes/rounds"
             )
         );
         assert_eq!(
@@ -827,7 +831,7 @@ mod tests {
         assert_eq!(section(&feature, &[]), None);
         assert_eq!(section(&commit, &left), None);
         let said = events(&feature, &left);
-        assert_eq!(said.len(), 8, "two tests, four jobs");
+        assert_eq!(said.len(), 10, "two tests, five jobs");
         let first: serde_json::Value = serde_json::from_str(&said[0]).expect("JSON");
         assert_eq!(
             first,
@@ -843,8 +847,8 @@ mod tests {
                 "until": "2027-01-07",
             })
         );
-        let last: serde_json::Value = serde_json::from_str(&said[7]).expect("JSON");
-        assert_eq!(last["job"], "coverage/legacy");
+        let last: serde_json::Value = serde_json::from_str(&said[9]).expect("JSON");
+        assert_eq!(last["job"], "flakes/rounds");
         assert_eq!(last["number"], 2);
         assert_eq!(events(&commit, &left), Vec::<String>::new());
     }

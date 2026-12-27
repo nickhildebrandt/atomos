@@ -30,7 +30,11 @@
 //! plugged while away was not the session's to probe --, the devices are
 //! taken again, the focus is given again where it belongs, and the whole
 //! screen is drawn anew. A logind that left the bus ends the session: it can follow its
-//! seat no more.
+//! seat no more. Where logind accepted a switch of the virtual terminal and
+//! has not said within [`SWITCH_WAIT_US`] that the session left, it is
+//! asked whether it still has the session in front, and the session follows
+//! its answer: logind keeps one session of a seat active, so no two
+//! sessions draw believing they are shown.
 //!
 //! A kiosk's session ([`Session::set_kiosk`]) serves one client at a time,
 //! the program it shows, which its own unit starts and starts again: a
@@ -48,36 +52,34 @@
 //! [`listen`] adds one, which greeter mode never calls).
 
 mod captures;
+mod first_frames;
 mod greeter;
 mod questions;
+mod screen;
+mod serving;
 mod switches;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
-use std::fmt::Debug;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
-use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
-use atomos_journal::Priority;
-use atomos_syscall::sync_file;
-use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::Signal;
+use atomos_graphics::{Readbacks, Rect, Ticket};
+use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
-use atomos_wayland::clients::{self, Clients};
+use atomos_wayland::clients::{self, Clients, Unserved};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
+use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
-use atomos_wayland::security_context::{ContextAccepted, ContextListenerSource};
-use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use atomos_wayland::security_context::ContextListenerSource;
+use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
@@ -92,25 +94,33 @@ use crate::cursor;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
+use crate::frame_record::{self, Drawn, FrameRecord, Record, Shown};
 use crate::input::bindings::Keys;
+use crate::input::gate::{self, Gate};
 use crate::input::keyboard::{Keyboard, Leds};
 use crate::input::libinput::Context;
+use crate::input::reader::Reader;
 use crate::input::{self, Devices, Event, Input, Request, milliseconds};
 use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
-use crate::lock_record::Record;
+use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
-use crate::scene::Painted;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
-use crate::time::{callback_time, now_us};
+use crate::time::callback_time;
+use first_frames::FirstShown;
 use switches::Switched;
 
 pub use captures::watch_read_backs;
 pub use questions::watch_questions;
+pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
+pub use serving::{
+    CHECK_SIGNAL, DIAGNOSIS_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients,
+    signals, turn, wait_of, watch_seat,
+};
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -127,322 +137,6 @@ pub struct SessionLocations {
     pub runtime_directory: PathBuf,
     /// The session bus's address, `--bus`; `None` where there is none.
     pub bus: Option<String>,
-}
-
-/// A page flip completed: when, in microseconds of `CLOCK_MONOTONIC`, and
-/// the output's vertical retrace counter at it, as the kernel's event says,
-/// and when the frame's drawing finished, as its buffer's fences say.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Flip {
-    /// When the frame turned into light.
-    pub time_us: i64,
-    /// The output's vertical retrace counter at that time.
-    pub sequence: u64,
-    /// What the fences of the frame's buffer said once it was shown.
-    pub drawing: Drawing,
-}
-
-/// What the fences of a frame's buffer -- its writers', the GPU drawing
-/// it -- said once its page flip completed: when the drawing finished,
-/// which the frame clock counts in an update's duration as Mutter counts
-/// the time its frame's fence signalled (`kms_ready_time_us`). A display
-/// waits for those fences before it latches the buffer, so a frame whose
-/// drawing ends after the vertical blank it was meant for is shown a
-/// refresh later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Drawing {
-    /// Nothing says: the buffer could not be shared or its fences not
-    /// asked, and its drawing is taken to have ended when its commit was
-    /// made. (A buffer no device wrote -- the processor drew it -- has the
-    /// kernel's stub fence, signalled for good: [`Drawing::Finished`] at a
-    /// time before its commit.)
-    Unknown,
-    /// Finished at this time, in microseconds of `CLOCK_MONOTONIC`.
-    Finished(i64),
-    /// Not finished when it was shown, or finished only after: the device
-    /// showed the buffer without waiting for its fences, and may have
-    /// shown it half drawn.
-    Unfinished,
-    /// The GPU failed it -- its driver reset a GPU that hung, or cancelled
-    /// the work -- with this error number: what it shows is undefined.
-    Failed(Errno),
-}
-
-impl Drawing {
-    /// What a sync file of the buffer's fences said, or the error of its
-    /// asking ([`atomos_syscall::sync_file::state`]): one that cannot be
-    /// asked says nothing.
-    #[must_use]
-    pub fn of_fences(state: Result<sync_file::State, Errno>) -> Self {
-        match state {
-            // Microseconds of a `u64` of nanoseconds always fit an `i64`.
-            Ok(sync_file::State::Signalled { at_ns }) => {
-                Self::Finished(i64::try_from(at_ns / 1000).unwrap_or(i64::MAX))
-            }
-            Ok(sync_file::State::Pending) => Self::Unfinished,
-            Ok(sync_file::State::Failed(error)) => Self::Failed(error),
-            Err(_) => Self::Unknown,
-        }
-    }
-}
-
-/// How long a frame drawn may wait for its page flip before the session
-/// says so, in microseconds: sixty refreshes at 60 Hz. A GPU whose work
-/// never ends holds its head's frame until its driver resets it -- i915's
-/// heartbeat in a few seconds, the GPU scheduler's job timeout in ten --,
-/// and nothing more is drawn on the head meanwhile; the frame clock's
-/// estimate is bounded apart from it, by three refreshes.
-pub const FLIP_OVERDUE_US: i64 = 1_000_000;
-
-/// One monitor of a screen, as the session shows it: an output to
-/// clients, a frame clock of its own, an area of the desktop.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Head {
-    /// Its name, unique among the screen's heads: the connector's, `eDP-1`,
-    /// or `HEADLESS-1`.
-    pub name: String,
-    /// What it is, for a person: `Built-in display`, a monitor's name.
-    pub description: String,
-    /// Its maker.
-    pub make: String,
-    /// Its model.
-    pub model: String,
-    /// Its size in millimetres, nought where unknown.
-    pub size_millimetres: (u32, u32),
-    /// The size of its mode, in pixels.
-    pub size: atomos_graphics::Size,
-    /// Its refresh rate, in millihertz.
-    pub refresh_millihertz: u32,
-    /// How long its vertical blank lasts, in microseconds: the frame
-    /// clock's deadlines end where it begins. 0 where there is none.
-    pub vblank_duration_us: i64,
-    /// The scale it shows the logical space at (`crate::monitor`): its
-    /// area of the space is its mode at this scale, and every client on it
-    /// is told it.
-    pub scale: Scale,
-    /// The screen's number for it: the same for as long as the screen
-    /// goes on showing it, a new one where it was set anew. The session
-    /// keeps a head's clock and its frames on their way only while its
-    /// number stays.
-    pub serial: u64,
-}
-
-/// What a session draws on: the headless screen
-/// ([`crate::headless::Headless`]) or a DRM device's monitors
-/// ([`crate::kms::Kms`]), each a [`Head`] the session gives a frame clock.
-pub trait Screen: Debug {
-    /// Now on the clock the screen's frames count in: when one was drawn,
-    /// and at which vertical blank it is shown ([`crate::time::Clock`]).
-    /// The session reads the time of a frame from it alone.
-    ///
-    /// # Errors
-    ///
-    /// Where the clock cannot be read.
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno>;
-
-    /// The heads, in the order the desktop lays them out from the left:
-    /// the first is the primary, which answers the clients' frame
-    /// callbacks. Never none.
-    fn heads(&self) -> Vec<Head>;
-
-    /// The renderer it draws with: what a capture draws its picture with
-    /// too ([`Session::capture`]).
-    fn renderer(&mut self) -> &mut Renderer;
-
-    /// Draws what of `desktop` changed on `view` -- the head's area of the
-    /// logical space at its scale -- since the
-    /// frame the buffer of the head at `head` holds, whose refresh lasts
-    /// `interval_us`, and hands it to the display; a frame that changed
-    /// nothing on the head is neither drawn nor handed on (rules R22.29).
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Away`] when the device is another session's now, which
-    /// drops the frame; any other when the renderer or the device fails.
-    fn render(
-        &mut self,
-        head: usize,
-        desktop: &mut Desktop,
-        view: &View,
-        interval_us: i64,
-    ) -> Result<Rendered, Error>;
-
-    /// What the last frame drawn on the head at `head` drew.
-    fn painted(&self, head: usize) -> Painted {
-        let _ = head;
-        Painted::default()
-    }
-
-    /// Whether the head at `head` cannot take a frame now: one waits for
-    /// its flip, or the screen is away or off ([`Screen::blank`]).
-    fn is_busy(&self, head: usize) -> bool {
-        let _ = head;
-        false
-    }
-
-    /// The flips completed since the last call, each by its head's place.
-    ///
-    /// # Errors
-    ///
-    /// When the device's events cannot be read.
-    fn flips(&mut self) -> Result<Vec<(usize, Flip)>, Error> {
-        Ok(Vec::new())
-    }
-
-    /// The session left the front (`false`) or came back to it: the screen
-    /// draws nothing while it is away, and a screen on a device another
-    /// session's compositor may read lets go of everything that held the
-    /// session's picture as it leaves (decision 0293, rule 3). A screen of
-    /// no seat is always in front.
-    fn set_active(&mut self, active: bool) {
-        let _ = active;
-    }
-
-    /// The screen locks: the frames from now on are drawn into buffers
-    /// that never held the session's picture, and the ones that did are let
-    /// go as the frames drawn locked replace them (decision 0293, rule 4),
-    /// the pointer's buffers on its cursor planes among them, which keep
-    /// where the pointer is. A screen whose buffers no other process can
-    /// reach has nothing to renew.
-    fn renew(&mut self) {}
-
-    /// Draws every head whole at its next frame: what their buffers hold is
-    /// not what the last frames drew -- the session in front meanwhile
-    /// drew there -- or is to be measured drawn whole.
-    fn invalidate(&mut self) {}
-
-    /// Switches the check of every frame drawn on or off
-    /// ([`crate::compose`]).
-    fn set_checking(&mut self, on: bool) {
-        let _ = on;
-    }
-
-    /// What the check found of the last frame drawn on the head at
-    /// `head`.
-    fn check(&self, head: usize) -> Check {
-        let _ = head;
-        Check::Off
-    }
-
-    /// Reads what says a monitor was plugged: whether one may have been,
-    /// and the monitors are to be read again.
-    fn read_hot_plugs(&mut self) -> bool {
-        false
-    }
-
-    /// Reads the monitors again, after a hot plug: whether the heads
-    /// changed, and the session must lay them out anew.
-    ///
-    /// # Errors
-    ///
-    /// When the device cannot be read or a mode cannot be set.
-    fn rescan(&mut self) -> Result<bool, Error> {
-        Ok(false)
-    }
-
-    /// The lines the screen said since the last call, taken.
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
-        Vec::new()
-    }
-
-    /// Every monitor turned off for want of input: until
-    /// [`Screen::unblank`] nothing is drawn, and [`Screen::is_busy`] says
-    /// so of every head.
-    ///
-    /// # Errors
-    ///
-    /// When the device refuses to turn them off; [`Error::Away`] when it is
-    /// another session's now.
-    fn blank(&mut self) -> Result<(), Error>;
-
-    /// Every monitor turned on again: the next frames draw them whole.
-    fn unblank(&mut self);
-    /// Shows the pointer's image of `desktop` on the cursor planes of the
-    /// heads showing `views` (in the order of [`Screen::heads`]), each at
-    /// its view's scale, moved by an input at `input_us` where one moved
-    /// it: for each head, whether its plane shows it, so that its frames do
-    /// not draw it. A screen without them shows it in the frames.
-    fn place_cursor(
-        &mut self,
-        desktop: &mut Desktop,
-        views: &[View],
-        input_us: Option<i64>,
-    ) -> Vec<bool> {
-        let _ = (desktop, input_us);
-        vec![false; views.len()]
-    }
-
-    /// When a cursor plane is next to be committed alone, in microseconds:
-    /// a move waiting for its point before the blank that latches it.
-    fn cursor_deadline(&self) -> Option<i64> {
-        None
-    }
-
-    /// Commits the cursor planes whose moves' time has come at `now_us`,
-    /// leaving each to its head's next frame where that is ready at
-    /// `frames` -- by the head's place -- before the blank that latches
-    /// the move: whether the planes still show the pointer, which a device
-    /// that refused them no longer does.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Away`] when the device is another session's now.
-    fn commit_cursors(&mut self, now_us: i64, frames: &[Option<i64>]) -> Result<bool, Error> {
-        let _ = (now_us, frames);
-        Ok(false)
-    }
-
-    /// The pointer's moves shown on its plane since the last call, each
-    /// from its input to its commit and to the screen -- the first pixel
-    /// after the blank that latched it --, in microseconds.
-    fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
-        Vec::new()
-    }
-
-    /// Whether the screen gave up heads of its own since the last call --
-    /// a configuration the device refused, shown without them -- and the
-    /// session must lay them out anew.
-    fn take_heads_changed(&mut self) -> bool {
-        false
-    }
-
-    /// Leaves the frame on the screen there past the compositor's end, for
-    /// the screen's next holder to take over (decision 0294): asked once, as
-    /// the session stops, and only while that frame is the handover frame
-    /// alone. A screen whose frames are nobody else's to take over leaves
-    /// nothing.
-    ///
-    /// # Errors
-    ///
-    /// When the device refuses to leave it.
-    fn leave_shown(&mut self) -> Result<(), Error> {
-        Ok(())
-    }
-
-    /// Adds the screen's own sources to the session's loop: the device
-    /// whose readiness says a flip completed, and what says a monitor was
-    /// plugged, where there are.
-    ///
-    /// # Errors
-    ///
-    /// When a source cannot be added.
-    fn register<T: Screen + 'static>(&self, handle: &LoopHandle<Session<T>>) -> Result<(), Error> {
-        let _ = handle;
-        Ok(())
-    }
-}
-
-/// What became of a frame a screen was asked to draw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rendered {
-    /// Drawn, and shown at this time, in microseconds of `CLOCK_MONOTONIC`.
-    Shown(i64),
-    /// Drawn and handed to the display: a page flip will say when it is
-    /// shown ([`Screen::flips`]).
-    Flipping,
-    /// Nothing on the output changed: nothing was drawn or handed on, and
-    /// what is shown stays.
-    Unchanged,
 }
 
 /// Why the session could not start or go on.
@@ -505,12 +199,16 @@ struct Waiting {
     predicted_us: Option<i64>,
     /// When the frame was committed, in the session's time: its dispatch,
     /// and the time drawing it on the processor and committing it took --
-    /// a mode set first, at its first frame, among it.
+    /// a mode set first, at its first frame, among it. A frame the screen
+    /// holds for its blank counts as committed as it is handed over, not
+    /// at its later commit: the hold is no drawing, and the frame clock
+    /// must not learn it as such (D-44 (2)).
     committed_us: i64,
     /// When the update was ready for the display: its commit, and, once
     /// its flip said so, the end of its drawing on the GPU instead -- the
     /// frame clock's `kms_ready_time_us`, which it takes the later of and
-    /// the commit's; nought for a frame not drawn.
+    /// the commit's; nought for a frame not drawn. A frame held is ready as
+    /// it is handed over, as with `committed_us`.
     ready_us: i64,
     /// Whether the session said the frame is overdue ([`FLIP_OVERDUE_US`]).
     overdue_said: bool,
@@ -524,18 +222,22 @@ struct Waiting {
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
+    /// Whether the frame set the display's mode before it was committed
+    /// ([`Screen::take_mode_set`]): presented, and not measured.
+    mode_set: bool,
 }
 
-/// What a frame drew.
+/// What a frame drew, and of a frame drawn, what the frame record carries
+/// to its presentation ([`crate::frame_record`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drew {
     /// Nothing: it waits for the vertical blank it was for.
     Nothing,
     /// The session's content.
-    Content,
+    Content(Drawn),
     /// The handover frame alone, covering all content: the one frame that
     /// may be left on the screen (decision 0294).
-    HandoverAlone,
+    HandoverAlone(Drawn),
 }
 
 /// The kiosk's program's connection: its client, what the display holds
@@ -559,17 +261,33 @@ pub struct Seat {
     devices: Box<dyn Devices>,
 }
 
+/// A switch of the virtual terminal logind accepted, of which it has not
+/// said yet that the session left the front: until when the session waits
+/// for its word, and the logind it then asks ([`SWITCH_WAIT_US`]).
+#[derive(Debug)]
+struct Switching {
+    until_us: i64,
+    logind: Rc<RefCell<Logind>>,
+    /// How many asks of logind it left unanswered since the switch: the
+    /// fault is said at the first, and logind's answer after them.
+    unanswered: u32,
+}
+
 impl Seat {
     /// The seat of the session `logind` controls, its input devices read
-    /// through libinput.
+    /// through libinput on a thread of their own ([`Reader`]), each opened
+    /// by `logind` as that thread asks.
     ///
     /// # Errors
     ///
-    /// When libinput cannot take the seat.
+    /// When libinput cannot take the seat, or its thread cannot start or
+    /// does not answer.
     pub fn new(logind: Logind) -> Result<Self, Error> {
         let seat = logind.seat().to_owned();
         let logind = Rc::new(RefCell::new(logind));
-        let devices = Context::new(Rc::clone(&logind), &seat)?;
+        let devices = Reader::new(Rc::clone(&logind), move |opening| {
+            Context::new(opening, &seat)
+        })?;
         Ok(Self {
             logind,
             devices: Box::new(devices),
@@ -659,6 +377,8 @@ pub struct Session<S> {
     screen: S,
     render_us: Option<i64>,
     statistics: Statistics,
+    /// Each output's frames, drops and their causes.
+    frames: FrameRecord,
     switched: Switched,
     said: Vec<(Priority, String)>,
     stopping: bool,
@@ -668,6 +388,9 @@ pub struct Session<S> {
     stop_asked_us: Option<i64>,
     in_front: bool,
     leds: Leds,
+    /// What a change of who takes the keyboard leaves behind: the events
+    /// made before it and read after it, held back ([`input::gate`]).
+    gate: Gate,
     /// The user the compositor runs as, the person's: a connection is a
     /// shell's component only where its process is this user's, in the
     /// component's unit in this user's session slice ([`shell::grant`]).
@@ -688,10 +411,8 @@ pub struct Session<S> {
     blanking: Option<Blanking>,
     /// The kiosk's program's connection, while it is connected.
     kiosk_client: Option<Connected>,
-    /// Until when the session waits for logind to say it left the front,
-    /// after logind accepted a switch it asked: then, still in front, it
-    /// draws its screen again ([`SWITCH_WAIT_US`]).
-    switching_until_us: Option<i64>,
+    /// A switch logind accepted and has not said made yet, waited for.
+    switching: Option<Switching>,
     /// The greeter, while it runs: a greeter's session's one client.
     greeter: Option<Greeter>,
     /// The greeter's pidfd, from its start until the loop takes it
@@ -699,6 +420,8 @@ pub struct Session<S> {
     greeter_unwatched: Option<Arc<OwnedFd>>,
     /// How the greeter ended, once it has: the session stops with it.
     greeter_ended: Option<Ended>,
+    /// What waits for every monitor's first frame ([`Session::once_shown`]).
+    first_shown: Option<FirstShown>,
     /// The connection to the login daemon as the session's leader, while
     /// it attends to the session's questions ([`crate::questions`]).
     questions: Option<Questions>,
@@ -714,12 +437,15 @@ impl<S: Screen> Session<S> {
     /// # Errors
     ///
     /// When the Wayland display, the keymap's file, the clients' deadline
-    /// or the read backs' thread cannot be made, or the seat's devices
-    /// cannot be read.
+    /// or the read backs' thread cannot be made, the clock cannot be read,
+    /// or the seat's devices cannot be read.
     pub fn new(mut screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
         let readbacks = Readbacks::new(screen.renderer())?;
-        let (heads, outputs, untold) = laid_out(&screen.heads());
+        let shown = screen.heads();
+        let (heads, outputs, untold) = laid_out(&shown);
+        let renderer = frame_record::Renderer::of(screen.renderer().is_software());
+        let frames = FrameRecord::new(&shown, renderer, screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
         let mut session = Self {
@@ -732,12 +458,14 @@ impl<S: Screen> Session<S> {
             screen,
             render_us: None,
             statistics: Statistics::new(),
+            frames,
             switched: Switched::default(),
             said: untold,
             stopping: false,
             stop_asked_us: None,
             in_front: true,
             leds: Leds::default(),
+            gate: Gate::default(),
             uid: atomos_syscall::process::getuid().as_raw(),
             flashing: None,
             flash: None,
@@ -746,10 +474,11 @@ impl<S: Screen> Session<S> {
             capturing: BTreeMap::new(),
             blanking: None,
             kiosk_client: None,
-            switching_until_us: None,
+            switching: None,
             greeter: None,
             greeter_unwatched: None,
             greeter_ended: None,
+            first_shown: None,
             questions: None,
         };
         session.take_seat(session.now_us()?)?;
@@ -851,6 +580,41 @@ impl<S: Screen> Session<S> {
     #[must_use]
     pub const fn statistics(&self) -> &Statistics {
         &self.statistics
+    }
+
+    /// Each output's frame record.
+    #[must_use]
+    pub const fn frame_record(&self) -> &FrameRecord {
+        &self.frames
+    }
+
+    /// What each output's frame record said since the last call, taken:
+    /// a window named by its application's id.
+    pub fn take_records(&mut self) -> Vec<Record> {
+        let desktop = &self.desktop;
+        self.frames.take_records(|number| desktop.app_id_of(number))
+    }
+
+    /// Says to `journal` what each output's frame record said since the
+    /// last call ([`Session::take_records`]).
+    pub fn say_records(&mut self, journal: &mut dyn Journal) {
+        for record in self.take_records() {
+            record.say(journal);
+        }
+    }
+
+    /// When the frame record next has something to do -- an output's rate
+    /// to judge, its ten minutes' end --, which the loop's turn waits for
+    /// beside the session's own work ([`Session::deadline`]).
+    #[must_use]
+    pub fn record_deadline(&self) -> Option<i64> {
+        self.frames.deadline()
+    }
+
+    /// The session ends at `now_us`: each output's frames since its last
+    /// record are said ([`Session::take_records`]).
+    pub fn finish_record(&mut self, now_us: i64) {
+        self.frames.finish(now_us);
     }
 
     /// Whether the session was asked to stop.
@@ -1057,6 +821,11 @@ impl<S: Screen> Session<S> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
+        said.extend(
+            self.gate
+                .take_said()
+                .map(|held_back| (Priority::Info, held_back)),
+        );
         said
     }
 
@@ -1083,7 +852,7 @@ impl<S: Screen> Session<S> {
     /// the record handed back says -- locked, before any client is served
     /// or frame drawn, where the compositor before this one left the session
     /// locked or changing its lock ([`Desktop::keep_lock`]).
-    pub fn keep_lock(&mut self, record: Record) {
+    pub fn keep_lock(&mut self, record: lock_record::Record) {
         self.desktop.keep_lock(record);
     }
 
@@ -1092,8 +861,9 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated or made non-blocking.
-    pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), io::Error> {
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
+    pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), Unserved> {
         self.insert(stream, ClientAccess::public())
     }
 
@@ -1112,13 +882,14 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the stream cannot be duplicated or made non-blocking.
+    /// [`Unserved`]: past a bound of the connections, or when the stream
+    /// cannot be duplicated or made non-blocking.
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
         role: HandedRole,
         process: Option<Arc<OwnedFd>>,
-    ) -> Result<(), io::Error> {
+    ) -> Result<(), Unserved> {
         self.insert(
             stream,
             ClientAccess::shell(role.shell_role()).with_process(process),
@@ -1126,8 +897,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
-    /// (`atomos_wayland::clients`).
-    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), io::Error> {
+    /// (`atomos_wayland::clients`), where the bounds of the connections
+    /// allow it.
+    fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), Unserved> {
         self.clients
             .insert(&mut self.display.handle(), stream, Arc::new(access))?;
         Ok(())
@@ -1218,15 +990,32 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Says why a client could not be served.
-    fn client_refused(&mut self, error: &io::Error) {
-        self.said.push((
-            Priority::Warning,
-            format!(
-                "a client could not be served: {}",
-                atomos_error::said(error)
-            ),
-        ));
+    /// Says why a client could not be served, where it is to be said: a
+    /// role's refusal by a bound of the connections always, an app's at
+    /// most once in `REFUSALS_SAID_EVERY`, with those unsaid since
+    /// (`atomos_wayland::clients::connections`).
+    fn client_refused(&mut self, error: &Unserved) {
+        if error.is_said() {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "a client could not be served: {}",
+                    atomos_error::said(error)
+                ),
+            ));
+        }
+    }
+
+    /// Says the apps' refusals of a connection left unsaid, once their
+    /// interval has passed at `now`, though no refusal followed to carry
+    /// them: each turn asks.
+    pub fn say_refusals_overdue(&mut self, now: Instant) {
+        if let Some(unsaid) = self.clients.refusals_overdue(now) {
+            self.said.push((
+                Priority::Warning,
+                format!("clients could not be served: {unsaid}"),
+            ));
+        }
     }
 
     /// Serves `stream`, connected by `process`, as the kiosk's program's
@@ -1301,9 +1090,13 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        for held in self.clients.take_held() {
+            self.said.push((Priority::Notice, held.to_string()));
+        }
         let ended = self.clients.take_ended();
         let pictures_gone = self.desktop.take_pictures_gone();
         self.kiosk_client_left();
+        self.count_commits();
         self.follow_questions();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
@@ -1316,10 +1109,53 @@ impl<S: Screen> Session<S> {
         Ok(())
     }
 
+    /// Counts the windows' commits of new pixels in the frame record of
+    /// each head they show on; then the windows destroyed leave it.
+    fn count_commits(&mut self) {
+        for commit in self.desktop.take_commits() {
+            for (index, head) in self.heads.iter().enumerate() {
+                if head.view.area().intersection(commit.area).is_some() {
+                    self.frames.committed(index, commit.at_us, commit.window);
+                }
+            }
+        }
+        for window in self.desktop.take_destroyed() {
+            self.frames.destroyed(window);
+        }
+    }
+
+    /// Tells the frame record whether the session is in front with its
+    /// monitors on, at `now_us`: only then are its frames judged.
+    fn follow_showing(&mut self, now_us: i64) {
+        let showing = self.in_front && !self.is_blanked();
+        self.frames.set_active(showing, now_us);
+    }
+
+    /// The head at `index` has something new to draw at `now_us`: it draws
+    /// anew, and its frame record counts what waits from then.
+    fn want_drawn(&mut self, index: usize, now_us: i64) {
+        let head = &mut self.heads[index];
+        head.dirty = true;
+        head.clock.schedule_update(now_us);
+        let estimate = head.clock.max_update_time_estimate_us().unwrap_or(0);
+        self.frames.changed(index, now_us, estimate);
+    }
+
     /// Hands `event` of the devices to whom it is for, and does what a key
     /// asks of the session; lights the keyboards as the locks are, and
     /// schedules a frame where something changed.
     pub fn input(&mut self, event: Event, now_us: i64) {
+        if let Some((at_us, locked)) = self.desktop.take_lock_change() {
+            let change = if locked {
+                gate::Change::Locked
+            } else {
+                gate::Change::Unlocked
+            };
+            self.gate.mark(at_us, change);
+        }
+        if !self.gate.admits(&event) {
+            return;
+        }
         if let Some(blanking) = &mut self.blanking {
             match blanking.heard(&event, now_us) {
                 Heard::Passed => {}
@@ -1381,9 +1217,8 @@ impl<S: Screen> Session<S> {
     /// only a client waits for a frame callback.
     fn want_frames(&mut self, now_us: i64) {
         if self.desktop.is_damaged() {
-            for head in &mut self.heads {
-                head.dirty = true;
-                head.clock.schedule_update(now_us);
+            for index in 0..self.heads.len() {
+                self.want_drawn(index, now_us);
             }
         } else if self.desktop.wants_frame() {
             self.heads[0].clock.schedule_update(now_us);
@@ -1432,12 +1267,14 @@ impl<S: Screen> Session<S> {
     /// are told they left, every key is up, its locks kept, and the switch
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
+        self.gate.mark(now_us, gate::Change::Left);
         self.in_front = false;
+        self.follow_showing(now_us);
         // A background session shows no question (decision 0293 rules 2
         // to 4, roadmap M22.227).
         self.desktop.cancel_prompts(Cancel::Switched);
         self.follow_questions();
-        self.switching_until_us = None;
+        self.switching = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
             head.drawn_alone = false;
@@ -1450,6 +1287,8 @@ impl<S: Screen> Session<S> {
         self.desktop.set_in_front(false, milliseconds(now_us));
         self.input.lose_keys(&mut self.desktop);
         self.screen.set_active(false);
+        // Away, no monitor shows the session's frames.
+        self.wait_for_first_frames(|_| false);
         self.flush();
         Ok(())
     }
@@ -1459,8 +1298,10 @@ impl<S: Screen> Session<S> {
     /// the keyboard and the pointer given where they belong, a frame that
     /// was never shown answered, and the whole screen drawn anew.
     fn come_to_front(&mut self, now_us: i64) -> Result<(), Error> {
+        self.gate.mark(now_us, gate::Change::Returned);
         self.in_front = true;
-        self.switching_until_us = None;
+        self.follow_showing(now_us);
+        self.switching = None;
         if self
             .blanking
             .as_mut()
@@ -1533,18 +1374,22 @@ impl<S: Screen> Session<S> {
                         logind.borrow_mut().paused(device)?;
                     }
                     Change::Lost => return Err(logind::Error::Lost.into()),
+                    // What was typed before the machine went to sleep is
+                    // not handed on after it.
+                    Change::Sleep(true) => self.gate.mark(now_us, gate::Change::Slept),
                     // As the session is already; taken already, or gone:
                     // what follows is the session's leaving the front, or
-                    // libinput's own removal of a device. A lock, an
-                    // unlock and a sleep are read and dropped until the
-                    // lock screen's session part (roadmap M22.109) acts on
-                    // them.
+                    // libinput's own removal of a device. A lock and an
+                    // unlock are read and dropped until the lock screen's
+                    // session part (roadmap M22.109) acts on them. The wake
+                    // is no mark: what was typed after it is the new
+                    // state's (input::gate).
                     Change::Active(_)
                     | Change::Paused { .. }
                     | Change::Resumed { .. }
                     | Change::Lock
                     | Change::Unlock
-                    | Change::Sleep(_) => {}
+                    | Change::Sleep(false) => {}
                 }
             }
         }
@@ -1558,7 +1403,8 @@ impl<S: Screen> Session<S> {
     /// ([`Screen::set_active`]), before logind -- which answers before it
     /// pauses the session -- gives DRM's master to the next session
     /// (decision 0293, rule 3). Where logind said yes but has not said the
-    /// session left within [`SWITCH_WAIT_US`], the screen is drawn again.
+    /// session left within [`SWITCH_WAIT_US`], logind is asked, and the
+    /// session follows its answer ([`Session::advance`]).
     fn request(&mut self, request: Request, now_us: i64) {
         match request {
             Request::SwitchToTerminal(terminal) => {
@@ -1589,7 +1435,11 @@ impl<S: Screen> Session<S> {
                 match switched {
                     Ok(()) => {
                         self.screen.set_active(false);
-                        self.switching_until_us = Some(now_us + SWITCH_WAIT_US);
+                        self.switching = Some(Switching {
+                            until_us: now_us + SWITCH_WAIT_US,
+                            logind,
+                            unanswered: 0,
+                        });
                     }
                     Err(error) => self.said.push((
                         Priority::Warning,
@@ -1603,13 +1453,80 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// The screen the session let go of for a switch logind accepted but
-    /// never made, drawn again whole.
-    fn show_again(&mut self, now_us: i64) {
-        self.screen.set_active(true);
-        self.screen.invalidate();
-        self.desktop.redraw();
-        self.want_frames(now_us);
+    /// A switch logind accepted, of which it has not said within
+    /// [`SWITCH_WAIT_US`] that the session left the front: `logind` is
+    /// asked whether it still has the session in front, and its answer is
+    /// followed and said. Away, the session leaves the front -- its leaving
+    /// was still on its way --; still in front, the screen let go of for the
+    /// switch is drawn again whole. A logind that does not answer within
+    /// [`logind::ANSWER`] is hung, not gone: nothing is drawn on a guess,
+    /// the screen stays let go, and logind is asked again after another
+    /// wait; the fault is said once, and logind's answer when it comes.
+    ///
+    /// # Errors
+    ///
+    /// When logind answers no question any more, or the session cannot
+    /// follow what it said.
+    fn switch_overdue(&mut self, switching: Switching, now_us: i64) -> Result<(), Error> {
+        let waited_ms = SWITCH_WAIT_US / 1000;
+        let Switching {
+            logind, unanswered, ..
+        } = switching;
+        let asked = logind.borrow_mut().ask_active();
+        let changed = match asked {
+            Ok(changed) => changed,
+            Err(error) if error.unanswered() => {
+                if unanswered == 0 {
+                    self.said.push((
+                        Priority::Warning,
+                        format!(
+                            "logind accepted a switch of the virtual terminal, had not said \
+                             within {waited_ms} ms that the session left the front, and did not \
+                             answer within {} ms whether it is in front: the screen stays let \
+                             go, and logind is asked again every {waited_ms} ms until it answers",
+                            logind::ANSWER.as_millis()
+                        ),
+                    ));
+                }
+                self.switching = Some(Switching {
+                    until_us: self.now_us()? + SWITCH_WAIT_US,
+                    logind,
+                    unanswered: unanswered.saturating_add(1),
+                });
+                return Ok(());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if unanswered > 0 {
+            self.said.push((
+                Priority::Notice,
+                format!("logind answered again, after {unanswered} ask(s) it left unanswered"),
+            ));
+        }
+        let said = if logind.borrow().is_active() {
+            format!(
+                "logind accepted a switch of the virtual terminal, and {waited_ms} ms later it \
+                 says the session is still in front: the screen is drawn again"
+            )
+        } else {
+            format!(
+                "logind accepted a switch of the virtual terminal and had not said within \
+                 {waited_ms} ms that the session left the front; asked, it says the session is \
+                 away"
+            )
+        };
+        self.said.push((Priority::Warning, said));
+        // What logind's answer changed is followed as its word is; where it
+        // changed nothing, the session is in front, and only the screen let
+        // go for the switch is to be drawn again.
+        self.read_logind(now_us)?;
+        if !changed && self.in_front {
+            self.screen.set_active(true);
+            self.screen.invalidate();
+            self.desktop.redraw();
+            self.want_frames(now_us);
+        }
+        Ok(())
     }
 
     /// Tells the shell's components what changed, each its next piece
@@ -1659,7 +1576,7 @@ impl<S: Screen> Session<S> {
                 [presentation, frame, overdue]
             })
             .flatten()
-            .chain(self.screen.cursor_deadline())
+            .chain(self.screen.commit_deadline())
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(self.desktop.answer_deadline())
@@ -1670,7 +1587,7 @@ impl<S: Screen> Session<S> {
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
             )
-            .chain(self.switching_until_us)
+            .chain(self.switching.as_ref().map(|switching| switching.until_us))
             .min()
     }
 
@@ -1693,6 +1610,7 @@ impl<S: Screen> Session<S> {
     /// whole from the next frames.
     fn unblank(&mut self, now_us: i64, said: &str) {
         self.screen.unblank();
+        self.follow_showing(now_us);
         self.screen.invalidate();
         self.desktop.redraw();
         self.want_frames(now_us);
@@ -1717,6 +1635,7 @@ impl<S: Screen> Session<S> {
         match self.screen.blank() {
             Ok(()) => {
                 blanking.blank();
+                self.follow_showing(now_us);
                 self.said.push((
                     Priority::Info,
                     format!("the screen is off: {seconds} s without input"),
@@ -1739,39 +1658,44 @@ impl<S: Screen> Session<S> {
     /// Does what is due at `now_us`, once the loop read every client: the
     /// clients whose ping reached its bound marked, a component of the
     /// shell among them ended -- so that no client is marked whose answer
-    /// only waited to be read --; then draws again a screen let go for a
-    /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
+    /// only waited to be read --; then commits the frames held for their
+    /// blanks whose points have come, follows logind's answer where a
+    /// switch it accepted was not said made in time ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
     /// back --, presents the frames whose time has come, and dispatches the
     /// frames the clocks ask for, head by head.
     ///
     /// # Errors
     ///
-    /// When the screen fails to draw.
+    /// When the screen fails to draw; or where logind, asked whether the
+    /// session is still in front, answers no question any more -- refused,
+    /// gone from the bus, an answer of another shape -- or the session
+    /// cannot follow what it said ([`Session::read_logind`]): the session
+    /// cannot know whether its screen is its own, and ends, as where logind
+    /// left the bus.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
         self.step(now_us)
     }
 
-    /// Does what is due at `now_us` but the pings' bound: draws again a
-    /// screen let go for a switch logind accepted but did not make
+    /// Does what is due at `now_us` but the pings' bound: commits the
+    /// frames held for their blanks whose points have come, follows
+    /// logind's answer where a switch it accepted was not said made in time
     /// ([`SWITCH_WAIT_US`]), the desktop's own -- the switcher's list
     /// shown --, then presents the frames whose time has come and
     /// dispatches the frames the clocks ask for, head by head. A page flip is read in the middle of the loop's turn, before the
     /// clients may be, so it marks no client ([`Self::advance`] does, at
     /// the turn's end).
     fn step(&mut self, now_us: i64) -> Result<(), Error> {
-        if self.switching_until_us.is_some_and(|until| until <= now_us) {
-            self.switching_until_us = None;
-            self.show_again(now_us);
-            self.said.push((
-                Priority::Warning,
-                format!(
-                    "logind accepted a switch of the virtual terminal, but the session was \
-                     still in front {} ms later: its screen is drawn again",
-                    SWITCH_WAIT_US / 1000
-                ),
-            ));
+        // A frame held for its blank goes first: its point is half a
+        // refresh before its latch, and no other head's drawing in this
+        // turn may take that from it.
+        self.commit_held_frames(now_us)?;
+        if let Some(switching) = self
+            .switching
+            .take_if(|switching| switching.until_us <= now_us)
+        {
+            self.switch_overdue(switching, now_us)?;
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
@@ -1830,8 +1754,46 @@ impl<S: Screen> Session<S> {
         self.blank_when_due(now_us);
         self.follow_darkness(now_us);
         self.desktop.send_pings(now_us);
+        self.frames.advance(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// Commits the frames held for the blanks they were drawn for whose
+    /// points have come ([`Screen::commit_held`]); a frame the device
+    /// refuses for being another session's is dropped as one refused as
+    /// it is drawn ([`Session::dropped_away`]).
+    ///
+    /// # Errors
+    ///
+    /// When the device refuses a frame otherwise, as when it refuses one
+    /// drawn.
+    fn commit_held_frames(&mut self, now_us: i64) -> Result<(), Error> {
+        for index in 0..self.heads.len() {
+            match self.screen.commit_held(index, now_us) {
+                Ok(()) => {}
+                Err(Error::Away) => self.held_dropped(index, now_us),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(())
+    }
+
+    /// The frame the head at `index` held for its blank was dropped at
+    /// `now_us`, the device another session's: taken out of the frames on
+    /// their way -- it is the one drawn and not yet shown, one frame on its
+    /// way to a head at a time (D-44 (1)) -- and dropped as a frame refused
+    /// as it is drawn ([`Session::dropped_away`]).
+    fn held_dropped(&mut self, index: usize, now_us: i64) {
+        let waiting = &mut self.heads[index].waiting;
+        let held = waiting
+            .iter()
+            .rposition(|waiting| waiting.drew != Drew::Nothing && waiting.at_us.is_none())
+            .and_then(|position| waiting.remove(position));
+        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |held| {
+            (held.callbacks, held.feedback, held.first_frame)
+        });
+        self.dropped_away(index, callbacks, feedback, first_frame, now_us);
     }
 
     /// Commits the cursor planes whose moves' time has come -- after the
@@ -1902,6 +1864,11 @@ impl<S: Screen> Session<S> {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
                 let fault = drawn(waiting, flip, &mut self.statistics);
+                if let (Drawing::Failed(_), Drew::Content(record) | Drew::HandoverAlone(record)) =
+                    (flip.drawing, &mut waiting.drew)
+                {
+                    record.failed = true;
+                }
                 if head.drawing == DrawingSaid::Nothing {
                     self.said.push(timing_said(&head.name, flip.drawing));
                 }
@@ -1988,8 +1955,10 @@ impl<S: Screen> Session<S> {
     /// answered now, a new one is given a clock, and the desktop shows on
     /// the outputs as they are; every head draws anew.
     fn lay_out(&mut self, now_us: i64) {
-        let (heads, outputs, mut untold) = laid_out(&self.screen.heads());
+        let shown = self.screen.heads();
+        let (heads, outputs, mut untold) = laid_out(&shown);
         self.said.append(&mut untold);
+        self.frames.set_outputs(&shown, now_us);
         let old = std::mem::replace(&mut self.heads, heads);
         for mut gone in old {
             if let Some(kept) = self
@@ -2017,6 +1986,8 @@ impl<S: Screen> Session<S> {
         }
         self.desktop
             .set_outputs(&self.display.handle(), outputs, now_us);
+        let kept: Vec<u64> = self.heads.iter().map(|head| head.serial).collect();
+        self.wait_for_first_frames(|serial| kept.contains(&serial));
         // The pointer is placed on the heads as they are now.
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
@@ -2092,10 +2063,15 @@ impl<S: Screen> Session<S> {
         }
         let neutral = self.desktop.leaves_the_screen();
         let started_us = self.screen.now_us()?;
-        let at_us = match self
-            .screen
-            .render(index, &mut self.desktop, &view, interval_us)
-        {
+        let rendered = self.screen.render(
+            index,
+            &mut self.desktop,
+            &view,
+            interval_us,
+            target.presentation_time_us,
+        );
+        let mode_set = self.screen.take_mode_set(index);
+        let at_us = match rendered {
             Ok(Rendered::Shown(at_us)) => Some(at_us),
             Ok(Rendered::Flipping) => None,
             Ok(Rendered::Unchanged) => {
@@ -2108,7 +2084,8 @@ impl<S: Screen> Session<S> {
                 return Ok(());
             }
             Err(Error::Away) => {
-                self.dropped_away(index, now_us);
+                let feedback = self.feedback_of(index);
+                self.dropped_away(index, Vec::new(), feedback, None, now_us);
                 return Ok(());
             }
             Err(error) => return Err(error),
@@ -2123,23 +2100,9 @@ impl<S: Screen> Session<S> {
         };
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
-        let painted = self.screen.painted(index);
-        if self.switched.diagnosing {
-            self.diagnose_frame(index, done_us - started_us, &painted);
-        }
         let output = u64::from(view.size.width) * u64::from(view.size.height);
-        // A frame of the handover frame alone hides what it covers and
-        // draws little: it tells nothing of the pace. One of a part of an
-        // output tells a screen too slow alone (`Pace::judged`).
-        if !neutral {
-            if painted.damaged >= output {
-                self.desktop.pace_mut().record(done_us - started_us);
-            } else {
-                self.desktop.pace_mut().record_part(done_us - started_us);
-            }
-        }
-        self.statistics
-            .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
+        self.count_drawn(index, neutral, done_us - started_us, output);
+        let recorded = self.frames.drawn(index, started_us, done_us);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
@@ -2153,15 +2116,16 @@ impl<S: Screen> Session<S> {
             ready_us: done_us,
             overdue_said: false,
             drew: if neutral {
-                Drew::HandoverAlone
+                Drew::HandoverAlone(recorded)
             } else {
-                Drew::Content
+                Drew::Content(recorded)
             },
             locking,
             // The question shows on the primary output: a frame of it,
             // drawn since the question showed, is one it was seen in.
             prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
+            mode_set,
         });
         self.follow_motion(index, now_us);
         self.said.append(&mut self.screen.take_said());
@@ -2170,6 +2134,29 @@ impl<S: Screen> Session<S> {
         }
         self.follow_damage(now_us);
         Ok(())
+    }
+
+    /// What the frame just drawn on the head at `index`, of `output`
+    /// pixels, cost in `took_us`, counted: said where the diagnosis is on,
+    /// toward the pace unless it drew the handover frame alone
+    /// (`neutral`), and in the frame statistics.
+    fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
+        let painted = self.screen.painted(index);
+        if self.switched.diagnosing {
+            self.diagnose_frame(index, took_us, &painted);
+        }
+        // A frame of the handover frame alone hides what it covers and
+        // draws little: it tells nothing of the pace. One of a part of an
+        // output tells a screen too slow alone (`Pace::judged`).
+        if !neutral {
+            if painted.damaged >= output {
+                self.desktop.pace_mut().record(took_us);
+            } else {
+                self.desktop.pace_mut().record_part(took_us);
+            }
+        }
+        self.statistics
+            .record_drawn(took_us, output, painted.damaged, painted.drawn);
     }
 
     /// Hands the desktop the capture's flash as the frame of the head at
@@ -2217,13 +2204,12 @@ impl<S: Screen> Session<S> {
     /// after it, never a second frame for the same time.
     fn follow_motion(&mut self, index: usize, now_us: i64) {
         let moving = self.desktop.moving_areas();
-        let head = &mut self.heads[index];
+        let view = self.heads[index].view;
         if moving
             .iter()
-            .any(|area| head.view.area().intersection(*area).is_some())
+            .any(|area| view.area().intersection(*area).is_some())
         {
-            head.dirty = true;
-            head.clock.schedule_update(now_us);
+            self.want_drawn(index, now_us);
         }
     }
 
@@ -2272,6 +2258,7 @@ impl<S: Screen> Session<S> {
         now_us: i64,
     ) {
         self.statistics.record_unchanged();
+        self.frames.unchanged(index);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
@@ -2289,22 +2276,42 @@ impl<S: Screen> Session<S> {
             locking,
             prompting: None,
             first_frame: None,
+            mode_set: false,
         });
     }
 
     /// logind took the device before it said the session left the front:
-    /// the frame of the head at `index` is dropped, and nothing is drawn
-    /// until the session is in front again. Its callbacks stay held: the
-    /// first frame shown then answers those of what it shows.
-    fn dropped_away(&mut self, index: usize, now_us: i64) {
+    /// the frame of the head at `index` is dropped -- refused as it was
+    /// drawn, or held for its blank -- and nothing of it is shown: its
+    /// presentation `feedback` is told so, and where it was the first to
+    /// show the kiosk's program since it connected (`first_frame`), the next
+    /// frame that shows it is said in its place. Its frame callbacks are
+    /// answered when the session is in front again: those of a frame
+    /// refused as it was drawn stay held by the desktop, and the first frame
+    /// shown then answers those of what it shows; a frame held for its blank
+    /// took its own (`callbacks`), which wait with it. Nothing is drawn
+    /// until the session is back.
+    fn dropped_away(
+        &mut self,
+        index: usize,
+        callbacks: Vec<WlCallback>,
+        feedback: Vec<WpPresentationFeedback>,
+        first_frame: Option<i64>,
+        now_us: i64,
+    ) {
         self.screen.set_active(false);
+        if first_frame.is_some()
+            && let Some(connected) = self.kiosk_client.as_mut()
+        {
+            connected.shown = false;
+        }
         // Nothing of the frame is shown: its content never was.
-        atomos_wayland::presentation::discarded(self.feedback_of(index));
+        atomos_wayland::presentation::discarded(feedback);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
         head.waiting.push_back(Waiting {
-            callbacks: Vec::new(),
+            callbacks,
             feedback: Vec::new(),
             at_us: None,
             sequence: None,
@@ -2317,6 +2324,7 @@ impl<S: Screen> Session<S> {
             locking: false,
             prompting: None,
             first_frame: None,
+            mode_set: false,
         });
         self.said.push((
             Priority::Notice,
@@ -2383,7 +2391,9 @@ impl<S: Screen> Session<S> {
             },
         );
         if waiting.drew != Drew::Nothing {
-            self.heads[index].shown_alone = waiting.drew == Drew::HandoverAlone;
+            self.heads[index].shown_alone = matches!(waiting.drew, Drew::HandoverAlone(_));
+            let shown = self.heads[index].serial;
+            self.wait_for_first_frames(|serial| serial != shown);
         }
         let head = &mut self.heads[index];
         if let Some(predicted_us) = waiting.predicted_us
@@ -2415,18 +2425,29 @@ impl<S: Screen> Session<S> {
         if let Some(showing) = waiting.prompting {
             self.desktop.prompt_frame_presented(showing);
         }
-        if waiting.drew != Drew::Nothing {
+        if let Drew::Content(drawn) | Drew::HandoverAlone(drawn) = waiting.drew {
             let clock = &mut self.heads[index].clock;
             let refresh_us = clock.refresh_interval_us();
             let late = waiting
                 .target_us
                 .is_some_and(|target_us| is_late(target_us, at_us, refresh_us));
             self.statistics.record_presented(late);
+            self.frames.presented(
+                index,
+                &Shown {
+                    drawn,
+                    at_us,
+                    finished_us: waiting.ready_us.max(drawn.committed_us),
+                },
+                now_us,
+            );
+            let clock = &mut self.heads[index].clock;
             clock.notify_presented(
                 &Presentation {
                     time_us: at_us,
                     vsync: true,
                     kms_ready_time_us: waiting.ready_us,
+                    mode_set: waiting.mode_set,
                     ..Presentation::default()
                 },
                 now_us,
@@ -2446,9 +2467,8 @@ impl<S: Screen> Session<S> {
     /// Asks every head for a frame that draws the flash as it shows then:
     /// it may lie across several.
     fn want_flash_frames(&mut self, now_us: i64) {
-        for head in &mut self.heads {
-            head.dirty = true;
-            head.clock.schedule_update(now_us);
+        for index in 0..self.heads.len() {
+            self.want_drawn(index, now_us);
         }
     }
 }
@@ -2591,273 +2611,13 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
     (driven, outputs, untold)
 }
 
-/// The signal that switches the check of every frame drawn against it
-/// drawn whole on, and off again ([`crate::compose`]): what the desktop's
-/// QEMU tests send the compositor, as the person whose session it is.
-pub const CHECK_SIGNAL: Signal = Signal::USR1;
-
 /// How long a session that asked logind for a switch waits, its screen
-/// let go, for logind to say it left the front, in microseconds: a switch
-/// takes logind a few milliseconds -- the devices paused, the console
-/// switched -- and a kernel that keeps the consoles where they are
-/// (`VT_LOCKSWITCH`) never makes it.
+/// let go, for logind to say it left the front, in microseconds, before it
+/// asks logind whether it still has the session in front: a switch takes
+/// logind a few milliseconds -- the devices paused, the console switched --
+/// and a kernel that keeps the consoles where they are (`VT_LOCKSWITCH`)
+/// never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
-
-/// The signal that switches the diagnosis of clients' ends and of each
-/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
-/// journal's debug level, off as the session starts: detail switched at
-/// run time, as systemd's own services switch theirs, never by a rebuild.
-pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
-
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
-/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and no
-/// signal can end the process by its default action or go unread. SIGHUP
-/// is how a session ends as much as SIGTERM: logind's scope of a session
-/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
-/// ended the compositor before it could give anything back.
-///
-/// # Errors
-///
-/// When the signals cannot be blocked or their descriptor made.
-pub fn signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[
-        Signal::TERM,
-        Signal::INT,
-        Signal::HUP,
-        CHECK_SIGNAL,
-        DIAGNOSIS_SIGNAL,
-    ])?)
-}
-
-/// Adds the sources of `session`'s clients to the loop of `handle`, each
-/// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
-/// ready when one has something to read, and the room of the connections
-/// the shell's state waits on ([`Clients::room_waker`]), ready while one
-/// has room -- the dispatch's flush tells it its next piece. A connection
-/// awaited whose flush failed was ended ([`Clients::room`]) and stays
-/// ready until a dispatch forgets it: `wayland-backend` 0.3.17 marks a
-/// client ended (`rs/server_impl/client.rs:325-328`) and drops it only in
-/// a dispatch of a client that sent something
-/// (`rs/server_impl/common_poll.rs:81-106`), which none may do soon, and
-/// [`Clients::dispatch`] forgets the ended before it reads any.
-///
-/// # Errors
-///
-/// When a descriptor cannot be duplicated or a source registered.
-pub fn serve_clients<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &mut Session<S>,
-) -> Result<(), Error> {
-    let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
-    let room = session.clients.room_waker().try_clone_to_owned()?;
-    for ready in [sockets, room] {
-        handle.insert_source(Generic::new(ready), |(), session: &mut Session<S>| {
-            session
-                .dispatch_clients(session.now_us()?)
-                .map_err(io::Error::other)?;
-            Ok(PostAction::Continue)
-        })?;
-    }
-    Ok(())
-}
-
-/// The event loop of `session`, with the display, `signals` ([`signals`])
-/// and the DRM device as its sources -- and no listening socket: a client
-/// comes only by one [`listen`] adds, or on a socket the compositor
-/// connected itself.
-///
-/// # Errors
-///
-/// When a source cannot be registered.
-pub fn event_loop<S: Screen + 'static>(
-    session: &mut Session<S>,
-    signals: Signals,
-) -> Result<EventLoop<Session<S>>, Error> {
-    let event_loop = EventLoop::<Session<S>>::new()?;
-    let handle = event_loop.handle();
-    serve_clients(&handle, session)?;
-    handle.insert_source(signals, |signal, session: &mut Session<S>| {
-        if signal == CHECK_SIGNAL {
-            session.set_checking(!session.switched.checking);
-            return;
-        }
-        if signal == DIAGNOSIS_SIGNAL {
-            session.set_diagnosing(!session.switched.diagnosing);
-            return;
-        }
-        session.ask_to_stop(&signal.to_string());
-    })?;
-    session.screen.register(&handle)?;
-    watch_read_backs(&handle, session)?;
-    watch_seat(&handle, session)?;
-    watch_questions(&handle, session)?;
-    Ok(event_loop)
-}
-
-/// Adds `socket` to the loop of `handle`: each client it accepts is served
-/// ([`Session::accept`]). Its place in the loop, which the session's end
-/// takes it out of ([`crate::ending`]).
-///
-/// # Errors
-///
-/// When the loop refuses it.
-pub fn listen<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    socket: ListeningSocketSource,
-) -> Result<RegistrationToken, Error> {
-    Ok(
-        handle.insert_source(socket, |accepted, session: &mut Session<S>| {
-            session.accept(accepted);
-        })?,
-    )
-}
-
-/// Adds the sources of `session`'s seat, where it has one, to the loop of
-/// `handle`: its devices, read when their descriptor says they brought
-/// something, and its bus, on which logind says when the session leaves
-/// the front and comes back.
-///
-/// # Errors
-///
-/// When a descriptor cannot be duplicated, or the loop refuses it.
-pub fn watch_seat<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &Session<S>,
-) -> Result<(), Error> {
-    let Some(seat) = &session.seat else {
-        return Ok(());
-    };
-    let devices = seat.devices.descriptor()?;
-    handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
-        session
-            .read_devices(session.now_us()?)
-            .map_err(io::Error::other)?;
-        Ok(PostAction::Continue)
-    })?;
-    let bus = seat.logind.borrow().watch()?;
-    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
-        session
-            .read_logind(session.now_us()?)
-            .map_err(io::Error::other)?;
-        Ok(PostAction::Continue)
-    })?;
-    Ok(())
-}
-
-/// Adds a source to the loop of `handle` for each socket a sandbox made
-/// since the last turn: each client it accepts is served sandboxed, with
-/// the app's identity, until the sandbox hangs the socket up. A socket the
-/// loop refuses is given up and said ([`Session::listen_on_sandboxes`]).
-pub fn listen_on_sandboxes<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
-    session: &mut Session<S>,
-) {
-    session.listen_on_sandboxes(|source| {
-        handle
-            .insert_source(
-                source,
-                |(accepted, identity): ContextAccepted, session: &mut Session<S>| {
-                    session.accept_sandboxed(accepted, identity);
-                },
-            )
-            .map(drop)
-    });
-}
-
-/// One turn of the loop: waits for a source or the session's next
-/// deadline, at most `longest`, then does what is due.
-///
-/// # Errors
-///
-/// When the loop or a frame fails.
-pub fn turn<S: Screen + 'static>(
-    event_loop: &mut EventLoop<Session<S>>,
-    session: &mut Session<S>,
-    longest: Duration,
-) -> Result<(), Error> {
-    // A greeter started in the last turn is watched before the loop waits:
-    // its pidfd becomes readable when it ends, once -- it is reaped then,
-    // and the session stops -- and its source goes then.
-    if let Some(process) = session.greeter_unwatched.take() {
-        event_loop
-            .handle()
-            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.reap_greeter();
-                Ok(PostAction::Remove)
-            })
-            .map_err(Error::from)?;
-    }
-    let now = session.now_us()?;
-    let wait = session.deadline().map_or(longest, |deadline| {
-        Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
-    });
-    event_loop.dispatch(Some(wait), session)?;
-    listen_on_sandboxes(&event_loop.handle(), session);
-    // Whatever was asked of logind in the turn may have read its signals
-    // with the answer.
-    session.read_logind(session.now_us()?)?;
-    session.advance(session.now_us()?)
-}
-
-/// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
-/// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
-/// one of them asks the session to stop, saying each line with `say`, and
-/// saying last the frame statistics;
-/// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
-/// time it watches for, where it watches: from the loop itself, so that a
-/// loop that stands still -- the process stopped by a signal, or caught in
-/// a turn -- falls silent, and systemd kills it and starts it again. The
-/// session's end follows ([`crate::ending`]), which removes the socket.
-///
-/// # Errors
-///
-/// When the loop cannot be turned, the clock not read, or a frame fails.
-pub fn serve<S: Screen + 'static>(
-    session: &mut Session<S>,
-    event_loop: &mut EventLoop<Session<S>>,
-    mut say: impl FnMut(Priority, &str),
-    systemd: &mut impl atomos_journal::notify::Supervisor,
-) -> Result<(), Error> {
-    // Half the time watched, a millisecond at the least, so that a watchdog
-    // of a microsecond is no loop that never waits.
-    let every_us = systemd.watchdog().map(|watched| {
-        i64::try_from(watched.as_micros() / 2)
-            .unwrap_or(i64::MAX)
-            .max(1_000)
-    });
-    let mut alive_at = now_us()?;
-    // What was said before the first turn is said before the loop first
-    // waits; what giving the screen up says, in the last turn, before the
-    // loop ends.
-    loop {
-        let stopping = session.may_stop(session.now_us()?);
-        if stopping {
-            session.give_up_screen();
-        }
-        session.say_said(&mut say);
-        if stopping {
-            break;
-        }
-        let longest = match every_us {
-            Some(every) => {
-                let now = now_us()?;
-                if now - alive_at >= every {
-                    systemd.tell("WATCHDOG=1");
-                    alive_at = now;
-                }
-                let until = u64::try_from(alive_at.saturating_add(every) - now).unwrap_or(0);
-                Duration::from_micros(until).min(LONGEST_WAIT)
-            }
-            None => LONGEST_WAIT,
-        };
-        turn(event_loop, session, longest)?;
-    }
-    session.stop_greeter();
-    say(Priority::Info, &session.statistics().said());
-    Ok(())
-}
 
 /// The longest a frame takes where the software rasteriser draws a whole
 /// screen, with a margin, in microseconds: 0.69 to 1.02 s measured on the
@@ -2884,13 +2644,10 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 /// in progress showed the content concealed at about 4.0 s.
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
-/// The longest a turn of the loop sleeps without a reason to wake.
-const LONGEST_WAIT: Duration = Duration::from_secs(60);
-
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_journal::Priority;
-    use atomos_wayland::output::Scale;
 
     use super::{Head, Output, laid_out};
 

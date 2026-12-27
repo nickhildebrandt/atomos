@@ -24,11 +24,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::location::{Mode, PathBar, ViewOptions};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
+use atomos_desktop_testkit::wait::{drained, ran_for, until};
 use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 use gtk::gdk::{Key, ModifierType};
 
@@ -40,7 +41,7 @@ static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Location",
     name: "Location Test",
     summary: "Tests the path bar",
-    about: "_About Location Test",
+    about: Label::new("_About Location Test"),
     domain: "atomos-kit-location-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -51,13 +52,13 @@ static PROGRAM: Program = Program {
         authors: &["First Author"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/kit-test",
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// Where the references of this target are, under `tests/golden/`.
@@ -216,7 +217,7 @@ fn key_on(widget: &impl IsA<gtk::Widget>, key: Key) -> bool {
                 .emit_by_name::<bool>("key-pressed", &[&key, &0_u32, &ModifierType::empty()]);
         }
     }
-    settled();
+    drained();
     handled
 }
 
@@ -224,12 +225,23 @@ fn key_on(widget: &impl IsA<gtk::Widget>, key: Key) -> bool {
 fn view_menu() -> gio::Menu {
     let menu = gio::Menu::new();
     let sort = gio::Menu::new();
-    sort.append(Some("Name"), Some("win.sort::name"));
-    sort.append(Some("Size"), Some("win.sort::size"));
-    sort.append(Some("Reversed"), Some("win.reversed"));
+    label::append_entry(&sort, Label::new("Name"), "win.sort::name", |message| {
+        message.identifier.to_owned()
+    });
+    label::append_entry(&sort, Label::new("Size"), "win.sort::size", |message| {
+        message.identifier.to_owned()
+    });
+    label::append_entry(&sort, Label::new("Reversed"), "win.reversed", |message| {
+        message.identifier.to_owned()
+    });
     menu.append_section(None, &sort);
     let shown = gio::Menu::new();
-    shown.append(Some("Show Hidden Files"), Some("win.show-hidden"));
+    label::append_entry(
+        &shown,
+        Label::new("Show Hidden Files"),
+        "win.show-hidden",
+        |message| message.identifier.to_owned(),
+    );
     menu.append_section(None, &shown);
     menu
 }
@@ -961,13 +973,13 @@ fn modes_drawn() {
 fn dark_drawn() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     let Header { window, .. } = header_window(WIDTHS[0]);
     compared_with(&window, "dark-360");
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, which libadwaita reads from the desktop's own
@@ -977,11 +989,11 @@ fn high_contrast_drawn() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     let Header { window, .. } = header_window(WIDTHS[0]);
     compared_with(&window, "high-contrast-360");
     window.destroy();
     settings.reset("high-contrast");
-    settled();
+    drained();
 }

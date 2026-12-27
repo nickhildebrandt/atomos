@@ -64,8 +64,8 @@ msgstr "_Ebaki"
 msgid "_Copy"
 msgstr "_Kopiatu"
 
-msgid "Rena_me…"
-msgstr "Aldatu _izena…"
+msgid "Rena_me"
+msgstr "Aldatu _izena"
 
 msgid "Mo_ve to Trash"
 msgstr "_Bota zakarrontzira"
@@ -73,8 +73,8 @@ msgstr "_Bota zakarrontzira"
 msgid "_Restore From Trash"
 msgstr "_Berreskuratu zakarrontzitik"
 
-msgid "_Delete Permanently…"
-msgstr "_Ezabatu behin betiko…"
+msgid "_Delete Permanently"
+msgstr "_Ezabatu behin betiko"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "_Karpeta berria…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "_Karpeta berria"
 
 msgid "_Paste"
 msgstr "_Itsatsi"
@@ -91,8 +97,8 @@ msgstr "_Itsatsi"
 msgid "Select _All"
 msgstr "Hautatu _dena"
 
-msgid "Empty _Trash…"
-msgstr "Hustu _zakarrontzia…"
+msgid "Empty _Trash"
+msgstr "Hustu _zakarrontzia"
 
 msgid "Files"
 msgstr "Fitxategiak"
@@ -118,8 +124,11 @@ msgstr "Zerrenda-ikuspegia"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Hustu _zakarrontzia…"
+msgid "_Empty Trash"
+msgstr "Hustu _zakarrontzia"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Eduki-ikuspegia"
@@ -141,6 +150,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Asier Sarasua Garmendia <asiersarasua@ni.eus>"
+
+msgid "Print version information and exit"
+msgstr "Erakutsi programaren bertsioa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Lasterbideak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa edo fitxa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
 
 msgid "_Preferences"
 msgstr "_Hobespenak"
@@ -247,9 +291,6 @@ msgstr "Atzitu eta antolatu fitxategiak"
 
 msgid "_About Files"
 msgstr "Fitxategiei _buruz"
-
-msgid "Show the version of the program."
-msgstr "Erakutsi programaren bertsioa."
 
 msgid "[URI…]"
 msgstr "[URIa…]"
@@ -432,9 +473,6 @@ msgstr "Hustu zakarrontzia?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Zakarrontziko elementu guztiak betiko ezabatuko dira"
 
-msgid "Empty _Trash"
-msgstr "Hustu _zakarrontzia"
-
 msgid "Emptying Trash"
 msgstr "Zakarrontzia husten"
 
@@ -455,9 +493,64 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikazioa"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -582,26 +675,6 @@ msgstr "Bilatu uneko karpetan"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Leiho berria"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Itxi leihoa edo fitxa"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Lasterbideak"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Irten"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Fitxategi-izenak ezin du '/' karaktererik eduki"

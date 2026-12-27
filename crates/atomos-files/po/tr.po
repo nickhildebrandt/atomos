@@ -64,8 +64,8 @@ msgstr "_Kes"
 msgid "_Copy"
 msgstr "_Kopyala"
 
-msgid "Rena_me…"
-msgstr "_Yeniden Adlandır…"
+msgid "Rena_me"
+msgstr "_Yeniden Adlandır"
 
 msgid "Mo_ve to Trash"
 msgstr "Çöpe _Taşı"
@@ -73,8 +73,8 @@ msgstr "Çöpe _Taşı"
 msgid "_Restore From Trash"
 msgstr "Çöpten _Geri Yükle"
 
-msgid "_Delete Permanently…"
-msgstr "_Kalıcı Olarak Sil…"
+msgid "_Delete Permanently"
+msgstr "_Kalıcı Olarak Sil"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Yeni _Klasör…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Yeni _Klasör"
 
 msgid "_Paste"
 msgstr "_Yapıştır"
@@ -91,8 +97,8 @@ msgstr "_Yapıştır"
 msgid "Select _All"
 msgstr "_Tümünü Seç"
 
-msgid "Empty _Trash…"
-msgstr "Çöpü _Boşalt…"
+msgid "Empty _Trash"
+msgstr "Çöpü _Boşalt"
 
 msgid "Files"
 msgstr "Dosyalar"
@@ -118,8 +124,11 @@ msgstr "Liste Görünümü"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Çöpü _Boşalt…"
+msgid "_Empty Trash"
+msgstr "Çöpü _Boşalt"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "İçerik Görünümü"
@@ -143,6 +152,41 @@ msgid "translator-credits"
 msgstr ""
 "Emin Tufan Çetin <etcetin@gmail.com>\n"
 "Muhammet Kara <muhammetk@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Programın sürümünü göster."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kısayollar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi ya da Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
 
 msgid "_Preferences"
 msgstr "_Tercihler"
@@ -245,9 +289,6 @@ msgstr "Dosyalara eriş ve düzenle"
 
 msgid "_About Files"
 msgstr "Dosyalar _Hakkında"
-
-msgid "Show the version of the program."
-msgstr "Programın sürümünü göster."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -423,9 +464,6 @@ msgstr "Çöp Boşaltılsın Mı?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Çöpteki tüm ögeler kalıcı olarak silinecek"
 
-msgid "Empty _Trash"
-msgstr "Çöpü _Boşalt"
-
 msgid "Emptying Trash"
 msgstr "Çöp Boşaltılıyor"
 
@@ -445,9 +483,62 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Uygulama"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -572,26 +663,6 @@ msgstr "Geçerli Klasörde Ara"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Yeni Pencere"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Pencereyi ya da Sekmeyi Kapat"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Kısayollar"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Yardımı Göster"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çık"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Dosya adları “/” içeremez"

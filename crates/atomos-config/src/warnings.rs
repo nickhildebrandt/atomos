@@ -536,6 +536,17 @@ entries! {
     /// M5.168).
     UNBUILT_OBSERVATION = "unbuilt-observation", Unbuilt, Held(Low), Configuration, None,
         "A service's metrics and dashboards are not observed yet";
+    /// The project's roles, which nothing holds yet: no Identity assigns
+    /// one, and no kind of thing a role permits is built (Q-356, roadmap
+    /// M3.34, M6.10, M7.6, M12.2).
+    UNBUILT_ROLES = "unbuilt-roles", Unbuilt, Held(Low), Configuration, None,
+        "The project's roles give nobody anything yet";
+    /// A person's home a dataset of an encrypted pool holds, which stays
+    /// root's: the dataset is mounted once the pool has its key, after the
+    /// start's rules gave each home to its person, and nothing gives it to
+    /// them after (roadmap M6.39) -- their Secret Service fails.
+    UNBUILT_ENCRYPTED_HOME = "unbuilt-encrypted-home", Unbuilt, Held(Medium), Configuration, None,
+        "A person's home on an encrypted pool stays root's";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,

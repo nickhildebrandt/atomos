@@ -19,12 +19,20 @@
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
+<<<<<<< 0f483eae02
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::desktop::{SERVING, a_desktop_machine, asked_as_said};
 use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, said_when};
+||||||| 9cf6fc58702b
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::desktop::a_desktop_machine;
+=======
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::desktop::{DesktopMachine, a_desktop_machine};
+>>>>>>> caa90019f4
 use super::login::logged_in_as;
 
 /// What starts every line that names a part of the readout.
@@ -49,6 +57,9 @@ pub(crate) struct Seated {
     key: PathBuf,
     /// root's key, which the build made.
     root: PathBuf,
+    /// The proof that the machine's claims were told before the value was
+    /// made, as one of them restarts the session: held, never read.
+    _told: ClaimsTold,
 }
 
 impl Seated {
@@ -180,15 +191,33 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
+<<<<<<< 0f483eae02
     let (machine, port, key) = a_desktop_machine(at);
     let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
     every_claim_it_makes_about_itself(&answered, &[], 30);
+||||||| 9cf6fc58702b
+    let (machine, port, key) = a_desktop_machine(at);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+=======
+    let DesktopMachine {
+        machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(at).session();
+    let said = plain(told.said());
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 30);
+>>>>>>> caa90019f4
     let seated = Seated {
         machine,
         port,
         key,
         root: at.join("keys/ssh-root"),
+        _told: told,
     };
     // ada logs in once sshd listens and logins are let in; her desktop
     // session is in the foreground of seat0 once its compositor serves on

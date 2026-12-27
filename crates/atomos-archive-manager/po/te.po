@@ -82,13 +82,13 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr ""
 
-msgid "_New Archive…"
-msgstr "కొత్త ఆర్కైవ్ (_A)…"
+msgid "_New Archive"
+msgstr "కొత్త ఆర్కైవ్ (_A)"
 
-msgid "_Open…"
+msgid "_Open"
 msgstr "తెరువుము (_O)"
 
-msgid "_Save As…"
+msgid "_Save As"
 msgstr ""
 
 msgid "_Test Integrity"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr ""
 
-msgid "_Open With…"
-msgstr "దీనితో తెరువు...(_O)"
+msgid "_Open With"
+msgstr "దీనితో తెరువు(_O)"
 
 msgid "Open _Item Location"
 msgstr ""
 
-msgid "_Extract…"
-msgstr "పొందు...(_E)"
-
-msgid "_Rename…"
-msgstr "పేరుమార్చు...(_R)"
+msgid "_Rename"
+msgstr "పేరుమార్చు (_R)"
 
 msgid "Main Menu"
 msgstr ""
@@ -171,7 +168,7 @@ msgid "Extract Files"
 msgstr ""
 
 msgctxt "Action"
-msgid "_Extract…"
+msgid "_Extract"
 msgstr ""
 
 msgctxt "Action"
@@ -213,6 +210,41 @@ msgstr ""
 "స్రవంతి, 2005\n"
 "కృష్ణ, 2008-2013\n"
 "Praveen Illa, 2010-12."
+
+msgid "Print version information and exit"
+msgstr "రూపాంతరాన్ని చూపించు"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "కీబోర్డు లఘువులు"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "నిష్క్రమించు"
 
 msgid "_Preferences"
 msgstr ""
@@ -352,9 +384,6 @@ msgstr "ధృవీకరణ అడగకుండానే గమ్య సం
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "పరిక్రియ పూర్తయిందని "
-
-msgid "Show version"
-msgstr "రూపాంతరాన్ని చూపించు"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -541,9 +570,6 @@ msgstr "కొత్త దస్త్రము పేరు (_N):"
 msgid "_New folder name:"
 msgstr "కొత్త సంచయము పేరు (_N):"
 
-msgid "_Rename"
-msgstr "పేరుమార్చు (_R)"
-
 msgid "Save"
 msgstr "భద్రపరచు"
 
@@ -650,26 +676,6 @@ msgstr "సంగ్రహమును తెరువు (_O)"
 
 msgid "Archive not found"
 msgstr "ఆర్కైవ్ కనపడలేదు"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

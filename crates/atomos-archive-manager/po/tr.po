@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Dosya Sayısı"
 
-msgid "_New Archive…"
-msgstr "_Yeni Arşiv…"
+msgid "_New Archive"
+msgstr "_Yeni Arşiv"
 
-msgid "_Open…"
-msgstr "_Aç…"
+msgid "_Open"
+msgstr "_Aç"
 
-msgid "_Save As…"
-msgstr "_Farklı Kaydet…"
+msgid "_Save As"
+msgstr "_Farklı Kaydet"
 
 msgid "_Test Integrity"
 msgstr "Tümlüğü _Sına"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Aç"
 
-msgid "_Open With…"
-msgstr "Birlikte _Aç…"
+msgid "_Open With"
+msgstr "Birlikte _Aç"
 
 msgid "Open _Item Location"
 msgstr "Öge _Konumunu Aç"
 
-msgid "_Extract…"
-msgstr "_Çıkar…"
-
-msgid "_Rename…"
-msgstr "_Yeniden Adlandır…"
+msgid "_Rename"
+msgstr "_Yeniden Adlandır"
 
 msgid "Main Menu"
 msgstr "Ana Menü"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Dosyaları Çıkar"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Çıkar…"
+msgid "_Extract"
+msgstr "_Çıkar"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -213,6 +210,41 @@ msgstr ""
 "Emin Tufan Çetin\n"
 "Barış Çiçek\n"
 "Fatih Ergüven"
+
+msgid "Print version information and exit"
+msgstr "Sürümü göster"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sekmeyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
 
 msgid "_Preferences"
 msgstr ""
@@ -348,9 +380,6 @@ msgstr "Onay almadan hedef klasörü oluştur"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "İşlemin tamamlandığını bildirmek için bildirim sistemini kullan"
-
-msgid "Show version"
-msgstr "Sürümü göster"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -546,9 +575,6 @@ msgstr "_Yeni dosya adı:"
 msgid "_New folder name:"
 msgstr "_Yeni klasör adı:"
 
-msgid "_Rename"
-msgstr "_Yeniden Adlandır"
-
 msgid "Save"
 msgstr "Kaydet"
 
@@ -653,26 +679,6 @@ msgstr "Arşivi _Aç"
 
 msgid "Archive not found"
 msgstr "Arşiv bulunamadı"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yardımı göster"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klavye kısayolları"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Pencereyi kapat"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çık"
 
 msgctxt "shortcut window"
 msgid "Archive"

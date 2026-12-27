@@ -1,0 +1,58 @@
+Window AdwApplicationWindow
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Generic AtomosKitUtilityPane
+          Group AdwMultiLayoutView
+            Generic AdwBottomSheet
+              Generic AdwBin
+                Group AdwLayoutSlot
+                  TextBox GtkEntry "" [named]
+                    None GtkText ""
+              Generic AdwGizmo
+              Generic AdwGizmo
+                Group GtkStack
+                  TabPanel GtkStackPage
+                    Generic AdwGizmo
+                      Group AdwToolbarView
+                        Group AdwLayoutSlot
+                          Region AdwBin [named]
+                            Generic GtkBox
+                              List GtkListBox
+                                ListItem AdwActionRow [named] [described]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "42" [named]
+                                      Label GtkLabel "6 * 7" [named]
+                                ListItem AdwActionRow [named] [described]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "3" [named]
+                                      Label GtkLabel "1 + 2" [named]
+                                ListItem AdwActionRow [named] [described]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "144" [named]
+                                      Label GtkLabel "12 * 12" [named]
+                              Button GtkButton "Clear History" [named]
+                                Label GtkLabel "Clear History" [named]
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                              Group AdwHeaderBar
+                                Generic GtkWindowHandle
+                                  Generic GtkCenterBox
+                                    Generic AdwGizmo
+                                    Generic AdwBin
+                                      Label GtkLabel ""
+                                    Generic AdwGizmo
+                                      Generic GtkBox
+                                        Group AdwSheetControls
+                                          Button GtkButton [named] [described]
+                                            Presentation GtkImage
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                      Generic AdwGizmo
+                  TabPanel GtkStackPage
+                Generic AdwGizmo

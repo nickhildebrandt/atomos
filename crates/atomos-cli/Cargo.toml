@@ -134,8 +134,19 @@ name = "variants"
 harness = false
 name = "vault"
 
+# The pairwise variants booted, a test each, made from their rows as the
+# program runs (atomos_testkit::variants::booted): refused without `qemu`,
+# never run as none.
+[[test]]
+harness = false
+name = "variants_booted"
+required-features = ["qemu"]
+
 [dependencies]
 anyhow = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# which a restore order names its moments by (Q-454).
+atomos-backup-moment = { workspace = true }
 # What `atomos brake` signs, and holds to the project (decision 0097).
 atomos-brake = { workspace = true }
 # How much a cache may keep where nothing says otherwise (Q-213).
@@ -291,10 +302,6 @@ atomos-config = { features = ["recommended"], workspace = true }
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
-# The order statistics a measurement of the desktop is said in, the
-# nearest rank's with their distribution-free intervals: its time from the
-# kernel's start to the compositor serving (measurement 0208).
-atomos-frametrace = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
@@ -321,7 +328,8 @@ atomos-network-plan = { workspace = true }
 atomos-palette = { workspace = true }
 # atomos-peer's judging of a session's processes, held against the same
 # kiosk's records (the DQ-3 spike); and the names of the shell's units it
-# writes, which the desktop's acceptance reads the shell's parts by.
+# writes and of a terminal's unit the Console's host starts, which the
+# desktop's acceptance reads the shell's parts and the Console's shell by.
 atomos-peer = { workspace = true }
 # A Secure Boot signer's certificate and a receiver's pinned one, as their
 # profiles make them (decision 0346).
@@ -334,10 +342,18 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
+<<<<<<< 0f483eae02
 # A person's suite's report read as the test daemon reads it (decision 0277
 # §5): every report `atomos test` writes read back by it, a round trip of
 # the writers and the readers; a development dependency only (§5d rule 3).
 atomos-suite-report = { workspace = true }
+||||||| 9cf6fc58702b
+=======
+# The statistics a measurement of the desktop is said in (decision 0343):
+# its time from the kernel's start to the compositor serving, with each
+# percentile's confidence sequence (measurement 0208).
+atomos-statistics = { workspace = true }
+>>>>>>> caa90019f4
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,
@@ -356,6 +372,10 @@ atomos-yaml = { workspace = true }
 # with gzip as DB-IP packs its own, by Debian's zlib as every gzip the
 # workspace writes is (decision 0039).
 flate2 = { workspace = true }
+# The harness of the `harness = false` target that boots the pairwise
+# variants, a test each, made from their rows as it runs (decision 0104):
+# a development dependency only (§5d rule 3).
+libtest-mimic = { workspace = true }
 # The search of a booted machine's journal, its disk and its system for the
 # secrets of its vault, a substring search over gigabytes: the workspace's
 # own (decision 0205).

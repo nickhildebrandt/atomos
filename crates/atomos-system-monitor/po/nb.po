@@ -144,24 +144,24 @@ msgstr "_Minnekart"
 msgid "_Open Files"
 msgstr "_Åpne filer"
 
-msgid "_Pause…"
-msgstr "_Pause …"
+msgid "_Pause"
+msgstr "_Pause"
 
 msgid "_Resume"
 msgstr "_Gjenoppta"
 
-msgid "_End…"
-msgstr "_Avslutt …"
+msgid "_End"
+msgstr "_Avslutt"
 
-msgid "_Force Stop…"
-msgstr "_Tving stopp …"
+msgid "_Force Stop"
+msgstr "_Tvungen stopp"
 
 msgid "Search processes and users"
 msgstr "Søk etter prosesser og brukere"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Avslutt prosess …"
+msgid "_End Process"
+msgstr "_Avslutt prosess"
 
 msgid "More Actions"
 msgstr "Flere handlinger"
@@ -283,23 +283,14 @@ msgstr[1] "Stopp %d valgte prosesser midlertidig?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Tvungen stopp av prosesser kan resultere i datatap, krasj og systemfeil"
 
-msgid "_Force Stop"
-msgstr "_Tvungen stopp"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Avslutting av prosesser kan resultere i datatap, krasj og systemfeil"
-
-msgid "_End"
-msgstr "_Avslutt"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Stopping av prosesser kan resultere i datatap, krasj og systemfeil"
-
-msgid "_Pause"
-msgstr "_Pause"
 
 msgid "Name"
 msgstr "Navn"
@@ -393,6 +384,41 @@ msgid "translator-credits"
 msgstr ""
 "Kjartan Maraas\n"
 "Torstein Adolf Winterseth"
+
+msgid "Print version information and exit"
+msgstr "Skriv ut versjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Åpne meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
 
 msgid "_Preferences"
 msgstr "_Brukervalg"
@@ -499,9 +525,6 @@ msgstr "Vis aktive prosesser og overvåk systemets tilstand"
 
 msgid "_About System Monitor"
 msgstr "_Om Systemmonitor"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Vis fane med prosesser"
@@ -686,34 +709,6 @@ msgstr "Bytt til prosesser"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Bytt til filsystemer"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Åpne meny"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Brukervalg"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tastatursnarveier"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Lukk vindu"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
 
 msgid "Today %l∶%M %p"
 msgstr "I dag %H.%M"

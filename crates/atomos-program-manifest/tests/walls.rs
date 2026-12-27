@@ -232,9 +232,11 @@ fn session(screen: Screen) -> Session {
 
 #[test]
 fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_baseline() {
-    // Its console the one device it opens, in a `/dev` of its own; a
-    // compositor's render nodes bound in where they are; the person's bus
-    // read-only where it is given (systemd.exec(5), BindPaths=).
+    // A text session's console the one device it opens, in a `/dev` of its
+    // own; a compositor's `/dev` without its console, which its holder
+    // holds (decision 0293, rule 2), its render nodes bound in where they
+    // are; the person's bus read-only where it is given (systemd.exec(5),
+    // BindPaths=).
     let text = ProgramManifest {
         session: Some(session(Screen::Text)),
         ..plain()
@@ -268,8 +270,8 @@ fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_bas
     let expected: Vec<String> = walls
         .reach()
         .into_iter()
-        .chain(session_lines.map(str::to_owned))
         .chain([
+            "PrivateDevices=yes".to_owned(),
             format!("BindPaths={}", nodes.join(" ")),
             "Environment=MESA_SHADER_CACHE_DISABLE=true".to_owned(),
             "BindReadOnlyPaths=-/run/user/1000/bus:/run/kiosk/bus".to_owned(),

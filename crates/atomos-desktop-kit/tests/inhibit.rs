@@ -10,26 +10,23 @@
 //! bus (`session::Services`). GTK asks it for an inhibition synchronously
 //! and gives the cookie back asynchronously, so a drop is awaited seen.
 
-#[path = "common/waiting.rs"]
-mod waiting;
-
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::label::Label;
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Services};
-
-use waiting::awaited;
+use atomos_desktop_testkit::wait::until_undrained;
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Inhibit",
     name: "Inhibit Test",
     summary: "Tests the inhibitor",
-    about: "_About Inhibit Test",
+    about: Label::new("_About Inhibit Test"),
     domain: "atomos-kit-inhibit-test",
     stylesheet: "",
     licence: Licence::Apache20,
@@ -40,13 +37,13 @@ static PROGRAM: Program = Program {
         authors: &["An Author"],
         licence: Licence::Gpl2OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/inhibit-test",
     preferences: None,
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// A program the tests make an app of and never register.
@@ -128,7 +125,7 @@ fn held_and_dropped() {
         let inhibitor = Inhibitor::hold(&application, None::<&gtk::Window>, reason, why);
         assert_eq!(services.held(), [seen(reason, why)]);
         drop(inhibitor);
-        awaited("the session lets it go", || services.held().is_empty());
+        until_undrained("the session lets it go", || services.held().is_empty());
     }
     assert_eq!(services.inhibited().len(), 4);
     assert_eq!(services.uninhibited().len(), 4);
@@ -143,7 +140,7 @@ fn windowed() {
     assert_eq!(services.held(), [seen(Reason::Playing, "Playing")]);
     let cookie = services.cookie();
     drop(inhibitor);
-    awaited("the cookie given back", || {
+    until_undrained("the cookie given back", || {
         services.uninhibited().contains(&cookie)
     });
     assert_eq!(services.held(), []);
@@ -164,7 +161,7 @@ fn unwound() {
         std::panic::resume_unwind(Box::new("the work failed"));
     }));
     assert!(unwinding.is_err());
-    awaited("the session lets it go past the panic", || {
+    until_undrained("the session lets it go past the panic", || {
         services.held().is_empty()
     });
 }
@@ -189,7 +186,7 @@ fn refused() {
     let after = Inhibitor::hold(&application, None::<&gtk::Window>, Reason::Writing, "After");
     let cookie = services.cookie();
     drop(after);
-    awaited("the later cookie given back", || {
+    until_undrained("the later cookie given back", || {
         !services.uninhibited().is_empty()
     });
     assert_eq!(services.uninhibited(), [cookie]);
@@ -229,5 +226,5 @@ fn weakly() {
         "the inhibitor holds its application"
     );
     drop(inhibitor);
-    awaited("the session lets it go", || services.held().is_empty());
+    until_undrained("the session lets it go", || services.held().is_empty());
 }

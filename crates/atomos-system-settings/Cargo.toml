@@ -13,8 +13,12 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 data = ["entry", "icons", "schema", "catalogue"]
+# Taken by every desktop whatever applications it chooses: how a person
+# sets the machine up.
+desktop = true
 domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
+<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -28,7 +32,16 @@ libraries = [
     "libpango-1.0.so.0",
 ]
 needs = ["atomos-picture-loader"]
+||||||| 9cf6fc58702b
+needs = ["atomos-picture-loader"]
+=======
+needs = ["atomos-picture-loader", "atomos-power"]
+>>>>>>> caa90019f4
 role = "app"
+# The services its pages ask, which no image carries yet, each with the
+# roadmap row that lays it: the atomos Network Manager and the settings
+# daemon's Bluetooth.
+waits = { atomos-network-manager = "M21.27", atomos-settingsd = "M22.72" }
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -83,9 +96,6 @@ atomos-system-settings-model = { workspace = true }
 # and the Network Manager's interfaces, spoken over GIO's sockets on the
 # main loop (the rulebook, R12.1).
 atomos-varlink = { workspace = true }
-# The version and commit `--version` prints and About shows (decision
-# 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 # The opened picture and XKB's list read as streams on the main loop.
 gio-unix = { workspace = true }
@@ -108,6 +118,9 @@ atomos-picture-loader = { workspace = true }
 # The PNGs of the colour types GDK does not write -- a palette, grey of
 # four bits -- framed by the one framing writer, for the pixel oracle.
 atomos-png = { workspace = true }
+# The power service's own place, which the power page's is held to
+# (decision 0202).
+atomos-power = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests' services listen in (§5d rule 31).

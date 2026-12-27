@@ -61,6 +61,7 @@
 //! machine could not be reached or the measure was invalid: run it again.
 
 pub mod capture;
+pub mod combined;
 pub mod compare;
 pub mod record;
 pub mod remote;
@@ -112,11 +113,11 @@ commands:
                      a figure one trend lacks is said not comparable
   help               this
 
-claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
-        overview, window-switcher, lid, camera, sound, wifi, idle-lit, idle-blanked,
-        attack-surface, app-memory (each app's memory alone on the GPU against its
-        budget, --samples: the most starts of each app cold and warm, 15 to 45), and
-        rollback, which judges a trial reboot --rollback left on the machine and
+claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
+        touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, idle-lit,
+        idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
+        against its budget, --samples: the most starts of each app cold and warm, 15 to
+        45), and rollback, which judges a trial reboot --rollback left on the machine and
         takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
@@ -141,12 +142,13 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 18] = [
+pub const CLAIMS: [&str; 19] = [
     "suspend",
     "power",
     "thermal",
     "gpu",
     "renderer",
+    "cursor-plane",
     "pointer-latency",
     "touchpad-latency",
     "overview",
@@ -326,10 +328,12 @@ impl Numbers {
 
     /// How long a claim given these numbers may run: ten minutes, and
     /// each cycle its seconds and a minute more, and two seconds a
-    /// sample -- an hour of suspend cycles is given its hour. A number not
-    /// given counts as the most any claim of the harness takes by default:
-    /// three cycles of sixty seconds (the suspend claim's). Counted
-    /// saturating, so that no number overflows it.
+    /// sample -- an hour of suspend cycles is given its hour. Cycles and
+    /// seconds not given count as the most any claim of the harness takes
+    /// by default: three cycles of sixty seconds (the suspend claim's).
+    /// Samples not given count as none: the latency claims' default most,
+    /// 1,000 motions, takes about a minute, well within the ten minutes.
+    /// Counted saturating, so that no number overflows it.
     #[must_use]
     pub fn within(&self) -> Duration {
         let cycles = u64::from(self.cycles.unwrap_or(3));
@@ -440,7 +444,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -812,6 +816,23 @@ pub enum Fault {
         #[source]
         source: std::io::Error,
     },
+    /// The trend file could not be read, to combine a claim's runs.
+    #[error("the trend {} could not be read", path.display())]
+    TrendUnread {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A line of the trend file is no row.
+    #[error("line {line} of the trend {} is no row", path.display())]
+    TrendMalformed {
+        /// The file.
+        path: PathBuf,
+        /// The line, from one.
+        line: usize,
+    },
 }
 
 impl Fault {
@@ -993,7 +1014,10 @@ fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
 /// The unit of `remote` looked at with fresh connections as `looks` say
 /// until it ended: the program's own status. A machine that does not
 /// answer -- asleep, its link coming back -- is looked at again; one that
-/// answers with another host key is not the machine.
+/// answers with another host key is not the machine. Its `within` bounds
+/// the wait and never judges the claim: a unit seen ended gives its status
+/// however late the look, and one not seen ended by then is
+/// [`Fault::Overdue`], to be run again.
 fn waited(remote: &Remote, unit: &str, started: Instant, looks: Looks) -> Result<i32, Fault> {
     // A resting claim's machine is first looked at once its rest has
     // passed, since a look over ssh would wake what the claim measures at
@@ -1174,10 +1198,17 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
         }
     };
     let record = &row.record;
+    let runs = match earlier_runs(&path, &row) {
+        Ok(runs) => runs,
+        Err(fault) => {
+            output.error(&atomos_error::said(&fault));
+            return fault.status();
+        }
+    };
     let outcome = match record.verdict {
         Verdict::Held | Verdict::Recorded => Outcome::Held,
         Verdict::Failed => Outcome::Failed,
-        Verdict::Unmet | Verdict::Invalid => Outcome::Unchecked,
+        Verdict::Unmet | Verdict::Invalid | Verdict::Undecided => Outcome::Unchecked,
     };
     output.outcome(
         outcome,
@@ -1201,7 +1232,61 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
             ));
             1
         }
-        _ => record.verdict.status(),
+        _ => runs.map_or_else(
+            || record.verdict.status(),
+            |runs| combined_status(&runs, output),
+        ),
+    }
+}
+
+/// `row`'s claim's runs on its machine and image, read from the trend at
+/// `path` before `row` is kept in it, combined with `row`'s; none where
+/// `row` keeps no evidence to combine.
+fn earlier_runs(path: &Path, row: &Row) -> Result<Option<atomos_statistics::Runs>, Fault> {
+    if combined::evidence(&row.record).is_none() {
+        return Ok(None);
+    }
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(Fault::TrendUnread {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let earlier = combined::rows(&text).map_err(|line| Fault::TrendMalformed {
+        path: path.to_path_buf(),
+        line,
+    })?;
+    Ok(combined::combined(&earlier, row))
+}
+
+/// What the claim's `runs` combined decided, said: the status the run ends
+/// with -- 0 within its budget, 1 above it, and 75 undecided, to be run
+/// again, its evidence kept for the next.
+fn combined_status(runs: &atomos_statistics::Runs, output: &Output) -> u8 {
+    let count = runs.count();
+    match (runs.decided(), runs.decided_at()) {
+        (Some(atomos_statistics::Standing::Within), Some(at)) => {
+            output.note(&format!(
+                "its runs on this machine and image, {count}, decided it within its budget at run {at}, at 95 % confidence (decision 0343)"
+            ));
+            0
+        }
+        (Some(_), Some(at)) => {
+            output.note(&format!(
+                "its runs on this machine and image, {count}, decided it above its budget at run {at}, at 95 % confidence (decision 0343)"
+            ));
+            1
+        }
+        _ => {
+            output.note(&format!(
+                "its runs on this machine and image, {count}, decide its budget neither way: undecided, to be run again, this run's evidence kept for the next (decision 0343)"
+            ));
+            AGAIN
+        }
     }
 }
 
@@ -1274,11 +1359,35 @@ const fn joined(verdict: Verdict, judged: Verdict) -> Verdict {
 }
 
 /// The machine of `reboot` waited for until it answers in another boot
-/// than `before`, within its time: its identity then.
-fn returned(reboot: &Reboot, before: &Identity, started: Instant) -> Result<Identity, Fault> {
+/// than `before`, within its time of `started`: its identity then, and how
+/// long after `started` its answer came. It is back in time by the moment
+/// its answer came, never by when the look that heard it began
+/// (REQ-CI-785): an answer that came past its time, however soon its look
+/// began, is not back within it -- a close case, a machine back just
+/// before its time but heard only after it, goes against the claim, as a
+/// program's end does ([`crate::process::Started::overran`]).
+fn returned(
+    reboot: &Reboot,
+    before: &Identity,
+    started: Instant,
+) -> Result<(Identity, Duration), Fault> {
     loop {
         match identity(&reboot.remote, LOOK, LOOK_WITHIN) {
-            Ok(after) if after.boot != before.boot => return Ok(after),
+            Ok(after) if after.boot != before.boot => {
+                let back = started.elapsed();
+                if back > reboot.within {
+                    return Err(Fault::Unreachable {
+                        machine: reboot.remote.destination.clone(),
+                        said: format!(
+                            "it did not come back in another boot within {} s: it answered in \
+                             one only after {} ms",
+                            reboot.within.as_secs(),
+                            back.as_millis()
+                        ),
+                    });
+                }
+                return Ok((after, back));
+            }
             Ok(_) => {}
             Err(fault) if lost(&fault) => {}
             Err(fault) => return Err(fault),
@@ -1441,14 +1550,13 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
     // whether it went is what the next boot's identity says.
     let _ = remote.ssh(CONNECT, &["systemctl", "reboot"]).output(STEP);
     evidence.push(format!("{did}: {}", reboot.reason));
-    let after = match returned(reboot, &before, started) {
-        Ok(after) => after,
+    let (after, back) = match returned(reboot, &before, started) {
+        Ok(returned) => returned,
         Err(fault) => {
             let record = not_back(reboot, &before, &kept, &fault, evidence);
             return Ok(row(record, before.boot, before.image));
         }
     };
-    let back = started.elapsed();
     evidence.push(format!(
         "back in boot {} after {} ms, with the host key it is known by",
         after.boot,
@@ -1604,6 +1712,82 @@ mod tests {
             destination: "root@192.0.2.7".to_owned(),
             known_hosts: None,
         }
+    }
+
+    /// A row of a latency claim on `image`, undecided, keeping the
+    /// evidence `against_within` and `against_above`.
+    fn latency_row(image: &str, against_within: i64, against_above: i64) -> super::Row {
+        use super::record::{Measure, Record, Unit, Verdict};
+        let measure = |name: &str, value| Measure {
+            name: name.to_owned(),
+            value,
+            unit: Unit::PerMille,
+        };
+        super::Row {
+            time: "2026-12-24T17:00:00Z".to_owned(),
+            machine: "root@192.0.2.7".to_owned(),
+            boot: "boot".to_owned(),
+            image: Some(image.to_owned()),
+            harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
+            status: Some(75),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+                .to_owned(),
+            record: Record {
+                claim: "pointer-latency".to_owned(),
+                requirements: Vec::new(),
+                verdict: Verdict::Undecided,
+                measures: vec![
+                    measure(super::combined::EVIDENCE_AGAINST_WITHIN, against_within),
+                    measure(super::combined::EVIDENCE_AGAINST_ABOVE, against_above),
+                ],
+                evidence: Vec::new(),
+            },
+        }
+    }
+
+    /// Verifies: REQ-CI-661. Technique: scenario (a first run, a second
+    /// on the same image, one on another, a trend that does not read).
+    /// Oracle: specification -- an undecided run ends 75, to be run again;
+    /// its evidence and the run's before it on the image decide together;
+    /// a broken trend is said, not read in part.
+    #[test]
+    fn a_claim_s_runs_kept_in_the_trend_are_combined_on_their_image() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let trend = directory.path().join("trend.jsonl");
+        let output = atomos_output::Output::new(false);
+        let keep = |row: super::Row| super::kept(row, Some(&trend), "192.0.2.7", &output);
+        assert_eq!(keep(latency_row("aaaa", -500, 2_000)), 75);
+        assert_eq!(keep(latency_row("bbbb", -500, 2_000)), 75);
+        assert_eq!(keep(latency_row("aaaa", -500, 2_000)), 0);
+        assert_eq!(keep(latency_row("bbbb", 5_000, -4_000)), 1);
+        let rows = std::fs::read_to_string(&trend).expect("the trend");
+        assert_eq!(rows.lines().count(), 4);
+        std::fs::write(&trend, "not a row\n").expect("written");
+        assert_eq!(keep(latency_row("aaaa", 0, 0)), 1);
+        assert_eq!(
+            std::fs::read_to_string(&trend).expect("the trend"),
+            "not a row\n",
+            "nothing kept over a trend that does not read"
+        );
+        assert_eq!(
+            Fault::TrendMalformed {
+                path: trend.clone(),
+                line: 1
+            }
+            .to_string(),
+            format!("line 1 of the trend {} is no row", trend.display())
+        );
+        let unreadable = directory.path().join("a-directory");
+        std::fs::create_dir(&unreadable).expect("made");
+        assert_eq!(
+            super::kept(
+                latency_row("aaaa", 0, 0),
+                Some(&unreadable),
+                "192.0.2.7",
+                &output
+            ),
+            1
+        );
     }
 
     #[test]

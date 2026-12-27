@@ -19,12 +19,12 @@ use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
-use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
+use atomos_testkit::retained::Memcheck;
+use atomos_testkit::retained::descriptors::{self, Descriptor};
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::wire;
@@ -32,8 +32,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{Keeping, LogindStandIn, system_bus};
 use common::manager::{manager, stop_as_the_test};
-
-const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
+use common::program::{Killed, PROGRAM, Started, line_waits, next_line, started_on};
 
 /// A bus nobody serves, system or session, the testkit's closed address:
 /// no test reaches the machine's own.
@@ -72,6 +71,49 @@ fn ended_with_error(run: Run) -> (Option<i32>, String) {
 /// As [`refused_on`], on a system bus nobody serves.
 fn refused(arguments: &[&str]) -> (Option<i32>, String) {
     refused_on(NO_BUS, arguments)
+}
+
+#[test]
+fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
+    // Decision 0293, rule 2: Valgrind's memcheck answers `seccomp(2)` with
+    // `ENOSYS`, as a kernel would that refused the filter. Asked for a
+    // device's screen, the program ends on it and says why -- its first
+    // line and its only one, so no library said anything before it -- with
+    // no descriptor of its own open at its end: nothing was opened before
+    // the filter, the console least of all. memcheck names each descriptor
+    // open at the end, beyond the three standard ones, with the stack that
+    // opened it, or as inherited from the parent: those a runner of the
+    // tests hands down without close-on-exec are not the program's, and
+    // are passed over. Headless,
+    // where there is no console to guard, it serves under memcheck all the
+    // same (`tests/retained.rs`).
+    let memcheck = Memcheck::new().expect("the instrument");
+    let output = memcheck
+        .run(PROGRAM)
+        .args(["--device", "/nonexistent/atomos-compositor/card0"])
+        .env("RUNTIME_DIRECTORY", NO_RUNTIME)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
+        .env("XDG_SESSION_ID", "31")
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&output.stderr);
+    let log = memcheck.said();
+    assert_eq!(output.status.code(), Some(1), "{said}{log}");
+    assert_eq!(
+        said,
+        "<3>the kernel refused the filter against switching the consoles: Function not \
+         implemented (os error 38)\n"
+    );
+    // Read as memcheck's answers to the instrument are read: one way of
+    // judging descriptors (`atomos_testkit::retained::descriptors::read`).
+    let listed = descriptors::read(&log)
+        .unwrap_or_else(|error| panic!("{}: {log}", atomos_error::said(&error)));
+    let opened: Vec<&Descriptor> = listed
+        .iter()
+        .filter(|descriptor| !descriptor.inherited)
+        .collect();
+    assert_eq!(opened, Vec::<&Descriptor>::new(), "{log}");
 }
 
 #[test]
@@ -267,6 +309,7 @@ fn a_runtime_directory_that_is_not_there_is_said_by_its_path() {
     );
 }
 
+<<<<<<< 0f483eae02
 /// The program started headless in a runtime directory of its own.
 struct Started {
     child: Killed,
@@ -293,6 +336,36 @@ impl Drop for Killed {
     }
 }
 
+||||||| 9cf6fc58702b
+/// The program started headless in a runtime directory of its own.
+struct Started {
+    child: Killed,
+    runtime: tempfile::TempDir,
+    /// The socket's name, as its serving line says it.
+    name: String,
+    /// Its serving line.
+    serving: String,
+    /// The lines it said before it.
+    before: String,
+    /// The lines it says after it.
+    lines: BufReader<ChildStderr>,
+}
+
+/// A child that is killed and waited for when it goes, unless it was
+/// waited for before: a test that fails leaves no program behind, holding
+/// the test's output open.
+struct Killed(std::process::Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        // A child already waited for is not signalled again.
+        let _killed = self.0.kill();
+        let _waited = self.0.wait();
+    }
+}
+
+=======
+>>>>>>> caa90019f4
 fn started() -> Started {
     started_with(&[])
 }
@@ -301,49 +374,6 @@ fn started() -> Started {
 /// [`started_on`], with no argument after `--headless`.
 fn started_with(variables: &[(&str, &OsStr)]) -> Started {
     started_on(&[], variables)
-}
-
-/// The program started headless with `arguments` after `--headless`, in
-/// the runtime directory systemd names for it, its environment's
-/// `variables` set: no session's bus but one `--bus` names among
-/// `arguments`, so that no test reaches the machine's.
-fn started_on(arguments: &[&OsStr], variables: &[(&str, &OsStr)]) -> Started {
-    // Shallow (§5d rule 31): the program binds its display's socket by its
-    // path in the runtime directory.
-    let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
-    let mut child = atomos_testkit::run::command(PROGRAM)
-        .arg("--headless")
-        .args(arguments)
-        .env("RUNTIME_DIRECTORY", runtime.path())
-        .envs(variables.iter().copied())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the program started");
-    let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
-    // Mesa may say lines of its own first.
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let mut said = String::new();
-    let mut before = String::new();
-    let serving = loop {
-        let line = next_line(&mut lines, &mut said, deadline, "<6>serving ");
-        if line.starts_with("<6>serving ") {
-            break line;
-        }
-        before.push_str(&line);
-    };
-    let name = serving
-        .strip_prefix("<6>serving ")
-        .and_then(|rest| rest.split(' ').next())
-        .unwrap_or_default()
-        .to_owned();
-    Started {
-        child: Killed(child),
-        runtime,
-        name,
-        serving: serving.trim_end().to_owned(),
-        before,
-        lines,
-    }
 }
 
 /// Sends SIGTERM to the program and waits for its end: whether it
@@ -473,13 +503,20 @@ fn the_headless_program_serves_until_sigterm_and_removes_its_socket() {
     queue.roundtrip(&mut ()).expect("a round trip");
     let (succeeded, said, runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    // Its last word is its frame statistics.
+    // Its last words are its frame statistics, then its output's frame
+    // record (roadmap M7.75): the first frame was drawn, and the program
+    // stopped before it was shown.
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines.len(), 3, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGTERM asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
     assert!(
         lines[1].contains(" late; 0 checked against them drawn whole, 0 differing; drawing p50 "),
+        "{said}"
+    );
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in ")
+            && lines[2].ends_with("; no drop"),
         "{said}"
     );
     assert!(runtime.path().exists());
@@ -567,11 +604,16 @@ fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     signalled(&program, Signal::HUP);
     let (succeeded, said, runtime) = its_end(program);
     assert!(succeeded, "{said}");
-    // Stopped as SIGTERM stops it: its last word is its frame statistics.
+    // Stopped as SIGTERM stops it: its last words are its frame
+    // statistics and its output's frame record.
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines.len(), 3, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGHUP asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        "{said}"
+    );
     assert!(
         !runtime.path().join("wayland-1").exists(),
         "the socket is removed"
@@ -681,27 +723,6 @@ fn said_to_the_line_with(lines: &mut BufReader<ChildStderr>, words: &str) -> Str
     said
 }
 
-/// The program's next line, with its end: waited for until `deadline` at
-/// most, as the line that says `awaited` is, and the test failed past it,
-/// showing `said` -- what it said while it was awaited, to which the line
-/// is added. The program writes each of its lines whole, in one `write(2)`.
-fn next_line<R: Read + AsFd>(
-    lines: &mut BufReader<R>,
-    said: &mut String,
-    deadline: Instant,
-    awaited: &str,
-) -> String {
-    assert!(
-        line_waits(lines, deadline),
-        "{awaited:?} not said in time: {said}"
-    );
-    let mut line = String::new();
-    let read = lines.read_line(&mut line).expect("its lines");
-    assert!(read > 0, "it ended before it said {awaited:?}: {said}");
-    said.push_str(&line);
-    line
-}
-
 /// What is said on `lines` up to the pipe's end, which comes once every
 /// process that holds its other end let go of it -- the program, and any
 /// it started that outlived it -- by `deadline` at most, and the test
@@ -717,17 +738,6 @@ fn said_to_the_end<R: Read + AsFd>(lines: &mut BufReader<R>, deadline: Instant) 
             return said;
         }
     }
-}
-
-/// Whether a line, or the pipe's end, waits on `lines` by `deadline`: at
-/// once where a whole line is in the reader's buffer already.
-fn line_waits<R: Read + AsFd>(lines: &BufReader<R>, deadline: Instant) -> bool {
-    if lines.buffer().contains(&b'\n') {
-        return true;
-    }
-    let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
-    let mut polled = [PollFd::new(lines.get_ref(), PollFlags::IN)];
-    poll(&mut polled, Some(&left)).expect("its lines waited for") > 0
 }
 
 #[test]
@@ -939,8 +949,8 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     assert!(succeeded, "{said}");
     // Ended by the deadline of one dispatch, or -- where a loaded machine
     // let its socket run empty between dispatches -- by its window; each
-    // line names the client, the budget, and what of the time measured
-    // was its own.
+    // line names the client, the budget, what of the time measured was its
+    // own, and the kind of request its time went to most.
     let ended = format!(
         "<4>the client of process {} was disconnected: ",
         this_process()
@@ -951,9 +961,24 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
                 && line.contains("past the 250 ms one dispatch may use; of the ")
                 || line.contains("its dispatches kept the compositor for ")
                     && line.contains("past the 250 ms a client may use in that time; of the "))
-            && line.contains(" ms were its own work and ")),
+            && line.contains(" ms were its own work and ")
+            && line.contains(" ms accounted, wl_surface.set_opaque_region took ")),
         "{said}"
     );
+    // A dispatch ended at its deadline held the compositor past its part
+    // of the processor: said as a notice, with what its time went to.
+    let held = format!(
+        "<5>a dispatch of the client of process {} held the compositor for ",
+        this_process()
+    );
+    if said.contains("one dispatch of its requests kept the compositor for ") {
+        assert!(
+            said.lines()
+                .any(|line| line.starts_with(&held)
+                    && line.contains(": wl_surface.set_opaque_region x")),
+            "{said}"
+        );
+    }
 }
 
 #[test]
@@ -1333,10 +1358,14 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     // with it, and says why her graphical session goes on.
     assert!(stopping.elapsed() < ending::ENDING, "{said}");
     let lines: Vec<&str> = said.lines().collect();
-    assert_eq!(lines.len(), 3, "{said}");
+    assert_eq!(lines.len(), 4, "{said}");
     assert_eq!(lines[0], "<5>stopping, as SIGINT asked");
     assert!(lines[1].starts_with("<6>frames: "), "{said}");
-    assert_eq!(lines[2], format!("<6>{}", ending::NESTED));
+    assert!(
+        lines[2].starts_with("<6>[frames-presented] HEADLESS-1 in "),
+        "{said}"
+    );
+    assert_eq!(lines[3], format!("<6>{}", ending::NESTED));
     assert!(!socket.exists(), "the socket is still there");
     // Her manager was asked nothing by it: the first call it had is the
     // test's own, made once the program had ended.

@@ -11,21 +11,21 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
-use atomos_desktop_kit::{about, window_state};
+use atomos_desktop_kit::{about, program, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::preferences::{self, Preferences};
 use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, AudioQuality, keys as setting};
-use atomos_sound_recorder::window::{self, Window};
+use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::profile::Profile;
 
 use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
 use super::{
-    TONE, act, descendants, fresh_settings, golden, names, part, places, registered, said, scratch,
-    settled, three, until,
+    TONE, act, descendants, drained, fresh_settings, golden, names, part, places, registered, said,
+    scratch, three, until,
 };
 
 /// The tests of this module.
@@ -173,7 +173,7 @@ pub(crate) fn narrowest(window: &Window, topic: &str) {
         Vec::<String>::new(),
         "{topic}"
     );
-    settled();
+    drained();
     compact_header(window, topic);
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "narrowest.png"))
@@ -272,7 +272,7 @@ fn pressed(window: &Window, key: &str) -> bool {
         .action()
         .unwrap_or_else(|| panic!("{key} does nothing"));
     let taken = action.activate(gtk::ShortcutActionFlags::EXCLUSIVE, window, None);
-    settled();
+    drained();
     taken
 }
 
@@ -336,7 +336,7 @@ fn preferences_chosen() {
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     registered().activate_action("preferences", None);
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .and_downcast::<Preferences>()
@@ -387,12 +387,12 @@ fn preferences_chosen() {
     settings
         .set_string(setting::AUDIO_PROFILE, "mp3")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(format.selected(), 3, "MP3");
     assert!(quality.is_sensitive());
     format.set_selected(1);
     dialog.close();
-    settled();
+    drained();
     started(&window);
     act(&window, "recorder.stop", None);
     kept(&window);
@@ -408,24 +408,25 @@ fn preferences_elsewhere() {
     let other = gtk::Window::new();
     let before = gtk::Window::list_toplevels().len();
     preferences::present(&other);
-    settled();
+    drained();
     assert_eq!(gtk::Window::list_toplevels().len(), before);
     other.destroy();
 }
 
 /// The size a window closed in is the next one's, and a maximised one is
-/// maximised again; a schema without the keys leaves a window its own size.
+/// maximised again, in the settings the kit keeps them in; a schema without
+/// the keys leaves a window its template's size.
 fn remembered() {
     let settings = fresh_settings();
+    program::set_settings(&registered(), &settings);
     let root = scratch("remembered-");
     let places = places(root.path());
     let first = Window::new(&registered(), &settings, &places, TONE);
-    window::remembered(&first, &settings);
     assert_eq!(first.default_size(), (780, 480), "the template's size");
     first.set_default_size(620, 410);
     picture::presented(&first).unwrap_or_else(|error| panic!("{}", said(&error)));
     first.close();
-    settled();
+    drained();
     assert_eq!(
         (
             settings.int(window_state::WIDTH),
@@ -438,22 +439,20 @@ fn remembered() {
         .set_boolean(window_state::MAXIMIZED, true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let second = Window::new(&registered(), &settings, &places, TONE);
-    window::remembered(&second, &settings);
     assert_eq!(second.default_size(), (620, 410));
     picture::presented(&second).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("a window remembered maximised is maximised", || {
         second.is_maximized()
     });
     second.destroy();
-    let plain = gtk::Window::new();
-    let before = plain.default_size();
-    window::remembered(
-        &plain,
+    program::set_settings(
+        &registered(),
         &gio::Settings::new("org.gnome.desktop.a11y.interface"),
     );
-    assert_eq!(plain.default_size(), before);
+    let plain = Window::new(&registered(), &settings, &places, TONE);
+    assert_eq!(plain.default_size(), (780, 480), "the template's size");
     plain.destroy();
-    fresh_settings();
+    program::set_settings(&registered(), &fresh_settings());
 }
 
 /// The about dialog's legal section of upstream says its copyright as
@@ -463,7 +462,7 @@ fn about_upstream() {
     let window = super::window(&places(root.path()));
     let dialog = about::dialog(&PROGRAM);
     dialog.present(Some(&window));
-    settled();
+    drained();
     let texts: Vec<String> = descendants(dialog.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
@@ -476,6 +475,6 @@ fn about_upstream() {
         "{texts:?}"
     );
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }

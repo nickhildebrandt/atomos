@@ -9,8 +9,9 @@ not respond (roadmap M22.283). Ported from gnome-shell main (commit
 `9f080c59`), checked against 48.7 as Debian 13 ships it; the clock's
 formats from gnome-desktop 44.1's `GnomeWallClock`. The quick settings
 and the system menu are ported from gnome-shell main at `119761e` (roadmap
-M22.12's quick-settings slice, its first part, section 3b). The
-notification list is a later slice.
+M22.12's quick-settings slice, its first part, section 3b), the volume
+from `js/ui/status/volume.js` at gnome-shell main (the slice's second
+part, section 3b). The notification list is a later slice.
 
 ## 1. Architecture map
 
@@ -28,9 +29,11 @@ protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`),
 whose global the compositor offers only to a connection whose process
 runs in that unit, in that slice (`atomos-compositor`'s `shell::grant`, by
 `atomos-peer`); the private protocol tells the
-desktop -- windows, focus, workspaces, slots, the overview's and the
-switcher's state, the window the close dialog is shown over -- and carries
-the shell's requests back.
+desktop -- windows, focus, workspaces, the overview's and the switcher's
+state, the window the close dialog is shown over, and the windows whose
+captions the overview shows with their slots' widths (`captions`) -- and
+carries the shell's requests back, the overview's captions among them
+(`set_caption`).
 
 | Upstream | Here |
 |---|---|
@@ -40,20 +43,21 @@ the shell's requests back.
 | `js/ui/calendar.js` `Calendar` | `atomos-shell-model::calendar`, the `calendar` ViewModel, cells in `GtkFlowBox`es |
 | gnome-desktop `GnomeWallClock` | `atomos-shell-model::clock`, `wall_clock` (a `timerfd` on `CLOCK_REALTIME` with `TFD_TIMER_CANCEL_ON_SET`, a file monitor on `/etc/localtime`) |
 | `js/ui/overviewControls.js`, `workspacesView.js` | `overview` (template `overview.ui`): the window is transparent and takes input only where its widgets are; the windows themselves are the compositor's, laid into the area the overview sends (`set_overview_areas`) |
-| `js/ui/windowPreview.js` | the captions: the app's icon and the title under each slot the compositor tells, overlapping by 0.7 of the icon as upstream |
+| `js/ui/windowPreview.js` | the captions: for each window the compositor says the overview shows (`captions`: the workspace shown's, and one asked to close from it while it fades, from the opening until the leaving has ended, none while it is closed), the overview draws its app icon and title (`caption`, at the display's scale, the title no wider than the window's slot) into two surfaces of its own and hands them to the compositor once (`set_caption`), letting them go when the window is shown no more, so that nothing is drawn for a window nobody sees in it; the compositor draws them with the window at every frame of its motion -- the icon across the window's bottom edge by 0.7 of its 64 pixels, grown with the overview's passage as `_updateIconScale`; the title 6 pixels under it on the highlighted window alone, faded in as `showOverlay`, above the shell and whole on the output (the owner, 2026-12-24 14:50) |
 | `js/ui/search.js`, the app provider | `State::search`: `g_desktop_app_info_search`, eight results, started as the dock's apps are |
 | `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
 | (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.Shell.DateMenu1`), each zone's time drawn by the shell |
 | (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.Shell.LiveItems1`), each a menu of its app's buttons |
 | `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-activation` (decision 0239), the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
-| `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
+| `js/ui/dash.js` (not `appFavorites.js`) | `atomos-shell-model::dock`: every app by its name, folded as the search folds it (the atomos Desktop has no app grid), then running windows without an entry -- a fixed order, which the person neither changes nor pins to (the owner, 2026-12-24 14:50); the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
 | `js/ui/switcherPopup.js`, `altTab.js` | `switcher` (template `switcher.ui`): the entries and the choice are the compositor's, which owns the keyboard; the window never takes the focus |
 | `js/ui/quickSettings.js` `QuickSettingsMenu`, `QuickSettingsLayout`, `QuickToggle`, `QuickSlider`, `QuickToggleMenu` | `quick_settings_menu` (template `quick_settings_menu.ui`): the grid's rows from `atomos-shell-model::quick_settings::rows`, a submenu a `GtkRevealer` under its row, one open at a time (`quick_settings::submenu`) |
 | `js/ui/quickSettings.js` `QuickMenuToggle`, `status/system.js` `ShutdownItem` | `quick_menu_toggle`: a toggle and the arrow that opens its menu, or, with no action, an item that opens its menu itself (the power menu's) |
 | `js/ui/panel.js` `QuickSettings`, `SystemIndicator` | the panel's `quick_settings` `GtkMenuButton` with its indicators, its popover made at the first opening (R16.2) |
 | `js/ui/status/system.js`, `js/misc/systemActions.js` | `quick_settings` (the `ViewModel`): the battery and the power menu's owners on the buses; `atomos-shell-model::quick_settings` (`Availability`, `Action`, `PowerMenu`, `battery_icon`, `power_icon`) |
 | `js/ui/status/brightness.js`, `js/misc/brightnessManager.js` | the slider on the settings daemon's `Brightness`, `StepUp` and `StepDown` (decision 0215) |
+| `js/ui/status/volume.js` `OutputStreamSlider`, `InputStreamSlider`, `StreamSlider`, `Indicator` | the output's and the input's sliders with their devices' menus on the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215 amended 2026-12-24); `atomos-shell-model::quick_settings` (`Sound`, `Stream`, `Direction`, `level_icon`, `scrolled`); the top bar's volume icon |
 | `js/ui/status/doNotDisturb.js` (a GSettings key) | the notification daemon's `SetDoNotDisturb` and `StateChanged` (`atomos-shell-model::quick_settings::Toggle`) |
 | `js/ui/closeDialog.js` `CloseDialog`, Mutter's `meta_window_check_alive` | `close_dialog` (template `close_dialog.ui`): a component of its own, shown over the window the compositor names (`close_dialog`); the ping, its bound, the darkening and Force Quit's signal are the compositor's (`compositor.md`, "A client that stops answering") |
 | `data/theme/gnome-shell-sass/` | `data/style.css`, the dark variant's values, each rule citing its file and line |
@@ -73,8 +77,9 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   than 0 or 1 is a broken protocol. A broken group ends the component,
   which its unit starts again; a component going on would show a
   desktop that is not so.
-- Window 0 is ignored, a slot of an unknown window is ignored, an empty
-  slot removes it; strings are cut at a character boundary.
+- Window 0 is ignored; strings are cut at a character boundary. A
+  caption of a window the compositor does not know is ignored; a caption's
+  surface that has a role already is a broken protocol.
 - The connection is the compositor's socket `WAYLAND_DISPLAY` names, made
   before GTK opens anything and closed on `exec`; the compositor grants it
   the part's role by the unit of the process that connected
@@ -100,7 +105,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   and weather, asked as the menu opens; a zone's time drawn by the shell in
   the person's 12- or 24-hour format.
 - The overview: the search entry, the workspace strip, the middle area
-  (the compositor's windows with their captions, or the results while
+  (the compositor's windows with the captions it draws, or the results while
   searching -- the apps, then each provider's section, its icon and name
   over five results, in the providers' order --, or "No results"), the
   dock. Escape clears the search, then
@@ -189,11 +194,11 @@ gnome-shell's order.
   count (noted at both rows, 2026-12-25). A later row adds its toggle or
   slider as a variant, and the compiler then asks for its arm in
   `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
-  and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the volume's
-  sliders (the second part), the network and airplane mode (the third),
-  the power profile (M12.51), Bluetooth (M22.20) and the location
-  (M12.67). Keep awake (M12.41) is the first such toggle: `Item::KeepAwake`
-  after Do Not Disturb, the power profile's place before it.
+  and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the network and
+  airplane mode (the third part), the power profile (M12.51), Bluetooth
+  (M22.20) and the location (M12.67). Keep awake (M12.41) is the first
+  such toggle: `Item::KeepAwake` after Do Not Disturb, the power profile's
+  place before it.
 - **Keep awake** (M12.41; the owner, 2026-12-20; new in the port, GNOME's
   Caffeine extension as a quick toggle) is the person's own, not an
   owner's: the `ViewModel` holds one inhibition of the kit's
@@ -212,7 +217,8 @@ gnome-shell's order.
 - **Each setting from its one owner** (decision 0217), over the buses
   (Q-629): the brightness and the battery from the settings daemon
   (`de.ts13.atomos.SettingsDaemon.Power`, decision 0215; `GetAll` as its
-  name gains an owner, then its `PropertiesChanged`); Do Not Disturb from
+  name gains an owner, then its `PropertiesChanged`), and the volume from
+  the same daemon's `de.ts13.atomos.SettingsDaemon.Sound` the same way; Do Not Disturb from
   the notification daemon, which answers the owner of
   `de.ts13.atomos.Shell` alone -- the top bar asks the bus for that name
   once (`RequestName`, queued, never replacing and never replaceable), and
@@ -259,6 +265,33 @@ gnome-shell's order.
 - **No Lock** until the compositor locks the screen on logind's `Lock`
   (M22.109): a control that looked as if it locked and did not would leave
   a machine open. M22.109 adds the button, with its `LockedHint` case.
+- **The volume** (the slice's second part, roadmap M22.12 and M22.19):
+  the settings daemon is the session's one client of the sound server
+  for the shell (decision 0215 as amended 2026-12-24, decision 0241's
+  amendment of the same day) -- the top bar links no sound library and
+  holds no socket of the sound server's, and the volume keys, which the
+  daemon will serve (02-mediakeys), share its functions. `Item::Output`
+  and `Item::Input` follow the system row, each a whole-width slider:
+  its icon a button that mutes and unmutes (accessible as "Mute" or
+  "Unmute", upstream's `iconLabel`), the scale in percent of
+  `PA_VOLUME_NORM` written as it moves -- the daemon mutes at nought and
+  raises a silent device it unmutes to a quarter, as `StreamSlider` does
+  --, and an arrow opening its devices' menu where there is more than one
+  device (`menuEnabled`), headed "Sound Output" or "Sound Input", the
+  default checked, a choice made the server's default; made again as a
+  device comes or goes, the menu keeps the focus on the device that had
+  it, or gives it to the first where that device is gone. The slider shows
+  nought while its device is muted; a drag is not pulled back by the
+  daemon's echoes (`Slider`, the brightness's mechanism); a muting shows
+  what was asked until the daemon announces it, never its call's answer,
+  which can come after a later announcement. The output's slider shows
+  with an output, its icon the headphones' where the daemon says
+  `OutputHeadphones`; the input's only while an application other than
+  the Settings or pavucontrol records (`_maybeShowInput`, the daemon's
+  `Recording`). The top bar shows the output's level icon
+  (`level_icon`, `getIcon`'s thirds) between Do Not Disturb and the
+  battery, and a scroll over it moves the volume 2 % a step
+  (`scrolled`, `SLIDER_SCROLL_STEP`), over the icon alone as upstream's.
 - **Submenus are one mechanism.** An item that `Item::has_submenu` names
   its submenu and the `QuickMenuToggle` that opens it in one place,
   `QuickSettingsMenu::submenu_of`; the menu keeps one open at a time
@@ -266,9 +299,11 @@ gnome-shell's order.
   closes it on Escape. `QuickMenuToggle` is upstream's: a toggle running
   its setting and an arrow opening its menu, each named for a screen
   reader, the opener carrying the expanded state; with no action, the
-  item opens its menu itself, as the system row's power item does. The
-  network's, Bluetooth's and the power profiles' toggles are its next
-  users.
+  item opens its menu itself, as the system row's power item does; a
+  slider opens its devices' menu by its arrow, `submenu_of` naming the
+  opener -- a toggle's or the arrow -- and the revealer alike. A menu
+  closes as its slider hides or its devices fall to one. The network's,
+  Bluetooth's and the power profiles' toggles are its next users.
 - **Motion** (decision 0257): a submenu expands in place under its row,
   pushing the rows below down as gnome-shell's overlay does --
   disclosure, the `GtkRevealer`'s own slide -- and the rest of the grid is
@@ -287,14 +322,9 @@ gnome-shell's order.
 
 ## 4. Settings read
 
-- The shell's own schema, `de.ts13.atomos.Shell`
-  (`data/de.ts13.atomos.Shell.gschema.xml`, installed into
-  `/usr/share/glib-2.0/schemas/` and compiled there): `favorite-apps`,
-  gnome-shell's key, its default GNOME's own list. gnome-shell's
-  `org.gnome.shell` is installed only with GNOME Shell, which no atomos
-  machine has; a schema that cannot be opened is said to the journal, and
-  the dock shows no favourites. The window tests read it from a compiled
-  fixture (`tests/fixtures/settings`), which a test holds to the schema.
+- No schema of its own: the dock's order is fixed (section 1), and
+  gnome-shell's `favorite-apps` has nothing here to set (the owner,
+  2026-12-24 14:50).
 - `org.gnome.desktop.interface` (`clock-format`, `clock-show-weekday`,
   `clock-show-date`, `clock-show-seconds`, `show-battery-percentage`),
   followed live, and
@@ -318,7 +348,7 @@ never given up); at a session's end its unit is stopped first.
 
 ## 6. Tests
 
-- `atomos-shell-model`: 71 unit tests and eight property tests (any events
+- `atomos-shell-model`: 77 unit tests and nine property tests (any events
   keep the desktop in bounds; any update keeps the launcher entries in
   range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it; any list a provider
   sends is read within its bounds or refused whole; a running count never
@@ -326,10 +356,12 @@ never given up); at a session's end its unit is stopped first.
   every item shown once, in the menu's order, within its columns; a
   brightness the settings daemon publishes -- for any backlight, after a
   drag or any number of its steps -- is shown and asked back as the same
-  percent, with the daemon's own `backlight.rs` as the oracle).
+  percent, with the daemon's own `backlight.rs` as the oracle; the
+  volume's icon rises with its level and a scroll keeps it within 0 to
+  100).
 - `atomos-shell`: 18 unit tests (the role, the launcher signal's reading,
   the system clock's timer and zone, the protocol's generated code, the
-  messages, the quick settings' names held to the daemons' own); 65
+  messages, the quick settings' names held to the daemons' own); 71
   window tests on the harness's headless display -- the switcher, the
   close dialog (its words, Wait focused and the default, each choice's
   request, Escape a Wait, hidden at 0), the
@@ -361,9 +393,14 @@ never given up); at a session's end its unit is stopped first.
   session's end offered on an answered call alone, the keyboard alone --
   the Tab chain, an arrow key, the power menu opened and Suspend run by
   keys --, a menu toggle's setting and arrow, the Settings by activation,
-  no bus, the top bar started with them), the close dialog; six translation tests. Fifteen
-  reference pictures with their accessibility trees (`tests/golden/`),
-  the quick settings' and the close dialog's among them.
+  no bus, the top bar started with them; the volume the daemon's, its
+  writes, mutings and refusals, the input shown while an app records, a
+  slider's menu choosing its device and keeping its focus as devices come
+  and go, a scroll over the top bar's icon), the close dialog; six
+  translation tests. Twenty reference pictures with their accessibility
+  trees (`tests/golden/`), the quick settings' among them in English and
+  German, muted, with the output's devices open, with the input
+  recording, the top bar's volume icon, and the close dialog's.
 - Fuzz targets: `drive_shell_desktop` (any events against the model's
   client) and `drive_launcher_entries` (any run of launcher updates and
   senders leaving the bus).
@@ -382,6 +419,10 @@ gnome-shell's too, and translated where gnome-shell's catalogue has them;
 the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
 "Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
+The volume's messages -- "Volume", "Microphone", "Sound Output", "Sound
+Input", "Open menu", "Mute" and "Unmute" -- are gnome-shell's own, every
+one translated in some catalogue, taken from the `gnome-shell-common`
+48.4 package in the build cache: none needs a row there.
 
 ## 8. Dropped, and why
 
@@ -398,9 +439,20 @@ names of the providers' lists -- "Live Items", "World Clocks and Weather",
   (upstream's `WorldClocksSection`, `WeatherSection`): the apps tell their
   entries themselves (decision 0262).
 - The notification list in the date menu, the media controls (MPRIS,
-  M22.79): later slices. Of the quick settings, the volume (the second
-  part), the network and airplane mode (the third), and the toggles of
-  later rows (section 3b).
+  M22.79): later slices. Of the quick settings, the network and airplane
+  mode (the third part), and the toggles of later rows (section 3b).
+- The volume menu's "Sound Settings" item: the Settings have no action
+  that opens their Sound page yet (as the battery's button, below).
+- The sound played as the volume changes (`_notifyVolumeChange`'s
+  feedback): the shell plays no sound.
+- Overamplification (`allow-volume-above-100-percent`): the daemon's
+  level ends at 100 % of `PA_VOLUME_NORM`.
+- A device item's icon and its origin beside its description
+  (`StreamSlider` via Gvc's `UIDevice`): the daemon names each device by
+  its name and description alone.
+- The top bar's microphone icon while an application records
+  (`InputIndicator`): the privacy indicator's (07-privacyindicator,
+  decision 0274 §7), so that one place says the microphone is in use.
 - The system row's screenshot button: the screenshot tool is the
   compositor's and the portal's (decision 0219), a later slice.
 - Switch User: the greeter (M22.17) has no switching of a running
@@ -435,7 +487,9 @@ sees, which needs a product decision.
 4. **F** No app is forked by the shell: each is launched by D-Bus
    activation and runs in its own installed and confined unit, and
    inherits nothing of the shell's (section 3a).
-5. **D** The dock shows every app (the owner's decision of 2026-12-20).
+5. **D** The dock shows every app (the owner's decision of 2026-12-20), in
+   one fixed order -- by name, folded -- with no favourites, no pinning
+   and no reordering (the owner, 2026-12-24 14:50).
 6. **D** The Unity launcher API's progress, count and urgency on the dock,
    which gnome-shell does not read and dash-to-dock does. An entry is its
    last sender's, and goes when that sender's unique name leaves the

@@ -39,7 +39,6 @@ mod top_bar;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Harness;
@@ -47,7 +46,7 @@ use atomos_desktop_testkit::{accessibility, picture};
 use atomos_greeter::window::Window;
 use atomos_testkit::bus::Configuration;
 
-pub(crate) use atomos_desktop_testkit::main_loop::until;
+pub(crate) use atomos_desktop_testkit::wait::{drained, ran_for, until};
 
 fn main() -> ExitCode {
     let mut tests = Vec::new();
@@ -59,7 +58,12 @@ fn main() -> ExitCode {
     tests.extend(suspension::suspension_tests());
     tests.extend(top_bar::top_bar_tests());
     Harness::new(tests)
-        .language(atomos_greeter::program::translate_from)
+        .language(|directory| {
+            atomos_desktop_kit::translation::bind_or_warn(
+                atomos_greeter::messages::DOMAIN,
+                directory,
+            );
+        })
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .system_bus(Configuration::system().owning(atomos_greeter::power::LOGIND))
         .run()
@@ -72,18 +76,6 @@ pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(topic)
         .join(file)
-}
-
-/// Runs the main context until nothing is pending.
-pub(crate) fn settled() {
-    let context = glib::MainContext::default();
-    while context.iteration(false) {}
-}
-
-/// Runs the main context for `time`.
-pub(crate) fn for_a_while(time: Duration) {
-    atomos_desktop_testkit::main_loop::ran_for(time);
-    settled();
 }
 
 /// Every widget under `root`, depth first, `root` itself first.

@@ -4,7 +4,8 @@
 //! M22.19), its first slice: the person's session's power -- the panel's
 //! brightness with a step and a floor, the dim, the lock, the dark display
 //! and the suspend of an absence, logind's inhibitors honoured, the lid
-//! and the battery's warnings -- and Bluetooth (decision 0226) -- one process without GLib, speaking D-Bus
+//! and the battery's warnings --, Bluetooth (decision 0226) and the sound's
+//! volumes (decision 0241) -- one process without GLib, speaking D-Bus
 //! through `atomos-dbus`, ported from gnome-settings-daemon's power plugin.
 //!
 //! A library for what else links it: the program's own `main` and the
@@ -19,6 +20,7 @@
 //! - [`interface`]: its object on the session bus.
 //! - [`idling`]: the compositor's count of the person's absence.
 //! - [`bluetooth`]: Bluetooth, hosted for Settings and the shell.
+//! - [`sound`]: the sound server's volumes, for the shell (decision 0241).
 //! - [`program`]: its connections and its loop.
 
 #![forbid(unsafe_code)]
@@ -32,4 +34,5 @@ pub mod logind;
 pub mod notices;
 pub mod power;
 pub mod program;
+pub mod sound;
 pub mod state;

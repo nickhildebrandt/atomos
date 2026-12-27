@@ -14,7 +14,7 @@ atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
 atomos-connection-table	atomos-connection-table	usr/lib/atomos	release	beside
 atomos-console	atomos-console	usr/bin	release	desktop
-atomos-console-host	atomos-console-host	usr/lib/atomos	release	none
+atomos-console-host	atomos-console-host	usr/lib/atomos	release	desktop
 atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
 atomos-document-store	atomos-document-store	usr/lib/atomos	release	none
@@ -39,7 +39,7 @@ atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	desktop
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none
 atomos-pools	atomos-pools	usr/lib/atomos	release	beside
 atomos-portal	atomos-portal	usr/lib/atomos	release	none
-atomos-power	atomos-power	usr/lib/atomos	release	none
+atomos-power	atomos-power	usr/lib/atomos	release	desktop
 atomos-printd	atomos-printd	usr/lib/atomos	release	none
 atomos-realtime	atomos-realtime	usr/lib/atomos	release	desktop
 atomos-reflect	atomos-reflect	usr/lib/atomos	release	beside

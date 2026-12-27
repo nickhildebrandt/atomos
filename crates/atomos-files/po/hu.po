@@ -64,8 +64,8 @@ msgstr "_Kivágás"
 msgid "_Copy"
 msgstr "_Másolás"
 
-msgid "Rena_me…"
-msgstr "Át_nevezés…"
+msgid "Rena_me"
+msgstr "Át_nevezés"
 
 msgid "Mo_ve to Trash"
 msgstr "Át_helyezés a Kukába"
@@ -73,8 +73,8 @@ msgstr "Át_helyezés a Kukába"
 msgid "_Restore From Trash"
 msgstr "_Helyreállítás a Kukából"
 
-msgid "_Delete Permanently…"
-msgstr "_Végleges törlés…"
+msgid "_Delete Permanently"
+msgstr "_Végleges törlés"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Új _mappa…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Új _mappa"
 
 msgid "_Paste"
 msgstr "_Beillesztés"
@@ -91,8 +97,8 @@ msgstr "_Beillesztés"
 msgid "Select _All"
 msgstr "Ö_sszes kijelölése"
 
-msgid "Empty _Trash…"
-msgstr "_Kuka ürítése…"
+msgid "Empty _Trash"
+msgstr "_Kuka ürítése"
 
 msgid "Files"
 msgstr "Fájlok"
@@ -118,8 +124,11 @@ msgstr "Listanézet"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "Kuka ü_rítése…"
+msgid "_Empty Trash"
+msgstr "Kuka ü_rítése"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Tartalomnézet"
@@ -151,6 +160,41 @@ msgstr ""
 "Sári Gábor <saga at gnome dot hu>\n"
 "Tímár András <timar at gnome dot hu>\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>"
+
+msgid "Print version information and exit"
+msgstr "A program verziószámának megjelenítése."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak vagy lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
 
 msgid "_Preferences"
 msgstr "_Beállítások"
@@ -257,9 +301,6 @@ msgstr "Fájlok elérése és rendszerezése"
 
 msgid "_About Files"
 msgstr "A Fájlok _névjegye"
-
-msgid "Show the version of the program."
-msgstr "A program verziószámának megjelenítése."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -442,9 +483,6 @@ msgstr "Üríti a kukát?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "A Kukában lévő összes elem véglegesen törlésre kerül"
 
-msgid "Empty _Trash"
-msgstr "_Kuka ürítése"
-
 msgid "Emptying Trash"
 msgstr "Kuka ürítése"
 
@@ -465,9 +503,64 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Alkalmazás"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
+msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Actions"
@@ -592,26 +685,6 @@ msgstr "Keresés a jelenlegi mappában"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Új ablak"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Ablak vagy lap bezárása"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Kilépés"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "A fájlnevek nem tartalmazhatnak „/” karaktert"

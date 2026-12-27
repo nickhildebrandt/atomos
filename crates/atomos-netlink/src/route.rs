@@ -26,7 +26,7 @@ use netlink_packet_route::link::{
     AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
     InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData,
     InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage,
-    MacVlanMode,
+    MacVlanMode, State,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -36,6 +36,12 @@ use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessa
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::attributes::Malformed;
+
+/// The multicast group the kernel announces every change of a link to
+/// (`RTMGRP_LINK`, the bit of `RTNLGRP_LINK`): a socket bound to it hears
+/// a link made, removed, brought up or down, and each state the link watch
+/// writes.
+pub const LINK_ANNOUNCEMENTS: u32 = 1;
 
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -79,10 +85,21 @@ pub struct KernelLink {
     pub parent: Option<u32>,
     /// Whether it is administratively up (`IFF_UP`).
     pub up: bool,
-    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in and a
-    /// partner at its other end, an access point associated; none where
-    /// the kernel says nothing of it.
-    pub carrier: Option<bool>,
+    /// Whether its carrier is on (`IFF_LOWER_UP`): the driver's word that
+    /// its physical layer is up -- a cable plugged in with a partner at its
+    /// other end, an access point associated. The kernel sets the flag only
+    /// for a running link with its carrier (`dev_get_flags`), which is what
+    /// every reader asks. The attribute `IFLA_CARRIER` is not read: it says
+    /// the carrier of a link that is down too, which nothing may act on,
+    /// and one link has one carrier.
+    pub carrier: bool,
+    /// Its operational state (`IFLA_OPERSTATE`, RFC 2863's `ifOperStatus`),
+    /// as the kernel's link watch last wrote it; unknown where the kernel
+    /// said none.
+    pub state: State,
+    /// Whether it carries multicast to a network (`IFF_MULTICAST`): never
+    /// a loopback (`IFF_LOOPBACK`), which reaches only this machine.
+    pub multicast: bool,
     /// Whether removing its primary IPv4 address of a subnet promotes the
     /// next of the subnet in its place (`promote_secondaries`), rather than
     /// taking every secondary with it; none where the link has no IPv4
@@ -321,6 +338,53 @@ fn vlan_message(index: u32, vid: u16, flags: BridgeVlanInfoFlags, own: bool) -> 
     message
 }
 
+impl KernelLink {
+    /// Whether a frame sent out of it now leaves it: the one rule of
+    /// atomos for whether a link can send (`Documentation/networking/
+    /// operstates.rst`). It is up and its carrier is on, and either its
+    /// operational state is up, or the state is unknown on a link whose
+    /// kind never states its operation ([`KernelKind::states_its_operation`]):
+    /// the kernel documents an unknown state as one to use, "as setting
+    /// operational state has not been implemented in every driver".
+    ///
+    /// An unknown state on a kind that does state its operation is no such
+    /// thing: it is the moment before the kernel's link watch first wrote
+    /// the state -- a wire's end is made with its carrier on and only then
+    /// has it taken away -- and until the link watch has run, the link has
+    /// no queue its frames leave by: a frame sent is dropped, counted as
+    /// the link's, and its send succeeds. `IFF_RUNNING` reads that unknown
+    /// state as running (`netif_oper_up`), which is why it is never asked.
+    #[must_use]
+    pub fn transmits(&self) -> bool {
+        self.up
+            && self.carrier
+            && match self.state {
+                State::Up => true,
+                State::Unknown => !self.kind.states_its_operation(),
+                _ => false,
+            }
+    }
+
+    /// Whether it is coming up: up and its carrier on, but its operational
+    /// state not yet written for that carrier -- down, its lower layer
+    /// down, or unknown on a kind that states its operation. The kernel's
+    /// link watch writes it after the carrier came on -- at once for an
+    /// urgent event, else paced to about once a second
+    /// (`linkwatch_fire_event`), later where the routing lock is busy -- and
+    /// announces the link to `RTMGRP_LINK` once it has: then it transmits,
+    /// or stays dormant or under test, as its driver says.
+    #[must_use]
+    pub fn coming_up(&self) -> bool {
+        self.up
+            && self.carrier
+            && !self.transmits()
+            && matches!(
+                self.state,
+                State::Unknown | State::Down | State::LowerLayerDown
+            )
+    }
+}
+
 /// What a link is, as the kernel says it: its `IFLA_INFO_KIND` and what of
 /// its `IFLA_INFO_DATA` the Network Manager compares with its plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,6 +428,40 @@ pub enum KernelKind {
     Wireguard,
     /// Any other kind, by the word the kernel names it with.
     Other(String),
+}
+
+impl KernelKind {
+    /// Whether its driver states its operation: sets its carrier, so that
+    /// the kernel's link watch writes its operational state, and an unknown
+    /// state is only the moment before it first did. A wire's end follows
+    /// its peer, a bond its members, a bridge its ports, and a VLAN device
+    /// and a macvlan link the link they are on. A dummy link and a
+    /// `WireGuard` link never set a carrier: their state stays unknown for
+    /// as long as they are there, and the kernel documents such a state as
+    /// one to use (`operstates.rst` on `IF_OPER_UNKNOWN`: "Interface must
+    /// be considered for user data as setting operational state has not
+    /// been implemented in every driver"). A device a driver made, wired
+    /// or wireless, the loopback, and a kind atomos does not name, are taken
+    /// at that documented word. Each
+    /// kind named is held to a real link by
+    /// atomos-testkit's `tests/card.rs`: a VLAN device and a macvlan link
+    /// made over a card whose carrier was on before them come up too.
+    #[must_use]
+    pub fn states_its_operation(&self) -> bool {
+        match self {
+            Self::Veth
+            | Self::Bond { .. }
+            | Self::Vlan { .. }
+            | Self::Bridge { .. }
+            | Self::Macvlan { .. } => true,
+            Self::Device
+            | Self::Loopback
+            | Self::Wireless
+            | Self::Dummy
+            | Self::Wireguard
+            | Self::Other(_) => false,
+        }
+    }
 }
 
 /// An address on a link, as the kernel says it.
@@ -494,6 +592,17 @@ fn family(family: AddressFamily) -> Option<Family> {
     }
 }
 
+/// The link a message of the route family says: a link's own message
+/// (`RTM_NEWLINK`, of a dump, an answer or an announcement) read as
+/// [`link`] reads it; none for a message of anything else.
+#[must_use]
+pub fn link_in(message: &RouteNetlinkMessage) -> Option<KernelLink> {
+    match message {
+        RouteNetlinkMessage::NewLink(said) => link(said),
+        _ => None,
+    }
+}
+
 /// A link: every link the kernel has, named.
 #[must_use]
 pub fn link(message: &LinkMessage) -> Option<KernelLink> {
@@ -502,18 +611,18 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut promote_secondaries = None;
-    let mut carrier = None;
+    let mut state = State::Unknown;
     let mut port = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
+            LinkAttribute::OperState(found) => state = *found,
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
             LinkAttribute::LinkInfo(infos) => {
                 kind = kind_of(infos);
                 port = port_of(infos);
             }
-            LinkAttribute::Carrier(found) => carrier = Some(*found != 0),
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
             }
@@ -530,7 +639,10 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         master: master.filter(|index| *index != 0),
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),
         up: message.header.flags.contains(LinkFlags::Up),
-        carrier,
+        carrier: message.header.flags.contains(LinkFlags::LowerUp),
+        state,
+        multicast: message.header.flags.contains(LinkFlags::Multicast)
+            && !message.header.flags.contains(LinkFlags::Loopback),
         promote_secondaries,
         port,
     })
@@ -850,7 +962,7 @@ mod tests {
         AfSpecBridge, AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, BridgeFlag, BridgeVlanInfo,
         BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind,
         InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask,
-        LinkFlags, LinkInfo, LinkMessage, MacVlanMode,
+        LinkFlags, LinkInfo, LinkMessage, MacVlanMode, State,
     };
     use netlink_packet_route::neighbour::{
         NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -864,13 +976,13 @@ mod tests {
     };
     use netlink_packet_route::{AddressFamily, IpProtocol, RouteNetlinkMessage};
     use proptest::prelude::{
-        Just, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest,
+        Just, Strategy, TestCaseError, any, prop_assert, prop_assert_eq, prop_oneof, proptest,
     };
 
     use super::{
-        BridgePort, KernelKind, KernelNeighbour, KernelRule, ObservedRule, VlanMembership,
-        WiderRule, add_vlan, address, bridge_vlans, link, neighbour, observed, port_vlans,
-        remove_vlan, route, rule, set_bridge_port,
+        BridgePort, KernelKind, KernelLink, KernelNeighbour, KernelRule, ObservedRule,
+        VlanMembership, WiderRule, add_vlan, address, bridge_vlans, link, link_in, neighbour,
+        observed, port_vlans, remove_vlan, route, rule, set_bridge_port,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -919,15 +1031,222 @@ mod tests {
         assert_eq!(released.master, None, "master 0 is none");
     }
 
+    /// Verifies: REQ-NETLINK-6, REQ-NETLINK-9. Technique: partition. Oracle: specification.
+    /// A link's carrier, operational state and multicast are read as its
+    /// flags and `IFLA_OPERSTATE` say; a link that says no state is in the
+    /// state the kernel's documentation gives one nobody set, unknown.
+    #[test]
+    fn a_link_reads_with_its_carrier_operational_state_and_kind_of_traffic() {
+        let mut message = named(
+            "eth0",
+            vec![
+                LinkAttribute::Carrier(1),
+                LinkAttribute::OperState(State::Dormant),
+            ],
+        );
+        message.header.flags = LinkFlags::Up | LinkFlags::LowerUp | LinkFlags::Multicast;
+        let card = link(&message).expect("a link");
+        assert!(card.carrier && card.multicast);
+        assert_eq!(card.state, State::Dormant);
+        let mut message = named("lo", Vec::new());
+        message.header.flags = LinkFlags::Up | LinkFlags::Loopback | LinkFlags::Multicast;
+        let loopback = link(&message).expect("a link");
+        assert!(
+            !loopback.carrier && !loopback.multicast,
+            "a loopback carries no multicast to a network, whatever its flags"
+        );
+        assert_eq!(loopback.state, State::Unknown, "no state said");
+        // A message of the route family says a link where it is a link's.
+        let said = link_in(&RouteNetlinkMessage::NewLink(message.clone())).expect("a link");
+        assert_eq!(said, loopback);
+        assert_eq!(link_in(&RouteNetlinkMessage::DelLink(message)), None);
+        assert_eq!(
+            link_in(&RouteNetlinkMessage::NewAddress(AddressMessage::default())),
+            None
+        );
+    }
+
+    /// A link of `kind`, up where `up` says, its carrier on where `carrier`
+    /// says, in `state`.
+    fn of(kind: KernelKind, up: bool, carrier: bool, state: State) -> KernelLink {
+        KernelLink {
+            index: 2,
+            name: "x".to_owned(),
+            kind,
+            master: None,
+            parent: None,
+            up,
+            carrier,
+            state,
+            multicast: true,
+            promote_secondaries: None,
+            port: None,
+        }
+    }
+
+    /// Verifies: REQ-NETLINK-9. Technique: decision-table. Oracle: specification.
+    /// The rule's table, one row for each way a link can be found: a wire's
+    /// end just up, before the kernel's link watch wrote its state, neither
+    /// transmits nor stays so -- it is coming up --; once written up it
+    /// transmits; a dummy link and a `WireGuard` link transmit in the
+    /// unknown state they keep; a card the kernel says is dormant waits for
+    /// its supplicant and is not coming up; one down or without its carrier
+    /// is neither.
+    #[test]
+    fn whether_a_link_transmits_is_decided_by_its_state_carrier_and_kind() {
+        let rows = [
+            (
+                of(KernelKind::Veth, true, true, State::Unknown),
+                false,
+                true,
+            ),
+            (of(KernelKind::Veth, true, true, State::Down), false, true),
+            (of(KernelKind::Veth, true, true, State::Up), true, false),
+            (
+                of(KernelKind::Veth, true, false, State::Unknown),
+                false,
+                false,
+            ),
+            (of(KernelKind::Veth, false, true, State::Up), false, false),
+            (
+                of(KernelKind::Dummy, true, true, State::Unknown),
+                true,
+                false,
+            ),
+            (
+                of(KernelKind::Wireguard, true, true, State::Unknown),
+                true,
+                false,
+            ),
+            (
+                of(KernelKind::Device, true, true, State::Unknown),
+                true,
+                false,
+            ),
+            (
+                of(KernelKind::Device, true, true, State::Dormant),
+                false,
+                false,
+            ),
+            (
+                of(KernelKind::Device, true, true, State::Testing),
+                false,
+                false,
+            ),
+            (of(KernelKind::Device, true, false, State::Up), false, false),
+            (
+                of(
+                    KernelKind::Vlan { id: 7 },
+                    true,
+                    true,
+                    State::LowerLayerDown,
+                ),
+                false,
+                true,
+            ),
+            (
+                of(
+                    KernelKind::Other("ipvlan".to_owned()),
+                    true,
+                    true,
+                    State::Unknown,
+                ),
+                true,
+                false,
+            ),
+        ];
+        for (found, transmits, coming_up) in rows {
+            assert_eq!(found.transmits(), transmits, "{found:?}");
+            assert_eq!(found.coming_up(), coming_up, "{found:?}");
+        }
+    }
+
+    /// Every kind of link atomos names, and one it does not.
+    fn any_kind() -> impl Strategy<Value = KernelKind> {
+        prop_oneof![
+            Just(KernelKind::Device),
+            Just(KernelKind::Veth),
+            Just(KernelKind::Bond { mode: None }),
+            any::<u16>().prop_map(|id| KernelKind::Vlan { id }),
+            Just(KernelKind::Bridge {
+                vlan_filtering: None
+            }),
+            Just(KernelKind::Dummy),
+            Just(KernelKind::Macvlan { mode: None }),
+            Just(KernelKind::Wireguard),
+            "[a-z]{1,8}".prop_map(KernelKind::Other),
+        ]
+    }
+
+    /// Every operational state the kernel says (`IF_OPER_*`, `if.h`), and
+    /// one it may add.
+    fn any_state() -> impl Strategy<Value = State> {
+        prop_oneof![
+            Just(State::Unknown),
+            Just(State::NotPresent),
+            Just(State::Down),
+            Just(State::LowerLayerDown),
+            Just(State::Testing),
+            Just(State::Dormant),
+            Just(State::Up),
+            (7_u8..=u8::MAX).prop_map(State::Other),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-NETLINK-9. Technique: property. Oracle: the rule
+        /// as REQ-NETLINK-9 states it, restated here: whether a kind keeps
+        /// the unknown state is the kind table's, held to real links by
+        /// atomos-testkit's `tests/card.rs`, not this property's.
+        /// Property: over every kind, state, carrier and flag, a link
+        /// transmits exactly where the rule says -- up, its carrier on, its
+        /// state `IF_OPER_UP`, or `IF_OPER_UNKNOWN` on a kind that keeps it
+        /// (`operstates.rst`: a state no driver set is to be used) -- a link
+        /// is never both transmitting and coming up, and a link coming up
+        /// is one whose carrier the link watch has yet to turn into a
+        /// state: up, its carrier on, not dormant, under test or absent.
+        #[test]
+        fn a_link_transmits_exactly_where_the_rule_says(
+            kind in any_kind(),
+            state in any_state(),
+            up in any::<bool>(),
+            carrier in any::<bool>(),
+        ) {
+            let found = of(kind.clone(), up, carrier, state);
+            let documented = match state {
+                State::Up => true,
+                State::Unknown => !kind.states_its_operation(),
+                _ => false,
+            };
+            prop_assert_eq!(found.transmits(), up && carrier && documented);
+            prop_assert!(!(found.transmits() && found.coming_up()));
+            let settled = matches!(
+                state,
+                State::Up | State::Dormant | State::Testing | State::NotPresent | State::Other(_)
+            );
+            prop_assert_eq!(
+                found.coming_up(),
+                up && carrier && !documented && !settled
+            );
+        }
+    }
+
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
     #[test]
-    fn a_link_s_carrier_reads_as_the_kernel_says_it_or_as_unsaid() {
-        // Partition: a carrier, none, and nothing said (rtnetlink(7):
-        // `IFLA_CARRIER` is a byte, nought for none).
-        let carrier = |attributes| link(&named("eth0", attributes)).expect("a link").carrier;
-        assert_eq!(carrier(vec![LinkAttribute::Carrier(1)]), Some(true));
-        assert_eq!(carrier(vec![LinkAttribute::Carrier(0)]), Some(false));
-        assert_eq!(carrier(Vec::new()), None);
+    fn a_link_that_is_down_has_no_carrier_whatever_the_attribute_says() {
+        // Partition: up with its lower layer, up without, and down with
+        // the attribute on -- the case `IFLA_CARRIER` alone would call a
+        // carrier (rtnetlink(7)); the flag `IFF_LOWER_UP` is the one word.
+        let carrier = |flags: LinkFlags, attribute: u8| {
+            let mut message = named("eth0", vec![LinkAttribute::Carrier(attribute)]);
+            message.header.flags = flags;
+            link(&message).expect("a link").carrier
+        };
+        assert!(carrier(LinkFlags::Up | LinkFlags::LowerUp, 1));
+        assert!(!carrier(LinkFlags::Up, 0));
+        assert!(!carrier(LinkFlags::empty(), 1), "down, the attribute on");
     }
 
     #[test]
@@ -941,6 +1260,7 @@ mod tests {
         assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
     }
 
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_link_s_ipv4_configuration_says_whether_it_promotes() {
         let promoting = |promote_secondaries| {

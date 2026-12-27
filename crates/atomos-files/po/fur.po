@@ -64,8 +64,8 @@ msgstr "_Taie"
 msgid "_Copy"
 msgstr "_Copie"
 
-msgid "Rena_me…"
-msgstr "Cambie _non…"
+msgid "Rena_me"
+msgstr "Cambie _non"
 
 msgid "Mo_ve to Trash"
 msgstr "Mô_f te Scovacere"
@@ -73,8 +73,8 @@ msgstr "Mô_f te Scovacere"
 msgid "_Restore From Trash"
 msgstr "_Tire fûr de Scovacere"
 
-msgid "_Delete Permanently…"
-msgstr "_Elimine par simpri…"
+msgid "_Delete Permanently"
+msgstr "_Elimine par simpri"
 
 msgid "_Star"
 msgstr ""
@@ -82,8 +82,14 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
-msgstr "Gnove _cartele…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
+msgstr "Gnove _cartele"
 
 msgid "_Paste"
 msgstr "_Tache"
@@ -91,8 +97,8 @@ msgstr "_Tache"
 msgid "Select _All"
 msgstr "Selezione d_ut"
 
-msgid "Empty _Trash…"
-msgstr "Dis_vuede scovacere…"
+msgid "Empty _Trash"
+msgstr "Dis_vuede scovacere"
 
 msgid "Files"
 msgstr "Files"
@@ -118,8 +124,11 @@ msgstr "Viodude a liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
-msgstr "_Disvuede scovacere…"
+msgid "_Empty Trash"
+msgstr "_Disvuede scovacere"
+
+msgid "_Show Current Folder"
+msgstr ""
 
 msgid "Content View"
 msgstr "Viodude Contignût"
@@ -143,6 +152,41 @@ msgid "translator-credits"
 msgstr ""
 "Andrea Decorte <adecorte@gmail.com>\n"
 "Fabio Tomat <f.t.public@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Mostre la version dal program."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
 
 msgid "_Preferences"
 msgstr "_Preferencis"
@@ -249,9 +293,6 @@ msgstr "Dopre e organize i files"
 
 msgid "_About Files"
 msgstr "_Informazions su Files"
-
-msgid "Show the version of the program."
-msgstr "Mostre la version dal program."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -434,9 +475,6 @@ msgstr "Disvuedâ la scovacere?"
 msgid "All items in the Trash will be permanently deleted"
 msgstr "Ducj i elements te scovacere a vignaran eliminâts par simpri"
 
-msgid "Empty _Trash"
-msgstr "Dis_vuede scovacere"
-
 msgid "Emptying Trash"
 msgstr "Disvuede la scovacere"
 
@@ -457,8 +495,63 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -583,26 +676,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

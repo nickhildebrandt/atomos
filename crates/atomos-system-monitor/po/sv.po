@@ -144,24 +144,24 @@ msgstr "_Minneskartor"
 msgid "_Open Files"
 msgstr "Ö_ppna filer"
 
-msgid "_Pause…"
-msgstr "_Pausa…"
+msgid "_Pause"
+msgstr "_Pausa"
 
 msgid "_Resume"
 msgstr "_Fortsätt"
 
-msgid "_End…"
-msgstr "A_vsluta…"
+msgid "_End"
+msgstr "A_vsluta"
 
-msgid "_Force Stop…"
-msgstr "_Påtvinga stopp…"
+msgid "_Force Stop"
+msgstr "_Påtvinga stopp"
 
 msgid "Search processes and users"
 msgstr "Sök processer och användare"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Avsluta process…"
+msgid "_End Process"
+msgstr "_Avsluta process"
 
 msgid "More Actions"
 msgstr "Fler åtgärder"
@@ -283,23 +283,14 @@ msgstr[1] "Stoppa tillfälligt %d valda processer?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Tvångsstopp av processer kan resultera i dataförlust, krascher och systemfel"
 
-msgid "_Force Stop"
-msgstr "_Påtvinga stopp"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Att avsluta processer kan resultera i dataförlust, krascher och systemfel"
-
-msgid "_End"
-msgstr "A_vsluta"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Stopp av processer (paus) kan resultera i dataförlust, krascher och systemfel"
-
-msgid "_Pause"
-msgstr "_Pausa"
 
 msgid "Name"
 msgstr "Namn"
@@ -397,6 +388,41 @@ msgstr ""
 "Luna Jernberg\n"
 "Skicka synpunkter på översättningen till\n"
 "."
+
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Öppna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
 
 msgid "_Preferences"
 msgstr "_Inställningar"
@@ -503,9 +529,6 @@ msgstr "Visa aktuella processer och övervaka systemtillståndet"
 
 msgid "_About System Monitor"
 msgstr "_Om Systemövervakare"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Visa fliken Processer"
@@ -690,34 +713,6 @@ msgstr "Växla till processer"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Växla till filsystem"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Öppna meny"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Inställningar"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Hjälp"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Stäng fönster"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgid "Today %l∶%M %p"
 msgstr "I dag %H∶%M"

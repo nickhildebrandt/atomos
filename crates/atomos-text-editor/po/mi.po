@@ -79,7 +79,7 @@ msgstr ""
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr ""
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr ""
 
 msgid "File Has Changed on Disk"
@@ -97,7 +97,7 @@ msgstr ""
 msgid "Unsaved document has been restored."
 msgstr ""
 
-msgid "Save _As…"
+msgid "Save _As"
 msgstr ""
 
 msgid "Close"
@@ -109,11 +109,11 @@ msgstr ""
 msgid "Unsaved changes to the document have been restored."
 msgstr ""
 
-msgid "_Discard…"
-msgstr ""
+msgid "_Discard"
+msgstr "Ā_kiri"
 
-msgid "_Save…"
-msgstr ""
+msgid "_Save"
+msgstr "_Tiaki"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr "Ūkui"
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Tahua Matua"
 msgid "Document Properties"
 msgstr ""
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
 msgid "_New Window"
 msgstr "Matapihi _Hōu"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Tiaki"
-
-msgid "_Discard Changes…"
+msgid "_Discard Changes"
 msgstr ""
 
-msgid "_Find/Replace…"
+msgid "_Find/Replace"
 msgstr ""
 
-msgid "_Print…"
-msgstr "_Tā…"
+msgid "_Print"
+msgstr "_Tā"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -346,6 +346,41 @@ msgid "translator-credits"
 msgstr ""
 "Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
 "Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
+
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
 
 msgid "_Preferences"
 msgstr ""
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Tā i ngā mōhiohio putanga, ka puta"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -667,9 +699,6 @@ msgstr "_Whakakore"
 msgid "_Clear All"
 msgstr "Ūkuia te _katoa"
 
-msgid "_Discard"
-msgstr "Ā_kiri"
-
 msgid "_Discard All"
 msgstr ""
 
@@ -694,10 +723,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -763,10 +788,6 @@ msgstr ""
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ahuwhānui"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -845,10 +866,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -894,18 +911,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
 msgstr ""
 
 msgctxt "shortcut window"

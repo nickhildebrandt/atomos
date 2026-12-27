@@ -27,7 +27,11 @@ libraries = [
     "libm.so.6",
 ]
 needs = ["atomos-clocks-alarms", "atomos-wake"]
+# GStreamer, its core and base libraries, which it starts first in its
+# `main` (`atomos_gstreamer`).
+packages = ["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -69,7 +73,7 @@ atomos-gstreamer = { workspace = true }
 atomos-journal = { workspace = true }
 # The label colours of the alarms, stopwatches and timers, and of a
 # stopwatch's live item (decisions 0262 and 0267).
-atomos-label-colour = { workspace = true }
+atomos-palette = { workspace = true }
 # The places a world clock is chosen from, their names' catalogue and the
 # sun's light and day at one (decision 0206).
 atomos-places = { workspace = true }
@@ -84,8 +88,6 @@ atomos-syscall-process = { workspace = true }
 # the countdowns' deadlines on the time since boot, which goes on while the
 # machine sleeps -- the desktop's one system clock (decision 0331).
 atomos-system-clock = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

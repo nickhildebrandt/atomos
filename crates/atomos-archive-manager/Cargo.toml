@@ -32,7 +32,11 @@ libraries = [
     "libzstd.so.1",
 ]
 needs = ["atomos-archive-reader"]
+# The compressors its archive reader decodes and encodes with, Debian's
+# own (decision 0039), which its about dialog credits.
+packages = ["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -71,8 +75,6 @@ atomos-programs = { workspace = true }
 # The folder an archive's member is opened from, removed with its window
 # (atomos_syscall_process::temporary::TemporaryDirectory).
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

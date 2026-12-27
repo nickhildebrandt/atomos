@@ -144,24 +144,24 @@ msgstr "메모리 맵(_M)"
 msgid "_Open Files"
 msgstr "열린 파일(_O)"
 
-msgid "_Pause…"
-msgstr "일시 정지(_P)…"
+msgid "_Pause"
+msgstr "일시 정지(_P)"
 
 msgid "_Resume"
 msgstr "재개(_R)"
 
-msgid "_End…"
-msgstr "끝내기(_E)…"
+msgid "_End"
+msgstr "중단(_E)"
 
-msgid "_Force Stop…"
-msgstr "강제 중지(_F)…"
+msgid "_Force Stop"
+msgstr "강제 중단(_F)"
 
 msgid "Search processes and users"
 msgstr "프로세스와 사용자 검색"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "프로세스 중단(_E)…"
+msgid "_End Process"
+msgstr "프로세스 중단(_E)"
 
 msgid "More Actions"
 msgstr "더 많은 동작"
@@ -280,23 +280,14 @@ msgstr[0] "선택한 프로세스 %d개를 임시로 멈추시겠습니까?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 강제로 멈추면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
 
-msgid "_Force Stop"
-msgstr "강제 중단(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 끝내면 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
-
-msgid "_End"
-msgstr "중단(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "프로세스를 멈추면 (일시 정지하면) 데이터를 잃거나, 치명적 오류가 발생하거나, 시스템 동작이 망가질 수 있습니다"
-
-msgid "_Pause"
-msgstr "일시 정지(_P)"
 
 msgid "Name"
 msgstr "이름"
@@ -393,6 +384,41 @@ msgstr ""
 "김경곤\n"
 "조 환\n"
 "조성호"
+
+msgid "Print version information and exit"
+msgstr "버전 정보를 출력하고 나갑니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
 
 msgid "_Preferences"
 msgstr "기본 설정(_P)"
@@ -495,9 +521,6 @@ msgstr "현재 프로세스와 시스템 상태를 봅니다"
 
 msgid "_About System Monitor"
 msgstr "시스템 감시 정보(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "프로세스 탭을 표시합니다"
@@ -682,34 +705,6 @@ msgstr "프로세스 정보 표시"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "파일 시스템 표시"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "앱"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "메뉴 열기"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "기본 설정"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "키보드 바로 가기"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "도움말"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "창 닫기"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "끝내기"
 
 msgid "Today %l∶%M %p"
 msgstr "오늘 %p %l∶%M"

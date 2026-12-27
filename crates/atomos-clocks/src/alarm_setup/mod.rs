@@ -18,6 +18,7 @@ use adw::prelude::*;
 use atomos_clocks_model::alarm::{self, Alarm, DURATIONS};
 use atomos_clocks_model::clock_face::{self, Format, Period};
 use atomos_clocks_model::sound::Sound;
+use atomos_desktop_kit::label;
 use glib::subclass::prelude::*;
 
 use crate::alarm_item::AlarmItem;
@@ -53,8 +54,7 @@ impl AlarmSetup {
         // The template is the new alarm's dialog.
         if editing.is_some() {
             dialog.set_title(&messages::translated(messages::EDIT_ALARM));
-            imp.ok_button
-                .set_label(&messages::translated(messages::DONE));
+            label::set_button(&*imp.ok_button, messages::DONE, messages::translated);
         }
         imp.delete_group.set_visible(editing.is_some());
         imp.others.replace(others);

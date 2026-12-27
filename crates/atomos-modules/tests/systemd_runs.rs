@@ -194,8 +194,16 @@ fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
 /// CONTRIBUTING section 12b: each case of root's says why in its unit,
 /// runs as root by name, and either among the machine's processes, saying
 /// why where the build's audit reads it, or each process the first of a
+<<<<<<< 0f483eae02
 /// PID namespace of its own. The cases: the four cases of root's, each its
 /// whole account compared; decided by systemd.exec(5) --
+||||||| 9cf6fc58702b
+/// PID namespace of its own. Technique: equivalence partitioning over the
+/// four cases, each its whole account compared. Oracle: systemd.exec(5) --
+=======
+/// PID namespace of its own. Technique: equivalence partitioning over the
+/// five cases, each its whole account compared. Oracle: systemd.exec(5) --
+>>>>>>> caa90019f4
 /// `User=`, `Group=`, `PrivatePIDs=` (systemd 257) -- and systemd.unit(5),
 /// which reads past a key starting with `X-`.
 #[test]
@@ -210,11 +218,13 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
             Network::Unix,
         ),
         (Root::Update, Kind::Oneshot, "versions", Network::None),
+        (Root::Power, Kind::Notify, "power profiles", Network::Unix),
     ] {
         let service = Service::declared(ProgramManifest {
             user: User::Root(case),
             kind,
             restart: Restart::Never,
+            netlink: case == Root::Power,
             ..plain().reaching(network)
         });
         let unit = unit_of(&service);
@@ -225,7 +235,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
         assert!(because.contains(why) && because.ends_with('.'), "{because}");
         assert!(unit.contains("\nUser=root\nGroup=root\n"), "{unit}");
         let machine = values_of(&unit, atomos_config::accounts::MACHINE_PIDS);
-        if case == Root::Update {
+        if matches!(case, Root::Update | Root::Power) {
             assert!(machine.is_empty(), "{unit}");
             assert_eq!(values_of(&unit, "PrivatePIDs"), ["yes"], "{unit}");
         } else {
@@ -243,16 +253,18 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
         }
         assert_eq!(
             values_of(&unit, "RestrictAddressFamilies"),
-            [if network == Network::Unix {
-                "AF_UNIX"
-            } else {
-                "none"
+            [match (case, network) {
+                // It hears the kernel's announcements of a power supply.
+                (Root::Power, _) => "AF_UNIX AF_NETLINK",
+                (_, Network::Unix) => "AF_UNIX",
+                _ => "none",
             }],
             "{unit}"
         );
     }
 }
 
+<<<<<<< 0f483eae02
 /// Verifies: REQ-PERM-20, REQ-PERM-23. Technique: partition. Oracle: specification.
 ///
 /// CONTRIBUTING section 12b: root opens a local socket only where its
@@ -264,6 +276,29 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
 /// -- with the sayable boundary beside each; decided by `pid_namespaces(7)`
 /// -- the first process of a namespace is given no signal it has no handler
 /// for -- and systemd.exec(5)'s `RestrictAddressFamilies=`.
+||||||| 9cf6fc58702b
+/// Requirement: section 12b -- root opens a local socket only where its
+/// case says why, never the network, and keeps running only among the
+/// machine's processes. Technique: equivalence partitioning -- a case of
+/// no socket with a local one, a case of local sockets with the network
+/// and with netlink beside, and a case of its own namespace that keeps
+/// running -- with the sayable boundary beside each. Oracle:
+/// `pid_namespaces(7)` -- the first process of a namespace is given no
+/// signal it has no handler for -- and systemd.exec(5)'s
+/// `RestrictAddressFamilies=`.
+=======
+/// Requirement: section 12b -- root opens a local socket only where its
+/// case says why, never the network, and keeps running only among the
+/// machine's processes. Technique: equivalence partitioning -- a case of
+/// no socket with a local one, a case of local sockets with the network
+/// and with netlink beside, and a case of its own namespace that keeps
+/// running -- with the sayable boundary beside each, the power service's
+/// netlink and its run in a namespace of its own, ended by `SIGTERM`,
+/// among them. Oracle:
+/// `pid_namespaces(7)` -- the first process of a namespace is given no
+/// signal it has no handler for -- and systemd.exec(5)'s
+/// `RestrictAddressFamilies=`.
+>>>>>>> caa90019f4
 #[test]
 fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
     let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
@@ -323,6 +358,14 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
             },
             "may open sockets (AF_UNIX AF_NETLINK)",
         ),
+        // The power service hears the kernel, and reaches no network.
+        (
+            ProgramManifest {
+                netlink: true,
+                ..root(Root::Power, Kind::Notify, Network::Internet)
+            },
+            "may open sockets (AF_UNIX AF_INET AF_INET6 AF_NETLINK)",
+        ),
         (
             root(Root::Update, Kind::Simple, Network::None),
             "runs as root and keeps running",
@@ -339,6 +382,11 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
         root(Root::Update, Kind::Standing, Network::None),
         root(Root::PasswordAgent, Kind::Notify, Network::None),
         root(Root::PasswordAgent, Kind::Notify, Network::Unix),
+        // Its own namespace, and running on: its program ends at SIGTERM.
+        ProgramManifest {
+            netlink: true,
+            ..root(Root::Power, Kind::Notify, Network::Unix)
+        },
     ] {
         let mut rootfs = Rootfs::new();
         systemd::install(
@@ -669,6 +717,45 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
         said.contains("a service that reads its callers says why"),
         "{said}"
     );
+}
+
+/// Requirement: a watched service that is the first of a PID namespace of
+/// its own is killed by its watchdog with `SIGKILL`, the one signal such a
+/// process takes without a handler; one among the machine's processes
+/// keeps systemd's `SIGABRT`. Technique: equivalence partitioning over
+/// where its processes run -- an account's namespace of its own, root's
+/// case's, the machine's, a user of the moment's. Oracle:
+/// `pid_namespaces(7)` (the first process of a namespace is given only the
+/// signals it has a handler for, `SIGKILL` and `SIGSTOP` from an ancestor
+/// namespace aside), systemd.service(5)'s `WatchdogSignal=`.
+#[test]
+fn a_watched_service_first_of_its_own_namespace_is_killed_by_its_watchdog_with_sigkill() {
+    let watched = |user: User, pids: Pids| {
+        Service::declared(ProgramManifest {
+            user,
+            pids,
+            kind: Kind::Notify,
+            watchdog: Some("1min".to_owned()),
+            ..plain()
+        })
+    };
+    let cases: [(Service, &[&str]); 4] = [
+        (
+            watched(User::Fixed("thing".to_owned()), Pids::Own),
+            &["SIGKILL"],
+        ),
+        (
+            watched(User::Root(Root::Power), Pids::Machine),
+            &["SIGKILL"],
+        ),
+        (watched(User::Fixed("thing".to_owned()), Pids::Machine), &[]),
+        (watched(User::Dynamic, Pids::Machine), &[]),
+    ];
+    for (service, signal) in cases {
+        let unit = unit_of(&service);
+        assert_eq!(values_of(&unit, "WatchdogSec"), ["1min"], "{unit}");
+        assert_eq!(values_of(&unit, "WatchdogSignal"), signal, "{unit}");
+    }
 }
 
 // --- what it sees -------------------------------------------------------

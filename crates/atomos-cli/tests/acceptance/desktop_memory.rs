@@ -30,17 +30,28 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::path::Path;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_config::memory::Shares;
 use atomos_hardware_harness::claims::gpu;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
+<<<<<<< 0f483eae02
 use super::booted::{it_handed_over, reported_at, tail};
 use super::desktop::{as_ada, line_said_after, quoted, the_session_s_apps_run};
 use super::login::{HeldLogin, logged_in, logged_in_as};
+||||||| 9cf6fc58702b
+use super::booted::{it_handed_over, tail};
+use super::desktop::{as_ada, quoted, the_session_s_apps_run};
+use super::login::{HeldLogin, logged_in, logged_in_as};
+=======
+use super::booted::{it_handed_over, tail};
+use super::desktop::{DesktopMachine, as_ada, quoted, the_session_s_apps_run};
+use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
+>>>>>>> caa90019f4
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ memory";
@@ -831,6 +842,128 @@ fn every_part_drawn(machine: &Machine) {
     shown("the switcher's list gone", SWITCHER_LIST, 0.01, false);
 }
 
+/// Root's reads of a machine's kernel files before its claims are told: a
+/// file under `/proc` or `/sys`, read whole, and nothing else -- no command
+/// of the caller's run, the port and root's key kept inside -- so that the
+/// session is reached only once [`PoweredOn::session`] hands it out. For a
+/// measurement of a start itself alone, which samples the machine as it
+/// starts: today measurement 0404's
+/// ([`over_its_start`]).
+#[derive(Debug)]
+pub(crate) struct KernelFiles {
+    port: u16,
+    root: PathBuf,
+}
+
+/// What begins each file's part of [`KernelFiles::each_second`]'s answer: ASCII's
+/// record separator, which no file of the kernel's accounts writes, and `+`
+/// for a file there or `-` for one that is not.
+const RECORD: char = '\u{1e}';
+
+impl KernelFiles {
+    /// Root's reads over `port`, logging in by `root`: for the start of a
+    /// desktop machine alone
+    /// ([`a_desktop_started_read_as_root`](super::desktop::a_desktop_started_read_as_root)).
+    pub(super) fn new(port: u16, root: PathBuf) -> Self {
+        Self { port, root }
+    }
+
+    /// The text of each of `paths`, in their order, `None` for one that is
+    /// not there, `times` times a second apart by the machine's own clock:
+    /// in one login, so that a measurement of a start takes no login a
+    /// second from it, and the files of each round are read together.
+    ///
+    /// # Panics
+    ///
+    /// Where a path is none under `/proc` or `/sys` -- or holds `..`, or a
+    /// letter but ASCII's letters and digits, `/`, `.`, `_`, `-` and `:` --
+    /// or the login fails.
+    pub(crate) fn each_second(&self, paths: &[&str], times: u32) -> Vec<Vec<Option<String>>> {
+        let said = self.said(&format!(
+            "for each in $(seq 1 {times}); do printf '\\035'; {}sleep 1; done",
+            reading(paths)
+        ));
+        let rounds: Vec<Vec<Option<String>>> = said
+            .split(ROUND)
+            .skip(1)
+            .map(|round| files_said(paths, round))
+            .collect();
+        assert_eq!(
+            rounds.len(),
+            usize::try_from(times).expect("a count of rounds"),
+            "the kernel's files {paths:?} read in other rounds: {said}"
+        );
+        rounds
+    }
+
+    /// What root's login over the port said of `script`.
+    fn said(&self, script: &str) -> String {
+        String::from_utf8_lossy(&output_as(
+            "root",
+            self.port,
+            &self.root,
+            script,
+            Timeout::Scenario,
+        ))
+        .into_owned()
+    }
+}
+
+/// What begins each round of [`KernelFiles::each_second`]'s answer: ASCII's
+/// group separator, which no file of the kernel's accounts writes.
+const ROUND: char = '\u{1d}';
+
+/// The script that prints each of `paths`, each part begun by [`RECORD`].
+///
+/// # Panics
+///
+/// Where a path is none under `/proc` or `/sys`, as [`is_a_kernel_file`]
+/// says.
+fn reading(paths: &[&str]) -> String {
+    paths.iter().fold(String::new(), |mut script, path| {
+        assert!(
+            is_a_kernel_file(path),
+            "{path}: no file under /proc or /sys, all root reads before the claims are told"
+        );
+        let _ = write!(
+            script,
+            "if [ -e '{path}' ]; then printf '\\036+\\n'; cat -- '{path}'; else printf \
+             '\\036-\\n'; fi; "
+        );
+        script
+    })
+}
+
+/// The text of each of `paths` in `said`, as [`reading`]'s script printed
+/// them.
+///
+/// # Panics
+///
+/// Where `said` holds another count of parts.
+fn files_said(paths: &[&str], said: &str) -> Vec<Option<String>> {
+    let parts: Vec<Option<String>> = said
+        .split(RECORD)
+        .skip(1)
+        .map(|part| part.strip_prefix("+\n").map(str::to_owned))
+        .collect();
+    assert_eq!(
+        parts.len(),
+        paths.len(),
+        "the kernel's files {paths:?} read as other parts: {said}"
+    );
+    parts
+}
+
+/// Whether `path` names a file under `/proc` or `/sys` in letters a shell
+/// takes as they are within single quotes, and climbs out of neither.
+fn is_a_kernel_file(path: &str) -> bool {
+    (path.starts_with("/proc/") || path.starts_with("/sys/"))
+        && !path.contains("..")
+        && path
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "/._-:".contains(letter))
+}
+
 /// How long [`over_its_start`] samples a machine's memory, in seconds, from
 /// the test daemon's first answer on: past its summary, which a start
 /// asking the attack round says some 45 seconds after the kernel's, and
@@ -876,22 +1009,72 @@ const MARKS: [&str; 3] = [
     "TESTD ok exhaustion:memory_files ",
 ];
 
+/// The files of the kernel [`over_its_start`] reads each second: the
+/// guest's clock, what the machine has free, what the logins and the
+/// workload hold in memory and in swap, the logins' reclaims below what
+/// they are kept, what the compressed swap takes of the memory, and the
+/// stalls for memory so far.
+const SAMPLED: [&str; 9] = [
+    "/proc/uptime",
+    "/proc/meminfo",
+    "/sys/fs/cgroup/user.slice/memory.current",
+    "/sys/fs/cgroup/user.slice/memory.swap.current",
+    "/sys/fs/cgroup/user.slice/memory.events",
+    "/sys/fs/cgroup/workload.slice/memory.current",
+    "/sys/fs/cgroup/workload.slice/memory.swap.current",
+    "/sys/block/zram0/mm_stat",
+    "/proc/pressure/memory",
+];
+
+/// One line `sample <the guest's clock> free=... logins=... logins_swap=...
+/// logins_low=... workload=... workload_swap=... compressed=... stalled=...`
+/// of the files [`SAMPLED`] names, `read` in their order: the memory free
+/// in bytes, the workload's `none` where it has no slice yet, the stalls'
+/// `some` total in microseconds.
+fn sample(read: &[Option<String>]) -> String {
+    let text = |index: usize| read.get(index).and_then(Option::as_deref);
+    let word = |index: usize, line: &str, nth: usize| {
+        text(index)
+            .and_then(|text| text.lines().find(|each| each.starts_with(line)))
+            .and_then(|line| line.split_whitespace().nth(nth))
+            .unwrap_or("unread")
+            .to_owned()
+    };
+    let whole =
+        |index: usize| text(index).map_or_else(|| "none".to_owned(), |text| text.trim().to_owned());
+    let free = word(1, "MemFree:", 1).parse::<u64>().map_or_else(
+        |_| "unread".to_owned(),
+        |kibibytes| (kibibytes * 1024).to_string(),
+    );
+    let stalled = word(8, "some ", 4);
+    format!(
+        "sample {} free={free} logins={} logins_swap={} logins_low={} workload={} \
+         workload_swap={} compressed={} stalled={}",
+        word(0, "", 0),
+        whole(2),
+        whole(3),
+        word(4, "low ", 1),
+        whole(5),
+        whole(6),
+        word(7, "", 2),
+        stalled.strip_prefix("total=").unwrap_or(&stalled),
+    )
+}
+
 /// The memory of a desktop machine over its start, read as it goes: from
 /// the test daemon's first answer, each second for [`SAMPLED_FOR`] seconds,
-/// one line `sample <the guest's clock> ...` of what the machine has free,
-/// what the logins and the workload hold in memory and in swap, the
-/// logins' reclaims below what they are kept, what the compressed swap
-/// takes of the memory, and the stalls for memory so far, in
-/// microseconds; then, the apps running, a whole readout of the machine at
-/// rest after its start (measurement 0404). Every line printed under
-/// `READ memory <name>`.
+/// one line of the files [`SAMPLED`] names ([`sample`]), read as root by
+/// `files`; then, the session handed out once its claims are told and its
+/// apps running, a whole readout of the machine at rest after its start
+/// (measurement 0404). Every line printed under `READ memory <name>`.
 pub(crate) fn over_its_start(
-    machine: &Machine,
-    port: u16,
-    (key, root): (&Path, &Path),
+    powered_on: PoweredOn<DesktopMachine>,
+    files: &KernelFiles,
+    root: &Path,
     attacked: bool,
     name: &str,
 ) -> MemoryOverStart {
+<<<<<<< 0f483eae02
     let each_second = format!(
         "u=/sys/fs/cgroup/user.slice; w=/sys/fs/cgroup/workload.slice; for i in $(seq 1 \
          {SAMPLED_FOR}); do echo \"sample $(cut -d' ' -f1 /proc/uptime) free=$(awk \
@@ -916,23 +1099,63 @@ pub(crate) fn over_its_start(
         let sampling = scope.spawn(|| logged_in_as("root", port, root, &each_second));
         // Its start's summary, on its daemon's line.
         let summary = reported_at(machine, 0, Timeout::Boot);
+||||||| 9cf6fc58702b
+    let each_second = format!(
+        "u=/sys/fs/cgroup/user.slice; w=/sys/fs/cgroup/workload.slice; for i in $(seq 1 \
+         {SAMPLED_FOR}); do echo \"sample $(cut -d' ' -f1 /proc/uptime) free=$(awk \
+         '/^MemFree:/{{print $2 * 1024}}' /proc/meminfo) logins=$(cat $u/memory.current) \
+         logins_swap=$(cat $u/memory.swap.current) logins_low=$(awk '/^low /{{print $2}}' \
+         $u/memory.events) workload=$(cat $w/memory.current 2>/dev/null || echo none) \
+         workload_swap=$(cat $w/memory.swap.current 2>/dev/null || echo none) \
+         compressed=$(awk '{{print $3}}' /sys/block/zram0/mm_stat) stalled=$(awk \
+         '/^some /{{sub(\"total=\", \"\", $5); print $5}}' /proc/pressure/memory)\"; sleep 1; \
+         done"
+    );
+    // Its first answer: the kernel reached atomos's init, and the machine
+    // takes logins.
+    it_handed_over(&plain(
+        &machine.until(&["TESTD ok "], Timeout::Boot.duration()),
+    ));
+    let (answered, samples) = std::thread::scope(|scope| {
+        let sampling = scope.spawn(|| logged_in_as("root", port, root, &each_second));
+        let summary = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+=======
+    // Its first answer: the kernel reached atomos's init, and the machine
+    // takes logins.
+    it_handed_over(&plain(
+        &powered_on
+            .watched()
+            .until(&["TESTD ok "], Timeout::Boot.duration()),
+    ));
+    let (desktop, samples) = std::thread::scope(|scope| {
+        let sampling = scope.spawn(|| {
+            files
+                .each_second(&SAMPLED, SAMPLED_FOR)
+                .iter()
+                .map(|read| sample(read))
+                .collect::<Vec<String>>()
+        });
+        let summary = plain(
+            &powered_on
+                .watched()
+                .until(&["TESTD summary"], Timeout::Boot.duration()),
+        );
+>>>>>>> caa90019f4
         assert!(
             !attacked || summary.contains("TESTD ok exhaustion:"),
             "{name}: the start asked the attack round and made none:\n{}",
             tail(&summary)
         );
-        the_session_s_apps_run(machine, port, key);
-        sampling.join().expect("the sampler's thread")
+        let desktop = powered_on.session();
+        the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
+        (desktop, sampling.join().expect("the sampler's thread"))
     });
-    assert!(
-        answered,
-        "{name}: the memory could not be sampled: {samples}"
-    );
-    for line in samples.lines() {
+    for line in &samples {
         println!("{READ} {name}: {line}");
     }
+    let port = desktop.port;
     let rest = readout(port, root, &format!("{name} at rest after its start"));
-    let said = plain(&machine.said());
+    let said = plain(&desktop.machine.said());
     let marks = MARKS
         .iter()
         .filter_map(|mark| {
@@ -943,7 +1166,7 @@ pub(crate) fn over_its_start(
                 .map(|at| (*mark, at))
         })
         .collect();
-    let first_swapped = samples.lines().find_map(|line| {
+    let first_swapped = samples.iter().find_map(|line| {
         let mut words = line.split_whitespace();
         (words.next() == Some("sample")).then_some(())?;
         let at: f64 = words.next()?.parse().ok()?;

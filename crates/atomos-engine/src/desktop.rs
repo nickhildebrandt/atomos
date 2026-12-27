@@ -2,9 +2,10 @@
 
 //! The atomos Desktop, laid into the image of a machine with a desktop
 //! session (Q-465, roadmap M12.1): what the Desktop root of atomos's one
-//! table of programs takes ([`atomos_programs::desktop`]) -- its session's
-//! services, every app of the kit, and the programs each needs, the Clocks'
-//! alarm service and the broker that wakes the machine for it among them
+//! table of programs takes with the applications the configuration chooses
+//! ([`atomos_programs::desktop_of`]) -- its session's own programs, each
+//! application chosen, and the programs each needs, the Clocks' alarm
+//! service and the broker that wakes the machine for it among them
 //! (decision 0138) -- each with the data its crate declares: its desktop
 //! entry, its icons, its message catalogues, its compiled settings schema
 //! and its D-Bus activation file -- and the index GIO finds an app for a
@@ -14,8 +15,9 @@
 //! image's cache builders', run last over the finished tree (CONTRIBUTING
 //! §15.18).
 //!
-//! The desktop is atomos's own, as its programs and its manual are, and
-//! reaches an image as they do: the release step builds it into a directory
+//! The desktop is atomos's own, as its programs and its manual are, built
+//! once whole -- every application -- and reaches an image as they do, which
+//! takes its part of it: the release step builds it into a directory
 //! beside `atomos` -- the Debian package lays it there -- which the command
 //! line reads, or the one it is told, and hands to the build, which writes
 //! it once the steps have run, when the image's libraries are there to hold
@@ -35,6 +37,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::{CONSOLES_PROGRAM, Carried, SCHEMAS};
+use atomos_desktop_entry::entry::GROUP;
+use atomos_desktop_entry::keyfile::{self, KeyFile, Unwritable, Value};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_programs::{ICONS, Program};
 
@@ -110,14 +114,18 @@ fn compiled() -> String {
 /// is of the desktop of `programs`, or `None` where no part of it goes
 /// there: a program, at its role's place; and of a program's data what it
 /// declares -- its desktop entry, its settings schema and their compiled
-/// form, its D-Bus activation file, an icon named by its identifier in the
-/// `hicolor` theme, and a message catalogue of its domain, its name.
+/// form, where any declares one, its D-Bus activation file, an icon named
+/// by its identifier in the `hicolor` theme, and a message catalogue of its
+/// domain, its name.
 fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
     if let Some(program) = programs.iter().find(|program| file == under(program.path)) {
         return Some(Placed::Program(program.name));
     }
     if file == compiled() {
-        return Some(Placed::Data);
+        return programs
+            .iter()
+            .any(|program| program.carries(atomos_programs::Datum::Schema))
+            .then_some(Placed::Data);
     }
     programs
         .iter()
@@ -231,13 +239,16 @@ impl Desktop {
 }
 
 /// The desktop written into the image, as much of it as the machine's
-/// screen shows ([`atomos_config::schema::desktop::carried`]): all of it
-/// for a desktop session, the compositor alone for a graphical kiosk --
-/// each program everyone's to run, held to the image's libraries first
-/// (decision 0039), and every other file everyone's to read, all root's;
-/// and for a desktop session the index of its apps' types ([`MIME_CACHE`]).
-/// Nothing for a machine that shows none; a desktop handed for the one and
-/// missing for the other is the caller's mistake, said.
+/// screen shows ([`atomos_config::schema::desktop::carried`]): for a
+/// desktop session its session's own programs and the applications it
+/// chooses, each with what it needs and the data each declares, and
+/// nothing of an application not chosen; the compositor alone for a
+/// graphical kiosk -- each program everyone's to run, held to the image's
+/// libraries first (decision 0039), and every other file everyone's to
+/// read, all root's; and for a desktop session the index of its apps' types
+/// ([`MIME_CACHE`]). Nothing for a machine that shows none; a desktop
+/// handed for the one and missing for the other is the caller's mistake,
+/// said.
 pub(crate) fn written(
     config: &Config,
     rootfs: &mut Rootfs,
@@ -249,31 +260,41 @@ pub(crate) fn written(
         (None, None) => return Ok(()),
         (carried, _) => return Err(Error::Desktop(carried.is_some())),
     };
-    let compositor = under(atomos_programs::COMPOSITOR.path);
-    for (file, contents) in desktop
+    // The index of the apps' types, for a desktop session's apps: a kiosk
+    // carries no app of the desktop's, and its one program opens nothing
+    // GIO is asked for.
+    let indexed = carried != Carried::Compositor;
+    lay(rootfs, desktop, &carried.programs(), indexed)
+}
+
+/// Of `desktop`, the files of `programs` laid into `rootfs`, and where
+/// `indexed`, the index of the types the image's applications open.
+fn lay(
+    rootfs: &mut Rootfs,
+    desktop: &Desktop,
+    programs: &[&'static Program],
+    indexed: bool,
+) -> Result<(), Error> {
+    for (file, contents, placed) in desktop
         .files
         .iter()
-        .filter(|(file, _)| carried == Carried::Whole || file.as_str() == compositor)
+        .filter_map(|(file, contents)| Some((file, contents, placed(programs, file)?)))
     {
-        let mode = match placed(&desktop.programs, file) {
-            Some(Placed::Program(name)) => {
+        let mode = match placed {
+            Placed::Program(name) => {
                 crate::deliver::loadable(rootfs, &format!("/{file}"), contents, name)?;
                 0o755
             }
-            // Read whole and checked: nothing else is in it.
-            Some(Placed::Data) | None => 0o644,
+            Placed::Data => 0o644,
         };
         rootfs
             .write(&format!("/{file}"), contents, mode)
             .map_err(|error| Error::DesktopLaid(Box::new(error)))?;
     }
-    // The index of the apps' types, for a desktop session's apps: a kiosk
-    // carries no app of the desktop's, and its one program opens nothing
-    // GIO is asked for.
-    if carried != Carried::Whole {
+    if !indexed {
         return Ok(());
     }
-    let cache = mime_cache(rootfs);
+    let cache = mime_cache(rootfs).map_err(Error::MimeCache)?;
     rootfs
         .write(&format!("/{MIME_CACHE}"), &cache, 0o644)
         .map_err(|error| Error::DesktopLaid(Box::new(error)))
@@ -295,9 +316,15 @@ const APPLICATIONS: &str = "usr/share/applications";
 /// `update-desktop-database` writes it: `[MIME Cache]`, then each type its
 /// entries name, in order, with their desktop file IDs in order -- an
 /// entry's path below the directory, each `/` a `-` (the Desktop Entry
-/// Specification's "Desktop File ID") -- each ended by `;`. An entry that
-/// is hidden, or no application, names none.
-fn mime_cache(rootfs: &Rootfs) -> Vec<u8> {
+/// Specification's "Desktop File ID") -- each ended by `;`, a `;` in one
+/// escaped, as the one writer of the format writes a list (decision 0342).
+/// An entry that is hidden, or no application, names none.
+///
+/// # Errors
+///
+/// [`Unwritable`] where a desktop file ID holds a control character, which
+/// no key file writes.
+fn mime_cache(rootfs: &Rootfs) -> Result<Vec<u8>, Unwritable> {
     let mut types: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let entries: Vec<(String, String)> = rootfs
         .entries()
@@ -316,68 +343,73 @@ fn mime_cache(rootfs: &Rootfs) -> Vec<u8> {
             types.entry(mime_type).or_default().push(id.clone());
         }
     }
-    let mut cache = String::from("[MIME Cache]\n");
-    for (mime_type, ids) in types {
-        cache.push_str(&mime_type);
-        cache.push('=');
-        for id in ids {
-            cache.push_str(&id);
-            cache.push(';');
-        }
-        cache.push('\n');
+    let mut pairs = Vec::with_capacity(types.len());
+    for (mime_type, ids) in &types {
+        pairs.push((mime_type.as_str(), Value::from_list(ids)?));
     }
-    cache.into_bytes()
+    Ok(KeyFile::of_group("MIME Cache", pairs)?
+        .to_string()
+        .into_bytes())
 }
 
-/// The types an entry's `[Desktop Entry]` group names in `MimeType`: none
+/// The types an entry's `[Desktop Entry]` group names in `MimeType`, each
+/// element of the list as GLib reads it and as `update-desktop-database`
+/// takes it ([`media_type`]), one that is no media type passed over: none
 /// where it is no application, or hidden (the Desktop Entry
-/// Specification's `Type` and `Hidden`).
+/// Specification's `Type` and `Hidden`), or GLib reads the file or the list
+/// as none -- every entry read by the one reader of the format (decision
+/// 0342), as GIO reads it on the machine.
 fn mime_types(entry: &str) -> Vec<String> {
-    let mut group = "";
-    let (mut named, mut application, mut hidden) = (Vec::new(), false, false);
-    for line in entry.lines().map(str::trim) {
-        if let Some(name) = line
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-        {
-            group = name;
-            continue;
-        }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        if group != "Desktop Entry" {
-            continue;
-        }
-        match key.trim() {
-            "Type" => application = value.trim() == "Application",
-            "Hidden" => hidden = value.trim() == "true",
-            "MimeType" => {
-                named = value
-                    .split(';')
-                    .map(str::trim)
-                    .filter(|mime_type| !mime_type.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-            }
-            _ => {}
-        }
+    let Ok(file) = keyfile::read(entry) else {
+        return Vec::new();
+    };
+    let application = file.string(GROUP, "Type") == Ok(Some("Application".to_owned()));
+    let hidden = file.value(GROUP, "Hidden").map(Value::boolean) == Some(Ok(true));
+    if !application || hidden {
+        return Vec::new();
     }
-    if application && !hidden {
-        named
-    } else {
-        Vec::new()
-    }
+    file.list(GROUP, "MimeType")
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|element| media_type(element).map(str::to_owned))
+        .collect()
+}
+
+/// `element` of a `MimeType` list as the media type it names, where it
+/// names one: its trailing blanks taken off, as `update-desktop-database`
+/// takes them off (`g_strchomp`), and held to RFC 6838's form,
+/// `type/subtype`, each a restricted name (section 4.2) -- so that each
+/// type the cache writes is a key GLib reads, with no blank, `=`, bracket
+/// or line break in it.
+fn media_type(element: &str) -> Option<&str> {
+    let media_type = element.trim_end_matches(|character: char| character.is_ascii_whitespace());
+    let (kind, subtype) = media_type.split_once('/')?;
+    (restricted_name(kind) && restricted_name(subtype)).then_some(media_type)
+}
+
+/// Whether `name` is a restricted name of RFC 6838 (section 4.2): a letter
+/// or a digit, then at most 126 letters, digits and `!#$&-^_.+`.
+fn restricted_name(name: &str) -> bool {
+    name.len() <= 127
+        && name
+            .chars()
+            .next()
+            .is_some_and(|character| character.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "!#$&-^_.+".contains(character))
 }
 
 /// What puts every console back on the screen, for a machine with a desktop
 /// session, whose kernel line keeps them off it until the compositor shows
-/// the session (decision 0269): `atomos-init`, the program that does it at
-/// a failed boot, in the root at [`CONSOLES_PROGRAM`], root's alone to run
-/// and held to the image's libraries first (decision 0039). The unit that
-/// runs it, and what starts it -- emergency and rescue mode, a session
-/// failed for good --, are the `desktop` module's. Nothing for a machine
-/// without one.
+/// the session (decision 0269), and what holds the console of every
+/// compositor's session (decision 0293, rule 2), a graphical kiosk's too:
+/// `atomos-init`, the program that does the one at a failed boot, in the
+/// root at [`CONSOLES_PROGRAM`], root's alone to run and held to the
+/// image's libraries first (decision 0039). The units that run it, and what
+/// starts them -- emergency and rescue mode, a session failed for good, a
+/// compositor's session --, are the `desktop` and `systemd-unit` modules'.
+/// Nothing for a machine that shows no compositor.
 ///
 /// # Errors
 ///
@@ -388,7 +420,7 @@ pub(crate) fn consoles_written(
     rootfs: &mut Rootfs,
     init: &[u8],
 ) -> Result<(), Error> {
-    if config.desktop.is_none() {
+    if atomos_config::schema::desktop::carried(config).is_none() {
         return Ok(());
     }
     crate::deliver::loadable(rootfs, CONSOLES_PROGRAM, init, "atomos-init")?;
@@ -405,11 +437,13 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::SCHEMAS;
+    use atomos_desktop_entry::keyfile::Unwritable;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_programs::{ARCHIVE_MANAGER, CALCULATOR, CLOCKS, Datum, Program, Role, TEXT_EDITOR};
 
     use super::{
-        Desktop, MIME_CACHE, Placed, Unread, consoles_written, mime_types, needed, placed, written,
+        Desktop, MIME_CACHE, Placed, Unread, consoles_written, lay, mime_cache, mime_types, needed,
+        placed, written,
     };
     use crate::build::Error;
 
@@ -667,6 +701,40 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_desktop_file_id_is_written_into_the_index_as_the_one_writer_writes_it() {
+        let rootfs = |name: &str| {
+            let mut rootfs = Rootfs::new();
+            rootfs
+                .write(
+                    &format!("/usr/share/applications/{name}"),
+                    b"[Desktop Entry]\nType=Application\nMimeType=text/plain;\n",
+                    0o644,
+                )
+                .expect("written");
+            rootfs
+        };
+        // A `;` in an ID is escaped, so that GLib reads one ID, not two.
+        assert_eq!(
+            mime_cache(&rootfs("a;b.desktop")).map(String::from_utf8),
+            Ok(Ok("[MIME Cache]\ntext/plain=a\\;b.desktop;\n".to_owned()))
+        );
+        assert_eq!(
+            mime_cache(&Rootfs::new()).map(String::from_utf8),
+            Ok(Ok("[MIME Cache]\n".to_owned()))
+        );
+        // A control character no key file writes: refused, never written.
+        assert_eq!(
+            mime_cache(&rootfs("a\u{1}b.desktop")),
+            Err(Unwritable::Control('\u{1}'))
+        );
+        assert_eq!(
+            Error::MimeCache(Unwritable::Control('\u{1}')).to_string(),
+            "the index of the apps' types cannot be written"
+        );
+    }
+
     #[test]
     fn the_image_s_applications_are_indexed_by_the_types_they_open() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -742,22 +810,40 @@ pub(crate) mod tests {
         assert!(!rootfs.exists(&format!("/{MIME_CACHE}")));
     }
 
+    /// Verifies: REQ-SEC-18. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_entry_names_the_types_of_its_desktop_entry_group_where_it_is_a_shown_application() {
+        // Technique: equivalence partitioning over the entry's group, type,
+        // visibility, the key file's lines and each element of the list;
+        // oracle: the Desktop Entry Specification as GLib reads it (decision
+        // 0342), each element as `update-desktop-database` takes it and RFC
+        // 6838 forms a media type.
         let entry = |text: &str| mime_types(text);
+        let long = format!("a/{}", "b".repeat(128));
         assert_eq!(
-            entry(
+            entry(&format!(
                 "# a comment\n[Desktop Entry]\nName=Editor\nType = Application\n\
-                 MimeType= text/plain ; ;application/x-zerosize;\n\
-                 [Desktop Action new]\nMimeType=image/png;\n"
-            ),
-            ["text/plain", "application/x-zerosize"]
+                 #MimeType=image/gif;\nMimeType= text/plain ; ;;application/x-zerosize;\
+                 \\stext/html;image/*;a/b/c;/a;a/;=a/b;{long};a/{};text/x-c++src\\n;\
+                 x-scheme-handler/https\t;\n[Desktop Action new]\nMimeType=image/png;\n",
+                "b".repeat(127)
+            )),
+            [
+                "text/plain".to_owned(),
+                "application/x-zerosize".to_owned(),
+                format!("a/{}", "b".repeat(127)),
+                "text/x-c++src".to_owned(),
+                "x-scheme-handler/https".to_owned(),
+            ]
         );
         for refused in [
             "[Desktop Entry]\nType=Application\nHidden=true\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nType=Application\nHidden=1\nMimeType=text/plain;\n",
             "[Desktop Entry]\nType=Link\nMimeType=text/plain;\n",
             "[Desktop Entry]\nMimeType=text/plain;\n",
             "[Desktop Action new]\nType=Application\nMimeType=text/plain;\n",
+            "[Desktop Entry]\nType=Application\nMimeType=text/plain\\q;\n",
+            "[Desktop Entry]\nType=Application\nMimeType=text/plain;\nno key\n",
         ] {
             assert_eq!(entry(refused), Vec::<String>::new(), "{refused}");
         }
@@ -851,12 +937,30 @@ pub(crate) mod tests {
             1
         );
 
-        // A machine without a desktop session carries none of it.
+        // A graphical kiosk's compositor has its console held by it as
+        // well (decision 0293, rule 2); a machine without a compositor --
+        // none at all, or a kiosk on the console -- carries none of it.
+        let kiosk = |display: &str| {
+            atomos_config::recommended::alone(
+                "lobby.atomos.yaml",
+                "lobby",
+                &format!(
+                    "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+                     command: [/usr/bin/foot]\n  display: {display}\n"
+                ),
+            )
+            .expect("assembles")
+        };
+        let mut rootfs = Rootfs::new();
+        consoles_written(&kiosk("graphical"), &mut rootfs, &init).expect("written");
+        assert_eq!(rootfs.read(CONSOLES_PROGRAM), Some(init.as_slice()));
         let bare =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("assembles");
-        let mut rootfs = Rootfs::new();
-        consoles_written(&bare, &mut rootfs, &init).expect("nothing");
-        assert!(rootfs.entries().is_empty());
+        for config in [bare, kiosk("text")] {
+            let mut rootfs = Rootfs::new();
+            consoles_written(&config, &mut rootfs, &init).expect("nothing");
+            assert!(rootfs.entries().is_empty());
+        }
         // An init the image cannot run is refused before the machine starts.
         let refused =
             consoles_written(&config, &mut Rootfs::new(), b"no program").expect_err("unrunnable");
@@ -884,7 +988,10 @@ pub(crate) mod tests {
         identifier: Some("de.ts13.atomos.Example"),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         desktop: true,
+        set: None,
         needs: &[],
+        packages: &[],
+        opens: &[],
         carried: true,
         tested_on_machines: false,
         profile: "release",
@@ -928,10 +1035,8 @@ pub(crate) mod tests {
         }
         let desktop = Desktop::of(at, vec![&SERVICE]).expect("read");
         assert_eq!(desktop.programs().collect::<Vec<_>>(), ["atomos-example"]);
-        let config =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", DESKTOP).expect("assembles");
         let mut rootfs = Rootfs::new();
-        written(&config, &mut rootfs, Some(&desktop)).expect("written");
+        lay(&mut rootfs, &desktop, &[&SERVICE], true).expect("written");
         for (file, contents) in &files {
             let laid = rootfs.entries().get(file.as_str()).cloned().expect(file);
             let mode = if file.ends_with("atomos-example") {
@@ -946,5 +1051,84 @@ pub(crate) mod tests {
         std::fs::remove_file(at.join(&files[3].0)).expect("removed");
         let missing = Desktop::of(at, vec![&SERVICE]).expect_err("not whole");
         assert!(matches!(missing, Unread::Missing { ref file, .. } if *file == files[3].0));
+    }
+
+    #[test]
+    fn a_desktop_session_s_image_carries_the_closure_of_its_choice_and_nothing_else() {
+        // Requirement: what a desktop session's image carries of the atomos
+        // Desktop is the closure of its roots -- the session's own programs
+        // and the applications its configuration chooses, each with what it
+        // needs -- and an application not chosen leaves nothing behind
+        // (decision 0264 point 2; the owner, 2026-12-22, the desktop in
+        // sensible blocks). Technique: equivalence classes of the choice --
+        // every application, none, one with needs, all but two -- and the
+        // equality of what is laid with what the roots reach. Oracle: the
+        // table's `desktop_of`, and each program's declared places (its
+        // program, entry, activation file and schema, the icons and the
+        // catalogue the bundle holds of the Calculator).
+        let directory = tempfile::tempdir().expect("a directory");
+        laid(directory.path(), &program());
+        let desktop = Desktop::read(directory.path()).expect("read");
+        let every = atomos_programs::applications();
+        let but = |left: &[&Program]| -> Vec<&'static Program> {
+            every
+                .iter()
+                .copied()
+                .filter(|program| !left.contains(program))
+                .collect()
+        };
+        for (choice, chosen) in [
+            ("", every.clone()),
+            ("  applications: []\n", Vec::new()),
+            ("  applications: [clocks]\n", vec![&CLOCKS]),
+            (
+                "  without: [text_editor, calculator]\n",
+                but(&[&TEXT_EDITOR, &CALCULATOR]),
+            ),
+        ] {
+            let config = atomos_config::recommended::alone(
+                "gw.atomos.yaml",
+                "gw",
+                &format!("{DESKTOP}{choice}"),
+            )
+            .expect("assembles");
+            let mut rootfs = Rootfs::new();
+            written(&config, &mut rootfs, Some(&desktop)).expect("written");
+            let files: std::collections::BTreeSet<String> = rootfs
+                .entries()
+                .iter()
+                .filter(|(path, entry)| {
+                    matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+                        && path.as_str() != MIME_CACHE
+                })
+                .map(|(path, _)| format!("/{path}"))
+                .collect();
+            let taken = atomos_programs::desktop_of(chosen.iter().copied());
+            let mut expected: std::collections::BTreeSet<String> = taken
+                .iter()
+                .flat_map(|program| {
+                    [
+                        Some(program.path.to_owned()),
+                        program.entry(),
+                        program.activation(),
+                        program.schema().map(|schema| format!("{SCHEMAS}/{schema}")),
+                    ]
+                })
+                .flatten()
+                .collect();
+            expected.insert(format!("{SCHEMAS}/gschemas.compiled"));
+            if taken.contains(&&CALCULATOR) {
+                let identifier = CALCULATOR.identifier.expect("an identifier");
+                expected.extend([
+                    format!("/usr/share/icons/hicolor/scalable/apps/{identifier}.svg"),
+                    format!("/usr/share/icons/hicolor/symbolic/apps/{identifier}-symbolic.svg"),
+                    format!("/usr/share/locale/de/LC_MESSAGES/{}.mo", CALCULATOR.name),
+                ]);
+            }
+            assert_eq!(files, expected, "{choice}");
+            // The index of the types is written for every choice, the
+            // session alone too.
+            assert!(rootfs.exists(&format!("/{MIME_CACHE}")), "{choice}");
+        }
     }
 }

@@ -2,7 +2,8 @@
 
 //! The harness on its own display: where a test's process draws, what it
 //! sees of the machine, a widget held to its reference picture, its
-//! accessibility tree read, and a language compiled for it.
+//! accessibility tree read, a language compiled for it, and the palette's
+//! accents held to libadwaita's.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,13 +12,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
-use atomos_desktop_testkit::{accessibility, display, picture, translations};
+use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::ENTRIES_LEFT_OUT;
+use atomos_palette::Accent;
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -110,6 +113,22 @@ fn main() -> ExitCode {
             changed_after_settling,
         ),
         Test::new("a_window_given_no_time_has_not_settled", unsettled),
+        Test::new(
+            "a_widget_s_next_frame_is_awaited_on_its_clock",
+            next_frame_awaited,
+        ),
+        Test::new(
+            "a_widget_that_no_frame_draws_is_refused_a_frame_s_wait",
+            next_frame_unrealised,
+        ),
+        Test::new(
+            "a_frame_that_never_paints_fails_its_wait_by_the_bound",
+            next_frame_never_painted,
+        ),
+        Test::new(
+            "a_property_changed_by_a_later_dispatch_is_awaited",
+            notify_awaited,
+        ),
         Test::new("a_widget_given_no_time_is_not_drawn", unpainted),
         Test::new("a_dialog_is_open_once_it_holds_the_focus", dialog_open),
         Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
@@ -136,6 +155,10 @@ fn main() -> ExitCode {
         Test::new(
             "the_notification_server_s_fake_records_each_notification",
             notifications,
+        ),
+        Test::new(
+            "every_accent_s_bytes_are_the_colour_libadwaita_draws_it_in",
+            accents,
         ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
         // In this order: the first fails, in the run the second starts.
@@ -688,6 +711,87 @@ fn unpainted() {
     assert!(atomos_error::said(&unpainted).contains("no frame drew the widget"));
 }
 
+/// State transition of a frame, oracle GDK's frame clock (its
+/// `after-paint` ends every frame it paints): the next frame of a shown
+/// widget is awaited -- a draw of it queued, the frame painted -- and each
+/// arrival takes one frame, so a second waits for a later one.
+/// Verifies: STD-TEST-12
+fn next_frame_awaited() {
+    let label = gtk::Label::new(Some("atomos"));
+    let window = shown(&label);
+    let mut frame = wait::next_frame(&label);
+    frame.arrived("the label's next frame");
+    assert!(frame.heard() >= 1);
+    label.queue_draw();
+    frame.arrived("a later frame of the label");
+    assert!(frame.heard() >= 2, "{}", frame.heard());
+    window.destroy();
+}
+
+/// Error guessing, oracle the panic's words: a widget never realised has
+/// no frame clock, and a wait for its frame is refused at once, naming
+/// why, rather than waited out.
+/// Verifies: STD-TEST-12
+fn next_frame_unrealised() {
+    let label = gtk::Label::new(Some("atomos"));
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        drop(wait::next_frame(&label));
+    }))
+    .map(|()| "armed")
+    .expect_err("a frame armed for a widget no frame draws");
+    let said = refused
+        .downcast::<String>()
+        .map_or_else(|_| String::new(), |said| *said);
+    assert_eq!(
+        said,
+        "GtkLabel has no frame clock: it is not realised, and no frame draws it"
+    );
+}
+
+/// Breaker of a frame's wait, oracle GDK's frame clock (a surface no
+/// longer mapped has its updates frozen, and paints no frame): a label of a
+/// window shown and then hidden keeps its frame clock, no frame paints it,
+/// and the wait for its next frame fails by the liveness bound, saying what
+/// it waited for.
+/// Verifies: STD-TEST-12
+fn next_frame_never_painted() {
+    let label = gtk::Label::new(Some("atomos"));
+    let window = shown(&label);
+    window.set_visible(false);
+    wait::drained();
+    let mut frame = wait::next_frame(&label);
+    let missed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        frame.arrived("the hidden label's frame");
+    }))
+    .map(|()| "painted")
+    .expect_err("a frame of a label no frame draws");
+    let said = missed
+        .downcast::<String>()
+        .map_or_else(|_| String::new(), |said| *said);
+    window.destroy();
+    assert_eq!(
+        said,
+        "the hidden label's frame did not happen within 30s, Answer's bound"
+    );
+    assert_eq!(frame.heard(), 0);
+}
+
+/// State transition of a property, oracle GObject's `notify` contract: a
+/// property a later dispatch changes -- an idle, as a reply would -- is
+/// awaited, and the value read after the wait is the changed one.
+/// Verifies: STD-TEST-12
+fn notify_awaited() {
+    let label = gtk::Label::new(Some("before"));
+    let mut changed = wait::for_notify(&label, "label");
+    glib::idle_add_local_once({
+        let label = label.clone();
+        move || label.set_label("after")
+    });
+    assert_eq!(label.label(), "before");
+    changed.arrived("the label's change");
+    assert_eq!(label.label(), "after");
+}
+
 /// A window that presents dialogs over itself, and a dialog of a button
 /// presented over it: neither run, so not yet open.
 fn presented_dialog() -> (adw::Window, adw::Dialog) {
@@ -699,7 +803,7 @@ fn presented_dialog() -> (adw::Window, adw::Dialog) {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let dialog = adw::Dialog::builder()
         .title("atomos")
-        .child(&gtk::Button::with_label("atomos"))
+        .child(&labelled_button("atomos"))
         .build();
     dialog.present(Some(&window));
     (window, dialog)
@@ -882,11 +986,11 @@ fn tree() {
     column.append(&gtk::Label::new(Some("Result")));
     // A direction mark nobody sees and a letter outside ASCII, escaped.
     column.append(&gtk::Label::new(Some("\u{200e}\u{3c0}")));
-    column.append(&gtk::Button::with_label("Solve"));
+    column.append(&labelled_button("Solve"));
     let entry = gtk::Entry::new();
     entry.set_text("1+1");
     column.append(&entry);
-    let described = gtk::Button::with_label("Clear");
+    let described = labelled_button("Clear");
     described.update_property(&[gtk::accessible::Property::Description("Clears the display")]);
     column.append(&described);
     let pages = gtk::Stack::new();
@@ -899,7 +1003,7 @@ fn tree() {
         "Advanced",
     );
     column.append(&pages);
-    let hidden = gtk::Button::with_label("Hidden");
+    let hidden = labelled_button("Hidden");
     hidden.set_visible(false);
     column.append(&hidden);
     let window = shown(&column);
@@ -931,7 +1035,7 @@ fn unnamed() {
     let labelled = gtk::Button::from_icon_name("edit-undo-symbolic");
     labelled.update_property(&[gtk::accessible::Property::Label("Undo")]);
     row.append(&labelled);
-    row.append(&gtk::Button::with_label("Solve"));
+    row.append(&labelled_button("Solve"));
     let texted = gtk::Button::new();
     texted.set_child(Some(&gtk::Label::new(Some("Bit 3"))));
     row.append(&texted);
@@ -1027,6 +1131,10 @@ fn unnamed_parts() {
     );
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the split buttons whose arrows it reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn split_arrows() {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     let split = |tooltip: Option<&str>, named: bool| {
@@ -1602,4 +1710,26 @@ fn notifications() {
     );
     services.forget();
     assert_eq!(services.notified(), []);
+}
+
+/// Requirement: one palette of libadwaita's accents (decision 0267; the
+/// rulebook's R23.16): the bytes the compositor draws an accent in and the
+/// portal tells apps are the colour libadwaita draws it in. Technique:
+/// differential test, on the harness's thread, where libadwaita is
+/// initialised. Oracle: libadwaita's own `adw_accent_color_to_rgba`, of
+/// the library the desktop links.
+fn accents() {
+    for accent in Accent::ALL {
+        let drawn = colour::channels(&colour::libadwaita(accent).to_rgba()).map(f64::round);
+        assert_eq!(drawn, accent.srgb().map(f64::from), "{accent:?}");
+    }
+}
+
+/// A button labelled `text`, untranslated: the tests read no catalogue.
+fn labelled_button(text: &'static str) -> gtk::Button {
+    let button = gtk::Button::new();
+    label::set_button(&button, Label::new(text), |message| {
+        message.identifier.to_owned()
+    });
+    button
 }

@@ -5,13 +5,17 @@
 //! dialog shows it under (upstream's accelerators in
 //! `src/kgx-application.c` and its `src/shortcuts-dialog.ui`). The kit sets
 //! the application's accelerators from it and builds the shortcuts dialog
-//! from it (R7.3).
+//! from it (R7.3), after the kit's common rows -- the shortcuts, the manual
+//! (`Ctrl+F1`), the main menu, the preferences, closing the tab and
+//! quitting -- which it does not restate (`shortcuts::common`).
 //!
 //! A terminal's keys are written as GNOME Console writes them: every key a
 //! program in the terminal reads is the program's, so the app's own keys
-//! take Shift with Ctrl (the kit's [`Keyboard::Terminal`], R7.1). The tab
-//! keys are libadwaita's tab view's own, which it handles itself; they are
-//! rows without an action, listed so that the dialog shows them.
+//! take Shift with Ctrl, and the manual opens with `Ctrl+F1`, which leaves
+//! F1, the program's help, to the program (the kit's
+//! [`Keyboard::Terminal`], R7.1; the owner's decision of 2026-12-22). The
+//! tab keys are libadwaita's tab view's own, which it handles itself; they
+//! are rows without an action, listed so that the dialog shows them.
 //! Upstream's dialog left out the zoom, the preferences and quitting
 //! (upstream's item 39); here every key is in it.
 //!
@@ -21,131 +25,102 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 
 use crate::messages;
 
-/// Every key of the Console, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 20] = [
-    Shortcut {
-        action: Some("win.new-window"),
-        keys: &["<Shift><Control>n"],
-        section: messages::SECTION_APPLICATION,
-        title: messages::SHORTCUT_NEW_WINDOW,
-    },
-    Shortcut {
-        action: Some("app.preferences"),
-        keys: &["<Control>comma"],
-        section: messages::SECTION_APPLICATION,
-        title: messages::SHORTCUT_PREFERENCES,
-    },
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: messages::SECTION_APPLICATION,
-        title: messages::SHORTCUT_SHORTCUTS,
-    },
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Shift><Control>q"],
-        section: messages::SECTION_APPLICATION,
-        title: messages::SHORTCUT_QUIT,
-    },
-    Shortcut {
-        action: Some("win.find"),
-        keys: &["<Shift><Control>f"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_FIND,
-    },
-    Shortcut {
-        action: Some("term.copy"),
-        keys: &["<Shift><Control>c"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_COPY,
-    },
-    Shortcut {
-        action: Some("term.paste"),
-        keys: &["<Shift><Control>v"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_PASTE,
-    },
-    Shortcut {
-        action: Some("app.zoom-in"),
-        keys: &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_ZOOM_IN,
-    },
-    Shortcut {
-        action: Some("app.zoom-out"),
-        keys: &["<Control>minus", "<Control>KP_Subtract"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_ZOOM_OUT,
-    },
-    Shortcut {
-        action: Some("app.zoom-normal"),
-        keys: &["<Control>0", "<Control>KP_0"],
-        section: messages::SECTION_TERMINAL,
-        title: messages::SHORTCUT_ZOOM_NORMAL,
-    },
-    Shortcut {
-        action: Some("win.new-tab"),
-        keys: &["<Shift><Control>t"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_NEW_TAB,
-    },
-    Shortcut {
-        action: Some(CLOSE_TAB),
-        keys: &["<Shift><Control>w"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_CLOSE_TAB,
-    },
-    Shortcut {
-        action: Some("overview.open"),
-        keys: &["<Shift><Control>o"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_SHOW_ALL_TABS,
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Control>Page_Down", "<Control>Tab"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_NEXT_TAB,
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Control>Page_Up", "<Shift><Control>Tab"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_PREVIOUS_TAB,
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Shift><Control>Page_Up"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_MOVE_LEFT,
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Shift><Control>Page_Down"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_MOVE_RIGHT,
-    },
-    Shortcut {
-        action: None,
-        keys: &[
+/// The Console's own keys, in the order of the shortcuts dialog, after the
+/// kit's common rows.
+pub static TABLE: [Shortcut; 16] = [
+    Shortcut::action(
+        messages::SECTION_APPLICATION,
+        messages::SHORTCUT_NEW_WINDOW,
+        "win.new-window",
+        &["<Shift><Control>n"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_FIND,
+        "win.find",
+        &["<Shift><Control>f"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_COPY,
+        "term.copy",
+        &["<Shift><Control>c"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_PASTE,
+        "term.paste",
+        &["<Shift><Control>v"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_ZOOM_IN,
+        "app.zoom-in",
+        &["<Control>plus", "<Control>equal", "<Control>KP_Add"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_ZOOM_OUT,
+        "app.zoom-out",
+        &["<Control>minus", "<Control>KP_Subtract"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TERMINAL,
+        messages::SHORTCUT_ZOOM_NORMAL,
+        "app.zoom-normal",
+        &["<Control>0", "<Control>KP_0"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_NEW_TAB,
+        "win.new-tab",
+        &["<Shift><Control>t"],
+    ),
+    Shortcut::action(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_SHOW_ALL_TABS,
+        "overview.open",
+        &["<Shift><Control>o"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_NEXT_TAB,
+        &["<Control>Page_Down", "<Control>Tab"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_PREVIOUS_TAB,
+        &["<Control>Page_Up", "<Shift><Control>Tab"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_MOVE_LEFT,
+        &["<Shift><Control>Page_Up"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_MOVE_RIGHT,
+        &["<Shift><Control>Page_Down"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_SWITCH_TAB,
+        &[
             "<Alt>1", "<Alt>2", "<Alt>3", "<Alt>4", "<Alt>5", "<Alt>6", "<Alt>7", "<Alt>8",
             "<Alt>9",
         ],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_SWITCH_TAB,
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Alt>0"],
-        section: messages::SECTION_TABS,
-        title: messages::SHORTCUT_SWITCH_TAB_10,
-    },
-    Shortcut {
-        action: Some("win.toggle-fullscreen"),
-        keys: &["<Shift><Control>F11"],
-        section: messages::SECTION_WINDOW,
-        title: messages::SHORTCUT_FULLSCREEN,
-    },
+    ),
+    Shortcut::focused(
+        messages::SECTION_TABS,
+        messages::SHORTCUT_SWITCH_TAB_10,
+        &["<Alt>0"],
+    ),
+    Shortcut::action(
+        messages::SECTION_WINDOW,
+        messages::SHORTCUT_FULLSCREEN,
+        "win.toggle-fullscreen",
+        &["<Shift><Control>F11"],
+    ),
 ];
 
 /// The action that closes the selected tab, and the window with its last

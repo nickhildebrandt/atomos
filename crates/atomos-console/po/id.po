@@ -115,6 +115,41 @@ msgstr ""
 "Andika Triwidada, 2024, 2025.\n"
 "Herpiko Dwi Aguno, 2026."
 
+msgid "Print version information and exit"
+msgstr "Menampilkan informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "_Preferensi"
 
@@ -300,9 +335,6 @@ msgstr "Tidak Ada Fonta yang Diatur"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Atur direktori kerja"
 
@@ -339,18 +371,6 @@ msgid "New Window"
 msgstr "Jendela Baru"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -385,10 +405,6 @@ msgstr "Tab"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Tab Baru"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Tutup Tab"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

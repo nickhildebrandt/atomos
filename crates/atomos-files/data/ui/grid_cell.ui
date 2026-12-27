@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- GNOME Files 52.alpha's grid cell (src/resources/ui/nautilus-grid-cell.blp): the item's -->
+<!-- icon over its name, laid out by the cell's own measure (src/grid_cell/imp.rs). -->
+<!-- Upstream's emblems, its captions and its tooltip of a name cut short are not -->
+<!-- ported. -->
+<interface domain="atomos-files">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosFilesGridCell" parent="GtkWidget">
+    <property name="valign">start</property>
+    <style>
+      <class name="grid-cell"/>
+    </style>
+    <child>
+      <object class="AtomosFilesIcon" id="icon">
+        <binding name="pixel-size">
+          <lookup name="icon-size">AtomosFilesGridCell</lookup>
+        </binding>
+        <binding name="item">
+          <lookup name="item">AtomosFilesGridCell</lookup>
+        </binding>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="label">
+        <property name="justify">center</property>
+        <property name="wrap">true</property>
+        <property name="wrap-mode">word-char</property>
+        <property name="lines">3</property>
+        <property name="ellipsize">middle</property>
+        <property name="attributes">0 -1 insert-hyphens false</property>
+        <binding name="label">
+          <lookup name="name" type="AtomosFilesItem">
+            <lookup name="item">AtomosFilesGridCell</lookup>
+          </lookup>
+        </binding>
+      </object>
+    </child>
+  </template>
+</interface>

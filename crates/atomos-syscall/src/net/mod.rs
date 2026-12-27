@@ -508,6 +508,8 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::netdevice::name_to_index;
+    use atomos_syscall_process::thread::{UnshareFlags, unshare};
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::netlink::SocketAddrNetlink;
@@ -1108,7 +1110,7 @@ mod tests {
     fn a_packet_socket_in_a_network_of_its_own_hears_its_loopback() {
         let status = crate::raw::process::forked(|| {
             crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+                && unshare(UnshareFlags::NEWNET).is_ok()
                 && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL)).is_ok_and(
                     |socket| {
                         let mut frame = [0_u8; 64];
@@ -1126,7 +1128,7 @@ mod tests {
         let status = crate::raw::process::forked(|| {
             let frame = [0_u8; 60];
             crate::thread::in_namespaces()
-                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+                && unshare(UnshareFlags::NEWNET).is_ok()
                 && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::PPP_DISC))
                     .is_ok_and(|socket| {
                         // The loopback, the first card, is down in a new
@@ -1269,14 +1271,13 @@ mod tests {
         // what arrives at b0, none of them.
         let status = crate::raw::process::forked(|| {
             assert!(
-                crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok(),
+                crate::thread::in_namespaces() && unshare(UnshareFlags::NEWNET).is_ok(),
                 "a network of the test's own"
             );
             super::netlink::tests::wire::made("a0", "a1");
             super::netlink::tests::wire::made("b0", "b1");
             let probe = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-            let index = |name| super::netdevice::name_to_index(&probe, name).expect("a card");
+            let index = |name| name_to_index(&probe, name).expect("a card");
             let on = |protocol, card, filter: &filter::Filter| {
                 super::packet_socket(
                     SocketType::RAW,
@@ -1391,10 +1392,7 @@ mod tests {
         });
         assert_eq!(status, 0);
         let status = crate::raw::process::forked(|| {
-            assert!(
-                crate::thread::in_namespaces()
-                    && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
-            );
+            assert!(crate::thread::in_namespaces() && unshare(UnshareFlags::NEWNET).is_ok());
             // A card no index names; a kind no packet socket is.
             assert_eq!(
                 super::packet_socket(SocketType::RAW, &link(999), &everything, Waiting::Blocks)

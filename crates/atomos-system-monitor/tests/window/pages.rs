@@ -16,13 +16,12 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
-use atomos_system_monitor::application::{self, PROGRAM};
-use atomos_system_monitor::keys;
+use atomos_system_monitor::application::PROGRAM;
 use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
 
 use super::{
-    descendants, golden, registered, said, scripted, scripted_half_minute, settled, window,
+    descendants, drained, golden, registered, said, scripted, scripted_half_minute, window,
 };
 
 /// The tests of this module.
@@ -53,7 +52,7 @@ pub(crate) fn compared(window: &Window, page: &str, topic: &str) {
     WidgetExt::activate_action(window, "win.show-page", Some(&page.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, &format!("{page}.png")))
         .unwrap_or_else(|error| panic!("{topic} {page}: {}", said(&error)));
@@ -115,7 +114,7 @@ fn crossfaded() {
     for page in PAGES.into_iter().rev() {
         WidgetExt::activate_action(&window, "win.show-page", Some(&page.to_variant()))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        settled();
+        drained();
         assert_eq!(stack.visible_child_name().as_deref(), Some(page));
         assert_eq!(window.page(), page);
     }
@@ -141,9 +140,9 @@ pub(crate) fn in_german(shown: impl FnOnce()) {
         Path::new(env!("CARGO_TARGET_TMPDIR")),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    application::translate_from(compiled.path());
+    PROGRAM.translate_from(compiled.path());
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(shown));
-    application::translate_from(Path::new(program::LOCALE_DIRECTORY));
+    PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     if let Err(panic) = outcome {
         std::panic::resume_unwind(panic);
     }
@@ -153,13 +152,13 @@ pub(crate) fn in_german(shown: impl FnOnce()) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     let window = scripted_half_minute();
     compared(&window, "resources", "dark");
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style.
@@ -169,13 +168,13 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     let window = scripted_half_minute();
     compared(&window, "resources", "high-contrast");
     window.destroy();
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// The System Monitor keeps every rule the test kit checks: its menu, its
@@ -192,12 +191,6 @@ fn conforms() {
             Path::new(env!("CARGO_MANIFEST_DIR"))
         ),
         Vec::<String>::new()
-    );
-    assert!(
-        keys::TABLE
-            .iter()
-            .any(|row| row.action.is_none() && row.keys == ["F10"]),
-        "the table lists the primary menu's key"
     );
     assert_eq!(
         help::page(Path::new(help::DIRECTORY), &PROGRAM),
@@ -282,7 +275,7 @@ fn kept_elsewhere() {
     settings
         .set_string(CURRENT_TAB, "disks")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(window.page(), "disks");
     assert_eq!(settings.string(CURRENT_TAB), "disks");
     assert_eq!(writes.get(), 1);

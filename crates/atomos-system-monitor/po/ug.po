@@ -144,24 +144,24 @@ msgstr "ئەسلەك خەرىتە(_M)"
 msgid "_Open Files"
 msgstr "ھۆججەت ئاچ(_O)"
 
-msgid "_Pause…"
-msgstr "ۋاقىتلىق توختا(_P)…"
+msgid "_Pause"
+msgstr "ۋاقىتلىق توختا(_P)"
 
 msgid "_Resume"
 msgstr "داۋاملىق(_R)"
 
-msgid "_End…"
-msgstr "ئاخىرلاشتۇر(_E)…"
+msgid "_End"
+msgstr "ئاخىرلاشتۇر(_E)"
 
-msgid "_Force Stop…"
-msgstr "مەجبۇرىي توختات(_F)…"
+msgid "_Force Stop"
+msgstr "مەجبۇرىي توختات(_F)"
 
 msgid "Search processes and users"
 msgstr "ئىزدەش جەريانى ۋە ئىشلەتكۈچى"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "جەرياننى ئاخىرلاشتۇر(_E)…"
+msgid "_End Process"
+msgstr "جەرياننى ئاخىرلاشتۇر(_E)"
 
 msgid "More Actions"
 msgstr "تېخىمۇ كۆپ مەشغۇلات"
@@ -280,23 +280,14 @@ msgstr[0] "تاللانغان %d جەرياننى ۋاقىتلىق توختىت�
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "جەريان مەجبۇرىي توختىتىلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
 
-msgid "_Force Stop"
-msgstr "مەجبۇرىي توختات(_F)"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "جەريان ئاخىرلاشتۇرۇلسا سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
-
-msgid "_End"
-msgstr "ئاخىرلاشتۇر(_E)"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "جەريان توختىتىش (ۋاقىتلىق توختىتىش) سانلىق مەلۇمات يوقاپ كېتىش، يىمىرىلىش ۋە سىستېما خاتالىقىنى پەيدا قىلىشى مۇمكىن"
-
-msgid "_Pause"
-msgstr "ۋاقىتلىق توختا(_P)"
 
 msgid "Name"
 msgstr "ئاتى"
@@ -390,6 +381,41 @@ msgid "translator-credits"
 msgstr ""
 "غەيرەت ت.كەنجى\n"
 "ئابدۇقادىر ئابلىز"
+
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەم"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىق"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
 
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
@@ -492,9 +518,6 @@ msgstr "نۆۋەتتىكى جەرياننى كۆرسىتىپ ۋە سىستېما
 
 msgid "_About System Monitor"
 msgstr "سىستېما كۆزەتكۈچ ھەققىدە(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "جەريان بەتكۈچىنى كۆرسىتىدۇ"
@@ -679,34 +702,6 @@ msgstr "جەريانغا ئالمىشىدۇ"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "ھۆججەت سىستېمىسىغا ئالمىشىدۇ"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "ئەپ"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "تىزىملىك ئاچ"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "مايىللىق"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "ياردەم"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "كۆزنەك ياپ"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "چېكىن"
 
 msgid "Today %l∶%M %p"
 msgstr "بۈگۈن %H:%M"

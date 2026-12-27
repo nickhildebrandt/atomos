@@ -144,24 +144,24 @@ msgstr "_Жады карталары"
 msgid "_Open Files"
 msgstr "А_шық файлдар"
 
-msgid "_Pause…"
-msgstr "_Аялдату…"
+msgid "_Pause"
+msgstr "_Аялдату"
 
 msgid "_Resume"
 msgstr "_Жалғастыру"
 
-msgid "_End…"
-msgstr "А_яқтау…"
+msgid "_End"
+msgstr "А_яқтау"
 
-msgid "_Force Stop…"
-msgstr "Мә_жбүрлі тоқтату…"
+msgid "_Force Stop"
+msgstr "Мә_жбүрлі тоқтату"
 
 msgid "Search processes and users"
 msgstr "Үрдістер мен пайдаланушылар ішінен іздеу"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Үрдісті а_яқтау…"
+msgid "_End Process"
+msgstr "Үрдісті а_яқтау"
 
 msgid "More Actions"
 msgstr "Қосымша әрекеттер"
@@ -280,23 +280,14 @@ msgstr[0] "Таңдалған %d процесті уақытша тоқтату 
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Үрдістерді мәжбүрлі тоқтату деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
 
-msgid "_Force Stop"
-msgstr "Мә_жбүрлі тоқтату"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Үрдістерді аяқтау деректер жоғалуы, құлаулар мен жүйе қателеріне әкеп соғуы мүмкін"
-
-msgid "_End"
-msgstr "А_яқтау"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Процестерді тоқтату (аялдату) деректердің жоғалуына, апаттық жағдайларға және жүйелік сәтсіздіктерге әкелуі мүмкін"
-
-msgid "_Pause"
-msgstr "_Аялдату"
 
 msgid "Name"
 msgstr "Аты"
@@ -388,6 +379,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
+
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын шығару және шығу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмек"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Мәзірді ашу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптаулар"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
 
 msgid "_Preferences"
 msgstr "Ба_птаулар"
@@ -490,9 +516,6 @@ msgstr "Ағымдағы үрдістерді қарау және жүйе қа�
 
 msgid "_About System Monitor"
 msgstr "Жүйелік бақылаушы қолданбасы тур_алы"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Үрдістер бетін көрсету"
@@ -677,34 +700,6 @@ msgstr "Процестерге ауысу"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Файлдық жүйелерге ауысу"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Қолданба"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Мәзірді ашу"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Баптаулар"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Пернетақта жарлықтары"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Көмек"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Терезені жабу"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Шығу"
 
 msgid "Today %l∶%M %p"
 msgstr "Бүгін %H:%M"

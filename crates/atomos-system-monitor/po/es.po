@@ -144,24 +144,24 @@ msgstr "_Mapas de memoria"
 msgid "_Open Files"
 msgstr "Archivos abiert_os"
 
-msgid "_Pause…"
-msgstr "_Pausa…"
+msgid "_Pause"
+msgstr "_Pausar"
 
 msgid "_Resume"
 msgstr "_Reanudar"
 
-msgid "_End…"
-msgstr "_Fin…"
+msgid "_End"
+msgstr "_Finalizar"
 
-msgid "_Force Stop…"
-msgstr "_Forzar detención…"
+msgid "_Force Stop"
+msgstr "_Forzar detención"
 
 msgid "Search processes and users"
 msgstr "Buscar procesos y usuarios"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Finalizar proceso…"
+msgid "_End Process"
+msgstr "_Finalizar proceso"
 
 msgid "More Actions"
 msgstr "Más acciones"
@@ -283,23 +283,14 @@ msgstr[1] "¿Detener temporalmente los %d procesos seleccionados?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Forzar la detención de procesos puede causar pérdida de datos, roturas y fallos del sistema"
 
-msgid "_Force Stop"
-msgstr "_Forzar detención"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Finalizar procesos puede causar pérdida de datos, roturas y fallos del sistema"
-
-msgid "_End"
-msgstr "_Finalizar"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Detener (pausar) procesos puede provocar pérdida de datos, errores graves y fallos del sistema"
-
-msgid "_Pause"
-msgstr "_Pausar"
 
 msgid "Name"
 msgstr "Nombre"
@@ -397,6 +388,41 @@ msgstr ""
 "Pablo Gonzalo del Campo, 2002, 2003\n"
 "Héctor García Álvarez, 2002\n"
 "Carlos Perelló Marín, 2001"
+
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
 
 msgid "_Preferences"
 msgstr "Prefere_ncias"
@@ -503,9 +529,6 @@ msgstr "Vea los procesos actuales y monitorizar el estado del sistema"
 
 msgid "_About System Monitor"
 msgstr "_Acerca de Monitor del sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostrar la pestaña Procesos"
@@ -690,34 +713,6 @@ msgstr "Cambiar a Procesos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Cambiar a Sistemas de archivos"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atajos de teclado"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ayuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Cerrar la ventana"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Salir"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoy %k:%M"

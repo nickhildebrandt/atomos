@@ -86,6 +86,21 @@ msgstr "Вимкнути…"
 msgid "Log Out…"
 msgstr "Вийти…"
 
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "Open menu"
+msgstr "Відкрити меню"
+
+msgid "Sound Output"
+msgstr "Виведення звуку"
+
+msgid "Microphone"
+msgstr "Мікрофон"
+
+msgid "Sound Input"
+msgstr "Введення звуку"
+
 msgid "Brightness"
 msgstr "Яскравість"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "«%s» не відповідає"
+
+msgid "Mute"
+msgstr "Вимкнути звук"
+
+msgid "Unmute"
+msgstr "Увімкнути звук"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

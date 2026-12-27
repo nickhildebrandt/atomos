@@ -15,7 +15,8 @@ mod imp;
 use adw::prelude::*;
 use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::timer::Timer;
-use atomos_label_colour::Colour;
+use atomos_desktop_kit::label;
+use atomos_palette::Accent;
 use glib::subclass::prelude::*;
 
 use crate::colour;
@@ -42,9 +43,9 @@ impl TimerSetupDialog {
         if let Some(item) = item {
             dialog.set_title(&translated(messages::EDIT_TIMER));
             imp.duration_group.set_visible(false);
-            imp.start_button.set_label(&translated(messages::DONE));
+            label::set_button(&*imp.start_button, messages::DONE, translated);
             imp.name_entry.set_text(&item.name());
-            colour::choose(&imp.colour_row, Colour::of_word(&item.colour()));
+            colour::choose(&imp.colour_row, Accent::of_word(&item.colour()));
             dialog.action_set_enabled("timer-dialog.start", true);
             dialog.set_property("focus-widget", &*imp.name_entry);
         }
@@ -83,7 +84,7 @@ impl TimerSetupDialog {
 
     /// The colour chosen.
     #[must_use]
-    pub fn colour(&self) -> Option<Colour> {
+    pub fn colour(&self) -> Option<Accent> {
         colour::chosen(&self.imp().colour_row)
     }
 

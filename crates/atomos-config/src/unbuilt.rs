@@ -107,8 +107,35 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     out.extend(journal_seal(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
+    out.extend(roles(config));
+    out.extend(encrypted_home(config));
     out.extend(observation(config));
     out
+}
+
+/// A person's home a dataset of an encrypted pool holds (roadmap M6.39):
+/// `systemd-tmpfiles-setup.service` gives each held home to its person at
+/// every start, once the local filesystems are mounted, and such a dataset
+/// is mounted later, once the vault gives the pool its key -- its top stays
+/// root's, as ZFS made it, and the person's Secret Service cannot keep its
+/// store there and fails. Its claim, `storage:home<home>`, says so on the
+/// booted machine. Said at the first such dataset's line, and acknowledged
+/// there.
+fn encrypted_home(config: &Config) -> Option<Unbuilt> {
+    let dataset = config.encrypted_home()?;
+    Some(Unbuilt {
+        at: Some((
+            crate::schema::storage::DATASET_PATH,
+            crate::schema::at(&dataset.path),
+        )),
+        entry: &warnings::UNBUILT_ENCRYPTED_HOME,
+        about: "a person's home on a dataset of an encrypted pool",
+        instead: "the dataset is mounted once the vault gives the pool its key, after the \
+                  start's rules gave each home to its person, and nothing gives the home to \
+                  them after it (M6.39): it stays root's, as ZFS made the dataset, and the \
+                  person's Secret Service cannot keep its store there and fails -- until then \
+                  the person keeps no secret on the machine, and the home's claim fails",
+    })
 }
 
 /// The journal's seal, where the machine keeps its journal on a pool: not
@@ -219,6 +246,23 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
                   lays the login daemon or a way to set one yet: every account's password is \
                   locked until the login's wiring (M22.16, M6.29) -- until then the field \
                   changes nothing on the machine",
+    })
+}
+
+/// The project's roles, which nothing holds yet (Q-356, roadmap M3.34):
+/// no Identity assigns one to a group (M6.10), and no kind of thing a role
+/// permits is built -- dashboards and an application's data, metrics and
+/// logs (M7.6), printing (M12.2). Said at the project's first role, and
+/// acknowledged there once.
+fn roles(config: &Config) -> Option<Unbuilt> {
+    let first = config.roles.first()?;
+    Some(Unbuilt {
+        at: Some(("roles.name", crate::schema::at(&first.name))),
+        entry: &warnings::UNBUILT_ROLES,
+        about: "roles",
+        instead: "no Identity assigns a role to a group yet (M6.10), and no kind of thing a \
+                  role permits is built -- dashboards and an application's data, metrics and \
+                  logs (M7.6), printing (M12.2) -- until both are, a role gives nobody anything",
     })
 }
 

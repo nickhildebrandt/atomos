@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "ファイル数"
 
-msgid "_New Archive…"
-msgstr "新しいアーカイブ(_N)…"
+msgid "_New Archive"
+msgstr "新しいアーカイブ(_N)"
 
-msgid "_Open…"
-msgstr "開く(_O)…"
+msgid "_Open"
+msgstr "開く(_O)"
 
-msgid "_Save As…"
-msgstr "名前を付けて保存(_S)…"
+msgid "_Save As"
+msgstr "名前を付けて保存(_S)"
 
 msgid "_Test Integrity"
 msgstr "整合性をテスト(_T)"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "開く"
 
-msgid "_Open With…"
-msgstr "別のアプリで開く(_O)…"
+msgid "_Open With"
+msgstr "別のアプリで開く(_O)"
 
 msgid "Open _Item Location"
 msgstr "アイテムの場所を開く(_I)"
 
-msgid "_Extract…"
-msgstr "展開(_E)…"
-
-msgid "_Rename…"
-msgstr "名前を変更(_R)…"
+msgid "_Rename"
+msgstr "名前を変更(_R)"
 
 msgid "Main Menu"
 msgstr "メインメニュー"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "ファイルを展開"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "展開(_E)…"
+msgid "_Extract"
+msgstr "展開(_E)"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -221,6 +218,41 @@ msgstr ""
 "sujiniku\n"
 "Makoto Sakaguchi\n"
 "Ryo Nakano"
+
+msgid "Print version information and exit"
+msgstr "バージョンを表示する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
 
 msgid "_Preferences"
 msgstr ""
@@ -356,9 +388,6 @@ msgstr "展開先のフォルダーを作成するときに確認しない"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "通知システムを使用して操作の完了を通知する"
-
-msgid "Show version"
-msgstr "バージョンを表示する"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -554,9 +583,6 @@ msgstr "新しいファイル名(_N):"
 msgid "_New folder name:"
 msgstr "新しいフォルダー名(_N):"
 
-msgid "_Rename"
-msgstr "名前を変更(_R)"
-
 msgid "Save"
 msgstr "保存"
 
@@ -661,26 +687,6 @@ msgstr "アーカイブを開く(_O)"
 
 msgid "Archive not found"
 msgstr "アーカイブが見つかりませんでした"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "キーボードショートカットを表示する"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "ウィンドウを閉じる"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Archive"

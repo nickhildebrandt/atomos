@@ -63,7 +63,7 @@ msgstr "Is_ijeci"
 msgid "_Copy"
 msgstr "_Kopiraj"
 
-msgid "Rena_me…"
+msgid "Rena_me"
 msgstr ""
 
 msgid "Mo_ve to Trash"
@@ -72,7 +72,7 @@ msgstr "_Pomjeri u smeće"
 msgid "_Restore From Trash"
 msgstr "_Vraćanje iz smeća"
 
-msgid "_Delete Permanently…"
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "_Star"
@@ -81,7 +81,13 @@ msgstr ""
 msgid "Un_star"
 msgstr ""
 
-msgid "New _Folder…"
+msgid "_Earlier Versions"
+msgstr ""
+
+msgid "Restore to Current _Folder"
+msgstr ""
+
+msgid "New _Folder"
 msgstr ""
 
 msgid "_Paste"
@@ -90,8 +96,8 @@ msgstr "_Umetni"
 msgid "Select _All"
 msgstr "Izaberi _Sve"
 
-msgid "Empty _Trash…"
-msgstr ""
+msgid "Empty _Trash"
+msgstr "Isprazni _smeće"
 
 msgid "Files"
 msgstr "Datoteke"
@@ -117,7 +123,10 @@ msgstr "Pregled liste"
 msgid "Only the first results are shown. Search a smaller folder to see every match."
 msgstr ""
 
-msgid "_Empty Trash…"
+msgid "_Empty Trash"
+msgstr ""
+
+msgid "_Show Current Folder"
 msgstr ""
 
 msgid "Content View"
@@ -143,6 +152,41 @@ msgstr ""
 "   Amina Kazija https://launchpad.net/~akazija1\n"
 "  Dženana https://launchpad.net/~dkapetanov1\n"
 "  Samir Ribić https://launchpad.net/~megaribi"
+
+msgid "Print version information and exit"
+msgstr "Prikaži izdanje programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice sa tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
 
 msgid "_Preferences"
 msgstr ""
@@ -253,9 +297,6 @@ msgstr "Pristupite i organizujte datoteke"
 
 msgid "_About Files"
 msgstr ""
-
-msgid "Show the version of the program."
-msgstr "Prikaži izdanje programa."
 
 msgid "[URI…]"
 msgstr ""
@@ -445,9 +486,6 @@ msgstr ""
 msgid "All items in the Trash will be permanently deleted"
 msgstr ""
 
-msgid "Empty _Trash"
-msgstr "Isprazni _smeće"
-
 msgid "Emptying Trash"
 msgstr "Praznim smeće"
 
@@ -469,8 +507,65 @@ msgstr ""
 msgid "Could not run “%s”"
 msgstr ""
 
-msgctxt "shortcuts dialog"
-msgid "App"
+msgid "Earlier Versions"
+msgstr ""
+
+msgid "No Earlier Versions"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Earlier versions are kept from %s."
+msgstr ""
+
+msgid "No earlier versions have been kept here so far."
+msgstr ""
+
+msgid "Earlier versions are not kept here."
+msgstr ""
+
+msgid "Earlier versions are shown only of your own files."
+msgstr ""
+
+msgid "This is an earlier version. Its own earlier versions are shown where it is now."
+msgstr ""
+
+#. Translators: %d is a number of earlier versions of a file.
+msgid "%d earlier version is not shown: it was not yours to read then."
+msgid_plural "%d earlier versions are not shown: they were not yours to read then."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The earlier versions could not be read."
+msgstr ""
+
+msgid "Restore"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Restore the version of %s"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "Replace the file now with the version of %s"
+msgstr ""
+
+#. Translators: %d is a number of files and folders in a folder.
+msgid "%d item"
+msgid_plural "%d items"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+msgid "This folder as it was on %s. Its files are read-only."
+msgstr ""
+
+#. Translators: %s is the name of a file or folder.
+msgid "Replacing “%s” with an earlier version"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -595,26 +690,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

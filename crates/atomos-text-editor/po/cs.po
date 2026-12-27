@@ -79,8 +79,8 @@ msgstr "Byly zjištěny neplatné znaky"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Došlo k chybě převodu kódování, takže byl použit záložní znak."
 
-msgid "Change _Encoding…"
-msgstr "Změnit _kódování…"
+msgid "Change _Encoding"
+msgstr "Změnit _kódování"
 
 msgid "File Has Changed on Disk"
 msgstr "Soubor byl změněn na disku"
@@ -97,8 +97,8 @@ msgstr "Obnovený dokument"
 msgid "Unsaved document has been restored."
 msgstr "Neuložený dokument byl obnoven."
 
-msgid "Save _As…"
-msgstr "Uložit j_ako…"
+msgid "Save _As"
+msgstr "Uložit j_ako"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Obnovený koncept"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Neuložené změny v dokumentu byly obnoveny."
 
-msgid "_Discard…"
-msgstr "Zaho_dit…"
+msgid "_Discard"
+msgstr "Za_hodit"
 
-msgid "_Save…"
-msgstr "_Uložit…"
+msgid "_Save"
+msgstr "_Uložit"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Pouze celá slo_va"
 msgid "Clear Entry"
 msgstr "Vymazat zadání"
 
-msgid "Open a Document"
-msgstr "Otevřít dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Vytvořte nový dokument (Ctrl+N) nebo otevřete existující (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nový prázdný soubor"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Hlavní nabídka"
 msgid "Document Properties"
 msgstr "Vlastnosti dokumentu"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Otevřít dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Vytvořte nový dokument (Ctrl+N) nebo otevřete existující (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nový prázdný soubor"
+
 msgid "_New Window"
 msgstr "_Nové okno"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Uložit"
+msgid "_Discard Changes"
+msgstr "Zaho_dit změny"
 
-msgid "_Discard Changes…"
-msgstr "Zaho_dit změny…"
+msgid "_Find/Replace"
+msgstr "_Hledat/nahrazovat"
 
-msgid "_Find/Replace…"
-msgstr "_Hledat/nahrazovat…"
-
-msgid "_Print…"
-msgstr "_Tisk…"
+msgid "_Print"
+msgstr "_Tisk"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Marek Černocký"
+
+msgid "Print version information and exit"
+msgstr "Vypsat informace o verzi a skončit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Zobrazit klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
 
 msgid "_Preferences"
 msgstr ""
@@ -570,9 +605,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Vypsat informace o verzi a skončit"
-
 msgid "Reset Zoom"
 msgstr "Výchozí přiblížení"
 
@@ -670,9 +702,6 @@ msgstr "_Zrušit"
 msgid "_Clear All"
 msgstr "Vymazat _vše"
 
-msgid "_Discard"
-msgstr "Za_hodit"
-
 msgid "_Discard All"
 msgstr "Zahodit _vše"
 
@@ -698,10 +727,6 @@ msgstr "Procházet dokumenty k otevření"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zavřít dokument"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -766,10 +791,6 @@ msgstr "Najít dokument podle názvu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Najít/nahradit"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Obecné"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +869,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Znovu zopakovat předchozí příkaz"
 
@@ -898,18 +915,6 @@ msgstr "Vybrat aktuální řádek"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Výběr"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Zobrazit klávesové zkratky"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Zobrazit předvolby"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

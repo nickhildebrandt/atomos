@@ -84,6 +84,7 @@ use std::os::fd::AsFd as _;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
@@ -93,11 +94,12 @@ use atomos_wayland::compositor::{
     buffer_size, layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_device::DataDeviceState;
+use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
-use atomos_wayland::output::{Output, Scale};
+use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
@@ -139,7 +141,7 @@ pub use bar::BAR_AWAITED_US;
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
 pub use outputs::RETIRED_FOR;
-pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
+pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
 pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
@@ -369,6 +371,20 @@ impl Press {
     }
 }
 
+/// A window's client committed new pixels: when, which window, and where
+/// it is -- what the frame record counts of a window's frames
+/// ([`crate::frame_record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Commit {
+    /// When, in microseconds of `CLOCK_MONOTONIC`: the dispatch that read
+    /// it.
+    pub at_us: i64,
+    /// The window, the topmost placed window of the committing client.
+    pub window: WindowNumber,
+    /// Its window geometry in the logical space.
+    pub area: Rectangle<Logical>,
+}
+
 /// The compositor's Wayland state: the globals, the windows and the pixels
 /// of every surface, the seat and its foci.
 #[derive(Debug)]
@@ -462,6 +478,16 @@ pub struct Desktop {
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+    /// The commits of new pixels since they were last taken
+    /// ([`Desktop::take_commits`]).
+    commits: Vec<Commit>,
+    /// The numbers of the windows destroyed since they were last taken
+    /// ([`Desktop::take_destroyed`]).
+    destroyed: Vec<WindowNumber>,
+    /// The descriptors the clients have the compositor keep -- their
+    /// pools' files and their DMA-BUF planes --, counted in one against
+    /// each client's bound (`atomos_wayland::descriptors`).
+    descriptors: Descriptors,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -668,6 +694,9 @@ impl Desktop {
             handover: handover::Screen::default(),
             bar: bar::Room::default(),
             dispatched_us: 0,
+            commits: Vec::new(),
+            destroyed: Vec::new(),
+            descriptors: Descriptors::new(),
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -752,6 +781,100 @@ impl Desktop {
     #[must_use]
     pub fn windows(&self) -> &[Window] {
         &self.windows
+    }
+
+    /// The commits of new pixels by the clients of placed windows since
+    /// the last call, taken.
+    pub fn take_commits(&mut self) -> Vec<Commit> {
+        mem::take(&mut self.commits)
+    }
+
+    /// The numbers of the windows destroyed since the last call, taken: a
+    /// number is given again only once the 32-bit count of numbers has come
+    /// round, past every number a window holds (`shell::next_number`), so a
+    /// commit taken beside it is never another window's of the same
+    /// number.
+    pub fn take_destroyed(&mut self) -> Vec<WindowNumber> {
+        mem::take(&mut self.destroyed)
+    }
+
+    /// The application's id of the window numbered `number`, where it is
+    /// there and set one.
+    #[must_use]
+    pub fn app_id_of(&self, number: WindowNumber) -> Option<String> {
+        self.windows
+            .iter()
+            .find(|window| window.number == number)
+            .and_then(|window| window.toplevel.app_id())
+            .map(|app_id| app_id.as_str().to_owned())
+            .filter(|app_id| !app_id.is_empty())
+    }
+
+    /// The toplevel `surface` of window `index` committed -- `unmapping`
+    /// where the commit took away the buffer of a window shown, a buffer
+    /// where it `drew` --: a new window configured, one mapped placed, one
+    /// unmapped gone, one shown laid out anew.
+    fn toplevel_committed(
+        &mut self,
+        index: usize,
+        surface: &WlSurface,
+        unmapping: bool,
+        drew: bool,
+    ) {
+        let toplevel = &self.windows[index].toplevel;
+        let mapped = toplevel.is_mapped();
+        if !toplevel.is_configure_sent() && !unmapping {
+            // A new window, or one that unmapped and starts again with
+            // the commit after the one that took its buffer away.
+            self.configure_first(index);
+        }
+        let placed = self.windows[index].location.is_some();
+        if mapped && !placed {
+            self.window_mapped(index, &surface.id());
+        } else if !mapped && placed {
+            self.changed = Changed::Places;
+            let parent = self.windows[index].toplevel.parent();
+            let gone = focus::Gone::of(&mut self.windows[index]);
+            self.window_gone(&gone, parent.as_ref());
+        } else if mapped {
+            self.window_committed(index, drew);
+        }
+    }
+
+    /// Counts a commit of new pixels on `surface`, a window's frame: on a
+    /// placed toplevel, its own window's; on a subsurface or a popup, the
+    /// window of its client shown on top. A pointer's or a dragged icon's
+    /// pixels are no window's frames.
+    fn count_commit(&mut self, surface: &WlSurface) {
+        if matches!(role(surface), Some(Role::Cursor | Role::DragIcon)) {
+            return;
+        }
+        let client = surface.client().map(|client| client.id());
+        let counted = self.window_of(surface).map_or_else(
+            || {
+                self.windows.iter().rposition(|window| {
+                    window.location.is_some()
+                        && window.toplevel.wl_surface().client().map(|of| of.id()) == client
+                })
+            },
+            Some,
+        );
+        let Some((number, Some(location), toplevel)) = counted.map(|index| {
+            let window = &self.windows[index];
+            (
+                window.number,
+                window.location,
+                window.toplevel.wl_surface().clone(),
+            )
+        }) else {
+            return;
+        };
+        let area = Rectangle::new(location, self.geometry(&toplevel).size);
+        self.commits.push(Commit {
+            at_us: self.dispatched_us,
+            window: number,
+            area,
+        });
     }
 
     /// Whether something on the screen changed since the last frame.
@@ -985,6 +1108,7 @@ impl Desktop {
         if passage_was_moving && !self.management.overview.passage.is_moving(at_us) {
             self.pointer.stale = true;
         }
+        self.end_captions(at_us);
     }
 
     /// Asks every animation of the shell's to take no time, or their own
@@ -1077,8 +1201,12 @@ impl Desktop {
         // withheld is read too, though not drawn: it is reckoned as drawn
         // for what is seen ([`Desktop::update_occlusion`]), by its pixels --
         // one the dark fell on before a frame read it is seen on its return
-        // only so, and only so told it is not suspended.
-        let read = self.surfaces_of(self.placed_withheld_too());
+        // only so, and only so told it is not suspended. And what the
+        // overview's passage is to show from its first moving frame on --
+        // its windows' icons -- is read as it comes while the overview is
+        // shown, before the passage moves ([`Self::icons_to_read`]).
+        let mut read = self.surfaces_of(self.placed_withheld_too());
+        read.extend(self.icons_to_read());
         self.upload_surfaces(renderer, read);
         self.upload_handover(renderer);
         // What changed is drawn: each surface told where it is now where
@@ -1261,6 +1389,12 @@ impl Desktop {
             (ShellSurface::Notifications, false, 1.0),
             (ShellSurface::Switcher, false, self.switcher_opacity()),
         ] {
+            if part == ShellSurface::Notifications && progress > 0.0 {
+                // The highlighted window's title, above the overview's,
+                // the top bar's and the dock's surfaces, which it may
+                // cover, and beneath the banners and the switcher.
+                self.place_overview_titles(progress, &mut placed);
+            }
             if hidden {
                 continue;
             }
@@ -1401,6 +1535,17 @@ impl Desktop {
                 into: Some(into),
                 opacity,
             });
+            // Its icon, with it, grown as far as the overview is open.
+            if let Some((icon, place)) = self.caption_icon(&root.id(), into, progress) {
+                placed.push(Placed::Surface {
+                    root: icon,
+                    at: place.location,
+                    clip: None,
+                    shadow: false,
+                    into: Some(place),
+                    opacity,
+                });
+            }
             let overlay = self.lift_of(&root.id()).1;
             if overlay > 0.0 {
                 // Its close button fades in as it lifts.
@@ -1439,6 +1584,41 @@ impl Desktop {
             }
             if index == active {
                 placed.extend(border(thumbnail, overview::INDICATOR_WIDTH, ACCENT));
+            }
+        }
+    }
+
+    /// The title of the overview's window highlighted -- or of the one
+    /// settling after it, while its close button still fades -- above the
+    /// overview's, the top bar's and the dock's surfaces, fading with its
+    /// close button.
+    fn place_overview_titles(&self, progress: f64, placed: &mut Vec<Placed>) {
+        let active = self.management.workspaces.active();
+        for window in self
+            .windows
+            .iter()
+            .filter(|window| window.part.is_none() && window.workspace == active)
+        {
+            let root = window.toplevel.wl_surface();
+            let id = root.id();
+            let overlay = self.lift_of(&id).1;
+            let opacity = overlay * self.overview_opacity(&id);
+            let Some(at) = window.location else {
+                continue;
+            };
+            if opacity <= 0.0 {
+                continue;
+            }
+            let into = self.overview_place(window, at, progress);
+            if let Some((title, place)) = self.caption_title(&id, into) {
+                placed.push(Placed::Surface {
+                    root: title,
+                    at: place.location,
+                    clip: None,
+                    shadow: false,
+                    into: Some(place),
+                    opacity,
+                });
             }
         }
     }
@@ -2087,6 +2267,7 @@ impl CompositorHandler for Desktop {
                 // New pixels where they were: nothing moved, unless the
                 // layout said so above.
                 self.changed = self.changed.max(Changed::Pixels);
+                self.count_commit(surface);
             }
             Some(BufferAssignment::Removed) => {
                 for done in [content.pending.take(), content.shown.take()]
@@ -2105,24 +2286,7 @@ impl CompositorHandler for Desktop {
         if role(surface) == Some(Role::XdgToplevel)
             && let Some(index) = self.window_of(surface)
         {
-            let toplevel = &self.windows[index].toplevel;
-            let mapped = toplevel.is_mapped();
-            if !toplevel.is_configure_sent() && !unmapping {
-                // A new window, or one that unmapped and starts again with
-                // the commit after the one that took its buffer away.
-                self.configure_first(index);
-            }
-            let placed = self.windows[index].location.is_some();
-            if mapped && !placed {
-                self.window_mapped(index, &surface.id());
-            } else if !mapped && placed {
-                self.changed = Changed::Places;
-                let parent = self.windows[index].toplevel.parent();
-                let gone = focus::Gone::of(&mut self.windows[index]);
-                self.window_gone(&gone, parent.as_ref());
-            } else if mapped {
-                self.window_committed(index, drew);
-            }
+            self.toplevel_committed(index, surface, unmapping, drew);
         }
         match role(surface) {
             Some(Role::XdgPopup) => self.popup_committed(surface),
@@ -2254,6 +2418,7 @@ impl XdgShellHandler for Desktop {
         self.windows.retain_mut(|window| {
             let kept = window.toplevel != toplevel;
             if !kept {
+                self.destroyed.push(window.number);
                 gone.push((window.location.is_some(), focus::Gone::of(window)));
             }
             kept
@@ -2392,6 +2557,12 @@ impl DmabufHandler for Desktop {
     }
 }
 
+impl DescriptorHandler for Desktop {
+    fn descriptors(&self) -> &Descriptors {
+        &self.descriptors
+    }
+}
+
 delegate_compositor!(Desktop);
 delegate_shm!(Desktop);
 delegate_linux_dmabuf!(Desktop);
@@ -2452,7 +2623,7 @@ mod tests {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: atomos_wayland::output::Scale::ONE,
+                scale: atomos_display_scale::Scale::ONE,
                 location: Point::default(),
             },
         );

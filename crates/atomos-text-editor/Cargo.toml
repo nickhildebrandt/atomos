@@ -15,6 +15,7 @@ description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported t
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/text-editor"
 identifier = "de.ts13.atomos.TextEditor"
+<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -29,7 +30,13 @@ libraries = [
     "libm.so.6",
     "libpango-1.0.so.0",
 ]
+||||||| 9cf6fc58702b
+=======
+# Its editor widget, GtkSourceView.
+packages = ["libgtksourceview-5-0"]
+>>>>>>> caa90019f4
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -79,8 +86,6 @@ atomos-syscall-process = { workspace = true }
 # The model: the settings a document discovers, the session, drafts and
 # recent documents, without a screen.
 atomos-text-editor-model = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

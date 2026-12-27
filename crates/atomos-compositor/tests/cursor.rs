@@ -24,12 +24,12 @@ use atomos_compositor::input::Event;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_display_scale::Scale;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
-use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 
@@ -133,9 +133,11 @@ impl Screen for Planes {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
         self.drawn += 1;
-        self.inner.render(head, desktop, view, interval_us)
+        self.inner
+            .render(head, desktop, view, interval_us, presentation_us)
     }
 
     fn set_active(&mut self, active: bool) {
@@ -181,7 +183,7 @@ impl Screen for Planes {
         vec![self.takes && !self.given_up; views.len()]
     }
 
-    fn cursor_deadline(&self) -> Option<i64> {
+    fn commit_deadline(&self) -> Option<i64> {
         self.due
     }
 

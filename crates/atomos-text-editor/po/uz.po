@@ -79,7 +79,7 @@ msgstr "Yaroqsiz belgilar aniqlandi"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "Kodlashda konvertatsiya qilishda xatolik yuz berdi, shuning uchun zaxira belgidan foydalanildi."
 
-msgid "Change _Encoding…"
+msgid "Change _Encoding"
 msgstr "Kodlashni o’zgartirish"
 
 msgid "File Has Changed on Disk"
@@ -97,8 +97,8 @@ msgstr "Hujjat tiklandi"
 msgid "Unsaved document has been restored."
 msgstr "Saqlanmagan hujjat tiklandi."
 
-msgid "Save _As…"
-msgstr "Boshqacha saqlash…"
+msgid "Save _As"
+msgstr "Boshqacha saqlash"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "Qoralama oʻzgarishlar tiklandi"
 msgid "Unsaved changes to the document have been restored."
 msgstr "Hujjatga saqlanmagan o'zgartirishlar tiklandi."
 
-msgid "_Discard…"
-msgstr "_Bekor qilish…"
+msgid "_Discard"
+msgstr "_O'chirish"
 
-msgid "_Save…"
-msgstr "_Saqlash…"
+msgid "_Save"
+msgstr "_Saqlash"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "Butun _Faqat so'zni moslang"
 msgid "Clear Entry"
 msgstr "Kirishni tozalash"
 
-msgid "Open a Document"
-msgstr "Hujjatni oching"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Yangi bo'sh fayl"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "Asosiy menyu"
 msgid "Document Properties"
 msgstr "Hujjat xususiyatlari"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Hujjatni oching"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Yangi hujjat yarating (Ctrl+N) yoki mavjud hujjatni oching (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Yangi bo'sh fayl"
+
 msgid "_New Window"
 msgstr "_Yangi oyna"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "_Saqlash"
+msgid "_Discard Changes"
+msgstr "_Oʻzgarishlarni bekor qilish"
 
-msgid "_Discard Changes…"
-msgstr "_Oʻzgarishlarni bekor qilish…"
+msgid "_Find/Replace"
+msgstr "_Topish/Almashtirish"
 
-msgid "_Find/Replace…"
-msgstr "_Topish/Almashtirish…"
-
-msgid "_Print…"
-msgstr "_Chop etish…"
+msgid "_Print"
+msgstr "_Chop etish"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -344,6 +344,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov <magdiyevbahrom@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlarini ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Hujjatni yoping"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
 
 msgid "_Preferences"
 msgstr ""
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Versiya ma’lumotlarini chop eting va chiqing"
-
 msgid "Reset Zoom"
 msgstr "Masshtabni tiklash"
 
@@ -666,9 +698,6 @@ msgstr "_Bekor qilish"
 msgid "_Clear All"
 msgstr "_Hammasini tozalash"
 
-msgid "_Discard"
-msgstr "_O'chirish"
-
 msgid "_Discard All"
 msgstr "_Hammasini bekor qilish"
 
@@ -694,10 +723,6 @@ msgstr "Browse to open document"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Hujjatni yoping"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -762,10 +787,6 @@ msgstr "Hujjatni nomi bo’yicha toping"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Topish/almashtirish"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umumiy"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -844,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Oldingi buyruqni takrorlang"
 
@@ -894,18 +911,6 @@ msgstr "Joriy qatorni tanlang"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Tanlovlar"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yordam ko’rsatish"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Klaviatura yorliqlarini ko’rsatish"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Afzalliklarni ko’rsatish"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

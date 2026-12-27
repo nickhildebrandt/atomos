@@ -6,6 +6,8 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use atomos_wayland::compositor;
 use atomos_wayland::geometry::Size;
 use atomos_wayland::quota;
@@ -17,6 +19,8 @@ use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
 use wayland_client::Proxy;
 use wayland_client::backend::protocol::Argument;
+use wayland_server::Resource as _;
+use wayland_server::backend::DisconnectReason;
 
 use common::World;
 use common::client::Event;
@@ -507,6 +511,74 @@ fn a_destroyed_window_is_announced_and_told_nothing_more() {
     world.pump();
     assert!(!toplevel.is_alive());
     world.assert_served();
+}
+
+/// A window of `world`'s client, configured and shown, and a weak
+/// reference to its surface's data on the server: gone once nothing holds
+/// the window any more.
+fn shown_window(
+    world: &mut World,
+) -> (
+    common::Window,
+    std::sync::Weak<dyn std::any::Any + Send + Sync>,
+) {
+    let window = world.configured_window();
+    world.show(&window.surface);
+    let held: WlSurface = world.on_server(&window.surface);
+    let data = Arc::downgrade(held.object_data().expect("the surface's data"));
+    (window, data)
+}
+
+/// The test's compositor lets go of every handle it kept of the clients'
+/// surfaces and windows, as the desktop lets go of a window that is gone.
+fn let_go(world: &mut World) {
+    let server = &mut world.server;
+    server.created.clear();
+    server.committed.clear();
+    server.destroyed.clear();
+    server.toplevels.clear();
+    server.toplevels_destroyed.clear();
+}
+
+#[test]
+fn a_window_whose_objects_are_destroyed_leaves_nothing_of_it_held() {
+    // State transition: a window's objects destroyed, role object first,
+    // as xdg-shell orders it; and the compositor's handles of it let go.
+    // Oracle: Rust's ownership -- nothing holds the surface's data, so it
+    // is freed. The xdg_surface's data and its role state held each other,
+    // and every window a client made stayed in the compositor's memory
+    // (found by atomos_testkit::retained under memcheck, 2026-12-24).
+    let mut world = World::new();
+    let (window, data) = shown_window(&mut world);
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.pump();
+    let_go(&mut world);
+    assert!(
+        data.upgrade().is_none(),
+        "the window's surface is still held"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn a_window_whose_client_is_gone_leaves_nothing_of_it_held() {
+    // The same window with its client ended, every object alive: the
+    // display destroys them in its own order.
+    let mut world = World::new();
+    let (_window, data) = shown_window(&mut world);
+    world
+        .handle()
+        .backend_handle()
+        .kill_client(world.client.id(), DisconnectReason::ConnectionClosed);
+    let _callback = world.connection.display().sync(&world.queue(), ());
+    world.pump();
+    let_go(&mut world);
+    assert!(
+        data.upgrade().is_none(),
+        "the window's surface is still held"
+    );
 }
 
 #[test]

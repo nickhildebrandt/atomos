@@ -15,6 +15,7 @@ use atomos_desktop_kit::operations::Indicator;
 use atomos_desktop_kit::sidebar::Sidebar;
 
 use crate::browser::Browser;
+use crate::grid_cell::GridCell;
 use crate::history::History;
 use crate::icon::Icon;
 use crate::item::Item;
@@ -55,6 +56,10 @@ pub struct Window {
     /// ([`atomos_desktop_kit::menu::Host`]).
     #[template_child]
     pub(super) menu_host: TemplateChild<adw::Bin>,
+    /// The banner of an earlier version of a folder, whose button shows
+    /// the folder as it is now.
+    #[template_child]
+    pub(super) version_banner: TemplateChild<adw::Banner>,
     /// The grid, the list, or the page that says why there are no items.
     #[template_child]
     pub(super) pages: TemplateChild<adw::ViewStack>,
@@ -131,6 +136,9 @@ pub struct Window {
     /// The place the view was last given the keyboard for: a place read
     /// again -- a change on disk, a reload -- does not take it back.
     pub(super) focused_for: RefCell<Option<atomos_files_model::location::Location>>,
+    /// What the folder shown is to earlier versions, read once a folder:
+    /// the selection changes far more often than the folder.
+    pub(super) versions_seen: RefCell<Option<super::actions::Seen>>,
 }
 
 /// The views' selection, its items given once the window is made.
@@ -152,6 +160,7 @@ impl ObjectSubclass for Window {
     fn class_init(class: &mut Self::Class) {
         Item::ensure_type();
         Icon::ensure_type();
+        GridCell::ensure_type();
         Indicator::ensure_type();
         PathBar::ensure_type();
         Sidebar::ensure_type();

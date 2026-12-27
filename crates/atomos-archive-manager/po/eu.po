@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Fitxategi kopurua"
 
-msgid "_New Archive…"
-msgstr "_Artxibo berria…"
+msgid "_New Archive"
+msgstr "_Artxibo berria"
 
-msgid "_Open…"
-msgstr "_Ireki…"
+msgid "_Open"
+msgstr "_Ireki"
 
-msgid "_Save As…"
-msgstr "Gorde _honela…"
+msgid "_Save As"
+msgstr "Gorde _honela"
 
 msgid "_Test Integrity"
 msgstr "_Probatu osotasuna"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Ireki"
 
-msgid "_Open With…"
-msgstr "Ireki _honekin…"
+msgid "_Open With"
+msgstr "Ireki _honekin"
 
 msgid "Open _Item Location"
 msgstr "Ireki elementuaren _kokalekua"
 
-msgid "_Extract…"
-msgstr "_Erauzi…"
-
-msgid "_Rename…"
-msgstr "Be_rrizendatu…"
+msgid "_Rename"
+msgstr "_Aldatu izena"
 
 msgid "Main Menu"
 msgstr "Menu nagusia"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Erauzi fitxategiak"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Erauzi…"
+msgid "_Extract"
+msgstr "_Erauzi"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -209,6 +206,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "Asier Sarasua Garmendia"
+
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioa"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
 
 msgid "_Preferences"
 msgstr ""
@@ -348,9 +380,6 @@ msgstr "Sortu helburuko karpeta berrespenik eskatu gabe"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Erabili jakinarazpenen sistema eragiketa osatzean jakinarazteko"
-
-msgid "Show version"
-msgstr "Erakutsi bertsioa"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -546,9 +575,6 @@ msgstr "_Fitxategi berriaren izena:"
 msgid "_New folder name:"
 msgstr "_Karpeta berriaren izena:"
 
-msgid "_Rename"
-msgstr "_Aldatu izena"
-
 msgid "Save"
 msgstr "Gorde"
 
@@ -655,26 +681,6 @@ msgstr "_Ireki artxiboa"
 
 msgid "Archive not found"
 msgstr "Ez da artxiboa aurkitu."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Orokorra"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Laster-teklak"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Itxi leihoa"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Irten"
 
 msgctxt "shortcut window"
 msgid "Archive"

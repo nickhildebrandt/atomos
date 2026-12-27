@@ -79,8 +79,8 @@ msgstr "ئىناۋەتسىز ھەرپ بايقالدى"
 msgid "There was an encoding conversion error so a fallback character was used."
 msgstr "كود ئايلاندۇرۇش خاتالىقى كۆرۈلگەن شۇڭا زاپاس ھەرپ ئىشلىتىلگەن."
 
-msgid "Change _Encoding…"
-msgstr "كودلاشنى ئۆزگەرت(_E)…"
+msgid "Change _Encoding"
+msgstr "كودلاشنى ئۆزگەرت(_E)"
 
 msgid "File Has Changed on Disk"
 msgstr "ھۆججەت دىسكىدا ئۆزگەرتىلدى"
@@ -97,8 +97,8 @@ msgstr "پۈتۈك ئەسلىگە قايتۇرۇلدى"
 msgid "Unsaved document has been restored."
 msgstr "ساقلانمىغان پۈتۈك ئەسلىگە قايتۇرۇلغان."
 
-msgid "Save _As…"
-msgstr "باشقا ئاتتا ساقلا(_A)…"
+msgid "Save _As"
+msgstr "باشقا ئاتتا ساقلا(_A)"
 
 msgid "Close"
 msgstr ""
@@ -109,11 +109,11 @@ msgstr "دەسلەپكى نۇسخا ئۆزگەرتىشى ئەسلىگە قايت
 msgid "Unsaved changes to the document have been restored."
 msgstr "پۈتۈكنىڭ ساقلانمىغان ئۆزگەرتىشلىرى ئەسلىگە قايتۇرۇلغان."
 
-msgid "_Discard…"
-msgstr "تاشلىۋەت(_D)…"
+msgid "_Discard"
+msgstr "تاشلىۋەت(_D)"
 
-msgid "_Save…"
-msgstr "ساقلا(_S)…"
+msgid "_Save"
+msgstr "ساقلا(_S)"
 
 msgid "Loading"
 msgstr ""
@@ -279,15 +279,6 @@ msgstr "پۈتۈن سۆزگىلا ماسلاش(_W)"
 msgid "Clear Entry"
 msgstr "تۈرنى تازىلا"
 
-msgid "Open a Document"
-msgstr "پۈتۈك ئاچ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرىنى ئاچىدۇ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "يېڭى بوش ھۆججەت(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -309,23 +300,32 @@ msgstr "ئاساسىي تىزىملىك"
 msgid "Document Properties"
 msgstr "پۈتۈك خاسلىقى"
 
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "پۈتۈك ئاچ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرىنى ئاچىدۇ (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "يېڭى بوش ھۆججەت(_N)"
+
 msgid "_New Window"
 msgstr "يېڭى كۆزنەك(_N)"
 
 msgid "New _Tab"
 msgstr ""
 
-msgid "_Save"
-msgstr "ساقلا(_S)"
+msgid "_Discard Changes"
+msgstr "ئۆزگىرىشنى تاشلىۋەت(_D)"
 
-msgid "_Discard Changes…"
-msgstr "ئۆزگىرىشنى تاشلىۋەت(_D)…"
+msgid "_Find/Replace"
+msgstr "ئىزدە/ئالماشتۇر(_F)"
 
-msgid "_Find/Replace…"
-msgstr "ئىزدە/ئالماشتۇر(_F)…"
-
-msgid "_Print…"
-msgstr "باس(_P)…"
+msgid "_Print"
+msgstr "باس(_P)"
 
 msgid "F_ullscreen"
 msgstr ""
@@ -347,6 +347,41 @@ msgstr ""
 "تەرجىمان تۆھپىسى\n"
 " Gheyret Kenji <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "پۈتۈكنى ياپىدۇ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
 
 msgid "_Preferences"
 msgstr ""
@@ -568,9 +603,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
-
 msgid "Reset Zoom"
 msgstr "چوڭلۇقىنى ئەسلىگە قايتۇر"
 
@@ -668,9 +700,6 @@ msgstr "ۋاز كەچ(_C)"
 msgid "_Clear All"
 msgstr "ھەممىنى تازىلا(_C)"
 
-msgid "_Discard"
-msgstr "تاشلىۋەت(_D)"
-
 msgid "_Discard All"
 msgstr "ھەممىنى تاشلىۋەت(_D)"
 
@@ -696,10 +725,6 @@ msgstr "ئوچۇق پۈتۈككە كۆز يۈگۈرت"
 msgctxt "shortcut window"
 msgid "Browse to open folder"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close document"
-msgstr "پۈتۈكنى ياپىدۇ"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -764,10 +789,6 @@ msgstr "پۈتۈكنى ئاتى بويىچە ئىزدە"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ئىزدە/ئالماشتۇر"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ئادەتتىكى"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -846,10 +867,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ئالدىنقى بۇيرۇقنى قايتىلا"
 
@@ -896,18 +913,6 @@ msgstr "نۆۋەتتىكى قۇرنى تاللا"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "تاللاش"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسىنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "مايىللىقنى كۆرسەت"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

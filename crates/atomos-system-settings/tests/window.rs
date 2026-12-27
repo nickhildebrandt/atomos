@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use adw::prelude::*;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_syscall::process::{Resource, Rlimit, setrlimit};
@@ -31,7 +32,7 @@ use atomos_system_settings_model::system::Release;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 pub(crate) use services::{Buses, Place, Service};
 
 #[path = "window/application.rs"]
@@ -82,7 +83,9 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
-        .language(atomos_system_settings::application::translate_from)
+        .language(|directory| {
+            atomos_system_settings::application::PROGRAM.translate_from(directory);
+        })
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .system_bus(
@@ -203,6 +206,20 @@ pub(crate) fn gated_starts(directory: &Path) -> Vec<u64> {
         .collect();
     lengths.sort_unstable();
     lengths
+}
+
+/// Runs the main loop until `done`, woken by every file the helpers in
+/// `directory` leave beside them. A gated helper's start is a process of
+/// its own that dispatches nothing on the main context until its gate lets
+/// it through, so a monitor of their folder tells the wait (the test kit's
+/// `wait`).
+pub(crate) fn helpers_until(directory: &Path, what: &str, done: impl FnMut() -> bool) {
+    let monitor = gio::File::for_path(directory.join(HELPERS))
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    monitor.connect_changed(|_, _, _, _| ());
+    until(what, done);
+    monitor.cancel();
 }
 
 /// The gate the gated helpers in `directory` wait at, made as a named pipe
@@ -332,7 +349,11 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 /// A window of the Settings on `sources`, presented.
 pub(crate) fn window_on(sources: Sources) -> Window {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings(), &fresh_interface(), sources);
+    let settings = fresh_settings();
+    // The settings a launch opens, which the kit keeps the window's size in
+    // and hands an activation.
+    program::set_settings(&application, &settings);
+    let window = Window::new(&application, &settings, &fresh_interface(), sources);
     window.set_default_size(980, 640);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window
@@ -423,14 +444,14 @@ pub(crate) fn texts(root: &impl IsA<gtk::Widget>) -> Vec<String> {
 pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(widget, action, target)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

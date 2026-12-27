@@ -56,6 +56,9 @@ atomos-archive-decoder = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
+# The one reader of a moment of the backup's, the spelling an import of
+# snapshot.debian.org shares (Q-454).
+atomos-backup-moment = { workspace = true }
 atomos-cache = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which
@@ -81,6 +84,10 @@ atomos-dbus = { workspace = true }
 # and release files, relationships, the order of versions, dpkg's status
 # and a package's members.
 atomos-debian = { workspace = true }
+# An image's desktop entries read as GIO reads them, by the one reader of
+# the format (decision 0342): the media types each names, which the MIME
+# cache lists, and the commands the audit of makeshifts follows.
+atomos-desktop-entry = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
 # A project's dependencies from its ecosystem's own lock, each a download
@@ -157,7 +164,11 @@ atomos-yaml = { workspace = true }
 # (decision 0053).
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
+# A record holds a variable's decimal exactly and reads it back as itself:
+# serde_json's faster reading may be a step of the last digit off, and a
+# build from the record would then see another value than it holds (found
+# by `a_value_written_into_a_record_reads_back_as_itself`).
+serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }

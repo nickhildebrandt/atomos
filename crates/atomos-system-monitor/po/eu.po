@@ -144,24 +144,24 @@ msgstr "_Memoriaren mapak"
 msgid "_Open Files"
 msgstr "Ireki _fitxategiak"
 
-msgid "_Pause…"
-msgstr "_Pausatu…"
+msgid "_Pause"
+msgstr "Pau_satu"
 
 msgid "_Resume"
 msgstr "_Jarraitu"
 
-msgid "_End…"
-msgstr "_Amaitu…"
+msgid "_End"
+msgstr "_Amaitu"
 
-msgid "_Force Stop…"
+msgid "_Force Stop"
 msgstr "Be_hartu gelditzea"
 
 msgid "Search processes and users"
 msgstr "Bilatu prozesuak eta erabiltzaileak"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "_Amaitu prozesua…"
+msgid "_End Process"
+msgstr "_Amaitu prozesua"
 
 msgid "More Actions"
 msgstr "Ekintza gehiago"
@@ -283,23 +283,14 @@ msgstr[1] "Behartu hautatutako %d prozesu gelditzera?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak gelditzea behartzen bada, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
 
-msgid "_Force Stop"
-msgstr "Be_hartu gelditzea"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak amaitzen badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
-
-msgid "_End"
-msgstr "_Amaitu"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Prozesuak gelditzen (pausatzen) badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake"
-
-msgid "_Pause"
-msgstr "Pau_satu"
 
 msgid "Name"
 msgstr "Izena"
@@ -391,6 +382,41 @@ msgstr ""
 
 msgid "translator-credits"
 msgstr "translator-credits"
+
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioaren informazioa eta irten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ireki menua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
 
 msgid "_Preferences"
 msgstr "_Hobespenak"
@@ -497,9 +523,6 @@ msgstr "Ikusi uneko prozesuak eta monitorizatu sistemaren egoera"
 
 msgid "_About System Monitor"
 msgstr "Sitemaren monitoreari _buruz"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Erakutsi prozesuen fitxa"
@@ -684,34 +707,6 @@ msgstr "Joan prozesuetara"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Joan fitxategi-sistemetara"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikazioa"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Ireki menua"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Hobespenak"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Laster-teklak"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Laguntza"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Itxi leihoa"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Irten"
 
 msgid "Today %l∶%M %p"
 msgstr "Gaur %l∶%M %p"

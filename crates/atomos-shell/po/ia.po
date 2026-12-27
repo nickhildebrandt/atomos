@@ -86,6 +86,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "Volumine"
+
+msgid "Open menu"
+msgstr "Aperir le menu"
+
+msgid "Sound Output"
+msgstr "Sortita de sono"
+
+msgid "Microphone"
+msgstr "Microphono"
+
+msgid "Sound Input"
+msgstr "Entrata de sono"
+
 msgid "Brightness"
 msgstr ""
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "Silentiar"
+
+msgid "Unmute"
+msgstr "Dissilentiar"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

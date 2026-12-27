@@ -82,14 +82,14 @@ msgctxt "properties dialog"
 msgid "Number of Files"
 msgstr "Broj datoteka"
 
-msgid "_New Archive…"
-msgstr "_Nova arhiva…"
+msgid "_New Archive"
+msgstr "_Nova arhiva"
 
-msgid "_Open…"
-msgstr "_Otvori…"
+msgid "_Open"
+msgstr "_Otvori"
 
-msgid "_Save As…"
-msgstr "Sačuvaj _kao…"
+msgid "_Save As"
+msgstr "Sačuvaj _kao"
 
 msgid "_Test Integrity"
 msgstr "Pro_veri celovitost"
@@ -124,27 +124,24 @@ msgstr ""
 msgid "Show Side_bar"
 msgstr ""
 
-msgid "Add _Files…"
+msgid "Add _Files"
 msgstr ""
 
-msgid "Add F_olders…"
+msgid "Add F_olders"
 msgstr ""
 
 msgctxt "Action"
 msgid "Open"
 msgstr "Otvori"
 
-msgid "_Open With…"
-msgstr "Otvori _programom…"
+msgid "_Open With"
+msgstr "Otvori _programom"
 
 msgid "Open _Item Location"
 msgstr "Otvor_i putanju stavke"
 
-msgid "_Extract…"
-msgstr "_Raspakuj…"
-
-msgid "_Rename…"
-msgstr "_Preimenuj…"
+msgid "_Rename"
+msgstr "_Preimenuj"
 
 msgid "Main Menu"
 msgstr "Glavni meni"
@@ -171,8 +168,8 @@ msgid "Extract Files"
 msgstr "Raspakuj datoteke"
 
 msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Raspakuj…"
+msgid "_Extract"
+msgstr "_Raspakuj"
 
 msgctxt "Action"
 msgid "Add Files"
@@ -217,6 +214,41 @@ msgstr ""
 "Marko M. Kostić\n"
 "\n"
 " — prevod Gnoma na srpski jezik"
+
+msgid "Print version information and exit"
+msgstr "Prikazuje izdanje"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice na tastaturi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikazuje pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvara prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
 
 msgid "_Preferences"
 msgstr ""
@@ -364,9 +396,6 @@ msgstr "Pravi odredišnu fasciklu bez potvrđivanja"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Koristi sistem obaveštavanja da obavesti o obavljenoj radnji"
-
-msgid "Show version"
-msgstr "Prikazuje izdanje"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -562,9 +591,6 @@ msgstr "Novi naziv _datoteke:"
 msgid "_New folder name:"
 msgstr "Novi naziv _fascikle:"
 
-msgid "_Rename"
-msgstr "_Preimenuj"
-
 msgid "Save"
 msgstr "Sačuvaj"
 
@@ -675,26 +701,6 @@ msgstr "_Otvori arhivu"
 
 msgid "Archive not found"
 msgstr "Arhiva nije pronađena"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Prikazuje pomoć"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Prečice na tastaturi"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zatvara prozor"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Izlaz"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -144,24 +144,24 @@ msgstr "Peta _Memori"
 msgid "_Open Files"
 msgstr "Berk_as Terbuka"
 
-msgid "_Pause…"
+msgid "_Pause"
 msgstr "_Jeda"
 
 msgid "_Resume"
 msgstr "Lanjut_kan"
 
-msgid "_End…"
+msgid "_End"
 msgstr "_Akhiri"
 
-msgid "_Force Stop…"
-msgstr "_Paksa Berhenti…"
+msgid "_Force Stop"
+msgstr "_Paksa Berhenti"
 
 msgid "Search processes and users"
 msgstr "Cari proses dan pengguna"
 
 msgctxt "interface"
-msgid "_End Process…"
-msgstr "Akhiri Pros_es…"
+msgid "_End Process"
+msgstr "Akhiri Pros_es"
 
 msgid "More Actions"
 msgstr "Tindakan Lainnya"
@@ -280,23 +280,14 @@ msgstr[0] "Hentikan Sementara Proses %d yang Dipilih?"
 msgid "Force stopping processes can result in data loss, crashes, and system failures"
 msgstr "Memaksa menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
 
-msgid "_Force Stop"
-msgstr "_Paksa Berhenti"
-
 #. xgettext: secondary alert message
 msgid "Ending processes can result in data loss, crashes, and system failures"
 msgstr "Mengakhiri proses dapat menyebabkan kehilangan data, crash, dan kegagalan sistem"
-
-msgid "_End"
-msgstr "_Akhiri"
 
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
 msgstr "Menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem"
-
-msgid "_Pause"
-msgstr "_Jeda"
 
 msgid "Name"
 msgstr "Nama"
@@ -393,6 +384,41 @@ msgstr ""
 "Dirgita, 2011, 2012, 2013\n"
 "Andika Triwidada, 2011-2013, 2017, 2024-2026.\n"
 "Kukuh Syafaat, 2017-2021, 2023, 2024."
+
+msgid "Print version information and exit"
+msgstr "Menampilkan informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
 
 msgid "_Preferences"
 msgstr "_Preferensi"
@@ -495,9 +521,6 @@ msgstr "Melihat proses yang sedang berjalan serta memantau keadaan sistem"
 
 msgid "_About System Monitor"
 msgstr "Tent_ang Pemantau Sistem"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Tampilkan tab Proses"
@@ -682,34 +705,6 @@ msgstr "Beralih ke Proses"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Beralih ke Sistem Berkas"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "App"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Buka Menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferensi"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Pintasan Papan Tik"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Bantuan"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Tutup Jendela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Keluar"
 
 msgid "Today %l∶%M %p"
 msgstr "Hari ini %k∶%M"

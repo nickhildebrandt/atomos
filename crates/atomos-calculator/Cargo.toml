@@ -15,6 +15,7 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/calculator"
 identifier = "de.ts13.atomos.Calculator"
+<<<<<<< 0f483eae02
 libraries = [
     "libadwaita-1.so.0",
     "libc.so.6",
@@ -30,7 +31,14 @@ libraries = [
     "libmpc.so.3",
     "libmpfr.so.6",
 ]
+||||||| 9cf6fc58702b
+=======
+# Its display, GtkSourceView's; its numbers, MPC with GMP and MPFR
+# (decision 0131).
+packages = ["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"]
+>>>>>>> caa90019f4
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"
@@ -66,8 +74,6 @@ atomos-journal = { workspace = true }
 # An unreadable session set aside, never over a file of the name it takes
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

@@ -3,20 +3,20 @@
 //! The settings daemon at work (decision 0215): its connections -- the
 //! system bus to logind and systemd, the session bus it serves and
 //! notifies on, the power service's socket and the compositor's count --
-//! two timers, and the one loop that waits on all of them in `poll(2)` and
+//! a timer, and the one loop that waits on all of them in `poll(2)` and
 //! hands what comes to the [`State`], doing what it answers.
 //!
 //! **Idle means silent** (rulebook R22.5): with nothing changing, it wakes
 //! once a minute at most. Logind's and the power service's changes are
-//! announced, the compositor says when a phase is reached, and its timers
-//! run only for the fifteen seconds the panel is shown when mains is
-//! plugged in while the person is away, and until the next attempt at the
-//! power service after it went away -- each a timer of its own, so that
-//! neither cuts the other short. The one wake with nothing changing is the
-//! watchdog's (R22.39): where systemd watches the daemon, the wait ends at
-//! half its time -- a minute, for the unit's `WatchdogSec=120s` -- and the
-//! round that comes of it tells systemd the daemon is alive, so that only
-//! a loop that goes round is taken for one.
+//! announced, the compositor says when a phase is reached, and its timer
+//! runs only for the fifteen seconds the panel is shown when mains is
+//! plugged in while the person is away; a sound server not reached ends
+//! the wait at the time it is to be tried again, only until it is
+//! reached. The one wake with nothing
+//! changing is the watchdog's (R22.39): where systemd watches the daemon,
+//! the wait ends at half its time -- a minute, for the unit's
+//! `WatchdogSec=120s` -- and the round that comes of it tells systemd the
+//! daemon is alive, so that only a loop that goes round is taken for one.
 //!
 //! **Only logind is heard, and nothing of it is lost unseen.** A signal
 //! counts where the unique name that holds logind's name broadcast it; the
@@ -53,14 +53,32 @@
 //!   every application reaches, is never asked for it. A socket named but
 //!   not one the process was handed ends the start; the compositor gone
 //!   later ends the daemon, as the session is.
-//! - The power service gone, not there, answering an error or ending the
-//!   subscription: said, asked again after a minute and then at doubling
-//!   intervals up to a quarter of an hour -- set back to a minute only
-//!   once it said its state; the battery is meanwhile not known, which
-//!   warns of nothing (a warning shown is withdrawn), and the policy is
-//!   that of a machine on mains.
+//! - The power service's socket is systemd's, held from `sockets.target`
+//!   on, and systemd starts the service for a connection (roadmap M12.50,
+//!   systemd.socket(5)): a connection made while the service is not
+//!   running, or is started again, waits in the socket's queue. So a
+//!   connect that fails -- no socket, or nobody listening, the socket unit
+//!   failed -- finds no service to come: said once, the battery is not
+//!   known, and the daemon asks no more. A subscription that ends -- the
+//!   connection ended, a last reply, an error answered, a failure -- after
+//!   it ran, its connection having brought a state in a reply that
+//!   continues, is a service stopped or started again: said, and
+//!   subscribed to again at once, a connect that has systemd start it;
+//!   the battery stays as it last said until it says its state anew, so
+//!   that a warning shown is not withdrawn and shown again for a restart.
+//!   One that ends before it ran is subscribed to once more; a second such
+//!   in a row, or an error answered or a message garbled before it ran,
+//!   is a service that cannot serve: said, the battery is not known, and
+//!   the daemon asks no more -- a failing service is bounded by its unit's
+//!   `Restart=` and start limit, and once the socket unit fails, the
+//!   connect does. A battery not known warns of nothing (a
+//!   warning shown is withdrawn), and the policy is that of a machine on
+//!   mains.
 //! - A call to logind or to the notification server refused: said, and the
 //!   daemon goes on.
+//! - The sound server not reached, hung or gone: said, and tried again as
+//!   [`crate::sound::connection`] says; meanwhile the sound is published as
+//!   not known.
 
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
@@ -88,6 +106,7 @@ use crate::interface::{self, Handled, Published};
 use crate::logind::{self, Told};
 use crate::notices;
 use crate::power::{self, Power};
+use crate::sound::{self, connection::Connection as Sound, object};
 use crate::state::{Effect, State};
 
 /// How long a call on a bus is waited for.
@@ -100,20 +119,24 @@ pub struct Pace {
     /// How long the panel is shown when mains is plugged in while the
     /// person is away.
     pub shown: Duration,
-    /// The first wait before the power service is asked again.
+    /// The first wait before the sound server is asked again.
     pub retry_first: Duration,
-    /// The longest wait before the power service is asked again.
+    /// The longest wait before the sound server is asked again.
     pub retry_longest: Duration,
+    /// How long the sound server's answer to a request is waited for.
+    pub answer: Duration,
 }
 
 impl Pace {
     /// The machine's: GNOME's fifteen seconds shown (`POWER_UP_TIME_ON_AC`),
-    /// the power service asked again after a minute, then at doubling
-    /// intervals up to a quarter of an hour.
+    /// the sound server asked again after a minute, then at doubling
+    /// intervals up to a quarter of an hour, its answer waited for ten
+    /// seconds (decision 0217).
     pub const MACHINE: Self = Self {
         shown: SHOWN_ON_MAINS,
         retry_first: Duration::from_mins(1),
         retry_longest: Duration::from_mins(15),
+        answer: sound::connection::ANSWER,
     };
 }
 
@@ -138,6 +161,9 @@ pub struct Places {
     /// Where Bluetooth is served, where the person has a runtime
     /// directory.
     pub bluetooth: Option<bluetooth::Place>,
+    /// The sound server's socket, where the person has a runtime
+    /// directory.
+    pub sound: Option<PathBuf>,
     /// The person the daemon acts for.
     pub uid: u32,
 }
@@ -155,7 +181,10 @@ impl Places {
     ///   taken; none where it names none;
     /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
     ///   directory, its callers read in `/proc`; none where no runtime
-    ///   directory is named.
+    ///   directory is named;
+    /// - the sound server's socket in the person's runtime directory,
+    ///   [`atomos_pulseaudio::socket`], where libpulse and the Settings find
+    ///   it; none where no runtime directory is named.
     ///
     /// # Errors
     ///
@@ -182,12 +211,14 @@ impl Places {
                     .map_err(|source| Error::Handed { value, source })
             })
             .transpose()?;
-        let bluetooth = environment("XDG_RUNTIME_DIR")
+        let runtime = environment("XDG_RUNTIME_DIR")
             .filter(|directory| directory.starts_with('/'))
-            .map(|directory| bluetooth::Place {
-                socket: Path::new(&directory).join(bluetooth::SOCKET),
-                processes: PathBuf::from("/proc"),
-            });
+            .map(PathBuf::from);
+        let bluetooth = runtime.as_ref().map(|directory| bluetooth::Place {
+            socket: directory.join(bluetooth::SOCKET),
+            processes: PathBuf::from("/proc"),
+        });
+        let sound = runtime.as_deref().map(atomos_pulseaudio::socket);
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
                 .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
@@ -196,6 +227,7 @@ impl Places {
             backlights: PathBuf::from(backlight::BACKLIGHTS),
             compositor,
             bluetooth,
+            sound,
             uid,
         })
     }
@@ -260,7 +292,7 @@ pub enum Error {
     Kernel(#[from] atomos_syscall_process::Errno),
 }
 
-/// The daemon: its connections, its timers and its state.
+/// The daemon: its connections, its timer and its state.
 #[derive(Debug)]
 pub struct Daemon {
     system: Connection,
@@ -272,16 +304,18 @@ pub struct Daemon {
     uid: u32,
     power_place: PathBuf,
     power: Option<varlink::Connection>,
+    /// Whether the subscription to the power service ran -- its connection
+    /// brought a state in a reply that continues: its end is then the
+    /// service's stop or restart, subscribed to again at once.
+    power_ran: bool,
+    /// Whether the subscription before this one ended before it ran: a
+    /// second such in a row is a service that cannot serve, asked no more.
+    power_unran: bool,
     pace: Pace,
-    /// How long until the power service is asked again, next time it is
-    /// not there.
-    retry: Duration,
     backlights: PathBuf,
     idling: Option<Idling>,
     /// The end of the panel's showing.
     showing: OwnedFd,
-    /// The next attempt at the power service.
-    retrying: OwnedFd,
     state: State,
     published: Published,
     notified: [Option<u32>; 2],
@@ -289,6 +323,10 @@ pub struct Daemon {
     beat_at: Option<Instant>,
     /// Bluetooth, where it is served.
     bluetooth: Option<Hosted>,
+    /// The sound server, where the person has a runtime directory.
+    sound: Option<Sound>,
+    /// What the sound's object publishes.
+    sound_published: sound::Published,
 }
 
 /// Which bus a call goes over.
@@ -343,19 +381,25 @@ impl Daemon {
         let panel = panel(&places.backlights, journal);
         let state = State::new(Timings::GNOME, conditions, panel);
         let idling = idling(places.compositor, journal)?;
-        let timer = || {
-            atomos_syscall::time::timerfd_create(
-                TimerfdClockId::Boottime,
-                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-            )
-        };
-        let (showing, retrying) = (timer()?, timer()?);
+        let showing = atomos_syscall::time::timerfd_create(
+            TimerfdClockId::Boottime,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        )?;
         let published = published(&state);
         let bluetooth = places.bluetooth.as_ref().and_then(|place| {
             Hosted::start(
                 place,
                 &places.system_bus,
                 atomos_syscall::process::geteuid().as_raw(),
+                journal,
+            )
+        });
+        let sound = places.sound.as_deref().map(|place| {
+            Sound::start(
+                place,
+                (pace.retry_first, pace.retry_longest),
+                pace.answer,
+                Instant::now(),
                 journal,
             )
         });
@@ -367,17 +411,19 @@ impl Daemon {
             uid: places.uid,
             power_place: places.power,
             power: None,
+            power_ran: false,
+            power_unran: false,
             pace,
-            retry: pace.retry_first,
             backlights: places.backlights,
             idling,
             showing,
-            retrying,
             state,
             published,
             notified: [None, None],
             beat_at: None,
             bluetooth,
+            sound,
+            sound_published: sound::Published::default(),
         };
         if let Some(idling) = &mut daemon.idling {
             idling.ask(daemon.state.delays())?;
@@ -467,16 +513,16 @@ impl Daemon {
             let effects = self.state.shown();
             self.apply(effects, journal)?;
         }
-        if ready[5] {
-            expired(&self.retrying);
-            self.subscribe(journal)?;
-        }
         // Held as the session is now, then served: a pairing is withdrawn
         // before a call that came with the lock is answered.
         self.bluetooth_held(journal);
         if let Some(bluetooth) = &mut self.bluetooth {
             bluetooth.serve(Instant::now(), journal);
         }
+        if let Some(sound) = &mut self.sound {
+            sound.serve(Instant::now(), journal);
+        }
+        self.publish_sound()?;
         // The round went round: alive, where the watchdog's time has come.
         let now = Instant::now();
         if let (Some(beat), Some(at)) = (beat, self.beat_at)
@@ -608,15 +654,14 @@ impl Daemon {
         self.apply(effects, journal)
     }
 
-    /// Waits until a connection or a timer is ready: which of the system
-    /// bus, the session bus, the power service, the compositor, the
-    /// showing's timer and the power service's.
-    fn wait(&mut self) -> Result<[bool; 6], Error> {
+    /// Waits until a connection or the timer is ready: which of the system
+    /// bus, the session bus, the power service, the compositor and the
+    /// showing's timer.
+    fn wait(&mut self) -> Result<[bool; 5], Error> {
         if self.system.pending() || self.session.pending() {
             return Ok([
                 self.system.pending(),
                 self.session.pending(),
-                false,
                 false,
                 false,
                 false,
@@ -628,7 +673,8 @@ impl Daemon {
             .bluetooth
             .as_ref()
             .and_then(|hosted| hosted.longest(now));
-        let longest = [beat, bluetooth]
+        let sound = self.sound.as_ref().and_then(|sound| sound.longest(now));
+        let longest = [beat, bluetooth, sound]
             .into_iter()
             .flatten()
             .min()
@@ -644,7 +690,6 @@ impl Daemon {
             PollFd::new(&self.system, PollFlags::IN),
             PollFd::new(&self.session, PollFlags::IN),
             PollFd::new(&self.showing, PollFlags::IN),
-            PollFd::new(&self.retrying, PollFlags::IN),
         ];
         if let Some(power) = &self.power {
             watched.push(PollFd::new(power, PollFlags::IN));
@@ -652,12 +697,17 @@ impl Daemon {
         if let Some(idling) = &self.idling {
             watched.push(PollFd::new(idling, PollFlags::IN));
         }
-        // Bluetooth's last: a round follows whatever woke the wait.
+        // Bluetooth's and the sound server's last: a round follows whatever
+        // woke the wait.
         watched.extend(
             served
                 .iter()
                 .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
         );
+        let sound = self.sound.as_ref().and_then(Sound::watched);
+        if let Some((descriptor, flags)) = &sound {
+            watched.push(PollFd::new(descriptor, *flags));
+        }
         atomos_syscall::io::retry_on_intr(|| {
             atomos_syscall::event::poll(&mut watched, longest.as_ref())
         })?;
@@ -665,10 +715,12 @@ impl Daemon {
             .iter()
             .map(|watched| !watched.revents().is_empty())
             .collect();
-        let mut rest = ready[4..].iter().copied();
+        // The three always watched first, then the power service and the
+        // compositor where each is there, in that order.
+        let mut rest = ready[3..].iter().copied();
         let power = self.power.is_some() && rest.next() == Some(true);
         let idling = self.idling.is_some() && rest.next() == Some(true);
-        Ok([ready[0], ready[1], power, idling, ready[2], ready[3]])
+        Ok([ready[0], ready[1], power, idling, ready[2]])
     }
 
     /// What came on the system bus: logind's signals.
@@ -737,6 +789,11 @@ impl Daemon {
     /// What came on the session bus: calls of the object.
     fn session_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
+            if object::of_object(&call) {
+                let answer = self.sound_call(&call, journal)?;
+                self.session.send(&answer, ANSWER).map_err(session_bus)?;
+                continue;
+            }
             // Answered with the level the panel has now.
             if call.kind() == Kind::MethodCall {
                 self.read_level(journal)?;
@@ -772,14 +829,58 @@ impl Daemon {
         Ok(())
     }
 
+    /// The answer to `call` of the sound's object: a change asked of the
+    /// sound server, its effect published before the answer, so that the
+    /// caller hears the new value before its write's end.
+    fn sound_call(
+        &mut self,
+        call: &Message,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Message, Error> {
+        match object::handled(call, &self.sound_published)? {
+            object::Handled::Answer(answer) => Ok(answer),
+            object::Handled::Change(change) => {
+                let asked = self
+                    .sound
+                    .as_mut()
+                    .map_or(Err(sound::Refusal::NoServer), |sound| {
+                        sound.ask(&change, Instant::now(), journal).map(drop)
+                    });
+                self.publish_sound()?;
+                Ok(object::change_answer(call, asked.as_ref().copied())?)
+            }
+        }
+    }
+
+    /// Publishes what changed of the sound, announcing it.
+    fn publish_sound(&mut self) -> Result<(), Error> {
+        let now = sound::Published::of(self.sound.as_ref().and_then(Sound::snapshot));
+        if let Some(signal) = object::changed(&self.sound_published, &now)? {
+            self.session.send(&signal, ANSWER).map_err(session_bus)?;
+        }
+        self.sound_published = now;
+        Ok(())
+    }
+
     /// What came from the power service over `connection`: its state, or
-    /// its end.
+    /// its end. The end -- the connection ended, a last reply, an error
+    /// answered, a failure -- of a subscription that ran, its connection
+    /// having brought a state in a reply that continues, is the service's
+    /// stop or restart: said, and subscribed to again at once, the battery
+    /// kept as it last said until the new state replaces it. One that ended
+    /// before it ran -- the connection ended or failed under it, or its one
+    /// reply was final -- is subscribed to once more, and a second such in
+    /// a row, or an error answered or a message garbled before it ran, is a
+    /// service that cannot serve: said, the battery not known, and asked no
+    /// more.
     fn power_messages(
         &mut self,
         mut connection: varlink::Connection,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         let mut states = Vec::new();
+        // Why the subscription ended, and whether the service refused it
+        // rather than ended it.
         let ended = loop {
             match connection.received() {
                 Ok(Some(received)) => {
@@ -788,30 +889,31 @@ impl Daemon {
                         continue;
                     };
                     if let Some(name) = reply.error {
-                        break Some(format!("it answered the error {name}"));
+                        break Some((format!("it answered the error {name}"), true));
                     }
-                    states.push(Power::of(&reply.parameters).map_err(|error| said(&error)));
+                    states.push((
+                        Power::of(&reply.parameters).map_err(|error| said(&error)),
+                        reply.continues,
+                    ));
                     if !reply.continues {
-                        break Some("it ended the subscription".to_owned());
+                        break Some(("it ended the subscription".to_owned(), false));
                     }
                     continue;
                 }
                 Ok(None) => {}
-                Err(error) => break Some(said(&error)),
+                Err(error) => break Some((said(&error), true)),
             }
             match connection.fill() {
                 Ok(Filled::Read) => {}
                 Ok(Filled::Waiting) => break None,
-                Ok(Filled::Ended) => break Some("it ended the connection".to_owned()),
-                Err(error) => break Some(said(&error)),
+                Ok(Filled::Ended) => break Some(("it ended the connection".to_owned(), false)),
+                Err(error) => break Some((said(&error), false)),
             }
         };
-        for state in states {
+        for (state, continues) in states {
             match state {
                 Ok(power) => {
-                    // A service that says its state is there: the next
-                    // time it is not, the first wait again.
-                    self.retry = self.pace.retry_first;
+                    self.power_ran |= continues;
                     let effects = self.state.power_changed(power);
                     self.apply(effects, journal)?;
                 }
@@ -822,27 +924,52 @@ impl Daemon {
                 ),
             }
         }
-        if let Some(why) = ended {
+        let Some((why, refused)) = ended else {
+            self.power = Some(connection);
+            return Ok(());
+        };
+        // Let go before the next is made: the service sees one subscriber.
+        drop(connection);
+        if self.power_ran {
+            self.power_unran = false;
             say(
                 journal,
-                Priority::Warning,
+                Priority::Notice,
                 format_args!(
-                    "the power service is gone ({why}): the battery is not known, asked again in {}",
-                    seconds(self.retry)
+                    "the power service's subscription ended ({why}): subscribed again at once, the battery as it last said until it says its state"
                 ),
             );
-            let effects = self.state.power_lost();
-            self.apply(effects, journal)?;
-            self.retry_later()?;
-        } else {
-            self.power = Some(connection);
+            return self.subscribe(journal);
         }
-        Ok(())
+        if !refused && !self.power_unran {
+            self.power_unran = true;
+            say(
+                journal,
+                Priority::Notice,
+                format_args!(
+                    "the power service's subscription ended ({why}) before it said its state: subscribed once more"
+                ),
+            );
+            return self.subscribe(journal);
+        }
+        say(
+            journal,
+            Priority::Warning,
+            format_args!(
+                "the power service is gone ({why}) before it said its state: the battery is not known, asked no more"
+            ),
+        );
+        let effects = self.state.power_lost();
+        self.apply(effects, journal)
     }
 
-    /// Subscribes to the power service; where it is not there, asks again
-    /// later.
+    /// Subscribes to the power service, over a connection that has brought
+    /// no state yet. Its socket is systemd's, and a connection made while
+    /// the service is not running waits for systemd to start it: a connect
+    /// that fails finds no service to come, so it is said once, the
+    /// battery is not known, and the daemon asks no more.
     fn subscribe(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
+        self.power_ran = false;
         let stream = match UnixStream::connect(&self.power_place) {
             Ok(stream) => stream,
             Err(error) => {
@@ -850,33 +977,23 @@ impl Daemon {
                     journal,
                     Priority::Notice,
                     format_args!(
-                        "the power service at {} is not there ({}): the battery is not known, asked again in {}",
+                        "the power service at {} is not there ({}): the battery is not known, asked no more",
                         self.power_place.display(),
-                        said(&error),
-                        seconds(self.retry)
+                        said(&error)
                     ),
                 );
-                return self.retry_later();
+                let effects = self.state.power_lost();
+                return self.apply(effects, journal);
             }
         };
         let mut connection = varlink::Connection::new(stream, POWER_LIMIT, Descriptors::Refused);
         let mut call = Call::new(power::SUBSCRIBE, serde_json::Map::new());
         call.more = true;
         connection.send(&call.json(), Vec::new());
-        // A call of a few dozen bytes fits a socket's buffer at once.
+        // A call of a few dozen bytes fits a socket's buffer at once, the
+        // service's acceptance or not.
         let _ = connection.flush();
-        // The wait is not set back here: a service that accepts and goes
-        // again is asked at doubling intervals all the same, until it says
-        // its state.
         self.power = Some(connection);
-        Ok(())
-    }
-
-    /// Asks the power service again after the wait due, and doubles the
-    /// next, up to the longest.
-    fn retry_later(&mut self) -> Result<(), Error> {
-        arm(&self.retrying, self.retry)?;
-        self.retry = (self.retry * 2).min(self.pace.retry_longest);
         Ok(())
     }
 
@@ -1305,11 +1422,6 @@ fn read_level(root: &Path, panel: &Backlight) -> Option<u32> {
     std::fs::read_to_string(backlight::level_file(root, panel))
         .ok()
         .and_then(|text| backlight::read(&text).ok())
-}
-
-/// `duration` in seconds, as a person reads it: `60 s`, `0.05 s`.
-fn seconds(duration: Duration) -> String {
-    format!("{} s", duration.as_secs_f64())
 }
 
 /// Says `text` to the journal at `priority`, as the daemon's entry, from

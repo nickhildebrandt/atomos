@@ -32,6 +32,10 @@ version = "c132890145517efe8a114767357afa392b7862dc"
 # randomness (Q-204, decision 0040): a token is a bearer's right to be
 # shown, which no other client may guess.
 atomos-cryptography = { workspace = true }
+# A monitor's scale, the one type of it from the monitor's choice through an
+# output's state to every client (decision 0341): an Apache leaf, as this
+# crate is (CONTRIBUTING §11).
+atomos-display-scale = { workspace = true }
 atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
@@ -52,6 +56,12 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # one place bytes become hexadecimal (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
+# The pure-Rust backend under wayland-server, for its setter of the bound
+# on a client's outgoing buffer, which the compositor sets on every client
+# (`quota::OUTGOING_BYTES`): exported only under this feature, which links
+# no C library -- `wayland-sys`'s feature of that name is empty -- and
+# changes nothing else of the backend.
+wayland-backend = { features = ["libwayland_server_1_23"], workspace = true }
 wayland-server = { workspace = true }
 
 [dev-dependencies]

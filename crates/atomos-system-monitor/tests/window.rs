@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use adw::prelude::*;
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::warnings;
 use atomos_system_monitor::application;
@@ -21,7 +22,7 @@ use atomos_system_monitor::settings;
 use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::sample::Source;
 
-pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
+pub(crate) use atomos_desktop_testkit::wait::{drained, until};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -47,7 +48,7 @@ mod source;
 mod tree;
 
 fn main() -> ExitCode {
-    let mut tests = Vec::new();
+    let mut tests = application_run::unlaunched_tests();
     tests.extend(pages::pages_tests());
     tests.extend(processes::processes_tests());
     tests.extend(tree::tree_tests());
@@ -60,7 +61,7 @@ fn main() -> ExitCode {
     tests.extend(preferences::preferences_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
-        .language(atomos_system_monitor::application::translate_from)
+        .language(|directory| atomos_system_monitor::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
@@ -124,7 +125,12 @@ fn reset(settings: &gio::Settings) {
 /// A window of fresh settings fed by `source`, shown and read twice, so
 /// that its graphs and its table have a second to measure.
 pub(crate) fn window(source: Option<Box<dyn Source>>) -> Window {
-    let window = Window::new(&registered(), &fresh_settings(), source);
+    let application = registered();
+    let settings = fresh_settings();
+    // The settings a launch opens, which the kit keeps the window's size in
+    // and hands an activation.
+    program::set_settings(&application, &settings);
+    let window = Window::new(&application, &settings, source);
     window.present();
     read(&window);
     read(&window);
@@ -189,7 +195,7 @@ pub(crate) fn pressed(
     let taken = capture
         .chain(bubble)
         .any(|(widget, phase)| shortcut_taken(widget, phase, key, modifiers));
-    settled();
+    drained();
     taken
 }
 
@@ -255,7 +261,7 @@ fn triggered(
 pub(crate) fn silent(body: fn()) {
     let _ = warnings::taken();
     body();
-    settled();
+    drained();
     assert_eq!(warnings::taken(), Vec::<String>::new());
 }
 
@@ -264,7 +270,7 @@ pub(crate) fn silent(body: fn()) {
 pub(crate) fn activated(window: &Window, name: &str, target: Option<&glib::Variant>) {
     WidgetExt::activate_action(window, name, target)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Activates in `window` the action the application's accelerator `accel`
@@ -279,7 +285,7 @@ pub(crate) fn accelerated(window: &Window, accel: &str) -> String {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     WidgetExt::activate_action(window, &name, target.as_ref())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     action
 }
 

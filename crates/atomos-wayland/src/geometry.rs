@@ -17,6 +17,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use atomos_display_scale::Scale;
 use atomos_wayland_protocols::wayland::server::wl_output;
 
 /// The space windows are placed and sized in, before an output's scale.
@@ -161,6 +162,20 @@ impl<Kind> Size<Kind> {
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.width <= 0 || self.height <= 0
+    }
+}
+
+impl Size<Physical> {
+    /// The logical size these pixels make shown at `scale`, each side
+    /// rounded to the nearest ([`Scale::logical_length`]): exact for every
+    /// scale a monitor is given, which divides its mode into whole logical
+    /// pixels.
+    #[must_use]
+    pub fn to_logical(self, scale: Scale) -> Size<Logical> {
+        Size::new(
+            scale.logical_length(self.width),
+            scale.logical_length(self.height),
+        )
     }
 }
 
@@ -321,9 +336,32 @@ pub fn surface_size(size: Size<Buffer>, scale: i32, transform: Transform) -> Siz
 
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_wayland_protocols::wayland::server::wl_output;
 
-    use super::{Buffer, Logical, Point, Rectangle, Size, Transform, surface_size};
+    use super::{Buffer, Logical, Physical, Point, Rectangle, Size, Transform, surface_size};
+
+    fn scale(value: u32) -> Scale {
+        Scale::from_120ths(value).expect("a scale")
+    }
+
+    /// Verifies: REQ-DISPLAY-12. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_mode_s_logical_size_is_exact_where_the_scale_divides_it() {
+        assert_eq!(
+            Size::<Physical>::new(2560, 1600).to_logical(scale(200)),
+            Size::new(1536, 960)
+        );
+        assert_eq!(
+            Size::<Physical>::new(1920, 1080).to_logical(scale(144)),
+            Size::new(1600, 900)
+        );
+        // Where it does not, the nearest; never below nought.
+        assert_eq!(
+            Size::<Physical>::new(1366, -5).to_logical(scale(150)),
+            Size::new(1093, 0)
+        );
+    }
 
     fn rectangle(x: i32, y: i32, width: i32, height: i32) -> Rectangle<Logical> {
         Rectangle::new(Point::new(x, y), Size::new(width, height))

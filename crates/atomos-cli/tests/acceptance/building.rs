@@ -262,6 +262,17 @@ pub(crate) fn built(
     built_answering(at, configuration, (test, settings), &[])
 }
 
+/// [`built`], from the record `record` of an earlier build
+/// (`--from-record`, Q-328): its inputs and no others.
+pub(crate) fn built_from_record(at: &Path, configuration: &str, record: &Path) -> Vec<u8> {
+    built_by(
+        atomos_build(at, configuration, None).args(["--from-record".as_ref(), record.as_os_str()]),
+        (at, configuration),
+        false,
+        passphrase_typed(configuration, &[]),
+    )
+}
+
 /// [`built`], with `typed` on standard input, a line each, under `--yes`:
 /// the project's vault's passphrase, for a machine of a project whose vault
 /// opens at boot.
@@ -287,6 +298,16 @@ pub(crate) fn built_answering(
 /// builds for measuring ([`atomos_testkit::measured::programs`]), the
 /// desktop's among them.
 pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> {
+    built_with_its_desktop_answering(at, configuration, &[])
+}
+
+/// [`built_with_its_desktop`], the passphrases the build asks -- a vault's
+/// -- answered by `typed`, in order.
+pub(crate) fn built_with_its_desktop_answering(
+    at: &Path,
+    configuration: &str,
+    typed: &[&str],
+) -> Vec<u8> {
     let release = atomos_testkit::measured::programs();
     let manual = release.join("manual");
     assert!(
@@ -307,7 +328,7 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
         build,
         (at, configuration),
         true,
-        passphrase_typed(configuration, &[]),
+        passphrase_typed(configuration, typed),
     )
 }
 
