@@ -48,6 +48,7 @@ use atomos_zfs_model::delegation::{Permission, Permissions};
 use serde::Deserialize;
 
 use super::at;
+use super::secret_floor::SecretField;
 use super::storage::LONGEST_POOL_NAME;
 use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
@@ -1661,8 +1662,9 @@ pub struct Backup {
     pub to: Option<Hub>,
     /// What the machine holds as its site's hub: none for any other.
     pub holding: Option<Holding>,
-    /// Where the machine is entered in the project file: what it is backed
-    /// up for, its site being the hub's.
+    /// Where the machine's entry in the project file says its site -- its
+    /// `site`, or its name where it writes none and the project has one
+    /// site: what it is backed up for, its site being the hub's.
     pub entered: Location,
     /// The public half of the key the machine signs its snapshots with, as
     /// `allowed_signers` takes it, which the build reads from beside the
@@ -1685,16 +1687,24 @@ impl Backup {
     pub fn entries(
         &self,
         machine: &crate::name::MachineName,
-    ) -> Vec<(&'static str, Location, String)> {
+    ) -> Vec<(SecretField, Location, String)> {
         match &self.holding {
             Some(holding) => vec![
-                ("pools.holds", holding.at, host_entry(machine)),
-                ("pools.holds", holding.at, pull_entry(machine)),
+                (SecretField::PoolsHolds, holding.at, host_entry(machine)),
+                (SecretField::PoolsHolds, holding.at, pull_entry(machine)),
             ],
             None => vec![
-                ("machines.site", self.entered, host_entry(machine)),
-                ("machines.site", self.entered, restore_entry(machine)),
-                ("machines.site", self.entered, signer_entry(machine)),
+                (SecretField::MachinesSite, self.entered, host_entry(machine)),
+                (
+                    SecretField::MachinesSite,
+                    self.entered,
+                    restore_entry(machine),
+                ),
+                (
+                    SecretField::MachinesSite,
+                    self.entered,
+                    signer_entry(machine),
+                ),
             ],
         }
     }

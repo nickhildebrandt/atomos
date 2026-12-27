@@ -67,6 +67,7 @@ use firewall::Firewall;
 use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
+use secret_floor::SecretField;
 
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{
@@ -1272,8 +1273,6 @@ impl Config {
     /// [`Error::Contradiction`] found, naming every line involved and
     /// what to do about it.
     pub fn validate(&self, path: &str) -> Result<(), Error> {
-        // A secret written into the file is said before anything else is.
-        networks::secrets(path, &self.networks)?;
         if let Some(description) = &self.description {
             validate_description(path, description)?;
         }
@@ -1579,8 +1578,9 @@ pub(crate) fn once<T: PartialEq + std::fmt::Debug>(
 /// every secret in a system is one of these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference<'a> {
-    /// The field path, as the file writes it: `networks.wifi.passphrase`.
-    pub field: &'static str,
+    /// The field, by its type: its path is the one the file writes,
+    /// `networks.wifi.passphrase`.
+    pub field: secret_floor::SecretField,
     /// Where it is written, line and column like every other place an error
     /// points at (§6).
     pub at: Location,
@@ -1594,7 +1594,7 @@ impl Reference<'_> {
     /// it: checked where the vault is read ([`secret_floor`]).
     #[must_use]
     pub fn floor(&self) -> Option<&'static secret_floor::Floor> {
-        secret_floor::Floor::of(self.field)
+        self.field.floor()
     }
 }
 
@@ -1605,8 +1605,8 @@ impl Config {
     fn secrets_of_dyndns_and_backup(&self) -> Vec<Reference<'_>> {
         let dyndns = self.dyndns.iter().flat_map(|dyndns| {
             [
-                ("dyndns.password", dyndns.password.as_ref()),
-                ("dyndns.key", dyndns.key.as_ref()),
+                (SecretField::DyndnsPassword, dyndns.password.as_ref()),
+                (SecretField::DyndnsKey, dyndns.key.as_ref()),
             ]
         });
         let mut out: Vec<Reference<'_>> = dyndns
@@ -1645,14 +1645,14 @@ impl Config {
         for network in &self.networks {
             if let Some(wifi) = &network.wifi {
                 out.push(Reference {
-                    field: secret_floor::WIFI_PASSPHRASE,
+                    field: SecretField::WifiPassphrase,
                     at: at(&wifi.passphrase),
                     entry: wifi.passphrase.value.entry().into(),
                 });
             }
             if let Some(pppoe) = &network.pppoe {
                 out.push(Reference {
-                    field: "networks.pppoe.password",
+                    field: SecretField::PppoePassword,
                     at: at(&pppoe.password),
                     entry: pppoe.password.value.entry().into(),
                 });
@@ -1669,7 +1669,7 @@ impl Config {
                 .and_then(|metrics| metrics.value.bearer_token.as_ref())
             {
                 out.push(Reference {
-                    field: "services.metrics.bearer_token",
+                    field: SecretField::MetricsBearerToken,
                     at: at(token),
                     entry: token.value.entry().into(),
                 });
@@ -1679,7 +1679,7 @@ impl Config {
         // fetcher (decision 0089): where the machine fetches it.
         for key in crate::threats::keys(self) {
             out.push(Reference {
-                field: "threats.key",
+                field: SecretField::ThreatsKey,
                 at: at(key),
                 entry: key.value.entry().into(),
             });
@@ -1688,7 +1688,7 @@ impl Config {
         // (decision 0201): where the machine has a desktop session.
         if let Some(key) = location::key(self) {
             out.push(Reference {
-                field: "location.key",
+                field: SecretField::LocationKey,
                 at: at(key),
                 entry: key.value.entry().into(),
             });
@@ -1697,7 +1697,7 @@ impl Config {
         // its network's name where the vault lacks it (Q-132 3a, M3.5).
         for access in &self.wireguard {
             out.push(Reference {
-                field: "wireguard.network",
+                field: SecretField::WireguardNetwork,
                 at: at(&access.network),
                 entry: format!("wireguard_{}", access.network.value).into(),
             });
@@ -1706,7 +1706,7 @@ impl Config {
         // project's vault under the link's name and the end's (Q-274, M3.5).
         for link in &self.links {
             out.push(Reference {
-                field: "links.name",
+                field: SecretField::LinksName,
                 at: link.entered,
                 entry: link.entry.as_str().into(),
             });
@@ -1724,7 +1724,7 @@ impl Config {
                 .find(|network| network.role.value == Role::Provider)
         {
             out.push(Reference {
-                field: "networks.role",
+                field: SecretField::NetworksRole,
                 at: at(&provider.role),
                 entry: vault::CA_ROOT.into(),
             });
@@ -1734,7 +1734,7 @@ impl Config {
         // certificate for its DHCP failover from (decision 0128).
         if let Some(pair) = &self.pair {
             out.push(Reference {
-                field: "machines.instances",
+                field: SecretField::MachinesInstances,
                 at: pair.entered,
                 entry: vault::pair_authority_entry(&pair.name).into(),
             });
@@ -1744,7 +1744,7 @@ impl Config {
         // (roadmap M5.1, decision 0148).
         if let Some(cluster) = &self.cluster {
             out.push(Reference {
-                field: "sites.cluster",
+                field: SecretField::SitesCluster,
                 at: cluster.entered,
                 entry: vault::cluster_entry(&cluster.name).into(),
             });
@@ -1755,7 +1755,7 @@ impl Config {
         // and versions are pushed to it, given where the vault opens at boot.
         if let (Some(pushed), Some(_)) = (self.pushed(), &self.vault) {
             out.push(Reference {
-                field: "administrators",
+                field: SecretField::Administrators,
                 at: pushed.at,
                 entry: vault::receiver_entry(&self.name.value).into(),
             });
@@ -1767,12 +1767,53 @@ impl Config {
         // device, given where the vault opens at boot.
         if let (Some(telemetry), Some(_), None) = (&self.telemetry, &self.vault, self.device_of()) {
             out.push(Reference {
-                field: "telemetry",
+                field: SecretField::Telemetry,
                 at: at(telemetry),
                 entry: telemetry::entry(&self.name.value).into(),
             });
         }
         out
+    }
+
+    /// Where `field` refers to a secret at `at`, as a refusal of the secret
+    /// says it -- an origin, said as every claim's is: in the project's
+    /// file, by the field that file writes, where the machine takes the
+    /// value from there; in its own file otherwise.
+    #[must_use]
+    pub fn place_of(&self, field: SecretField, at: Location) -> crate::expectations::Origin {
+        match self.written_in_the_project(field.path(), at) {
+            Some(written) => crate::expectations::Origin::in_the_project(&written, Some(at)),
+            None => crate::expectations::Origin::at(field.path(), at),
+        }
+    }
+
+    /// The field `field` at `at` is written as in the project's file, where
+    /// the machine takes it from there ([`crate::project::FromTheProject`]);
+    /// `None` where its own file writes it. The one answer to whether a place
+    /// is the project file's, for claims, findings, refusals and secrets
+    /// alike.
+    ///
+    /// A value recorded under a field and one under a field within it are
+    /// one value, a dot apart either way -- `networks.dhcp` and
+    /// `networks.dhcp.range` -- and what is within keeps its rest:
+    /// `threats.key` recorded as `threats` is written `threats.key`.
+    #[must_use]
+    pub fn written_in_the_project(&self, field: &str, at: Location) -> Option<String> {
+        let within = |longer: &str, shorter: &str| {
+            longer
+                .strip_prefix(shorter)
+                .filter(|rest| rest.is_empty() || rest.starts_with('.'))
+                .map(str::len)
+        };
+        self.from_the_project.iter().find_map(|owned| {
+            if owned.at != at {
+                return None;
+            }
+            match within(field, owned.field) {
+                Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
+                None => within(owned.field, field).map(|_| owned.written.to_owned()),
+            }
+        })
     }
 
     /// Every name this configuration serves or reaches by name, each with
