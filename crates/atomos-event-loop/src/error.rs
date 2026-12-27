@@ -7,6 +7,7 @@
 //! What the event loop fails with.
 
 use std::io;
+use std::path::PathBuf;
 
 use atomos_syscall_process::Errno;
 
@@ -44,6 +45,13 @@ pub enum Error {
     /// [`PostAction`](crate::PostAction) it returns can.
     #[error("the source is processing its events")]
     Busy,
+    /// A file asked to be watched by a path that names no file in a
+    /// directory: the root, `.`, an empty path, or one that ends in `..`.
+    #[error("{} names no file in a directory to watch", path.display())]
+    Unnamed {
+        /// The path.
+        path: PathBuf,
+    },
 }
 
 impl Error {
@@ -56,6 +64,7 @@ impl Error {
 #[cfg(test)]
 mod tests {
     use std::io;
+    use std::path::PathBuf;
 
     use atomos_syscall_process::Errno;
 
@@ -69,6 +78,9 @@ mod tests {
             Error::Exhausted { what: "source" },
             Error::Stale,
             Error::Busy,
+            Error::Unnamed {
+                path: PathBuf::from("/srv/.."),
+            },
         ]
         .map(|error| error.to_string());
         assert_eq!(
@@ -79,6 +91,7 @@ mod tests {
                 "the event loop has no token left for another source",
                 "the event loop holds no source of this registration token",
                 "the source is processing its events",
+                "/srv/.. names no file in a directory to watch",
             ]
         );
         let error = Error::kernel("epoll_ctl")(Errno::PERM);
