@@ -143,6 +143,14 @@ pub struct Workload {
     /// where it follows from, whatever it writes.
     #[serde(default)]
     pub availability: Option<Spanned<serde::de::IgnoredAny>>,
+    /// What the supplier of its image says of it (decision 0281, R3;
+    /// roadmap M4.105): the image's bill of materials and its statements on
+    /// vulnerabilities, each a file of the project's repository by its path
+    /// from the project's file, read by its content -- CycloneDX's JSON or
+    /// OpenVEX -- and held to the digest `image` is pinned by, as a copy's
+    /// are to the bytes copied ([`crate::inputs::workload_documents`]).
+    #[serde(default)]
+    pub security_documents: Vec<Spanned<String>>,
 }
 
 /// What a workload's minimum business continuity objective asks back first
@@ -366,6 +374,11 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
                  said twice (decision 0084)",
             ));
         }
+        super::files::validate_documents(
+            path,
+            &workload.security_documents,
+            "workloads.security_documents",
+        )?;
     }
     Ok(())
 }
