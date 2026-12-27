@@ -21,12 +21,20 @@
 //! - **the block**, by default: its commits since its base
 //!   ([`crate::repository::base`]), each against its parent -- never a
 //!   commit develop already has, which was judged when it landed; a block
-//!   with no commit yet and a change in the tree has its staged change
-//!   judged against `HEAD` without a message, so that a staged drop of
-//!   languages is a finding naming the trailer its commit is to carry, a
-//!   staged change of the pin with a rider one naming the rider, and a
-//!   `LINGUAS` changed and not staged is a finding of its own: the index
-//!   is what is judged, and what will be committed.
+//!   with no commit yet has its staged change, where it has one, judged
+//!   against `HEAD` without a message, so that a staged drop of languages
+//!   is a finding naming the trailer its commit is to carry, a staged
+//!   change of the pin with a rider one naming the rider, and a `LINGUAS`
+//!   changed and not staged is a finding of its own: the index is what is
+//!   judged, and what will be committed. Of the working tree
+//!   it reads only the lists' state, never every file's -- but where no
+//!   base is named and the block stands on `develop` itself, whose base
+//!   the whole tree's state decides ([`crate::repository::base`]); a gate
+//!   names its base.
+//!
+//! Its work is the commits it judged, which its time is judged for
+//! ([`crate::model::Stage::counted`]): a message's file is one, a staged
+//! change none.
 //!
 //! A change Git cannot read fails: the stage never passes what it did not
 //! see.
@@ -41,15 +49,23 @@ use atomos_conformance::domains::InCrate;
 use crate::repository::{self, Error};
 use crate::run::Outcome;
 
+/// The apps' language lists, as a pathspec, wherever their crate lies
+/// under `crates/`; [`is_list`] says which of the paths it matches are one.
+const LISTS: &str = ":(glob)crates/**/po/LINGUAS";
+
 /// The locks a change of the pin may write anew, and whose packages it
 /// leaves as they are: the workspace's and the fuzz targets'.
 const LOCKS: [&str; 2] = ["Cargo.lock", "fuzz/Cargo.lock"];
 
-/// What the stage said: a line each, and how many of them are findings.
+/// What the stage said: a line each, how many of them are findings, and
+/// how many commits it judged -- its work, which its time is judged for
+/// ([`crate::model::Stage::counted`]): a message's file is one, a staged
+/// change without one none.
 #[derive(Debug, Default)]
 struct Said {
     lines: Vec<String>,
     findings: usize,
+    judged: u64,
 }
 
 impl Said {
@@ -83,20 +99,22 @@ impl Said {
 
 /// The commit stage over the repository at `root`, handed `arguments` --
 /// a message's file, a range, or nothing for the block -- what it found
-/// written to `log`, and how the job came out; `named` the base the run was
+/// written to `log`, and how the job came out and how many commits it
+/// judged; `named` the base the run was
 /// given ([`repository::BASE`]), none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) -> Outcome {
+pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) -> (Outcome, u64) {
     let said = judged(root, arguments, named);
     crate::run::written(log, &said.lines);
-    if said.findings == 0 {
+    let outcome = if said.findings == 0 {
         Outcome::Passed
     } else {
         Outcome::Failed(format!(
             "{} finding(s) of the commit messages",
             said.findings
         ))
-    }
+    };
+    (outcome, said.judged)
 }
 
 /// What the stage says of `arguments`, `named` the base
@@ -116,6 +134,7 @@ fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
                 .file_name()
                 .map_or_else(|| file.clone(), |name| name.to_string_lossy().into_owned());
             let message = trimmed(&String::from_utf8_lossy(&bytes));
+            said.judged = 1;
             // The message the hook hands over: its change is the index's
             // from HEAD, or from HEAD's parent where it amends HEAD.
             message_judged(
@@ -137,10 +156,10 @@ fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
     said
 }
 
-/// What Git says when asked `arguments` in `root`, or, where it could not
-/// say, a finding that `what` could not be read.
-fn told(root: &Path, said: &mut Said, arguments: &[&str], what: &str) -> Option<Vec<u8>> {
-    match repository::asked(root, arguments, None) {
+/// What `asked` read of Git, or, where Git could not say, a finding that
+/// `what` could not be read.
+fn read<T>(said: &mut Said, what: &str, asked: Result<T, Error>) -> Option<T> {
+    match asked {
         Ok(told) => Some(told),
         Err(error) => {
             said.fail(
@@ -196,24 +215,12 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
         ));
         return;
     }
-    let Some(status) = told(
-        root,
-        said,
-        &["status", "--porcelain", "-z", "--no-renames"],
-        "the tree's changes",
-    ) else {
+    let Some((lists, staged)) = read(said, "the tree's changes", uncommitted(root)) else {
         return;
     };
-    if status.is_empty() {
-        said.note(&format!(
-            "no commit of the block since {}, and no change",
-            short.as_deref().unwrap_or(&base)
-        ));
-        return;
-    }
     // A list of languages changed in the tree and not in the index: its
     // entry's second column says the tree's change.
-    for entry in repository::names(&status) {
+    for entry in repository::names(&lists) {
         let (codes, path) = entry.split_at_checked(3).unwrap_or((&entry, ""));
         if matches!(codes.as_bytes().get(1), Some(b'M' | b'D' | b'T')) && is_list(path) {
             said.fail(
@@ -225,6 +232,13 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
                 &format!("stage it: git add {path}"),
             );
         }
+    }
+    if staged.is_empty() {
+        said.note(&format!(
+            "no commit of the block since {}, and nothing staged",
+            short.as_deref().unwrap_or(&base)
+        ));
+        return;
     }
     let head = revision(root, said, "HEAD");
     change(
@@ -239,6 +253,40 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
     said.note(
         "no commit of the block yet: its staged change judged against HEAD, without a message",
     );
+}
+
+/// What a block with no commit yet changed: the state of the lists of
+/// languages in the tree, as `git status` says it of them -- a file not
+/// tracked is none of a list's changes -- and the names of the files the
+/// index holds otherwise than `HEAD`. Of the tree, only the lists are read,
+/// and the index against `HEAD` reads no file: the whole tree's status
+/// reads every file's state, 1.9 s of the processor on a tree a build VM
+/// was just given (measured 2026-12-26, roadmap M0.440), for no finding of
+/// the stage's.
+///
+/// # Errors
+///
+/// Git could not say either.
+fn uncommitted(root: &Path) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    let lists = repository::asked(
+        root,
+        &[
+            "status",
+            "--porcelain",
+            "-z",
+            "--no-renames",
+            "--untracked-files=no",
+            "--",
+            LISTS,
+        ],
+        None,
+    )?;
+    let staged = repository::asked(
+        root,
+        &["diff", "--cached", "--name-only", "-z", "HEAD", "--"],
+        None,
+    )?;
+    Ok((lists, staged))
 }
 
 /// Every commit of `range` judged by its message, the languages it drops
@@ -263,6 +311,7 @@ fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
         }
     };
     let commits = repository::names(&listed);
+    said.judged = u64::try_from(commits.len()).unwrap_or(u64::MAX);
     for entry in &commits {
         let (commit, message) = entry.split_once('\n').unwrap_or((entry, ""));
         let label = &commit[..commit.len().min(8)];
@@ -832,8 +881,9 @@ mod tests {
         let named = format!("fix: it out\n\n{TRAILER}: atomos-alpha it\n");
         std::fs::write(root.join("MESSAGE"), &named).expect("written");
         let arguments = ["MESSAGE".to_owned()];
-        // No commit yet: the message alone is judged.
-        assert_eq!(judged(root, &arguments, None).findings, 0);
+        // No commit yet: the message alone is judged, one commit's work.
+        let alone = judged(root, &arguments, None);
+        assert_eq!((alone.findings, alone.judged), (0, 1));
         lay(root, &["de", "fr", "it"]);
         commit(root, "feat: three languages");
         lay(root, &["de", "fr"]);
@@ -1030,6 +1080,7 @@ mod tests {
             "{}",
             text(&said)
         );
+        assert_eq!(said.judged, 1);
         lay(root, &["de", "fr", "it"]);
         commit(root, "Added it");
         lay(root, &["de", "fr", "it", "nl"]);
@@ -1037,10 +1088,13 @@ mod tests {
         let said = judged(root, &[], None);
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(said.lines[0].ends_with(": subject is not a Conventional Commit (\u{a7}9)"));
+        // Its work, which its time is judged for: each commit it judged.
+        assert_eq!(said.judged, 3);
         // A range named: each of its commits.
         let said = judged(root, &["HEAD~1..HEAD".to_owned()], None);
         assert_eq!(said.findings, 0, "{}", text(&said));
         assert_eq!(said.lines, ["        1 commit(s) of HEAD~1..HEAD judged"]);
+        assert_eq!(said.judged, 1);
         let said = judged(root, &["nowhere..HEAD".to_owned()], None);
         assert!(
             said.lines[0].starts_with("  FAIL  the commits of nowhere..HEAD could not be listed")
@@ -1079,7 +1133,44 @@ mod tests {
         let said = judged(root, &[], Some("HEAD"));
         assert_eq!(said.lines.len(), 1);
         assert!(
-            said.lines[0].ends_with(", and no change"),
+            said.lines[0].ends_with(", and nothing staged"),
+            "{}",
+            text(&said)
+        );
+        assert_eq!(said.judged, 0);
+        // Of the tree only the lists are read: a file of another changed and
+        // one not tracked, nothing staged, is nothing to judge; staged, it
+        // is the staged change, judged.
+        std::fs::write(root.join("crates/atomos-alpha/Cargo.toml"), "[package]\n")
+            .expect("written");
+        std::fs::write(root.join("README"), "new\n").expect("written");
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        assert!(
+            said.lines[0].ends_with(", and nothing staged"),
+            "{}",
+            text(&said)
+        );
+        git(root, &["add", "crates/atomos-alpha/Cargo.toml"]);
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        assert_eq!(
+            said.lines,
+            [
+                "        no commit of the block yet: its staged change judged against HEAD, \
+                 without a message"
+            ]
+        );
+        assert_eq!(said.judged, 0);
+        // A list changed and not staged beside a staged change elsewhere:
+        // found all the same.
+        std::fs::write(root.join("crates/atomos-alpha/po/LINGUAS"), "de\n").expect("written");
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  crates/atomos-alpha/po/LINGUAS: a change to it is not staged"
+            ),
             "{}",
             text(&said)
         );
@@ -1095,7 +1186,7 @@ mod tests {
         let log = root.join("log");
         assert_eq!(
             run(root, std::fs::File::create(&log).expect("made"), &[], None),
-            Outcome::Passed
+            (Outcome::Passed, 0)
         );
         assert_eq!(
             std::fs::read_to_string(&log).expect("read"),
@@ -1119,7 +1210,10 @@ mod tests {
         let outcome = run(root, std::fs::File::create(&log).expect("made"), &[], None);
         assert_eq!(
             outcome,
-            Outcome::Failed("1 finding(s) of the commit messages".to_owned())
+            (
+                Outcome::Failed("1 finding(s) of the commit messages".to_owned()),
+                0
+            )
         );
         // A base that names no commit: its range cannot be listed.
         let said = judged(root, &[], Some("nowhere"));
