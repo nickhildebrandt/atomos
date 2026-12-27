@@ -1,5 +1,5 @@
 # One virtual machine with a pool for work: a project of one machine, as
-# every undertaking is (docs/planning/projects.md).
+# every undertaking is.
 
 name: ci
 
@@ -16,7 +16,7 @@ sites:
     people: 3
 
 # The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
+# the release document of every version says first.
 organisation: Example Software
 title: The continuous-integration runners and their cache
 language: en

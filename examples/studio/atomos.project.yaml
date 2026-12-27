@@ -1,8 +1,8 @@
-# An architecture studio in Hamburg: twelve people, their desks, a router,
+# An architecture studio in Hamburg: four people, their desks, a router,
 # and two machines serving the files and the intranet, on a network apart.
-# The example of how a project's machines refer to each other
-# (docs/planning/projects.md): every reference is a name, said once, and what
-# one machine needs of another is derived and printed by `atomos validate`.
+# How the studio's machines refer to each other: every reference is a
+# name, said once, and what one machine needs of another is derived and
+# printed by `atomos validate`.
 #
 # - A network is the project's, here, by its name; each machine says only
 #   that it is on it, and in which role. The router provides four of them,
@@ -18,15 +18,15 @@
 #   the file server's SSH and the endpoint the intranet pulls its backups
 #   from, and nothing else.
 # - Nobody names where a machine backs up: the intranet's pool holds the
-#   site's backups, so it pulls every machine with a pool (Q-454).
+#   site's backups, so it pulls every machine with a pool.
 # - A test of one machine is asked by another, named here.
 # - The studio's wiki runs on the servers: its pages in a database of its
 #   own, its attachments in a bucket, each an entry written once and named
 #   by the workload -- what follows, from roles to addresses, `atomos
-#   validate` prints with the line it follows from (roadmap M5.87).
+#   validate` prints with the line it follows from.
 
 name: studio
-description: An architecture studio of twelve in Hamburg
+description: An architecture studio of four in Hamburg
 
 # One name, inside and out: the networks' names are below it.
 domain: studio.example.com
@@ -83,7 +83,7 @@ networks:
 acknowledge:
   - warning: unbuilt-workloads
     digest: d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640
-    because: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
+    because: the wiki's lines are checked now, and run once atomos runs its images and providers
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
@@ -91,7 +91,7 @@ retention:
 
 # Each machine once; its name is its host name. The desks are a class: any
 # number of PCs alike, given this image and told apart when they are
-# enrolled (Q-357) -- a class provides nothing and is named by nothing.
+# enrolled -- a class provides nothing and is named by nothing.
 machines:
   - name: router
     instances: one
@@ -152,7 +152,7 @@ workloads:
     buckets: [wiki-attachments]
 
 # The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
+# the release document of every version says first.
 organisation: Example Studio
 title: The studio's network, machines and services
 language: de

@@ -1,7 +1,7 @@
 # unnamed -- a project of `atomos doc show` when it refuses, as
 # atomos-cli's tests/doc.rs runs it:
 # it does not say whose it is, which the release document of every version
-# says first (Q-504).
+# says first.
 
 name: unnamed
 language: en

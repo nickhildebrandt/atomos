@@ -10,8 +10,15 @@
 //! fails there, by the build's exit and its records, and not first at the
 //! release. A lane's stage 2 builds no example: the landing's effect stage
 //! is the first to. An example that builds only with an administrator is
-//! founded first by the one data the bench operates it by
-//! (`atomos-example-operation`). The release tier adds what is its own:
+//! founded first by the one data and the one loop the bench operates it by
+//! (`atomos-example-operation`), strictly: a write of the data that `atomos`
+//! no longer asks for fails here. Every step from a checkout to the build is
+//! one a person takes as the example's README says it -- the administrator
+//! admitted, each write and vault entry the loop made, the keys made with
+//! `atomos key create`, the project validated and built -- and the README
+//! says each of them, in the test's order, word for word, but for the
+//! administrator: the README's person is ada, the test's its own, whose key
+//! every test shares. The release tier adds what is its own:
 //! every example built again where it was built, and from a fresh checkout
 //! of it more than an hour later, its records gone, as a CI's job builds it
 //! with a cache it keeps (measurement 0204) -- each example built first by
@@ -41,13 +48,14 @@
 use std::path::{Path, PathBuf};
 
 use atomos_example_operation::Operation;
+use atomos_example_operation::operator::{self, Answer, Atomos, Said};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::shared_with_every_test;
-use crate::acceptance::building::{its_vault_opens, signing_keys};
+use crate::acceptance::building::its_vault_opens;
 use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
-use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
+use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
 use crate::common::administrator::admitted_at;
 use crate::common::summary::report_line;
 
@@ -124,6 +132,11 @@ built_from_a_checkout! {
         name: "ci",
         invocation: Invocation::Project,
     },
+    /// Verifies: REQ-CI-671, REQ-BUILD-555. Technique: scenario. Oracle: specification.
+    the_example_company_is_built_from_a_checkout => Example {
+        name: "company",
+        invocation: Invocation::Project,
+    },
     /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
     the_example_laptop_desktop_is_built_from_a_checkout => Example {
         name: "laptop-desktop",
@@ -143,22 +156,12 @@ built_from_a_checkout! {
         name: "office",
         invocation: Invocation::Project,
     },
-    /// Verifies: REQ-CI-671. Technique: scenario. Oracle: specification.
+    /// Verifies: REQ-CI-671, REQ-BUILD-555. Technique: scenario. Oracle: specification.
     the_example_studio_is_built_from_a_checkout => Example {
         name: "studio",
         invocation: Invocation::Project,
     },
 }
-
-/// The examples a checkout does not build, and why: each a defect of the
-/// example's own, with the roadmap row that mends it.
-const NOT_FROM_A_CHECKOUT: [(&str, &str); 1] = [(
-    "company",
-    "each end of its gateways' links takes its key from the project's vault \
-     (`wireguard_<link>_<end>`), which `atomos vault wireguard` makes and which needs an \
-     administrator, and with one admitted each of its machines is on no network a pushed \
-     version may arrive on, so `updates.reachable_from` stays unwritten: roadmap M15.91",
-)];
 
 /// Verifies: REQ-CI-671. Technique: exhaustive. Oracle: specification.
 #[test]
@@ -169,11 +172,7 @@ fn every_example_is_built_from_a_checkout() {
     // first build exactly where a machine its build builds opens a vault of
     // its own at boot, which its build makes from the project's (docs/cli.md,
     // `atomos build`).
-    let mut named: Vec<&str> = BUILT
-        .iter()
-        .map(|(_, example)| example.name)
-        .chain(NOT_FROM_A_CHECKOUT.iter().map(|(example, _)| *example))
-        .collect();
+    let mut named: Vec<&str> = BUILT.iter().map(|(_, example)| example.name).collect();
     named.sort_unstable();
     assert_eq!(named, examples());
     for (test, example) in BUILT {
@@ -201,6 +200,282 @@ fn every_example_is_built_from_a_checkout() {
             vaulted.join(", ")
         );
     }
+}
+
+/// Verifies: REQ-CI-6100. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_example_s_readme_says_the_steps_its_test_takes() {
+    // Technique: each example's README held to the steps its test takes,
+    // every one of them, an operated example operated for it as its test
+    // founds it. Oracle: what a person does in the example's directory --
+    // each `$ ` line of the README and each write it shows under the name
+    // of its file, in its order -- is what the test does
+    // ([`steps_taken`]): its commands word for word, and each write as
+    // the operation made it, in the order the one loop made them; where
+    // each write goes in its file is `atomos-example-operation`'s own test.
+    let at = workspace();
+    for (_, example) in BUILT {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(EXAMPLES)
+            .join(example.name);
+        let answers = example.operation().map_or_else(Vec::new, |operation| {
+            operated(&source, &at.join(example.name), (*example, operation))
+        });
+        let readme = source.join(README);
+        let text = std::fs::read_to_string(&readme)
+            .unwrap_or_else(|error| panic!("{}: {}", readme.display(), atomos_error::said(&error)));
+        assert_eq!(
+            readme_steps(&text),
+            steps_taken(*example, &source, &answers),
+            "{}: the steps, in order",
+            readme.display()
+        );
+        if let Invocation::Machine { name, settings } = example.invocation {
+            assert!(
+                text.contains(&format!(
+                    "`{}`:\n\n```yaml\n{settings}```\n",
+                    settings_file(name)
+                )),
+                "{}: the settings {name} is built with, as its file",
+                readme.display()
+            );
+        }
+    }
+}
+
+/// Each example's guide, beside its project file: what it shows, which file
+/// to read first, and the steps from a checkout of it to its build.
+const README: &str = "README.md";
+
+/// The person the READMEs admit as the example's first administrator, by
+/// name and mail -- a domain reserved for examples (RFC 2606), no person's:
+/// the reader writes their own. The test admits its own administrator, whose
+/// key every test shares ([`admitted_at`]).
+const PERSON: (&str, &str) = ("ada", "ada@example.org");
+
+/// One step a person takes in the directory of a checkout of an example, on
+/// the way to its build, as its README says it and its test takes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CheckoutStep {
+    /// `atomos admin init <name> --mail <mail>`: the person admitted as
+    /// the project's first administrator, which makes its vault.
+    Admitted,
+    /// `atomos <words>`, the passphrase of the administrator's key typed
+    /// where `typed` says.
+    Atomos {
+        /// The words after `atomos`.
+        words: Vec<String>,
+        /// Whether it asks the passphrase of the administrator's key.
+        typed: bool,
+    },
+    /// The project's Secure Boot db key and its certificate copied from
+    /// the keys of the machine `from` into those of the machine `to`: a
+    /// project has one, made once (REQ-SIGN-62).
+    Copied {
+        /// The machine whose keys hold the project's.
+        from: String,
+        /// The machine whose keys take a copy.
+        to: String,
+    },
+}
+
+impl CheckoutStep {
+    /// `atomos` with `words`, typed the passphrase where `typed` says.
+    fn atomos(words: &[&str], typed: bool) -> Self {
+        Self::Atomos {
+            words: words.iter().map(|word| (*word).to_owned()).collect(),
+            typed,
+        }
+    }
+
+    /// The command line as the README shows it.
+    fn line(&self) -> String {
+        match self {
+            Self::Admitted => format!("atomos admin init {} --mail {}", PERSON.0, PERSON.1),
+            Self::Atomos { words, .. } => format!("atomos {}", words.join(" ")),
+            Self::Copied { from, to } => {
+                format!("cp {KEYS}/{from}/{DB_KEY} {KEYS}/{from}/{DB_CERTIFICATE} {KEYS}/{to}/")
+            }
+        }
+    }
+
+    /// The step taken in the directory `at`, as the test's administrator
+    /// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes`
+    /// and types the passphrase of their key where the step asks it.
+    fn taken(&self, at: &Path) {
+        match self {
+            Self::Admitted => {
+                admitted_at(Path::new(ADMINISTRATOR_KEY), at.as_os_str(), PASSPHRASE);
+            }
+            Self::Atomos { words, typed } => {
+                let out = crate::common::atomos()
+                    .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+                    .current_dir(at)
+                    .args(["--yes"])
+                    .args(words)
+                    .stdin(if *typed {
+                        format!("{PASSPHRASE}\n")
+                    } else {
+                        String::new()
+                    })
+                    .timeout(Timeout::Start)
+                    .output()
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                assert!(
+                    out.status.success(),
+                    "{}: `{}` failed:\n{}{}",
+                    at.display(),
+                    self.line(),
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            Self::Copied { from, to } => {
+                for file in [DB_KEY, DB_CERTIFICATE] {
+                    std::fs::copy(
+                        at.join(KEYS).join(from).join(file),
+                        at.join(KEYS).join(to).join(file),
+                    )
+                    .unwrap_or_else(|error| {
+                        panic!("{}: {file}: {}", at.display(), atomos_error::said(&error))
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// The project's Secure Boot db key, and its certificate, in a machine's
+/// keys (`atomos key create secure-boot-db`).
+const DB_KEY: &str = "secure-boot-db.key";
+
+/// See [`DB_KEY`].
+const DB_CERTIFICATE: &str = "secure-boot-db.crt";
+
+/// One step a README shows: a command typed, or a write made in a machine's
+/// file.
+#[derive(Debug, PartialEq, Eq)]
+enum ReadmeStep {
+    /// The command, without its `$ `.
+    Typed(String),
+    /// The text written in the file, as the README shows it.
+    Written {
+        /// The machine's file, by its name.
+        file: String,
+        /// What is written.
+        text: String,
+    },
+}
+
+/// The steps the README `text` shows, in its order: each `$ ` line, and
+/// each YAML block under the name of the machine's file it is written in.
+fn readme_steps(text: &str) -> Vec<ReadmeStep> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut shown = Vec::new();
+    let mut at = 0;
+    while let Some(line) = lines.get(at) {
+        if let Some(typed) = line.strip_prefix("$ ") {
+            shown.push(ReadmeStep::Typed(typed.to_owned()));
+        } else if let Some((_, file)) = line
+            .strip_suffix(".atomos.yaml`:")
+            .and_then(|head| head.rsplit_once('`'))
+            && lines.get(at + 1..at + 3) == Some(&["", "```yaml"][..])
+        {
+            let written: Vec<&str> = lines[at + 3..]
+                .iter()
+                .take_while(|line| **line != "```")
+                .copied()
+                .collect();
+            at += 3 + written.len();
+            shown.push(ReadmeStep::Written {
+                file: format!("{file}.atomos.yaml"),
+                text: written.join("\n"),
+            });
+        }
+        at += 1;
+    }
+    shown
+}
+
+/// Every step from a checkout of `example`, whose files are at `source`, to
+/// its build, in order, as its README shows them: where it is operated
+/// ([`Example::operation`]), its first administrator admitted and then
+/// `answers`, what the one loop made ([`operated`]); the steps that give
+/// its machines their keys ([`keys_made`]); and its validation and build
+/// ([`checked`]).
+fn steps_taken(example: Example, source: &Path, answers: &[Answer]) -> Vec<ReadmeStep> {
+    let mut shown: Vec<ReadmeStep> = example
+        .operation()
+        .map(|_| ReadmeStep::Typed(CheckoutStep::Admitted.line()))
+        .into_iter()
+        .collect();
+    shown.extend(answers.iter().map(|answer| match answer {
+        Answer::Written(write) => ReadmeStep::Written {
+            file: write.file.to_owned(),
+            text: write.change.written().to_owned(),
+        },
+        Answer::Generated(entry) => {
+            ReadmeStep::Typed(CheckoutStep::atomos(&operator::generating(entry), true).line())
+        }
+    }));
+    shown.extend(
+        keys_made(example, source)
+            .into_iter()
+            .chain(checked(example))
+            .map(|step| ReadmeStep::Typed(step.line())),
+    );
+    shown
+}
+
+/// The steps that give its keys to each machine that the build of
+/// `example`, whose files are at `source`, builds -- as a checkout holds
+/// none: its PCR policy key, and the project's one Secure Boot db key,
+/// made for the first machine and copied for every other.
+fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
+    let mut steps = Vec::new();
+    let machines = built_machines(example, source);
+    for (index, (machine, _)) in machines.iter().enumerate() {
+        steps.push(CheckoutStep::atomos(
+            &["key", "create", "pcr-policy", "--machine", machine],
+            false,
+        ));
+        steps.push(match machines.first() {
+            Some((first, _)) if index > 0 => CheckoutStep::Copied {
+                from: first.clone(),
+                to: machine.clone(),
+            },
+            _ => CheckoutStep::atomos(
+                &["key", "create", "secure-boot-db", "--machine", machine],
+                false,
+            ),
+        });
+    }
+    steps
+}
+
+/// The two steps that check and build `example`: `atomos validate` of the
+/// project, then `atomos build` as its row says -- which asks the
+/// passphrase of the administrator's key where the example is operated, to
+/// open the project's vault.
+fn checked(example: Example) -> [CheckoutStep; 2] {
+    let built = match example.invocation {
+        Invocation::Project => CheckoutStep::atomos(&["build"], example.operation().is_some()),
+        Invocation::Machine { name, .. } => CheckoutStep::atomos(
+            &[
+                "build",
+                &format!("{name}.atomos.yaml"),
+                "--settings",
+                &settings_file(name),
+            ],
+            example.operation().is_some(),
+        ),
+    };
+    [CheckoutStep::atomos(&["validate"], false), built]
+}
+
+/// The file of `machine`'s settings, beside its own.
+fn settings_file(machine: &str) -> String {
+    format!("{machine}.settings.yaml")
 }
 
 /// Verifies: REQ-BUILD-14. Technique: state-transition. Oracle: specification.
@@ -238,7 +513,7 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
         // earlier checkout reached.
         let fresh = checked_out(
             &at.join(example.name).join("checkout"),
-            &first.repository,
+            (example, &first.repository),
             Some(&first.checkout),
         );
         std::fs::remove_dir_all(&first.checkout).expect("the first checkout taken away");
@@ -270,8 +545,9 @@ struct FirstBuild {
 }
 
 /// The example `example` built once under `at`: checked out of its
-/// repository ([`repository`]) with keys of the test's own
-/// ([`checked_out`]), and built as its row says into a cache of its own --
+/// repository ([`repository`]), its machines given their keys by its steps
+/// ([`checked_out`]), validated, and built as its row says into a cache of
+/// its own --
 /// which is not refused ([`checkout_built`]), and records each machine it
 /// builds, by its name, with every file the record names beside it, the
 /// one it names, and no other machine ([`every_machine_recorded`]).
@@ -280,7 +556,9 @@ fn built_once(at: &Path, example: Example) -> FirstBuild {
     let cache = at.join("cache");
     shared_with_every_test(&cache);
     let repository = repository(&at, example);
-    let checkout = checked_out(&at.join("first"), &repository, None);
+    let checkout = checked_out(&at.join("first"), (example, &repository), None);
+    let [validated, _] = checked(example);
+    validated.taken(&checkout);
     let said = checkout_built(&checkout, (example, None), &cache);
     every_machine_recorded(example, &checkout, &said);
     let steps_ran = build_records(&checkout)
@@ -466,57 +744,94 @@ fn repository(at: &Path, example: Example) -> PathBuf {
         return source;
     };
     let project = at.join("repository");
-    operated(&source, &project, operation);
+    operated(&source, &project, (example, operation));
     project
 }
 
-/// The project at `source` copied to `project` and operated as `operation`
-/// says, every write and entry of it -- each of which the bench holds
-/// `atomos` to ask for: its administrator admitted, by the test's key
-/// (`atomos admin init`, which makes the project's vault), each write made
-/// in its file, and each vault entry generated (`atomos vault generate`).
-fn operated(source: &Path, project: &Path, operation: &Operation) {
+/// The project at `source` copied to `project` and operated as `operation`,
+/// `example`'s, says: its administrator admitted, by the test's key
+/// (`atomos admin init`, which makes the project's vault), then the one
+/// loop the bench operates it by too (`atomos-example-operation`), strictly
+/// -- each refusal of `atomos` answered by its write or its vault entry,
+/// and every write and entry of the data asked for, so that data `atomos`
+/// no longer asks for fails here, at every landing: the answers made, in
+/// their order.
+fn operated(
+    source: &Path,
+    project: &Path,
+    (example, operation): (Example, &'static Operation),
+) -> Vec<Answer> {
     copied_with_permissions(source, project);
-    admitted_at(
-        Path::new(ADMINISTRATOR_KEY),
-        project.as_os_str(),
-        PASSPHRASE,
-    );
-    for write in operation.writes {
-        let file = project.join(write.file);
-        let text = std::fs::read_to_string(&file)
-            .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
-        let written = write.change.applied(&text).unwrap_or_else(|| {
-            panic!(
-                "{} does not say, once, what is replaced: {:?}",
-                file.display(),
-                write.change
-            )
-        });
-        std::fs::write(&file, written).expect("the write made");
+    CheckoutStep::Admitted.taken(project);
+    operator::operated(&mut AsAdministrator(project), project, operation, true)
+        .unwrap_or_else(|why| panic!("{}: {}", example.name, atomos_error::said(&why)))
+}
+
+/// `atomos` asked in the project at its path as the test's administrator
+/// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes` and
+/// types the passphrase of their key: how the test asks the one loop's
+/// questions ([`operated`]).
+struct AsAdministrator<'a>(&'a Path);
+
+impl AsAdministrator<'_> {
+    /// `atomos` with `words`, as the administrator, in the project.
+    fn atomos(&self, words: &[&str]) -> atomos_testkit::run::Run {
+        crate::common::atomos()
+            .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
+            .current_dir(self.0)
+            .args(["--yes"])
+            .args(words)
+            .stdin(format!("{PASSPHRASE}\n"))
     }
-    for entry in operation.entries {
-        atomos_typed(
-            &[
-                "--yes".as_ref(),
-                "vault".as_ref(),
-                "generate".as_ref(),
-                project.as_os_str(),
-                entry.as_ref(),
-            ],
-            &[PASSPHRASE],
-        );
+
+    /// `run` to its end, within [`Timeout::Start`]: what it said, both
+    /// streams.
+    fn said(run: atomos_testkit::run::Run) -> Result<Said, Box<atomos_testkit::run::Error>> {
+        let out = run.timeout(Timeout::Start).output().map_err(Box::new)?;
+        Ok(Said {
+            text: format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+            succeeded: out.status.success(),
+        })
     }
 }
 
-/// The example whose repository holds its files at `repository` checked
-/// out into `at`: its files, and from `kept` -- an earlier checkout -- what
+/// The proxy a build asked only for its refusals is given: a port nothing
+/// serves, so that a build that is not refused fetches nothing and ends.
+const NO_ARCHIVE: &str = "http://127.0.0.1:1";
+
+impl Atomos for AsAdministrator<'_> {
+    /// A run's error is large: boxed, as every large error of a result.
+    type Fault = Box<atomos_testkit::run::Error>;
+
+    fn asked(&mut self, words: &[&str]) -> Result<Said, Self::Fault> {
+        Self::said(self.atomos(words))
+    }
+
+    fn probed(&mut self, words: &[&str]) -> Result<Said, Self::Fault> {
+        Self::said(
+            self.atomos(words)
+                .args(crate::common::released::programs())
+                .env("http_proxy", NO_ARCHIVE),
+        )
+    }
+}
+
+/// The example `example` whose repository holds its files at `repository`
+/// checked out into `at`: its files, the settings its row binds a machine
+/// with where it names one, and from `kept` -- an earlier checkout -- what
 /// a repository and a CI keep of a build: the lock list it wrote, the
 /// project's vault where it has one, into which the build put each
 /// machine's own vault's passphrase, and the keys every machine signs
-/// with; or, with none, keys of the test's own for every machine.
-fn checked_out(at: &Path, repository: &Path, kept: Option<&Path>) -> PathBuf {
+/// with; or, with none, the keys its steps make ([`keys_made`]).
+fn checked_out(at: &Path, (example, repository): (Example, &Path), kept: Option<&Path>) -> PathBuf {
     copied_with_permissions(repository, at);
+    if let Invocation::Machine { name, settings } = example.invocation {
+        std::fs::write(at.join(settings_file(name)), settings).expect("the settings written");
+    }
     match kept {
         Some(kept) => {
             std::fs::copy(kept.join(LOCK), at.join(LOCK)).expect("the lock list, kept");
@@ -526,11 +841,8 @@ fn checked_out(at: &Path, repository: &Path, kept: Option<&Path>) -> PathBuf {
             copied_with_permissions(&kept.join(KEYS), &at.join(KEYS));
         }
         None => {
-            for entry in std::fs::read_dir(at).expect("the checkout") {
-                let name = entry.expect("an entry").file_name();
-                if let Some(machine) = name.to_string_lossy().strip_suffix(".atomos.yaml") {
-                    signing_keys(&at.join(KEYS).join(machine));
-                }
+            for step in keys_made(example, at) {
+                step.taken(at);
             }
         }
     }
@@ -574,25 +886,30 @@ fn copied_with_permissions(from: &Path, to: &Path) {
     }
 }
 
-/// `atomos build` of the checkout at `project` of `example`, as its row
-/// says, under the cap `capped` says where it says one, into `cache`, with
-/// atomos's programs where the effect stage builds them and lays the atomos
-/// Manual and the atomos Desktop beside them -- the laptop's desktop
-/// session takes both -- within [`Timeout::Build`]; for a project operated
-/// before its first build, which admits an administrator, the passphrase
-/// of their key typed as a person types it, which opens the project's
-/// vault and signs what the build proves: what it said, which is a success.
+/// `atomos build` of the checkout at `project` of `example`, its last step
+/// ([`checked`]), under the cap `capped` says where it says one, into
+/// `cache`, with atomos's programs where the effect stage builds them and
+/// lays the atomos Manual and the atomos Desktop beside them -- the
+/// laptop's desktop session takes both -- within [`Timeout::Build`]; for a
+/// project operated before its first build, which admits an administrator,
+/// the passphrase of their key typed as a person types it, which opens the
+/// project's vault and signs what the build proves: what it said, which is
+/// a success.
 fn checkout_built(
     project: &Path,
     (example, capped): (Example, Option<&str>),
     cache: &Path,
 ) -> String {
+    let [_, CheckoutStep::Atomos { words, typed }] = checked(example) else {
+        panic!("{}: the build is a command of atomos", example.name);
+    };
     // The cap `capped` says, never that of whoever runs the tests.
     let run = crate::common::atomos()
         .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)
-        .args(["build", "--yes"])
+        .args(["--yes"])
+        .args(&words)
         .args(crate::common::released::programs())
         .args(["--cache".as_ref(), cache.as_os_str()])
         .args(
@@ -601,21 +918,10 @@ fn checkout_built(
                 .into_iter()
                 .flatten(),
         );
-    let run = match example.invocation {
-        Invocation::Project => run,
-        Invocation::Machine { name, settings } => {
-            let file = project.join(format!("{name}.settings.yaml"));
-            std::fs::write(&file, settings).expect("the settings written");
-            run.args([
-                format!("{name}.atomos.yaml").as_ref(),
-                "--settings".as_ref(),
-                file.as_os_str(),
-            ])
-        }
-    };
-    let run = match example.operation() {
-        Some(_) => run.stdin(format!("{PASSPHRASE}\n")),
-        None => run,
+    let run = if typed {
+        run.stdin(format!("{PASSPHRASE}\n"))
+    } else {
+        run
     };
     let out = run
         .timeout(Timeout::Build)

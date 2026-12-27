@@ -896,17 +896,20 @@ services:
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
 
-Five example projects hold the part of this that is implemented today, and a
-test asserts each of their machines validates. They grow as the schema does, so the examples and the
-code cannot drift.
+Six example projects hold the part of this that is implemented today, and a
+test asserts each of their machines validates and builds. They grow as the
+schema does, so the examples and the code cannot drift. Each has a README
+that says what it shows, which file to read first, and the steps from a
+checkout to its images, which its test takes word for word.
 
 | | |
 | --- | --- |
-| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: three networks -- its administrators' own among them, which versions are pushed from -- a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
-| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | Installed, no pools, no SSH, one network it does not run, and one page on its screen |
-| [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A virtual machine with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
-| [`laptop-desktop/`](../../examples/laptop-desktop/atomos.project.yaml), [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml) | A person's laptop: the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
-| [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
+| [`office/`](../../examples/office/README.md) | A gateway, [`gw01.atomos.yaml`](../../examples/office/gw01.atomos.yaml): three networks -- its administrators' own among them, which versions are pushed from -- a firewall's routes, a pool, SSH and a vault of its own; and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file store with a pool of two disks on the network the gateway runs |
+| [`lobby/`](../../examples/lobby/README.md) | A kiosk, [`kiosk01.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml): installed, no pools, no SSH, one network it does not run, bound by the settings it is built with, and one page on its screen |
+| [`ci/`](../../examples/ci/README.md) | A virtual machine, [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml), with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
+| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and the home on its work disk, a btrfs subvolume, so that it outlives a start -- [how it is installed](../planning/the-laptop-desktop.md) |
+| [`studio/`](../../examples/studio/README.md) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
+| [`company/`](../../examples/company/README.md) | A project's layout: three sites, each with its [gateway](../../examples/company/gw-berlin.atomos.yaml), joined by WireGuard links the project declares once, a [file server](../../examples/company/files.atomos.yaml) at the head office and a class of [laptops](../../examples/company/laptop.atomos.yaml) |
 
 Several rather than one because the interesting rules are the ones that apply to
 only some machines -- a virtual machine's disk partitions, a machine with no

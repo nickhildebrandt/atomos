@@ -1,9 +1,9 @@
 # A display installed on its own disk that keeps nothing.
 #
-# The opposite end of the range from the office's gateway: one network it does not
+# A machine that serves nothing: one network it does not
 # run, no pools, no SSH. It boots from its disk as every atomos machine does --
 # Secure Boot under the project's keys, its TPM, its system read from a verified
-# slot (decision 0063) -- and with no pool it remembers nothing of a start: every
+# slot -- and with no pool it remembers nothing of a start: every
 # start is its first, which is all a kiosk wants.
 
 description: Display in the entrance hall

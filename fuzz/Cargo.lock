@@ -753,6 +753,9 @@ dependencies = [
 [[package]]
 name = "atomos-example-operation"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-exchange-rates"

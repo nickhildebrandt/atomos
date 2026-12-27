@@ -115,7 +115,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, admin, and its clients  │
 │               the root's keys                 ask it                                             │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 62, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 58, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
 │               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
@@ -200,7 +200,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 98: an        │
+│ built         uki                             because `target: installation`, line 94: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -213,10 +213,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; examples/office/atomos.project.yaml lists no administrator yet: `atomos admin init examples/office/atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
-warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
+warning[data-without-backup] acknowledged: the office has no machine that holds backups yet; /srv is mirrored on two disks
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
+warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ```
 
@@ -324,5 +324,5 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
 │                        (examples/studio/atomos.project.yaml, line 146)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
+warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```

@@ -7,27 +7,30 @@
 //!
 //! Each version's copy of such a project is operated as a person would
 //! operate it the first time: an administrator made with a key of the
-//! bench's own (`atomos admin init`), and then `atomos validate` asked
-//! again and again, each refusal it says answered by the write or the vault
-//! entry it asks for -- and by nothing else. What the bench may write is
-//! data ([`Operation`], `atomos-example-operation`, which the effect
-//! stage's test of each example founds it by too), each write keyed by what
-//! its refusal says: a
-//! refusal no write answers stops the bench, and so does a write of the
-//! data that the candidate's `atomos` never asks for, so that the data
-//! cannot outlive what it answers. The version before is operated as far
-//! as the data reaches; where it asks for more, its scenarios of the
+//! bench's own (`atomos admin init`), and then the one loop of
+//! `atomos-example-operation` -- by which the effect stage's test of each
+//! example founds it too -- which asks `atomos validate` again and again,
+//! each refusal it says answered by the write or the vault entry of the data
+//! ([`Operation`]) it asks for, and by nothing else. A refusal no write
+//! answers stops the bench, and so does -- for the candidate, whose data it
+//! is -- a write of the data that its `atomos` never asks for, so that the
+//! data cannot outlive what it answers. The version before is operated as
+//! far as the data reaches; where it asks for more, its scenarios of the
 //! project are not measured.
+//!
+//! The bench asks `atomos` by the CI's driver's one place of its programs
+//! ([`crate::process`]), within ten minutes each.
 //!
 //! The administrator's key and its passphrase are the bench run's alone: a
 //! key made by `atomos admin init` in the run's own directory, removed when
 //! the run is done, under a passphrase drawn for the run, which every
 //! `atomos` of the project is given on its standard input.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use atomos_example_operation::{Change, Operation, Probe, Write};
+use atomos_example_operation::Operation;
+use atomos_example_operation::operator::{self, Atomos, Said};
 
 use crate::process::{self, Program};
 
@@ -44,65 +47,9 @@ const NO_ARCHIVE: &str = "http://127.0.0.1:1";
 /// examples (RFC 2606), no person's.
 const MAIL: &str = "bench@example.org";
 
-/// Why a project could not be operated.
-#[derive(Debug, thiserror::Error)]
-pub enum Unoperated {
-    /// One of its programs could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] process::Error),
-    /// A file of it could not be read or written.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What was done to it.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program that prepares it failed.
-    #[error("{said} failed: {why}")]
-    Failed {
-        /// The program and its arguments.
-        said: String,
-        /// What it said.
-        why: String,
-    },
-    /// `atomos` refused what no write of the data answers.
-    #[error("{said} refuses what the bench's operator does not answer: {refusal}")]
-    Unlisted {
-        /// The program and its arguments.
-        said: String,
-        /// The refusal.
-        refusal: String,
-    },
-    /// `atomos` refused again what a write answered already.
-    #[error("{said} refuses again what the bench's operator answered: {refusal}")]
-    Again {
-        /// The program and its arguments.
-        said: String,
-        /// The refusal.
-        refusal: String,
-    },
-    /// A write of the data that `atomos` never asked for.
-    #[error(
-        "the bench's operator would write {what}, which atomos never asks for: the data has \
-         outlived its refusal"
-    )]
-    Unasked {
-        /// The write or the entry.
-        what: String,
-    },
-    /// The file a write replaces in does not say what it replaces, once.
-    #[error("{} does not say, once, what the bench's operator replaces: {change:?}", path.display())]
-    Moved {
-        /// The file.
-        path: PathBuf,
-        /// The change, whose `from` the file was to say.
-        change: Change,
-    },
-}
+/// Why a project could not be operated: the one loop's reasons, its
+/// programs started by the driver's one place of them.
+pub type Unoperated = operator::Unoperated<process::Error>;
 
 /// The `atomos` a project is operated with, and how.
 #[derive(Clone, Copy)]
@@ -134,37 +81,14 @@ impl std::fmt::Debug for Operator<'_> {
     }
 }
 
-/// A file error, named.
-fn file(path: &Path, what: &'static str) -> impl FnOnce(std::io::Error) -> Unoperated {
-    let path = path.to_owned();
-    move |source| Unoperated::File { path, what, source }
-}
-
-/// The refusals in what `atomos` said: each line that begins with `error`,
-/// as a refusal's header or one of several said together, without its
-/// `error:`.
-fn refusals(said: &str) -> Vec<&str> {
-    said.lines()
-        .map(str::trim_start)
-        .filter_map(|line| match line.strip_prefix("error:") {
-            Some(rest) => Some(rest.trim_start()),
-            None => line.starts_with("error[").then_some(line),
-        })
-        .collect()
-}
-
-/// The vault entry a refusal says the vault does not hold.
-fn entry_asked(refusal: &str) -> Option<&str> {
-    let (_, rest) = refusal.split_once("the vault holds no entry called \"")?;
-    rest.split_once('"').map(|(entry, _)| entry)
-}
-
 impl Operator<'_> {
-    /// `atomos` with `arguments`, in the project, as its administrator,
-    /// `lines` of the passphrase on its standard input.
-    fn atomos(&self, arguments: &[&str], lines: usize) -> Program {
+    /// `atomos` with `words`, in the project, as its administrator, who
+    /// confirms every question, `lines` of the passphrase on its standard
+    /// input.
+    fn atomos(&self, words: &[&str], lines: usize) -> Program {
         Program::new(self.atomos)
-            .args(arguments)
+            .args(words)
+            .arg("--yes")
             .current_dir(self.project)
             .env("ATOMOS_ADMIN_KEY", self.key)
             .input(format!("{}\n", self.passphrase).repeat(lines))
@@ -172,38 +96,18 @@ impl Operator<'_> {
 
     /// `program` run to its end: what it said, both streams, and whether
     /// it exited 0.
-    fn said(program: &Program) -> Result<(String, bool), Unoperated> {
+    fn said(program: &Program) -> Result<Said, process::Error> {
         let said = program.output(WITHIN)?;
         let mut text = String::from_utf8_lossy(&said.output).into_owned();
         text.push_str(&String::from_utf8_lossy(&said.errors));
-        Ok((text, said.exit.success()))
+        Ok(Said {
+            text,
+            succeeded: said.exit.success(),
+        })
     }
 
-    /// `program` run to its end, an error where it failed.
-    fn prepared(program: &Program) -> Result<(), Unoperated> {
-        match Self::said(program)? {
-            (_, true) => Ok(()),
-            (why, false) => Err(Unoperated::Failed {
-                said: program.said(),
-                why: why.trim().to_owned(),
-            }),
-        }
-    }
-
-    /// `write` made in the project's file.
-    fn written(&self, write: &Write) -> Result<(), Unoperated> {
-        let path = self.project.join(write.file);
-        let text = std::fs::read_to_string(&path).map_err(file(&path, "read"))?;
-        let Some(text) = write.change.applied(&text) else {
-            return Err(Unoperated::Moved {
-                path,
-                change: write.change,
-            });
-        };
-        std::fs::write(&path, text).map_err(file(&path, "written"))
-    }
-
-    /// The project operated as `operation` allows.
+    /// The project's administrator admitted, then the project operated as
+    /// `operation` allows ([`operator::operated`]).
     ///
     /// # Errors
     ///
@@ -211,164 +115,52 @@ impl Operator<'_> {
     /// answer or answered already, a file does not say what is replaced in
     /// it, or -- for the candidate -- the data holds what `atomos` never
     /// asked for.
-    pub fn operated(&self, operation: &Operation) -> Result<(), Unoperated> {
-        Self::prepared(&self.atomos(&["admin", "init", ".", "bench", "--mail", MAIL, "--yes"], 2))?;
-        let mut answered = Answered {
-            written: vec![false; operation.writes.len()],
-            generated: vec![false; operation.entries.len()],
-        };
-        self.validated(operation, &mut answered)?;
-        self.built(operation, &mut answered)?;
-        if !self.strict {
-            return Ok(());
-        }
-        let unasked = operation
-            .writes
-            .iter()
-            .zip(&answered.written)
-            .find(|(_, written)| !**written)
-            .map(|(write, _)| format!("{}, which answers {:?}", write.file, write.asked))
-            .or_else(|| {
-                operation
-                    .entries
-                    .iter()
-                    .zip(&answered.generated)
-                    .find(|(_, generated)| !**generated)
-                    .map(|(entry, _)| format!("the vault entry {entry}"))
+    pub fn operated(&self, operation: &'static Operation) -> Result<(), Unoperated> {
+        let admitting = self.atomos(&["admin", "init", ".", "bench", "--mail", MAIL], 2);
+        let said = Self::said(&admitting).map_err(Unoperated::Atomos)?;
+        if !said.succeeded {
+            return Err(Unoperated::Failed {
+                said: admitting.said(),
+                why: said.text.trim().to_owned(),
             });
-        unasked.map_or(Ok(()), |what| Err(Unoperated::Unasked { what }))
-    }
-
-    /// `atomos validate` asked until it is content, each round's refusals
-    /// answered. Every round that is refused answers something not
-    /// answered before, or stops: it ends within as many rounds as the data
-    /// has answers.
-    fn validated(&self, operation: &Operation, answered: &mut Answered) -> Result<(), Unoperated> {
-        let validate: Vec<&str> = std::iter::once("validate")
-            .chain(operation.validated)
-            .chain(["--yes"])
-            .collect();
-        loop {
-            let program = self.atomos(&validate, 1);
-            let (said, valid) = Self::said(&program)?;
-            if valid {
-                return Ok(());
-            }
-            let before = answered.clone();
-            let refused = refusals(&said);
-            if refused.is_empty() {
-                return Err(Unoperated::Failed {
-                    said: program.said(),
-                    why: said.trim().to_owned(),
-                });
-            }
-            for refusal in refused {
-                self.answer(operation, (&program, refusal), &before, answered)?;
-            }
         }
-    }
-
-    /// `refusal`, which `program` said, answered by its vault entry or its
-    /// write, once: an error where nothing answers it, or it was answered
-    /// in an earlier round, `before`.
-    fn answer(
-        &self,
-        operation: &Operation,
-        (program, refusal): (&Program, &str),
-        before: &Answered,
-        answered: &mut Answered,
-    ) -> Result<(), Unoperated> {
-        let unlisted = || Unoperated::Unlisted {
-            said: program.said(),
-            refusal: refusal.to_owned(),
-        };
-        let again = || Unoperated::Again {
-            said: program.said(),
-            refusal: refusal.to_owned(),
-        };
-        if let Some(entry) = entry_asked(refusal) {
-            let index = operation
-                .entries
-                .iter()
-                .position(|listed| *listed == entry)
-                .ok_or_else(unlisted)?;
-            if before.generated[index] {
-                return Err(again());
-            }
-            if !answered.generated[index] {
-                let generating = ["vault", "set", ".", entry, "--generate", "--yes"];
-                Self::prepared(&self.atomos(&generating, 1))?;
-                answered.generated[index] = true;
-            }
-            return Ok(());
-        }
-        let index = operation
-            .writes
-            .iter()
-            .position(|write| write.probe == Probe::Validated && write.answers(refusal))
-            .ok_or_else(unlisted)?;
-        if before.written[index] {
-            return Err(again());
-        }
-        if !answered.written[index] {
-            self.written(&operation.writes[index])?;
-            answered.written[index] = true;
-        }
-        Ok(())
-    }
-
-    /// Each write a build says its refusal for, asked of that build -- which
-    /// refuses before it reads or fetches anything, and is given no archive
-    /// to fetch from -- and made where the build refuses for it.
-    fn built(&self, operation: &Operation, answered: &mut Answered) -> Result<(), Unoperated> {
-        for (index, write) in operation.writes.iter().enumerate() {
-            let Probe::Built(machine) = write.probe else {
-                continue;
-            };
-            let probe = self.project.join(".bench-probe");
-            let program = self
-                .atomos(&["build", machine, "--yes", "--cache"], 1)
-                .arg(&probe)
-                .env("http_proxy", NO_ARCHIVE);
-            let (said, _) = Self::said(&program)?;
-            if probe.exists() {
-                std::fs::remove_dir_all(&probe).map_err(file(&probe, "removed"))?;
-            }
-            if refusals(&said).iter().any(|refusal| write.answers(refusal)) {
-                self.written(write)?;
-                answered.written[index] = true;
-            }
-        }
-        Ok(())
+        let mut asking = *self;
+        operator::operated(&mut asking, self.project, operation, self.strict).map(drop)
     }
 }
 
-/// What of an operation's data has been answered.
-#[derive(Debug, Clone)]
-struct Answered {
-    /// Each write, made.
-    written: Vec<bool>,
-    /// Each vault entry, generated.
-    generated: Vec<bool>,
+impl Atomos for Operator<'_> {
+    type Fault = process::Error;
+
+    fn asked(&mut self, words: &[&str]) -> Result<Said, process::Error> {
+        Self::said(&self.atomos(words, 1))
+    }
+
+    fn probed(&mut self, words: &[&str]) -> Result<Said, process::Error> {
+        Self::said(&self.atomos(words, 1).env("http_proxy", NO_ARCHIVE))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    //! The operator held to its rules on a planted `atomos`: a shell script
-    //! that refuses, round by round, what the test plants for it.
+    //! The bench's asking of `atomos` held to its rules on a planted
+    //! `atomos`: a shell script that refuses, round by round, what the test
+    //! plants for it. The loop's own rules are `atomos-example-operation`'s
+    //! tests'.
 
     use std::path::{Path, PathBuf};
 
     use atomos_example_operation::{Change, Operation, Probe, Write};
 
-    use super::{Operator, Unoperated, entry_asked, refusals};
+    use super::{Operator, Unoperated};
 
     /// A planted `atomos`: `admin` and `vault` keep what they are told,
     /// `validate` says the refusals of the round's file, `refused.<n>`, and
-    /// fails where there are any, and a build of `desk.atomos.yaml` says
-    /// `built` where there is one, and fails.
+    /// fails where there are any, and a build says `built` where there is
+    /// one, and fails -- each command written with the key and the proxy it
+    /// was given.
     const PLANTED: &str = r#"#!/bin/sh
-printf '%s %s\n' "$*" "$ATOMOS_ADMIN_KEY" >> asked.log
+printf '%s %s %s\n' "$*" "$ATOMOS_ADMIN_KEY" "$http_proxy" >> asked.log
 read -r passphrase; printf '%s\n' "$passphrase" >> passphrases.log
 case "$1" in
   admin|vault) [ "$(cat fails 2>/dev/null)" = "$1" ] && { echo 'it would not'; exit 1; }; exit 0 ;;
@@ -382,8 +174,8 @@ case "$1" in
 esac
 "#;
 
-    /// The test's data: two choices, an acknowledgement replaced, one
-    /// entry, and a socket asked by the build.
+    /// The test's data: a choice, one entry, and a socket asked by the
+    /// build.
     const OPERATION: Operation = Operation {
         validated: Some("gw.atomos.yaml"),
         writes: &[
@@ -392,15 +184,6 @@ esac
                 probe: Probe::Validated,
                 file: "gw.atomos.yaml",
                 change: Change::Appended("updates: { reachable_from: [lan] }\n"),
-            },
-            Write {
-                asked: &["warning[sole-owner-at-organisation-scale]"],
-                probe: Probe::Validated,
-                file: "atomos.project.yaml",
-                change: Change::Replaced {
-                    from: "acknowledge:\n",
-                    to: "acknowledge:\n  - warning: sole-owner-at-organisation-scale\n",
-                },
             },
             Write {
                 asked: &["./desk.atomos.yaml:", "is bound to no socket"],
@@ -412,8 +195,15 @@ esac
         entries: &["uplink"],
     };
 
+    const CHOICE: &str = "error[choice-not-written]: ./gw.atomos.yaml: `updates.reachable_from` is \
+                          not written\n";
+    const ENTRY: &str = "error: ./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds \
+                         no entry called \"uplink\"\n";
+    const SOCKET: &str = "error: ./desk.atomos.yaml:9:14: the network staff is bound to no \
+                          socket, and this image is stateless\n";
+
     /// A project of the planted `atomos` in `root`, its refusals by round.
-    fn project(root: &Path, rounds: &[&str], built: Option<&str>) -> (PathBuf, PathBuf) {
+    fn project(root: &Path, rounds: &[&str]) -> (PathBuf, PathBuf) {
         std::fs::create_dir_all(root).expect("made");
         let atomos = root.join("atomos");
         atomos_testkit::executable::write(&atomos, PLANTED, 0o755);
@@ -421,105 +211,62 @@ esac
         std::fs::create_dir_all(&project).expect("made");
         std::fs::write(project.join("gw.atomos.yaml"), "networks: []\n").expect("written");
         std::fs::write(project.join("desk.atomos.yaml"), "networks: []\n").expect("written");
-        std::fs::write(
-            project.join("atomos.project.yaml"),
-            "name: p\nacknowledge:\n  - warning: other\n",
-        )
-        .expect("written");
         for (round, refused) in rounds.iter().enumerate() {
             std::fs::write(project.join(format!("refused.{round}")), refused).expect("written");
         }
-        if let Some(built) = built {
-            std::fs::write(project.join("built"), built).expect("written");
-        }
+        std::fs::write(project.join("built"), SOCKET).expect("written");
         (atomos, project)
     }
 
-    /// The project operated by the planted `atomos`, strictly or not.
-    fn operated(
-        (atomos, project): &(PathBuf, PathBuf),
-        operation: &Operation,
-        strict: bool,
-    ) -> Result<(), Unoperated> {
+    /// The project operated by the planted `atomos`, strictly.
+    fn operated((atomos, project): &(PathBuf, PathBuf)) -> Result<(), Unoperated> {
         Operator {
             atomos,
             project,
             key: &project.join("../key/id_atomos"),
             passphrase: "drawn for the run",
-            strict,
+            strict: true,
         }
-        .operated(operation)
+        .operated(&OPERATION)
     }
 
-    const CHOICE: &str = "error[choice-not-written]: ./gw.atomos.yaml: `updates.reachable_from` is \
-                          not written\n";
-    const OWNER: &str = "error[finding-not-acknowledged]: ./gw.atomos.yaml: \
-                         warning[sole-owner-at-organisation-scale] holds the build until it is \
-                         acknowledged\nerror[finding-not-acknowledged]: ./desk.atomos.yaml: \
-                         warning[sole-owner-at-organisation-scale] holds the build until it is \
-                         acknowledged\n";
-    const ENTRY: &str = "error: ./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds \
-                         no entry called \"uplink\"\n   remedy: atomos vault set --generate\n";
-    const SOCKET: &str = "error: ./desk.atomos.yaml:9:14: the network staff is bound to no \
-                          socket, and this image is stateless\n";
-
     #[test]
-    fn every_refusal_is_answered_by_its_write_and_nothing_unasked_is_written() {
-        // Technique: state transition over the rounds of `atomos validate`,
-        // two refusals of one finding, and of one entry, in a round, and the
-        // build's own refusal. Oracle: the operator's rule -- each refusal answered by
-        // the write keyed to it, once, an entry generated where the vault
-        // lacks it -- and the files as written.
+    fn the_bench_asks_atomos_as_the_project_s_administrator() {
+        // Technique: scenario, a project operated through the bench's
+        // programs. Oracle: the bench's asking -- its administrator admitted
+        // with the run's key and the bench's mail, every command confirmed
+        // with `--yes` and given the passphrase, the build given no archive
+        // -- and the loop's answers in the project's files.
         let root = tempfile::tempdir().expect("a directory");
-        let planted = project(
-            root.path(),
-            &[&format!("{CHOICE}{OWNER}"), &format!("{ENTRY}{ENTRY}")],
-            Some(SOCKET),
-        );
-        operated(&planted, &OPERATION, true).expect("operated");
+        let planted = project(root.path(), &[CHOICE, ENTRY]);
+        operated(&planted).expect("operated");
         let read = |name: &str| std::fs::read_to_string(planted.1.join(name)).expect("read");
         assert_eq!(
             read("gw.atomos.yaml"),
             "networks: []\nupdates: { reachable_from: [lan] }\n"
         );
         assert_eq!(
-            read("atomos.project.yaml"),
-            "name: p\nacknowledge:\n  - warning: sole-owner-at-organisation-scale\n  - warning: other\n"
-        );
-        assert_eq!(
             read("desk.atomos.yaml"),
             "networks: []\nsocket: pci-0000:00:03.0\n"
         );
-        let asked = read("asked.log");
-        let commands: Vec<&str> = asked.lines().collect();
         let key = planted.1.join("../key/id_atomos");
+        let key = key.display();
+        // A proxy of whoever runs the tests reaches every program but the
+        // build, which is given none that serves.
+        let proxy = std::env::var("http_proxy").unwrap_or_default();
         assert_eq!(
-            commands[0],
-            format!(
-                "admin init . bench --mail bench@example.org --yes {}",
-                key.display()
-            )
-        );
-        assert!(commands[1].starts_with("validate gw.atomos.yaml --yes "));
-        assert_eq!(
-            commands
-                .iter()
-                .filter(|line| line.starts_with("vault set"))
-                .count(),
-            1,
-            "an entry asked twice in a round is generated once: {asked}"
-        );
-        let generated = format!("vault set . uplink --generate --yes {}", key.display());
-        assert!(commands.contains(&generated.as_str()));
-        assert!(
-            commands
-                .iter()
-                .any(|line| line.starts_with("build desk.atomos.yaml --yes --cache ")),
-            "{asked}"
-        );
-        assert!(
-            !planted.1.join(".bench-probe").exists(),
-            "the probe's cache removed"
+            read("asked.log").lines().collect::<Vec<_>>(),
+            [
+                format!("admin init . bench --mail bench@example.org --yes {key} {proxy}"),
+                format!("validate gw.atomos.yaml --yes {key} {proxy}"),
+                format!("validate gw.atomos.yaml --yes {key} {proxy}"),
+                format!("vault set uplink --generate --yes {key} {proxy}"),
+                format!("validate gw.atomos.yaml --yes {key} {proxy}"),
+                format!(
+                    "build desk.atomos.yaml --cache .operator-probe --yes {key} \
+                     http://127.0.0.1:1"
+                ),
+            ]
         );
         assert!(
             read("passphrases.log")
@@ -527,120 +274,39 @@ esac
                 .all(|line| line == "drawn for the run"),
             "every program is given the passphrase"
         );
-    }
-
-    #[test]
-    fn a_refusal_unlisted_or_answered_twice_stops_the_operator() {
-        // Technique: fault injection -- a refusal no write answers, one
-        // asked again after its write, an entry asked again, a failing
-        // `atomos`, and validation refused with nothing said. Oracle: the
-        // operator's rule: nothing beyond the data, nothing twice.
-        let root = tempfile::tempdir().expect("a directory");
-        let unlisted = "error[choice-not-written]: ./router.atomos.yaml: it is not written\n";
-        for (name, rounds, expected) in [
-            ("a", vec![unlisted], "does not answer"),
-            ("b", vec![CHOICE, CHOICE], "refuses again"),
-            ("c", vec![ENTRY, ENTRY], "refuses again"),
-            (
-                "d",
-                vec!["it would not validate\n"],
-                "it would not validate",
-            ),
-            (
-                "e",
-                vec!["error: ./gw.atomos.yaml: the vault holds no entry called \"other\"\n"],
-                "does not answer",
-            ),
-        ] {
-            let planted = project(&root.path().join(name), &rounds, None);
-            let error = operated(&planted, &OPERATION, false).expect_err(name);
-            let said = atomos_error::said(&error);
-            assert!(said.contains(expected), "{name}: {said}");
-        }
-        let planted = project(&root.path().join("f"), &[], None);
-        std::fs::write(planted.1.join("fails"), "admin").expect("written");
-        assert!(matches!(
-            operated(&planted, &OPERATION, false),
-            Err(Unoperated::Failed { .. })
-        ));
-        let planted = project(&root.path().join("g"), &[ENTRY], None);
-        std::fs::write(planted.1.join("fails"), "vault").expect("written");
-        assert!(matches!(
-            operated(&planted, &OPERATION, false),
-            Err(Unoperated::Failed { .. })
-        ));
-    }
-
-    #[test]
-    fn data_never_asked_for_stops_the_candidate_and_not_the_version_before() {
-        // Technique: decision table over strictness and what is asked.
-        // Oracle: the operator's rule -- the candidate's data holds no
-        // write its `atomos` does not ask for; the version before is
-        // operated as far as the data reaches.
-        let root = tempfile::tempdir().expect("a directory");
-        let planted = project(&root.path().join("a"), &[], Some("it would fetch\n"));
-        operated(&planted, &OPERATION, false).expect("the version before");
-        let planted = project(&root.path().join("b"), &[], None);
-        let error = operated(&planted, &OPERATION, true).expect_err("the candidate");
-        let said = atomos_error::said(&error);
-        assert!(said.contains("gw.atomos.yaml, which answers"), "{said}");
-        let entryless = Operation {
-            writes: &[],
-            ..OPERATION
-        };
-        let planted = project(&root.path().join("c"), &[], None);
-        let error = operated(&planted, &entryless, true).expect_err("the candidate");
-        let said = atomos_error::said(&error);
-        assert!(said.contains("the vault entry uplink"), "{said}");
-        let bare = Operation {
-            validated: None,
-            writes: &[],
-            entries: &[],
-        };
-        let planted = project(&root.path().join("d"), &[], None);
-        operated(&planted, &bare, true).expect("nothing to answer");
-        let asked = std::fs::read_to_string(planted.1.join("asked.log")).expect("read");
         assert!(
-            asked.contains("\nvalidate --yes "),
-            "the project validated: {asked}"
+            !planted.1.join(".operator-probe").exists(),
+            "the probe's cache removed"
         );
     }
 
     #[test]
-    fn a_file_that_moved_or_cannot_be_read_stops_the_operator() {
-        // Technique: fault injection, a replaced text the file says twice
-        // and a file that is not there. Oracle: `Change::Replaced`'s rule --
-        // the one place the file says it -- and §6a, nothing silent.
+    fn a_program_that_fails_or_does_not_start_stops_the_bench() {
+        // Technique: fault injection -- an administrator not admitted, a
+        // vault entry not drawn, and an `atomos` that is not there. Oracle:
+        // nothing silent: each said with what failed.
         let root = tempfile::tempdir().expect("a directory");
-        let planted = project(&root.path().join("a"), &[OWNER], None);
-        std::fs::write(
-            planted.1.join("atomos.project.yaml"),
-            "acknowledge:\nacknowledge:\n",
-        )
-        .expect("written");
-        assert!(matches!(
-            operated(&planted, &OPERATION, false),
-            Err(Unoperated::Moved { .. })
-        ));
-        let planted = project(&root.path().join("b"), &[CHOICE], None);
-        std::fs::remove_file(planted.1.join("gw.atomos.yaml")).expect("removed");
-        let error = operated(&planted, &OPERATION, false).expect_err("unread");
-        let said = atomos_error::said(&error);
-        assert!(said.contains("could not be read"), "{said}");
-        let planted = project(&root.path().join("c"), &[CHOICE], None);
-        std::fs::set_permissions(
-            planted.1.join("gw.atomos.yaml"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("read-only");
-        let error = operated(&planted, &OPERATION, false).expect_err("unwritten");
-        let said = atomos_error::said(&error);
-        assert!(said.contains("could not be written"), "{said}");
-        let missing = (root.path().join("nothing"), planted.1.clone());
-        assert!(matches!(
-            operated(&missing, &OPERATION, false),
-            Err(Unoperated::Program(_))
-        ));
+        for (name, fails, said) in [
+            (
+                "a",
+                "admin",
+                "admin init . bench --mail bench@example.org --yes",
+            ),
+            ("b", "vault", "atomos vault set uplink --generate"),
+        ] {
+            let planted = project(&root.path().join(name), &[ENTRY]);
+            std::fs::write(planted.1.join("fails"), fails).expect("written");
+            let error = operated(&planted).expect_err(name);
+            assert!(
+                matches!(&error, Unoperated::Failed { said: told, why }
+                    if told.contains(said) && why == "it would not"),
+                "{name}: {}",
+                atomos_error::said(&error)
+            );
+        }
+        let planted = project(&root.path().join("c"), &[]);
+        let missing = (root.path().join("nothing"), planted.1);
+        assert!(matches!(operated(&missing), Err(Unoperated::Atomos(_))));
     }
 
     #[test]
@@ -661,29 +327,5 @@ esac
             said.contains("<withheld>") && !said.contains("drawn"),
             "{said}"
         );
-    }
-
-    #[test]
-    fn refusals_are_read_as_atomos_says_them() {
-        // Technique: example, atomos's two ways of saying refusals -- one
-        // header, several together -- and its remedies and context lines.
-        // Oracle: the refusal's form (the manual's "How atomos speaks",
-        // "An error").
-        assert_eq!(
-            refusals(&format!("{OWNER}{ENTRY}note: nothing\n")),
-            [
-                "error[finding-not-acknowledged]: ./gw.atomos.yaml: \
-                 warning[sole-owner-at-organisation-scale] holds the build until it is \
-                 acknowledged",
-                "error[finding-not-acknowledged]: ./desk.atomos.yaml: \
-                 warning[sole-owner-at-organisation-scale] holds the build until it is \
-                 acknowledged",
-                "./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds no entry \
-                 called \"uplink\"",
-            ]
-        );
-        assert_eq!(entry_asked(refusals(ENTRY)[0]), Some("uplink"));
-        assert_eq!(entry_asked("the vault holds no entry called \"cut"), None);
-        assert_eq!(entry_asked(CHOICE), None);
     }
 }

@@ -194,8 +194,7 @@ fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
         text.replace(
             "acknowledge:\n  - warning: unbuilt-workloads\n    digest: \
              d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640\n    because: the \
-             wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, \
-             M23)\n",
+             wiki's lines are checked now, and run once atomos runs its images and providers\n",
             "",
         )
     });

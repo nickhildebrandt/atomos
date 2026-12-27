@@ -1,6 +1,6 @@
 # The Berlin office: what its machines share. Each machine says in a file of its
 # own what it is; this file says once what they are on -- the domain, the
-# place, the networks -- and which machines there are (docs/planning/projects.md).
+# place, the networks -- and which machines there are.
 
 name: office
 description: The Berlin office
@@ -56,7 +56,7 @@ threats:
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
 
 # The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
+# the release document of every version says first.
 organisation: Example Office
 title: The Berlin office's network and machines
 language: de

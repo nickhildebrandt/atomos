@@ -1227,9 +1227,10 @@ pub enum Keys {
     /// encrypted to it as well. A machine's PCR policy key: for a machine
     /// never installed, or one whose sealed secrets are to be opened by its
     /// recovery path once and sealed again. A machine's Secure Boot db key
-    /// and its certificate, which its images are signed with: for a machine
-    /// that has none, as `atomos init` makes them for the first. Never over
-    /// one that is there.
+    /// and its certificate, which its images are signed with: for a project
+    /// that has none, as `atomos init` makes them for its first machine;
+    /// every other machine takes a copy of them. Never over one that is
+    /// there.
     Create {
         /// The key, by its kind.
         #[arg(value_name = "KEY")]

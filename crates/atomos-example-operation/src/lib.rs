@@ -2,24 +2,29 @@
 
 //! How each example project of `examples/` that builds only with an
 //! administrator is operated to its first build, as one data: the studio,
-//! whose router names a key and two passwords of the project's vault, and
-//! the office, whose gateway carries a vault of its own made from the
-//! project's -- each a project an administrator pushes versions to, whose
-//! networked machines say where their updates come from.
+//! whose router names a key and two passwords of the project's vault; the
+//! office, whose gateway carries a vault of its own made from the
+//! project's; and the company, whose gateways carry the keys of the links
+//! between its sites in vaults of their own -- each a project an
+//! administrator pushes versions to, whose networked machines say where
+//! their updates come from.
 //!
 //! An example is operated as a person operates it the first time: an
 //! administrator admitted (`atomos admin init`), then each refusal of
 //! `atomos` answered by the write or the vault entry it asks for, and by
-//! nothing else. Each write here is keyed by what its refusal says. Two read
-//! this one data (roadmap M15.116):
+//! nothing else. Each write here is keyed by what its refusal says, and one
+//! loop answers them ([`operator`]), which stops where `atomos` refuses what
+//! the data does not answer, and -- operated strictly -- where the data
+//! holds a write `atomos` never asks for, so that the data cannot outlive
+//! its refusal. Two operate by it (roadmap M15.116):
 //!
-//! - the bench's operator (`atomos-ci`, roadmap M15.49), which answers each
-//!   refusal as it comes, and stops where the candidate's `atomos` never
-//!   asks for a write of it, so that the data cannot outlive its refusal;
+//! - the bench's operator (`atomos-ci`, roadmap M15.49), strictly for the
+//!   candidate's `atomos`, as far as the data reaches for the version
+//!   before;
 //! - the effect stage's test of each example built from a checkout
-//!   (`atomos-cli`'s `warmed`), which founds the example by every write and
-//!   entry before its first build -- what the bench holds to be asked, all
-//!   of it.
+//!   (`atomos-cli`'s `warmed`), strictly, which founds the example so
+//!   before its first build -- at every landing, so that a write no longer
+//!   asked for fails there, and not first at the release's bench.
 //!
 //! This is the stand-in for what the assistant's commands will do (roadmap
 //! M3.61): `--set` for a choice, `--acknowledge` for a finding and
@@ -55,6 +60,8 @@
 //! ```
 
 #![forbid(unsafe_code)]
+
+pub mod operator;
 
 /// What a project's operator may write, and the vault entries it may
 /// generate.
@@ -128,6 +135,27 @@ impl Change {
             }
         }
     }
+
+    /// What a person is shown to write: the text an addition adds, or what
+    /// a replacement says in the place of what it replaces, without the
+    /// blank lines around it.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::Appended(appended) => appended.trim(),
+            Self::Replaced { to, .. } => to.trim_start_matches('\n').trim_end(),
+        }
+    }
+
+    /// Where a person is told to write it, before the file's name: at the
+    /// end of the file, or in the place of the one line it replaces.
+    #[must_use]
+    pub fn placed(self) -> String {
+        match self {
+            Self::Appended(_) => "At the end of ".to_owned(),
+            Self::Replaced { from, .. } => format!("In place of the `{}` line of ", from.trim()),
+        }
+    }
 }
 
 /// The studio: its administrator's choices and acknowledgements, its
@@ -137,7 +165,8 @@ impl Change {
 /// The desks' slot, `pci-0000:00:03.0` -- QEMU's first network card -- is a
 /// stand-in, not advice: a class is bound by a slot only where every machine
 /// of it has the same hardware, and a class of real desks binds its network
-/// by the settings each desk is installed with (roadmap M15.91).
+/// by the settings each desk is installed with, which a project's build
+/// cannot hand each machine yet (roadmap M3.198).
 pub const STUDIO: Operation = Operation {
     validated: None,
     writes: &[
@@ -214,8 +243,82 @@ pub const OFFICE: Operation = Operation {
     entries: &["pppoe-isp"],
 };
 
+/// The company: where versions reach each of its single machines from --
+/// the office network of the site it stands at, as no network of its runs
+/// without a pool that hands any device an address -- and its file server,
+/// which has no vault of its own, and its laptops' class each acknowledged
+/// as running no receiver; and the laptops' `berlin-office` bound to the
+/// slot of QEMU's first network card, a stand-in as the studio's desks' is
+/// ([`STUDIO`]). Each end's key of its
+/// sites' links is made by the build, which keeps it in the project's
+/// vault: no entry is put in by hand.
+pub const COMPANY: Operation = Operation {
+    validated: None,
+    writes: &[
+        Write {
+            asked: &["error[choice-not-written]: ./gw-berlin.atomos.yaml:"],
+            probe: Probe::Validated,
+            file: "gw-berlin.atomos.yaml",
+            change: Change::Appended("\nupdates: { reachable_from: [berlin-office] }\n"),
+        },
+        Write {
+            asked: &["error[choice-not-written]: ./gw-vienna.atomos.yaml:"],
+            probe: Probe::Validated,
+            file: "gw-vienna.atomos.yaml",
+            change: Change::Appended("\nupdates: { reachable_from: [vienna-office] }\n"),
+        },
+        Write {
+            asked: &["error[choice-not-written]: ./gw-zurich.atomos.yaml:"],
+            probe: Probe::Validated,
+            file: "gw-zurich.atomos.yaml",
+            change: Change::Appended("\nupdates: { reachable_from: [zurich-office] }\n"),
+        },
+        Write {
+            asked: &["error[choice-not-written]: ./files.atomos.yaml:"],
+            probe: Probe::Validated,
+            file: "files.atomos.yaml",
+            change: Change::Appended("\nupdates: { reachable_from: [berlin-office] }\n"),
+        },
+        Write {
+            asked: &["warning[unbuilt-receiver]", "./files.atomos.yaml"],
+            probe: Probe::Validated,
+            file: "files.atomos.yaml",
+            change: Change::Replaced {
+                from: "\nacknowledge:\n",
+                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                     0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the \
+                     operator pushes the machine no version\n",
+            },
+        },
+        Write {
+            asked: &["warning[unbuilt-receiver]", "./laptop.atomos.yaml:"],
+            probe: Probe::Validated,
+            file: "laptop.atomos.yaml",
+            change: Change::Appended(
+                "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
+                 operator pushes the class no version\n",
+            ),
+        },
+        Write {
+            asked: &["./laptop.atomos.yaml:", "is bound to no socket"],
+            probe: Probe::Built("laptop.atomos.yaml"),
+            file: "laptop.atomos.yaml",
+            change: Change::Replaced {
+                from: "  - network: berlin-office\n",
+                to: "  - network: berlin-office\n    socket: pci-0000:00:03.0\n    tagged: false\n",
+            },
+        },
+    ],
+    entries: &[],
+};
+
 /// Every example operated, by its directory under `examples/`.
-pub const EXAMPLES: [(&str, &Operation); 2] = [("office", &OFFICE), ("studio", &STUDIO)];
+pub const EXAMPLES: [(&str, &Operation); 3] = [
+    ("company", &COMPANY),
+    ("office", &OFFICE),
+    ("studio", &STUDIO),
+];
 
 /// The operation of the example `name`, where it builds only with one.
 #[must_use]
@@ -298,6 +401,58 @@ mod tests {
     }
 
     #[test]
+    fn each_operation_is_shown_in_its_example_s_readme() {
+        // Technique: example against the repository, each operated
+        // project's guide. Oracle: what a person reads -- the README beside
+        // the project -- shows every write as the operation makes it, and
+        // no other: each under the name of the file it is made in, said
+        // where in it -- at its end, or in the place of the one line it
+        // replaces -- what a replacement writes in its place and what an
+        // addition adds, in the operation's order; and it draws each vault
+        // entry by its command. The order of the writes and the entries
+        // together is the effect stage's to hold, which operates each
+        // example (`atomos-cli`'s `warmed`).
+        for (project, operation) in EXAMPLES {
+            let readme = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples")
+                .join(project)
+                .join("README.md");
+            let text = std::fs::read_to_string(&readme)
+                .unwrap_or_else(|_| panic!("{project}: its README"));
+            let mut from = 0;
+            for write in operation.writes {
+                if let Change::Replaced { from: replaced, .. } = write.change {
+                    assert_eq!(
+                        replaced.trim().lines().count(),
+                        1,
+                        "{project}: {replaced:?} is one line"
+                    );
+                }
+                let block = format!(
+                    "{}`{}`:\n\n```yaml\n{}\n```\n",
+                    write.change.placed(),
+                    write.file,
+                    write.change.written()
+                );
+                let at = text[from..]
+                    .find(&block)
+                    .unwrap_or_else(|| panic!("{project}: {} shows {block:?}", readme.display()));
+                assert!(
+                    at == 0 || text[from..][..at].ends_with('\n'),
+                    "{project}: {block:?} begins its line"
+                );
+                from += at + block.len();
+            }
+            let blocks = text.matches(".atomos.yaml`:\n\n```yaml\n").count();
+            assert_eq!(blocks, operation.writes.len(), "{project}: a block a write");
+            for entry in operation.entries {
+                let line = format!("$ atomos vault set {entry} --generate\n");
+                assert!(text.contains(&line), "{project}: {line}");
+            }
+        }
+    }
+
+    #[test]
     fn a_write_answers_what_it_is_asked_by_and_replaces_one_place() {
         // Technique: example, each partition of a write's two rules.
         // Oracle: `Write::answers` -- every text it is asked by -- and
@@ -317,5 +472,24 @@ mod tests {
         assert_eq!(replaced.applied("axb").as_deref(), Some("ayb"));
         assert_eq!(replaced.applied("axbx"), None);
         assert_eq!(replaced.applied("ab"), None);
+    }
+
+    #[test]
+    fn a_change_is_shown_as_written_and_placed_where_it_goes() {
+        // Technique: example, each kind of change. Oracle: what a README
+        // tells a person to write, and where -- an addition at the end of
+        // its file, a replacement in the place of the one line it replaces.
+        let appended = Change::Appended("\nupdates: { reachable_from: [lan] }\n");
+        assert_eq!(appended.written(), "updates: { reachable_from: [lan] }");
+        assert_eq!(appended.placed(), "At the end of ");
+        let socket = STUDIO.writes[4].change;
+        assert_eq!(
+            socket.written(),
+            "  - network: staff\n    socket: pci-0000:00:03.0\n    tagged: false"
+        );
+        assert_eq!(
+            socket.placed(),
+            "In place of the `- network: staff` line of "
+        );
     }
 }

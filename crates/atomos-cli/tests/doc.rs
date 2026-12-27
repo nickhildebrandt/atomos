@@ -412,7 +412,7 @@ proptest! {
         let machine = at.join("gw01.atomos.yaml");
         let written = std::fs::read_to_string(&machine).expect("the machine");
         let accounts = "users:\n  - name: nick\n";
-        let because = "    because: the office example has no hub;";
+        let because = "    because: the office has no machine that holds backups yet;";
         proptest::prop_assert!(written.contains(accounts) && written.contains(because));
         std::fs::write(
             &machine,
@@ -422,7 +422,7 @@ proptest! {
                     &format!("users:\n  - name: {canary}\n    shell: /bin/bash\n    service: false\n  - name: nick\n"),
                     1,
                 )
-                .replacen(because, &format!("    because: {canary} says the office example has no hub;"), 1),
+                .replacen(because, &format!("    because: {canary} says the office has no machine that holds backups yet;"), 1),
         )
         .expect("written");
         let model = String::from_utf8(model(&at, &[])).expect("UTF-8");

@@ -2,8 +2,9 @@
 
 //! Every transcript the documentation beside the code shows is run, or
 //! named as one that is not (CONTRIBUTING.md §8): a block of a page of the
-//! brain, `docs/`, or of the website's sources, `site/` -- the transcripts
-//! its start page plays -- that begins with `$ atomos `, read by the reader of the
+//! brain, `docs/`, of the website's sources, `site/` -- the transcripts its
+//! start page plays -- or of an example project's README, `examples/`, that
+//! begins with `$ atomos `, read by the reader of the
 //! manual's transcripts, `common::transcript`, and held by the one rule of
 //! `atomos_testkit::transcript` -- each `[..]` one field of its line, `...`
 //! on a line of its own lines left out, every other line whole and in
@@ -36,7 +37,8 @@
 //! - **Every command line is one the grammar takes**, run or not (CLI-071
 //!   of docs/cli/standard.md): each `$ atomos ...` line of a page of
 //!   `docs/` -- but the records, whose commands are what was decided,
-//!   measured or planned at the time -- of `site/`, of the manual, and of every
+//!   measured or planned at the time -- of `site/`, of the examples' READMEs,
+//!   of the manual, and of every
 //!   command's help, read as a shell reads it and parsed by the grammar
 //!   the program parses with (`common::command_lines`).
 
@@ -119,7 +121,9 @@ const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 /// at the time they were written.
 const RECORDS: [&str; 3] = ["docs/decisions", "docs/measurements", "docs/planning"];
 
-/// The example projects a transcript may name, `examples/`.
+/// The example projects a transcript may name, `examples/`, and whose
+/// READMEs are pages of their own, by the path ci/affected.py reads to run
+/// this test again when one of them changes.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 
 /// What a transcript's command begins with, for it to be one of atomos's.
@@ -133,11 +137,14 @@ fn root() -> &'static Path {
         .expect("docs/ is in the repository")
 }
 
-/// Every page of the brain, `docs/`, and of the website's sources, `site/`,
-/// as a path from the repository's root.
+/// Every page of the brain, `docs/`, of the website's sources, `site/`, and
+/// of the example projects, `examples/` -- each example's README, which says
+/// the steps from a checkout of it to its build -- as a path from the
+/// repository's root.
 fn pages() -> Vec<PathBuf> {
     let mut pages = pages_of(DOCS);
     pages.extend(pages_of(SITE));
+    pages.extend(pages_of(EXAMPLES));
     pages
 }
 
@@ -499,7 +506,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     let gateway = project.join("gw01.atomos.yaml");
     let written = std::fs::read_to_string(&gateway).expect("the gateway's file");
     let asked = "  upstream: [9.9.9.9, 149.112.112.112]\n";
-    assert_eq!(written.lines().nth(61), Some(asked.trim_end()), "line 62");
+    assert_eq!(written.lines().nth(57), Some(asked.trim_end()), "line 58");
     std::fs::write(
         &gateway,
         written.replace(
@@ -531,7 +538,7 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
              machine that boots this image is on a different network than the one that built \
              it, so this is worth knowing and not worth stopping for. The image claims it can \
              reach this resolver, and that claim is checked on the machine itself",
-            "                                 from dns.upstream:62",
+            "                                 from dns.upstream:58",
         ]],
         "{said}"
     );
