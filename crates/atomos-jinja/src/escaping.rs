@@ -88,7 +88,10 @@ impl fmt::Display for HtmlEscape<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Each character escaped is ASCII, so the text between two of them
         // starts and ends on a character's boundary and slices as a `str`.
+        // Every byte is looked at, and as many may be written four or five
+        // times over: paid for as a walk a character at a time.
         let text = self.0;
+        crate::vm::fuel::walked(crate::vm::fuel::Walk::Read, text.len());
         let mut start = 0;
         for (i, byte) in text.bytes().enumerate() {
             let Some(escaped) = entity(byte) else {
