@@ -85,6 +85,18 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "pointer_gestures",
         &protocols::pointer_gestures::interfaces::INTERFACES,
     ),
+    (
+        "single_pixel_buffer",
+        &protocols::single_pixel_buffer::interfaces::INTERFACES,
+    ),
+    (
+        "alpha_modifier",
+        &protocols::alpha_modifier::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_motion",
+        &protocols::atomos_motion::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -190,8 +202,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // atomos_clipboard_history_v1, the history's keeping of a copy past its
     // program, adds one protocol of 1 interface and 3 messages.
     // pointer_gestures adds one protocol of 4 interfaces and 15 messages
-    // (`grep -c` as above).
-    assert_eq!((sources.len(), interfaces, messages), (18, 68, 362));
+    // (`grep -c` as above). Block uimotionprotocol adds three protocols:
+    // single-pixel-buffer (1 interface, 2 messages), alpha-modifier (2, 4)
+    // and atomos-motion (2, 4), by the same `grep -c` over their XML.
+    assert_eq!((sources.len(), interfaces, messages), (21, 73, 372));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -239,6 +253,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // parameters. ext_data_control adds 8 side files and no such field or
     // parameter: its enumerations are its errors alone. So does
     // atomos_clipboard_history, with 2 side files. pointer_gestures adds 8
-    // side files, none of whose arguments is of an enumeration.
-    assert_eq!((files, typed), (108, 91));
+    // side files, none of whose arguments is of an enumeration. Block
+    // uimotionprotocol adds 10 side files, two sides of its 5 interfaces,
+    // and 2 such fields and 1 such parameter: the motion
+    // `atomos_motion_manager_v1.run` names, by the same grep.
+    assert_eq!((files, typed), (118, 94));
 }
