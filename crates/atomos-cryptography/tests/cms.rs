@@ -14,6 +14,7 @@ use atomos_cryptography::cms::{
 };
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::{CmsSignature, Digest};
+use atomos_testkit::golden::Judged;
 
 /// The fixture `name` of `tests/fixtures/cms/`, a PEM file, as the DER
 /// it holds.
@@ -397,7 +398,6 @@ fn openssl_cms_and_smime_sign_with_a_chain_the_module_reads_in_its_order() {
     let key = Certificate::read_der(&leaf)
         .and_then(|certificate| certificate.public_key())
         .expect("the leaf's key");
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
     for (command, file, order) in [
         ("smime", "chain-pkcs7.p7s", [&root, &leaf]),
         ("cms", "chain-cms.p7s", [&leaf, &root]),
@@ -434,11 +434,17 @@ fn openssl_cms_and_smime_sign_with_a_chain_the_module_reads_in_its_order() {
         signed
             .verify(0, Some(&b"a document"[..]), Verifying::Key(&key))
             .expect("believed");
-        if command == "smime" && blessing {
+        if command == "smime" {
             let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/cms")
                 .join(file);
-            std::fs::write(fixture, &text).expect("the fixture written");
+            // Signed anew by each run, at the run's time: what the fixture
+            // holds is its certificates' order, read above.
+            atomos_testkit::golden::held_by(fixture, &text, |_| {
+                Some(Judged::Alike(
+                    "a signature made anew, its signing time the run's".to_owned(),
+                ))
+            });
         }
     }
 }

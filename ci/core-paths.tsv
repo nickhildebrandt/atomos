@@ -179,8 +179,9 @@ crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- re
 
 # A reader of what comes from outside (M0.17): the `ar` archive a Debian
 # package is, its container, which moved out of the engine's package
-# reader (decision 0135, amended 2026-12-25).
-crates/atomos-archive/src/ar.rs	The common ar archive, every member's header and padding -- read from outside (M0.17)
+# reader (decision 0135, amended 2026-12-25) into the one reader of
+# archives, and a static library, which the leak check reads.
+crates/atomos-archive-read/src/ar.rs	The ar archive in both its dialects, a package's and a static library's, every member's header and padding -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): a registry's answers, the
 # whole conversation, held against a registry the tests stand up.

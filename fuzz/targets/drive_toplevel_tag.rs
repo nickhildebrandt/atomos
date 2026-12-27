@@ -10,6 +10,8 @@
 //! of an interface the client holds -- never a panic --; every tag a window
 //! holds is within its bound; and a second client of the display is still
 //! served.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};

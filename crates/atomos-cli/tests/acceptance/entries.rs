@@ -10,7 +10,7 @@
 //! match a stream's entry by a `MESSAGE_ID` it does not carry, so a test
 //! asks it for the entries its other matches select, as JSON with the
 //! fields that tell their message ([`command`]), and keeps those of the
-//! messages it asks ([`of`]).
+//! messages it asks ([`instances`]).
 
 use std::collections::BTreeMap;
 
@@ -133,7 +133,7 @@ impl Said {
 pub(crate) fn command(selection: &str, fields: &[&str]) -> String {
     format!(
         "journalctl -q --no-pager --all {} {selection}",
-        output(fields)
+        json_options(fields)
     )
 }
 
@@ -141,7 +141,7 @@ pub(crate) fn command(selection: &str, fields: &[&str]) -> String {
 /// with the fields that tell its message and `fields` beside them: what
 /// [`command`] asks, for a reader that runs journalctl its own way.
 #[must_use]
-pub(crate) fn output(fields: &[&str]) -> String {
+pub(crate) fn json_options(fields: &[&str]) -> String {
     let more: String = fields.iter().flat_map(|field| [",", field]).collect();
     format!("-o json --output-fields={IDENTITY},_SOURCE_REALTIME_TIMESTAMP{more}")
 }
@@ -149,7 +149,7 @@ pub(crate) fn output(fields: &[&str]) -> String {
 /// The entries of `written`, what [`command`] wrote, that are instances of
 /// any of `messages`, in order.
 #[must_use]
-pub(crate) fn of(written: &str, messages: &[&Message]) -> Vec<Said> {
+pub(crate) fn instances(written: &str, messages: &[&Message]) -> Vec<Said> {
     written
         .lines()
         .filter_map(Said::of_line)
@@ -161,7 +161,7 @@ pub(crate) fn of(written: &str, messages: &[&Message]) -> Vec<Said> {
 /// `messages`.
 #[must_use]
 pub(crate) fn texts(written: &str, messages: &[&Message]) -> Vec<String> {
-    of(written, messages)
+    instances(written, messages)
         .iter()
         .map(|said| said.text().to_owned())
         .collect()
@@ -193,7 +193,7 @@ mod tests {
              {{\"SYSLOG_IDENTIFIER\":\"atomos-keyring\",\"MESSAGE\":\"[keyring-stopped] other\"}}\n\
              {{\"MESSAGE_ID\":\"{id}\",\"MESSAGE\":[255]}}\n"
         );
-        let found = of(&written, &[&KEYRING_PERIODS]);
+        let found = instances(&written, &[&KEYRING_PERIODS]);
         assert_eq!(
             found.iter().map(super::Said::text).collect::<Vec<_>>(),
             ["by its field", "by its text"]

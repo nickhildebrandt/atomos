@@ -268,29 +268,13 @@ fn a_fixed_key_signs_a_module_and_an_image_as_the_bytes_blessed() {
     let signed_image = db.sign(pe32_plus()).expect("signed");
     let (_, authenticode) = atomos_image::authenticode::signed(&signed_image).expect("signed");
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/secure_boot");
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+    // Blessed again only once the oracles of sign-file, sbverify and
+    // OpenSSL believe the new bytes.
     for (name, made) in [
         ("module.p7s", pkcs7),
         ("authenticode.p7s", authenticode.as_slice()),
     ] {
-        let path = golden.join(name);
-        if blessing {
-            std::fs::create_dir_all(&golden).expect("the goldens' directory");
-            std::fs::write(&path, made).expect("the golden written");
-        }
-        let kept = std::fs::read(&path).unwrap_or_else(|error| {
-            panic!(
-                "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
-                path.display(),
-                atomos_error::said(&error)
-            )
-        });
-        assert!(
-            kept == made,
-            "{} is other than the signer writes now; ATOMOS_BLESS=1 writes it again, once the \
-             oracles of sign-file, sbverify and OpenSSL believe the new bytes",
-            path.display()
-        );
+        atomos_testkit::golden::held(golden.join(name), made);
     }
 }
 

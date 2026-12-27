@@ -47,7 +47,7 @@ pub(crate) fn dialogs_tests() -> Vec<Test> {
         Test::new("details_read_late_leave_the_end_said", properties_late),
         Test::new("the_dialogs_speak_german", german_dialogs),
         Test::new(
-            "a_failure_is_journalled_once_while_it_is_said",
+            "a_failure_is_journalled_once_while_its_banner_shows",
             journalled_once,
         ),
         Test::new("the_memory_maps_list_each_map_as_upstream", memory_maps),

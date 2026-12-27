@@ -361,7 +361,7 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
     // ([`COMPOSITOR_CONSOLE_SWITCHES_FILTERED`]), found by its identity
     // among its process's.
     assert!(
-        !entries::of(&process, &[&COMPOSITOR_CONSOLE_SWITCHES_FILTERED]).is_empty(),
+        !entries::instances(&process, &[&COMPOSITOR_CONSOLE_SWITCHES_FILTERED]).is_empty(),
         "the compositor never said it is under its filter: {process}"
     );
     field("comm ")

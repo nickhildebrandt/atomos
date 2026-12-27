@@ -216,16 +216,8 @@ fn the_table_is_the_installed_catalogues_translations() {
             made.push('\n');
         }
     }
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
-        std::fs::write(TABLE_PATH, &made)
-            .unwrap_or_else(|error| panic!("{TABLE_PATH}: {}", atomos_error::said(&error)));
-    }
-    assert!(
-        TRANSLATIONS == made,
-        "data/toolkit-translations.tsv is not what the catalogues under {} make; \
-         ATOMOS_BLESS=1 writes it",
-        directory.display()
-    );
+    // What the catalogues under `directory` make.
+    atomos_testkit::golden::held(TABLE_PATH, &made);
     // GTK 4.18.6's po/de.po: "Pick a File" is "Eine Datei waehlen", its
     // umlaut written out.
     let german = atomos_config::expectations::toolkit::rows()

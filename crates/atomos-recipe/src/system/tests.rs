@@ -817,7 +817,8 @@ fn a_go_build_says_its_cgo_once_and_each_of_its_parts_once() {
             GO_PROGRAM,
             "",
             &["disable: cgo", "set: a=b.c\n      value: c"][..],
-            "a=b.c: a string",
+            // Refused as any switch's name before the link's string is read.
+            "a=b.c: a switch's name is",
         ),
         (
             GO_PROGRAM,
