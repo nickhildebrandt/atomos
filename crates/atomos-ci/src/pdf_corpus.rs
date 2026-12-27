@@ -110,7 +110,7 @@ pub enum Error {
         program: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// The lay failed, and said why.
     #[error("{program} ended with {status}; it said why above")]
@@ -249,7 +249,12 @@ pub fn laid(setting: &Setting<'_>, bounds: Bounds) -> Result<PathBuf, Error> {
     let started = Instant::now();
     let exit = lay
         .start_saying_to_the_caller()
-        .and_then(|mut running| running.finished(bounds.within(), None))
+        .and_then(|mut running| {
+            running.finished(
+                &mut atomos_syscall_process::supervision::Deadline::within(bounds.within()),
+                None,
+            )
+        })
         .map_err(unrun)?;
     if !exit.success() {
         return Err(Error::Unlaid {
@@ -448,7 +453,7 @@ mod tests {
             matches!(
                 &overran,
                 Err(Error::Unrun {
-                    source: crate::process::Error::Overran { .. },
+                    source: atomos_syscall_process::supervision::Error::Overran { .. },
                     ..
                 })
             ),

@@ -13,7 +13,6 @@ mod common;
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use atomos_ci::process::Program;
 use atomos_ci::refusals;
@@ -86,7 +85,7 @@ fn refused(root: &Path, places: &Path) -> (Outcome, String) {
         places,
         &cargo,
         std::fs::File::create(&log).expect("the log"),
-        &Arc::new(AtomicBool::new(false)),
+        &Arc::new(atomos_syscall_process::supervision::Stop::new()),
     );
     (outcome, std::fs::read_to_string(&log).expect("the log"))
 }

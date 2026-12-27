@@ -12,13 +12,14 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::supervision::{Clock, Streams, Waited};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use super::{
-    Commands, Emulator, Error, Launched, Life, MANUFACTURING_TOOK, Overdue, Patience, Spent,
-    Unsaid, Waiting, Wall, descriptor, emulated, ended, manufactured, prepared, said_last,
-    unconnected, unstarted, whole_lines,
+    Commands, Emulator, Error, Held, Launched, Life, MANUFACTURING_TOOK, Overdue, Patience, Spent,
+    Unsaid, Waiting, Wall, emulated, manufactured, prepared, said_last, unconnected, unstarted,
+    whole_lines,
 };
 use crate::machine::{
     Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, Machine, Port, Processor,
@@ -144,26 +145,55 @@ impl Waiting for Glancing {
             Ok(Duration::ZERO)
         }
     }
+
+    fn within(&self) -> Duration {
+        Duration::ZERO
+    }
 }
 
-/// Requirement: every wait of a launch bounded by the caller's measure,
-/// looked at again while it lasts. Technique: state transition -- looked
-/// at, not ended, then spent. Oracle: how it was spent, with the program
-/// still running.
+/// Requirement: a program a launch runs to its end is waited for by the
+/// one runner, held to the caller's measure, looked at again while it
+/// lasts, and ended once it is spent. Technique: state transition --
+/// looked at, not ended, then spent; and a program that ends within its
+/// patience. Oracle: how the patience was spent, the program ended and
+/// reaped by the runner, and the end of the one that ended by itself.
 #[test]
-fn a_program_s_end_is_looked_for_until_its_patience_is_spent() {
-    let mut program = sleeping();
-    let process = descriptor(&program).expect("its descriptor");
-    let looked = ended(&process, program.id(), &Glance).expect("looked for");
+fn a_program_s_end_is_waited_for_until_its_patience_is_spent() {
+    let mut running = atomos_testkit::run::program("/bin/sleep")
+        .arg("600")
+        .start(Streams::Discarded, |_| {})
+        .expect("sleep runs");
+    let mut held = Held {
+        waiting: Glance.begun(0),
+        spent: None,
+    };
     assert_eq!(
-        looked.map_err(|spent| spent.to_string()),
-        Err("0.0 s passed by the clock".to_owned())
+        running.wait(&mut held, None).expect("waited for"),
+        Waited::Overran
     );
-    assert_eq!(program.try_wait().expect("asked"), None, "still running");
-    program.kill().expect("killed");
-    program.wait().expect("waited for");
-    let looked = ended(&process, program.id(), &Wall(Timeout::Answer.duration()));
-    assert!(matches!(looked, Ok(Ok(()))), "{looked:?}");
+    assert_eq!(
+        held.spent.map(|spent| spent.to_string()),
+        Some("0.0 s passed by the clock".to_owned())
+    );
+    assert!(running.id().is_none(), "ended and reaped");
+    let mut ending = atomos_testkit::run::program("/bin/true")
+        .start(Streams::Discarded, |_| {})
+        .expect("true runs");
+    let mut held = Held {
+        waiting: Wall(Timeout::Answer.duration()).begun(0),
+        spent: None,
+    };
+    let waited = ending.wait(&mut held, None).expect("waited for");
+    assert!(
+        matches!(waited, Waited::Exited(exit) if exit.success()),
+        "{waited:?}"
+    );
+    assert!(held.spent.is_none(), "not spent");
+    assert_eq!(
+        Clock::within(&held),
+        Timeout::Answer.duration(),
+        "the patience, as the runner says it"
+    );
 }
 
 /// Requirement: typed errors, each naming what it is about. Technique:
@@ -612,6 +642,41 @@ fn a_fresh_tpm_is_manufactured_anew_emulated_on_its_socket_and_gone_with_it() {
     assert!(
         !Path::new(&format!("/proc/{pid}")).exists(),
         "swtpm stopped and waited for"
+    );
+}
+
+/// Requirement: a TPM's manufacture is held to its caller's patience by
+/// the one runner, and one past it is stopped, said with how the patience
+/// was spent, and a fresh state it made taken away; a manufacture the
+/// launch's own signal ends is said by that signal. Technique: boundary --
+/// a patience spent at its second look, before `swtpm_setup` can have
+/// ended; specification check of the error made. Oracle: the error's
+/// words and its cause, and no state left.
+#[test]
+fn a_manufacture_past_its_patience_is_stopped_and_said() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let tpm = Tpm::named(temporary.path(), "gw.tpm").expect("a name");
+    let refused = manufactured(&tpm, Life::Fresh, &Glance).expect_err("past its patience");
+    assert!(
+        matches!(&refused, Error::Unended { spent: Some(_), .. }),
+        "{refused:?}"
+    );
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.starts_with(&format!(
+            "{SWTPM_SETUP} did not manufacture {} within its patience, and was stopped",
+            tpm.state().display()
+        )) && said.ends_with("0.0 s passed by the clock"),
+        "{said}"
+    );
+    assert!(!tpm.state().exists(), "a state half made is kept by none");
+    let interrupted = Error::Interrupted {
+        program: SWTPM_SETUP,
+        signal: 15,
+    };
+    assert_eq!(
+        atomos_error::said(&interrupted),
+        format!("{SWTPM_SETUP} was ended, as the launch was asked to end by signal 15")
     );
 }
 

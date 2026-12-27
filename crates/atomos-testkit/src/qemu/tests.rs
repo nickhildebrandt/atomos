@@ -2911,3 +2911,16 @@ mod answers {
         );
     }
 }
+
+/// Requirement: a launch's patience given as a category is held as the
+/// waited program's own time, and the one runner is told the category's
+/// bound as the patience a program ran past. Technique: example, the
+/// test's own process as the waited program. Oracle: the category's
+/// duration.
+#[test]
+fn a_launch_s_patience_by_category_is_told_as_the_category_s_bound() {
+    use atomos_qemu::launch::Patience as _;
+
+    let waiting = crate::timeout::Timeout::Answer.begun(std::process::id());
+    assert_eq!(waiting.within(), crate::timeout::Timeout::Answer.duration());
+}
