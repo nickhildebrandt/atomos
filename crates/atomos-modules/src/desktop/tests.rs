@@ -8,15 +8,17 @@
 //! What the module writes, by itself; what it does to an image is
 //! `tests/desktop.rs`'s.
 
+use std::collections::BTreeMap;
+
 use atomos_desktop_entry::keyfile::{Unwritable, Value};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
-use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
+use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User, Variable};
 
 use super::{
-    BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-    app_unit, clipboard_history_unit, entry_of, environment, font_order, persons_steps, scans_step,
-    session_manager, shell_units, unit, units,
+    BUS, BUS_ADDRESS, FONT_ORDER_BECAUSE, SCHEMAS, SESSION, SESSION_ENVIRONMENT, SHELL_RECOVERY,
+    SOCKET, UNITS, alarms_entry, app_unit, clipboard_history_unit, entry_of, environment,
+    font_order, persons_steps, scans_step, session_manager, shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -381,7 +383,39 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
             })
             .collect::<Vec<_>>()
     );
-    assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
+}
+
+/// Verifies: REQ-SEC-246. Technique: partition -- the session's own
+/// variables, and a variable of the test's. Oracle: `environment.d(5)`'s
+/// `NAME=value` lines, each name the [`Variable`]'s one word, and the
+/// shell parts' units, which are given the same pairs.
+#[test]
+fn the_person_s_environment_names_each_variable_by_its_type_as_the_shell_s_units_do() {
+    let port = match Variable::new("PORT") {
+        Ok(variable) => variable,
+        Err(error) => panic!("{}", atomos_error::said(&error)),
+    };
+    assert_eq!(environment(&[(port, "8080")]), "PORT=8080\n");
+    let written = environment(&SESSION_ENVIRONMENT);
+    assert_eq!(
+        written,
+        format!(
+            "WAYLAND_DISPLAY={SOCKET}\nXDG_SESSION_TYPE=wayland\nGSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
+        )
+    );
+    let read: BTreeMap<&str, &str> = written
+        .lines()
+        .map(|line| line.split_once('=').expect("a pair"))
+        .collect();
+    for part in shell_units("ada", Some(1000)) {
+        let given: BTreeMap<&str, &str> = part
+            .program
+            .environment
+            .iter()
+            .map(|(variable, value)| (variable.word(), value.as_str()))
+            .collect();
+        assert_eq!(given, read, "{}", part.program.name);
+    }
 }
 
 /// Requirement: wherever the Console is carried, its host-spawn
