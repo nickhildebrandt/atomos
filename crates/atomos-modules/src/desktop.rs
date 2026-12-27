@@ -728,9 +728,9 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
 /// the account's share: the session's own, and each service's that a
 /// program of `programs` needs. The alarm service and the broker that wakes
 /// the machine are the Clocks' needs (decision 0138), the realtime grant
-/// the sound server's, the scan service its own program's, and the power
-/// service its own: each laid where the root takes its program, and
-/// nowhere else.
+/// the sound server's, the scan service its own program's, and the login
+/// screen and the power service their own: each laid where the root takes
+/// its program, and nowhere else.
 fn persons_steps(
     person: &str,
     declared: Location,

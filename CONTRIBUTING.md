@@ -2425,14 +2425,15 @@ inherited from the workspace, each by the crate it is:
   store, and does no input or output (decision 0254), so that every crate
   of the PDF engine and the display list the drawing kit shares draw on
   one budget and inherit nothing through it.
-- `atomos-identity` depends on `atomos-config` alone, for the one grammar
-  of names and of a mail address (docs/schema/rules.md), which a
-  person's, a group's, a device's and a role's name are held to as the
-  configuration's are. It decides every act on atomos Identity's
-  directory and does no input or output (decision 0388), so that the
-  Identity server, the management API's preview of an act and the
-  publish of a configuration decide by one code, and a store -- the one
-  in memory, PostgreSQL's -- only keeps what a decision made.
+- `atomos-identity` depends on `atomos-brake` and `atomos-config` alone,
+  for the one grammar of names, kept with the entries named by it, and of
+  a mail address (docs/schema/rules.md), which a person's, a group's, a
+  device's and a role's name are held to as the configuration's are. It
+  decides every act on atomos Identity's directory and does no input or
+  output (decision 0388), so that the Identity server, the management
+  API's preview of an act and the publish of a configuration decide by
+  one code, and a store -- the one in memory, PostgreSQL's -- only keeps
+  what a decision made.
 - `atomos-pdf-syntax` depends on nothing of this project but
   `atomos-budget`, which every decode and table reserves its bytes from
   before it allocates. It reads a PDF file's syntax from bytes it is
@@ -12449,9 +12450,9 @@ grants it. Until then, the rule applies.
 
 **Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
 (§7a rule 17), whose grants the `lint` stage holds, carry exactly these
-entries and no others -- the sixteenth's is one file,
-`atomos-compositor/src/shell/greeter.rs`, and the nineteenth's two
-files come with the blocks that write them -- and more that are test
+entries and no others -- the sixteenth's none since its start of the
+greeter ended (block greeterunit), and the nineteenth's two files come
+with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its

@@ -18,9 +18,10 @@ on 2026-12-22); Kanidm is studied, never copied, and its directory engine
 -- entries of attributes and values -- is not Identity's (decision 0230,
 DDS-011 and DDS-012). Roadmap M6.10 asks for the model: the role
 catalogue, referential integrity, and the names images use for system
-accounts refused. Nothing of Identity was on `develop`, and the draft
-crate layout of the study identitycut (`atomos-identity`, the engine, with
-no input or output) was not either.
+accounts refused. Nothing of Identity was built; [decision
+0280](0280-atomos-identity-written-new-from-the-standards.md) lays out its
+crates, `atomos-identity` the engine with no input or output, and this
+model is that engine's directory.
 
 Three things had no answer written down. Who a role is assigned to: Q-356
 says "a group ... has no right until it is assigned a role", and the owner
