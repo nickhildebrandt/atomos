@@ -33,15 +33,6 @@ msgstr "Diemžēl tas nenostrādāja. Lūdzu, mēģiniet vēlreiz."
 msgid "Login Window"
 msgstr "Ierakstīšanās logs"
 
-msgid "Accessibility"
-msgstr "Pieejamība"
-
-msgid "Large Text"
-msgstr "Liels teksts"
-
-msgid "High Contrast"
-msgstr "Augsts kontrasts"
-
 msgid "Power Off"
 msgstr "Izslēgt"
 

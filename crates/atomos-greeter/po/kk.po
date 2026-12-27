@@ -33,15 +33,6 @@ msgstr "Кешіріңіз, талап сәтсіз. Қайтадан көрің
 msgid "Login Window"
 msgstr "Жүйеге кіру терезесі"
 
-msgid "Accessibility"
-msgstr "Қол жетерлілігі"
-
-msgid "Large Text"
-msgstr "Үлкен мәтін"
-
-msgid "High Contrast"
-msgstr "Жоғары контраст"
-
 msgid "Power Off"
 msgstr "Сөндіру"
 

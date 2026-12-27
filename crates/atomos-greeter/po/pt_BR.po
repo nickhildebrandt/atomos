@@ -33,15 +33,6 @@ msgstr "Desculpe, essa tentativa falhou. Por favor, tente novamente."
 msgid "Login Window"
 msgstr "Janela de início de seção"
 
-msgid "Accessibility"
-msgstr "Acessibilidade"
-
-msgid "Large Text"
-msgstr "Texto grande"
-
-msgid "High Contrast"
-msgstr "Alto contraste"
-
 msgid "Power Off"
 msgstr "Desligar"
 
