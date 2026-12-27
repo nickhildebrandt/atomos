@@ -6,6 +6,8 @@
 # Its addresses on them are the ranges' first hosts.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 networks:
   - network: uplink
@@ -38,6 +40,5 @@ acknowledge:
   - warning: state-in-memory
     digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: a test router; its one client keeps the leases it holds through the router's reset and asks for none again before the test ends
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [private, guests] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [private, guests]

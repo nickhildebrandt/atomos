@@ -10,6 +10,16 @@
 # is recommended.
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
+packages: [foot]
+
+users:
+  - name: display
+    service: true
+
 networks:
   - network: vaduz-lan
     role: provider
@@ -26,20 +36,6 @@ firewall:
     - from: vaduz-lan
       to: vaduz-uplink
 
-users:
-  - name: display
-    service: true
-
-packages: [foot]
-
-kiosk:
-  user: display
-  # A program by its absolute path, in place of `url`.
-  command: [/usr/bin/foot, --fullscreen]
-  # A fact of the program's, written beside `command`: `graphical`, drawn
-  # by a display server, or `text`, alone on the first console, as here.
-  display: text
-
 dyndns:
   # A DNS UPDATE to the zone's primary server, signed with TSIG.
   rfc2136: ns1.example.net
@@ -51,33 +47,26 @@ dyndns:
   # else's NAT. Default: the exposed network's own address.
   address_from: https://checkip.example.net
 
+vault:
+  unlock: hypervisor
+
 pools:
   - name: data
-    # The pool's partition on the disk the installer writes. Required with
-    # `target: vm`, and refused with any other.
-    capacity: 8GiB
     disks: 1
     datasets:
       - name: srv
         path: /srv
+    # The pool's partition on the disk the installer writes. Required with
+    # `target: vm`, and refused with any other.
+    capacity: 8GiB
 
-vault:
-  unlock: hypervisor
-
-# How versions reach the machine, where the project admits an
-# administrator: `reachable_from`, the networks the machine's receiver
-# answers on, where an administrator's `atomos publish` pushes each version
-# over mutual TLS -- the receiver admits a certificate issued for this
-# machine alone. A choice, written on a single machine where the project
-# admits an administrator; recommended: the networks the project runs that
-# the machine is on, but one the internet reaches into or one whose DHCP
-# pool hands an address to any device, until `for: guests` names a network
-# for guests -- here none, as vaduz-lan's pool hands its addresses out.
-# Written empty, no network: versions by an
-# installer stick alone, nothing listening for a push, which weakens the
-# machine and is acknowledged. Refused on a class, which runs no receiver.
-updates:
-  reachable_from: []
+kiosk:
+  user: display
+  # A program by its absolute path, in place of `url`.
+  command: [/usr/bin/foot, --fullscreen]
+  # A fact of the program's, written beside `command`: `graphical`, drawn
+  # by a display server, or `text`, alone on the first console, as here.
+  display: text
 
 acknowledge:
   - warning: dns-without-dnssec
@@ -94,6 +83,17 @@ acknowledge:
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the hypervisor's own backup keeps the branch's virtual disks
 
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share
+# How versions reach the machine, where the project admits an
+# administrator: `reachable_from`, the networks the machine's receiver
+# answers on, where an administrator's `atomos publish` pushes each version
+# over mutual TLS -- the receiver admits a certificate issued for this
+# machine alone. A choice, written on a single machine where the project
+# admits an administrator; recommended: the networks the project runs that
+# the machine is on, but one the internet reaches into or one whose DHCP
+# pool hands an address to any device, until `for: guests` names a network
+# for guests -- here none, as vaduz-lan's pool hands its addresses out.
+# Written empty, no network: versions by an
+# installer stick alone, nothing listening for a push, which weakens the
+# machine and is acknowledged. Refused on a class, which runs no receiver.
+updates:
+  reachable_from: []

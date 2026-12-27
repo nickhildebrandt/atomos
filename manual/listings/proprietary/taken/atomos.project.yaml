@@ -4,11 +4,21 @@
 
 name: studio
 
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Studio
+title: The studio's desk
+language: en
+
 sites:
   - name: studio
     timezone: Europe/Berlin  # the machines' clocks: the zone they stand in
     country: DE  # the radio's rules: channels and power a wireless card may use
     people: 10
+
+machines:
+  - name: desk
+    instances: one
 
 # Whether the images take what is proprietary: processor microcode, the
 # firmware most wireless, graphics and audio hardware needs, and codecs
@@ -17,13 +27,3 @@ sites:
 proprietary: true
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: desk
-    instances: one
-
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
-organisation: Example Studio
-title: The studio's desk
-language: en

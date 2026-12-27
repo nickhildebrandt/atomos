@@ -145,6 +145,10 @@ pub enum Work {
     /// feature tier, or the one [`crate::candidate::TIER`] names, run under
     /// it ([`crate::candidate`]).
     Candidate,
+    /// Every project of the index held to its canonical form by `atomos
+    /// format --verify`, the program built from the tree first
+    /// ([`crate::canonical`]).
+    Canonical,
 }
 
 impl Work {
@@ -364,6 +368,10 @@ impl Job {
                                 home of its own and held to its record, and the feature tier, \
                                 or the one ATOMOS_CANDIDATE_TIER names, run under it"
                 .to_owned(),
+            Work::Canonical => {
+                "atomos built, and atomos format --verify over every project of the index"
+                    .to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -596,6 +604,17 @@ pub const FLAKES_SCOPE: [&str; 6] = [
     "--property=Delegate=yes",
 ];
 
+/// What the job of the canonical form needs: one core, and the memory
+/// to build `atomos` into cargo's own directory, as the documentation's
+/// stage builds it, before it runs over every project of the index.
+pub const CANONICAL: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: false,
+    build: Some(TARGET),
+    alone: false,
+};
+
 /// What cargo is asked for the doc tests: those of every crate of the
 /// workspace, its lock held as it is -- a gate never writes it.
 ///
@@ -727,24 +746,18 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
-        Stage::Contract => {
-            let mut jobs = vec![
-                job(
-                    "legacy",
-                    Work::Legacy { arguments },
-                    need_of(stage, tier, machine),
-                ),
-                job("cryptography", Work::Cryptography, OWN),
-            ];
-            if tier == Tier::Release {
-                jobs.push(job("toolchain", Work::Toolchain, OWN));
-            }
-            jobs.push(job("suites", Work::Suites, OWN));
-            jobs.push(job("obsolete", Work::Obsolete, OWN));
-            jobs
-        }
+        // deps stage before any job starts a program. The rows of
+        // ci/obsolete.tsv, which reads Git and the source alone; and the
+        // configuration's canonical form, by the program built.
+        Stage::Contract => contract_jobs(
+            tier,
+            &job,
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+        ),
         // Beside the script's tests, the lists of compromised passwords
         // built again from their sources (decision 0270): the crate's test
         // built in release and run once, holding the ten million sources'
@@ -802,6 +815,25 @@ fn jobs_of(
             need_of(stage, tier, machine),
         )],
     }
+}
+
+/// The contract stage's jobs in `tier`, each made by `job`, beside the
+/// script's `legacy` one ([`jobs_of`] says what each is).
+fn contract_jobs(
+    tier: Tier,
+    job: &dyn Fn(&'static str, Work, Need) -> Job,
+    legacy: Job,
+) -> Vec<Job> {
+    let mut jobs = vec![legacy, job("cryptography", Work::Cryptography, OWN)];
+    if tier == Tier::Release {
+        jobs.push(job("toolchain", Work::Toolchain, OWN));
+    }
+    jobs.push(job("suites", Work::Suites, OWN));
+    jobs.push(job("obsolete", Work::Obsolete, OWN));
+    // The program a person formats with, run over every project of the
+    // index (decision 0282, S-FORM-1).
+    jobs.push(job("canonical", Work::Canonical, CANONICAL));
+    jobs
 }
 
 /// The plan of what was `asked`, on `machine`, its jobs handed `inputs`.
