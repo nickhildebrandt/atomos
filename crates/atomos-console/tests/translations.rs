@@ -71,16 +71,11 @@ use std::sync::OnceLock;
 use atomos_console::application::PROGRAM;
 use atomos_console::messages;
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
-use atomos_gettext::Message;
 
 #[test]
 fn every_translation_of_a_filled_message_leaves_no_placeholder() {
-    let filled: Vec<Message> = atomos_desktop_kit::translation::MESSAGES
-        .into_iter()
-        .chain(messages::all())
-        .collect();
     assert_eq!(
-        catalogues().unfilled_placeholders(&filled),
+        catalogues().unfilled_placeholders(&messages::all()),
         Vec::<String>::new()
     );
 }

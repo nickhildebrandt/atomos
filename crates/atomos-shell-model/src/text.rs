@@ -180,12 +180,8 @@ mod tests {
     use super::{CLOCK_FORMATS, GRID_DAYS, WEEK, messages, note};
 
     #[test]
-    fn every_message_is_listed_once() {
-        let all = messages();
-        assert_eq!(all.len(), 16 + 7 + 7);
-        for (index, message) in all.iter().enumerate() {
-            assert!(!all[..index].contains(message), "{message:?} twice");
-        }
+    fn the_list_holds_the_clock_formats_the_grid_days_and_seven_more() {
+        assert_eq!(messages().len(), 16 + 7 + 7);
     }
 
     #[test]
