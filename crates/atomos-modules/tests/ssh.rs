@@ -2423,6 +2423,10 @@ fn scored_under(root: &std::path::Path, unit: &str, threshold: u32) -> (bool, St
 /// daemons' oracle holds theirs.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_unit_that_makes_the_key_at_the_ceiling_it_derives() {
     use atomos_modules::systemd::exposure::{Reading, exposure_read};
     let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
@@ -2506,6 +2510,10 @@ fn laid_with_its_ceiling(image: &Rootfs, file: &str, prefix: &str) -> (u32, temp
 /// `systemd-analyze security --offline`, systemd 257's own assessment.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
@@ -2531,6 +2539,10 @@ fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
 /// --offline`, systemd 257's own assessment.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_units_of_the_sealed_host_key_at_the_ceilings_they_say() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     for (unit, file) in [
