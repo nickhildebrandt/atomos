@@ -52,7 +52,6 @@ use std::io::{BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Instant;
 
 use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
@@ -217,16 +216,14 @@ impl<'a> Graph<'a> {
     }
 
     /// What `found` finds in the graph, waited for as the graph changes,
-    /// an answer's timeout at most; where it does not come, why: the
-    /// timeout, or `pw-dump`'s listing that could not be read.
+    /// each change an answer's timeout at most; where it does not come,
+    /// why: the timeout, or `pw-dump`'s listing that could not be read.
     fn within<T>(&mut self, found: impl Fn(&Self) -> Option<T>) -> Result<T, String> {
-        let deadline = Instant::now() + Timeout::Answer.duration();
         loop {
             if let Some(found) = found(self) {
                 return Ok(found);
             }
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.listings.recv_timeout(left) {
+            match atomos_testkit::waited::received(&self.listings, Timeout::Answer) {
                 Ok(Ok(listing)) => self.take(&listing),
                 Ok(Err(why)) => return Err(format!("pw-dump's listing unread: {why}")),
                 Err(ended) => return Err(atomos_error::said(&ended)),
@@ -388,8 +385,7 @@ impl std::fmt::Display for Graph<'_> {
 
 impl Drop for Graph<'_> {
     fn drop(&mut self) {
-        let _ = self.follower.kill();
-        let _ = self.follower.wait();
+        atomos_testkit::run::stopped(&mut self.follower);
     }
 }
 
@@ -495,8 +491,7 @@ impl PwCli {
 
 impl Drop for PwCli {
     fn drop(&mut self) {
-        let _ = self.cli.kill();
-        let _ = self.cli.wait();
+        atomos_testkit::run::stopped(&mut self.cli);
     }
 }
 
