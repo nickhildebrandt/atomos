@@ -82,8 +82,9 @@ const RUNTIME: &str = "run/atomos-hotplug";
 /// which `listen` opens, systemd told it is up on `notify`, the socket it
 /// named (`NOTIFY_SOCKET`). Its exit status: 2 where the words are none of
 /// these, said with its usage; 1 where the announcements cannot be
-/// listened to, where the service returned -- it does only where it cannot
-/// go on -- or where a switch refused to open; 0 where every gate opened.
+/// listened to or the running kernel's release cannot be read, where the
+/// service returned -- it does only where it cannot go on -- or where a
+/// switch refused to open; 0 where every gate opened.
 pub fn started<A: Announcements>(
     words: &[&str],
     root: &Path,
@@ -113,18 +114,66 @@ pub fn started<A: Announcements>(
             return 1;
         }
     };
-    let release =
-        std::fs::read_to_string(root.join("proc/sys/kernel/osrelease")).unwrap_or_default();
+    let release = match running_release(root) {
+        Ok(release) => release,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!(
+                    "the kernel's modules and their tables cannot be found, so no driver is loaded \
+                     for a device plugged in -- the release is the running kernel's own word, which \
+                     nothing here can mend, a defect of the machine's to report: {}",
+                    said(&error)
+                ),
+            );
+            return 1;
+        }
+    };
     let places = Places {
         sys,
         runtime,
-        modules: root.join(MODULES).join(release.trim()),
+        modules: root.join(MODULES).join(release),
         bus: system_bus(root),
     };
     // Nobody to tell where systemd did not start it.
     let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
     serve(&places, seat, &announcements, &mut ready, journal);
     1
+}
+
+/// Why the running kernel's release is not known.
+#[derive(Debug, thiserror::Error)]
+enum Unreleased {
+    /// The kernel's file could not be read.
+    #[error("the running kernel's release could not be read from {}", path.display())]
+    Unread {
+        /// `proc/sys/kernel/osrelease` below the root.
+        path: PathBuf,
+        /// What reading it failed with.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file holds no release.
+    #[error("the running kernel's release in {} is empty", path.display())]
+    Empty {
+        /// `proc/sys/kernel/osrelease` below the root.
+        path: PathBuf,
+    },
+}
+
+/// The running kernel's release, as the kernel says it below `root`
+/// (`proc/sys/kernel/osrelease`): the name of its modules' directory.
+fn running_release(root: &Path) -> Result<String, Unreleased> {
+    let path = root.join("proc/sys/kernel/osrelease");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(source) => return Err(Unreleased::Unread { path, source }),
+    };
+    match text.trim() {
+        "" => Err(Unreleased::Empty { path }),
+        release => Ok(release.to_owned()),
+    }
 }
 
 /// The system bus's address on the machine whose root is `root`: its
@@ -148,16 +197,16 @@ pub fn serve(
     ready: &mut dyn FnMut(),
     journal: &mut dyn Write,
 ) {
-    let families = Families::read(&places.modules).unwrap_or_else(|unformed| {
+    let families = Families::read(&places.modules).unwrap_or_else(|error| {
         say(
             journal,
             Priority::Warning,
             format_args!(
-                "the kernel's tables of its modules in {} are not of their form, so no driver \
-                 counts as one of a family, and a keyboard, mouse or screen new while the \
-                 person is away is held: {}",
+                "the kernel's tables of its modules in {} are not read, so no driver counts as \
+                 one of a family, and a keyboard, mouse or screen new while the person is away \
+                 is held: {}",
                 places.modules.display(),
-                said(&unformed)
+                said(&error)
             ),
         );
         Families::default()

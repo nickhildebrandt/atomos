@@ -108,9 +108,7 @@ use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
-use self::security_modules::{
-    APPARMOR_RESTRICTS, confine_the_programs, refusers, restricted_by_apparmor,
-};
+use self::security_modules::{confine_the_programs, refusing_namespaces};
 use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 
 pub use error::Error;
@@ -2687,35 +2685,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
                 said(&unready)
             );
         }
-        for (switch, means) in [
-            (
-                "/proc/sys/kernel/unprivileged_userns_clone",
-                "unprivileged user namespaces are turned off",
-            ),
-            (
-                "/proc/sys/user/max_user_namespaces",
-                "no user namespaces may be made",
-            ),
-        ] {
-            if std::fs::read_to_string(switch).is_ok_and(|value| value.trim() == "0") {
-                return Err(refused(Error::Unavailable {
-                    why: format!(
-                        "{switch} is 0: {means}, and the sandbox is one. It is a setting of the \
-                         build machine's kernel (sysctl)"
-                    ),
-                }));
-            }
-        }
-        let read = |path: &str| std::fs::read_to_string(path).ok();
-        if let Some(why) = restricted_by_apparmor(
-            read(APPARMOR_RESTRICTS).as_deref(),
-            read("/proc/self/attr/apparmor/current")
-                .or_else(|| read("/proc/self/attr/current"))
-                .as_deref(),
-        ) {
-            return Err(refused(Error::Unavailable { why }));
-        }
-        Ok(())
+        security_modules::refused_at_the_start(Path::new("/")).map_err(refused)
     }
 }
 
@@ -2753,22 +2723,6 @@ fn denied(error: atomos_syscall_process::Errno) -> String {
     } else {
         String::new()
     }
-}
-
-/// What on this machine may be refusing a user namespace, said where making
-/// one failed: what the kernel and its security modules make of it here.
-fn refusing_namespaces() -> String {
-    let read = |path: &str| std::fs::read_to_string(path).ok();
-    refusers(
-        read("/sys/fs/selinux/enforce").as_deref(),
-        read("/proc/self/attr/apparmor/current")
-            .or_else(|| read("/proc/self/attr/current"))
-            .as_deref(),
-        ["/.dockerenv", "/run/.containerenv"]
-            .iter()
-            .any(|marker| Path::new(marker).exists()),
-        Path::new(APPARMOR_RESTRICTS).exists(),
-    )
 }
 
 #[cfg(test)]

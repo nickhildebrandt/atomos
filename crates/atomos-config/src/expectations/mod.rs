@@ -672,6 +672,22 @@ pub enum Check {
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
     /// ingress program have no process left (decision 0086).
     IngressPrivilegeUnheld,
+    /// One of the services that look after the pool `pool` -- its scrub,
+    /// its trim, the check of its devices' health, the watch of its room
+    /// -- run to its end, `service`, where the pool is imported, and ended
+    /// well: started once in an asking as systemd's job model runs it --
+    /// never a second start while a job of it is queued or running, its
+    /// end systemd's `JobRemoved`, how its run ended its `Result` and
+    /// `ExecMainStatus` -- every ask after within that asking answered from
+    /// that run (roadmap M19.47), so that a claim asked again while it
+    /// fails never meets systemd's start limit and fails for its own
+    /// reason.
+    PoolServiceRuns {
+        /// The pool, which is to be imported.
+        pool: String,
+        /// The oneshot service, `atomos-<what>-<pool>.service`.
+        service: String,
+    },
     /// The reader of the machine's hardware, `unit`, started again -- a
     /// oneshot, which ends before it is asked -- ends well, and its record
     /// at `record` is what the same reader reads of the machine outside the

@@ -874,6 +874,7 @@ fn check(check: &Check) -> Vec<String> {
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::PoolServiceRuns { pool, service } => two("pool-service-runs", pool, service),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),
         Check::DhcpFloodWithstood { network, flood } => {

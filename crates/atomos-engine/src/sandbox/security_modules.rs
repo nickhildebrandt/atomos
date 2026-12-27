@@ -6,17 +6,190 @@
 //! where to look, and the `AppArmor` profile a build's programs are put under
 //! where atomos runs under its own.
 
+use std::fmt::Write as _;
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_syscall_process::Errno;
 
 use super::Error;
+
+/// What the kernel's file at `path` holds, or none where the kernel has no
+/// such file (`ENOENT`): a switch of a kernel built without it, a security
+/// module's directory of one it was built without. Any other failure is
+/// the error, never taken for an absent file.
+///
+/// # Errors
+///
+/// What reading the file failed with, but `ENOENT`.
+pub(super) fn present(path: &Path) -> Result<Option<String>, std::io::Error> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// This thread's `AppArmor` label as `current` (its `attr/apparmor/current`)
+/// says it, or none where the kernel runs no `AppArmor`: the file absent, a
+/// kernel built without it, or the kernel's `EINVAL` for it, its answer
+/// where `AppArmor` is built in but not among the security modules it runs
+/// (`security_getprocattr`, no module to answer). Any other failure is the
+/// error: a label that cannot be read is never taken for `unconfined`.
+///
+/// # Errors
+///
+/// What reading the label failed with, but those two answers.
+pub(super) fn label(current: &Path) -> Result<Option<String>, std::io::Error> {
+    without_apparmor(present(current))
+}
+
+/// A label's read, `read`, with the kernel's `EINVAL` taken for no
+/// `AppArmor` ([`label`]).
+fn without_apparmor(
+    read: Result<Option<String>, std::io::Error>,
+) -> Result<Option<String>, std::io::Error> {
+    match read {
+        Err(error) if Errno::from_io_error(&error) == Some(Errno::INVAL) => Ok(None),
+        read => read,
+    }
+}
+
+/// What a refusal for a file of the kernel's that could not be read adds:
+/// what the person can do about it (§6, "every refusal says what can be
+/// done").
+const UNREAD: &str = ", and the sandbox starts nothing it cannot judge: atomos reads it \
+     from /proc as the kernel mounts it, which has to be readable to the user running atomos -- \
+     no hidepid=, no security module refusing it";
+
+/// This thread's `AppArmor` label read from `current`, or the sandbox
+/// refused, saying where it could not be read and why.
+fn label_or_refused(current: &Path) -> Result<Option<String>, Error> {
+    label(current).map_err(|error| {
+        super::unavailable(
+            format_args!(
+                "atomos's AppArmor label could not be read from {}, and what it may run under \
+                 its profile is decided by it{UNREAD}",
+                current.display()
+            ),
+            &error,
+        )
+    })
+}
+
+/// What the kernel and its security modules say before the sandbox starts
+/// anything, each file read under `root` -- the machine's `/`, or a
+/// test's: a kernel switch that turns unprivileged user namespaces off, or
+/// `AppArmor`'s restriction of an unconfined atomos, refuses it, saying
+/// what to do; and so does a file of theirs that could not be read.
+pub(super) fn refused_at_the_start(root: &Path) -> Result<(), Error> {
+    let under = |path: &str| root.join(path.trim_start_matches('/'));
+    for (switch, means) in [
+        (
+            "/proc/sys/kernel/unprivileged_userns_clone",
+            "unprivileged user namespaces are turned off",
+        ),
+        (
+            "/proc/sys/user/max_user_namespaces",
+            "no user namespaces may be made",
+        ),
+    ] {
+        let value = present(&under(switch)).map_err(|error| {
+            super::unavailable(
+                format_args!("the kernel's switch {switch} could not be read{UNREAD}"),
+                &error,
+            )
+        })?;
+        if value.is_some_and(|value| value.trim() == "0") {
+            return Err(Error::Unavailable {
+                why: format!(
+                    "{switch} is 0: {means}, and the sandbox is one. It is a setting of the build \
+                     machine's kernel (sysctl)"
+                ),
+            });
+        }
+    }
+    let switch = present(&under(APPARMOR_RESTRICTS)).map_err(|error| {
+        super::unavailable(
+            format_args!("AppArmor's switch {APPARMOR_RESTRICTS} could not be read{UNREAD}"),
+            &error,
+        )
+    })?;
+    let label = own_label_in(root).map_err(|error| {
+        super::unavailable(
+            format_args!("atomos's own AppArmor label could not be read{UNREAD}"),
+            &error,
+        )
+    })?;
+    match restricted_by_apparmor(switch.as_deref(), label.as_deref()) {
+        Some(why) => Err(Error::Unavailable { why }),
+        None => Ok(()),
+    }
+}
+
+/// This process's own label, read under `root` -- the machine's `/`, or
+/// a test's: `AppArmor`'s, or, on a kernel older than the security
+/// modules' own directories (Linux 5.8), the one `attr/current` gives,
+/// whichever module answers there ([`label`]).
+fn own_label_in(root: &Path) -> Result<Option<String>, std::io::Error> {
+    match label(&root.join("proc/self/attr/apparmor/current"))? {
+        Some(label) => Ok(Some(label)),
+        None => label(&root.join("proc/self/attr/current")),
+    }
+}
+
+/// What on this machine may be refusing a user namespace, said where making
+/// one failed: what the kernel and its security modules make of it here --
+/// and a file that says it that could not be read, said as such.
+pub(super) fn refusing_namespaces() -> String {
+    refusing_namespaces_in(Path::new("/"))
+}
+
+/// [`refusing_namespaces`], each file read under `root`: the machine's
+/// `/`, or a test's.
+fn refusing_namespaces_in(root: &Path) -> String {
+    let under = |path: &str| root.join(path.trim_start_matches('/'));
+    let mut unread = String::new();
+    let mut known = |what: &str, answer: Result<Option<String>, std::io::Error>| {
+        answer.unwrap_or_else(|error| {
+            let _ = write!(unread, "; {what} could not be read: {}", said(&error));
+            None
+        })
+    };
+    let enforcing = known(
+        "SELinux's /sys/fs/selinux/enforce",
+        present(&under("/sys/fs/selinux/enforce")),
+    );
+    let label = known("this process's own label", own_label_in(root));
+    let mut found = |path: &str| {
+        under(path).try_exists().unwrap_or_else(|error| {
+            let _ = write!(
+                unread,
+                "; whether {path} exists could not be read: {}",
+                said(&error)
+            );
+            false
+        })
+    };
+    let container = ["/.dockerenv", "/run/.containerenv"]
+        .into_iter()
+        .any(&mut found);
+    let restricting = found(APPARMOR_RESTRICTS);
+    let mut causes = refusers(
+        enforcing.as_deref(),
+        label.as_deref(),
+        container,
+        restricting,
+    );
+    causes.push_str(&unread);
+    causes
+}
 
 /// The causes worth naming, given whether `SELinux` enforces, this process's
 /// own label, whether it runs in a container and whether the kernel has
 /// Ubuntu's switch: the usual one first, then those this machine makes
 /// possible, each with where to look.
-pub(super) fn refusers(
+fn refusers(
     enforcing: Option<&str>,
     label: Option<&str>,
     container: bool,
@@ -56,8 +229,7 @@ pub(super) fn refusers(
 /// Ubuntu's switch (on by default from 23.10): an unconfined
 /// program may make a user namespace, but `AppArmor` takes every capability in
 /// it away unless the program's own profile allows it with `userns`.
-pub(super) const APPARMOR_RESTRICTS: &str =
-    "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+const APPARMOR_RESTRICTS: &str = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
 
 /// Where the profile atomos ships attaches to atomos, said as its readers
 /// install it: the places root alone writes, and no others.
@@ -70,7 +242,7 @@ const INSTALLED: &str = "/usr/local/bin/atomos, /usr/bin/atomos or /usr/lib/atom
 /// profile atomos ships does exactly that -- and is let through; one that is
 /// unconfined, or already in the profile Ubuntu moves such processes into, is
 /// refused before anything starts, with the supported way out.
-pub(super) fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<String> {
+fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<String> {
     if switch.map(str::trim) != Some("1") {
         return None;
     }
@@ -104,11 +276,16 @@ const SANDBOX: &str = "atomos//sandbox";
 /// `AppArmor` lets a process under it move only into what confines it as much
 /// again. Every child it forks inherits the request. Elsewhere nothing is
 /// asked: unconfined, or under a profile of somebody else's, the programs
-/// are what this thread is. Under `atomos` itself, the profile shipped
+/// are what this thread is, and where the kernel runs no `AppArmor`
+/// ([`label`]). Under `atomos` itself, the profile shipped
 /// before the sandbox had one of its own, the build is refused, saying how
 /// to install the current one, as it is where the request cannot be made.
+/// A label that cannot be read refuses the build: whether to stack is
+/// decided by it.
 pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
-    let label = std::fs::read_to_string(current).unwrap_or_default();
+    let Some(label) = label_or_refused(current)? else {
+        return Ok(());
+    };
     let profile = profile_of(&label);
     let older = |why: String| Error::Unavailable {
         why: format!(
@@ -138,10 +315,17 @@ pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Er
 /// the arguments they choose; and what this program starts under that
 /// profile before the sandbox stacks [`SANDBOXED`] on it holds the user
 /// namespace. So nothing but the inside runs under it: the command line asks
-/// first, before it reads its arguments (REQ-SEC-11).
+/// first, before it reads its arguments (REQ-SEC-11). A label that cannot be
+/// read is refused too, for anything but the inside: it may be the
+/// sandbox's.
 pub(super) fn only_the_inside(current: &Path, inside: bool) -> Result<(), Error> {
-    let label = std::fs::read_to_string(current).unwrap_or_default();
-    if inside || profile_of(&label) != SANDBOX {
+    if inside {
+        return Ok(());
+    }
+    let Some(label) = label_or_refused(current)? else {
+        return Ok(());
+    };
+    if profile_of(&label) != SANDBOX {
         return Ok(());
     }
     Err(Error::Unavailable {
@@ -171,7 +355,11 @@ fn trimmed(label: &str) -> &str {
 mod tests {
     use atomos_error::said;
 
-    use super::{confine_the_programs, only_the_inside, refusers, restricted_by_apparmor};
+    use super::{
+        APPARMOR_RESTRICTS, confine_the_programs, label, only_the_inside, own_label_in,
+        refused_at_the_start, refusers, refusing_namespaces_in, restricted_by_apparmor,
+        without_apparmor,
+    };
 
     #[test]
     fn under_the_sandbox_s_profile_atomos_runs_nothing_but_the_inside() {
@@ -206,6 +394,20 @@ mod tests {
         }
         // No label to read -- no AppArmor -- is no refusal.
         only_the_inside(&temporary.path().join("none"), false).expect("no AppArmor");
+        // A label that cannot be read may be the sandbox's: refused, said
+        // with where and why; the inside itself is not asked.
+        let unreadable = temporary.path().join("unreadable");
+        std::fs::create_dir(&unreadable).expect("a directory where the label is");
+        let said = said(&only_the_inside(&unreadable, false).expect_err("refused"));
+        assert!(
+            said.contains(&format!(
+                "atomos's AppArmor label could not be read from {}",
+                unreadable.display()
+            )),
+            "{said}"
+        );
+        assert!(said.contains("Is a directory"), "{said}");
+        only_the_inside(&unreadable, true).expect("the inside");
         // And as this process asks it, unconfined where the tests run.
         super::super::only_the_inside_under_its_profile(false).expect("not under the profile");
     }
@@ -236,6 +438,23 @@ mod tests {
         }
         // No label to read is no confinement.
         confine_the_programs(&dir.join("none"), &exec).expect("unconfined");
+        // A label that cannot be read refuses the build, said with where
+        // and why, and nothing is asked: it may be the sandbox's, whose
+        // programs would then run under it unstacked.
+        let _ = std::fs::remove_file(&exec);
+        let unreadable = dir.join("unreadable");
+        std::fs::create_dir(&unreadable).expect("a directory where the label is");
+        let said = said(&confine_the_programs(&unreadable, &exec).expect_err("refused"));
+        assert!(
+            said.starts_with(&format!(
+                "the sandbox could not be set up: atomos's AppArmor label could not be read \
+                 from {}",
+                unreadable.display()
+            )),
+            "{said}"
+        );
+        assert!(said.contains("Is a directory"), "{said}");
+        assert!(!exec.exists());
         // A profile that cannot be changed to refuses the build, with the way.
         std::fs::write(&current, "atomos//sandbox (enforce)\n").expect("a label");
         let said = confine_the_programs(&current, &dir.join("no/such/exec"))
@@ -291,6 +510,56 @@ mod tests {
         assert_eq!(named.len(), 2, "{named:#?}");
     }
 
+    /// Verifies: REQ-SEC-11. Technique: partition (the read's answers).
+    /// Oracle: specification -- the kernel's own answers for no `AppArmor`,
+    /// `ENOENT` where it is not built in and `EINVAL` where it is not active
+    /// (`security_getprocattr`'s default), and a label otherwise. A security
+    /// invariant (class S): a label not read is never taken for
+    /// `unconfined`, since what the sandbox runs and stacks is decided by it.
+    #[test]
+    fn only_the_kernel_s_answers_for_no_apparmor_are_taken_for_none() {
+        use std::io::{Error, ErrorKind};
+
+        let errno =
+            |errno: atomos_syscall_process::Errno| Error::from_raw_os_error(errno.raw_os_error());
+        let read = |text: &str| Ok(Some(text.to_owned()));
+        assert_eq!(
+            without_apparmor(read("unconfined\n")).expect("a label"),
+            Some("unconfined\n".to_owned())
+        );
+        assert_eq!(without_apparmor(Ok(None)).expect("absent"), None);
+        assert_eq!(
+            without_apparmor(Err(errno(atomos_syscall_process::Errno::INVAL))).expect("not active"),
+            None
+        );
+        for refused in [
+            atomos_syscall_process::Errno::ACCESS,
+            atomos_syscall_process::Errno::PERM,
+            atomos_syscall_process::Errno::IO,
+            atomos_syscall_process::Errno::NOMEM,
+        ] {
+            let error = without_apparmor(Err(errno(refused))).expect_err("an error");
+            assert_eq!(error.raw_os_error(), Some(refused.raw_os_error()));
+        }
+        // And as the file answers: absent, a label, and a directory where
+        // it is, which no kernel answers for no AppArmor.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-label-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        assert_eq!(label(&temporary.path().join("none")).expect("absent"), None);
+        let current = temporary.path().join("current");
+        std::fs::write(&current, "atomos (enforce)\n").expect("a label");
+        assert_eq!(
+            label(&current).expect("read").as_deref(),
+            Some("atomos (enforce)\n")
+        );
+        assert_eq!(
+            label(temporary.path()).expect_err("a directory").kind(),
+            ErrorKind::IsADirectory
+        );
+    }
+
     #[test]
     fn a_namespace_refused_names_what_on_this_machine_may_refuse_it() {
         let plain = refusers(None, Some("unconfined\n"), false, false);
@@ -323,6 +592,127 @@ mod tests {
         assert_eq!(
             super::super::denied(atomos_syscall_process::Errno::NOENT),
             ""
+        );
+    }
+
+    /// Verifies: REQ-SEC-11. Technique: partition, fault-injection. Oracle: specification.
+    /// What may refuse a user namespace, read under a root of the test's
+    /// own: a label only the older `attr/current` holds is read there, and
+    /// every file that could not be read -- the `SELinux` switch a directory,
+    /// a container's marker and `AppArmor`'s switch under a file -- is named
+    /// with why, never taken for absent.
+    #[test]
+    fn what_may_refuse_a_namespace_names_each_file_it_could_not_read() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-refusers-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        std::fs::create_dir_all(root.join("sys/fs/selinux/enforce")).expect("a directory");
+        std::fs::create_dir_all(root.join("proc/self/attr")).expect("attr");
+        std::fs::write(
+            root.join("proc/self/attr/current"),
+            "snap.thing (enforce)\n",
+        )
+        .expect("a label");
+        std::fs::write(root.join("run"), "").expect("a file where /run is");
+        std::fs::write(root.join("proc/sys"), "").expect("a file where /proc/sys is");
+        assert_eq!(
+            own_label_in(root).expect("read").as_deref(),
+            Some("snap.thing (enforce)\n")
+        );
+        let said = refusing_namespaces_in(root);
+        assert!(
+            said.contains("this process runs under the AppArmor profile snap.thing"),
+            "{said}"
+        );
+        for unread in [
+            "; SELinux's /sys/fs/selinux/enforce could not be read: ",
+            "; whether /run/.containerenv exists could not be read: ",
+            "; whether /proc/sys/kernel/apparmor_restrict_unprivileged_userns exists could not \
+             be read: ",
+        ] {
+            assert!(said.contains(unread), "{unread}: {said}");
+        }
+        // Read whole, nothing is said unread.
+        let whole = refusing_namespaces_in(&root.join("nowhere"));
+        assert!(!whole.contains("could not be read"), "{whole}");
+    }
+
+    /// Verifies: REQ-SEC-11. Technique: partition, fault-injection. Oracle: specification.
+    /// What the kernel says before the sandbox starts, read under a root of
+    /// the test's own: nothing to say; each switch of the kernel's at 0;
+    /// `AppArmor`'s restriction of an unconfined atomos; and each of the
+    /// files that could not be read -- each refused, naming what and what
+    /// to do, a file unread never taken for absent.
+    #[test]
+    fn the_start_is_refused_by_a_switch_off_or_a_file_that_could_not_be_read() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-start-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        refused_at_the_start(root).expect("nothing to say");
+        let refused =
+            |root: &std::path::Path| said(&refused_at_the_start(root).expect_err("refused"));
+        for switch in [
+            "proc/sys/kernel/unprivileged_userns_clone",
+            "proc/sys/user/max_user_namespaces",
+        ] {
+            let path = root.join(switch);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("its directory");
+            std::fs::write(&path, "0\n").expect("off");
+            let said = refused(root);
+            assert!(
+                said.starts_with(&format!(
+                    "the sandbox could not be set up: /{switch} is 0: "
+                )),
+                "{said}"
+            );
+            std::fs::remove_file(&path).expect("removed");
+            std::fs::create_dir(&path).expect("a directory where the switch is");
+            let said = refused(root);
+            assert!(
+                said.starts_with(&format!(
+                    "the sandbox could not be set up: the kernel's switch /{switch} could not be \
+                     read, and the sandbox starts \
+                     nothing it cannot judge: "
+                )),
+                "{said}"
+            );
+            assert!(said.ends_with("Is a directory (os error 21)"), "{said}");
+            std::fs::remove_dir(&path).expect("removed");
+        }
+        let restricts = root.join(APPARMOR_RESTRICTS.trim_start_matches('/'));
+        std::fs::create_dir(&restricts).expect("a directory where AppArmor's switch is");
+        assert!(
+            refused(root).starts_with(&format!(
+                "the sandbox could not be set up: AppArmor's switch {APPARMOR_RESTRICTS} could \
+                 not be read"
+            )),
+            "{}",
+            refused(root)
+        );
+        std::fs::remove_dir(&restricts).expect("removed");
+        let current = root.join("proc/self/attr/apparmor/current");
+        std::fs::create_dir_all(&current).expect("a directory where the label is");
+        assert!(
+            refused(root).starts_with(
+                "the sandbox could not be set up: atomos's own AppArmor label could not be read"
+            ),
+            "{}",
+            refused(root)
+        );
+        // Restricted, and atomos unconfined: refused with the way.
+        std::fs::remove_dir(&current).expect("removed");
+        std::fs::write(&current, "unconfined\n").expect("a label");
+        std::fs::write(&restricts, "1\n").expect("restricted");
+        assert_eq!(
+            refused(root),
+            format!(
+                "the sandbox could not be set up: {}",
+                restricted_by_apparmor(Some("1\n"), Some("unconfined\n")).expect("restricted")
+            )
         );
     }
 

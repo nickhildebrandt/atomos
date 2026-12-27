@@ -53,8 +53,8 @@ pub(crate) enum Failed {
     #[error("systemd's manager did not answer")]
     Manager(#[from] Error),
     /// A start job's end was not said in time.
-    #[error("the start job's end was not said within {PATIENCE:?}")]
-    Unended,
+    #[error("the start job's end was not said within {0:?}")]
+    Unended(Duration),
     /// A start job ended otherwise than `done`.
     #[error("the start job ended as {0}")]
     Job(String),
@@ -205,17 +205,68 @@ fn shown<T: Display>(
 
 /// The unit `name` started, and its start job waited for to its end.
 fn started(bus: &mut Connection, name: &str) -> Result<Vec<String>, Failed> {
+    let removed = start_ended(bus, name, PATIENCE)?;
+    if !removed.done() {
+        return Err(Failed::Job(removed.result));
+    }
+    Ok(vec![format!("Job={}", removed.result)])
+}
+
+/// The unit `name` started on the manager on `bus` and its job's end,
+/// as `JobRemoved` says it, waited for within `patience`: subscribed and
+/// matched before `StartUnit`, so that an end that comes at once is not
+/// missed, and the end taken from the manager's own name alone.
+fn start_ended(
+    bus: &mut Connection,
+    name: &str,
+    patience: Duration,
+) -> Result<manager::JobRemoved, Failed> {
     bus.add_match(&manager::jobs_removed()?, PATIENCE)
         .map_err(Failed::Bus)?;
     manager::subscribe()?.on(bus, PATIENCE)?;
     let owner = manager::owner()?.on(bus, PATIENCE)?.to_string();
     let job = manager::start_unit(name, Mode::Replace)?.on(bus, PATIENCE)?;
-    let removed = manager::ended(bus, &job, &owner, PATIENCE, &mut VecDeque::new())?
-        .ok_or(Failed::Unended)?;
-    if !removed.done() {
-        return Err(Failed::Job(removed.result));
+    manager::ended(bus, &job, &owner, patience, &mut VecDeque::new())?
+        .ok_or(Failed::Unended(patience))
+}
+
+/// How a service's run ended: its job's end, as `JobRemoved` says it, and
+/// the service's own word on its run after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Run {
+    /// How its job ended: `done`, `failed`, `canceled`, ...
+    pub(crate) job: String,
+    /// The service's `Result`: `success`, `exit-code`, `start-limit-hit`,
+    /// ...
+    pub(crate) result: String,
+    /// The status its main process last ended with (`ExecMainStatus`).
+    pub(crate) status: i32,
+}
+
+impl Run {
+    /// Whether it ran to its end and ended well: its job `done` and its
+    /// result `success`.
+    pub(crate) fn succeeded(&self) -> bool {
+        self.job == "done" && self.result == "success"
     }
-    Ok(vec![format!("Job={}", removed.result)])
+}
+
+/// The service `name` run on the manager on the bus at `address`, as
+/// systemd runs jobs: `StartUnit`, which joins a start job of the unit that
+/// is queued or running rather than starting it a second time; its job's
+/// end waited for within `patience` (`JobRemoved`); and the service's
+/// `Result` and `ExecMainStatus` read after it.
+pub(crate) fn run(address: &str, name: &str, patience: Duration) -> Result<Run, Failed> {
+    let mut bus = Connection::open(address, PATIENCE).map_err(Failed::Bus)?;
+    let removed = start_ended(&mut bus, name, patience)?;
+    let path = manager::unit(name)?.on(&mut bus, PATIENCE)?;
+    Ok(Run {
+        job: removed.result,
+        result: service::RESULT.of(&path)?.on(&mut bus, PATIENCE)?,
+        status: service::EXEC_MAIN_STATUS
+            .of(&path)?
+            .on(&mut bus, PATIENCE)?,
+    })
 }
 
 /// The unit `name`'s freezer state, `FreezerState=`.
@@ -323,8 +374,13 @@ mod tests {
             )]),
             ("Get", _) => {
                 let property = body.get(1).and_then(Value::string).unwrap_or_default();
+                let failing = call
+                    .path()
+                    .is_some_and(|path| *path == *UnitPath::of("failing.service").as_ref());
                 reply(vec![variant(match property {
                     "MainPID" => Value::Uint32(41),
+                    "ExecMainStatus" => Value::Int32(i32::from(failing)),
+                    "Result" if failing => "exit-code".into(),
                     "ControlGroup" => "/system.slice/a.service".into(),
                     "NextElapseUSecRealtime" => Value::Uint64(1_798_091_772_141_355),
                     "LastTriggerUSec" => Value::Uint64(0),
@@ -502,6 +558,34 @@ mod tests {
                 format!("Object={}", UnitPath::of("a.service")),
             ]
         );
+    }
+
+    /// Verifies: REQ-TEST-860. Technique: partition. Oracle: specification.
+    /// A run that ended well, one that failed, a start refused: systemd's
+    /// job model, the job's end as `JobRemoved` says it, the service's `Result` and
+    /// `ExecMainStatus` after it.
+    #[test]
+    fn a_run_is_its_job_s_end_and_the_service_s_own_word_on_it() {
+        let bus = played();
+        let patience = super::PATIENCE;
+        let run = super::run(bus.address(), "a.service", patience).expect("run");
+        assert_eq!(
+            (run.job.as_str(), run.result.as_str(), run.status),
+            ("done", "success", 0)
+        );
+        assert!(run.succeeded());
+        let run = super::run(bus.address(), "failing.service", patience).expect("run");
+        assert_eq!(
+            (run.job.as_str(), run.result.as_str(), run.status),
+            ("failed", "exit-code", 1)
+        );
+        assert!(!run.succeeded());
+        assert!(matches!(
+            super::run(bus.address(), "denied.service", patience),
+            Err(Failed::Manager(
+                atomos_systemd_client::Error::AccessDenied { .. }
+            ))
+        ));
     }
 
     #[test]

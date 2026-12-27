@@ -906,20 +906,13 @@ fn timer_active(name: &str, what: &str) -> Check {
 }
 
 /// A pool's service of atomos's started, and run to its end -- where the
-/// pool is imported at all: without it the start would fail at once, at
-/// every question of a daemon that asks again until the machine settles, for
-/// an answer that is no then as now.
+/// pool is imported at all: without it the start would fail at once, for an
+/// answer that is no then as now -- once in an asking, as systemd runs jobs
+/// ([`Check::PoolServiceRuns`], roadmap M19.47).
 fn service_runs(name: &str, what: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "zpool list -H -o name {} >/dev/null 2>&1 && systemctl start {}",
-                quoted(name),
-                quoted(&format!("atomos-{what}-{name}.service"))
-            ),
-        ],
+    Check::PoolServiceRuns {
+        pool: name.to_owned(),
+        service: format!("atomos-{what}-{name}.service"),
     }
 }
 

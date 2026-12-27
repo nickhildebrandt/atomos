@@ -1120,13 +1120,16 @@ fn logged(tpm: &Tpm) -> std::fs::File {
 /// `tpm`, a machine's own: manufactured the first time ([`manufactured`])
 /// and kept there, as the machine's disk is, for its next start, and
 /// `swtpm` started on it, on the socket bound for it. What it says goes to
-/// its log, not to the test's output. It ends with the connection, and is
-/// killed with the machine where it did not.
+/// its log, not to the test's output, and every command it is given to
+/// [`Tpm::commands`], for a test to ask what the machine gave its TPM. It
+/// ends with the connection, and is killed with the machine where it did
+/// not.
 fn emulated(tpm: &Tpm) -> Child {
     manufacture(tpm);
     let listening = tpm.listening().expect("a writable workspace");
     crate::run::cleared(SWTPM)
         .args(tpm.emulator())
+        .args(tpm.recording())
         .current_dir(tpm.directory())
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
         .stdout(Stdio::null())

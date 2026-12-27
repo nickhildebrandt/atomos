@@ -1035,15 +1035,14 @@ impl Modules {
     /// USB devices the search admits (decision 0310); a table the kernel
     /// does not have matches nothing.
     pub(crate) fn families(&self) -> Families {
-        Families::read(&self.directory).unwrap_or_else(|unformed| {
+        Families::read(&self.directory).unwrap_or_else(|error| {
             crate::say(
                 atomos_journal::Priority::Warning,
                 &format!(
-                    "atomos-init: the kernel's tables of its modules in {} are not of their \
-                     form, so no USB disk, hub or keyboard is admitted while the system is looked \
-                     for: {}\n",
+                    "atomos-init: the kernel's tables of its modules in {} are not read, so no \
+                     USB disk, hub or keyboard is admitted while the system is looked for: {}\n",
                     self.directory.display(),
-                    atomos_error::said(&unformed)
+                    atomos_error::said(&error)
                 ),
             );
             Families::default()

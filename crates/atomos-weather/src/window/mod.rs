@@ -30,7 +30,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
-use atomos_places::{Coordinates, Place};
+use atomos_places::{Coordinates, Place, UnknownZone};
 use atomos_weather_model::forecast::Forecast;
 use atomos_weather_model::kept::{self, Kept, Row};
 use jiff::Timestamp;
@@ -113,30 +113,77 @@ struct Target {
 impl Target {
     /// The forecast of `at`, named by `place` and in its zone: the place
     /// itself, or the city nearest the current location.
-    fn of(place: &Place, at: Coordinates) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// [`UnknownZone`] where the system's tz database does not hold the
+    /// place's zone: its hours and days cannot be placed, and no other
+    /// zone stands in for it (the places' tests hold every zone of the
+    /// table to the tz database, so it is a defect of the machine's).
+    fn of(place: &Place, at: Coordinates) -> Result<Self, UnknownZone> {
+        Ok(Self {
             name: places::name_and_country(place),
             at,
-            // A place's zone is the tz database's, which the places' tests
-            // hold every zone of the table to; UTC stands in for one
-            // missing.
-            zone: place.time_zone().unwrap_or(TimeZone::UTC),
-        }
+            zone: place.time_zone()?,
+        })
     }
 
     /// The forecast of the current location `at`, named by `city`, the
-    /// city nearest it; where none is, "Current location" in the system's
-    /// zone.
-    fn current(at: Coordinates, city: Option<&Place>) -> Self {
+    /// city nearest it; where none is, "Current location" in the machine's
+    /// zone, as `machine` reads it -- the clock's zone a test fixed, or the
+    /// system's.
+    ///
+    /// # Errors
+    ///
+    /// [`Unplaced`] where the city's zone is not held ([`Target::of`]), or
+    /// the machine's zone could not be read: no other zone stands in.
+    fn current(
+        at: Coordinates,
+        city: Option<&Place>,
+        machine: impl FnOnce() -> Result<TimeZone, jiff::Error>,
+    ) -> Result<Self, Unplaced> {
         match city {
-            Some(city) => Self::of(city, at),
-            None => Self {
+            Some(city) => Ok(Self::of(city, at)?),
+            None => Ok(Self {
                 name: translated(messages::CURRENT_LOCATION),
                 at,
-                zone: TimeZone::system(),
-            },
+                zone: machine().map_err(Unplaced::Machine)?,
+            }),
         }
     }
+}
+
+/// The forecast `target` of the place `identifier` -- the current location
+/// for none -- shown by `show`; or, where it has no zone, not shown: that is
+/// said to the journal, as the Clocks say a place whose zone they lack and
+/// show its name alone, without the difference only a zone gives.
+fn placed(identifier: &str, target: Result<Target, Unplaced>, show: impl FnOnce(Target)) {
+    match target {
+        Ok(target) => show(target),
+        Err(error) => {
+            let place = if identifier.is_empty() {
+                "the current location"
+            } else {
+                identifier
+            };
+            journal::failed(
+                Priority::Warning,
+                &format!("the forecast of {place} is not shown"),
+                &error,
+            );
+        }
+    }
+}
+
+/// Why a forecast has no zone to place its hours and days in.
+#[derive(Debug, thiserror::Error)]
+enum Unplaced {
+    /// The place's zone is not in the system's tz database.
+    #[error(transparent)]
+    Place(#[from] UnknownZone),
+    /// The machine's own zone could not be read.
+    #[error("the machine's time zone could not be read")]
+    Machine(#[source] jiff::Error),
 }
 
 /// The value the hourly view pages to from `value`, a page of `page`
@@ -393,16 +440,37 @@ impl Window {
 
     /// Shows the place `identifier` names, kept or not: the current
     /// location for none (`win.show-place`).
+    ///
+    /// A place whose zone the system's tz database does not hold is not
+    /// shown, and that is said to the journal, as the Clocks say such a
+    /// place and show its name alone, without its difference: the
+    /// forecast's hours and days, all of it, have no zone to be placed in.
     pub fn show(&self, identifier: &str) {
-        let place =
-            places::place(identifier).and_then(|place| Some(Target::of(place, place.coordinates?)));
-        if identifier.is_empty() {
-            if let Location::Located(at, city) = self.location() {
-                self.show_what(Shown::Current, Target::current(at, city));
-            }
-        } else if let Some(place) = place {
-            self.show_what(Shown::Place(identifier.to_owned()), place);
-        }
+        let (shown, target) = if identifier.is_empty() {
+            let Location::Located(at, city) = self.location() else {
+                return;
+            };
+            (
+                Shown::Current,
+                Target::current(at, city, || {
+                    self.sources()
+                        .clock
+                        .fixed_zone()
+                        .map_or_else(TimeZone::try_system, Ok)
+                }),
+            )
+        } else {
+            let Some((place, at)) =
+                places::place(identifier).and_then(|place| Some((place, place.coordinates?)))
+            else {
+                return;
+            };
+            (
+                Shown::Place(identifier.to_owned()),
+                Target::of(place, at).map_err(Unplaced::from),
+            )
+        };
+        placed(identifier, target, |target| self.show_what(shown, target));
     }
 
     /// Keeps the place `identifier` names, and shows it (`win.add-place`).
@@ -968,11 +1036,94 @@ impl Window {
 
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
     use jiff::{SignedDuration, Timestamp};
 
     use super::{
-        REFRESH_LIMIT, RETRY_FIRST, RETRY_LIMIT, can_page, paged, refresh_in, retry_after,
+        REFRESH_LIMIT, RETRY_FIRST, RETRY_LIMIT, Target, Unplaced, can_page, paged, placed,
+        refresh_in, retry_after,
     };
+
+    /// A place's forecast is placed in its own zone, the current location's
+    /// with no city near in the machine's; a place whose zone the system's tz
+    /// database does not hold, or a machine whose zone could not be read, has
+    /// none: its error names why, and no other zone stands in (partition: a
+    /// zone held, one not, the machine's read and not; oracle: the tz
+    /// database's own answer).
+    #[test]
+    fn a_place_s_forecast_is_in_its_zone_and_one_not_held_is_refused() {
+        use atomos_places::{Coordinates, Kind, Name, Place};
+
+        let at = Coordinates {
+            latitude: 52.5,
+            longitude: 13.4,
+        };
+        let mut place = Place {
+            identifier: "DE/Berlin",
+            kind: Kind::City,
+            name: Name {
+                english: "Berlin",
+                context: None,
+            },
+            state: None,
+            country: None,
+            country_code: Some("DE"),
+            zone: "Europe/Berlin",
+            coordinates: Some(at),
+        };
+        let target = Target::of(&place, at).expect("Europe/Berlin is held");
+        assert_eq!(target.zone.iana_name(), Some("Europe/Berlin"));
+        assert_eq!(
+            Target::current(at, Some(&place), || Ok(TimeZone::UTC))
+                .expect("held")
+                .zone
+                .iana_name(),
+            Some("Europe/Berlin")
+        );
+        place.zone = "Nowhere/Atlantis";
+        let said = atomos_error::said(&Target::of(&place, at).expect_err("not held"));
+        assert!(
+            said.starts_with("the time zone Nowhere/Atlantis is not in the system's tz database: "),
+            "{said}"
+        );
+        assert!(Target::current(at, Some(&place), || Ok(TimeZone::UTC)).is_err());
+        // No city near: the machine's zone, as its clock keeps it.
+        let tokyo = TimeZone::get("Asia/Tokyo").expect("Asia/Tokyo is held");
+        assert_eq!(
+            Target::current(at, None, || Ok(tokyo))
+                .expect("no city")
+                .zone
+                .iana_name(),
+            Some("Asia/Tokyo")
+        );
+        // A machine's zone that could not be read: none stands in.
+        let unread = Target::current(at, None, || TimeZone::get("Nowhere/Atlantis"))
+            .expect_err("the machine's zone unread");
+        let said = atomos_error::said(&unread);
+        assert!(
+            said.starts_with("the machine's time zone could not be read: "),
+            "{said}"
+        );
+        // Not shown, and said: none; shown where it has its zone.
+        let shown = std::cell::Cell::new(0);
+        placed("", Err(unread), |_| shown.set(shown.get() + 1));
+        placed(
+            "DE/Berlin",
+            Target::of(&place, at).map_err(Unplaced::from),
+            |_| shown.set(shown.get() + 1),
+        );
+        assert_eq!(shown.get(), 0, "a forecast with no zone shown");
+        place.zone = "Europe/Berlin";
+        placed(
+            "DE/Berlin",
+            Target::of(&place, at).map_err(Unplaced::from),
+            |target| {
+                assert_eq!(target.zone.iana_name(), Some("Europe/Berlin"));
+                shown.set(shown.get() + 1);
+            },
+        );
+        assert_eq!(shown.get(), 1, "the forecast in its zone not shown");
+    }
 
     #[test]
     fn a_retry_waits_twice_as_long_each_time_up_to_its_limit() {

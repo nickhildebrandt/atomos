@@ -185,11 +185,7 @@ fn main() {
             "the_budget_says_whether_it_judged_its_absolute_number",
             the_budget_says_whether_it_judged_its_absolute_number,
         ),
-        Trial::test("the_first_frame_measured", || {
-            the_first_frame_measured();
-            Ok(())
-        })
-        .with_ignored_flag(true),
+        Trial::test("the_first_frame_measured", the_first_frame_measured).with_ignored_flag(true),
     ];
     // One test at a time: the budget is processor time, which a test
     // tracing or starting helpers beside it would inflate.
@@ -1362,7 +1358,7 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     let cores = cores();
     let runs = budget_runs(&picture, &cores, None, since);
     let note =
-        judged(&runs, reserved_machine()).map_err(|why| format!("{why}: {}", said_runs(&runs)))?;
+        judged(&runs, Machine::Shared).map_err(|why| format!("{why}: {}", said_runs(&runs)))?;
     println!("{note}: {}", said_runs(&runs));
     // What decides whether a run had its core to itself: the same runs,
     // each held to a processor another thread of whose core a neighbour
@@ -1388,7 +1384,7 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     let beside = beside_a_neighbour(neighbour, || {
         budget_runs(&picture, &cores, Some(held), busy_ticks())
     });
-    match judged(&beside, false) {
+    match judged(&beside, Machine::Shared) {
         Ok(note) if note.starts_with("absolute budget not judged: 0 of") => {
             println!(
                 "held to processor {held}, processor {neighbour} decoding beside it: {note}: {}",
@@ -1616,13 +1612,28 @@ fn overhead(run: &Run) -> u64 {
     run.helper * 100 / run.reference.max(1)
 }
 
-/// Whether this machine is reserved for the budget, nothing else at work on
-/// it, so that a run that gave too few runs alone fails rather than goes
-/// unjudged. No stage says so yet: every machine the tests run on is
-/// shared, and this is the one place a stage's word is to be read once one
-/// does.
-fn reserved_machine() -> bool {
-    false
+/// Where a budget's runs were taken, which decides what too few runs alone
+/// on their core mean (§5d rule 45).
+///
+/// An accepted departure (roadmap M4.238, review of 2026-12-27): the gate
+/// judges as [`Machine::Shared`] and leaves the absolute budget unjudged
+/// where too few runs had their core alone; only rule 45's hand-run
+/// measurement judges as [`Machine::Reserved`]. No stage runs on a machine
+/// reserved for a measurement, so a variable that says one does would name
+/// what does not exist; and no measure of the helper's own time stands in
+/// for a run alone -- its time less its waits for a processor counts the
+/// run queue, not the slowdown a busy thread on the same core's other
+/// hardware thread (SMT) makes, which is what "alone" guards against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Machine {
+    /// A machine shared with other work, as every gate's is: a run that
+    /// gave too few runs alone leaves the absolute budget unjudged, and
+    /// says so and on how many.
+    Shared,
+    /// A quiet machine reserved for the measurement, where a person runs it
+    /// by its name ([`the_first_frame_measured`], rule 45's measurement):
+    /// too few runs alone fail it, as nothing else is at work there.
+    Reserved,
 }
 
 /// The budget's verdict on `runs`: what was judged, or why it fails. The
@@ -1637,8 +1648,8 @@ fn reserved_machine() -> bool {
 /// every run alone is said as over. A test on a machine that gave fewer
 /// runs alone says that it was not judged, and on how many -- its number is
 /// judged by the runs that had them. On a machine reserved for the budget
-/// (`reserved`, [`reserved_machine`]) a test that gave fewer fails.
-fn judged(runs: &[Run], reserved: bool) -> Result<String, String> {
+/// ([`Machine::Reserved`]) a test that gave fewer fails.
+fn judged(runs: &[Run], machine: Machine) -> Result<String, String> {
     let mut overheads: Vec<u64> = runs.iter().map(overhead).collect();
     overheads.sort_unstable();
     let overhead = overheads[overheads.len() / 2];
@@ -1654,7 +1665,7 @@ fn judged(runs: &[Run], reserved: bool) -> Result<String, String> {
         .filter(|run| run.alone)
         .map(|run| run.helper)
         .collect();
-    if alone.len() < BUDGET_RUNS && reserved {
+    if alone.len() < BUDGET_RUNS && machine == Machine::Reserved {
         return Err(format!(
             "absolute budget not judged on a machine reserved for it: {} of {} runs had their \
              core to themselves, fewer than {BUDGET_RUNS}",
@@ -1704,14 +1715,14 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
     let mut runs = vec![shared; MOST_BUDGET_RUNS - BUDGET_RUNS];
     runs.extend([slowed; BUDGET_RUNS - 1]);
     runs.push(within);
-    let judged_alone = judged(&runs, false)?;
+    let judged_alone = judged(&runs, Machine::Shared)?;
     if !judged_alone.starts_with(&format!(
         "absolute budget judged on {BUDGET_RUNS} of {MOST_BUDGET_RUNS} runs"
     )) {
         return Err(format!("nine runs alone: {judged_alone}").into());
     }
     // Eight alone are too few to judge it.
-    let few = judged(&runs[..runs.len() - 1], false)?;
+    let few = judged(&runs[..runs.len() - 1], Machine::Shared)?;
     if !few.starts_with(&format!(
         "absolute budget not judged: {} of {} runs",
         BUDGET_RUNS - 1,
@@ -1720,15 +1731,15 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
         return Err(format!("eight runs alone: {few}").into());
     }
     // On a machine reserved for the budget, too few runs alone fail.
-    match judged(&runs[..runs.len() - 1], true) {
+    match judged(&runs[..runs.len() - 1], Machine::Reserved) {
         Err(why) if why.starts_with("absolute budget not judged on a machine reserved for it") => {}
         other => return Err(format!("eight runs alone, reserved: {other:?}").into()),
     }
     match (
-        judged(&[over; BUDGET_RUNS], false),
+        judged(&[over; BUDGET_RUNS], Machine::Shared),
         judged(
             &[run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT + 1, false); BUDGET_RUNS],
-            false,
+            Machine::Shared,
         ),
     ) {
         (Err(budget), Err(overhead))
@@ -1762,13 +1773,24 @@ fn load_per_processor() -> f64 {
     load / f64::from(u32::try_from(processors).unwrap_or(u32::MAX))
 }
 
+/// The first frame measured, run by hand by its name on a quiet machine
+/// reserved for it (§5d rule 45; the gates' machines are shared): the
+/// absolute budget judged there as [`Machine::Reserved`], then the times,
+/// the parts, the frame's accuracy and the arenas said.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn the_first_frame_measured() {
+fn the_first_frame_measured() -> Result<(), Failed> {
+    let since = busy_ticks();
     let directory = directory();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
+    // On the quiet machine this is run on by hand, the absolute budget is
+    // judged and too few runs alone on their core fail it (rule 45).
+    let runs = budget_runs(&picture, &cores(), None, since);
+    let note =
+        judged(&runs, Machine::Reserved).map_err(|why| format!("{why}: {}", said_runs(&runs)))?;
+    println!("{note}: {}", said_runs(&runs));
     println!("photo: 6000 by 4000, {} bytes", photo().len());
     let runs = 31;
     let mut processor = Vec::new();
@@ -1802,6 +1824,7 @@ fn the_first_frame_measured() {
     the_parts_measured();
     the_frame_s_accuracy_measured();
     the_arenas_measured();
+    Ok(())
 }
 
 /// The helper's peak address space and processor time for the first

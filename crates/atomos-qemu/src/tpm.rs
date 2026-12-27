@@ -175,7 +175,7 @@ impl Tpm {
     /// What `swtpm` is told, started in [`Self::directory`] with the
     /// socket [`Self::listening`] gave as its standard input: a TPM
     /// 2.0, its state in [`Self::state`], its control channel that socket
-    /// -- QEMU speaks the TPM's commands over the same one -- and ended
+    /// -- QEMU speaks the TPM's commands over the same one -- ended
     /// once QEMU lets go of it.
     #[must_use]
     pub fn emulator(&self) -> [String; 7] {
@@ -188,6 +188,29 @@ impl Tpm {
             "--ctrl".to_owned(),
             "type=unixio,fd=0".to_owned(),
         ]
+    }
+
+    /// What `swtpm` is told after [`Self::emulator`] where a test asks what
+    /// a machine gave its TPM: every command it is given and its answer
+    /// written to [`Self::commands`]. A test's alone -- the test kit's
+    /// machines -- never a product's: a machine's every command, a
+    /// megabyte over two boots, is no product's to keep.
+    #[must_use]
+    pub fn recording(&self) -> [String; 2] {
+        [
+            "--log".to_owned(),
+            format!("file={},level={COMMANDS_LEVEL}", self.commands_name()),
+        ]
+    }
+
+    /// Every command the emulator was given and its answer, each in
+    /// bytes as the TPM's interface carries them, where it was told
+    /// [`Self::recording`]: what a machine asked of its TPM, in order -- a
+    /// policy session started and the PCRs extended while it was open
+    /// among it.
+    #[must_use]
+    pub fn commands(&self) -> PathBuf {
+        self.directory.join(self.commands_name())
     }
 
     /// What `swtpm` is told, started in [`Self::directory`], to be asked by
@@ -256,15 +279,18 @@ impl Tpm {
         UnixListener::bind(directory.address(&self.socket())?)
     }
 
-    /// Taken away, state and socket, where a machine's TPM lives no longer
-    /// than the machine: nothing a TPM kept is there for the next to find.
+    /// Taken away, state, socket and the commands it recorded, where a
+    /// machine's TPM lives no longer than the machine: nothing a TPM kept
+    /// is there for the next to find, nor added to -- `swtpm` appends to
+    /// [`Self::commands`].
     ///
     /// # Errors
     ///
-    /// Where either is there and cannot be removed.
+    /// Where any is there and cannot be removed.
     pub fn removed(&self) -> Result<(), std::io::Error> {
         absent(std::fs::remove_dir_all(self.state()))?;
-        absent(std::fs::remove_file(self.socket()))
+        absent(std::fs::remove_file(self.socket()))?;
+        absent(std::fs::remove_file(self.commands()))
     }
 
     fn socket_name(&self) -> String {
@@ -275,10 +301,21 @@ impl Tpm {
         format!("{}.log", self.name)
     }
 
+    fn commands_name(&self) -> String {
+        format!("{}.commands.log", self.name)
+    }
+
     fn served_name(&self) -> String {
         format!("{}.served", self.name)
     }
 }
+
+/// The emulator's log level its commands are written at: swtpm(8) names
+/// no level for them, only libtpms' own debugging from 5 on. At this one
+/// Debian 13's `swtpm` 0.7.1 wrote every command and answer it carried and
+/// nothing else -- 1.3 MB across the two boots of the sealed test, which
+/// [`crate::tpm_commands`] reads (2026-12-27).
+const COMMANDS_LEVEL: u8 = 20;
 
 /// What [`SWTPM_SETUP`] is started with, and nothing else: `swtpm_localca`
 /// finds `certtool` and `swtpm_cert` along `PATH`, so `PATH` is where
@@ -424,9 +461,15 @@ mod tests {
                 "--tpmstate",
                 "dir=image.tpm",
                 "--ctrl",
-                "type=unixio,fd=0"
+                "type=unixio,fd=0",
             ]
         );
+        // Its commands recorded where a test asks, never by itself.
+        assert_eq!(
+            tpm.recording(),
+            ["--log", "file=image.tpm.commands.log,level=20"]
+        );
+        assert_eq!(tpm.commands(), Path::new("/run/a,b/image.tpm.commands.log"));
     }
 
     #[test]
@@ -573,8 +616,11 @@ mod tests {
         std::fs::write(tpm.state().join("tpm2-00.permall"), b"kept").expect("written");
         tpm.readied().expect("readied again");
         assert!(tpm.state().join("tpm2-00.permall").is_file());
+        // What it recorded goes with it: swtpm would add to it.
+        std::fs::write(tpm.commands(), b" SWTPM_IO_Read: length 10\n").expect("written");
         tpm.removed().expect("removed");
         assert!(!tpm.state().exists() && !tpm.socket().exists());
+        assert!(!tpm.commands().exists(), "its commands left to be added to");
     }
 
     #[test]
@@ -645,6 +691,10 @@ mod tests {
         // Its state a file: not a directory to remove.
         let tpm = Tpm::named(temporary.path(), "file").expect("a name");
         assert!(tpm.removed().is_err());
+        // A directory where its commands would be: not removed.
+        let tpm = Tpm::named(temporary.path(), "recorded").expect("a name");
+        std::fs::create_dir_all(tpm.commands().join("inside")).expect("made");
+        assert!(tpm.removed().is_err());
         // A directory where the manufacturer's configuration would be.
         let manufacturer = Manufacturer::of(temporary.path());
         std::fs::create_dir_all(manufacturer.directory().join("swtpm_setup.conf")).expect("made");
@@ -685,7 +735,7 @@ mod tests {
                 prop_assert!(name == "." || name == ".." || name == MANUFACTURER);
                 return Ok(());
             };
-            for path in [tpm.state(), tpm.socket(), tpm.log()] {
+            for path in [tpm.state(), tpm.socket(), tpm.log(), tpm.commands()] {
                 prop_assert_eq!(path.parent(), Some(directory));
             }
             let [commands, control] = tpm.served_sockets();
@@ -708,6 +758,7 @@ mod tests {
                 ("type=unixio,path=", 1),
                 ("type=unixio,fd=", 1),
                 ("not-need-init,", 1),
+                ("file=", 1),
             ] {
                 for argument in told.iter().filter(|told| told.starts_with(option)) {
                     prop_assert_eq!(argument.matches(',').count(), commas, "{}", argument);
