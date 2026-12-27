@@ -15,29 +15,28 @@ use atomos_wayland::access::Access;
 use atomos_wayland::data_control::{ControlSourceData, DATA_CONTROL_VERSION};
 use atomos_wayland::quota;
 use atomos_wayland::selection::SECRET_MARK;
-use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::{
-    self, ExtDataControlDeviceV1,
-};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
-use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1::{
-    self, ExtDataControlSourceV1,
-};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
 use wayland_client::Proxy as _;
-use wayland_client::backend::ObjectId;
-use wayland_client::protocol::wl_data_source::{self, WlDataSource};
+use wayland_client::protocol::wl_data_source;
 use wayland_server::Resource as _;
 
+use common::World;
 use common::client::Event;
+use common::history::{
+    History, TEXT, cancelled, control_source, history_and_copier, neighbour_copied,
+    neighbour_copied_hearing,
+};
 use common::server::{Field, ForeignSeat, Grants, Server};
 use common::transfer::primary_source_events;
 use common::transfer::{
-    Devices, Selected, Which, control_source_events, controlled_of, offered_types, pipe,
+    Selected, Which, control_source_events, controlled_of, offered_types, pipe,
     primary_selection_of, read_all, selection_of, source_events, transfer_events, write_and_close,
 };
-use common::{Seated, World};
 
 /// `wl_display.error`'s `no_memory`.
 const NO_MEMORY: u32 = 2;
@@ -47,81 +46,6 @@ const USED_SOURCE: u32 = 1;
 const INVALID_OFFER: u32 = 1;
 /// `wl_display.error.implementation`.
 const IMPLEMENTATION: u32 = 3;
-
-/// The type the tests copy.
-const TEXT: &str = "text/plain;charset=utf-8";
-
-/// The clipboard history's manager and its device of the seat.
-struct History {
-    manager: ExtDataControlManagerV1,
-    device: ExtDataControlDeviceV1,
-}
-
-/// A display whose own client is the clipboard history, its device made,
-/// and what it heard of that taken; and a public neighbour with the
-/// keyboard's focus and its devices of both selections.
-fn history_and_copier() -> (World, History, Seated, Devices) {
-    let mut world = World::<Server>::served_as(Access::Shell(ShellRole::ClipboardHistory));
-    let manager: ExtDataControlManagerV1 = world.bind(DATA_CONTROL_VERSION);
-    let device = manager.get_data_device(&world.seat, &world.queue(), ());
-    world.pump();
-    let mut copier = world.seated_neighbour();
-    let devices = world.neighbour_devices(&mut copier);
-    world
-        .server
-        .seat
-        .set_keyboard_focus(Some(&copier.surface_on_server));
-    let _ = world.neighbour_heard(&mut copier.neighbour);
-    (world, History { manager, device }, copier, devices)
-}
-
-/// A clipboard source of the copier's offering `types`, made the
-/// selection for an input of its own.
-fn neighbour_copied(
-    world: &mut World,
-    copier: &mut Seated,
-    devices: &Devices,
-    types: &[&str],
-) -> WlDataSource {
-    neighbour_copied_hearing(world, copier, devices, types).0
-}
-
-/// [`neighbour_copied`], and what the copier heard of it: the copier has the focus,
-/// so it is offered its own selection.
-fn neighbour_copied_hearing(
-    world: &mut World,
-    copier: &mut Seated,
-    devices: &Devices,
-    types: &[&str],
-) -> (WlDataSource, Vec<Event>) {
-    let source = devices
-        .manager
-        .create_data_source(&copier.neighbour.queue(), ());
-    for mime_type in types {
-        source.offer((*mime_type).to_owned());
-    }
-    devices.device.set_selection(Some(&source), world.input());
-    let heard = world.neighbour_heard(&mut copier.neighbour);
-    (source, heard)
-}
-
-/// Whether the clipboard source `source` was told `cancelled` among
-/// `events`.
-fn cancelled(events: &[Event], source: &ObjectId) -> bool {
-    events.iter().any(|event| {
-        matches!(
-            event,
-            Event::DataSource(id, wl_data_source::Event::Cancelled) if id == source
-        )
-    })
-}
-
-/// A data-control source of the history's offering [`TEXT`].
-fn control_source(world: &mut World, history: &History) -> ExtDataControlSourceV1 {
-    let source = history.manager.create_data_source(&world.queue(), ());
-    source.offer(common::wire(TEXT));
-    source
-}
 
 /// Verifies: decision 0303, items 6 and 7; R22.37. Technique:
 /// state-transition. Oracle: specification (ext-data-control-v1.xml:

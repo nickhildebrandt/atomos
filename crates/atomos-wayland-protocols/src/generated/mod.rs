@@ -54,8 +54,11 @@ pub mod primary_selection;
 /// The protocol `ext_data_control_v1`.
 pub mod ext_data_control;
 
+/// The protocol `atomos_clipboard_history_v1`.
+pub mod atomos_clipboard_history;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 88] = [
+pub static ERRORS: [(&str, u32, &str); 89] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -144,6 +147,7 @@ pub static ERRORS: [(&str, u32, &str); 88] = [
     ("wp_security_context_v1", 3, "invalid_metadata"),
     ("ext_data_control_device_v1", 1, "used_source"),
     ("ext_data_control_source_v1", 1, "invalid_offer"),
+    ("atomos_clipboard_history_v1", 0, "used_source"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.

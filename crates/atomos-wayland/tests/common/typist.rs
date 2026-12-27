@@ -152,6 +152,10 @@ impl SelectionHandler for Typist {
     fn grants_control(&self) -> bool {
         false
     }
+
+    fn stands_in_for(&self, _client: &Client) -> bool {
+        false
+    }
 }
 
 impl DataDeviceHandler for Typist {

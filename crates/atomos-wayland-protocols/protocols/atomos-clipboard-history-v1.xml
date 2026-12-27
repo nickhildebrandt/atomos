@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atomos_clipboard_history_v1">
+  <copyright>
+    SPDX-License-Identifier: Apache-2.0
+
+    The atomos project's own protocol; written for atomos, derived from no
+    other protocol.
+  </copyright>
+
+  <description summary="the clipboard history's keeping of what was copied">
+    What the atomos Desktop's clipboard history asks of the compositor
+    beyond ext-data-control-v1, which it reads and sets the seat's
+    selections by: that what a program copied stays to be pasted after the
+    program has closed.
+
+    On Wayland a selection is a source of the program that copied, which
+    the compositor offers to be pasted and holds nothing of: when the
+    program closes, its source goes, and the selection with it. The
+    history reads what is copied through its data-control device and
+    hands the compositor a data-control source of its own that offers what
+    it read, as the stand-in of that selection (keep). Should the
+    selection's source go while it is the selection -- its program closed,
+    or it destroyed the source -- the compositor makes the stand-in the
+    selection in the same step, so that no client is ever told the
+    selection is gone. Any other change of the selection ends the stand-in
+    instead: a copy, a clear, the session's lock, or a mark of a secret
+    offered after the copy (x-kde-passwordManagerHint); the compositor
+    never stands in for a selection the history is not told, for the
+    primary selection, or for a copy of a program it tells as one whose
+    copies go with it -- a program that marks no secret it copies. The
+    compositor still holds nothing of what was copied: the stand-in's data
+    is the history's, sent by it as any source sends.
+
+    The global is shown to the clipboard history's role alone and to no
+    other client, as every privileged global is.
+  </description>
+
+  <interface name="atomos_clipboard_history_v1" version="1">
+    <description summary="the clipboard history's requests beyond data-control">
+      Bound by the clipboard history on the connection its data-control
+      objects are on.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="nothing more asked">
+        Each stand-in given through this object and not yet made the
+        selection is told cancelled: none is made the selection with no
+        object left to tell kept on.
+      </description>
+    </request>
+
+    <request name="keep">
+      <description summary="a source to stand in for a selection">
+        The data-control source source, of this client's, offering what the
+        history read of the clipboard offer is of, stands in for that
+        selection: should its
+        source go while it is the selection, source is made the selection
+        in that step, set at the serial the selection had, and every client
+        told the selection is told source's offer instead of none; source
+        is told kept first.
+
+        Where offer is of the primary selection, where that selection is no
+        longer the one offer was made of, where it is marked sensitive, or
+        where the program that copied it is one whose copies the compositor
+        lets go with it, source is told cancelled at once. A stand-in
+        of the same selection given before is told cancelled. Once the
+        selection changes in any other way -- set anew, cleared, emptied at
+        the session's lock, marked sensitive -- the stand-in is told
+        cancelled. A source given to keep may not be given to it again, nor
+        to a data-control set_selection or set_primary_selection: the error
+        used_source. A source that was given to either of those may not be
+        given to keep: the same error. A source offers no type once it was
+        given to keep: data-control's error invalid_offer.
+      </description>
+      <arg name="offer" type="object" interface="ext_data_control_offer_v1" summary="an offer of the selection to stand in for"/>
+      <arg name="source" type="object" interface="ext_data_control_source_v1" summary="the stand-in"/>
+    </request>
+
+    <enum name="error">
+      <entry name="used_source" value="0" summary="the source was given to keep, or set as a selection, before"/>
+    </enum>
+
+    <event name="kept">
+      <description summary="a stand-in was made the selection">
+        source, given to keep, was made the selection it stood for, as that
+        selection's source went. Told before the data-control devices are
+        told the selection anew, so that the history knows the offer they
+        are then told is of its own source.
+      </description>
+      <arg name="source" type="object" interface="ext_data_control_source_v1" summary="the stand-in made the selection"/>
+    </event>
+  </interface>
+</protocol>
