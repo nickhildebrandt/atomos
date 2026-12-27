@@ -98,8 +98,9 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
-    SOFTWARE_RASTERISER, Screen, Session, Slice, Stopped, User,
+    Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, RUNTIME_DIRECTORY, Recovery,
+    Restart, SESSION_CLASS, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice, Stopped,
+    User, Variable, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -616,6 +617,13 @@ fn units(shown: &Shown<'_>) -> Vec<Service> {
     }
 }
 
+/// Where the program keeps what it keeps: its state directory, as it has
+/// no home.
+const HOME: Variable = match Variable::new("HOME") {
+    Ok(variable) => variable,
+    Err(_) => panic!("HOME is a variable a unit sets"),
+};
+
 /// The program's unit, as `name`: what the kiosk shows, as its account --
 /// on the console in the kiosk's session, or as a client of the compositor.
 fn program(shown: &Shown<'_>, name: &str) -> Service {
@@ -645,7 +653,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
     manifest.restart = Restart::Persisting(RECOVERY);
     manifest.directories.state.push(STATE.to_owned());
     // The account has no home: what it keeps lives in the state directory.
-    let mut environment = BTreeMap::from([("HOME".to_owned(), format!("/var/lib/{STATE}"))]);
+    let mut environment = BTreeMap::from([(HOME, format!("/var/lib/{STATE}"))]);
     // Its compositor's unit, which starts it once it serves, where it is
     // a client of one.
     let mut compositor = None;
@@ -660,8 +668,8 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         });
         manifest.directories.runtime.push(STATE.to_owned());
         environment.extend([
-            ("XDG_SESSION_CLASS".to_owned(), "user".to_owned()),
-            ("XDG_SESSION_TYPE".to_owned(), "tty".to_owned()),
+            (SESSION_CLASS, "user".to_owned()),
+            (SESSION_TYPE, "tty".to_owned()),
         ]);
     } else {
         // A client of the compositor, by its socket in the compositor's
@@ -689,8 +697,8 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         manifest.pids = Pids::Own;
         manifest.stopped = Stopped::WithinSeconds;
         environment.extend([
-            ("XDG_RUNTIME_DIR".to_owned(), format!("/run/{STATE}")),
-            ("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned()),
+            (RUNTIME_DIRECTORY, format!("/run/{STATE}")),
+            (WAYLAND_DISPLAY, SOCKET.to_owned()),
         ]);
         if let What::Application(_) = shown.what {
             // Where the machine's graphics has no driver of its own, Mesa
@@ -699,7 +707,7 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
             // (`SOFTWARE_RASTERISER`). A page's browser compiles its
             // scripts as it runs them, and is excepted from it.
             let (name, value) = SOFTWARE_RASTERISER;
-            environment.insert(name.to_owned(), value.to_owned());
+            environment.insert(name, value.to_owned());
         }
         // No device but the render node, where it computes on a card: the
         // console, the card's primary node and the input are the
@@ -791,12 +799,12 @@ fn compositor(shown: &Shown<'_>) -> Service {
         // A session on the seat. logind starts the account's own service
         // manager beside one, as it does for every class that can hold the
         // screen, and nothing here runs in it.
-        ("XDG_SESSION_CLASS", "user"),
-        ("XDG_SESSION_TYPE", "wayland"),
+        (SESSION_CLASS, "user"),
+        (SESSION_TYPE, "wayland"),
         SOFTWARE_RASTERISER,
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     let mut service = Service::declared(manifest).at_boot(
         Stage::MultiUser,
