@@ -79,6 +79,8 @@ use atomos_modulekit::step::Step;
 
 use crate::apt::{self, MODULE_TREE, Request};
 
+mod firmware;
+
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("kernel");
 
@@ -89,42 +91,6 @@ pub const ID: ModuleId = ModuleId::new("kernel");
 /// stub the UKI is assembled around; nothing about it is a boot loader, and
 /// nothing installs one.
 const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
-
-/// What a real machine takes beside them: proprietary parts every real
-/// machine's image carries (D-20261229-1147-10;
-/// [`atomos_config::proprietary::microcode_and_firmware`]).
-///
-/// **The microcode for both vendors**: nearly every update is a published
-/// processor vulnerability, the delivery step loads it early from the UKI --
-/// the only way an update applies before the kernel has done anything with
-/// the processor -- and the processor is not known when the image is built,
-/// so the wrong vendor's is inert. **The general firmware**: a network card,
-/// a storage controller or a graphics card that needs a blob to come up is
-/// not a driver category anybody thinks to name; `firmware-linux-nonfree` is
-/// Debian's own metapackage for it, until M3.51 derives the families
-/// (Q-466).
-///
-/// None of it on a virtual machine: the kernel loads no microcode under a
-/// hypervisor, whose host applies its processor's, and virtual hardware
-/// needs no firmware.
-const REAL_HARDWARE: &[&str] = &[
-    "intel-microcode",
-    "amd64-microcode",
-    "firmware-linux-nonfree",
-    "firmware-misc-nonfree",
-];
-
-/// What the step says of a real machine, whose image takes the microcode
-/// and the firmware, and of a virtual one, whose image does not.
-const REAL: &str = "real";
-const VIRTUAL: &str = "virtual";
-
-/// What a kernel step installs: with the microcode and the firmware, or
-/// without.
-fn packages(machine: &str) -> Vec<&'static str> {
-    let more: &[&str] = if machine == REAL { REAL_HARDWARE } else { &[] };
-    PACKAGES.iter().chain(more).copied().collect()
-}
 
 /// What the distribution's initramfs is called, as the key of an entry in the
 /// image.
@@ -149,33 +115,37 @@ impl Module for Kernel {
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
+
+    /// Its step asks the build facility for the firmware releases' manifest
+    /// where it lays firmware (its `firmware` module's work, on a real
+    /// machine): a build whose plan holds it is given the facility -- one of
+    /// the kernel's step alone too, an image beside another system's -- and
+    /// a build of recipes alone (`--recipes-only`) runs it, so that the
+    /// warming of the recipes makes the manifest every machine asks for. A
+    /// virtual machine's step lays none and asks nothing of the facility.
+    fn builds_from_source(&self, step: &Step) -> bool {
+        firmware::lays(step)
+    }
 }
 
 impl Legacy for Kernel {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot
-        // start is not a machine this project builds. What it installs depends
-        // on one thing, whether the machine takes the microcode and the
-        // firmware -- real hardware -- and that is an input, so that one step
-        // is not served the other's.
-        let (machine, summary) = if atomos_config::proprietary::microcode_and_firmware(config) {
-            (REAL, "Install Linux kernel, microcode and firmware")
-        } else {
-            (VIRTUAL, "Install Linux kernel")
-        };
-        Ok(vec![
-            apt::installing(
-                Step::new(ID, summary, crate::limits::INSTALLS),
-                packages(machine).iter().copied(),
-            )
-            .with("machine", machine),
-        ])
+        // start is not a machine this project builds. On a machine that
+        // takes firmware the same step lays its devices' firmware and the
+        // processors' microcode from their projects' own releases after the
+        // kernel ([`firmware`]): what it lays is read from the kernel's own
+        // modules as the install left them, before anything else adds one.
+        let step = apt::installing(
+            Step::new(ID, "Install Linux kernel", crate::limits::INSTALLS),
+            PACKAGES.iter().copied(),
+        );
+        Ok(vec![firmware::with(step, config)?])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let machine = step.inputs.get("machine").map_or(VIRTUAL, String::as_str);
-        apt::install(build, &Request::of(packages(machine))?)?;
+        apt::install(build, &Request::of(PACKAGES.iter().copied())?)?;
 
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is
@@ -192,7 +162,8 @@ impl Legacy for Kernel {
                 Error::tree(ID, "taking the distribution's initramfs back out", source)
             })?;
         }
-        modules_whole(build.image)
+        modules_whole(build.image)?;
+        firmware::lay(step, build)
     }
 }
 
@@ -391,25 +362,31 @@ fn all_needs<'a>(
     })
 }
 
+/// The object of the module `file` at `path`, decompressed where Debian
+/// compressed it, by the one bounded decoder: refused past
+/// [`LARGEST_MODULE`], never read cut short.
+fn object(path: &str, file: &[u8]) -> Result<Vec<u8>, Error> {
+    if !file.starts_with(XZ) {
+        return Ok(file.to_vec());
+    }
+    let bounds = Bounds {
+        expanded_bytes: LARGEST_MODULE,
+        memory_bytes: PRESET_MEMORY,
+    };
+    decode(Xz, file, bounds).map_err(|error| {
+        unsupported(format!(
+            "{path} could not be decompressed: {}",
+            said(&error)
+        ))
+    })
+}
+
 /// The modules the module at `path` names as the ones it needs.
 fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
     let file = image
         .read(&format!("/{path}"))
         .ok_or_else(|| unsupported(format!("/{path} is a module that is no regular file")))?;
-    let object = if file.starts_with(XZ) {
-        let bounds = Bounds {
-            expanded_bytes: LARGEST_MODULE,
-            memory_bytes: PRESET_MEMORY,
-        };
-        decode(Xz, file, bounds).map_err(|error| {
-            unsupported(format!(
-                "/{path} could not be decompressed: {}",
-                said(&error)
-            ))
-        })?
-    } else {
-        file.to_vec()
-    };
+    let object = object(&format!("/{path}"), file)?;
     modinfo::read(&object)
         .map(|modinfo| modinfo.depends)
         .map_err(|error| unsupported(format!("/{path}: {}", said(&error))))
@@ -420,5 +397,54 @@ fn unsupported(problem: String) -> Error {
     Error::Unsupported {
         module: ID,
         problem,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Legacy as _;
+
+    use super::Kernel;
+
+    /// Requirement: a plan of the kernel's step alone builds from source,
+    /// as the engine reads it of each step's module by the registry: the
+    /// build is given the facility the firmware's recipe is asked of, and a
+    /// build of recipes alone runs that step (QA's look 176535a262: an image
+    /// beside another system had no build facility, and the warming never
+    /// ran the kernel's step; the coordinator's ruling of 2026-12-27, point
+    /// 1). Technique: scenario -- a real machine's plan cut to the kernel's
+    /// step. Oracle: the module's own word, by the registry.
+    #[test]
+    fn a_plan_of_the_kernel_s_step_alone_builds_from_source() {
+        let config = atomos_config::recommended::on(
+            "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+            "",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let steps = Kernel
+            .steps(&config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(steps.len(), 1);
+        let registry = crate::registry().expect("the standard library");
+        let from_source = |steps: &[atomos_modulekit::step::Step]| {
+            steps.iter().rposition(|step| {
+                registry
+                    .get(step.module)
+                    .is_some_and(|module| module.builds_from_source(step))
+            })
+        };
+        assert_eq!(from_source(&steps), Some(0));
+        // A virtual machine's step lays no firmware, and asks nothing of the
+        // facility: its plan is given none, and a build of its recipes
+        // alone runs nothing.
+        let virtual_machine =
+            atomos_config::recommended::alone("vm.atomos.yaml", "vm", "target: vm\n")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let steps = Kernel
+            .steps(&virtual_machine, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(steps.len(), 1);
+        assert_eq!(from_source(&steps), None);
     }
 }

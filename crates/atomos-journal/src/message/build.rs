@@ -984,4 +984,97 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The firmware releases' manifest named a file no longer kept, so the releases were unpacked again.
+    FIRMWARE_UNPACKED_AGAIN = Message {
+        id: 0xc0a4_5eec_9b33_4169_9368_e1c3_8af3_b4c5,
+        name: "firmware-unpacked-again",
+        subject: "The firmware's releases were unpacked again",
+        explanation: "The firmware's releases -- linux-firmware, the processors' \
+                      microcode, the sound firmware -- are unpacked once \
+                      and their files kept by their hashes beside a manifest \
+                      of them. The manifest was kept, and a file it names \
+                      no longer was: the cache let it go. The releases are \
+                      unpacked again, and the files kept anew.",
+        remedy: "Nothing: the build goes on. A file let go again and again points \
+                 at a cache too small for what the builds keep.",
+        finding: None,
+    };
+
+    /// The firmware the kernel's modules ask for, laid in the image.
+    FIRMWARE_LAID = Message {
+        id: 0x0f50_4846_9dbb_43b5_bd6e_153f_bda9_1814,
+        name: "firmware-laid",
+        subject: "The firmware the kernel's modules ask for was laid",
+        explanation: "The kernel's step laid in the image the firmware files the \
+                      image's modules ask for, taken from the firmware's \
+                      releases. The line says for how many modules, how \
+                      many entries were laid, whether the releases' \
+                      manifest was kept or unpacked anew, and its key.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Of one firmware release, what was laid and what was not.
+    FIRMWARE_RELEASE_LAID = Message {
+        id: 0xbf84_3e3a_e35b_4d54_abd8_ff98_fa53_4458,
+        name: "firmware-release-laid",
+        subject: "A firmware release's files were laid",
+        explanation: "Of one firmware release, the kernel's step laid the \
+                      files and links the image's drivers ask for. The line \
+                      says how many of each, which the consent withheld, \
+                      which were asked for and listed nowhere in the \
+                      release's WHENCE, and NVIDIA's, which atomos does not \
+                      take (D-20261227-1051).",
+        remedy: "Nothing, where what is withheld or listed nowhere is \
+                 meant so; otherwise see the hardware categories the image \
+                 takes.",
+        finding: None,
+    };
+
+    /// A firmware release left out, its licence not admitted by the project's consent.
+    FIRMWARE_RELEASE_LEFT_OUT = Message {
+        id: 0x9a68_348a_37f7_4082_a862_48ea_11e0_4ebd,
+        name: "firmware-release-left-out",
+        subject: "A firmware release was left out by the consent",
+        explanation: "A firmware release the image's hardware asks for has a \
+                      licence that is known not to be free, and the \
+                      project's consent takes no proprietary part: the \
+                      release is left out of the image. The line names the \
+                      release and its licence's reason.",
+        remedy: "Nothing, where the machine does without it; otherwise take \
+                 what is proprietary.",
+        finding: None,
+    };
+
+    /// A firmware release's licence table named a file the image does not hold.
+    FIRMWARE_FILE_NOT_HELD = Message {
+        id: 0x0ad3_4671_0feb_4110_a3fa_2f30_2399_e545,
+        name: "firmware-file-not-held",
+        subject: "A firmware file the licence table names is not in the image",
+        explanation: "The image's bill of materials lists the firmware's files \
+                      by each release's licence table, which the kernel's \
+                      step lays beside them. The table names a file the \
+                      image does not hold as a file, so the bill does not \
+                      name it: the table and the files laid disagree.",
+        remedy: "Report it: the kernel's step writes the table of the files it \
+                 lays, so the two never part on their own.",
+        finding: None,
+    };
+
+    /// What a recipe was made of, which the cache could not keep beside its result.
+    RECIPE_REFERENCES_NOT_KEPT = Message {
+        id: 0x415a_56ea_c781_453f_aff3_ec0d_63d2_348f,
+        name: "recipe-references-not-kept",
+        subject: "What a recipe was made of was not kept",
+        explanation: "A recipe's result is kept with the list of what it was \
+                      made of, so that a collection of the cache keeps them \
+                      while the result is kept. The list could not be kept \
+                      -- the line says the recipe's key and why --: the \
+                      result is kept all the same, and a collection may take \
+                      what it was made of before it.",
+        remedy: "See why it was not kept: a cache directory that is full or \
+                 not writable.",
+        finding: None,
+    };
 }
