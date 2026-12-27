@@ -17,9 +17,9 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{
-    LAUNCHER_WAITS, as_ada, as_ada_until, every_app_stopped, held_to_reference,
-    owned_from_its_unit, ran_in_its_unit, settled,
+    LAUNCHER_WAITS, as_ada, as_ada_until, every_app_stopped, held_to_reference, settled,
 };
+use super::desktop_apps::{owned_from_its_unit, ran_in_its_unit};
 
 /// An action an app offers on files, chosen in Files's context menu
 /// (decision 0329): with Files and the Console closed, Files is asked by
