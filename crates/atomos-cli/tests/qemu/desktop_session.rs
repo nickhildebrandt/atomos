@@ -10,7 +10,9 @@
 //! killed coming back as its lock's record says --; a timer of the Clocks' alarm
 //! service waking the suspended machine at its end (decision 0138,
 //! measurement 0127); sound played and recorded through a card under the
-//! sound services' confinement (decision 0220, measurement 0157); and the
+//! sound services' confinement (decision 0220, measurement 0157), and the
+//! card hosted by PipeWire's own daemon with no session manager (roadmap
+//! M22.619, decision 0332); and the
 //! compositor's frames drawn by their damage, each held to the same frame
 //! drawn whole, and measured (roadmap M22.6, measurement 0155). And the
 //! session as its person finds it under Secure Boot, where no app runs
@@ -222,6 +224,30 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     the_sound_services_run_confined(&desktop);
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
+}
+
+#[test]
+fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
+    // Roadmap M22.619 (decision 0332's "WirePlumber stays the session
+    // manager" under test): WirePlumber stopped, ALSA's enumerator hosted
+    // by PipeWire's own daemon under the image's confinement and with
+    // netlink allowed, and what the daemon makes of it by itself held to
+    // what the runs found; the card is hosted by the daemon at a client's word -- its device by
+    // `spa-device-factory`, its nodes by the daemon in the adapter, ACP's
+    // own profile and port chosen --; a profile and a route set; a stream's
+    // ports configured and linked to the card's sink through
+    // `link-factory`, moved to another sink when the card's goes and back;
+    // a USB headset plugged in over QMP while the stream plays, the stream
+    // moved to it and back when it is pulled out; the daemon's memory set
+    // beside WirePlumber's; and nothing refused by the sound services'
+    // confinement.
+    use crate::acceptance::hosted_sound::{
+        a_desktop_with_a_usb_port, hosted_by_pipewire_s_own_daemon,
+    };
+
+    let at = workspace();
+    let desktop = a_desktop_with_a_usb_port(&at);
+    hosted_by_pipewire_s_own_daemon(&desktop, &at);
 }
 
 #[test]
