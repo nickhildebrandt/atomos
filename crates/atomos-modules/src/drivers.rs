@@ -275,7 +275,9 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     layer: Layer::Workload,
     // Its own configuration bounds it to one task: Debian's unit says
     // `LimitNPROC=1`, which binds now that it runs as an account of its
-    // own, and it ran as one (measurement 0161, "threads: 1 of 1").
+    // own, and it ran as one (measurement 0161, "threads: 1 of 1"). Its
+    // drop-in's `TasksMax=` leaves room for the helper systemd's executor
+    // forks while it sets up the state directory.
     tasks: Some(1),
     because: &[
         "bluetoothd drives the machine's Bluetooth controllers for the people at it.",
