@@ -166,6 +166,13 @@ crates/atomos-output/src/look.rs	Duration::from_secs(86_399)	a span the code und
 crates/atomos-output/src/look.rs	Duration::from_hours(24)	a span the code under test writes, at its unit's bound or past it
 crates/atomos-output/src/look.rs	Duration::from_hours(21 * 24 + 4)	a span the code under test writes, at its unit's bound or past it
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
+crates/atomos-quic/tests/common/mod.rs	Duration::from_millis(10)	the path's one-way delay in the world's own clock, handed to the code under test
+crates/atomos-quic/tests/link.rs	Duration::from_millis(12)	a step of the world's own clock, past the path's 10 ms delay: what has arrived by then is the test's subject
+crates/atomos-quic/tests/link.rs	Duration::from_secs(10)	a window of the world's own clock whose end is what the test expects: the stranger never connects
+crates/atomos-quic/tests/link.rs	Duration::from_secs(120)	the world's own clock a mebibyte across lossy paths is given, handed to the code under test; no wall clock is waited on
+crates/atomos-quic/tests/link.rs	Duration::from_secs(5)	the world's own clock a handshake is given, handed to the code under test; no wall clock is waited on
+crates/atomos-quic/tests/state_machine.rs	Duration::from_secs(2)	the world's own clock a handshake is given before the model's steps; no wall clock is waited on
+crates/atomos-quic/tests/state_machine.rs	Duration::from_secs(45)	the world's own clock past every idle timeout and drain, after which the model's outcome is read
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(10)	the measurement's length, which the load runs for and every request of which is counted
 crates/atomos-reactor/tests/serving.rs	Duration::from_millis(200)	a deadline -- a phase's, or a linger's -- which the reactor closes a connection at
 crates/atomos-reactor/tests/serving.rs	Duration::from_millis(300)	a connection's lifetime, which the reactor closes it at before its idle deadline
