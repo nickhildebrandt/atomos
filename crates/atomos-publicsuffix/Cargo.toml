@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-dns = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
