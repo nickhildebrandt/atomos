@@ -1555,14 +1555,16 @@ fn an_entry_or_an_item_is_written_where_nothing_was() {
                 path: at("a"),
                 value: Value::text("x"),
             },
-            Ok("a:\n  - x\nb: 2\n"),
+            // A list of words begun is written in flow style (S-FORM-1).
+            Ok("a: [x]\nb: 2\n"),
         ),
         (
             "-\n- x\n",
             inserting("[0]", "k", Value::text("v")),
             Ok("- k: v\n- x\n"),
         ),
-        ("{}\n", inserting("", "k", Value::text("v")), Ok("{k: v}\n")),
+        // An entry begun is written in block style (S-FORM-1).
+        ("{}\n", inserting("", "k", Value::text("v")), Ok("k: v\n")),
         ("~\n", inserting("", "k", Value::text("v")), Ok("k: v\n")),
         // Plain in a block, though no flow collection holds it so.
         (
@@ -1653,7 +1655,20 @@ fn a_value_is_written_plain_quoted_or_as_a_block_as_it_reads_back() {
                 path: at("l"),
                 value: Value::Sequence(vec![Value::text("y")]),
             },
-            Ok("l:\n  - x\n  - - 'y'\n"),
+            Ok("l:\n  - x\n  - ['y']\n"),
+        ),
+        // A list of words held in a new list: in flow style, after its
+        // dash.
+        (
+            "l:\n  - x\n",
+            Operation::Append {
+                path: at("l"),
+                value: Value::Sequence(vec![Value::Sequence(vec![
+                    Value::text("y"),
+                    Value::text("z"),
+                ])]),
+            },
+            Ok("l:\n  - x\n  - - ['y', z]\n"),
         ),
         (
             "a: 1\n",
@@ -2067,12 +2082,12 @@ fn what_the_edit_target_found_is_written_as_intended_or_refused() {
         (
             "-\n ~",
             appending(first(1)),
-            Ok("-\n - k: \"a\\u2028b\"\n   l:\n     - 1\n     - '='\n"),
+            Ok("-\n - k: \"a\\u2028b\"\n   l: [1, '=']\n"),
         ),
         (
             "- -  ~\n",
             appending(first(2)),
-            Ok("- -  - k: \"a\\u2028b\"\n       l:\n         - 1\n         - '='\n"),
+            Ok("- -  - k: \"a\\u2028b\"\n       l: [1, '=']\n"),
         ),
         // A quoted key with its colon right after it, renamed: quoted still.
         (
@@ -2539,14 +2554,15 @@ fn what_a_block_text_would_take_in_is_refused_up_front() {
             },
             Err("a: a block text before what is written would take in the lines after it"),
         ),
-        // A root null indented: the block is written from its line's start.
+        // A root null indented: a list of words begun takes its place, in
+        // flow style (S-FORM-1).
         (
             "# c\n  ~\n",
             Operation::Append {
                 path: at(""),
                 value: Value::text("v"),
             },
-            Ok("# c\n- v\n"),
+            Ok("# c\n  [v]\n"),
         ),
     ]);
 }
