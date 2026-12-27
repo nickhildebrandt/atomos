@@ -10,7 +10,13 @@
 //! and no cache file, which a root in memory would not keep. Then what a
 //! creation a crash cut short may have left undone, and what a
 //! configuration added since: the root dataset's properties set again, and
-//! each dataset without a key of its own made where it is not there.
+//! each dataset without a key of its own made where it is not there. Last,
+//! where the boot's first import finds the pool created by this kernel --
+//! its initial load time zero --, the mark of a pool created at this start
+//! laid in the unit's own directory under `/run`
+//! ([`atomos_pools_model::created_mark`]); every later import of the boot
+//! takes it away first, before anything else it does
+//! ([`atomos_pools_model::first_import`]).
 
 use std::os::fd::OwnedFd;
 use std::time::Instant;
@@ -52,6 +58,20 @@ pub(super) fn imported(
     (root, plain): (&[(String, String)], &[String]),
     told: &mut Told,
 ) -> Result<(), String> {
+    // Whether this is the boot's first import, said first: a later one
+    // takes the mark of a pool created at this start away before anything
+    // else, whatever becomes of it.
+    let first = atomos_pools_model::first_import(machine, pool).unwrap_or_else(|why| {
+        told.say(
+            Priority::Error,
+            format!(
+                "whether the pool {pool} was created at this start is not known ({}): what is \
+                 made at that start alone -- the device vault -- is not made",
+                said(&why)
+            ),
+        );
+        false
+    });
     let (guid, _) =
         atomos_pools_model::importable(machine, (pool, external)).map_err(|why| said(&why))?;
     match zfs.imported(pool).map_err(|why| said(&why))? {
@@ -71,8 +91,13 @@ pub(super) fn imported(
         told.say(Priority::Error, why);
     }
     let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
+    // Each set where it says otherwise: an import run again within the
+    // boot, its datasets mounted, would be refused setting a property that
+    // mounts to what it is already.
     for (name, value) in root {
-        dataset.set(name, value).map_err(|why| said(&why))?;
+        dataset
+            .set_where_otherwise(name, value)
+            .map_err(|why| said(&why))?;
     }
     for one in plain {
         if !zfs.exists(one).map_err(|why| said(&why))? {
@@ -84,7 +109,45 @@ pub(super) fn imported(
             })?;
         }
     }
+    if first {
+        marked(zfs, machine, pool, told);
+    }
     Ok(())
+}
+
+/// The mark that the pool `pool` was created at this start laid by the
+/// boot's first import, by what ZFS says of it -- whether this kernel
+/// loaded it from its disks -- read here, in the machine's user namespace,
+/// where ZFS answers ([`atomos_pools_model::created_marked`]); before the
+/// unit is started.
+/// Where it cannot be, said at the error level, and nothing is marked:
+/// what is made at the start that creates its pool alone is not made, and
+/// the import stands.
+fn marked(zfs: &Zfs, machine: &Machine, pool: &str, told: &mut Told) {
+    let marked = zfs
+        .pool(pool)
+        .and_then(|looked| looked.loaded())
+        .map_err(|why| said(&why))
+        .and_then(|loaded| {
+            atomos_pools_model::created_marked(machine, pool, loaded).map_err(|why| said(&why))
+        });
+    match marked {
+        Ok(true) => told.say(
+            Priority::Info,
+            format!(
+                "the pool {pool} was created at this start: what is made at that start alone \
+                 -- the device vault -- is made"
+            ),
+        ),
+        Ok(false) => {}
+        Err(why) => told.say(
+            Priority::Error,
+            format!(
+                "whether the pool {pool} was created at this start is not known ({why}): what \
+                 is made at that start alone -- the device vault -- is not made"
+            ),
+        ),
+    }
 }
 
 /// The pool `pool` of the GUID `guid` found on its members and imported,

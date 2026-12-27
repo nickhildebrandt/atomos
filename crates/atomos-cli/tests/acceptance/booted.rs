@@ -479,7 +479,7 @@ const ASKED_DROP_IN: &str = "atomos-asked.conf";
 /// The lines of `said` that say a unit failed to start, but the
 /// daemon's own and the instances of the claims `declared`
 /// ([`nothing_failed_to_start_but`]).
-fn failed_to_start<'a>(said: &'a str, declared: &[(&str, &str)]) -> Vec<&'a str> {
+pub(crate) fn failed_to_start<'a>(said: &'a str, declared: &[(&str, &str)]) -> Vec<&'a str> {
     let instances = declared_instances(said, declared);
     // Each instance as systemd's journal says it failed, whole -- its name
     // and its description -- which the console's own line shortens in the

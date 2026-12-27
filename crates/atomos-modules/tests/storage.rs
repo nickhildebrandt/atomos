@@ -471,6 +471,35 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
     );
 }
 
+/// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: equivalence
+/// partitioning over each pool's import. Oracle: systemd.exec(5) --
+/// `RuntimeDirectory=` is made at the unit's start, root's, and with
+/// `RuntimeDirectoryPreserve=yes` kept past its stop until the machine
+/// stops -- and decision 0033 as amended 2026-12-27: the import's own
+/// directory is where it marks a pool created at this start, and where an
+/// import run again within the boot finds it is not the first.
+#[test]
+fn each_pool_s_import_has_a_directory_of_its_own_for_the_mark_of_its_creation() {
+    let image = build(INSTALLED, &Recording::default());
+    let import = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-import-system.service",
+    );
+    for line in [
+        "\nRuntimeDirectory=atomos-pool-import-system\n",
+        "\nRuntimeDirectoryPreserve=yes\n",
+        "\nUser=root\n",
+    ] {
+        assert!(import.contains(line), "{line:?} in:\n{import}");
+    }
+    // Its own: no other unit's directory, nor the mark's name, another's.
+    assert_eq!(
+        atomos_pools_model::created_mark("system"),
+        "atomos-pool-import-system/created"
+    );
+    assert!(!import.contains("RuntimeDirectoryMode="), "{import}");
+}
+
 #[test]
 fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() {
     // Q-370: on the members atomos-pools finds there and empty, with every

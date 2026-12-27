@@ -59,7 +59,7 @@ use std::fmt::Write as _;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
-use atomos_config::schema::vault::{GIVE, KEEP, OPENED_UNIT, PROGRAM};
+use atomos_config::schema::vault::{GIVE, KEEP, KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -400,12 +400,16 @@ fn what_it_is(out: &mut String, service: &Service) {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str()))
     };
+    let handing_over = every_command(service).any(hands_over);
     if needs_the_vault(
         credentials(),
         &service.program.optional_credentials,
-        every_command(service).any(hands_over),
+        handing_over,
     ) {
         vault_opened(out);
+        if handing_over {
+            device_vault_kept(out);
+        }
     } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
         vault_looked_at(out);
     }
@@ -501,6 +505,19 @@ pub(crate) fn vault_opened(out: &mut String) {
     let _ = writeln!(out, "Requires={OPENED_UNIT}");
     let _ = writeln!(out, "After={OPENED_UNIT}");
     let _ = writeln!(out, "ConditionPathExists={GIVE}");
+}
+
+/// The lines of a unit that [`hands_over`] to the keyring something to
+/// keep, which the device vault keeps: it requires the device vault's gate
+/// ([`KEPT_UNIT`]), starts after it, and asks that the device vault is open
+/// ([`KEPT`]'s directory), so that where it is refused at this start --
+/// lost, or not on its pool -- nothing is made for it to keep, and nothing
+/// made anew stands in for what it kept (D-20261225-0413-3): skipped by the
+/// condition, never failed, as the gate declares the refusal its success.
+pub(crate) fn device_vault_kept(out: &mut String) {
+    let _ = writeln!(out, "Requires={KEPT_UNIT}");
+    let _ = writeln!(out, "After={KEPT_UNIT}");
+    let _ = writeln!(out, "ConditionPathIsDirectory={KEPT}");
 }
 
 /// The directories `service` is given, each by its directive, and the mark

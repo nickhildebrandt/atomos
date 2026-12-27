@@ -276,6 +276,84 @@ pub const RECORDED: &str = "recorded";
 /// The word of the ARC's unit: the most the ARC holds written ([`arc`]).
 pub const ARC: &str = "arc";
 
+/// The directory under `/run` of the unit that imports the pool `pool`
+/// (`RuntimeDirectory=`): its own, root's, made as it first starts and kept
+/// until the machine stops (`RuntimeDirectoryPreserve=yes`), so that an
+/// import run again within the boot knows it is not the boot's first.
+#[must_use]
+pub fn import_directory(pool: &str) -> String {
+    format!("atomos-pool-import-{pool}")
+}
+
+/// The mark that the pool `pool` was created at this start, under `/run`
+/// ([`import_directory`]): an empty file the boot's first import leaves
+/// where this kernel created the pool and has held it since -- its initial
+/// load time zero, which ZFS sets at every load and never at a creation --
+/// and nowhere else ([`created_marked`]). What is made at the start that
+/// creates its pool alone -- the device vault (decision 0033 as amended
+/// 2026-12-27) -- is conditioned on it (`ConditionPathExists=`). The one
+/// name both read.
+#[must_use]
+pub fn created_mark(pool: &str) -> String {
+    format!("{}/created", import_directory(pool))
+}
+
+/// What an import leaves in its directory beside [`created_mark`]: that the
+/// boot's first import of the pool began. Read by the import alone.
+const IMPORTED: &str = "imported";
+
+/// Whether this import of the pool `pool` on `machine` is the boot's first:
+/// its word laid in the import's directory as it begins, where none is
+/// there yet. Every later one -- an import run again within the boot --
+/// takes the mark of [`created_mark`] away first, before anything else it
+/// does, so that it is never left by any import but the first, whatever
+/// becomes of a later one. Where the word cannot be laid, the import is
+/// not taken for the first: nothing is ever taken for created that is not
+/// known to be.
+///
+/// # Errors
+///
+/// Where the import's directory cannot be written, or the mark not taken
+/// away.
+pub fn first_import(machine: &Machine, pool: &str) -> Result<bool, std::io::Error> {
+    let directory = machine.run.join(import_directory(pool));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(directory.join(IMPORTED))
+    {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            match std::fs::remove_file(machine.run.join(created_mark(pool))) {
+                Ok(()) => Ok(false),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                Err(error) => Err(error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The mark of [`created_mark`] laid on `machine` by the boot's first
+/// import of the pool `pool` ([`first_import`]), once it is imported,
+/// where `loaded` is false -- this kernel created the pool, at this start,
+/// and did not load it from its disks; whether it is laid. A first import
+/// that ends before it got here lays none.
+///
+/// # Errors
+///
+/// Where the mark cannot be written.
+pub fn created_marked(machine: &Machine, pool: &str, loaded: bool) -> Result<bool, std::io::Error> {
+    if loaded {
+        return Ok(false);
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(machine.run.join(created_mark(pool)))?;
+    Ok(true)
+}
+
 /// Whether `name` is a pool's that a member's name can hold.
 fn named(name: &str) -> bool {
     !name.is_empty() && name.len() <= LONGEST_POOL && !name.contains(':')
@@ -556,6 +634,9 @@ pub struct Machine {
     pub arc_share: PathBuf,
     /// [`arc::PARAMETER`].
     pub arc_parameter: PathBuf,
+    /// `/run`, where the import leaves the mark of a pool created at this
+    /// start ([`created_mark`]).
+    pub run: PathBuf,
 }
 
 impl Machine {
@@ -570,6 +651,7 @@ impl Machine {
             members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
+            run: PathBuf::from("/run"),
         }
     }
 }

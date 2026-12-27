@@ -18,6 +18,7 @@
 //! same vault.
 
 mod common;
+mod made;
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -34,7 +35,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_keyring::credentials;
-use atomos_keyring::device_vault::{Kept, Place};
+use atomos_keyring::device_vault::Place;
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
 use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
@@ -47,6 +48,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 
 use common::Bus;
+use made::opened_or_made;
 
 /// The name the test's NetworkManager holds.
 const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
@@ -981,7 +983,7 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
             &format!("give\t{GIVEN_UNIT}\t{GIVEN_CREDENTIAL}\tisp\n"),
         )
         .expect("a table");
-    let (kept, _) = Kept::open(
+    let (kept, _) = opened_or_made(
         Place::Memory,
         vault.device_vault_key().expect("a key"),
         vault,
@@ -1064,7 +1066,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
                 Some(&address),
                 Secrets::Open(vault),
                 secrets_table(),
-                "The vault is open, 3 entries",
+                &std::sync::Mutex::new("The vault is open, 3 entries".to_owned()),
                 &mut Told(told),
                 &mut |priority, line| said.push((priority, line.to_owned())),
             );

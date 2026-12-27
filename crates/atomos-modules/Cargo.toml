@@ -148,6 +148,12 @@ atomos-node = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# The mark a pool's import lays where the pool was created at this start,
+# in the import's own runtime directory, which the storage module gives the
+# import and the keyring module's unit that makes the device vault is
+# conditioned on: one name (decision 0033 as amended 2026-12-27). Its tests
+# hold what the program that writes the ARC's most decides as well.
+atomos-pools-model = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -247,10 +253,6 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
-# What the program that writes the ARC's most decides, of the share the
-# storage module carries, whose own reader and parameter are what the module
-# writes: the two held together, as the dyndns module's are.
-atomos-pools-model = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
 # as amended).

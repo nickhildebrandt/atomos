@@ -444,6 +444,13 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     keyring made its socket that gives secrets, in the keyring's runtime
     directory, which is root's alone. No socket of any family, and it runs
     to its end.
+  - `Root::DeviceVault` -- the device vault's two units,
+    `atomos-device-vault-made.service` and `atomos-device-vault-kept.service`
+    ([keyring](keyring.md), D-20261225-0413-3): each asks the keyring once,
+    over its socket in the keyring's runtime directory, which is root's
+    alone, to make the device vault at its pool's creation or whether it is
+    kept. Local sockets alone, a PID namespace of its own, and it runs to
+    its end.
   - `Root::PasswordAgent` -- systemd's password agent on the serial line
     (Q-115): it answers a question of the keyring's on the socket the
     question names, and asks whether the process behind it is still there

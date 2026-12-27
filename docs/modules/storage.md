@@ -13,7 +13,11 @@ units that make it and keep it:
 - **a unit that creates each pool**, `atomos-pool-create-<pool>.service`, on
   the disks marked as its members, once every one is there and empty;
 - **a unit that imports each pool**, `atomos-pool-import-<pool>.service`, with
-  a time limit;
+  a time limit, and its own runtime directory, kept until the machine
+  stops, where the boot's first import marks a pool this kernel created at
+  this start -- its initial load time zero -- as `created`: the condition of
+  the unit that makes the device vault ([keyring](keyring.md),
+  D-20261225-0413-3); an import run again within the boot lays no mark;
 - **a unit that loads an encrypted pool's key**,
   `atomos-pool-key-<pool>.service`, given the key by the keyring as a
   credential and writing it nowhere;

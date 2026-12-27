@@ -30,6 +30,16 @@ pub enum Property {
     /// `available`, in bytes, ZFS's own reserve left out,
     /// `ZFS_PROP_AVAILABLE`.
     Available,
+    /// `mountpoint`, `ZFS_PROP_MOUNTPOINT`.
+    Mountpoint,
+    /// `canmount`, `ZFS_PROP_CANMOUNT`.
+    CanMount,
+    /// `compression`, `ZFS_PROP_COMPRESSION`.
+    Compression,
+    /// `atime`, `ZFS_PROP_ATIME`.
+    Atime,
+    /// `xattr`, `ZFS_PROP_XATTR`.
+    Xattr,
 }
 
 impl Property {
@@ -39,7 +49,29 @@ impl Property {
             Self::KeyStatus => ffi::ZFS_PROP_KEYSTATUS,
             Self::Used => ffi::ZFS_PROP_USED,
             Self::Available => ffi::ZFS_PROP_AVAILABLE,
+            Self::Mountpoint => ffi::ZFS_PROP_MOUNTPOINT,
+            Self::CanMount => ffi::ZFS_PROP_CANMOUNT,
+            Self::Compression => ffi::ZFS_PROP_COMPRESSION,
+            Self::Atime => ffi::ZFS_PROP_ATIME,
+            Self::Xattr => ffi::ZFS_PROP_XATTR,
         }
+    }
+
+    /// The one named `name` as `zfs set` names it, of those atomos reads;
+    /// none for another.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "keystatus" => Self::KeyStatus,
+            "used" => Self::Used,
+            "available" => Self::Available,
+            "mountpoint" => Self::Mountpoint,
+            "canmount" => Self::CanMount,
+            "compression" => Self::Compression,
+            "atime" => Self::Atime,
+            "xattr" => Self::Xattr,
+            _ => return None,
+        })
     }
 }
 
@@ -91,5 +123,52 @@ impl<'a> Dataset<'a> {
                 .zfs
                 .refused(format!("setting {name} of {} to {value}", self.name))),
         }
+    }
+
+    /// Its property `name` set to `value` where it says otherwise, read
+    /// first where atomos reads it ([`Property::named`]); whether it was
+    /// set. A property that mounts -- `mountpoint`, `canmount` -- set again
+    /// to what it is would have ZFS unmount and mount again what of the
+    /// dataset is mounted, which it refuses in a mount namespace of a
+    /// unit's own (`EZFS_PERM`): an import run again with its pool's
+    /// datasets mounted sets nothing that already holds.
+    ///
+    /// # Errors
+    ///
+    /// As [`Dataset::set`].
+    #[doc(alias = "zfs_prop_set")]
+    pub fn set_where_otherwise(&self, name: &str, value: &str) -> Result<bool, Error> {
+        if Property::named(name)
+            .and_then(|property| self.property(property))
+            .is_some_and(|said| said == value)
+        {
+            return Ok(false);
+        }
+        self.set(name, value).map(|()| true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Property;
+
+    /// Verifies: D-20261225-0413-3. Technique: equivalence partitioning
+    /// over the names of the root dataset's properties the import sets,
+    /// and one atomos does not read. Oracle: zfsprops(7), each name as
+    /// `zfs set` takes it.
+    #[test]
+    fn a_property_is_known_by_the_name_zfs_set_takes() {
+        for (name, property) in [
+            ("mountpoint", Property::Mountpoint),
+            ("canmount", Property::CanMount),
+            ("compression", Property::Compression),
+            ("atime", Property::Atime),
+            ("xattr", Property::Xattr),
+            ("used", Property::Used),
+        ] {
+            assert_eq!(Property::named(name), Some(property), "{name}");
+        }
+        assert_eq!(Property::named("acltype"), None);
+        assert_eq!(Property::named("Mountpoint"), None);
     }
 }

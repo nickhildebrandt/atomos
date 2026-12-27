@@ -8,19 +8,21 @@
 //! 0. **short** -- its first start with its fourth disk absent, stopped --
 //!    Ctrl-Alt-Del -- once the creation says it waits for it: the creation
 //!    ends with nothing written, said at the info level, and refuses
-//!    nothing; started again so, the creation says at the notice level
-//!    that it waits for the disk, and refuses the pool, said at the
-//!    journal's error level, nothing written;
+//!    nothing; started again so, the creation says that it waits for the
+//!    disk, and refuses the pool, said at the journal's error level -- read
+//!    at the console: the device vault's dataset not mounted, the start
+//!    keeps no device vault and holds the SSH server (D-20261225-0413-3);
 //! 1. **whole** -- the pool created on all four as one RAIDZ2, as `zpool
 //!    list` lists it, of blocks of the 8 KiB each disk says it writes whole
 //!    (`ashift` 13), and every claim holds, its alignment's among them;
 //! 2. **absent** -- two disks left out, the most it survives: imported
 //!    without them, never forced, said at the error level, exactly the
-//!    claims of a pool's health and disks failing;
+//!    claims of a pool's health and disks failing; then, the pool let go
+//!    while it runs, the import asked again with its wait refused by the
+//!    kernel fails at once, saying so;
 //! 3. **gone** -- every disk left out: the import waits for them and refuses
 //!    the pool once it has not been seen for a minute, said at the error
-//!    level; asked again, its wait refused by the kernel, it fails at once,
-//!    saying so;
+//!    level and read at the console, the SSH server held as in **short**;
 //! 4. **back** -- every disk back: ZFS resilvers the two, every disk online,
 //!    the health check passes once the operator cleared what OpenZFS
 //!    counted, and every claim holds.
@@ -37,8 +39,10 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
 use super::building::{Starting, around, built_answering, output, signing_keys};
 use super::kept::vault_secret;
-use super::mirrored::{ABSENT, CONFIGURATION, POOL, Start, off, started, stopped_once_it_says};
-use super::pooled::refusing;
+use super::mirrored::{
+    ABSENT, CONFIGURATION, POOL, Start, off, started, started_held, stopped_once_it_says,
+};
+use super::pooled::{AT_ERROR_LEVEL, its_pool_let_go, refusing};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::changed_in_its_project;
 
@@ -71,6 +75,16 @@ fn leaves(listed: &str) -> Vec<(bool, &str)> {
             }
         })
         .collect()
+}
+
+/// Whether `start`'s console said a line holding `text` at the journal's
+/// error level ([`AT_ERROR_LEVEL`]): a start that holds the SSH server is
+/// read there alone.
+fn said_at_the_error_level(start: &Start, text: &str) -> bool {
+    start
+        .console
+        .lines()
+        .any(|line| line.contains(AT_ERROR_LEVEL) && plain(line).contains(text))
 }
 
 /// What the unit `unit` of `start` said at the journal's level `level` at
@@ -123,31 +137,23 @@ fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::pa
     );
 }
 
-/// The creation of `start`, whose fourth disk is absent: said at the
-/// notice level to wait for it, naming the disk to put in, and refused
-/// once it waited, nothing written.
+/// The creation of `start`, whose fourth disk is absent: said to wait for
+/// it, naming the disk to put in, and refused once it waited, at the error
+/// level -- read at the console, as the start holds the SSH server.
 fn short_of_a_disk(start: &Start) {
-    let unit = format!("atomos-pool-create-{POOL}.service");
-    let waits = waits();
-    let waited = journal_of(start, &unit, "notice");
+    let waits = format!("atomos-pools: {}", waits());
     assert!(
-        waited.contains(&waits),
-        "the creation did not say at the notice level the member it waits for:\n{waited}"
-    );
-    let refused = journal_of(start, &unit, "err");
-    assert!(
-        refused.contains(&format!(
-            " of the pool {POOL} is on no disk this machine has"
-        )),
-        "the creation did not refuse the pool its fourth disk is missing from:\n{refused}"
-    );
-    let labels = start.read(
-        "the members after the creation was refused",
-        "zpool import -d /dev/disk/by-id 2>&1 | sed 's/^/FOUND /'",
+        start.said.contains(&waits),
+        "the creation did not say the member it waits for:\n{}",
+        tail(&start.said)
     );
     assert!(
-        labels.contains("FOUND no pools available to import"),
-        "a pool was written by a creation that was refused:\n{labels}"
+        said_at_the_error_level(
+            start,
+            &format!(" of the pool {POOL} is on no disk this machine has")
+        ),
+        "the creation did not refuse the pool its fourth disk is missing from:\n{}",
+        tail(&start.said)
     );
 }
 
@@ -219,7 +225,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
 
     stopped_while_it_waits(machine, &members[..3]);
 
-    let mut short = started(machine, &members[..3], "short", &[]);
+    let mut short = started_held(machine, &members[..3], "short", &[]);
     short_of_a_disk(&short);
     off(&mut short);
 
@@ -251,22 +257,12 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         "{listed}"
     );
     every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
-    off(&mut absent);
-
-    let mut gone = started(machine, &[], "gone", &[]);
-    let refused = journal_of(&gone, &import, "err");
-    assert!(
-        refused.contains(&format!("the pool {POOL}, "))
-            && refused.contains(
-                "is on no disk this machine has: nothing kept on it is mounted, and it is never \
-                 created again"
-            ),
-        "the pool none of whose disks is there was not refused:\n{refused}"
-    );
-    // Asked again while none is there, its wait for them refused by the
-    // kernel as it asks (`ppoll`, `ENOMEM`): failed at once, said so.
+    // The pool let go while the machine runs, as at a start without it: the
+    // import asked again, its wait for the disks not there refused by the
+    // kernel as it asks (`ppoll`, `ENOMEM`), fails at once, said so.
+    its_pool_let_go(absent.port, &absent.root);
     let (lay, take) = refusing(&import, "ppoll", "ENOMEM");
-    let (failed, unwatched) = gone.started_between(
+    let (failed, unwatched) = absent.started_between(
         "the import whose wait the kernel refuses",
         (&lay, &take),
         &import,
@@ -278,6 +274,18 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
                     && line.contains("Cannot allocate memory")
             }),
         "the import's wait refused was not said:\n{unwatched}"
+    );
+    off(&mut absent);
+
+    let mut gone = started_held(machine, &[], "gone", &[]);
+    assert!(
+        said_at_the_error_level(
+            &gone,
+            "is on no disk this machine has: nothing kept on it is mounted, and it is never \
+             created again"
+        ) && gone.said.contains(&format!("the pool {POOL}, ")),
+        "the pool none of whose disks is there was not refused:\n{}",
+        tail(&gone.said)
     );
     off(&mut gone);
 

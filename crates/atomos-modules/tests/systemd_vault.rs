@@ -4,7 +4,9 @@
 //! which a unit -- written here, or a package's under a drop-in -- that
 //! cannot start without a secret of the vault, or hands the keyring
 //! something to keep, requires `atomos-vault-opened.service` and starts
-//! after it; and nothing else does.
+//! after it; and nothing else does. One that hands over also requires the
+//! device vault's gate and starts only where the device vault is open at
+//! this start (D-20261225-0413-3).
 
 mod common;
 
@@ -27,11 +29,13 @@ use common::units::{plain, unit_of};
 /// Technique: equivalence partitioning over a credential's source (the
 /// keyring, the early unit, a file), whether it is optional, and the
 /// commands it runs. Oracle: systemd.unit(5) -- `Requires=`, `Wants=`,
-/// `After=` and `ConditionPathExists=` as each line of the unit says them,
-/// all of them.
+/// `After=`, `ConditionPathExists=` and `ConditionPathIsDirectory=` as each
+/// line of the unit says them, all of them -- and decision 0033 as amended
+/// 2026-12-27: one that hands over starts only where the device vault is
+/// open.
 #[test]
 fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
-    use atomos_config::schema::vault::{EARLY_GIVE, OPENED_UNIT, PROGRAM};
+    use atomos_config::schema::vault::{EARLY_GIVE, KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
     // Required, after, and only where the keyring's socket that gives
     // secrets is there: a dependency failed where the gate fails, a
     // condition unmet where the machine's measured state keeps the vault
@@ -44,9 +48,15 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
     let edges = |unit: &str| -> Vec<String> {
         unit.lines()
             .filter(|line| {
-                ["Requires=", "Wants=", "After=", "ConditionPathExists="]
-                    .iter()
-                    .any(|edge| line.starts_with(edge))
+                [
+                    "Requires=",
+                    "Wants=",
+                    "After=",
+                    "ConditionPathExists=",
+                    "ConditionPathIsDirectory=",
+                ]
+                .iter()
+                .any(|edge| line.starts_with(edge))
             })
             .map(str::to_owned)
             .collect()
@@ -69,6 +79,15 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
         "After=thing-before.service".to_owned(),
     ];
     let waiting = [declared.clone(), gate.clone()].concat();
+    // And one that hands the keyring something to keep, which the device
+    // vault keeps: only where that is open at this start, too
+    // (D-20261225-0413-3).
+    let kept = vec![
+        format!("Requires={KEPT_UNIT}"),
+        format!("After={KEPT_UNIT}"),
+        format!("ConditionPathIsDirectory={KEPT}"),
+    ];
+    let keeping = [waiting.clone(), kept].concat();
     // From the keyring, needed: it waits -- once, however many it is given.
     assert_eq!(given(&[("key", GIVE)], &[]), waiting);
     assert_eq!(given(&[("key", GIVE), ("cert", GIVE)], &[]), waiting);
@@ -101,8 +120,8 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
     };
     let keep = [PROGRAM, "keep", "thing_key", "/run/thing/key"];
     let other = [PROGRAM, "opened"];
-    assert_eq!(running(&["/bin/true"], &keep), waiting);
-    assert_eq!(running(&keep, &["/bin/true"]), waiting);
+    assert_eq!(running(&["/bin/true"], &keep), keeping);
+    assert_eq!(running(&keep, &["/bin/true"]), keeping);
     assert_eq!(running(&other, &["/bin/true"]), declared);
     // Or as one step of a start of several, or as what decides whether it
     // runs at all.
@@ -121,9 +140,9 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
     let at_once = || Command::of(&["/bin/true"]);
     assert_eq!(
         stepped(vec![at_once(), Command::of(&keep)], vec![]),
-        waiting
+        keeping
     );
-    assert_eq!(stepped(vec![at_once()], vec![Command::of(&keep)]), waiting);
+    assert_eq!(stepped(vec![at_once()], vec![Command::of(&keep)]), keeping);
     assert_eq!(
         stepped(vec![at_once(), Command::of(&other)], vec![]),
         declared
@@ -135,10 +154,11 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
 /// gate by the same rule as a unit written here. Technique:
 /// equivalence partitioning as above, over a drop-in. Oracle:
 /// systemd.unit(5) -- `Requires=`, `After=` and `ConditionPathExists=` as
-/// each line of the drop-in says them, all of them.
+/// each line of the drop-in says them, all of them, and
+/// `ConditionPathIsDirectory=` of the device vault where it hands over.
 #[test]
 fn a_package_s_unit_given_a_secret_of_the_vault_by_a_drop_in_waits_by_the_same_rule() {
-    use atomos_config::schema::vault::{OPENED_UNIT, PROGRAM};
+    use atomos_config::schema::vault::{KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
     // Required, after, and only where the keyring's socket that gives
     // secrets is there: a dependency failed where the gate fails, a
     // condition unmet where the machine's measured state keeps the vault
@@ -151,9 +171,15 @@ fn a_package_s_unit_given_a_secret_of_the_vault_by_a_drop_in_waits_by_the_same_r
     let edges = |unit: &str| -> Vec<String> {
         unit.lines()
             .filter(|line| {
-                ["Requires=", "Wants=", "After=", "ConditionPathExists="]
-                    .iter()
-                    .any(|edge| line.starts_with(edge))
+                [
+                    "Requires=",
+                    "Wants=",
+                    "After=",
+                    "ConditionPathExists=",
+                    "ConditionPathIsDirectory=",
+                ]
+                .iter()
+                .any(|edge| line.starts_with(edge))
             })
             .map(str::to_owned)
             .collect()
@@ -191,7 +217,20 @@ fn a_package_s_unit_given_a_secret_of_the_vault_by_a_drop_in_waits_by_the_same_r
         edges(&String::from_utf8_lossy(text))
     };
     assert_eq!(drop_in(&[("key", GIVE)], &[]), gate);
-    assert_eq!(drop_in(&[], &[&keep]), gate);
+    // One that hands over also starts only where the device vault is open
+    // at this start (D-20261225-0413-3).
+    assert_eq!(
+        drop_in(&[], &[&keep]),
+        [
+            gate,
+            vec![
+                format!("Requires={KEPT_UNIT}"),
+                format!("After={KEPT_UNIT}"),
+                format!("ConditionPathIsDirectory={KEPT}"),
+            ]
+        ]
+        .concat()
+    );
     assert_eq!(
         drop_in(&[("key", "/etc/thing/key")], &[&other]),
         Vec::<String>::new()

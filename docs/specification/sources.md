@@ -51,7 +51,7 @@ entered by the block that adds it.
 | [0030](../decisions/0030-the-template-engine-is-ours.md) | amended 2026-12-23 | in force | REQ-TEMPLATE-1, REQ-TEMPLATE-2, REQ-TEMPLATE-3, REQ-TEMPLATE-4, REQ-TEMPLATE-5, REQ-TEMPLATE-6, REQ-TEMPLATE-8, REQ-TEMPLATE-9; owed: CONFIG |
 | [0031](../decisions/0031-the-vault-opened-at-boot.md) | amended 2026-12-22 | in force in part; superseded in part by [0063](../decisions/0063-one-machine-type.md), Q-499 | REQ-BOOT-127, REQ-VAULT-77, REQ-VAULT-80, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-83, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-231, REQ-VAULT-234, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-VAULT-258 |
 | [0032](../decisions/0032-networkmanager-asks-the-keyring.md) | amended by [0041](../decisions/0041-libdbus.md) | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md) | REQ-VAULT-128, REQ-VAULT-129, REQ-VAULT-130, REQ-VAULT-131, REQ-VAULT-132, REQ-VAULT-133, REQ-VAULT-134, REQ-VAULT-135; owed: NET, BUS |
-| [0033](../decisions/0033-the-runtime-vault.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | REQ-LOGIN-102, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73 |
+| [0033](../decisions/0033-the-runtime-vault.md) | amended 2026-12-27 | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | REQ-LOGIN-102, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73, REQ-VAULT-342, REQ-VAULT-343, REQ-VAULT-344 |
 | [0034](../decisions/0034-apt-reaches-no-network.md) | amended by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | in force in part; superseded in part by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | owed: BUILD |
 | [0035](../decisions/0035-x25519-dalek.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: CRYPTO, NET |
 | [0036](../decisions/0036-rcgen.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: IDENTITY, CRYPTO |
@@ -358,7 +358,7 @@ entered by the block that adds it.
 | Q-111 | - | superseded by [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | owed: INSTALL, CLI |
 | Q-112 | - | in force | REQ-FIREWALL-58; owed: NET |
 | Q-113 | - | in force | REQ-LOGIN-134, REQ-PERM-18; owed: MODULE, SEC |
-| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-VAULT-58; owed: STORAGE, VM, CONFIG |
+| Q-114 | amended 2026-12-20 | in force in part; superseded in part by [0054](../decisions/0054-zfs-the-one-filesystem.md), Q-370 | REQ-VAULT-58, REQ-VAULT-344; owed: STORAGE, VM, CONFIG |
 | Q-115 | - | in force | REQ-BOOT-127, REQ-BOOT-129, REQ-PERM-83, REQ-VAULT-41, REQ-VAULT-66, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-77, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-87, REQ-VAULT-91, REQ-VAULT-128 |
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |

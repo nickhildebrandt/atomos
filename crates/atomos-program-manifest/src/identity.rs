@@ -104,6 +104,13 @@ pub enum Root {
     /// there, in a directory root's alone, as the vault is. It opens no
     /// socket, and reaches nothing.
     VaultOpened,
+    /// The device vault's two units (D-20261225-0413-3): the one that asks
+    /// the keyring to make it at its pool's creation, and its gate, which
+    /// asks whether it is kept at this start. Each asks once, over the
+    /// keyring's socket in a directory root's alone, by which the keyring
+    /// tells the unit that asks; it holds no key, reads no process but its
+    /// own, and runs to its end.
+    DeviceVault,
     /// The keyring's early half, which derives the key of the first pool's
     /// encrypted datasets before the local filesystems are mounted (Q-399):
     /// as [`Root::Vault`], it holds a key and tells who asks it by
@@ -191,7 +198,8 @@ impl Root {
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
-            | Self::VaultOpened => None,
+            | Self::VaultOpened
+            | Self::DeviceVault => None,
         }
     }
 
@@ -207,7 +215,7 @@ impl Root {
     #[must_use]
     pub fn local_sockets(self) -> bool {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::DeviceVault => true,
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -246,7 +254,8 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost
-            | Self::VaultOpened => None,
+            | Self::VaultOpened
+            | Self::DeviceVault => None,
         }
     }
 
@@ -261,6 +270,10 @@ impl Root {
             Self::VaultOpened => {
                 "looks whether the keyring holds the vault open, by its socket in a directory \
                  root's alone"
+            }
+            Self::DeviceVault => {
+                "asks the keyring to make this machine's device vault, or whether it is kept, \
+                 over its socket in a directory root's alone"
             }
             Self::EarlyKey => {
                 "derives the early key of the first pool's encrypted datasets, which is root's, \

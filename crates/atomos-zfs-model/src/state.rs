@@ -33,6 +33,13 @@ pub const SCAN_STATS: &str = "scan_stats";
 /// `ZPOOL_CONFIG_ERRCOUNT`: how many blocks lost data for good.
 pub const ERRCOUNT: &str = "error_count";
 
+/// `ZPOOL_CONFIG_LOADED_TIME`: when the kernel loaded the pool from its
+/// disks, its seconds and nanoseconds -- set by `spa_load()` alone, at an
+/// import or the reading of a cache file, and never by `spa_create()`
+/// (`module/zfs/spa.c`, OpenZFS 2.4.5): zero in a pool this kernel created
+/// and has held since.
+pub const LOADED_TIME: &str = "initial_load_time";
+
 /// `ZPOOL_CONFIG_POOL_STATE`: a pool's `pool_state_t`, as its labels say.
 pub const POOL_STATE: &str = "state";
 
@@ -318,6 +325,20 @@ pub fn read(config: &NvList) -> Result<PoolState, Incomplete> {
         scan,
         permanent_errors: config.uint64(ERRCOUNT).unwrap_or(0),
     })
+}
+
+/// Whether the pool whose configuration `config` is, as
+/// `zpool_get_config()` answers it, was loaded from its disks by this
+/// kernel ([`LOADED_TIME`] not zero) -- imported, at this start or an
+/// earlier one of the kernel's -- rather than created by it and held since:
+/// what tells a pool created at this start from every other. A
+/// configuration that does not say is taken for one loaded: nothing is
+/// ever taken for new that is not known to be.
+#[must_use]
+pub fn loaded(config: &NvList) -> bool {
+    config
+        .uint64s(LOADED_TIME)
+        .is_none_or(|time| time.iter().any(|&part| part != 0))
 }
 
 /// How deep vdevs nest at most: a root, a mirror or raidz, a spare or a
@@ -678,6 +699,24 @@ mod tests {
         let healthy = read(&config((7, 0), [0; 3], None));
         assert_eq!(healthy.as_ref().map(|state| state.scan), Ok(Scan::None));
         assert_eq!(healthy.map(|state| state.healthy()), Ok(false));
+    }
+
+    /// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: equivalence partitioning of the
+    /// initial load time: zero, either part set, absent. Oracle:
+    /// specification (`spa_load()` sets `spa_loaded_ts` at every load and
+    /// `spa_create()` never does; `spa_get_stats()` gives it as
+    /// `initial_load_time`, OpenZFS 2.4.5 `module/zfs/spa.c`).
+    #[test]
+    fn a_pool_this_kernel_created_is_the_one_not_loaded() {
+        let at = |time: Vec<u64>| NvList::new().with("initial_load_time", Value::Uint64Array(time));
+        assert!(!super::loaded(&at(vec![0, 0])));
+        assert!(super::loaded(&at(vec![1_798_293_720, 0])));
+        assert!(super::loaded(&at(vec![0, 15])));
+        // A configuration that does not say is no proof of a pool new.
+        assert!(super::loaded(&NvList::new()));
+        assert!(super::loaded(
+            &NvList::new().with("initial_load_time", Value::Uint64(0))
+        ));
     }
 
     /// Verifies: REQ-ZFS-3. Technique: error guessing, each part of a

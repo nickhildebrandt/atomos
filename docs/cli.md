@@ -646,7 +646,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  194                                                                                │
+│ Expectations  195                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -708,8 +708,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  434                                                                                │
-│ Build steps   37                                                                                 │
+│ Expectations  440                                                                                │
+│ Build steps   36                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │
@@ -735,8 +735,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
 │ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
 │ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
-│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org             │
+│ snapshot.debian.org, static.crates.io, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com,    │
+│ www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org                                                │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -951,13 +951,13 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             runs                   2 copies (line 151)                             │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 146)                      │
+│                                                  nothing runs it (line 149)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 146)                                │
+│                                                  limit (line 149)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
 │                                                  149)                                            │
@@ -972,7 +972,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 146)                           │
+│                        (examples/studio/atomos.project.yaml, line 149)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```

@@ -11,7 +11,10 @@ master key
 ([below](#amended-2026-12-24-d-20261224-0120-the-device-vaults-key-from-the-unlock-key))
 · **Amended by:** roadmap M3.33 (2026-12-25,
 from Q-356: the runtime vault named the device vault, its first line and
-its key's label with it)
+its key's label with it) · **Amended 2026-12-27** (D-20261225-0413-3, roadmap
+M19.69): the device vault is made once, at the start that created its pool,
+and a missing one is a loss, never made anew
+([below](#amended-2026-12-27-d-20261225-0413-3-made-once-a-missing-one-is-a-loss))
 
 > **Amended 2026-12-24** (the owner's D-20261224-0120; built by devicekey,
 > [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) as
@@ -46,6 +49,14 @@ its key's label with it)
 > keyring makes none over it. Everything below that says "runtime vault"
 > and "runtime key" says the device vault and its key; the dataset, its
 > mount point and the keyring's sockets keep their names.
+
+> **Amended 2026-12-27** (the owner's D-20261225-0413-3, "never created
+> empty"; the coordinator's note of 2026-12-27 13:35 on coretech-r22; built
+> by vaultkept, roadmap M19.69): the device vault's file is made once, at the
+> start that created its pool; a missing one is a loss, refused and said,
+> never made anew, and what takes from it is held; a directory off its pool
+> keeps no device vault in memory
+> ([below](#amended-2026-12-27-d-20261225-0413-3-made-once-a-missing-one-is-a-loss)).
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
@@ -213,3 +224,63 @@ label. Q-128 is amended with it, and REQ-VAULT-52 says so. The tests:
 `atomos-vault`'s `two_devices_of_one_image_open_its_vault_each_with_its_own_key_and_share_no_key`
 (each device's device vault opens under its own key alone) and the QEMU test
 `early_sealed::two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_of_the_other`.
+
+## Amended 2026-12-27 (D-20261225-0413-3): made once, a missing one is a loss
+
+**Who makes the file.** The device vault's file is made once, at the start
+that created its pool -- the one fact that tells a machine's first start
+from a later one whose file is gone, read from ZFS (the pool's initial
+load time, zero in a pool the kernel created and has held since) by the
+pool's import, which marks it in its own runtime directory
+(`/run/atomos-pool-import-<pool>/created`, the boot's first import alone),
+the condition of the unit that asks the keyring to make it
+(`atomos-device-vault-made.service`). The import reads it because ZFS
+answers in the machine's user namespace alone, and the unit that asks the
+keyring has one of its own (decision 0327; the coordinator's ruling of
+2026-12-27, which chose the import's mark over a wider sandbox for the
+asking unit). The keyring makes it, as it
+holds the key; `atomos_keyring::device_vault::Kept::make` is the one maker
+of the file, which atomos Setup calls once it makes the device vault at
+installation (06-setupseals). Until 00-datasetrecord's record of what a
+pool made is on the line, the pool's load time is the fact; 01-madeonce
+moves the read onto that record, so that one way remains.
+
+**A missing file is a loss.** "On a first boot, where there is none —
+makes it" below no longer holds: a file not there on a pool an earlier
+start created is never made anew. The device vault's gate
+(`atomos-device-vault-kept.service`) refuses it, says it once at the error
+level on the console and in the journal (`device-vault-refused`), and
+every unit that takes from the device vault or hands it something to keep
+-- `sshd-keygen.service`, the SSH host key's agent and `ssh.service` --
+starts only where the keyring holds the device vault open (its marks'
+directory there): no host key is made anew and said by nobody, and the
+rest of the machine runs. The gate declares the refusal its success and the
+units are skipped by their condition, never failed, so that a version on
+trial is not taken for the machine's state (the ruling of 2026-12-24); an
+SSH server that fails for any other cause still holds the boot's
+assessment back. The condition is the marks' directory
+(`/run/atomos-keyring/kept`), not the socket that gives secrets: that
+socket is there wherever the vault is open, whatever the device vault's
+state, while the directory is made as the keyring opens or makes the
+device vault and is there only while it holds it open -- it is in the
+keyring's runtime directory, which goes when the keyring ends, so a stale
+one never lets the SSH server start (the coordinator's ruling of
+2026-12-27). The gate's 69 is a refusal's alone; a keyring that does not
+answer fails it.
+
+**No device vault in memory off its pool.** "A directory that is not on a
+pool ... the runtime vault is then held in memory for this boot" below no
+longer holds: such a directory refuses the device vault in the same way.
+A machine with no pool at all still keeps it in memory, as Q-114 has it.
+The ways back are named in docs/boot/atomos-keyring.md; neither the
+restore of the device vault's dataset nor a person's act that gives it up
+exists yet.
+
+**Reached at its console until the host key is born in the TPM.** A pooled
+machine keeps its SSH host key in the device vault alone, so one whose
+device vault is refused -- lost, or its pool not imported -- serves no SSH:
+until 04-hostkeytpm1 gives such a machine its own unchanged key from its
+TPM, it is reached at its console output and by Setup alone (the
+coordinator's ruling of 2026-12-27 to vaultkept). Every refusal says there
+the device vault's file or directory, that the SSH server is held and why,
+and the way back.

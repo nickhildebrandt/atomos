@@ -142,6 +142,35 @@ pub static KEYRING_PERIODS: Message = Message {
              as its build made it.",
 };
 
+/// The keyring refused the machine's device vault at this start
+/// (D-20261225-0413-3, decision 0033 as amended 2026-12-27): what it kept is
+/// not there, and nothing is made anew in its place.
+pub static DEVICE_VAULT_REFUSED: Message = Message {
+    id: 0x7703_9633_d210_463f_9af7_41a5_ad37_1646,
+    name: "device-vault-refused",
+    subject: "The device vault refused at this start",
+    explanation: "The keyring keeps what the machine makes itself -- its SSH \
+                  host key, its router pair's certificates -- in the device \
+                  vault, a file on the first pool made once, at the start \
+                  that created the pool. At this start it is refused: \
+                  ATOMOS_REFUSAL is lost where the file is not there and the \
+                  pool was not created at this start, unmade where the start \
+                  that created the pool could not make it, and unpooled where \
+                  the directory it is kept in is not on its pool. \
+                  ATOMOS_DEVICE_VAULT names the file or the directory. \
+                  Nothing is made anew empty: the SSH server and every unit \
+                  that takes its keys from the device vault, or hands it \
+                  something to keep, is held, and everything else runs.",
+    remedy: "Where it is unpooled, bring the pool back -- its disks, its \
+             import, the dataset's mount -- and start the machine again. \
+             Where it is lost or unmade, nothing of atomos brings it back \
+             yet: the site's backup hub keeps the device vault's dataset, \
+             which atomos restore does not put back, and a device vault is \
+             given up only by a person's act that says so, which atomos does \
+             not have yet. Until then the machine runs without SSH, and its \
+             administrators reach it at its console.",
+};
+
 /// A program said, as it ended, what the unit it ran in held at most
 /// (measurement 0240, amended 2026-12-26): every part of the updater a unit
 /// starts.
@@ -166,6 +195,7 @@ pub static UNIT_MEMORY_PEAK: Message = Message {
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
+    &DEVICE_VAULT_REFUSED,
     &ENTRIES_LEFT_OUT,
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,

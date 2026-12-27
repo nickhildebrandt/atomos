@@ -341,8 +341,10 @@ pub(crate) fn common_name(path: &str) -> String {
 /// none failed. `data` is one disk's and survives none, so no claim of its
 /// layout is made of it (`storage:integrity`, as the storage expectations'
 /// `integrity` makes it from `pools.survives`): a pool that survives
-/// nothing has nothing of the kind to show.
-pub(crate) fn every_pool_claim_holds(round: &str) {
+/// nothing has nothing of the kind to show. A claim fails only where the
+/// test declared it, in `declared`, with why -- as a start whose device
+/// vault is refused fails the SSH server's and the device vault's claims.
+pub(crate) fn every_pool_claim_holds(round: &str, declared: &[(&str, &str)]) {
     let answers = super::booted::reported(round);
     for claim in [
         "storage:imported/data",
@@ -385,11 +387,21 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
         "a layout was claimed of a pool that survives no disk:\n{round}"
     );
     super::booted::every_failure_read(round);
+    let unexpected: Vec<&str> = answers
+        .iter()
+        .filter_map(|line| super::booted::not_passed(line))
+        .filter(|failure| {
+            !declared.iter().any(|(claim, _)| {
+                atomos_test_world::selection::names(
+                    claim,
+                    failure.split_whitespace().next().unwrap_or_default(),
+                )
+            })
+        })
+        .collect();
     assert!(
-        !answers
-            .iter()
-            .any(|line| super::booted::not_passed(line).is_some()),
-        "a claim failed or was not judged once the pool was there:\n{round}"
+        unexpected.is_empty(),
+        "a claim failed or was not judged once the pool was there:\n{unexpected:?}\n{round}"
     );
 }
 

@@ -495,6 +495,19 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         assert_eq!(case.shares_processes(), None);
         assert!(!case.local_sockets());
     }
+    // The device vault's two units ask the keyring over its socket, and
+    // read no process but their own (D-20261225-0413-3).
+    let asking = ProgramManifest {
+        user: User::Root(Root::DeviceVault),
+        ..plain()
+    };
+    assert_eq!(
+        values(&asking.walls().decided(), "ProtectProc"),
+        ["invisible"]
+    );
+    assert_eq!(Root::DeviceVault.shares_processes(), None);
+    assert!(Root::DeviceVault.local_sockets());
+    assert_eq!(Root::DeviceVault.acts_on_the_manager(), None);
     for case in [
         Root::Storage,
         Root::JournalRetention,
@@ -502,6 +515,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
         Root::Vault,
         Root::EarlyKey,
         Root::PasswordAgent,
+        Root::DeviceVault,
         Root::Update,
         Root::Consoles,
     ] {

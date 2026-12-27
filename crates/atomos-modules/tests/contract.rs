@@ -678,6 +678,7 @@ const ROWS: &[Row] = &[
         faults: Tests(&[
             "a_virtual_machine_opens_its_vault_from_its_hypervisor",
             "a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one",
+            "a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew",
         ]),
     },
     Row {

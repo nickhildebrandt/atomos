@@ -1524,6 +1524,7 @@ mod tests {
             members: directory.path().join("members.id"),
             arc_share: directory.path().join("zfs-arc-share"),
             arc_parameter: directory.path().join("zfs_arc_max"),
+            run: directory.path().join("run"),
         };
         // The kernel's names by the devices' numbers, as /sys/dev/block
         // links them.

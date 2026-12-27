@@ -242,7 +242,9 @@ pub const BACKEND_EXPOSURE: u32 = 35;
 /// atomos's own, written confined from the start, scoring 0.9 -- root, as
 /// NetworkManager's secret agent has to be, and on local sockets alone. 1.2
 /// leaves the room a systemd update moving a weight needs, as the other
-/// ceilings do.
+/// ceilings do. The device vault's two units, which ask it over its socket
+/// and are confined further -- a PID namespace of their own, no bus --, are
+/// held under the same (D-20261225-0413-3).
 pub const KEYRING_EXPOSURE: u32 = 12;
 
 /// The ceiling for `atomos-dyndns`, in tenths: a unit of atomos's own,
@@ -1694,6 +1696,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ptp-kvm.service"),
     unprofiled("atomos-early-unlock.service"),
     unprofiled("atomos-vault-*.service"),
+    unprofiled("atomos-device-vault-*.service"),
     unprofiled("atomos-ask-password-serial.service"),
     unprofiled("atomos-update-*.service"),
 ];
@@ -2126,9 +2129,14 @@ const ONCE: [&str; 4] = [
 /// done as well (REQ-FIREWALL-214); or the journal's retention, which its
 /// timer starts every hour; or the unit that lays a cluster's authorities
 /// down before k3s starts, which k3s is part of: stopped, it would stop k3s
-/// with it.
+/// with it; or the device vault's two units, which ask the keyring once a
+/// boot -- the one that makes it is skipped at every start but its pool's
+/// creation -- and whose verdict is the vault's claim
+/// (`vault:device_vault_kept`).
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
+        || unit == crate::schema::vault::MADE_UNIT
+        || unit == crate::schema::vault::KEPT_UNIT
         || unit == crate::project::AUTHORITIES_UNIT
         || unit == retention_unit()
         || unit == units::UNIT
@@ -2200,6 +2208,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
+    }
+    // And the device vault's two units, where a pool keeps it, which ask
+    // the keyring over its socket, confined as it is (D-20261225-0413-3).
+    if config.device_vault_pool().is_some() {
+        daemons.push((crate::schema::vault::MADE_UNIT.to_owned(), KEYRING_EXPOSURE));
+        daemons.push((crate::schema::vault::KEPT_UNIT.to_owned(), KEYRING_EXPOSURE));
     }
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision

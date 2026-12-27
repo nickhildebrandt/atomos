@@ -223,6 +223,8 @@ Restart=no
 User=root
 Group=root
 PrivatePIDs=yes
+RuntimeDirectory=atomos-pool-import-system
+RuntimeDirectoryPreserve=yes
 TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
@@ -798,6 +800,8 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-ask-password-serial.path
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-made.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

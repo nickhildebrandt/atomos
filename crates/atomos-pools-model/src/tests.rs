@@ -796,6 +796,7 @@ impl Faked {
             members: self.directory.path().join("efi/EFI/atomos/members.id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
+            run: self.directory.path().join("run"),
         }
     }
 
@@ -962,6 +963,7 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
         members: Path::new("/nonexistent/members.id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
+        run: Path::new("/nonexistent/run").to_owned(),
     };
     assert_eq!(seen(&nowhere, &pool(1, 0)).expect("seen"), []);
 }
@@ -1966,4 +1968,60 @@ fn a_member_missing_past_the_patience_or_unreadable_is_refused_loudly() {
         said.starts_with("the disks of the pool data could not be read: "),
         "{said}"
     );
+}
+
+/// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: state transition
+/// over the imports of one boot -- the first and each run again, whatever
+/// becomes of it -- crossed with the pool created by this kernel or loaded
+/// from its disks, and an import directory that cannot be written. Oracle:
+/// specification (decision 0033 as amended 2026-12-27, the coordinator's
+/// ruling of 2026-12-27: the mark is laid by the boot's first import of a
+/// pool this kernel created alone, and never again within the boot).
+#[test]
+fn the_mark_of_a_pool_created_at_this_start_is_laid_by_the_boot_s_first_import_alone() {
+    let faked = Faked::new();
+    let machine = faked.machine();
+    let directory = machine.run.join(super::import_directory("data"));
+    let mark = machine.run.join(super::created_mark("data"));
+    assert_eq!(
+        mark.parent(),
+        Some(directory.as_path()),
+        "the mark is in the import's own directory"
+    );
+    // No directory: not the first -- nothing is taken for created that is
+    // not known to be -- said as an error.
+    assert!(super::first_import(&machine, "data").is_err());
+    std::fs::create_dir_all(&directory).expect("made");
+    // The boot's first import of a pool this kernel created lays it, once
+    // it is imported.
+    assert!(super::first_import(&machine, "data").expect("looked"));
+    assert!(super::created_marked(&machine, "data", false).expect("marked"));
+    assert!(mark.is_file());
+    assert_eq!(std::fs::read(&mark).expect("read"), b"");
+    // Run again within the boot -- the pool still held, never loaded --:
+    // taken away as it begins, whether or not it gets as far as the mark,
+    // and never laid again, however often it runs.
+    for _ in 0..2 {
+        assert!(!super::first_import(&machine, "data").expect("looked"));
+        assert!(!mark.exists());
+    }
+    // A boot whose first import loaded the pool from its disks: none.
+    std::fs::remove_dir_all(&directory).expect("removed");
+    std::fs::create_dir_all(&directory).expect("made");
+    assert!(super::first_import(&machine, "data").expect("looked"));
+    assert!(!super::created_marked(&machine, "data", true).expect("looked"));
+    assert!(!mark.exists());
+    // Nor where it ended before the mark, and one after it found the pool
+    // its kernel created: that one is not the first.
+    std::fs::remove_dir_all(&directory).expect("removed");
+    std::fs::create_dir_all(&directory).expect("made");
+    assert!(super::first_import(&machine, "data").expect("looked"));
+    assert!(!super::first_import(&machine, "data").expect("looked"));
+    assert!(!mark.exists());
+    // Another pool's mark is its own.
+    let other = machine.run.join(super::import_directory("srv"));
+    std::fs::create_dir_all(&other).expect("made");
+    assert!(super::first_import(&machine, "srv").expect("looked"));
+    assert!(super::created_marked(&machine, "srv", false).expect("marked"));
+    assert!(!mark.exists());
 }

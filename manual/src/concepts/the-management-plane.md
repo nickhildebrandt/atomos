@@ -218,7 +218,7 @@ $ atomos validate
 Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: ./lab.atomos.yaml:20:13: pools.holds: builds in an image project
+error[value-refused]: ./lab.atomos.yaml:19:13: pools.holds: builds in an image project
                         expected: builds and tests on a pool of a single machine of a managed project
                         found:    builds, on lab
                         an image project has no atomos Management Plane, and its images are built and tested on the administrator's computer: take it out, as a field that does nothing where it is written is refused (rules.md, §11b)
@@ -238,7 +238,7 @@ $ atomos validate
 Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: ./lab.atomos.yaml:23:20: pools.holds: the same word twice
+error[value-refused]: ./lab.atomos.yaml:22:20: pools.holds: the same word twice
                         expected: each word once
                         found:    "state"
                         delete one of them: naming it twice adds nothing, and a list with a repeat in it is usually two lists merged where the other said something else as well
@@ -255,7 +255,7 @@ $ atomos validate
 Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: ./lab.atomos.yaml:23:12: pools.holds: a list of nothing
+error[value-refused]: ./lab.atomos.yaml:22:12: pools.holds: a list of nothing
                         expected: one word at least: backups, state, builds or tests
                         found:    []
                         take it out: a pool that holds nothing but its datasets writes no `holds`
@@ -271,7 +271,7 @@ $ atomos validate
 Validate ./lab.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: ./desks.atomos.yaml:20:13: pools.holds: builds on a class
+error[value-refused]: ./desks.atomos.yaml:19:13: pools.holds: builds on a class
                         expected: builds and tests on a pool of a single machine of a managed project
                         found:    builds, on desks
                         a machine that builds or tests is enrolled and attested on its own, and a class's devices are any number, told apart only by the installer: hold it on a pool of a single machine

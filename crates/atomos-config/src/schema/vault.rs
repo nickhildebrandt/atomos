@@ -103,8 +103,46 @@ pub const MEASURED: &str = "/run/atomos-keyring/measured-state-changed";
 pub const MEASURED_STATE_CHANGED: u8 = 69;
 
 /// Where an empty file says the device vault holds an entry: what a unit's
-/// condition asks before it makes something the vault keeps.
+/// condition asks before it makes something the vault keeps. The directory
+/// itself is there exactly where the keyring holds the device vault open at
+/// this start (D-20261225-0413-3): what every unit that takes from it or
+/// hands it something to keep, and the SSH server, are conditioned on
+/// (`ConditionPathIsDirectory=`), so that where it is refused they are not
+/// started -- skipped, never failed -- and a version on trial is not taken
+/// for the cause.
 pub const KEPT: &str = "/run/atomos-keyring/kept";
+
+/// The exit status [`KEPT_UNIT`] ends with where the device vault is
+/// refused at this start -- lost, not made, or not on its pool -- declared
+/// to systemd as its success (`SuccessExitStatus=`), as
+/// [`MEASURED_STATE_CHANGED`] is the vault's gate's: 69, `EX_UNAVAILABLE`
+/// of `sysexits.h`. The refusal is the machine's, never the version's; the
+/// keyring says it at the error level, and the units that need the device
+/// vault are not started by their condition on [`KEPT`]. Any other cause --
+/// the keyring not answering -- fails the gate.
+pub const DEVICE_VAULT_REFUSED: u8 = 69;
+
+/// The unit that asks the keyring to make the device vault, empty, where
+/// its file is not there (decision 0033 as amended 2026-12-27): started
+/// only where the boot's first import of its pool marked it created at this
+/// start (`ConditionPathExists=`, `atomos_pools_model::created_mark`), so
+/// that a device vault is made at that start alone,
+/// and never made anew where it was lost (D-20261225-0413-3).
+pub const MADE_UNIT: &str = "atomos-device-vault-made.service";
+
+/// The device vault's gate (D-20261225-0413-3): a oneshot that, once
+/// [`MADE_UNIT`] had its turn, asks the keyring whether it keeps the device
+/// vault -- ending well where it does, with [`DEVICE_VAULT_REFUSED`] where
+/// it is refused, lost or not on its pool, and failing where the keyring
+/// does not answer -- and stays active after. Every unit that hands the
+/// keyring something to keep, or is given an entry of the device vault's,
+/// requires it, is ordered after it and is conditioned on [`KEPT`], so that
+/// none of them starts where the device vault is refused -- no SSH host key
+/// made anew, and the SSH server held -- and everything else runs.
+pub const KEPT_UNIT: &str = "atomos-device-vault-kept.service";
+
+/// Where [`MADE_UNIT`] and [`KEPT_UNIT`] ask the keyring.
+pub const DECIDED: &str = "/run/atomos-keyring/device";
 
 /// The tables of who is given and who keeps what, a file for each part of
 /// the image that asks.

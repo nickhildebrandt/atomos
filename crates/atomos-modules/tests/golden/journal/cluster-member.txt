@@ -106,6 +106,14 @@ A mediator of atomos -- the authority, a consent, an admission -- decided whethe
 
 What to do: Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
 
+-- 77039633d210463f9af741a5ad371646
+Subject: The device vault refused at this start
+Defined-By: atomos
+
+The keyring keeps what the machine makes itself -- its SSH host key, its router pair's certificates -- in the device vault, a file on the first pool made once, at the start that created the pool. At this start it is refused: ATOMOS_REFUSAL is lost where the file is not there and the pool was not created at this start, unmade where the start that created the pool could not make it, and unpooled where the directory it is kept in is not on its pool. ATOMOS_DEVICE_VAULT names the file or the directory. Nothing is made anew empty: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is held, and everything else runs.
+
+What to do: Where it is unpooled, bring the pool back -- its disks, its import, the dataset's mount -- and start the machine again. Where it is lost or unmade, nothing of atomos brings it back yet: the site's backup hub keeps the device vault's dataset, which atomos restore does not put back, and a device vault is given up only by a person's act that says so, which atomos does not have yet. Until then the machine runs without SSH, and its administrators reach it at its console.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos
@@ -180,6 +188,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-made.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

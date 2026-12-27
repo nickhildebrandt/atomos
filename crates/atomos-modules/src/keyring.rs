@@ -32,6 +32,11 @@
 //!   a version on trial falls back to the one before (decision 0067) -- but
 //!   for the one cause that is the machine's, its measured state changed,
 //!   where it ends with the status declared its success;
+//! - **the device vault's two units**, where a pool keeps it
+//!   ([`Root::DeviceVault`]): one asks the keyring to make it at the start
+//!   that created its pool, the other is its gate -- what takes from it
+//!   starts only where the keyring holds it open, and a refusal ends the
+//!   gate with the status declared its success (D-20261225-0413-3);
 //! - **the early key's**, where the first pool is encrypted (Q-399): the
 //!   vault opened the same way before the local filesystems are mounted and
 //!   the early key derived from the unlock key that opened it, kept nowhere,
@@ -56,7 +61,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, Unlock,
+    DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT, KEYRING_UNIT,
+    MADE_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -146,7 +152,9 @@ impl Legacy for Keyring {
         }
         let mut steps = vec![libraries];
         // Its units, for the way the vault opens at boot.
-        let device_vault = config.device_vault_pool().is_some();
+        let device_vault = config
+            .device_vault_pool()
+            .map(|pool| pool.name.value.as_str());
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let mut units = systemd::Failed::carried(
@@ -157,9 +165,19 @@ impl Legacy for Keyring {
             )
             .declared("vault", at(vault))
             .with(UNLOCK, way.word())
-            .with(DEVICE_VAULT, if device_vault { KEPT } else { NOT_KEPT }),
+            .with(
+                DEVICE_VAULT,
+                if device_vault.is_some() {
+                    KEPT
+                } else {
+                    NOT_KEPT
+                },
+            ),
             config,
         );
+        if let Some(pool) = device_vault {
+            units = units.with(DEVICE_VAULT_POOL, pool);
+        }
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
@@ -198,7 +216,20 @@ impl Legacy for Keyring {
                 });
             }
         };
-        let device_vault = step.inputs.get(DEVICE_VAULT).map(String::as_str) == Some(KEPT);
+        let device_vault = match (
+            step.inputs.get(DEVICE_VAULT).map(String::as_str),
+            step.inputs.get(DEVICE_VAULT_POOL),
+        ) {
+            (Some(KEPT), Some(pool)) => Some(pool.as_str()),
+            (Some(KEPT), None) => {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: "a device vault kept on no pool, which the planner does not produce"
+                        .to_owned(),
+                });
+            }
+            _ => None,
+        };
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
         let failed = systemd::Failed::declared(step)?;
         for service in services(way, device_vault, early, failed) {
@@ -220,6 +251,11 @@ const DEVICE_VAULT: &str = "device vault";
 
 /// A device vault kept, on the first pool.
 const KEPT: &str = "kept";
+
+/// The input the pool the device vault is kept on is under, where it is
+/// kept: whose import's mark of a pool created at this start the unit that
+/// makes it is conditioned on ([`made`]).
+const DEVICE_VAULT_POOL: &str = "device vault's pool";
 
 /// No device vault.
 const NOT_KEPT: &str = "none";
@@ -245,17 +281,22 @@ const CONSOLE_LOGINS: &str = "getty-pre.target";
 const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
 /// The units that run the keyring for a vault that opens `way`: the
-/// keyring's, keeping the device vault where `device_vault`; the vault's gate,
-/// failing as `failed` says a failed check does on this machine; the early
-/// key's, where the first pool -- `early` -- is encrypted; and the serial
-/// line's password agent, where a person types the passphrase.
+/// keyring's, keeping the device vault where it is kept -- on the pool
+/// `device_vault` -- with the unit that makes it at the start that created
+/// that pool and the device vault's gate; the vault's gate, failing as
+/// `failed` says a failed check does on this machine; the early key's, where
+/// the first pool -- `early` -- is encrypted; and the serial line's password
+/// agent, where a person types the passphrase.
 fn services(
     way: Unlock,
-    device_vault: bool,
+    device_vault: Option<&str>,
     early: Option<&str>,
     failed: systemd::Failed,
 ) -> Vec<Service> {
-    let mut services = vec![keyring(way, device_vault), opened(failed)];
+    let mut services = vec![keyring(way, device_vault.is_some()), opened(failed)];
+    if let Some(pool) = device_vault {
+        services.extend([made(pool), kept()]);
+    }
     services.extend(early.map(|pool| early_key(way, pool)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
@@ -464,6 +505,119 @@ fn opened(failed: systemd::Failed) -> Service {
 /// How long the vault's gate may take: one look at a path.
 const GATE_LIMIT: &str = "10s";
 
+/// How long the unit that makes the device vault may take: a file written
+/// and flushed, at the one start that makes it, which a slow disk never
+/// cuts short.
+const MAKE_LIMIT: &str = "1min";
+
+/// The unit that asks the keyring to make the device vault, empty, where
+/// its file is not there (decision 0033 as amended 2026-12-27;
+/// D-20261225-0413-3): `atomos-keyring make`, started only where the boot's
+/// first import of the pool `pool` marked it created at this start
+/// (`ConditionPathExists=` on [`atomos_pools_model::created_mark`]: the
+/// pool's initial load time, which ZFS sets at every load and never at a
+/// creation, read where ZFS answers -- the import, in the machine's user
+/// namespace -- for this unit's is its own) -- so that a device vault is
+/// made at that start alone, and one lost is never made anew. After the
+/// import, and after the keyring, once it is ready, and only where the
+/// vault is open, as every unit that needs it ([`systemd::vault_opened`]'s
+/// lines). Root's ([`Root::DeviceVault`]), as the keyring's socket is in a
+/// directory root's alone, shown the one socket it asks at, and no device.
+/// A oneshot that stays active, started once a boot.
+fn made(pool: &str) -> Service {
+    let mut program = ProgramManifest::new(
+        MADE_UNIT.trim_end_matches(".service"),
+        "Make this machine's device vault at the start that created its pool",
+    )
+    .program(&atomos_programs::KEYRING, &[MAKE]);
+    asking(&mut program);
+    program.private_devices = true;
+    program.limits.time = Some(MAKE_LIMIT.to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Trust)
+        .wanted_by("multi-user.target");
+    gated(&mut service);
+    service
+        .after
+        .push(atomos_config::schema::storage::import_unit(pool));
+    service.conditions.push((
+        "ConditionPathExists".to_owned(),
+        format!("/run/{}", atomos_pools_model::created_mark(pool)),
+    ));
+    service
+}
+
+/// The device vault's gate (D-20261225-0413-3): `atomos-keyring kept`, once
+/// the unit that makes the device vault had its turn, ends well where the
+/// keyring keeps it, and with [`DEVICE_VAULT_REFUSED`], declared its
+/// success, where it is refused -- lost, not made, or not on its pool --
+/// which the keyring says then, once, at the error level on the console and
+/// in the journal. What hands the keyring something to keep, or is given an
+/// entry of the device vault's, requires it and is conditioned on the
+/// device vault open ([`atomos_config::schema::vault::KEPT`]), by the unit
+/// module's rule and the SSH module's agent and server: none of it starts
+/// where the device vault is refused -- skipped, never failed, so that a
+/// version on trial is not taken for the cause: a device vault lost is no
+/// version's, and the version before finds it lost as well -- and
+/// everything else runs. It fails where the keyring does not answer. As
+/// [`made`], with no device.
+fn kept() -> Service {
+    let mut program = ProgramManifest::new(
+        KEPT_UNIT.trim_end_matches(".service"),
+        "Hold back what takes from this machine's device vault until it is kept",
+    )
+    .program(&atomos_programs::KEYRING, &[KEPT_ASKED]);
+    asking(&mut program);
+    program.private_devices = true;
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Trust)
+        .wanted_by("multi-user.target");
+    gated(&mut service);
+    service.wants.push(MADE_UNIT.to_owned());
+    service.after.push(MADE_UNIT.to_owned());
+    service
+}
+
+/// What the keyring's own verbs `make` and `kept` ask (`atomos_keyring::decided`).
+const MAKE: &str = "make";
+
+/// The device vault's gate's verb.
+const KEPT_ASKED: &str = "kept";
+
+/// What [`made`] and [`kept`] share: a oneshot that stays active, started
+/// once a boot, ending with [`DEVICE_VAULT_REFUSED`] -- declared its
+/// success -- where the keyring refuses the device vault, root's
+/// ([`Root::DeviceVault`]) with local sockets alone, a PID namespace of its
+/// own, shown
+/// the one socket of the keyring's it asks at ([`DECIDED`]), no capability
+/// and none of the calls that need one, and the gate's time.
+fn asking(program: &mut ProgramManifest) {
+    program.kind = Kind::Standing;
+    // A refusal is the machine's state, never the version's: declared the
+    // unit's success, what needs the device vault skipped by its condition.
+    program.declared_status = Some(DEVICE_VAULT_REFUSED);
+    program.restart = Restart::OnceABoot;
+    program.user = User::Root(Root::DeviceVault);
+    program.network = Network::Unix;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    program.failing = Failing::Said;
+    program.own_run = Some(vec![Shown::read(DECIDED)]);
+    program.limits.time = Some(GATE_LIMIT.to_owned());
+}
+
+/// What [`made`] and [`kept`] are ordered by: after the keyring, which they
+/// want, and only where the vault opened -- the vault's gate required and
+/// the keyring's socket that gives secrets there -- as every unit that
+/// needs a secret of it.
+fn gated(service: &mut Service) {
+    service.wants = vec![KEYRING_UNIT.to_owned()];
+    service.requires = vec![OPENED_UNIT.to_owned()];
+    service.after = vec![KEYRING_UNIT.to_owned(), OPENED_UNIT.to_owned()];
+    service
+        .conditions
+        .push(("ConditionPathExists".to_owned(), GIVE.to_owned()));
+}
+
 /// The early unit (Q-399): `atomos-keyring early`, opening the vault the way
 /// it opens -- `way` -- before the local filesystems are mounted, deriving
 /// the early key from the unlock key that opened it, and giving it to the
@@ -592,7 +746,7 @@ mod tests {
 
     use atomos_config::accounts::MACHINE_PIDS;
     use atomos_config::schema::Config;
-    use atomos_config::schema::vault::{OPENED_UNIT, Unlock};
+    use atomos_config::schema::vault::{KEPT_UNIT, MADE_UNIT, OPENED_UNIT, Unlock};
     use atomos_modulekit::build::Build;
     use atomos_modulekit::effects::{Place, Places};
     use atomos_modulekit::material::Generated;
@@ -658,7 +812,8 @@ mod tests {
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
-    /// The units `services(way, device_vault, early, failed)` names, installed
+    /// The units `services(way, device_vault, early, failed)` names -- the
+    /// device vault, where it is kept, on the pool `data` -- installed
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
     /// gate failing said, as on a machine no administrator signs versions
@@ -675,7 +830,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault, early, failed) {
+        for service in services(way, device_vault.then_some("data"), early, failed) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -1033,6 +1188,153 @@ mod tests {
                 "{unit}"
             );
             assert_eq!(shown_early, way.hands_on_the_unlock_key(), "{unit}");
+        }
+    }
+
+    /// What each of the device vault's two units holds to, `wanted` beside
+    /// it: a oneshot once a boot, only where the vault opened, root's in the
+    /// narrow case `Root::DeviceVault` -- no device, its own users and PIDs,
+    /// no capability, no bus, no machine's processes (decision 0327 as
+    /// amended 2026-12-27: a narrowing, held here so that nobody widens it
+    /// unseen) --, the keyring's one socket it asks at its one path of
+    /// `/run`, a refusal declared its success, and nothing that falls back.
+    fn asks_the_keyring_as_its_narrow_case(unit: &str, wanted: &[&str]) {
+        let decided = atomos_config::schema::vault::DECIDED;
+        for wanted in wanted.iter().chain(&[
+            "Type=oneshot",
+            "RemainAfterExit=yes",
+            "Restart=no",
+            "StartLimitBurst=1",
+            "WantedBy=multi-user.target",
+            "User=root",
+            "PrivateDevices=yes",
+            "PrivateUsers=yes",
+            "PrivatePIDs=yes",
+            "CapabilityBoundingSet=",
+            "PrivateNetwork=yes",
+            "RestrictAddressFamilies=AF_UNIX",
+            "SystemCallFilter=~@privileged",
+            "SystemCallFilter=~@resources",
+            // A refusal, the machine's state, declared success.
+            "SuccessExitStatus=69",
+        ]) {
+            assert!(holds(unit, wanted), "{wanted:?} in:\n{unit}");
+        }
+        // Only where the vault opened, after the keyring.
+        assert_eq!(
+            set(unit, "Requires"),
+            [format!("Requires={OPENED_UNIT}")],
+            "{unit}"
+        );
+        // Neither reads ZFS, nor asks anything of the manager.
+        assert!(set(unit, "ExecCondition").is_empty(), "{unit}");
+        assert!(set(unit, "DeviceAllow").is_empty(), "{unit}");
+        assert!(set(unit, "AmbientCapabilities").is_empty(), "{unit}");
+        assert!(!unit.contains("\nX-AtomosManagerByBus="), "{unit}");
+        assert!(!unit.contains("\nX-AtomosMachinePIDs="), "{unit}");
+        assert!(!holds(unit, "BindReadOnlyPaths=-/run/dbus"), "{unit}");
+        // The keyring's one socket they ask at, of its `/run`.
+        assert!(
+            holds(unit, &format!("BindReadOnlyPaths=-{decided}")),
+            "{unit}"
+        );
+        assert!(
+            !set(unit, "BindReadOnlyPaths")
+                .iter()
+                .chain(&set(unit, "BindPaths"))
+                .any(|line| line.contains("/run/atomos-keyring/") && !line.ends_with(decided)),
+            "{unit}"
+        );
+        // Nothing falls back: a lost device vault is no version's.
+        assert!(set(unit, "OnFailure").is_empty(), "{unit}");
+        assert!(set(unit, "FailureAction").is_empty(), "{unit}");
+    }
+
+    /// Verifies: D-20261225-0413-3, REQ-VAULT-342, REQ-VAULT-343.
+    /// Requirement: a device vault is made at the start that created its
+    /// pool alone, by one unit that asks the keyring, and a second unit
+    /// stands for it being kept, which what takes from it requires; both
+    /// only where the vault opened, and neither where the machine keeps no
+    /// device vault. Technique: decision table over the
+    /// device vault kept or not, for each way a vault opens. Oracle:
+    /// systemd.service(5) -- `Type=oneshot` with `RemainAfterExit=` stays
+    /// active -- systemd.unit(5) (`Requires=`, `Wants=`, `After=`,
+    /// `ConditionPathExists=`, a condition unmet skipping the unit) and
+    /// decision 0033 as amended 2026-12-27: the mark the pool's import lays
+    /// where it was created at this start is the made unit's condition.
+    #[test]
+    fn a_device_vault_is_made_by_one_unit_at_its_pool_s_creation_and_kept_by_another() {
+        let give = atomos_config::schema::vault::GIVE;
+        for way in AT_BOOT {
+            let image = installed(way, true, None);
+            let made = unit(&image, MADE_UNIT);
+            let kept = unit(&image, KEPT_UNIT);
+            asks_the_keyring_as_its_narrow_case(
+                &made,
+                &[
+                    "ExecStart=/usr/lib/atomos/atomos-keyring make",
+                    "TimeoutStartSec=1min",
+                ],
+            );
+            asks_the_keyring_as_its_narrow_case(
+                &kept,
+                &[
+                    "ExecStart=/usr/lib/atomos/atomos-keyring kept",
+                    "TimeoutStartSec=10s",
+                ],
+            );
+            // The made unit only where the pool's import marked it created
+            // at this start; the kept unit wherever the vault opened.
+            assert_eq!(
+                set(&made, "ConditionPathExists"),
+                [
+                    format!("ConditionPathExists={give}"),
+                    "ConditionPathExists=/run/atomos-pool-import-data/created".to_owned(),
+                ],
+                "{made}"
+            );
+            assert_eq!(
+                set(&kept, "ConditionPathExists"),
+                [format!("ConditionPathExists={give}")],
+                "{kept}"
+            );
+            // The made unit asks first, once the pool is imported; the kept
+            // unit after it.
+            assert_eq!(
+                set(&made, "After"),
+                [format!(
+                    "After=atomos-keyring.service {OPENED_UNIT} atomos-pool-import-data.service"
+                )],
+                "{made}"
+            );
+            assert_eq!(
+                set(&kept, "After"),
+                [format!(
+                    "After=atomos-keyring.service {OPENED_UNIT} {MADE_UNIT}"
+                )],
+                "{kept}"
+            );
+            assert_eq!(
+                set(&kept, "Wants"),
+                [format!("Wants=atomos-keyring.service {MADE_UNIT}")],
+                "{kept}"
+            );
+            // What the units that need the device vault are conditioned on,
+            // its marks' directory, is in the keyring's runtime directory,
+            // which systemd removes as the keyring ends: no stale one lets
+            // the SSH server start.
+            let keyring = unit(&image, "atomos-keyring.service");
+            assert!(
+                holds(&keyring, "RuntimeDirectory=atomos-keyring")
+                    && set(&keyring, "RuntimeDirectoryPreserve").is_empty()
+                    && atomos_config::schema::vault::KEPT.starts_with("/run/atomos-keyring/"),
+                "{keyring}"
+            );
+            // No device vault: neither unit.
+            let none = installed(way, false, None);
+            for file in [MADE_UNIT, KEPT_UNIT] {
+                assert!(!none.exists(&format!("{UNITS}/{file}")), "{way:?}: {file}");
+            }
         }
     }
 
@@ -1475,7 +1777,8 @@ mod tests {
     /// machine is held to (`hardening:confined/atomos-keyring.service`).
     /// Technique: equivalence partitioning over every way the units are
     /// written -- the keyring for each way with and without the device
-    /// vault, the gate and the early unit for each way -- and the serial
+    /// vault, the gate, the early unit and the device vault's two units for
+    /// each way -- and the serial
     /// line's agent under a ceiling of its own. Oracle: `systemd-analyze
     /// security`, systemd's own exposure score, against
     /// [`atomos_config::expectations::KEYRING_EXPOSURE`] and
@@ -1489,10 +1792,11 @@ mod tests {
             for device_vault in [false, true] {
                 let image = installed(way, device_vault, Some("data"));
                 let gate = atomos_config::schema::vault::OPENED_UNIT;
-                for file in ["atomos-keyring.service", gate, early] {
+                for file in ["atomos-keyring.service", gate, early, MADE_UNIT, KEPT_UNIT] {
                     if file != "atomos-keyring.service" && !device_vault {
                         // The gate and the early unit do not change with the
-                        // device vault.
+                        // device vault, and its own two are written with it
+                        // alone.
                         continue;
                     }
                     let score = scored(file, &unit(&image, file));

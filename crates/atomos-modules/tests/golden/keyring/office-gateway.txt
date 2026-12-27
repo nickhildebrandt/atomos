@@ -1,3 +1,130 @@
+== /etc/systemd/system/atomos-device-vault-kept.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-vault-kept service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold back what takes from this machine's device vault until it is kept
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-vault-opened.service
+Wants=atomos-keyring.service atomos-device-vault-made.service
+After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-made.service
+ConditionPathExists=/run/atomos-keyring/give
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring kept
+Restart=no
+SuccessExitStatus=69
+# As root (§12b): this unit asks the keyring to make this machine's device vault, or whether it is kept, over its socket in a directory root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-keyring/device
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/atomos-device-vault-made.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-vault-made service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Make this machine's device vault at the start that created its pool
+StartLimitIntervalSec=infinity
+StartLimitBurst=1
+Requires=atomos-vault-opened.service
+Wants=atomos-keyring.service
+After=atomos-keyring.service atomos-vault-opened.service atomos-pool-import-system.service
+ConditionPathExists=/run/atomos-keyring/give
+ConditionPathExists=/run/atomos-pool-import-system/created
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+RemainAfterExit=yes
+ExecStart=/usr/lib/atomos/atomos-keyring make
+Restart=no
+SuccessExitStatus=69
+# As root (§12b): this unit asks the keyring to make this machine's device vault, or whether it is kept, over its socket in a directory root's alone.
+User=root
+Group=root
+PrivateUsers=yes
+PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=-/run/atomos-keyring/device
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -128,6 +255,8 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-device-vault-kept.service  link to ../atomos-device-vault-kept.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-device-vault-made.service  link to ../atomos-device-vault-made.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
@@ -177,6 +306,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-made.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

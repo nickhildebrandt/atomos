@@ -44,7 +44,7 @@ use super::booted::{
 };
 use super::building::{Starting, around, built_answering, enrolled_firmware, output, signing_keys};
 use super::kept::{said_times, vault_secret, with_ssh_forwarded};
-use super::pooled::{RESTARTING, as_root, started_between};
+use super::pooled::{RESTARTING, as_root, held_off_its_pool, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, root_logs_in};
 
@@ -78,9 +78,12 @@ pub(crate) const MEASURED: &str = "MEASURED 0203";
 /// read on the machine.
 pub(crate) struct Start {
     pub(crate) machine: Machine,
-    port: u16,
-    root: PathBuf,
+    pub(crate) port: u16,
+    pub(crate) root: PathBuf,
     pub(crate) said: String,
+    /// The console to the daemon's first summary as it said it, its
+    /// colours among it: what [`said`](Start::said) is plain.
+    pub(crate) console: String,
     workspace: PathBuf,
 }
 
@@ -186,11 +189,41 @@ pub(crate) fn stopped_once_it_says(
 /// typed its own passphrase, `own`, at its console once it asks; every
 /// claim answered once; root logged in.
 pub(crate) fn started(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    machine: (&Path, &Path, &str, u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
 ) -> Start {
+    let (start, _) = booted_with_its_console(machine, members, name, failing_here);
+    root_logs_in(&start.machine, start.port, &start.root);
+    start
+}
+
+/// [`started`] where `members` hold no pool it imports -- none of its
+/// disks, or a creation refused: its device vault's dataset not mounted, it
+/// keeps no device vault and holds the SSH server (D-20261225-0413-3,
+/// [`held_off_its_pool`]), and is read at its console alone.
+pub(crate) fn started_held(
+    machine: (&Path, &Path, &str, u32),
+    members: &[PathBuf],
+    name: &str,
+    failing_here: &[&str],
+) -> Start {
+    let (start, console) = booted_with_its_console(machine, members, name, failing_here);
+    if let Err(why) = held_off_its_pool(&console, start.port, &start.root) {
+        panic!("{name}: the start without its pool kept a device vault or SSH: {why}");
+    }
+    start
+}
+
+/// [`started`] up to the daemon's first summary, root not yet logged in:
+/// the start, and its console as it said it.
+fn booted_with_its_console(
+    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    members: &[PathBuf],
+    name: &str,
+    failing_here: &[&str],
+) -> (Start, String) {
     let workspace = at.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the start");
     let (machine, port) = with_ssh_forwarded(|network| {
@@ -222,18 +255,17 @@ pub(crate) fn started(
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
+    let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let start = Start {
         machine,
         port,
-        root,
-        said,
+        root: at.join("keys/ssh-root"),
+        said: plain(&console),
+        console: console.clone(),
         workspace,
     };
     start.kept("the console, to the daemon's first summary", &start.said);
-    start
+    (start, console)
 }
 
 /// The machine built in `at` on a mirror of two disks, and started

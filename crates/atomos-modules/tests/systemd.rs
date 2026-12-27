@@ -1625,6 +1625,11 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "Requires=atomos-vault-opened.service",
             "After=atomos-vault-opened.service",
             "ConditionPathExists=/run/atomos-keyring/give",
+            // And hands over what the device vault keeps: it starts only
+            // where that is open at this start (D-20261225-0413-3).
+            "Requires=atomos-device-vault-kept.service",
+            "After=atomos-device-vault-kept.service",
+            "ConditionPathIsDirectory=/run/atomos-keyring/kept",
             "[Service]",
             // Where it stands (decision 0152), first.
             "Slice=base-agent.slice",

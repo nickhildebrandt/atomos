@@ -12,7 +12,9 @@ a prompt of the machine, decided by the coordinator 2026-12-24 ·
 see a `/run` of their own), [0067](0067-atomos-writes-its-own-updates.md)
 (its rule "an empty `/run` of its own rather than a list of sockets taken
 away" made every local-socket case's) · **Paragraphs:** §12, §12b ·
-roadmap M4.132
+roadmap M4.132 · **Amended 2026-12-27** (D-20261225-0413-3): the device
+vault's two units a case of their own, narrower than the keyring's
+([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-units))
 
 ## Context
 
@@ -150,6 +152,7 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | An administrator, at the console or over SSH | root | P (`systemctl`) | anything | systemd: uid 0 | as it ships; run0 below for everyone else |
 | The machine keyring (`atomos-keyring`, `Root::Vault`) | root, no capability | B | `TryRestartUnit` of a unit whose credential it renewed; NetworkManager's secret agent | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4). The machine keyring stays a service of the machine (the coordinator's reading of 22:27); B closes per unit with atomos's broker's policy (M22.37), which tells its unit apart, where dbus-daemon's tells uids |
 | Its early half (`Root::EarlyKey`) | root, no capability | N | its own readiness | systemd: its own unit | P, V out of reach; in a user namespace of its own since the early key is derived and reads no pool (point 4 closed) |
+| The device vault's two units (`Root::DeviceVault`, 2026-12-27) | root, no capability | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket they ask at; in a user and a PID namespace of their own: narrower than `Root::Vault` in every respect (below) |
 | The serial line's password agent (`Root::PasswordAgent`) | root, no capability | none | -- | -- | P, V out of reach; of `/run` the password agents' directory alone, where the sockets it answers on are. **Stays root, a prompt of the machine** (the coordinator, 2026-12-24, as it read the machine keyring at 22:27; archreview-r22's F-8 "moves off root" not taken, A2's M1 "keep" taken): systemd's askers make their answer sockets root's alone (`umask 0177` at `bind`, `src/shared/ask-password-api.c`), and so does the keyring (mode 0600), so an agent under an account of its own would answer none of them |
 | The three, by signal | root | S | `SIGRTMIN+3..6` halt, power off, reboot, kexec; `SIGTERM` re-execute | the kernel: the same uid | open while they share the machine's PID namespace (§12b); closes once they find who asks them without `/proc/<pid>` (a pidfd's `PIDFD_GET_INFO`, Linux 6.13) and take `PrivatePIDs=yes` |
 | The updater's reboot and fall-back units | root | O | `systemctl reboot` | the unit's `Outside` reason, in the unit | as decided (0067, 0098) |
@@ -166,6 +169,29 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | The dialog service (`atomos-prompt`, 0297 point 1) | its own account | none | -- | -- | P refused by uid; nothing of the manager's is its |
 | A person's own units (01-sessionunits, 01-authority's r29 and r31 addenda) | the person; the person's bus account | B | start, stop, restart of their own units | the authority | queued |
 | Any other service | not root | P, B | -- | P: systemd refuses by uid; B: polkit, today none, then the authority | -- |
+
+## Amended 2026-12-27 (D-20261225-0413-3): a narrower case for the device vault's units
+
+The device vault's two units -- `atomos-device-vault-made.service`, which
+asks the keyring to make the device vault at the start that created its
+pool, and `atomos-device-vault-kept.service`, its gate -- each ask the
+keyring once over its socket in the keyring's runtime directory, which is
+root's alone. They were written as `Root::Vault`, the keyring's case, which
+shares the machine's processes and reaches the bus; they need neither.
+They are a case of their own, `Root::DeviceVault`: local sockets alone,
+the one socket of the keyring's they ask at shown of a `/run` of their own
+(point 2), a user namespace of their own (point 4), a PID namespace of
+their own (`PrivatePIDs=yes`, `ProtectProc=invisible`), no bus (point 3)
+and no capability -- every part narrower than `Root::Vault`, a narrowing,
+which the unit module's tests assert, so that nobody widens it unseen.
+In a user namespace of its own ZFS shows no pool (the measurement above,
+again on 2026-12-27: `atomos-pools` there answered "no such pool"), so
+the made unit reads nothing of ZFS: whether the pool was created at this
+start is read by the pool's import, Storage's case, in the machine's user
+namespace, and handed on as a mark in the import's own runtime directory
+that the made unit's condition reads -- the way point 4's Consequences
+name for the early key, taken by the coordinator's ruling of 2026-12-27
+over a wider sandbox for the asking unit.
 
 ## Alternatives
 

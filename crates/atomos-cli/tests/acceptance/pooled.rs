@@ -21,8 +21,8 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, tail,
+    claim_held, every_attack_made, every_claim_it_makes_about_itself, failed_to_start,
+    it_handed_over, no_generator_failed, nothing_failed_to_start, tail,
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, laying, output, signing_keys,
@@ -119,7 +119,7 @@ fn pooled_booted(
 /// How many processors and how much memory the pooled machine is started
 /// with.
 #[derive(Debug, Clone, Copy)]
-struct Shape {
+pub(crate) struct Shape {
     /// Its logical processors.
     processors: u32,
     /// Its memory, in mebibytes.
@@ -127,7 +127,7 @@ struct Shape {
 }
 
 /// The pooled machine as every test of it starts it: one processor, 2 GiB.
-const ORDINARY: Shape = Shape {
+pub(crate) const ORDINARY: Shape = Shape {
     processors: 1,
     mebibytes: 2048,
 };
@@ -170,7 +170,7 @@ pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting:
 /// with what QEMU keeps of this start in `workspace`, its real-time clock
 /// starting at `clock` where one is given: the machine, and the port its
 /// SSH is reached at.
-fn pooled_started(
+pub(crate) fn pooled_started(
     at: &Path,
     workspace: &Path,
     own: &str,
@@ -494,7 +494,7 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
         "the machine's host ID is its own again"
     );
     every_claim_it_makes_about_itself(&said, &[], 20);
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(&said, &[]);
     nothing_failed_to_start(&said);
     root_logs_in(&machine, port, &root);
     assert_eq!(
@@ -512,10 +512,15 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
 /// another host ID, while the pool's GUID kept there stays. The import
 /// refuses the pool at the journal's error level, naming it, its GUID and
 /// the host ID that imported it last; it never forces it, the claim of the
-/// pool's import fails, each mount's dependency fails with the import, and
-/// the machine's mount table holds no ZFS file system. Then each act that
+/// pool's import fails, and each mount's dependency fails with the import.
+/// The device vault's dataset not mounted, no device vault is kept in memory
+/// in its place, and the SSH server is held (D-20261225-0413-3,
+/// [`held_off_its_pool`]): the start is read at its console. Each act that
 /// looks after the pool, asked while it is not there to look after
-/// ([`acts_without_their_pool`]).
+/// ([`acts_without_their_pool`]), is asked on the start before, the pool
+/// let go while it runs ([`its_pool_let_go`]) -- the same lines of each act
+/// run, on a machine whose SSH server still serves -- and imported again by
+/// the act, so that the power cut leaves it imported.
 ///
 /// # Panics
 ///
@@ -524,6 +529,15 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
     let (machine, port, root, said) = booted_on_its_pool(at);
     let guid = guid_of_its_pool(port, &root);
     let theirs = host_id(&said);
+    given_as_zpool_create_gives(port, &root);
+    its_pool_let_go(port, &root);
+    acts_without_their_pool(port, &root, &guid);
+    // Left imported by the import act, its last: the cut leaves it so.
+    assert_eq!(
+        as_root(port, &root, "zpool list -H -o name data").trim(),
+        "data",
+        "the pool is imported again before the power is cut"
+    );
     drop(machine);
     on_the_esp(
         &started_from(at),
@@ -565,20 +579,95 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
         "no mount of the pool's datasets was said to have failed with its import:\n{}",
         tail(&said)
     );
-    // Nothing of the pool mounted, as the machine's own mount table says:
-    // no ZFS file system at all, the pool `data`'s among them.
-    root_logs_in(&machine, port, &root);
-    let mounted = as_root(
+    if let Err(why) = held_off_its_pool(&console, port, &root) {
+        panic!("the start whose pool another host holds kept a device vault or SSH: {why}");
+    }
+    drop(machine);
+}
+
+/// What `zpool create` gives a pool that libzfs does not -- its features,
+/// which a pool without refuses even lz4 -- is given ours too, on the
+/// machine reached through `port` as root by `root`'s key: a pool made by
+/// `zpool create` of the same release under the same options, the feature
+/// set of the series among them, on a file of the pool's, is given each
+/// property and feature alike.
+fn given_as_zpool_create_gives(port: u16, root: &Path) {
+    as_root(
         port,
-        &root,
-        "findmnt --raw --noheadings --types zfs --output SOURCE,TARGET || true",
+        root,
+        "truncate -s 128M /srv/by-zpool && zpool create -o ashift=12 -o cachefile=none \
+         -o compatibility=openzfs-2.4 by-zpool /srv/by-zpool",
+    );
+    let theirs = given(port, root, "by-zpool");
+    as_root(port, root, "zpool destroy by-zpool && rm /srv/by-zpool");
+    assert_eq!(
+        given(port, root, "data"),
+        theirs,
+        "the pool is given other properties or features than `zpool create` gives"
+    );
+}
+
+/// The pool `data` of the machine reached through `port` as root by
+/// `root`'s key let go while the machine runs, as a start whose pool is not
+/// imported has it: the journal moved off the pool to `/run` (`journalctl
+/// --relinquish-var`), the import stopped, and with it what is mounted of
+/// the pool, and the pool exported. The SSH server, started with its host
+/// key, serves on.
+pub(crate) fn its_pool_let_go(port: u16, root: &Path) {
+    let said = as_root(
+        port,
+        root,
+        "cd / && journalctl --relinquish-var && \
+         systemctl stop atomos-pool-import-data.service && zpool export data && \
+         echo 'LET GO'; findmnt --raw --noheadings --types zfs --output SOURCE,TARGET; \
+         zpool list -H -o name",
     );
     assert!(
-        mounted.trim().is_empty(),
-        "a file system of the refused pool is mounted:\n{mounted}"
+        said.lines().any(|line| line == "LET GO") && !said.contains("data"),
+        "the pool was not let go:\n{said}"
     );
-    acts_without_their_pool(port, &root, &guid);
-    drop(machine);
+}
+
+/// What the keyring says on the console of a start whose device vault's
+/// dataset is not mounted -- its pool not imported --, as `console` has it:
+/// at the error level, the directory, that no device vault is kept in
+/// memory in its place, that the SSH server is held, and the way back. Its
+/// gate ends with the refusal's declared status, the SSH server does not
+/// start, and root does not log in
+/// through `port` by `root`'s key; `Ok`, or what is not so
+/// (D-20261225-0413-3). Until the host key is born in the TPM (04-hostkeytpm1)
+/// such a machine is read at its console alone.
+pub(crate) fn held_off_its_pool(console: &str, port: u16, root: &Path) -> Result<(), String> {
+    let said = plain(console);
+    let directory = atomos_config::schema::vault::DEVICE_VAULT_MOUNT;
+    let mut wrong = Vec::new();
+    let refused = console.lines().any(|line| {
+        let line = plain(line);
+        line.contains(&format!(
+            "atomos-keyring: the device vault's directory {directory} is not on its pool"
+        )) && line.contains("no device vault is kept in memory in its place")
+            && line
+                .contains("The SSH server and what takes its keys from the device vault are held")
+            && line.contains("Bring the pool back and start the machine again")
+    }) && console
+        .lines()
+        .any(|line| line.contains(AT_ERROR_LEVEL) && plain(line).contains("is not on its pool"));
+    if !refused {
+        wrong.push(
+            "the keyring did not say the device vault off its pool, held, at the error level",
+        );
+    }
+    if claim_held(&said, "vault:device_vault_kept") {
+        wrong.push("a device vault was kept off its pool");
+    }
+    if said.contains("Started ssh.service") || logged_in_as("root", port, root, "true").0 {
+        wrong.push("the SSH server started without its device vault");
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{}:\n{}", wrong.join("; "), tail(&said)))
+    }
 }
 
 /// What the unit `unit` of the machine reached through `port` as root by
@@ -882,7 +971,7 @@ pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
 const RECORD_ON_THE_ESP: &str = "::/EFI/atomos/pools.id";
 
 /// The member the creating line in `said` names: its last word.
-fn member_created_on(said: &str) -> String {
+pub(crate) fn member_created_on(said: &str) -> String {
     said.lines()
         .filter_map(|line| line.split_once("atomos-pools: creating the pool data on "))
         .filter_map(|(_, words)| words.split_whitespace().next_back())
@@ -907,7 +996,16 @@ fn member_created_on(said: &str) -> String {
 /// disk saying its own again, it creates the pool and lets it go again.
 /// The record made writable while the machine is off, the next start
 /// keeps the GUID of the pool its start before made, as this machine's,
-/// says so, never creates it again, imports it, and every claim holds.
+/// says so, never creates it again, imports it, and every claim holds. The
+/// start that let the pool go keeps no device vault and holds the SSH server
+/// ([`held_off_its_pool`], D-20261225-0413-3), and is read at its console;
+/// the start after takes the device vault it never made as lost, holds the
+/// SSH server as well, and is read at its console, the record off the ESP.
+/// The creation's three askings are made where the same lines of the act
+/// run and SSH serves: on a pooled machine's start whose pool is let go and
+/// whose record is emptied and made unwritable while it runs
+/// ([`asked_to_create_again`], in
+/// [`never_makes_anew_a_device_vault_it_lost`]).
 ///
 /// # Panics
 ///
@@ -934,7 +1032,6 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     let (mut machine, port) = pooled_started(at, &unkept, &own, ORDINARY, None);
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let said = plain(&console);
-    let member = member_created_on(&said);
     let let_go = "the pool data is created, and let go: its GUID is not kept, which the next \
                   start keeps (";
     assert!(
@@ -945,10 +1042,109 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
         tail(&said)
     );
     let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
+    // The pool let go, its device vault's dataset is not mounted: no
+    // device vault in memory, the SSH server held, read at the console.
+    if let Err(why) = held_off_its_pool(&console, port, &root) {
+        panic!("the start that let its pool go kept a device vault or SSH: {why}");
+    }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mattrib",
+            vec!["-r".to_owned(), RECORD_ON_THE_ESP.to_owned()],
+        )],
+    );
+    let kept = at.join("kept");
+    std::fs::create_dir_all(&kept).expect("a directory for the next start");
+    let failing: Vec<&str> = DEVICE_VAULT_LOST.iter().map(|(id, _)| *id).collect();
+    let (mut machine, port) = pooled_started_as(
+        at,
+        &kept,
+        &own,
+        (
+            None,
+            &atomos_testkit::qemu::failing(&failing)
+                .into_iter()
+                .collect::<Vec<_>>(),
+        ),
+    );
+    let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
+    let said = plain(&console);
+    assert!(
+        said.contains("atomos-pools: the pool data, ")
+            && said.contains(
+                "was created at a start that ended before its GUID was kept: it is kept now, as \
+                 this machine's"
+            )
+            && !said.contains("creating the pool data on"),
+        "the next start did not keep the pool made before as this machine's:\n{}",
+        tail(&said)
+    );
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &DEVICE_VAULT_LOST, 20);
+    every_pool_claim_holds(&said, &DEVICE_VAULT_LOST);
+    no_generator_failed(&said);
+    // The start that created the pool let it go before its device vault was
+    // made: the pool's own fact cannot tell that from a device vault lost,
+    // and this start takes it as lost -- said, the SSH server held, read at
+    // the console -- never made empty (D-20261225-0413-3; 01-madeonce's
+    // record of what a pool made tells the two apart).
+    if let Err(why) = held_without_its_device_vault(&console, port, &root) {
+        panic!("the start after the one that let its pool go was not held: {why}");
+    }
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    drop(machine);
+    // The record as the ESP holds it, read off the disk.
+    let record = at.join("pools.id.kept");
+    on_the_esp(
+        &started_from(at),
+        &[(
+            "/usr/bin/mcopy",
+            vec![RECORD_ON_THE_ESP.to_owned(), record.display().to_string()],
+        )],
+    );
+    assert_eq!(
+        std::fs::read_to_string(&record)
+            .expect("the record copied off the ESP")
+            .lines()
+            .filter(|line| line.starts_with("data "))
+            .count(),
+        1,
+        "the GUID is not kept once"
+    );
+}
+
+/// The creation of the pooled machine reached through `port` as root by
+/// `root`'s key asked again as at the start that let its pool go -- the pool
+/// not imported, the record of GUIDs empty and unwritable to it -- on a
+/// start whose SSH server serves, so that the same lines of the act run:
+/// under a name a person took, ZFS refuses it for the name; on `member`'s
+/// disk saying a physical block of none, it is refused naming the file; and
+/// asked once more it creates the pool and lets it go again, saying
+/// `let_go`.
+pub(crate) fn asked_to_create_again(port: u16, root: &Path, member: &str, let_go: &str) {
+    // The creation asked again as at the start that let the pool go -- the
+    // pool not imported, the record of GUIDs empty and unwritable to it --
+    // on this start, whose SSH server serves: the same lines of the act run.
+    // The creation ran at this start and remains active after it: stopped,
+    // so that each start below runs the act again, rather than finding it
+    // active and doing nothing.
+    its_pool_let_go(port, root);
+    as_root(
+        port,
+        root,
+        "systemctl stop atomos-pool-create-data.service && \
+         rm /efi/EFI/atomos/pools.id && : > /efi/EFI/atomos/pools.id && \
+         chmod a-w /efi/EFI/atomos/pools.id",
+    );
     let (failed, refused) = started_now(
         port,
-        &root,
+        root,
         &format!(
             "truncate -s 128M /run/namesake && zpool create -o cachefile=none data \
              /run/namesake && node=$(readlink -f {member}) && \
@@ -959,7 +1155,7 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
         ),
         "atomos-pool-create-data.service",
     );
-    as_root(port, &root, "zpool destroy data && rm /run/namesake");
+    as_root(port, root, "zpool destroy data && rm /run/namesake");
     assert!(
         failed
             && refused.lines().any(|line| line.contains(
@@ -979,7 +1175,7 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
     );
     let (failed, unread) = started_between(
         port,
-        &root,
+        root,
         (
             &format!(
                 "{said_by_its_disk} && printf '0\\n' > /run/no-block && \
@@ -997,54 +1193,184 @@ pub(crate) fn keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(at: &P
                     && line.contains("0 is no block a disk writes whole")),
         "the creation on a disk saying no physical block did not refuse it by the file:\n{unread}"
     );
-    let (failed, again) = started_now(port, &root, "true", "atomos-pool-create-data.service");
+    let (failed, again) = started_now(port, root, "true", "atomos-pool-create-data.service");
     assert!(
         failed && again.contains(let_go),
         "the creation asked again did not create the pool and let it go:\n{again}"
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-    on_the_esp(
-        &started_from(at),
-        &[(
-            "/usr/bin/mattrib",
-            vec!["-r".to_owned(), RECORD_ON_THE_ESP.to_owned()],
-        )],
+}
+
+/// What systemd says of the SSH server skipped where the device vault is
+/// not open: its condition on the keyring's directory of the device vault
+/// open (`ConditionPathIsDirectory=`, systemd 257's words).
+const SSH_SKIPPED: &str = "ssh.service - OpenBSD Secure Shell server skipped, unmet condition check \
+                           ConditionPathIsDirectory=/run/atomos-keyring/kept";
+
+/// That the boot's assessment (`boot-complete.target`, which requires the
+/// SSH server as a check, Q-383) passes where the server is skipped by its
+/// condition on the device vault open, and is held back where the server
+/// fails for a cause of its own, on the machine reached through `port` as
+/// root by `root`'s key, its device vault open. The skip asked for the
+/// moment: the keyring's directory of the device vault open put aside, as
+/// a refused device vault leaves it not there -- the test images start no
+/// version on trial, so their boots never ask the target themselves. The
+/// failure: the server's start refused by a drop-in laid for the moment --
+/// the breaker of the skip ([`held_without_its_device_vault`]): only that
+/// condition lets the assessment pass without it. The server started again
+/// after each.
+pub(crate) fn a_server_that_fails_holds_the_assessment(port: u16, root: &Path) {
+    let kept = atomos_config::schema::vault::KEPT;
+    let skipped = as_root(
+        port,
+        root,
+        &format!(
+            "mv {kept} {kept}.aside && systemctl stop ssh.service boot-complete.target && \
+             if systemctl start boot-complete.target; then echo 'ASSESSED PASSED'; \
+             else echo 'ASSESSED HELD'; fi; systemctl is-active ssh.service; \
+             mv {kept}.aside {kept} && systemctl start ssh.service && echo 'SERVED'"
+        ),
     );
-    let kept = at.join("kept");
-    std::fs::create_dir_all(&kept).expect("a directory for the next start");
-    let (machine, port) = pooled_started(at, &kept, &own, ORDINARY, None);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
-        said.contains("atomos-pools: the pool data, ")
-            && said.contains(
-                "was created at a start that ended before its GUID was kept: it is kept now, as \
-                 this machine's"
-            )
-            && !said.contains("creating the pool data on"),
-        "the next start did not keep the pool made before as this machine's:\n{}",
-        tail(&said)
+        skipped.contains("ASSESSED PASSED")
+            && skipped.lines().any(|line| line == "inactive")
+            && skipped.contains("SERVED"),
+        "the boot's assessment was not reached with the server skipped by its condition:\n{skipped}"
     );
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
-    every_pool_claim_holds(&said);
-    nothing_failed_to_start(&said);
-    root_logs_in(&machine, port, &root);
-    assert_eq!(
-        as_root(port, &root, "cat /efi/EFI/atomos/pools.id")
-            .lines()
-            .filter(|line| line.starts_with("data "))
-            .count(),
-        1,
-        "the GUID is not kept once"
+    let said = as_root(
+        port,
+        root,
+        "mkdir -p /run/systemd/system/ssh.service.d && \
+         printf '[Service]\nExecStartPre=/bin/false\n' \
+         > /run/systemd/system/ssh.service.d/zz-refused.conf && systemctl daemon-reload && \
+         systemctl stop ssh.service boot-complete.target && \
+         if systemctl start boot-complete.target; then echo 'ASSESSED PASSED'; \
+         else echo 'ASSESSED HELD'; fi; \
+         rm /run/systemd/system/ssh.service.d/zz-refused.conf && systemctl daemon-reload && \
+         systemctl reset-failed ssh.service; systemctl start ssh.service && echo 'SERVED'",
     );
-    drop(machine);
+    assert!(
+        said.contains("ASSESSED HELD") && !said.contains("ASSESSED PASSED"),
+        "the boot's assessment passed without a server that failed:\n{said}"
+    );
+    assert!(
+        said.contains("SERVED"),
+        "the server did not start again:\n{said}"
+    );
+}
+
+/// The device vault's file on the pooled machine: in its dataset's mount.
+pub(crate) fn device_vault_file() -> String {
+    format!("{}/vault", atomos_config::schema::vault::DEVICE_VAULT_MOUNT)
+}
+
+/// The fingerprint of the SSH host key the machine reached through `port`
+/// as root by `root`'s key serves: the key the keyring gave the host key
+/// agent, as `ssh-keygen -l` reads it.
+pub(crate) fn host_key_fingerprint(port: u16, root: &Path) -> String {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "ssh-keygen -l -f /run/credentials/{}.service/ssh_host_ed25519_key",
+            atomos_config::expectations::SSH_HOST_KEY_AGENT
+        ),
+    );
+    let fingerprint = said
+        .split_whitespace()
+        .find(|word| word.starts_with("SHA256:"))
+        .unwrap_or_else(|| panic!("no fingerprint read of the host key:\n{said}"));
+    fingerprint.to_owned()
+}
+
+/// The claims a start of the pooled machine whose device vault is lost
+/// fails, and no other: the device vault not kept, and the SSH server and
+/// its host key's agent held with it.
+pub(crate) const DEVICE_VAULT_LOST: [(&str, &str); 2] = [
+    (
+        "vault:device_vault_kept",
+        "the device vault is lost, and refused at this start",
+    ),
+    (
+        "ssh:",
+        "the SSH server is held with the device vault it takes its host key from",
+    ),
+];
+
+/// That the start of the pooled machine reached through `port`, whose
+/// console said `console`, holds the SSH server -- never started, and
+/// nothing answering at its port but the hypervisor's forward, which ends
+/// the connection -- while the keyring started, and that no unit failed:
+/// the server skipped by its condition, never failed, so that a version on
+/// trial is not taken for the machine's state (the assessment itself asked
+/// in [`a_server_that_fails_holds_the_assessment`]); `Ok`, or what is not
+/// so. The predicate the breaker -- the old making restored in the
+/// keyring -- must not pass.
+pub(crate) fn held_without_its_device_vault(
+    console: &str,
+    port: u16,
+    root: &Path,
+) -> Result<(), String> {
+    let said = plain(console);
+    let mut wrong = Vec::new();
+    if said.contains("Started ssh.service") {
+        wrong.push("the SSH server started".to_owned());
+    }
+    if !said.contains("Started atomos-keyring.service") {
+        wrong.push("the keyring did not start".to_owned());
+    }
+    if !said.lines().any(|line| line.contains(SSH_SKIPPED)) {
+        wrong.push("the SSH server was not skipped by its condition".to_owned());
+    }
+    if said
+        .lines()
+        .any(|line| line.contains("Dependency failed for") && line.contains("ssh"))
+    {
+        wrong.push("the SSH server failed with what it needs, not skipped".to_owned());
+    }
+    // Every unit that failed to start or mount, or whose dependency failed,
+    // but the instances of the claims the lost device vault fails.
+    let unexpected = failed_to_start(&said, &DEVICE_VAULT_LOST);
+    if !unexpected.is_empty() {
+        wrong.push(format!("a unit failed: {unexpected:?}"));
+    }
+    if logged_in_as("root", port, root, "true").0 {
+        wrong.push("root logged in over SSH".to_owned());
+    }
+    // The hypervisor accepts at the forwarded port and ends what the
+    // machine does not answer: no SSH server's greeting.
+    let greeted = std::net::TcpStream::connect(("127.0.0.1", port))
+        .map_err(|why| {
+            wrong.push(format!(
+                "the forwarded port did not take a connection: {why}"
+            ));
+        })
+        .ok()
+        .and_then(|stream| {
+            let mut stream =
+                atomos_cryptography::tls::Uninterrupted::new(stream, Timeout::Start.duration());
+            let mut greeting = Vec::new();
+            // Ended by the forward, or reset: no greeting.
+            std::io::Read::read_to_end(&mut stream, &mut greeting)
+                .map(|_| greeting)
+                .ok()
+        })
+        .unwrap_or_default();
+    if greeted.starts_with(b"SSH-") {
+        wrong.push(format!(
+            "an SSH server greeted at port 22: {}",
+            String::from_utf8_lossy(&greeted)
+        ));
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{}:\n{}", wrong.join("; "), tail(&said)))
+    }
 }
 
 /// What systemd's console writes before a line of the journal's error
 /// level, or a worse one: bold red (`ANSI_HIGHLIGHT_RED`).
-const AT_ERROR_LEVEL: &str = "\u{1b}[0;1;31m";
+pub(crate) const AT_ERROR_LEVEL: &str = "\u{1b}[0;1;31m";
 
 /// The lines of `console` said at the error level ([`AT_ERROR_LEVEL`]):
 /// each in its colour but systemd's note of a job still running, whose
@@ -1136,16 +1462,31 @@ fn writes_limited(machine: &Machine, bytes_per_second: u64) {
 /// info level, and the pool's import, still to start, is cancelled rather
 /// than started with the ESP its GUID is kept on unmounted (the early
 /// services' shutdown pair). It starts again, hands over, and imports the
-/// pool that start made, never creating it again, every claim holds, and the
-/// pool is given each property and feature `zpool create` of the same
-/// release gives one under the same options.
+/// pool that start made, never creating it again, and every claim holds but
+/// the device vault's: the stopped start never made it, which the pool's
+/// own fact cannot tell from one lost, so the start after holds the SSH
+/// server and says it lost, never making it empty (D-20261225-0413-3), and
+/// is read at its console ([`held_without_its_device_vault`]). The pool's
+/// properties and features against `zpool create`'s are read on an imported
+/// start ([`given_as_zpool_create_gives`]).
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
     let own = pooled_built(at);
-    let (machine, port) = pooled_started(at, at, &own, ORDINARY, None);
+    let failing: Vec<&str> = DEVICE_VAULT_LOST.iter().map(|(id, _)| *id).collect();
+    let (machine, port) = pooled_started_as(
+        at,
+        at,
+        &own,
+        (
+            None,
+            &atomos_testkit::qemu::failing(&failing)
+                .into_iter()
+                .collect::<Vec<_>>(),
+        ),
+    );
     writes_limited(&machine, SLOWED);
     let creating = "atomos-pools: creating the pool data on";
     let heard = plain(&machine.until(&[creating], Timeout::Boot.duration()));
@@ -1181,8 +1522,10 @@ pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
         "the stopped start said something at the error level:\n{}",
         erred.join("\n")
     );
+    let (_, again_console) = said.split_once(RESTARTING).unwrap_or_default();
     let (first, said) = (plain(first), plain(&said));
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&first);
+    no_generator_failed(&said);
     // The creating line is in the journal before `zpool_create` is asked
     // (each line said as it is said), so the stop comes while the pool is
     // made, and the creation waits for it rather than being cut.
@@ -1198,28 +1541,29 @@ pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
         tail(again)
     );
     it_handed_over(again);
-    every_claim_it_makes_about_itself(again, &[], 20);
-    every_pool_claim_holds(again);
+    every_claim_it_makes_about_itself(again, &DEVICE_VAULT_LOST, 20);
+    every_pool_claim_holds(again, &DEVICE_VAULT_LOST);
+    // The start that created the pool was stopped before its device vault
+    // was made: the pool's own fact cannot tell that from a device vault
+    // lost, and the start after takes it as lost -- refused, said, the SSH
+    // server held, read at the console -- never made empty (D-20261225-0413-3;
+    // the record of what a pool made, 01-madeonce, tells the two apart).
+    let lost = format!(
+        "atomos-keyring: the device vault at {} is not there, and its pool was not created at \
+         this start",
+        device_vault_file()
+    );
+    assert!(
+        again_console
+            .lines()
+            .any(|line| line.contains(AT_ERROR_LEVEL) && plain(line).contains(&lost)),
+        "the device vault the stopped start did not make was not said lost:\n{}",
+        tail(again)
+    );
     let root = at.join("keys/ssh-root");
-    root_logs_in(&machine, port, &root);
-    // What `zpool create` gives a pool that libzfs does not -- its features,
-    // which a pool without refuses even lz4 -- is given ours too: a pool
-    // made by `zpool create` of the same release under the same options,
-    // the feature set of the series among them, on a file of the pool's, is
-    // given each property and feature alike.
-    as_root(
-        port,
-        &root,
-        "truncate -s 128M /srv/by-zpool && zpool create -o ashift=12 -o cachefile=none \
-         -o compatibility=openzfs-2.4 by-zpool /srv/by-zpool",
-    );
-    let theirs = given(port, &root, "by-zpool");
-    as_root(port, &root, "zpool destroy by-zpool && rm /srv/by-zpool");
-    assert_eq!(
-        given(port, &root, "data"),
-        theirs,
-        "the pool is given other properties or features than `zpool create` gives"
-    );
+    if let Err(why) = held_without_its_device_vault(again_console, port, &root) {
+        panic!("the start after the stopped one was not held: {why}");
+    }
     drop(machine);
 }
 
@@ -1314,7 +1658,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         mounted && answered.contains("data/srv zfs"),
         "not mounted:\n{answered}"
     );
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(&said, &[]);
     holds_its_series_feature_set(port, &root);
     // What each part of it held at most, once every claim was answered,
     // within what the requirements count it by (measurement 0240).

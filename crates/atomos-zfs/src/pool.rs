@@ -188,6 +188,20 @@ impl<'a> Pool<'a> {
         Ok(state::read(&nvlist::read(&packed)?)?)
     }
 
+    /// Whether this kernel loaded it from its disks -- imported it -- rather
+    /// than created it and held it since ([`state::loaded`]): a pool
+    /// created at this start is the one that is not.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pool::state`].
+    #[doc(alias = "zpool_get_config")]
+    pub fn loaded(&self) -> Result<bool, Error> {
+        let doing = format!("reading the pool {}'s configuration", self.name);
+        let packed = configured(self.handle.config(), doing, |doing| self.zfs.refused(doing))?;
+        Ok(state::loaded(&nvlist::read(&packed)?))
+    }
+
     /// Why it is as it is (`zpool_get_status()`, `<libzfs.h>`).
     #[doc(alias = "zpool_get_status")]
     #[must_use]

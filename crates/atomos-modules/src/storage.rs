@@ -1176,7 +1176,10 @@ fn create(declared: &Declared<'_>) -> Vec<String> {
 /// as root ([`Root::Storage`]), so that each dataset's root is root's,
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
-/// ESP it reads.
+/// ESP it reads. Last, the boot's first import marks a pool this kernel
+/// created -- at this start -- in its own directory under `/run`
+/// (`atomos_pools_model::created_mark`), for what is made at that start
+/// alone: the device vault (decision 0033 as amended 2026-12-27).
 fn imported(
     image: &mut Rootfs,
     (pool, external): (&str, bool),
@@ -1199,6 +1202,13 @@ fn imported(
     program.user = User::Root(Root::Storage);
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs, Device::Disks];
+    // Its own directory under `/run`, kept until the machine stops, where
+    // the boot's first import marks a pool created at this start
+    // (`atomos_pools_model::created_mark`) -- what makes the device vault
+    // is conditioned on it -- and an import run again within the boot
+    // knows it is not the first, and lays no mark again.
+    program.directories.runtime = vec![atomos_pools_model::import_directory(pool)];
+    program.directories.runtime_preserved = true;
     program.limits.time = Some(IMPORT_LIMIT.to_owned());
     let mut service = Service::declared(program)
         .in_layer(Layer::Storage)
