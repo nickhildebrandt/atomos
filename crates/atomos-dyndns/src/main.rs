@@ -873,23 +873,11 @@ mod tests {
         record.looked(Ok(Some(NEXT)), kept, later + SPACING, &mut keep, &mut heard);
         let said = taken(&mut heard);
         assert!(
-<<<<<<< HEAD
-            said.iter().any(|line| line.starts_with(
-                "<3>atomos-dyndns: the address is 203.0.113.8, and the \
-                                                    record is not kept any more"
-            )),
-||||||| 342d21d3e4d
-            said.iter().any(|line| line.starts_with(
-                "<3>atomos-dyndns: the address is 203.0.113.8, and the \
-                                                      record is not kept any more"
-            )),
-=======
             said.iter().any(
                 |entry| says(entry, Priority::Error, |text| text.starts_with(
                     "atomos-dyndns: the address is 203.0.113.8, and the record is not kept any more"
                 ))
             ),
->>>>>>> 6465ca1304e
             "{said:?}"
         );
         assert_eq!((record.address, asked.get()), (None, 2));
@@ -945,21 +933,6 @@ mod tests {
             "{said:?}"
         );
         record.looked(Err(Error::Unrandom), kept, now, &mut keep, &mut heard);
-<<<<<<< HEAD
-        assert_eq!(
-            heard.taken(),
-            [
-                "<3>atomos-dyndns: the address could not be learned: the machine's randomness could not be \
-            had; the record stays as it was"
-            ]
-||||||| 342d21d3e4d
-        assert_eq!(
-            heard.taken(),
-            [
-                "<3>atomos-dyndns: the address could not be learned: the machine's randomness could not be \
-              had; the record stays as it was"
-            ]
-=======
         let said = taken(&mut heard);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
@@ -967,12 +940,10 @@ mod tests {
                 == "atomos-dyndns: the address could not be learned: the machine's randomness \
                     could not be had; the record stays as it was"),
             "{said:?}"
->>>>>>> 6465ca1304e
         );
         assert_eq!((record.address, asked.get()), (None, 0));
     }
 
-<<<<<<< HEAD
     /// A wait that ends the loop at its first, what woke it -- whether the
     /// kernel's announcements -- and its patience written down in `waits`.
     fn once(
@@ -982,50 +953,8 @@ mod tests {
             waits.push((matches!(wake, Wake::Announced(_)), patience));
             Err(std::io::Error::other("the test heard enough"))
         }
-||||||| 342d21d3e4d
-    /// The loop over `source`, in a thread of its own on the machine's clock:
-    /// what it says, as it says it. The thread waits on after its first look
-    /// -- ten minutes, or the source's own pause -- and ends with the test's
-    /// process.
-    fn looping(source: Source) -> std::sync::mpsc::Receiver<String> {
-        let (said, lines) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let settings = atomos_dyndns::settings::Settings {
-                domain: "home.example.org".to_owned(),
-                keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
-                    server: "https://dyndns.example.org/nic/update".to_owned(),
-                    username: "home".to_owned(),
-                },
-                source,
-            };
-            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
-            serve(&settings, keeper, &Instant::now, &mut Told(said))
-        });
-        lines
-=======
-    /// The loop over `source`, in a thread of its own on the machine's clock:
-    /// what it says, as it says it. The thread waits on after its first look
-    /// -- ten minutes, or the source's own pause -- and ends with the test's
-    /// process.
-    fn looping(source: Source) -> std::sync::mpsc::Receiver<Recorded> {
-        let (said, lines) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let settings = atomos_dyndns::settings::Settings {
-                domain: "home.example.org".to_owned(),
-                keeping: atomos_dyndns::settings::Keeping::Dyndns2 {
-                    server: "https://dyndns.example.org/nic/update".to_owned(),
-                    username: "home".to_owned(),
-                },
-                source,
-            };
-            let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
-            serve(&settings, keeper, &Instant::now, &mut Sending(said))
-        });
-        lines
->>>>>>> 6465ca1304e
     }
 
-<<<<<<< HEAD
     /// A directory holding the secret as systemd hands it the unit, and the
     /// settings file `written` beside it, at the path handed back.
     fn handed(written: &str) -> (tempfile::TempDir, std::path::PathBuf) {
@@ -1034,34 +963,6 @@ mod tests {
         let file = at.path().join("dyndns");
         std::fs::write(&file, written).expect("the settings");
         (at, file)
-||||||| 342d21d3e4d
-    /// The loop's first look at an interface the network does not have:
-    /// no address yet, said, and nothing asked of the provider -- the
-    /// interface watched, as one that comes later is announced (equivalence
-    /// class: the interface absent; the oracle is what the loop says).
-    #[test]
-    fn a_loop_on_an_interface_not_there_says_it_has_no_address_yet() {
-        let lines = looping(Source::Interface("atomos-none0".to_owned()));
-        let first = lines
-            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-            .expect("the loop's first look");
-        assert_eq!(first, "program: the public network has no address yet");
-=======
-    /// The loop's first look at an interface the network does not have:
-    /// no address yet, said, and nothing asked of the provider -- the
-    /// interface watched, as one that comes later is announced (equivalence
-    /// class: the interface absent; the oracle is what the loop says).
-    #[test]
-    fn a_loop_on_an_interface_not_there_says_it_has_no_address_yet() {
-        let lines = looping(Source::Interface("atomos-none0".to_owned()));
-        let first = lines
-            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-            .expect("the loop's first look");
-        assert_eq!(
-            first.text,
-            "atomos-dyndns: the public network has no address yet"
-        );
->>>>>>> 6465ca1304e
     }
 
     /// The service as it starts, on the loopback's interface: the secret
@@ -1077,7 +978,7 @@ mod tests {
         let written = "protocol dyndns2\nserver https://dyndns.example.org/nic/update\n\
                        username home\ndomain home.example.org\ninterface lo\n";
         let (at, file) = handed(written);
-        let (mut waits, mut heard) = (Vec::new(), Heard::default());
+        let (mut waits, mut heard) = (Vec::new(), Recording::default());
         let Err(error) = run(
             &file,
             Some(at.path()),
@@ -1090,26 +991,25 @@ mod tests {
             atomos_error::said(&error),
             "waiting for the kernel's addresses: the test heard enough"
         );
-        let said = heard.taken();
-        assert_eq!(
-            said[..2],
-            [
-                format!(
-                    "<6>atomos-dyndns: {}",
-                    atomos_dyndns::settings::read(written)
-                        .expect("the settings")
-                        .said()
-                ),
-                "<6>atomos-dyndns: the address is 127.0.0.1, as lo says".to_owned(),
-            ],
+        let said = taken(&mut heard);
+        let settings = format!(
+            "atomos-dyndns: {}",
+            atomos_dyndns::settings::read(written)
+                .expect("the settings")
+                .said()
+        );
+        assert!(
+            said.len() >= 2
+                && says(&said[0], Priority::Info, |text| text == settings)
+                && says(&said[1], Priority::Info, |text| text
+                    == "atomos-dyndns: the address is 127.0.0.1, as lo says"),
             "{said:?}"
         );
         assert!(
-<<<<<<< HEAD
             said.len() == 3
-                && said[2].starts_with(
-                    "<4>atomos-dyndns: the public network's address 127.0.0.1 is a private one"
-                ),
+                && says(&said[2], Priority::Warning, |text| text.starts_with(
+                    "atomos-dyndns: the public network's address 127.0.0.1 is a private one"
+                )),
             "{said:?}"
         );
         assert_eq!(waits, [(true, RECHECK)]);
@@ -1128,7 +1028,7 @@ mod tests {
             &super::client,
             &Instant::now,
             &mut once(&mut Vec::new()),
-            &mut Heard::default(),
+            &mut Recording::default(),
         );
         assert_eq!(
             atomos_error::said(&error),
@@ -1235,7 +1135,7 @@ mod tests {
         let client = atomos_https::Client::new(policy)
             .reaching(&asked)
             .reaching(&provider);
-        let (mut waits, mut heard) = (Vec::new(), Heard::default());
+        let (mut waits, mut heard) = (Vec::new(), Recording::default());
         let Err(error) = serve(
             &settings,
             keeper,
@@ -1249,12 +1149,14 @@ mod tests {
             "{}",
             atomos_error::said(&error)
         );
-        assert_eq!(
-            heard.taken(),
-            [
-                format!("<6>atomos-dyndns: the address is 203.0.113.7, as {asked}/ says"),
-                "<6>atomos-dyndns: home.example.org is 203.0.113.7".to_owned(),
-            ]
+        let said = taken(&mut heard);
+        let learned = format!("atomos-dyndns: the address is 203.0.113.7, as {asked}/ says");
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            says(&said[0], Priority::Info, |text| text == learned)
+                && says(&said[1], Priority::Info, |text| text
+                    == "atomos-dyndns: home.example.org is 203.0.113.7"),
+            "{said:?}"
         );
         assert_eq!(waits, [(false, Duration::from_mins(5))]);
         assert_eq!(addressed.join().expect("asked"), ["GET / HTTP/1.1"]);
@@ -1287,7 +1189,7 @@ mod tests {
                 "home.example.org",
                 PUBLIC,
                 &super::client(&settings),
-                &mut Heard::default(),
+                &mut Recording::default(),
             )
             .expect_err("refused");
         let said = atomos_error::said(&refused);
@@ -1379,17 +1281,6 @@ mod tests {
         assert_eq!(
             atomos_error::said(&failed),
             "the server failed to make the update (SERVFAIL)"
-||||||| 342d21d3e4d
-            first.starts_with("program: the address could not be learned: ")
-                && first.ends_with("; the record stays as it was"),
-            "{first}"
-=======
-            first
-                .text
-                .starts_with("atomos-dyndns: the address could not be learned: ")
-                && first.text.ends_with("; the record stays as it was"),
-            "{first:?}"
->>>>>>> 6465ca1304e
         );
     }
 
@@ -1612,10 +1503,10 @@ mod tests {
     fn kept(
         zone_before: Option<&str>,
         answers: Vec<Answering>,
-    ) -> (Result<Outcome, Error>, Option<String>, Vec<String>) {
+    ) -> (Result<Outcome, Error>, Option<String>, Vec<Recorded>) {
         let (port, certificate, serving) = primary(answers);
         let mut keeper = keeper(port, &certificate, zone_before);
-        let mut heard = Heard::default();
+        let mut heard = Recording::default();
         let outcome = keeper.keep(
             "office.example.com",
             PUBLIC,
@@ -1623,7 +1514,7 @@ mod tests {
             &mut heard,
         );
         serving.join().expect("served");
-        (outcome, zone(&keeper).map(str::to_owned), heard.taken())
+        (outcome, zone(&keeper).map(str::to_owned), taken(&mut heard))
     }
 
     /// An RFC 2136 keeper as the program makes it from its settings: the
@@ -1745,15 +1636,17 @@ mod tests {
         let (outcome, zone, said) = kept(None, vec![signed_soa, done]);
         assert!(matches!(outcome, Ok(Outcome::Kept)), "{outcome:?}");
         assert_eq!(zone.as_deref(), Some("example.com"));
-        assert_eq!(
-            said,
-            ["<6>atomos-dyndns: office.example.com is in the zone example.com"]
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            says(&said[0], Priority::Info, |text| text
+                == "atomos-dyndns: office.example.com is in the zone example.com"),
+            "{said:?}"
         );
         // Known now: the update alone, the primary asked once, nothing said.
         let (outcome, zone, said) = kept(Some("example.com"), vec![done]);
         assert!(matches!(outcome, Ok(Outcome::Kept)), "{outcome:?}");
         assert_eq!(zone.as_deref(), Some("example.com"));
-        assert_eq!(said, Vec::<String>::new());
+        assert_eq!(said, Vec::new());
     }
 
     /// An unsigned SOA names no zone, and an update answered unsigned is not
@@ -1913,18 +1806,10 @@ mod tests {
         /// says what it heard.
         fn until(&mut self, wanted: impl Fn(&str) -> bool) {
             loop {
-<<<<<<< HEAD
-                let Ok(line) = atomos_testkit::waited::received(
+                let Ok(heard) = atomos_testkit::waited::received(
                     &self.lines,
                     atomos_testkit::timeout::Timeout::Answer,
                 ) else {
-||||||| 342d21d3e4d
-                let left = self.end.saturating_duration_since(Instant::now());
-                let Ok(line) = self.lines.recv_timeout(left) else {
-=======
-                let left = self.end.saturating_duration_since(Instant::now());
-                let Ok(heard) = self.lines.recv_timeout(left) else {
->>>>>>> 6465ca1304e
                     panic!(
                         "never heard what was waited for; heard:\n{}",
                         self.log.join("\n")
@@ -2074,7 +1959,7 @@ mod tests {
     /// says handed to `said`.
     fn program(
         server: String,
-        said: std::sync::mpsc::Sender<String>,
+        said: std::sync::mpsc::Sender<Heard>,
         moved: std::sync::Arc<std::sync::Mutex<(Duration, Option<Instant>)>>,
     ) -> std::thread::JoinHandle<()> {
         let base = Instant::now();
@@ -2090,19 +1975,18 @@ mod tests {
                 base + set + running.map_or(Duration::ZERO, |since| since.elapsed())
             };
             let ended = said.clone();
-<<<<<<< HEAD
             let Err(error) = serve(
                 &settings,
                 keeper,
                 &super::client(&settings),
                 &now,
                 &mut waited,
-                &mut Told(said),
+                &mut Sending(said),
             );
             // Said where the test listens, which would otherwise wait for
             // its bound and say only what it did not hear.
             ended
-                .send(format!("program ended: {}", atomos_error::said(&error)))
+                .send(Heard::Ended(atomos_error::said(&error)))
                 .unwrap_or(());
         })
     }
@@ -2122,27 +2006,6 @@ mod tests {
 
         let moved: Arc<Mutex<(Duration, Option<Instant>)>> = Arc::default();
         let program = program(provider.update_url(), said, Arc::clone(&moved));
-||||||| 342d21d3e4d
-            match serve(&settings, keeper, &now, &mut Told(said)) {
-                Ok(never) => match never {},
-                // Said where the test listens, which would otherwise wait
-                // for its bound and say only what it did not hear.
-                Err(error) => ended
-                    .send(format!("program ended: {}", atomos_error::said(&error)))
-                    .unwrap_or(()),
-            }
-        });
-=======
-            match serve(&settings, keeper, &now, &mut Sending(said)) {
-                Ok(never) => match never {},
-                // Said where the test listens, which would otherwise wait
-                // for its bound and say only what it did not hear.
-                Err(error) => ended
-                    .send(Heard::Ended(atomos_error::said(&error)))
-                    .unwrap_or(()),
-            }
-        });
->>>>>>> 6465ca1304e
         let set = |at: Duration, running: Option<Instant>| {
             *moved.lock().expect("the test's clock") = (at, running);
         };
