@@ -1385,6 +1385,7 @@ entered by the block that adds it.
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-194, REQ-IMAGE-341, REQ-IMAGE-342 |
 | M4.199 | - | in force | REQ-CONTAINER-103, REQ-SCAN-144, REQ-SCAN-145, REQ-SCAN-146, REQ-SCAN-147 |
 | M4.205 | - | in force | REQ-FIREWALL-215 |
+| M4.215 | - | in force | REQ-FIREWALL-217 |
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.118 | - | in force | REQ-SEC-153, REQ-SEC-154 |
 | M4.233 | - | in force | REQ-LOGIN-169 |

@@ -12,6 +12,9 @@
 //! image's, at the image's version, on a machine that installed neither --
 //! and the machine's own are untouched, outside the namespace and in it,
 //! where whatever the environment does not hold is still the machine's.
+//! The accounts and groups its packages make -- the image's, which a
+//! ruleset or a configuration names -- are added after the machine's own
+//! ([`ACCOUNTS`]).
 //! What a test lays above the environment -- the files an image writes for
 //! those programs -- goes into the same overlay ([`laid_over_with`]): an
 //! overlay laid over another is refused once the stack is deeper than the
@@ -33,9 +36,21 @@ use atomos_program_manifest::AddressFamily;
 /// The variable that names the laid-out environment to a test.
 pub const ENVIRONMENT: &str = "ATOMOS_ORACLES";
 
+/// Where, in the environment, `cargo xtask oracles lay` writes the accounts
+/// and the groups its packages make, as lines of `/etc/passwd` and
+/// `/etc/group`: Unbound's, which the router's ruleset names by `meta
+/// skuid`, and nft refuses to load where no account has the name. They are
+/// added after the machine's own in the namespace ([`laid_over`]) rather
+/// than laid over them: an overlay lays a file whole, and an `/etc/passwd`
+/// of the environment's would take the person who runs the test, whom a
+/// program is started as, out of it. A name the machine has keeps the
+/// machine's line, which the C library answers first.
+pub const ACCOUNTS: &str = "accounts";
+
 /// What a script run as root of a user and mount namespace of its own does
 /// first: the environment's `/usr` and `/etc` laid over the machine's, each
-/// an overlay whose upper layer is the environment's.
+/// an overlay whose upper layer is the environment's, and the environment's
+/// [`ACCOUNTS`] added after the accounts and groups that leaves.
 ///
 /// # Panics
 ///
@@ -53,7 +68,10 @@ pub fn laid_over() -> String {
 /// that has that directory, the environment's, and the machine's own
 /// lowest. Each mount is a command of its own that ends the script where it
 /// fails, so that a refused overlay is reported where it is refused rather
-/// than by the first program that misses what it would have laid.
+/// than by the first program that misses what it would have laid. Then
+/// `/etc/passwd` and `/etc/group` as the overlay has them -- a layer's
+/// where one has them -- with the environment's [`ACCOUNTS`] after them,
+/// written into a file system of the namespace's own and bound over them.
 ///
 /// # Panics
 ///
@@ -211,11 +229,18 @@ fn held_program(root: &str, program: &str) -> String {
 }
 
 /// The root of the environment `named` names: a directory that holds its
-/// `usr`, whose path an overlay's options can say.
+/// `usr` and its [`ACCOUNTS`] -- one laid out before they were is laid out
+/// again --, whose path an overlay's options can say.
 fn environment(named: Option<&OsStr>) -> &str {
     let root = named
         .and_then(OsStr::to_str)
-        .filter(|root| Path::new(root).join("usr").is_dir())
+        .filter(|root| {
+            let root = Path::new(root);
+            root.join("usr").is_dir()
+                && ["passwd", "group"]
+                    .iter()
+                    .all(|file| root.join(ACCOUNTS).join(file).is_file())
+        })
         .unwrap_or_else(|| {
             panic!(
                 "{ENVIRONMENT} names no environment laid out: an oracle test runs Debian's \
@@ -239,20 +264,39 @@ fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
             (*layer, said)
         })
         .collect();
-    ["usr", "etc"]
+    let overlays = ["usr", "etc"].iter().map(|top| {
+        let lower: Vec<String> = layers
+            .iter()
+            .filter(|(layer, _)| layer.join(top).is_dir())
+            .map(|(_, said)| format!("{said}/{top}"))
+            .chain([format!("{root}/{top}"), format!("/{top}")])
+            .collect();
+        format!(
+            "mount -t overlay overlay -o lowerdir={} /{top} || exit 1",
+            lower.join(":")
+        )
+    });
+    // Read before the file system goes over /mnt, which may hold the
+    // environment or a layer; written into it, and bound over the files.
+    let files = ["passwd", "group"];
+    let read = files
         .iter()
-        .map(|top| {
-            let lower: Vec<String> = layers
-                .iter()
-                .filter(|(layer, _)| layer.join(top).is_dir())
-                .map(|(_, said)| format!("{said}/{top}"))
-                .chain([format!("{root}/{top}"), format!("/{top}")])
-                .collect();
-            format!(
-                "mount -t overlay overlay -o lowerdir={} /{top} || exit 1",
-                lower.join(":")
-            )
-        })
+        .map(|file| format!("atomos_{file}=$(cat /etc/{file} {root}/{ACCOUNTS}/{file}) || exit 1"));
+    let written = files
+        .iter()
+        .map(|file| format!("printf '%s\\n' \"$atomos_{file}\" > /mnt/{file} || exit 1"));
+    let bound = files
+        .iter()
+        .map(|file| format!("mount --bind /mnt/{file} /etc/{file} || exit 1"));
+    overlays
+        .chain(read)
+        .chain(["mount -t tmpfs -o size=1m tmpfs /mnt || exit 1".to_owned()])
+        .chain(written)
+        .chain(bound)
+        .chain([
+            "umount -l /mnt || exit 1".to_owned(),
+            "unset atomos_passwd atomos_group".to_owned(),
+        ])
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -385,15 +429,35 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        AddressFamily, ENVIRONMENT, address_families, confined, held, held_program, kept,
+        ACCOUNTS, AddressFamily, ENVIRONMENT, address_families, confined, held, held_program, kept,
         kept_words, laid_over, laid_over_with, path, pinned, script, words,
     };
 
-    /// An environment laid out, as far as [`script`] looks: its `usr`.
+    /// An environment laid out, as far as [`script`] looks: its `usr`,
+    /// and its accounts and groups.
     fn environment() -> tempfile::TempDir {
         let laid = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::create_dir(laid.path().join("usr")).expect("made");
+        std::fs::create_dir(laid.path().join(ACCOUNTS)).expect("made");
+        for file in ["passwd", "group"] {
+            std::fs::write(laid.path().join(ACCOUNTS).join(file), "").expect("written");
+        }
         laid
+    }
+
+    /// What follows the overlays of every script: the environment's
+    /// accounts and groups after the ones the overlay leaves, in a file
+    /// system of the namespace's own, bound over them -- and that file
+    /// system's mount point given back.
+    fn added(root: &str) -> String {
+        format!(
+            "; atomos_passwd=$(cat /etc/passwd {root}/accounts/passwd) || exit 1; \
+             atomos_group=$(cat /etc/group {root}/accounts/group) || exit 1; mount -t tmpfs -o \
+             size=1m tmpfs /mnt || exit 1; printf '%s\\n' \"$atomos_passwd\" > /mnt/passwd || \
+             exit 1; printf '%s\\n' \"$atomos_group\" > /mnt/group || exit 1; mount --bind \
+             /mnt/passwd /etc/passwd || exit 1; mount --bind /mnt/group /etc/group || exit 1; \
+             umount -l /mnt || exit 1; unset atomos_passwd atomos_group"
+        )
     }
 
     #[test]
@@ -404,7 +468,8 @@ mod tests {
             script(Some(OsStr::new(root)), &[]),
             format!(
                 "mount -t overlay overlay -o lowerdir={root}/usr:/usr /usr || exit 1; mount -t \
-                 overlay overlay -o lowerdir={root}/etc:/etc /etc || exit 1"
+                 overlay overlay -o lowerdir={root}/etc:/etc /etc || exit 1{}",
+                added(root)
             )
         );
     }
@@ -427,7 +492,8 @@ mod tests {
             said,
             format!(
                 "mount -t overlay overlay -o lowerdir={above}/usr:{root}/usr:/usr /usr || exit 1; \
-                 mount -t overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1"
+                 mount -t overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1{}",
+                added(root)
             )
         );
         assert_eq!(said.matches(" /etc ").count(), 1, "{said}");
@@ -444,7 +510,8 @@ mod tests {
             script(Some(OsStr::new(root)), &[extra.path()]),
             format!(
                 "mount -t overlay overlay -o lowerdir={root}/usr:/usr /usr || exit 1; mount -t \
-                 overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1"
+                 overlay overlay -o lowerdir={above}/etc:{root}/etc:/etc /etc || exit 1{}",
+                added(root)
             )
         );
     }
@@ -667,11 +734,26 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "ATOMOS_ORACLES names no environment laid out")]
+    fn an_environment_laid_out_before_its_accounts_were_is_laid_out_again() {
+        // Its usr alone, or its accounts without its groups: either is
+        // told to be laid out again, rather than a file found missing
+        // inside the namespace.
+        let laid = environment();
+        std::fs::remove_file(laid.path().join(ACCOUNTS).join("group")).expect("removed");
+        let _ = script(Some(laid.path().as_os_str()), &[]);
+    }
+
+    #[test]
     #[should_panic(expected = "a path an overlay's options cannot say")]
     fn a_path_an_overlay_cannot_be_told_is_refused() {
         let laid = tempfile::tempdir().expect("a directory of the test's own");
         let odd = laid.path().join("a,b");
         std::fs::create_dir_all(odd.join("usr")).expect("made");
+        std::fs::create_dir_all(odd.join(ACCOUNTS)).expect("made");
+        for file in ["passwd", "group"] {
+            std::fs::write(odd.join(ACCOUNTS).join(file), "").expect("written");
+        }
         let _ = script(Some(odd.as_os_str()), &[]);
     }
 
@@ -943,6 +1025,31 @@ mod tests {
                 "{path} in the namespace is not the environment's"
             );
         }
+        // And the accounts and groups the packages make, after the
+        // machine's own: every line the machine has is still there, first,
+        // and Unbound's account, which the router's ruleset names, is
+        // answered by name.
+        for file in ["passwd", "group"] {
+            let out = crate::run::pinned("cat")
+                .arg(format!("/etc/{file}"))
+                .output()
+                .expect("unshare runs");
+            let machine = std::fs::read(format!("/etc/{file}")).expect("the machine's");
+            let laid =
+                std::fs::read(super::path(&format!("/{ACCOUNTS}/{file}"))).expect("laid out");
+            assert!(
+                out.status.success() && out.stdout == [machine, laid].concat(),
+                "/etc/{file} in the namespace is not the machine's with the environment's after it"
+            );
+        }
+        let unbound = crate::run::pinned("getent")
+            .args(["passwd", "unbound"])
+            .output()
+            .expect("unshare runs");
+        assert!(
+            unbound.status.success() && unbound.stdout.starts_with(b"unbound:x:"),
+            "the environment's accounts are not answered by name: {unbound:?}"
+        );
         // And `awk`, the alternative the lay step makes as mawk's script
         // does: the environment's mawk, whatever the machine's names.
         let awk = crate::run::pinned("cat")
