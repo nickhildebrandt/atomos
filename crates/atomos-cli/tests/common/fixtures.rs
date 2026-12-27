@@ -35,17 +35,24 @@ pub(crate) fn edited(text: &str, from: &str, to: &str) -> String {
 /// validated admitted: a test of one that starts admitting an administrator
 /// is told to take it off that list or to name the form it builds.
 pub(crate) fn built_without_an_administrator() -> Vec<(&'static str, &'static str, &'static str)> {
-    include_str!("../../data/built-without-an-administrator.tsv")
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| {
-            let mut fields = line.splitn(3, '\t');
-            let mut field = || {
-                fields
-                    .next()
-                    .expect("a fixture, its project's name and why")
-            };
-            (field(), field(), field())
+    /// The list's rows: a fixture's directory, its project's name, and
+    /// what it is.
+    const UNADMINISTERED: atomos_tsv::Form<3> =
+        atomos_tsv::Form::new(["fixture", "project", "why"]);
+    UNADMINISTERED
+        .rows(include_str!(
+            "../../data/built-without-an-administrator.tsv"
+        ))
+        .map(|row| {
+            let [fixture, project, why] = row
+                .unwrap_or_else(|refused| {
+                    panic!(
+                        "data/built-without-an-administrator.tsv: {}",
+                        atomos_error::said(&refused)
+                    )
+                })
+                .values;
+            (fixture, project, why)
         })
         .collect()
 }

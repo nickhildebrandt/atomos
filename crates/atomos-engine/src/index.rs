@@ -117,6 +117,15 @@ pub enum Malformed {
         /// The package.
         name: String,
     },
+    /// A package whose facts the kept table cannot hold as a row.
+    #[error("{name}: no row of the kept table")]
+    Unwritable {
+        /// The package.
+        name: String,
+        /// Why it is none.
+        #[source]
+        why: atomos_tsv::Unwritable,
+    },
     /// What was kept is not text.
     #[error("a kept index that is not text")]
     KeptNotText,
@@ -145,36 +154,48 @@ pub struct Index {
     pub xz_size: u64,
 }
 
+/// The indexes of a remembered answer, a row each: the table's columns, by
+/// which [`Index::line`] writes a row and [`Index::from_line`] reads it.
+const INDEXES: atomos_tsv::Form<7> = atomos_tsv::Form::new([
+    "archive",
+    "dists",
+    "path",
+    "sha256",
+    "size",
+    "xz_sha256",
+    "xz_size",
+]);
+
 impl Index {
-    /// The index as one line of a remembered answer: its fields between tabs.
-    #[must_use]
-    pub fn line(&self) -> String {
-        format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            self.archive,
-            self.dists,
-            self.path,
-            self.sha256,
-            self.size,
-            self.xz_sha256,
-            self.xz_size
-        )
+    /// The index as one row of a remembered answer's table of indexes.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a field empty, or holding a tab or a
+    /// line's end, which no row can hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
+        INDEXES.write([
+            &self.archive,
+            &self.dists,
+            &self.path,
+            &self.sha256,
+            &self.size.to_string(),
+            &self.xz_sha256,
+            &self.xz_size.to_string(),
+        ])
     }
 
-    /// The index a line of a remembered answer is, if it is one.
+    /// The index a row of a remembered answer's table is, if it is one.
     #[must_use]
     pub fn from_line(line: &str) -> Option<Self> {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [archive, dists, path, sha256, size, xz_sha256, xz_size] = fields.as_slice() else {
-            return None;
-        };
+        let [archive, dists, path, sha256, size, xz_sha256, xz_size] = INDEXES.row(line).ok()?;
         Some(Self {
-            archive: (*archive).to_owned(),
-            dists: (*dists).to_owned(),
-            path: (*path).to_owned(),
-            sha256: (*sha256).to_owned(),
+            archive: archive.to_owned(),
+            dists: dists.to_owned(),
+            path: path.to_owned(),
+            sha256: sha256.to_owned(),
             size: size.parse().ok()?,
-            xz_sha256: (*xz_sha256).to_owned(),
+            xz_sha256: xz_sha256.to_owned(),
             xz_size: xz_size.parse().ok()?,
         })
     }
@@ -669,15 +690,17 @@ fn unpacked(
 /// architecture, checksum, file, size, installed size, pre-dependencies,
 /// dependencies, what it provides, whether it is essential, its priority,
 /// its source and the sources it carries the code of, built in and linked
-/// statically, between tabs -- a table [`Catalogue::of`] reads back, whatever the index
-/// held. A relationship field is kept as the index writes it, its white
-/// space each one space, so that no tab of an index is one in the table.
+/// statically, each row written by the table's one form (`KEPT`) -- a
+/// table [`Catalogue::of`] reads back, whatever the index held. A
+/// relationship field is kept as the index writes it, its white space each
+/// one space, so that no tab of an index is one in the table.
 ///
 /// # Errors
 ///
 /// [`Malformed`], for an index that is not UTF-8, a package of it that
 /// does not read (atomos-debian's reader, decision 0273), relationships or
-/// a `Provides` that do not, or a fact the table keeps that is not one value.
+/// a `Provides` that do not, a fact the table keeps that is not one value,
+/// or a package the form cannot write as a row.
 pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
     let text = std::str::from_utf8(index).map_err(|_| Malformed::NotUtf8)?;
     let mut out = String::with_capacity(index.len() / 4);
@@ -720,31 +743,65 @@ pub fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
             why: Box::new(why),
         })?;
         let essential = if package.essential { "yes" } else { "no" };
-        for value in [
-            name,
-            package.version,
-            package.architecture,
-            &package.sha256.to_ascii_lowercase(),
-            package.filename,
-            &package.size.unwrap_or(0).to_string(),
-            &package.installed_size.unwrap_or(0).to_string(),
-            &folded("Pre-Depends"),
-            &folded("Depends"),
-            &folded("Provides"),
-            essential,
-            &folded("Priority"),
-            &folded("Source"),
-            &folded("Built-Using"),
-            &folded("Static-Built-Using"),
-        ] {
-            out.push_str(value);
-            out.push('\t');
-        }
-        out.pop();
+        let row = KEPT
+            .write([
+                name,
+                package.version,
+                package.architecture,
+                &package.sha256.to_ascii_lowercase(),
+                package.filename,
+                &package.size.unwrap_or(0).to_string(),
+                &package.installed_size.unwrap_or(0).to_string(),
+                &folded("Pre-Depends"),
+                &folded("Depends"),
+                &folded("Provides"),
+                essential,
+                &folded("Priority"),
+                &folded("Source"),
+                &folded("Built-Using"),
+                &folded("Static-Built-Using"),
+            ])
+            .map_err(|why| Malformed::Unwritable {
+                name: name.to_owned(),
+                why,
+            })?;
+        out.push_str(&row);
         out.push('\n');
     }
     Ok(out.into_bytes())
 }
+
+/// The kept table of an index ([`derived`], [`Catalogue::of`]): a row a
+/// package, its columns in this order. What the index may leave unsaid of
+/// a package -- its relationships, what it provides, its priority, its
+/// source and the sources it carries the code of -- is an optional column,
+/// empty where the index names nothing.
+const KEPT: atomos_tsv::Form<15> = atomos_tsv::Form::new([
+    "name",
+    "version",
+    "architecture",
+    "sha256",
+    "file",
+    "size",
+    "installed",
+    "pre_depends",
+    "depends",
+    "provides",
+    "essential",
+    "priority",
+    "source",
+    "built_using",
+    "static_built_using",
+])
+.with_optional(&[
+    "pre_depends",
+    "depends",
+    "provides",
+    "priority",
+    "source",
+    "built_using",
+    "static_built_using",
+]);
 
 impl Catalogue {
     /// A catalogue of what a kept table says, its files under this archive's
@@ -770,8 +827,10 @@ impl Catalogue {
         component: Option<Component>,
     ) -> Result<(), Malformed> {
         let text = std::str::from_utf8(table).map_err(|_| Malformed::KeptNotText)?;
-        for line in text.lines() {
-            let fields: Vec<&str> = line.split('\t').collect();
+        for row in KEPT.rows(text) {
+            let Ok(row) = row else {
+                return Err(Malformed::KeptNotATable);
+            };
             let [
                 name,
                 version,
@@ -788,14 +847,11 @@ impl Catalogue {
                 source,
                 built_using,
                 static_built_using,
-            ] = fields.as_slice()
-            else {
-                return Err(Malformed::KeptNotATable);
-            };
+            ] = row.values;
             let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
                 return Err(Malformed::KeptNotATable);
             };
-            let essential = match *essential {
+            let essential = match essential {
                 "yes" => true,
                 "no" => false,
                 _ => return Err(Malformed::KeptNotATable),
@@ -822,19 +878,15 @@ impl Catalogue {
             else {
                 return Err(Malformed::KeptNotATable);
             };
-            self.names.insert((*name).to_owned());
-            let key = (
-                (*name).to_owned(),
-                (*version).to_owned(),
-                (*architecture).to_owned(),
-            );
+            self.names.insert(name.to_owned());
+            let key = (name.to_owned(), version.to_owned(), architecture.to_owned());
             let url = format!("{archive}/{file}");
             if !self.entries.contains_key(&key) {
                 self.at.insert(url.clone(), key.clone());
                 self.entries.insert(
                     key,
                     Entry {
-                        sha256: (*sha256).to_owned(),
+                        sha256: sha256.to_owned(),
                         url,
                         size,
                         installed,
@@ -842,7 +894,7 @@ impl Catalogue {
                         depends,
                         provides,
                         essential,
-                        priority: (*priority).to_owned(),
+                        priority: priority.to_owned(),
                         source: source.map(|named| Source {
                             name: named.name.to_owned(),
                             version: named.version.map(str::to_owned),
@@ -1378,6 +1430,82 @@ mod tests {
         let (catalogue, unkept) = read.expect("from the store");
         assert!(catalogue.names("a"));
         assert_eq!(unkept.len(), 0, "kept already");
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over the kept table's
+    /// columns -- every optional one empty, one written; a required one
+    /// empty; an optional one white space alone. Oracle: specification (the
+    /// kept table's form: what an index leaves unsaid of a package is an
+    /// empty column, read back as nothing said; every other column is
+    /// written).
+    #[test]
+    fn an_empty_optional_column_of_the_kept_table_reads_back_as_nothing_said() {
+        let table = derived(
+            format!(
+                "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n\n\
+                 Package: b\nVersion: 2\nArchitecture: all\nSHA256: {}\nFilename: b.deb\n\
+                 Depends: a\n",
+                "0".repeat(64),
+                "1".repeat(64)
+            )
+            .as_bytes(),
+        )
+        .expect("an index");
+        let text = std::str::from_utf8(&table).expect("text");
+        assert_eq!(
+            text.lines().next(),
+            Some(
+                format!(
+                    "a\t1\tall\t{}\ta.deb\t0\t0\t\t\t\tno\t\t\t\t",
+                    "0".repeat(64)
+                )
+                .as_str()
+            )
+        );
+        let catalogue = Catalogue::of(text, "http://archive", None).expect("read back");
+        let a = catalogue.entry("a", "1", "all").expect("named");
+        assert!(
+            a.pre_depends.is_empty()
+                && a.depends.is_empty()
+                && a.provides.is_empty()
+                && a.priority.is_empty()
+                && a.source.is_none()
+                && a.built_using.is_empty()
+                && a.static_built_using.is_empty(),
+            "{a:?}"
+        );
+        let b = catalogue.entry("b", "2", "all").expect("named");
+        let depends: Vec<String> = b.depends.iter().map(ToString::to_string).collect();
+        assert_eq!(depends, ["a"]);
+        // A carriage return the index's field holds, which no column can.
+        let refused = derived(
+            format!(
+                "Package: a\nVersion: 1\nArchitecture: all\nSHA256: {}\nFilename: a.deb\n\
+                 Priority: optional\rextra\n",
+                "0".repeat(64)
+            )
+            .as_bytes(),
+        );
+        assert!(
+            matches!(
+                &refused,
+                Err(Malformed::Unwritable { name, why: atomos_tsv::Unwritable::Separator("priority") })
+                    if name == "a"
+            ),
+            "{refused:?}"
+        );
+        for table in [
+            "a\t\tall\t00\ta.deb\t1\t1\t\t\t\tno\t\t\t\t",
+            "a\t1\tall\t00\ta.deb\t1\t1\t \t\t\tno\t\t\t\t",
+        ] {
+            assert!(
+                matches!(
+                    Catalogue::of(table, "http://archive", None),
+                    Err(Malformed::KeptNotATable)
+                ),
+                "{table:?}"
+            );
+        }
     }
 
     #[test]

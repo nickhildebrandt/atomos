@@ -29,6 +29,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::{Fields, Form, Refused};
 use atomos_xml::{Bounds, Element, Spaces};
 
 use crate::lists::QUESTIONS;
@@ -117,14 +118,13 @@ struct Row {
     line: usize,
 }
 
-/// The rows of a tab-separated file, each with its line's number: every
-/// line but a comment's and an empty one, split at its tabs.
-fn lines(text: &str) -> impl Iterator<Item = (usize, Vec<&str>)> {
-    text.lines()
-        .enumerate()
-        .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
-        .map(|(index, line)| (index + 1, line.split('\t').collect()))
-}
+/// The table's form: the schema's id, the key, what it serves and the
+/// GNOME setting it matches.
+const SETTINGS: Form<4> = Form::new(["schema", "key", "serves", "gnome"]);
+
+/// The form of GNOME's keys, pinned: the schema's id, the key, and the
+/// project and release it was read at.
+const GNOME_KEYS: Form<3> = Form::new(["schema", "key", "release"]);
 
 /// The text of the file at `path`, empty where the tree holds none.
 fn text(tree: &Tree, path: &str) -> String {
@@ -236,14 +236,15 @@ fn declared(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeMap<Key, Place> {
 fn pinned(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeSet<Key> {
     let text = text(tree, PINNED);
     let mut keys = BTreeSet::new();
-    for (line, columns) in lines(&text) {
-        match columns.as_slice() {
-            [schema, key, release]
-                if [schema, key, release].iter().all(|cell| !cell.is_empty()) =>
-            {
-                keys.insert(((*schema).to_owned(), (*key).to_owned()));
+    for row in GNOME_KEYS.rows(&text) {
+        match row {
+            Ok(Fields {
+                values: [schema, key, _],
+                ..
+            }) => {
+                keys.insert((schema.to_owned(), key.to_owned()));
             }
-            _ => findings.push(finding(
+            Err(Refused { line, .. }) => findings.push(finding(
                 (PINNED.to_owned(), line),
                 "a row is GNOME's schema, its key and the release it was read at, a tab \
                  between each"
@@ -259,22 +260,28 @@ fn pinned(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeSet<Key> {
 fn table(tree: &Tree, findings: &mut Vec<Finding>) -> BTreeMap<Key, Row> {
     let text = text(tree, TABLE);
     let mut rows = BTreeMap::new();
-    for (line, columns) in lines(&text) {
-        let [schema, key, serves, gnome] = columns.as_slice() else {
-            findings.push(finding(
-                (TABLE.to_owned(), line),
-                "a row is the schema's id, the key, what it serves and the GNOME setting it \
-                 matches, a tab between each"
-                    .to_owned(),
-            ));
-            continue;
+    for read in SETTINGS.rows(&text) {
+        let Fields {
+            line,
+            values: [schema, key, serves, gnome],
+        } = match read {
+            Ok(fields) => fields,
+            Err(Refused { line, .. }) => {
+                findings.push(finding(
+                    (TABLE.to_owned(), line),
+                    "a row is the schema's id, the key, what it serves and the GNOME setting it \
+                     matches, a tab between each"
+                        .to_owned(),
+                ));
+                continue;
+            }
         };
         let row = Row {
-            serves: (*serves).to_owned(),
-            gnome: (*gnome).to_owned(),
+            serves: serves.to_owned(),
+            gnome: gnome.to_owned(),
             line,
         };
-        if let Some(first) = rows.insert(((*schema).to_owned(), (*key).to_owned()), row) {
+        if let Some(first) = rows.insert((schema.to_owned(), key.to_owned()), row) {
             findings.push(finding(
                 (TABLE.to_owned(), line),
                 format!(

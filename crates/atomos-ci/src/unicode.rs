@@ -63,12 +63,12 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A line of the record is not four fields apart by tabs.
-    #[error("{SOURCES} line {line} is not a file, its place, and its two SHA-256 apart by tabs")]
-    Malformed {
-        /// The line, from one.
-        line: usize,
-    },
+    /// A line of the record is not a file, its place and its two SHA-256.
+    #[error("{SOURCES} holds a line that is not a file, its place, and its two SHA-256")]
+    Malformed(#[source] atomos_tsv::Refused),
+    /// A row of the record could not be written again.
+    #[error("{SOURCES} could not be written again with the digests as held")]
+    Unrecorded(#[source] atomos_tsv::Unwritable),
     /// A file fetched is not the one Unicode published.
     #[error(
         "{file} is not the file Unicode published: its SHA-256 is {found}, and {SOURCES} records \
@@ -185,7 +185,7 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
         }
     }
     let held_digests = digests(&directory, &names)?;
-    let recorded = recorded(&record, &held_digests);
+    let recorded = recorded(&record, &rows, &held_digests)?;
     if recorded != record {
         write(&record_path, recorded.as_bytes())?;
         written.push(format!("{DIRECTORY}{SOURCES}"));
@@ -194,16 +194,17 @@ pub fn taken(root: &Path, fetched: &Path) -> Result<Vec<String>, Error> {
     Ok(written)
 }
 
-/// The rows of the record `text`: its lines but the comments.
+/// The columns of a row of the record.
+const SOURCES_FORM: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["file", "place", "published", "held"]);
+
+/// The rows of the record `text`: its lines but the comments and blank
+/// ones.
 fn rows(text: &str) -> Result<Vec<Row>, Error> {
-    text.lines()
-        .enumerate()
-        .filter(|(_, line)| !line.starts_with('#'))
-        .map(|(index, line)| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let [file, place, published, held] = fields[..] else {
-                return Err(Error::Malformed { line: index + 1 });
-            };
+    SOURCES_FORM
+        .rows(text)
+        .map(|row| {
+            let [file, place, published, held] = row.map_err(Error::Malformed)?.values;
             Ok(Row {
                 file: file.to_owned(),
                 place: place.to_owned(),
@@ -214,23 +215,30 @@ fn rows(text: &str) -> Result<Vec<Row>, Error> {
         .collect()
 }
 
-/// The record `text` with each row's held digest the one of `held`, in
-/// the rows' order; its comments as they are.
-fn recorded(text: &str, held: &[String]) -> String {
-    let mut digests = held.iter();
+/// The record `text`, whose rows are `rows` ([`rows`]), with each row's
+/// held digest the one of `held`, in the rows' order; its comments as they
+/// are.
+///
+/// # Errors
+///
+/// [`Error::Unrecorded`]: a digest that is no column of a row.
+fn recorded(text: &str, rows: &[Row], held: &[String]) -> Result<String, Error> {
+    let mut rows = rows.iter().zip(held).peekable();
     let mut out = String::with_capacity(text.len());
     for line in text.lines() {
-        if line.starts_with('#') {
-            out.push_str(line);
-        } else {
-            let kept = line.rsplit_once('\t').map_or(line, |(kept, _)| kept);
-            out.push_str(kept);
-            out.push('\t');
-            out.push_str(digests.next().map_or("", String::as_str));
+        // A table's prose, as [`atomos_tsv::Form::rows`] passes it over.
+        let prose = line.trim().is_empty() || line.starts_with('#');
+        match rows.next_if(|_| !prose) {
+            Some((row, held)) => out.push_str(
+                &SOURCES_FORM
+                    .write([&row.file, &row.place, &row.published, held])
+                    .map_err(Error::Unrecorded)?,
+            ),
+            None => out.push_str(line),
         }
         out.push('\n');
     }
-    out
+    Ok(out)
 }
 
 /// The SHA-256 of each of `names` in `directory`, in their order, as
@@ -296,7 +304,29 @@ mod tests {
 
     use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
 
-    use super::{Error, SOURCES, digests_by, taken};
+    use super::{Error, SOURCES, digests_by, recorded, rows, taken};
+
+    /// Verifies: REQ-CI-6087. Technique: partition (a record's prose, a
+    /// blank line, rows; a held digest written and an empty one). Oracle:
+    /// invariant (the record written again reads back as its rows with
+    /// their held digests, its prose where it stood; a digest no column may
+    /// hold is refused, never written).
+    #[test]
+    fn the_record_is_written_again_with_its_held_digests_and_its_prose_kept() {
+        let text = "# The record.\na.txt\tp\t11\t11\n\n# more\nb.txt\tq\t22\t00\n";
+        let read = rows(text).expect("read");
+        let held = ["11".to_owned(), "33".to_owned()];
+        let again = recorded(text, &read, &held).expect("written");
+        assert_eq!(
+            again,
+            "# The record.\na.txt\tp\t11\t11\n\n# more\nb.txt\tq\t22\t33\n"
+        );
+        assert_eq!(rows(&again).expect("read again")[1].held, "33");
+        assert!(matches!(
+            recorded(text, &read, &["11".to_owned(), String::new()]),
+            Err(Error::Unrecorded(atomos_tsv::Unwritable::Empty("held")))
+        ));
+    }
 
     /// The five files as a fixture publishes them, in the order of
     /// `FILES`, each with its SHA-256 as published.
@@ -435,7 +465,7 @@ mod tests {
         std::fs::write(&record, "emoji-data.txt\tplace\tdigest\n").expect("written");
         assert!(matches!(
             taken(&root, &fetched),
-            Err(Error::Malformed { line: 1 })
+            Err(Error::Malformed(atomos_tsv::Refused { line: 1, .. }))
         ));
         std::fs::write(fetched.join("emoji-data.txt"), b"\xff").expect("written");
         std::fs::write(

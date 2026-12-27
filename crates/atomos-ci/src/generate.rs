@@ -630,7 +630,7 @@ fn listed_around(
         written.len(),
         bless::LIST
     ));
-    atomos_output::answer(&bless::listed(&written));
+    atomos_output::answer(&bless::listed(&written).map_err(bless::Error::Unlistable)?);
     Ok(held)
 }
 

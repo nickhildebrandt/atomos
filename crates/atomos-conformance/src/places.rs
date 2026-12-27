@@ -18,6 +18,8 @@
 
 use std::collections::BTreeSet;
 
+use atomos_tsv::list;
+
 use crate::syntax::{is_rust, is_test, place, read};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -36,7 +38,8 @@ const LOCATION: &str = "Location";
 /// A list of one located reader and one debt, for the cases.
 const LISTED: (&str, &str) = (
     LIST,
-    "# The cases' list.\ncrates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
+    "# The cases' list.\n# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
      crates/atomos-b/src/lib.rs\tError\tdebt\tuntil: 2027-01-31\trow: M0.1\tnames a byte\n",
 );
 
@@ -112,7 +115,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
                      crates/atomos-b/src/lib.rs\tError\towed\tnames a byte\n",
                 ),
                 PLACED,
@@ -125,7 +129,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
                      crates/atomos-b/src/lib.rs\tError\tdebt\tnames a byte\n",
                 ),
                 PLACED,
@@ -136,7 +141,11 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a located reader that says not why",
             files: &[
-                (LIST, "crates/atomos-a/src/lib.rs\tRefused\tlocated\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\n",
+                ),
                 PLACED,
                 OWED,
             ],
@@ -147,7 +156,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n\
                      crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
                 ),
                 PLACED,
@@ -159,7 +169,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/notes.md\tRefused\tlocated\tthe a format\n",
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/notes.md\tRefused\tlocated\tthe a format\n",
                 ),
                 ("crates/atomos-a/notes.md", "# Notes\n"),
             ],
@@ -170,7 +181,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
@@ -182,6 +194,18 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "no list",
             files: &[PLACED],
+            links: &[],
+        },
+        Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\ttype\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tthe a format\n",
+                ),
+                PLACED,
+            ],
             links: &[],
         },
     ],
@@ -196,7 +220,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
+                    "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+                     crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
@@ -207,23 +232,35 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "a list of no reader yet",
-            files: &[(LIST, "# No reader yet.\n")],
+            files: &[(
+                LIST,
+                "# No reader yet.\n# kind: data\n# columns:\tpath\ttype\tstate\twhy\n",
+            )],
             links: &[],
         },
     ],
 };
 
 /// A row of the list: where it is, and what it says.
-struct Row<'a> {
+struct Row {
     /// Its line in the list, from one.
     line: usize,
     /// The Rust file the refusal type is defined in.
-    path: &'a str,
+    path: String,
     /// The refusal type's name.
-    name: &'a str,
+    name: String,
     /// Whether the reader is located; a debt otherwise.
     located: bool,
 }
+
+/// The list's columns, as its header declares them: read by the lists'
+/// reader, for a `debt` row carries a debt's columns before its why
+/// (C-LISTS-1).
+const COLUMNS: [&str; 4] = ["path", "type", "state", "why"];
+
+/// What a line of the list that is no row is told.
+const NO_ROW: &str = "is no row of a Rust file, its refusal type, and `located` or `debt` with \
+                      its last day and its row, and why, each after a tab";
 
 /// A finding at `line` of the list.
 fn in_list(line: usize, message: String) -> Finding {
@@ -238,7 +275,7 @@ fn in_list(line: usize, message: String) -> Finding {
 
 /// The rows of the list, and a finding for each row that is none; or the
 /// finding that there is no list.
-fn listed(tree: &Tree) -> Result<(Vec<Row<'_>>, Vec<Finding>), Finding> {
+fn listed(tree: &Tree) -> Result<(Vec<Row>, Vec<Finding>), Finding> {
     let bytes = tree.file(LIST).ok_or_else(|| {
         in_list(
             0,
@@ -249,25 +286,27 @@ fn listed(tree: &Tree) -> Result<(Vec<Row<'_>>, Vec<Finding>), Finding> {
     })?;
     let text = std::str::from_utf8(bytes)
         .map_err(|why| in_list(0, format!("is no text the rule can read ({why})")))?;
+    let declaration = list::declaration(text, &COLUMNS)
+        .map_err(|undeclared| in_list(0, atomos_error::said(&undeclared)))?;
+    let (written, misread) = list::rows(text, &declaration);
+    let mut findings: Vec<Finding> = misread
+        .into_iter()
+        .map(|(line, _)| in_list(line, NO_ROW.to_owned()))
+        .collect();
     let mut rows = Vec::new();
-    let mut findings = Vec::new();
     let mut seen = BTreeSet::new();
-    for (index, row) in text.lines().enumerate() {
-        let line = index + 1;
-        if row.trim().is_empty() || row.starts_with('#') {
-            continue;
-        }
-        let columns: Vec<&str> = row.split('\t').collect();
-        let located = match columns.as_slice() {
-            [_, _, "located", why] if !why.trim().is_empty() => true,
-            [_, _, "debt", until, ended_by, why]
-                if until.starts_with("until: ")
-                    && ended_by.starts_with("row: ")
-                    && !why.trim().is_empty() =>
-            {
-                false
-            }
-            [_, _, "debt", ..] => {
+    for row in &written {
+        let line = row.line;
+        let mut named = row.named();
+        let (path, name, state) = (
+            named.next().unwrap_or_default(),
+            named.next().unwrap_or_default(),
+            named.next().unwrap_or_default(),
+        );
+        let located = match state {
+            "located" if !row.is_debt() => true,
+            "debt" if row.until.is_some() && row.ended_by.is_some() => false,
+            "debt" => {
                 findings.push(in_list(
                     line,
                     "is a debt that does not say when and by what it ends: `until: \
@@ -277,16 +316,10 @@ fn listed(tree: &Tree) -> Result<(Vec<Row<'_>>, Vec<Finding>), Finding> {
                 continue;
             }
             _ => {
-                findings.push(in_list(
-                    line,
-                    "is no row of a Rust file, its refusal type, and `located` or `debt` with \
-                     its last day and its row, and why, each after a tab"
-                        .to_owned(),
-                ));
+                findings.push(in_list(line, NO_ROW.to_owned()));
                 continue;
             }
         };
-        let (path, name) = (columns[0], columns[1]);
         if !seen.insert((path, name)) {
             findings.push(in_list(
                 line,
@@ -303,8 +336,8 @@ fn listed(tree: &Tree) -> Result<(Vec<Row<'_>>, Vec<Finding>), Finding> {
         }
         rows.push(Row {
             line,
-            path,
-            name,
+            path: path.to_owned(),
+            name: name.to_owned(),
             located,
         });
     }
@@ -348,7 +381,7 @@ enum Defined<'a> {
 
 /// The finding of a located row whose type carries no place, at the type's
 /// name; none where it carries one.
-fn unplaced(row: &Row<'_>, item: Defined<'_>) -> Option<Finding> {
+fn unplaced(row: &Row, item: Defined<'_>) -> Option<Finding> {
     let (ident, message) = match item {
         Defined::Struct(found) if found.fields.iter().any(is_place) => return None,
         Defined::Struct(found) => (
@@ -370,7 +403,7 @@ fn unplaced(row: &Row<'_>, item: Defined<'_>) -> Option<Finding> {
     };
     let (line, column) = place(ident.span());
     Some(Finding {
-        path: row.path.to_owned(),
+        path: row.path.clone(),
         line,
         column,
         rule: ID,
@@ -385,7 +418,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Err(absent) => return vec![absent],
     };
     for row in &rows {
-        let Some(bytes) = tree.file(row.path) else {
+        let Some(bytes) = tree.file(&row.path) else {
             findings.push(in_list(
                 row.line,
                 format!(
@@ -395,14 +428,14 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
             continue;
         };
-        let file = match read(row.path, bytes, ID) {
+        let file = match read(&row.path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
                 continue;
             }
         };
-        match defined(&file.items, row.name) {
+        match defined(&file.items, &row.name) {
             None => findings.push(in_list(
                 row.line,
                 format!(
@@ -448,7 +481,7 @@ mod tests {
     fn a_row_is_found_at_its_line_of_the_list() {
         let found = check(&RULE.breakers[2].tree());
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].path.as_str(), found[0].line), (LIST, 3));
+        assert_eq!((found[0].path.as_str(), found[0].line), (LIST, 5));
     }
 
     /// Verifies: REQ-CI-21. Technique: partition. Oracle: specification.
@@ -459,7 +492,8 @@ mod tests {
         let mut tree = Tree::new();
         tree.insert(
             LIST,
-            "crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
+            "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n\
+             crates/atomos-a/src/lib.rs\tRefused\tlocated\tthe a format\n",
         );
         tree.insert("crates/atomos-a/src/lib.rs", "pub struct Refused {");
         let found = check(&tree);

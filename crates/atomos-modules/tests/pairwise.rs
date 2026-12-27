@@ -107,7 +107,8 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     let world = atomos_config::expectations::wire::world(&config);
     atomos_config::expectations::wire::world_read(&world)
         .map_err(|why| format!("its world does not read back: {why}"))?;
-    let networks = atomos_config::expectations::wire::networks(&config);
+    let networks = atomos_config::expectations::wire::networks(&config)
+        .map_err(|why| format!("its networks are not written: {}", atomos_error::said(&why)))?;
     atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| format!("its networks do not read back: {why}"))?;
     // What it warns of, as a build says it: but for a network's port, which

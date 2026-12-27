@@ -54,10 +54,10 @@ pub enum Unanswered {
         /// The last lines Cargo said, joined.
         said: String,
     },
-    /// `cargo metadata`'s answer is no JSON: where it stopped being one,
-    /// its line and column, and never the text, which the error would say.
-    #[error("cargo metadata's answer is no JSON at line {0}, column {1}")]
-    Json(usize, usize),
+    /// `cargo metadata`'s answer is not in its form: the kind of the fault
+    /// and where it is, and never the text, which the error would say.
+    #[error("cargo metadata's answer is not in its form")]
+    Json(#[source] crate::json::Unparsed),
     /// A file of the comparison's own could not be written: the file, and
     /// why.
     #[error("{} could not be written", .0.display())]
@@ -216,70 +216,65 @@ fn metadata(before: &Path, after: &Path, restructured: &Restructured) -> Compare
     }
 }
 
-/// `cargo metadata`'s answer `said`, made in `root`, as one line of JSON a
-/// package, by its name and version, its paths from `root`.
+/// `cargo metadata`'s answer `said`, made in `root`, as one line a package,
+/// by its name and version, its paths from `root`: read by the driver's
+/// one reader of it ([`crate::deps::metadata`]).
 ///
 /// # Errors
 ///
-/// An answer that is no JSON.
+/// An answer that is not in its form.
 pub fn projected(said: &str, root: &str) -> Result<BTreeMap<String, String>, Unanswered> {
-    let read = serde_json::from_str::<serde_json::Value>(said);
-    let value = read.map_err(|error| Unanswered::Json(error.line(), error.column()))?;
+    let metadata = crate::deps::metadata::read(said.as_bytes())
+        .map_err(|error| Unanswered::Json(crate::json::Unparsed::of(&error)))?;
     let mut packages = BTreeMap::new();
-    for package in value["packages"].as_array().into_iter().flatten() {
-        let name = package["name"].as_str().unwrap_or_default();
-        let version = package["version"].as_str().unwrap_or_default();
-        let member = package["source"].is_null();
-        let projection = if member {
-            let directory = package["manifest_path"]
-                .as_str()
-                .unwrap_or_default()
-                .trim_end_matches("Cargo.toml");
-            let mut targets: Vec<String> = package["targets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|target| {
-                    let source = target["src_path"].as_str().unwrap_or_default();
-                    format!(
-                        "{} {} {} {}",
-                        target["kind"],
-                        target["name"],
-                        source.strip_prefix(directory).unwrap_or(source),
-                        target["required-features"]
-                    )
-                })
-                .collect();
-            targets.sort();
-            let mut dependencies: Vec<String> = package["dependencies"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|dependency| {
-                    format!(
-                        "{} {} {} {} {} {}",
-                        dependency["name"],
-                        dependency["req"],
-                        dependency["kind"],
-                        dependency["optional"],
-                        dependency["features"],
-                        dependency["target"]
-                    )
-                })
-                .collect();
-            dependencies.sort();
-            let place = directory
-                .strip_prefix(root)
-                .unwrap_or(directory)
-                .trim_matches('/');
-            format!(
-                "{version} {place} features {} targets {targets:?} dependencies {dependencies:?}",
-                package["features"]
-            )
-        } else {
-            format!("{version} {}", package["source"])
+    for package in &metadata.packages {
+        let version = &package.version;
+        let projection = match &package.source {
+            None => {
+                let directory = package.manifest_path.trim_end_matches("Cargo.toml");
+                let mut targets: Vec<String> = package
+                    .targets
+                    .iter()
+                    .map(|target| {
+                        let source = &target.src_path;
+                        format!(
+                            "{:?} {} {} {:?}",
+                            target.kind,
+                            target.name,
+                            source.strip_prefix(directory).unwrap_or(source),
+                            target.required_features
+                        )
+                    })
+                    .collect();
+                targets.sort();
+                let mut dependencies: Vec<String> = package
+                    .dependencies
+                    .iter()
+                    .map(|dependency| {
+                        format!(
+                            "{} {} {:?} {} {:?} {:?}",
+                            dependency.name,
+                            dependency.req,
+                            dependency.kind,
+                            dependency.optional,
+                            dependency.features,
+                            dependency.target
+                        )
+                    })
+                    .collect();
+                dependencies.sort();
+                let place = directory
+                    .strip_prefix(root)
+                    .unwrap_or(directory)
+                    .trim_matches('/');
+                format!(
+                    "{version} {place} features {:?} targets {targets:?} dependencies {dependencies:?}",
+                    package.features
+                )
+            }
+            Some(source) => format!("{version} {source}"),
         };
-        packages.insert(format!("{name} {version}"), projection);
+        packages.insert(format!("{} {version}", package.name), projection);
     }
     Ok(packages)
 }
@@ -1028,7 +1023,11 @@ mod tests {
                 command: "cargo build".to_owned(),
                 said: "error".to_owned(),
             },
-            Unanswered::Json(1, 2),
+            Unanswered::Json(crate::json::Unparsed {
+                why: "it is no JSON",
+                line: 1,
+                column: 2,
+            }),
             Unanswered::Written("flags.toml".into(), cause()),
             Unanswered::Alone(crate::restructure::tree::Error::Written(
                 "x".into(),
@@ -1048,7 +1047,7 @@ mod tests {
             [
                 "cargo could not be run",
                 "cargo build failed: error",
-                "cargo metadata's answer is no JSON at line 1, column 2",
+                "cargo metadata's answer is not in its form",
                 "flags.toml could not be written",
                 "a tree to be built in turn could not be written",
                 "the tree after T alone could not be read back",
@@ -1303,11 +1302,54 @@ mod tests {
     /// what one has, the other lacks, and what both hold apart.
     #[test]
     fn projections_are_read_and_compared() {
-        assert!(projected("no json", "/").is_err());
-        let said = r#"{"packages": [{"name": "a", "version": "1.0.0", "source": "registry+x"}]}"#;
+        assert!(matches!(
+            projected("no json", "/"),
+            Err(Unanswered::Json(fault)) if fault.why == "it is no JSON"
+        ));
+        // A package without the ID Cargo always says is not its answer.
+        assert!(matches!(
+            projected(
+                r#"{"packages": [{"name": "a"}], "workspace_members": [], "resolve": {"nodes": []}}"#,
+                "/"
+            ),
+            Err(Unanswered::Json(_))
+        ));
+        let said = r#"{
+            "packages": [
+                {"id": "a 1", "name": "a", "version": "1.0.0", "source": "registry+x",
+                 "manifest_path": "/h/a/Cargo.toml"},
+                {"id": "m 0", "name": "m", "version": "0.1.0", "source": null,
+                 "manifest_path": "/r/crates/m/Cargo.toml",
+                 "features": {"f": ["a/g"]},
+                 "targets": [
+                     {"name": "m", "kind": ["lib"], "src_path": "/r/crates/m/src/lib.rs"},
+                     {"name": "t", "kind": ["test"], "src_path": "/r/crates/m/tests/t.rs",
+                      "required-features": ["f"]}
+                 ],
+                 "dependencies": [
+                     {"name": "a", "req": "^1", "kind": null, "optional": true,
+                      "features": ["g"], "target": "cfg(unix)"},
+                     {"name": "a", "req": "^1", "kind": "dev", "optional": false,
+                      "features": [], "target": null}
+                 ]}
+            ],
+            "workspace_members": ["m 0"],
+            "resolve": {"nodes": []}
+        }"#;
         assert_eq!(
-            projected(said, "/").expect("read"),
-            BTreeMap::from([("a 1.0.0".to_owned(), "1.0.0 \"registry+x\"".to_owned())])
+            projected(said, "/r").expect("read"),
+            BTreeMap::from([
+                ("a 1.0.0".to_owned(), "1.0.0 registry+x".to_owned()),
+                (
+                    "m 0.1.0".to_owned(),
+                    "0.1.0 crates/m features {\"f\": [\"a/g\"]} \
+                     targets [\"[\\\"lib\\\"] m src/lib.rs []\", \
+                     \"[\\\"test\\\"] t tests/t.rs [\\\"f\\\"]\"] \
+                     dependencies [\"a ^1 None true [\\\"g\\\"] Some(\\\"cfg(unix)\\\")\", \
+                     \"a ^1 Some(\\\"dev\\\") false [] None\"]"
+                        .to_owned()
+                ),
+            ])
         );
         let was = BTreeMap::from([
             ("same".to_owned(), "1".to_owned()),

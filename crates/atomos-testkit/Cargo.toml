@@ -38,6 +38,9 @@ atomos-archive-decoder = { workspace = true }
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
 atomos-bus = { workspace = true }
+# The workspace's one FNV-1a, a test's directory named by it (roadmap
+# M0.296): a leaf.
+atomos-crc = { workspace = true }
 # The TLS of the HTTPS publisher a scan's tests fetch their feeds from: a
 # server as the policy's server profile says one speaks, under a certificate
 # of its own -- chosen there and nowhere else (decision 0074).

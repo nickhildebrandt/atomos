@@ -138,7 +138,8 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
         b"a\n",
         Some(&division),
         &format!(
-            "{}: line 1: not a target, a test and its seconds",
+            "{}: a line is not a target, a test and its seconds: line 1 has no column \
+             `seconds`: write it, a tab before it",
             malformed.display()
         ),
     );

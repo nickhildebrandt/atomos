@@ -373,6 +373,7 @@ mod tests {
                 why: "the results hold no campaign (fuzzing.tsv)".to_owned(),
             },
         ])
+        .expect("written")
     }
 
     /// The subjects of `said` it warns of.
@@ -449,7 +450,7 @@ mod tests {
                     why: "w".to_owned(),
                 })
                 .collect();
-            let said = of_table(&jobs::write(&states), now()).expect("read");
+            let said = of_table(&jobs::write(&states).expect("written"), now()).expect("read");
             let expected: Vec<&str> = Job::ALL
                 .into_iter()
                 .zip(&ages)
@@ -701,7 +702,8 @@ mod tests {
             atomos_error::said(&failure),
             format!(
                 "ci/continuous-jobs.tsv at HEAD is out of the form this program reads; renew this \
-                 program from HEAD where the table is newer: line {}: 7 fields, where a row has 6",
+                 program from HEAD where the table is newer: line {}: has more columns than its 6, \
+                 from `another column` on",
                 jobs::HEADER.lines().count() + 1
             )
         );

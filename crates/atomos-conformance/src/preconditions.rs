@@ -43,6 +43,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::list;
 use syn::visit::Visit;
 
 use crate::syntax::{self, place, within_crate};
@@ -58,6 +59,10 @@ const PLACES: &[&str] = &["crates/", UNPINNED];
 /// The preconditions no test a CI machine runs holds yet: debt, each row
 /// with its last day and the roadmap row whose work pins it.
 const UNPINNED: &str = "ci/unpinned-preconditions.tsv";
+
+/// The columns of the unpinned, as its header declares them: read by the
+/// lists' reader, for every row of it carries a debt's columns (C-LISTS-1).
+const UNPINNED_COLUMNS: [&str; 4] = ["crate", "id", "decision or question", "why"];
 
 /// The crate a path is in, by its folder's name: `crates/<name>/`, or
 /// `crates/<place>/<name>/` after the move ([`crate::domains::in_crate`]).
@@ -450,29 +455,37 @@ fn unpinned(tree: &Tree, crates: &mut BTreeMap<&str, Crate<'_>>, found: &mut Vec
         return;
     };
     let text = String::from_utf8_lossy(bytes);
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+    let declaration = match list::declaration(&text, &UNPINNED_COLUMNS) {
+        Ok(declaration) => declaration,
+        Err(undeclared) => {
+            found.push(finding(UNPINNED, 0, 0, atomos_error::said(&undeclared)));
+            return;
         }
-        let mut columns = line.split('\t');
-        let named = columns
-            .next()
-            .zip(columns.next())
-            .and_then(|(name, said)| crates.get_mut::<str>(name).map(|read| (read, said)));
-        match named {
-            Some((read, said)) if read.defined.contains_key(said) => {
-                read.unpinned.insert(said.to_owned(), index + 1);
+    };
+    let (rows, misread) = list::rows(&text, &declaration);
+    found.extend(misread.into_iter().map(|(line, _)| unnamed(line)));
+    for row in &rows {
+        let said = row.named().nth(1).unwrap_or_default();
+        match crates.get_mut::<str>(&row.first) {
+            Some(read) if read.defined.contains_key(said) => {
+                read.unpinned.insert(said.to_owned(), row.line);
             }
-            _ => found.push(finding(
-                UNPINNED,
-                index + 1,
-                0,
-                "names no precondition a raw module defines: a row is <crate>, <id>, then the \
-                 columns its header declares; take it out, or name one"
-                    .to_owned(),
-            )),
+            _ => found.push(unnamed(row.line)),
         }
     }
+}
+
+/// The finding that the row of the unpinned on `line` names no
+/// precondition a raw module defines.
+fn unnamed(line: usize) -> Finding {
+    finding(
+        UNPINNED,
+        line,
+        0,
+        "names no precondition a raw module defines: a row is <crate>, <id>, then the columns \
+         its header declares; take it out, or name one"
+            .to_owned(),
+    )
 }
 
 /// The rule.
@@ -637,7 +650,27 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     UNPINNED,
-                    "# The unpinned.\natomos-a\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device\n",
+                    "# The unpinned.\n# kind: exceptions\n\
+                     # columns:\tcrate\tid\tdecision or question\twhy\n\
+                     atomos-a\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a list of the unpinned whose header declares other columns",
+            files: &[
+                (
+                    "crates/atomos-a/src/raw.rs",
+                    "//! - **AB-1** A string is a CStr.\n",
+                ),
+                (
+                    "crates/atomos-a/tests/a.rs",
+                    "/// Verifies: AB-1\n#[test]\nfn a_string_ends() {}\n",
+                ),
+                (
+                    UNPINNED,
+                    "# kind: exceptions\n# columns:\tcrate\tprecondition\twhy\n",
                 ),
             ],
             links: &[],
@@ -655,7 +688,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     UNPINNED,
-                    "atomos-a\tAB-2\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device\n\
+                    "# kind: exceptions\n# columns:\tcrate\tid\tdecision or question\twhy\n\
+                     atomos-a\tAB-2\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device\n\
                      atomos-b\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device\n\
                      atomos-a\n",
                 ),
@@ -708,7 +742,10 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     UNPINNED,
-                    "# The unpinned.\n\natomos-a\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device no machine has\n",
+                    "# The unpinned.\n# kind: exceptions\n\
+                     # columns:\tcrate\tid\tdecision or question\twhy\n\n\
+                     atomos-a\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device no \
+                     machine has\n",
                 ),
             ],
             links: &[],

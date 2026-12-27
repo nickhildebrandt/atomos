@@ -33,6 +33,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_tsv::list;
 use proc_macro2::{Ident, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
@@ -54,6 +55,11 @@ const CRATES: &str = "crates/";
 /// What the rule reads: the sources, the crates' manifests among them, and
 /// the list.
 const PLACES: &[&str] = &["crates/", "fuzz/targets/", LIST];
+
+/// The list's columns, as its header declares them: read by the lists'
+/// reader, for a row whose reason is `debt:` carries a debt's columns
+/// (C-LISTS-1).
+const COLUMNS: [&str; 3] = ["path", "macros", "why"];
 
 /// The kinds of reason a row gives, each its reason's start.
 const REASONS: [&str; 3] = ["generated:", "repetition:", "debt:"];
@@ -81,7 +87,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a macro on no row",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "macro_rules! twice {\n    ($x:expr) => {\n        $x + $x\n    };\n}\n",
@@ -92,7 +98,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a crate of procedural macros",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 (
                     "crates/atomos-alpha/Cargo.toml",
                     "[package]\nname = \"atomos-alpha\"\n\n[lib]\nproc-macro = true\n",
@@ -107,11 +113,27 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\tcount\twhy\n\
+                     crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n",
+                ),
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "macro_rules! a { () => {} }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a row whose count is not met",
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\t2\trepetition: each arity\n",
+                    "# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                     crates/atomos-a/src/lib.rs\t2\trepetition: each arity\n",
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
@@ -125,7 +147,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n",
+                    "# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                     crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n",
                 ),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
@@ -136,7 +159,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\trepetition: each arity\n\
+                    "# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                     crates/atomos-a/src/lib.rs\trepetition: each arity\n\
                      crates/atomos-a/src/lib.rs\tone\trepetition: each arity\n",
                 ),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
@@ -146,7 +170,11 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a reason of no kind the rule names",
             files: &[
-                (LIST, "crates/atomos-a/src/lib.rs\t1\tconvenient\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                     crates/atomos-a/src/lib.rs\t1\tconvenient\n",
+                ),
                 (
                     "crates/atomos-a/src/lib.rs",
                     "macro_rules! a { () => {} }\n",
@@ -159,7 +187,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n\
+                    "# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                     crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n\
                      crates/atomos-a/src/lib.rs\t1\trepetition: each arity\n",
                 ),
                 (
@@ -172,7 +201,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a macro on no row in a fuzz target, in another macro's body",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
                 (
                     "fuzz/targets/read.rs",
@@ -184,7 +213,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "crates of procedural macros by a quoted key, a dotted key and an inline table",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 (
                     "crates/atomos-a/Cargo.toml",
                     "[lib]\n\"proc-macro\" = true # its own\n",
@@ -201,7 +230,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a Rust file that does not lex",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() { \"open }\n"),
             ],
             links: &[],
@@ -209,7 +238,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a symbolic link to a Rust file",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &["crates/atomos-a/src/linked.rs"],
@@ -217,7 +246,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "no Rust file of the crates to read",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 ("fuzz/targets/read.rs", "fn main() {}\n"),
             ],
             links: &[],
@@ -230,7 +259,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "# The files that define macros.\n\n\
+                    "# The files that define macros.\n# kind: data\n\
+                     # columns:\tpath\tmacros\twhy\n\n\
                      crates/atomos-a/src/lib.rs\t2\trepetition: each arity\n\
                      fuzz/targets/read.rs\t1\tuntil: 2027-02-28\trow: M0.166\tdebt: to be a \
                      function\n\
@@ -252,7 +282,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "a macro a comment, a literal or another name shows, and a crate of no \
                    procedural macros",
             files: &[
-                (LIST, "# none\n"),
+                (LIST, "# kind: data\n# columns:\tpath\tmacros\twhy\n"),
                 (
                     "crates/atomos-a/src/lib.rs",
                     "// macro_rules! shown { () => {} }\n/* macro_rules! hidden { () => {} } */\n\
@@ -373,7 +403,7 @@ fn on_the_list(line: usize, message: String) -> Finding {
 
 /// The list's rows, each by its file, and a finding for each row it cannot
 /// take; or the finding that there is no list to read.
-fn listed(tree: &Tree) -> Result<(BTreeMap<&str, Row>, Vec<Finding>), Finding> {
+fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding> {
     let bytes = tree.file(LIST).ok_or_else(|| {
         on_the_list(
             0,
@@ -384,25 +414,24 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<&str, Row>, Vec<Finding>), Finding> {
     })?;
     let text = std::str::from_utf8(bytes)
         .map_err(|why| on_the_list(0, format!("is no text the rule can read ({why})")))?;
+    let declaration = list::declaration(text, &COLUMNS)
+        .map_err(|undeclared| on_the_list(0, atomos_error::said(&undeclared)))?;
+    let (read, misread) = list::rows(text, &declaration);
+    let mut findings: Vec<Finding> = misread
+        .into_iter()
+        .map(|(line, _)| on_the_list(line, malformed(text, line)))
+        .collect();
     let mut rows = BTreeMap::new();
-    let mut findings = Vec::new();
-    for (index, row) in text.lines().enumerate() {
-        let line = index + 1;
-        if row.is_empty() || row.starts_with('#') {
-            continue;
-        }
-        let fields = crate::lists::declared_columns(row);
-        let [file, count, reason] = fields.as_slice() else {
-            findings.push(on_the_list(line, malformed(row)));
-            continue;
-        };
+    for row in read {
+        let (line, file, reason) = (row.line, row.first.as_str(), row.why.as_str());
+        let count = row.named().nth(1).unwrap_or_default();
         let Some(count) = count
             .bytes()
             .all(|byte| byte.is_ascii_digit())
             .then(|| count.parse::<usize>().ok())
             .flatten()
         else {
-            findings.push(on_the_list(line, malformed(row)));
+            findings.push(on_the_list(line, malformed(text, line)));
             continue;
         };
         if !REASONS.iter().any(|kind| reason.starts_with(kind)) {
@@ -421,13 +450,14 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<&str, Row>, Vec<Finding>), Finding> {
             ));
             continue;
         }
-        rows.insert(*file, Row { line, count });
+        rows.insert(file.to_owned(), Row { line, count });
     }
     Ok((rows, findings))
 }
 
-/// What a row that is no row says.
-fn malformed(row: &str) -> String {
+/// What the row on `line` of the list `text`, which is no row, is told.
+fn malformed(text: &str, line: usize) -> String {
+    let row = text.lines().nth(line - 1).unwrap_or_default();
     format!(
         "\"{row}\" is not <file>, a tab, <count>, a tab, <reason>: a row names its file, how many \
          macros it defines and why"
@@ -460,7 +490,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     for (file, Row { line, count }) in rows.iter().filter(|(file, _)| tree.judges(file)) {
-        let defines = found.get(file).map_or(0, Vec::len);
+        let defines = found.get(file.as_str()).map_or(0, Vec::len);
         if defines == 0 {
             findings.push(on_the_list(
                 *line,
@@ -478,7 +508,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
     }
     for (path, places) in &found {
-        if !rows.contains_key(path) {
+        if !rows.contains_key(*path) {
             let (line, column) = places[0];
             findings.push(Finding {
                 path: (*path).to_owned(),
@@ -658,9 +688,17 @@ mod tests {
                 ),
             ),
             (
+                "a list whose header declares other columns",
+                row(
+                    0,
+                    "declares the columns `path count why`, where its reader reads `path macros \
+                     why`",
+                ),
+            ),
+            (
                 "a row whose count is not met",
                 row(
-                    1,
+                    3,
                     "crates/atomos-a/src/lib.rs defines 1 macro(s), and its row says 2: a macro \
                      gone lowers the row; a new one is written as functions, or raises it with \
                      its reason",
@@ -669,21 +707,21 @@ mod tests {
             (
                 "a row whose file defines no macro",
                 row(
-                    1,
+                    3,
                     "crates/atomos-a/src/lib.rs defines no macro: take its row off the list",
                 ),
             ),
             (
                 "a row of two fields, and a row whose count is no number",
                 vec![
-                    malformed(1, "crates/atomos-a/src/lib.rs\trepetition: each arity"),
-                    malformed(2, "crates/atomos-a/src/lib.rs\tone\trepetition: each arity"),
+                    malformed(3, "crates/atomos-a/src/lib.rs\trepetition: each arity"),
+                    malformed(4, "crates/atomos-a/src/lib.rs\tone\trepetition: each arity"),
                 ],
             ),
             (
                 "a reason of no kind the rule names",
                 row(
-                    1,
+                    3,
                     "crates/atomos-a/src/lib.rs: its reason starts with none of generated:, \
                      repetition:, debt:; say which kind, and why",
                 ),
@@ -691,8 +729,8 @@ mod tests {
             (
                 "a file on two rows",
                 row(
-                    2,
-                    "crates/atomos-a/src/lib.rs has its row on line 1 already: one row a file",
+                    4,
+                    "crates/atomos-a/src/lib.rs has its row on line 3 already: one row a file",
                 ),
             ),
         ]
@@ -777,8 +815,9 @@ mod tests {
     /// Verifies: REQ-CI-53. Technique: boundary. Oracle: specification
     /// (D8, and the Python's reading of the list).
     /// A list or a manifest that is no text is a finding, never a pass; a
-    /// blank row and a comment's row are skipped, a row of blanks is none,
-    /// and a count past what a number holds is no count.
+    /// blank row, a row of blanks and a comment's row are skipped, as the
+    /// lists' reader skips them; a row with an empty column is none, and a
+    /// count past what a number holds is no count.
     #[test]
     fn what_cannot_be_read_is_a_finding_and_the_list_s_rows_are_read_at_their_bounds() {
         let lib: &[u8] = b"macro_rules! a { () => {} }\n";
@@ -793,7 +832,11 @@ mod tests {
         );
         assert_eq!(
             found(&[
-                (LIST, b"crates/atomos-a/src/lib.rs\t1\trepetition: a\n"),
+                (
+                    LIST,
+                    b"# kind: data\n# columns:\tpath\tmacros\twhy\n\
+                      crates/atomos-a/src/lib.rs\t1\trepetition: a\n"
+                ),
                 ("crates/atomos-a/src/lib.rs", lib),
                 ("crates/atomos-a/Cargo.toml", &[0xff]),
             ]),
@@ -804,25 +847,28 @@ mod tests {
                 "is no UTF-8 text the rule can read, and Cargo refuses it too"
             )]
         );
-        let list = "# a comment\n\ncrates/atomos-a/src/lib.rs\t1\tdebt: to go\r\n   \n\
-                    crates/atomos-b/src/lib.rs\t99999999999999999999999\trepetition: a\n";
+        let list = "# kind: data\n# columns:\tpath\tmacros\twhy\n# a comment\n\n\
+                    crates/atomos-a/src/lib.rs\t1\tdebt: to go\r\n   \n\
+                    crates/atomos-b/src/lib.rs\t99999999999999999999999\trepetition: a\n\
+                    crates/atomos-c/src/lib.rs\t\trepetition: a\n";
         assert_eq!(
             found(&[(LIST, list.as_bytes()), ("crates/atomos-a/src/lib.rs", lib)]),
             [
                 at(
                     LIST,
-                    4,
-                    0,
-                    "\"   \" is not <file>, a tab, <count>, a tab, <reason>: a row names its \
-                     file, how many macros it defines and why"
-                ),
-                at(
-                    LIST,
-                    5,
+                    7,
                     0,
                     "\"crates/atomos-b/src/lib.rs\t99999999999999999999999\trepetition: a\" is \
                      not <file>, a tab, <count>, a tab, <reason>: a row names its file, how many \
                      macros it defines and why"
+                ),
+                at(
+                    LIST,
+                    8,
+                    0,
+                    "\"crates/atomos-c/src/lib.rs\t\trepetition: a\" is not <file>, a tab, \
+                     <count>, a tab, <reason>: a row names its file, how many macros it defines \
+                     and why"
                 ),
             ]
         );

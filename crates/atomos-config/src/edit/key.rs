@@ -30,7 +30,6 @@
 //! else -- or one in a directory that is any of these -- is refused, named
 //! ([`Refusal`]). Root keeps its own, under its own home, like any user.
 
-use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
@@ -179,17 +178,14 @@ impl Keyring {
     /// absolute path, as the XDG base directory specification says.
     #[must_use]
     pub fn of_user() -> Self {
-        Self::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+        Self::under(atomos_syscall_process::xdg::state_home())
     }
 
-    /// The key under the state directory `state`, or `home`'s.
-    fn under(state: Option<OsString>, home: Option<OsString>) -> Self {
-        let absolute =
-            |value: Option<OsString>| value.map(PathBuf::from).filter(|path| path.is_absolute());
-        let state =
-            absolute(state).or_else(|| absolute(home).map(|home| home.join(".local/state")));
+    /// The key under the user's state directory `state_home`
+    /// (`atomos_syscall_process::xdg`), where one is known.
+    fn under(state_home: Result<PathBuf, atomos_syscall_process::xdg::Homeless>) -> Self {
         Self {
-            file: state.map(|state| state.join("atomos").join(FILE)),
+            file: state_home.ok().map(|state| state.join("atomos").join(FILE)),
         }
     }
 
@@ -340,6 +336,7 @@ fn checked(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsStr;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
@@ -556,16 +553,16 @@ mod tests {
     #[test]
     fn the_key_is_where_the_xdg_base_directories_say_or_nowhere() {
         let at = |path: &str| Keyring::at(PathBuf::from(path));
-        assert_eq!(
-            Keyring::under(Some("/s".into()), Some("/h".into())),
-            at("/s/atomos/journal.key")
-        );
+        let under = |state: &str, home: &str| {
+            Keyring::under(
+                atomos_syscall_process::xdg::Base::State
+                    .of(Some(OsStr::new(state)), Some(OsStr::new(home))),
+            )
+        };
+        assert_eq!(under("/s", "/h"), at("/s/atomos/journal.key"));
         // A path that is not absolute says nothing.
-        assert_eq!(
-            Keyring::under(Some("s".into()), Some("/h".into())),
-            at("/h/.local/state/atomos/journal.key")
-        );
-        let nowhere = Keyring::under(Some(String::new().into()), Some("h".into()));
+        assert_eq!(under("s", "/h"), at("/h/.local/state/atomos/journal.key"));
+        let nowhere = under("", "h");
         assert_eq!(nowhere, Keyring { file: None });
         // Nowhere, nothing was written, and nothing can be.
         assert!(nowhere.read().expect("nothing").is_none());
@@ -574,7 +571,7 @@ mod tests {
         assert!(atomos_error::said(&error).contains("XDG_STATE_HOME nor HOME"));
         assert_eq!(
             Keyring::of_user(),
-            Keyring::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+            Keyring::under(atomos_syscall_process::xdg::state_home())
         );
     }
 

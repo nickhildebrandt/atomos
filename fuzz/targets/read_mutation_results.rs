@@ -45,7 +45,8 @@ fn exercise(data: &[u8]) {
             if let Ok(read) = campaigns::read(&text) {
                 for campaign in &read {
                     assert_eq!(
-                        campaigns::read(&campaign.line()).expect("a line reads"),
+                        campaigns::read(&campaign.line().expect("what reads is written"))
+                            .expect("a line reads"),
                         std::slice::from_ref(campaign)
                     );
                 }

@@ -382,7 +382,7 @@ fn every_kind_of_object_is_held_to_systemd_s_checks_of_it() {
         at_first(&named, Some(Kind::Field))
             .expect("a field")
             .payload(),
-        []
+        [0_u8; 0]
     );
     put(&mut named, field::HEAD_DATA_OFFSET, 12);
     assert_eq!(broken(&named), "invalid offset in a field object");

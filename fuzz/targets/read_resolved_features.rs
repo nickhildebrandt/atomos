@@ -7,9 +7,9 @@
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
-//! - what is read, written again by the one writer, which `cargo xtask
-//!   features` writes the file with, reads as the same: no root, no row
-//!   and no inputs are lost or made up;
+//! - what is read is written again by the one writer, which `cargo xtask
+//!   features` writes the file with, and reads as the same: no root, no
+//!   row and no inputs are lost or made up;
 //! - each root is said once, with a row at least, and no field is empty.
 //!
 //! Checksums: none.
@@ -27,7 +27,9 @@ fn exercise(data: &[u8]) {
         Ok(read.clone()),
         "read twice, the same"
     );
-    let again = read.written();
+    let again = read
+        .written()
+        .expect("what the reader takes, the writer writes");
     assert_eq!(
         resolved::read(&again),
         Ok(read.clone()),

@@ -71,7 +71,10 @@ fn part_ran(root: &Path, index: &str, run: &Path, part: Part, garbled: bool) -> 
         },
         atomos_ci::inputs::Inputs::default(),
     );
-    let times = Times::read("t/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n").expect("times");
+    let times = Times::read(
+        "# kind: data\n# columns:\ttarget\ttest\tseconds\nt/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n",
+    )
+    .expect("times");
     let listed = ["a", "b", "c"].map(str::to_owned);
     let (answer, divided) = partition::selected(part, "t/q", &listed, &times).expect("divided");
     let line = divided.line().expect("a line");

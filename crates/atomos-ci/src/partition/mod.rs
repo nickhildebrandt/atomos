@@ -134,10 +134,20 @@ pub struct Times {
     measured: BTreeMap<String, BTreeMap<String, u64>>,
 }
 
-/// A line of the times' file out of its form.
+/// The columns of a row of the times' file, as its header declares them.
+const TIMES_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["target", "test", "seconds"]);
+
+/// A line of the times' file out of its form, or its header.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Untimed {
-    /// A row that is not a target, a test and its seconds.
+    /// A line that is no row of a target, a test and its seconds: a column
+    /// missing, empty or one too many.
+    #[error("a line is not a target, a test and its seconds")]
+    Form(#[source] atomos_tsv::Refused),
+    /// The header declares other columns than a row's.
+    #[error("the header does not declare a target, a test and its seconds")]
+    Undeclared(#[source] atomos_tsv::Undeclared),
+    /// A row whose target or seconds are out of their form.
     #[error("line {line}: not a target, a test and its seconds: {text:?}")]
     Row {
         /// The line's number.
@@ -167,30 +177,31 @@ impl Times {
     /// A row out of that form, or a test written twice.
     pub fn read(file: &str) -> Result<Self, Untimed> {
         let mut found = Self::default();
-        for (number, line) in file.lines().enumerate() {
-            if line.starts_with('#') {
-                continue;
-            }
-            let row = || Untimed::Row {
-                line: number + 1,
-                text: line.to_owned(),
+        for row in TIMES_FORM.rows(file) {
+            let row = row.map_err(Untimed::Form)?;
+            let [target, test, seconds] = row.values;
+            let untimed = || Untimed::Row {
+                line: row.line,
+                text: file
+                    .lines()
+                    .nth(row.line - 1)
+                    .unwrap_or_default()
+                    .to_owned(),
             };
-            let [target, test, seconds] = line.split('\t').collect::<Vec<_>>()[..] else {
-                return Err(row());
-            };
-            if !is_target(target) || test.is_empty() {
-                return Err(row());
+            if !is_target(target) {
+                return Err(untimed());
             }
-            let tenths = tenths(seconds).ok_or_else(row)?;
+            let tenths = tenths(seconds).ok_or_else(untimed)?;
             let tests = found.measured.entry(target.to_owned()).or_default();
             if tests.insert(test.to_owned(), tenths).is_some() {
                 return Err(Untimed::Twice {
-                    line: number + 1,
+                    line: row.line,
                     target: target.to_owned(),
                     test: test.to_owned(),
                 });
             }
         }
+        TIMES_FORM.declared(file).map_err(Untimed::Undeclared)?;
         Ok(found)
     }
 
@@ -210,15 +221,20 @@ impl Times {
 
     /// The file [`TIMES`] of these times: its header, then a row a test in
     /// the order of their targets and names.
-    #[must_use]
-    pub fn written(&self) -> String {
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a test's name no row may hold -- a tab
+    /// or a line's end in it.
+    pub fn written(&self) -> Result<String, atomos_tsv::Unwritable> {
         let mut text = String::from(HEADER);
         for (target, tests) in &self.measured {
             for (test, tenths) in tests {
-                let _ = writeln!(text, "{target}\t{test}\t{}.{}", tenths / 10, tenths % 10);
+                let seconds = format!("{}.{}", tenths / 10, tenths % 10);
+                let _ = writeln!(text, "{}", TIMES_FORM.write([target, test, &seconds])?);
             }
         }
-        text
+        Ok(text)
     }
 }
 
@@ -638,6 +654,9 @@ enum Error {
     /// A history could not be read.
     #[error(transparent)]
     History(#[from] crate::history::Error),
+    /// A test's time that is no row of the times' file.
+    #[error("the times could not be written as rows of {TIMES}")]
+    Unwritable(#[source] atomos_tsv::Unwritable),
 }
 
 /// `parts select <part> <target> <times>`: the tests on standard input, a
@@ -769,7 +788,7 @@ fn times(history: &Path, tier: &str, targets: &[String]) -> Result<(), Error> {
             crate::history::read_file(&history.join(format!("acceptance-{krate}-{name}.tsv")))?;
         rows.push((target.clone(), kept));
     }
-    atomos_output::answer(&measured(&rows, tier).written());
+    atomos_output::answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
     Ok(())
 }
 
@@ -814,11 +833,12 @@ mod tests {
     use std::collections::BTreeSet;
     use std::fmt::Write as _;
 
+    use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
     use super::{
-        Divided, Division, MOST_PARTS, Part, Times, UNMEASURED, Unparted, Unpartitioned, Untimed,
-        checked, divided, measured, selected, staged,
+        Divided, Division, HEADER, MOST_PARTS, Part, Times, UNMEASURED, Unparted, Unpartitioned,
+        Untimed, checked, divided, measured, selected, staged,
     };
     use crate::history::Row;
 
@@ -826,8 +846,9 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
+    /// The times of `rows`, under the file's header.
     fn times(rows: &str) -> Times {
-        Times::read(rows).expect("times")
+        Times::read(&format!("{HEADER}{rows}")).expect("times")
     }
 
     // Requirement: M0.306, a part is `<index>/<count>`, the index from 1 to
@@ -880,12 +901,26 @@ mod tests {
         let read = times("# a comment\natomos-cli/qemu\ta\t12.5\natomos-cli/qemu\tb\t7\n");
         assert_eq!(read.weight("atomos-cli/qemu", "a"), 125);
         assert_eq!(read.weight("atomos-cli/qemu", "b"), 70);
+        for (text, misfit) in [
+            ("atomos-cli/qemu\ta", Misfit::Missing("seconds")),
+            (
+                "atomos-cli/qemu\ta\t1\textra",
+                Misfit::Extra {
+                    count: 3,
+                    extra: "extra".to_owned(),
+                },
+            ),
+            ("atomos-cli/qemu\t\t1", Misfit::Empty("test")),
+        ] {
+            assert_eq!(
+                Times::read(text),
+                Err(Untimed::Form(Refused { line: 1, misfit })),
+                "{text:?}"
+            );
+        }
         for (line, text) in [
-            (1, "atomos-cli/qemu\ta"),
-            (1, "atomos-cli/qemu\ta\t1\textra"),
             (1, "atomos-cli\ta\t1"),
             (1, "atomos cli/qemu\ta\t1"),
-            (1, "atomos-cli/qemu\t\t1"),
             (1, "atomos-cli/qemu\ta\t1.25"),
             (1, "atomos-cli/qemu\ta\t1."),
             (1, "atomos-cli/qemu\ta\t.5"),
@@ -917,6 +952,10 @@ mod tests {
             }),
             "line 2: t/q a is written twice"
         );
+        assert!(matches!(
+            Times::read("# kind: data\n# columns:\ttarget\ttest\twhy\nt/q\ta\t1\n"),
+            Err(Untimed::Undeclared(_))
+        ));
     }
 
     // Requirement: M0.306, a test the file does not hold may be the
@@ -937,7 +976,7 @@ mod tests {
     #[test]
     fn the_times_written_read_back_as_they_were() {
         let read = times("b/q\tz\t12.5\na/q\tx\t3\n");
-        let written = read.written();
+        let written = read.written().expect("written");
         assert!(
             written.starts_with("# The measured time of each"),
             "{written}"
@@ -949,6 +988,18 @@ mod tests {
             "{written}"
         );
         assert_eq!(Times::read(&written), Ok(read));
+        // A test's name no row may hold is refused, never written as
+        // another row.
+        let tabbed = Times {
+            measured: std::collections::BTreeMap::from([(
+                "a/q".to_owned(),
+                std::collections::BTreeMap::from([("x\ty".to_owned(), 1)]),
+            )]),
+        };
+        assert_eq!(
+            tabbed.written(),
+            Err(atomos_tsv::Unwritable::Separator("test"))
+        );
     }
 
     // Requirement: M0.306, the longest first, each to the part holding the
@@ -1129,6 +1180,7 @@ mod tests {
         assert_eq!(read.weight("t/q", "b"), 160);
         assert_eq!(
             read.written()
+                .expect("written")
                 .lines()
                 .filter(|line| line.starts_with("t/q\t"))
                 .count(),
@@ -1172,7 +1224,8 @@ mod tests {
                         let _ = writeln!(rows, "t/q\t{test}\t{}.{}", tenths / 10, tenths % 10);
                         rows
                     });
-                (tests, Times::read(&rows).expect("times"), count)
+                let file = format!("{HEADER}{rows}");
+                (tests, Times::read(&file).expect("times"), count)
             })
     }
 

@@ -273,37 +273,34 @@ pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
         .collect())
 }
 
+/// The columns of a row of the list, as its header declares them.
+const TOOLS_FORM: atomos_tsv::Form<5> =
+    atomos_tsv::Form::new(["kind", "name", "version", "stages", "why"]);
+
 /// The list's text read: its rows, in order. A line that starts with `#`
-/// and an empty line are no row.
+/// and a blank line are no row.
 ///
 /// # Errors
 ///
-/// A row out of the form: not five fields, an unknown kind, stage or
-/// setting, a cargo program or a program without a version, a name twice.
+/// A row out of the form: a column missing, empty or one too many, an
+/// unknown kind, stage or setting, a cargo program or a program without a
+/// version, a name twice.
 pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     let mut tools: Vec<Tool> = Vec::new();
-    for (index, line) in text.lines().enumerate() {
+    for row in TOOLS_FORM.rows(text) {
+        let row = row.map_err(|refused| Malformed {
+            line: refused.line,
+            why: atomos_error::said(&refused.misfit),
+        })?;
         let wrong = |why: String| Malformed {
-            line: index + 1,
+            line: row.line,
             why,
         };
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [kind, name, version, stages, why] = fields.as_slice() else {
-            return Err(wrong(format!(
-                "{} fields, where a row has five",
-                fields.len()
-            )));
-        };
+        let [kind, name, version, stages, why] = &row.values;
         let kind = Kind::ALL
             .into_iter()
             .find(|known| known.word() == *kind)
             .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
-        if name.is_empty() || why.is_empty() {
-            return Err(wrong("a row names what it is and why".to_owned()));
-        }
         let version = (*version != "-").then(|| (*version).to_owned());
         if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
             return Err(wrong(format!(
@@ -367,6 +364,9 @@ pub enum Error {
     /// It is out of its form.
     #[error(transparent)]
     Malformed(#[from] Malformed),
+    /// Its header does not declare the columns a row is read by.
+    #[error("{LIST} does not declare the columns a row is read by")]
+    Undeclared(#[source] atomos_tsv::Undeclared),
     /// A program the setup runs is not on the machine.
     #[error("{program}, which the setup runs, is not found along PATH")]
     Uninstalled {
@@ -382,13 +382,16 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// It could not be read, or is out of its form.
+/// It could not be read, is out of its form, or its header declares other
+/// columns than a row's.
 pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
     let text = std::fs::read_to_string(path).map_err(|source| Error::Read {
         path: path.to_owned(),
         source,
     })?;
-    Ok(read(&text)?)
+    let tools = read(&text)?;
+    TOOLS_FORM.declared(&text).map_err(Error::Undeclared)?;
+    Ok(tools)
 }
 
 /// What the machine has, as the preflight looks at it.
@@ -833,8 +836,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Host, Kind, Linked, Malformed, Tool, installed, lacking, linking, missing, page, read,
-        said_missing, setup,
+        Error, Host, Kind, Linked, Malformed, Tool, installed, lacking, linking, missing, page,
+        read, read_file, said_missing, setup,
     };
     use crate::model::Stage;
 
@@ -903,7 +906,11 @@ mod tests {
         let root = directory.path().to_owned();
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::create_dir_all(root.join("bin")).expect("made");
-        std::fs::write(root.join("ci/tools.tsv"), list).expect("written");
+        std::fs::write(
+            root.join("ci/tools.tsv"),
+            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n{list}"),
+        )
+        .expect("written");
         std::fs::write(
             root.join("ci/host-setup.sh"),
             "printf '%s\\n' \"$@\" > asked\n",
@@ -1060,7 +1067,10 @@ mod tests {
         let said = |text: &str| read(text).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said("package\tgit\n"),
-            Err("ci/tools.tsv, line 1: 2 fields, where a row has five".to_owned())
+            Err(
+                "ci/tools.tsv, line 1: has no column `version`: write it, a tab before it"
+                    .to_owned()
+            )
         );
         assert_eq!(
             said("tool\tgit\t-\tall\twhy\n"),
@@ -1068,7 +1078,10 @@ mod tests {
         );
         assert_eq!(
             said("package\t\t-\tall\twhy\n"),
-            Err("ci/tools.tsv, line 1: a row names what it is and why".to_owned())
+            Err(
+                "ci/tools.tsv, line 1: has the column `name` empty: every row writes every column"
+                    .to_owned()
+            )
         );
         assert_eq!(
             said("cargo\tcargo-deny\t-\tdeps\twhy\n"),
@@ -1094,6 +1107,37 @@ mod tests {
         assert!(matches!(read("x"), Err(Malformed { line: 1, .. })));
     }
 
+    /// Verifies: REQ-CI-6087. Technique: partition (the list's header
+    /// declaring a row's columns, and another column). Oracle:
+    /// specification (CONTRIBUTING §10: a list declares its columns, and
+    /// its reader reads them).
+    #[test]
+    fn the_list_s_header_declares_the_columns_a_row_is_read_by() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("tools.tsv");
+        let row = "package\tgit\t-\tall\tthe tree\n";
+        std::fs::write(
+            &path,
+            format!("# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n{row}"),
+        )
+        .expect("written");
+        assert_eq!(read_file(&path).expect("read").len(), 1);
+        std::fs::write(
+            &path,
+            format!("# kind: data\n# columns:\tkind\tname\tversion\twhy\n{row}"),
+        )
+        .expect("written");
+        let refused = read_file(&path).expect_err("other columns");
+        assert!(matches!(refused, Error::Undeclared(_)), "{refused:?}");
+        assert!(
+            atomos_error::said(&refused).starts_with(
+                "ci/tools.tsv does not declare the columns a row is read by: declares the \
+                 columns `kind name version why`"
+            ),
+            "{refused:?}"
+        );
+    }
+
     #[test]
     fn an_installer_that_will_not_start_is_said() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1101,7 +1145,8 @@ mod tests {
         std::fs::create_dir_all(root.join("ci")).expect("made");
         std::fs::write(
             root.join("ci/tools.tsv"),
-            "package\tvim\t-\tall\tan editor\n",
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+             package\tvim\t-\tall\tan editor\n",
         )
         .expect("written");
         // A file of sudo's name along PATH that is no program.

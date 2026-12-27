@@ -14,10 +14,20 @@ domain = "foundation"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# A JSON document's fault said by its kind (module `json`, the feature of
+# the same name): the one classifier every reader of JSON says its faults
+# by, asked for by the crates that read JSON alone, so that the crate is a
+# leaf of nothing by default (roadmap M0.296).
+serde_json = { optional = true, workspace = true }
+
 [dev-dependencies]
 # Errors of the tests' own, written as every crate of atomos writes its
 # errors (§5d rule 22).
 thiserror = { workspace = true }
+
+[features]
+serde_json = ["dep:serde_json"]
 
 [lints]
 workspace = true

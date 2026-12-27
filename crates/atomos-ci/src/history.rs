@@ -39,8 +39,10 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 /// The CI's own directory under the user's state directory: never
-/// `atomos`, which is the product's (decision 0101).
-const DIRECTORY: &str = "atomos-ci";
+/// `atomos`, which is the product's (decision 0101). Its histories are
+/// kept in it, and the hardware's trends and captures
+/// (`crate::hardware::record::machine_state`).
+pub(crate) const DIRECTORY: &str = "atomos-ci";
 
 /// One run of something timed.
 #[derive(Debug, Clone, PartialEq)]
@@ -268,9 +270,9 @@ pub struct Places {
     /// `ATOMOS_CI_HISTORY`: the directory itself, as a test or a person
     /// names it.
     pub named: Option<PathBuf>,
-    /// `XDG_STATE_HOME`, where it is absolute, as the specification asks.
+    /// `XDG_STATE_HOME`, as it is set.
     pub state: Option<PathBuf>,
-    /// `HOME`.
+    /// `HOME`, as it is set.
     pub home: Option<PathBuf>,
 }
 
@@ -299,12 +301,12 @@ impl Places {
         if let Some(named) = &self.named {
             return Ok(named.clone());
         }
-        let state = self
-            .state
-            .clone()
-            .filter(|state| state.is_absolute())
-            .or_else(|| self.home.as_ref().map(|home| home.join(".local/state")))
-            .ok_or(Error::Homeless)?;
+        let state = atomos_syscall_process::xdg::Base::State
+            .of(
+                self.state.as_deref().map(Path::as_os_str),
+                self.home.as_deref().map(Path::as_os_str),
+            )
+            .map_err(Error::Homeless)?;
         Ok(state.join(DIRECTORY).join(key))
     }
 }
@@ -330,11 +332,10 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// Neither `XDG_STATE_HOME` nor `HOME` is set.
-    #[error(
-        "no place for the history: neither ATOMOS_CI_HISTORY, an absolute XDG_STATE_HOME nor HOME is set"
-    )]
-    Homeless,
+    /// `ATOMOS_CI_HISTORY` is not set, and no state directory of the
+    /// user's is known.
+    #[error("no place for the history: ATOMOS_CI_HISTORY is not set")]
+    Homeless(#[source] atomos_syscall_process::xdg::Homeless),
 }
 
 #[cfg(test)]
@@ -577,9 +578,24 @@ mod tests {
         assert_eq!(
             Places::default()
                 .directory("abc")
-                .map_err(|error| error.to_string()),
-            Err(Error::Homeless.to_string())
+                .map_err(|error| atomos_error::said(&error)),
+            Err(
+                "no place for the history: ATOMOS_CI_HISTORY is not set: neither XDG_STATE_HOME \
+                 nor HOME names an absolute path"
+                    .to_owned()
+            )
         );
+        // A relative HOME is no home, as the specification says of every
+        // place it names (the one reading, atomos_syscall_process::xdg).
+        let relative_home = Places {
+            named: None,
+            state: None,
+            home: Some(PathBuf::from("home/u")),
+        };
+        assert!(matches!(
+            relative_home.directory("abc"),
+            Err(Error::Homeless(_))
+        ));
         let _ = Places::from_environment();
     }
 

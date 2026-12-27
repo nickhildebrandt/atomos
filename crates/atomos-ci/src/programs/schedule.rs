@@ -56,7 +56,6 @@
 //! while the files were written.
 
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -567,8 +566,10 @@ fn watched(pid: Option<Pid>, index: usize, ended: &mpsc::Sender<usize>) -> Resul
 ///
 /// # Errors
 ///
-/// Where a recording or a history cannot be read, or a step's files
-/// cannot be written.
+/// Where a recording cannot be read, the run's signals cannot be noted
+/// or its programs supervised, or a step's files cannot be written. A
+/// history is never the run's error: one that cannot be read or kept is
+/// said.
 pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
     let output = atomos_output::Output::new(false);
     // A history that cannot be read is said, and read as none: times order
@@ -597,7 +598,6 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
         .map(|program| known.get(&program.key).and_then(Measured::median))
         .collect();
     let signal = supervised(setting, &mut programs, ordered(&medians), cores)?;
-    let lines = history_lines(setting, &programs);
     for (number, step) in steps.iter().enumerate() {
         written(
             &setting.results,
@@ -605,14 +605,8 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
             programs.iter().filter(|program| program.step == number),
         )?;
     }
-    for path in [&setting.history, &setting.times] {
-        if let Err(error) = kept::kept_in(path, &lines, kept::KEPT_LINES, kept::KEPT_RUNS) {
-            output.error(&format!(
-                "programs: the programs' times could not be kept in {}: {}",
-                path.display(),
-                atomos_error::said(&error)
-            ));
-        }
+    for unkept in kept_times(setting, &programs) {
+        output.error(&unkept);
     }
     // A signal that came while the files were written ends the run as
     // one before them would have.
@@ -696,10 +690,47 @@ fn planned(
     Ok(programs)
 }
 
+/// The programs' times kept in both histories; what could not be kept,
+/// each said as a line. Times order and bound the next run's programs and
+/// are no test, so nothing here ends the run or changes its verdict.
+fn kept_times(setting: &Setting, programs: &[Planned]) -> Vec<String> {
+    let lines = match history_lines(setting, programs) {
+        Ok(lines) => lines,
+        Err(error) => {
+            return vec![format!(
+                "programs: the programs' times could not be written as the histories' lines: {}",
+                atomos_error::said(&error)
+            )];
+        }
+    };
+    [&setting.history, &setting.times]
+        .into_iter()
+        .filter_map(|path| {
+            kept::kept_in(path, &lines, kept::KEPT_LINES, kept::KEPT_RUNS)
+                .err()
+                .map(|error| {
+                    format!(
+                        "programs: the programs' times could not be kept in {}: {}",
+                        path.display(),
+                        atomos_error::said(&error)
+                    )
+                })
+        })
+        .collect()
+}
+
 /// The histories' lines of `programs`: one a program that ran and was not
-/// cut short.
-fn history_lines(setting: &Setting, programs: &[Planned]) -> String {
-    let when = jiff::Timestamp::now().as_second();
+/// cut short, each a row of [`kept::RUN_FORM`].
+///
+/// # Errors
+///
+/// A column that is no row's: the tier or the commit empty, or holding a
+/// tab or a line's end.
+fn history_lines(
+    setting: &Setting,
+    programs: &[Planned],
+) -> Result<String, atomos_tsv::Unwritable> {
+    let when = jiff::Timestamp::now().as_second().to_string();
     let mut lines = String::new();
     for program in programs {
         if let State::Ended {
@@ -716,17 +747,20 @@ fn history_lines(setting: &Setting, programs: &[Planned]) -> String {
                 Status::Hung => HUNG,
                 Status::Exited(_) => "failed",
             };
-            let _ = writeln!(
-                lines,
-                "{when}\t{}\t{}\t{:.1}\t{result}\t{cores:.2}\t{}",
-                setting.tier,
-                setting.commit,
-                took.as_secs_f64(),
-                program.key
-            );
+            let line = kept::RUN_FORM.write([
+                &when,
+                &setting.tier,
+                &setting.commit,
+                &format!("{:.1}", took.as_secs_f64()),
+                result,
+                &format!("{cores:.2}"),
+                &program.key,
+            ])?;
+            lines.push_str(&line);
+            lines.push('\n');
         }
     }
-    lines
+    Ok(lines)
 }
 
 /// `programs` run in `order` until all have ended or a signal came, which
@@ -928,8 +962,9 @@ mod tests {
     use atomos_syscall_process::process::{Pid, Signal, kill_process_group, wait4};
 
     use super::{
-        Error, Network, Pending, Planned, ROOM, State, Status, StepLine, TICK, admitted, counted,
-        cut_short_longest, ordered, runnable, runnable_now, settled, shared_out, steps, written,
+        Error, Network, Pending, Planned, ROOM, Setting, State, Status, StepLine, TICK, admitted,
+        counted, cut_short_longest, history_lines, kept_times, ordered, runnable, runnable_now,
+        settled, shared_out, steps, written,
     };
     use crate::process::Program;
     use crate::programs::kept::{LEAST_NEED, Measured};
@@ -1232,6 +1267,124 @@ mod tests {
             deadline: Duration::from_secs(60),
             state,
         }
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (a program that ran,
+    /// one cut short, one never spawned; a tier written and an empty one).
+    /// Oracle: invariant (a run is written as a row of the histories' form,
+    /// which their reader reads back; a column no row may hold is refused,
+    /// never written).
+    #[test]
+    fn a_program_s_run_is_kept_as_a_row_its_history_reads_back() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let ran = |cut_short: bool, spawned: bool| State::Ended {
+            status: Status::Exited(0),
+            took: Duration::from_millis(1500),
+            cores: 0.5,
+            spawned,
+            cut_short,
+            late: None,
+            ran: Duration::from_millis(1500),
+        };
+        let mut kept = ended(results.path(), 0, ran(false, true));
+        kept.key = "- build sh 000000000000".to_owned();
+        let programs = [
+            kept,
+            ended(results.path(), 1, ran(true, true)),
+            ended(results.path(), 2, ran(false, false)),
+        ];
+        let setting = |tier: &str| Setting {
+            jobs: 1,
+            floor: Duration::from_secs(1),
+            ceiling: Duration::from_secs(60),
+            history: PathBuf::from("/none"),
+            times: PathBuf::from("/none"),
+            tier: tier.to_owned(),
+            commit: "abc1234".to_owned(),
+            results: results.path().to_owned(),
+            driver: PathBuf::from("/none"),
+            bound: crate::programs::bound::MachineBound::default(),
+        };
+        let lines = history_lines(&setting("feature"), &programs).expect("written");
+        assert_eq!(lines.lines().count(), 1, "{lines}");
+        let known = crate::programs::kept::measured(&lines, "feature");
+        assert_eq!(known["- build sh 000000000000"].passed, vec![(1.5, 0.5)]);
+        assert_eq!(
+            history_lines(&setting(""), &programs),
+            Err(atomos_tsv::Unwritable::Empty("tier"))
+        );
+    }
+
+    /// Verifies: REQ-CI-614. Technique: partition (a run whose lines can
+    /// be written and kept; one whose tier is no row's column; one whose
+    /// histories cannot be made, a fault injected). Oracle: REQ-CI-614 (a
+    /// history the runner cannot write is said, failing no step): every
+    /// failure is said, one line each, and the times kept are read back by
+    /// the histories' reader. That the keeping ends no run is the type's:
+    /// it returns the lines to say, and `run` has no error to return from
+    /// it.
+    #[test]
+    fn times_that_cannot_be_kept_are_said_and_end_nothing() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let mut program = ended(
+            results.path(),
+            0,
+            State::Ended {
+                status: Status::Exited(0),
+                took: Duration::from_millis(1500),
+                cores: 0.5,
+                spawned: true,
+                cut_short: false,
+                late: None,
+                ran: Duration::from_millis(1500),
+            },
+        );
+        program.key = "- build sh 000000000000".to_owned();
+        let programs = [program];
+        let setting = |tier: &str, history: PathBuf, times: PathBuf| Setting {
+            jobs: 1,
+            floor: Duration::from_secs(1),
+            ceiling: Duration::from_secs(60),
+            history,
+            times,
+            tier: tier.to_owned(),
+            commit: "abc1234".to_owned(),
+            results: results.path().to_owned(),
+            driver: PathBuf::from("/none"),
+            bound: crate::programs::bound::MachineBound::default(),
+        };
+        let history = results.path().join("history.tsv");
+        let times = results.path().join("times.tsv");
+        assert_eq!(
+            kept_times(
+                &setting("feature", history.clone(), times.clone()),
+                &programs
+            ),
+            Vec::<String>::new()
+        );
+        for path in [&history, &times] {
+            let text = std::fs::read_to_string(path).expect("kept");
+            let known = crate::programs::kept::measured(&text, "feature");
+            assert_eq!(known["- build sh 000000000000"].passed, vec![(1.5, 0.5)]);
+        }
+        let unwritten = kept_times(&setting("", history.clone(), times.clone()), &programs);
+        assert_eq!(unwritten.len(), 1, "{unwritten:?}");
+        assert!(
+            unwritten
+                .iter()
+                .all(|line| line.contains("the column `tier` is empty")),
+            "{unwritten:?}"
+        );
+        // A file stands where the histories' directory would be made.
+        let blocked = history.join("history.tsv");
+        let unkept = kept_times(&setting("feature", blocked.clone(), blocked), &programs);
+        assert_eq!(unkept.len(), 2, "{unkept:?}");
+        assert!(
+            unkept
+                .iter()
+                .all(|line| line.starts_with("programs: the programs' times could not be kept in")),
+            "{unkept:?}"
+        );
     }
 
     /// The step of the tests' own, of a minute's deadline.

@@ -1554,12 +1554,13 @@ fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
     let lines = atomos_ci::sweep::swept(root);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines[0].starts_with("the build directories are not swept: the workspace's members could not be named: cargo metadata failed: "),
+        lines[0].starts_with("the build directories are not swept: the workspace's members could not be named: cargo metadata could not say what the fuzz targets resolves: "),
         "{lines:?}"
     );
     assert!(matches!(
         atomos_ci::sweep::members(&root.join("fuzz")),
-        Err(atomos_ci::sweep::Unnamed::Refused(why)) if !why.is_empty()
+        Err(atomos_ci::deps::metadata::Error::Refused { project, said })
+            if project == "the workspace" && !said.is_empty()
     ));
 }
 

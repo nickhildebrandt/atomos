@@ -7,7 +7,7 @@
 //! Every `ci/*.tsv` says in its header whether it is **data** -- each row
 //! states a fact a rule needs, with why -- or **exceptions** -- each row
 //! admits a breach of a rule -- and which columns its rows have
-//! (`declaration`). A row that admits a breach is a **debt**, its last day
+//! ([`atomos_tsv::declaration`]). A row that admits a breach is a **debt**, its last day
 //! (`until:`, at most 92 days ahead -- seven in the quarantine of flaky
 //! tests, [`crate::quarantine`]) and the roadmap row whose work ends it
 //! (`row:`) in columns of their own, or stands by the owner's **grant**, a
@@ -42,18 +42,16 @@
 
 mod cases;
 pub mod debt;
-pub(crate) mod declaration;
 pub mod identity;
 pub(crate) mod questions;
-pub(crate) mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::declaration::{Column, Declaration, Kind, WHY, declared};
+use atomos_tsv::list::{Row, WHOLE, rows};
+
 use self::questions::{Question, is_question, questions};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine, roadmap};
-
-pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
-pub(crate) use self::row::{Row, rows};
 
 /// The id of the rule over the lists' rows.
 const ROWS_ID: &str = "C-LISTS-1";
@@ -277,7 +275,7 @@ pub(crate) fn listed(text: &str) -> Vec<Listed> {
             .into_iter()
             .map(|row| Listed {
                 line: row.line,
-                named: row.subject.split('\t').map(str::to_owned).collect(),
+                named: row.named().map(str::to_owned).collect(),
                 why: row.why,
                 debt: row.until.is_some() && row.ended_by.is_some(),
                 keyed: row.keyed,
@@ -296,7 +294,7 @@ pub(crate) fn column(text: &str, name: &str) -> Option<Vec<(usize, String)>> {
         .columns
         .iter()
         .filter_map(|column| match column {
-            Column::Named(named) if named != declaration::WHY => Some(named),
+            Column::Named(named) if named != WHY => Some(named),
             _ => None,
         })
         .position(|named| named == name)?;
@@ -305,8 +303,7 @@ pub(crate) fn column(text: &str, name: &str) -> Option<Vec<(usize, String)>> {
             .0
             .into_iter()
             .filter_map(|row| {
-                row.subject
-                    .split('\t')
+                row.named()
                     .nth(index)
                     .map(|value| (row.line, value.to_owned()))
             })
@@ -331,10 +328,10 @@ fn said(row: &Row) -> String {
 }
 
 /// The scope a row of a list that declares `# whole:` excepts, said as it
-/// is written: its keyed columns, or [`row::WHOLE`] where it has none.
+/// is written: its keyed columns, or [`WHOLE`] where it has none.
 fn scope(row: &Row) -> String {
     if row.keyed.is_empty() {
-        row::WHOLE.to_owned()
+        WHOLE.to_owned()
     } else {
         row.keyed.join(" ")
     }
@@ -342,7 +339,7 @@ fn scope(row: &Row) -> String {
 
 /// The rows of the list at `path` that name no scope, though the list
 /// declares that a row excepts the whole of its subject in `unit`
-/// (`# whole:`): each row says [`row::WHOLE`] or one of its keyed columns,
+/// (`# whole:`): each row says [`WHOLE`] or one of its keyed columns,
 /// so that a row whose keyed column was left out is refused and never read
 /// as the whole (CONTRIBUTING §7; archreview-r29 R29-9, where a row meant
 /// for one line excepted 349).
@@ -362,7 +359,7 @@ fn unscoped(path: &str, unit: &str, declaration: &Declaration, rows: &[Row]) -> 
                     "{} names no scope: write `{}` after its subject where it excepts all its \
                      {unit}, or {} for the part it excepts",
                     said(row),
-                    row::WHOLE,
+                    WHOLE,
                     keys.join(" or ")
                 ),
             )
@@ -1158,21 +1155,6 @@ fn figures_risen(
                     sum.before, sum.head, sum.granted
                 ),
             ))
-        })
-        .collect()
-}
-
-/// The columns of `row`, a line of a list, but the rule's own -- a debt's
-/// `until:` and `row:`, a grant's `granted:` -- which C-LISTS-1 holds: what
-/// a rule that reads the list's declared columns reads of it.
-pub(crate) fn declared_columns(row: &str) -> Vec<&str> {
-    row.split('\t')
-        .filter(|column| {
-            !declaration::DEBT_KEYS.iter().any(|key| {
-                column
-                    .strip_prefix(key)
-                    .is_some_and(|rest| rest.starts_with(": "))
-            })
         })
         .collect()
 }

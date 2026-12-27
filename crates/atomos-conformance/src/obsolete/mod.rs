@@ -32,13 +32,14 @@ pub mod inventory;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::declaration::{Column, Kind as ListKind, declared};
+use atomos_tsv::list::rows;
+
 use self::class::{Requirement, Unclassed, Withheld, admitted};
 use self::inventory::{Inventory, Test};
 use crate::lists::debt::Debt;
-use crate::lists::declaration::{Column, Kind as ListKind, declared};
 use crate::lists::identity::{Target, TestIdentity, program};
 use crate::lists::questions::{is_question, questions};
-use crate::lists::row::rows;
 use crate::roadmap;
 use crate::{Day, Tree};
 
@@ -284,7 +285,7 @@ pub fn read(text: &str) -> Result<Vec<Entry>, Vec<(usize, Unread)>> {
         .collect();
     let mut entries = Vec::new();
     for row in read {
-        let mut columns = row.subject.split('\t');
+        let mut columns = row.named();
         let mut column = || columns.next().unwrap_or_default().to_owned();
         let (kind, name, decision) = (column(), column(), column());
         let Some(subject) = Subject::of(&kind, &name) else {

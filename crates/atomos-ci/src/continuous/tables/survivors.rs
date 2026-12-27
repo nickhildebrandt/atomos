@@ -16,7 +16,7 @@
 
 use jiff::civil::Date;
 
-use super::{Misread, day, revision, rows};
+use super::{Misread, day, line, revision, rows};
 
 /// The table's path in the repository.
 pub const PATH: &str = "ci/mutants-survived.tsv";
@@ -58,36 +58,48 @@ pub struct Survivor {
 
 impl Survivor {
     /// The row as a line of the table, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a column no row may hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
         let at: Vec<String> = self
             .at
             .iter()
             .map(|(line, column)| format!("{line}:{column}"))
             .collect();
-        format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\n",
-            self.path,
-            self.mutation,
-            self.count,
-            at.join(" "),
-            self.seen,
-            self.revision
+        line(
+            &SURVIVORS_FORM,
+            [
+                &self.path,
+                &self.mutation,
+                &self.count.to_string(),
+                &at.join(" "),
+                &self.seen.to_string(),
+                &self.revision,
+            ],
         )
     }
 }
 
+/// The columns of a row, as [`HEADER`] declares them.
+const SURVIVORS_FORM: atomos_tsv::Form<6> =
+    atomos_tsv::Form::new(["path", "mutation", "mutants", "at", "seen", "revision"]);
+
 /// The table `rows` make: its header, then each row, in order of file and
 /// mutation.
-#[must_use]
-pub fn write(rows: &[Survivor]) -> String {
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a row's column no row may hold.
+pub fn write(rows: &[Survivor]) -> Result<String, atomos_tsv::Unwritable> {
     let mut sorted = rows.to_vec();
     sorted.sort();
     let mut text = HEADER.to_owned();
     for row in &sorted {
-        text.push_str(&row.line());
+        text.push_str(&row.line()?);
     }
-    text
+    Ok(text)
 }
 
 /// A place, `<line>:<column>`, each a whole number from one.
@@ -113,7 +125,7 @@ fn place(text: &str) -> Option<(u32, u32)> {
 /// of its form.
 pub fn read(text: &str) -> Result<Vec<Survivor>, Misread> {
     let mut survivors = Vec::new();
-    for (line, [path, mutation, count, at, seen, run]) in rows::<6>(text)? {
+    for (line, [path, mutation, count, at, seen, run]) in rows(&SURVIVORS_FORM, text)? {
         let wrong = |why: &str| Misread {
             line,
             why: why.to_owned(),
@@ -170,9 +182,16 @@ mod tests {
             survivor("crates/b/src/x.rs", 2),
             survivor("crates/a/src/x.rs", 1),
         ];
-        let text = write(&rows);
+        let text = write(&rows).expect("written");
         assert!(text.starts_with(HEADER));
         assert!(text.contains("# kind: exceptions\n"));
+        // A row no line may hold is refused, never written.
+        let mut tabbed = survivor("crates/c/src/x.rs", 1);
+        tabbed.mutation = "replace\twith".to_owned();
+        assert_eq!(
+            write(&[tabbed]),
+            Err(atomos_tsv::Unwritable::Separator("mutation"))
+        );
         // The count is no figure a rule of the lists sums (`#` names one).
         assert!(text.contains("# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n"));
         assert!(!text.contains("\t#"));
@@ -214,7 +233,10 @@ mod tests {
         );
         assert!(why("a\tm\t1\t1:1\t2026-12-9\td3e45266").contains("no day"));
         assert!(why("a\tm\t1\t1:1\t2026-12-09\td3e4").contains("no revision"));
-        assert!(why("a\tm\t1").contains("3 fields"));
+        assert_eq!(
+            why("a\tm\t1"),
+            "has no column `at`: write it, a tab before it"
+        );
     }
 
     proptest! {
@@ -241,7 +263,7 @@ mod tests {
                 .collect();
             let mut sorted = rows.clone();
             sorted.sort();
-            prop_assert_eq!(read(&write(&rows)), Ok(sorted));
+            prop_assert_eq!(read(&write(&rows).expect("written")), Ok(sorted));
         }
     }
 }

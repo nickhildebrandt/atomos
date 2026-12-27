@@ -20,6 +20,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_tsv::list;
+
 use crate::manifests::ROOT;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
 
@@ -57,42 +59,53 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
     }
 }
 
+/// The table's columns, as its header declares them: the crate, the crates
+/// it may link -- a column a leaf's row has none of, read by the lists'
+/// reader -- and why.
+const COLUMNS: [&str; 3] = ["crate", "[links:]", "why"];
+
 /// The table's rows: each crate, with the line it is on and the crates it
 /// may link.
-type Rows<'a> = BTreeMap<&'a str, (usize, Vec<&'a str>)>;
+type Rows = BTreeMap<String, (usize, Vec<String>)>;
 
-/// The table's rows, and a finding for each line that is no row.
-fn table(text: &str) -> (Rows<'_>, Vec<Finding>) {
-    let mut rows = BTreeMap::new();
-    let mut findings = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let Some((name, rest)) = line.split_once('\t') else {
-            findings.push(finding(
+/// The table's rows, and a finding for each line that is no row; or the
+/// finding that its header does not declare the columns the rule reads.
+fn table(text: &str) -> Result<(Rows, Vec<Finding>), Finding> {
+    let declaration = list::declaration(text, &COLUMNS)
+        .map_err(|undeclared| finding(TABLE, 0, atomos_error::said(&undeclared)))?;
+    let (read, misread) = list::rows(text, &declaration);
+    let mut findings: Vec<Finding> = misread
+        .into_iter()
+        .map(|(line, _)| {
+            let row = text.lines().nth(line - 1).unwrap_or_default();
+            finding(
                 TABLE,
-                index + 1,
+                line,
                 format!(
-                    "\"{line}\" is no row: write the crate, a tab, `{LINKS}` and the crates it may \
+                    "\"{row}\" is no row: write the crate, a tab, `{LINKS}` and the crates it may \
                      link, a tab, and why"
                 ),
-            ));
-            continue;
-        };
-        let linked = rest
-            .split('\t')
+            )
+        })
+        .collect();
+    let mut rows = BTreeMap::new();
+    for row in read {
+        let linked = row
+            .keyed
+            .iter()
             .find_map(|column| column.strip_prefix(LINKS))
-            .map_or_else(Vec::new, |linked| linked.split_whitespace().collect());
-        if rows.insert(name, (index + 1, linked)).is_some() {
+            .map_or_else(Vec::new, |linked| {
+                linked.split_whitespace().map(str::to_owned).collect()
+            });
+        if rows.insert(row.first.clone(), (row.line, linked)).is_some() {
             findings.push(finding(
                 TABLE,
-                index + 1,
-                format!("names {name} a second time: a crate has one row"),
+                row.line,
+                format!("names {} a second time: a crate has one row", row.first),
             ));
         }
     }
-    (rows, findings)
+    Ok((rows, findings))
 }
 
 /// Every crate whose row or links break §5's direction.
@@ -105,7 +118,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
         )];
     };
     let text = String::from_utf8_lossy(text);
-    let (rows, mut findings) = table(&text);
+    let (rows, mut findings) = match table(&text) {
+        Ok(table) => table,
+        Err(undeclared) => return vec![undeclared],
+    };
     let workspace = workspace::read(tree);
     // A manifest unread -- the `deps` stage's §5 says it -- leaves its
     // crate's name unknown: whether a row is a member's is then not known
@@ -154,7 +170,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     ),
                 ));
             }
-            if allowed.contains(&linked) {
+            if allowed.iter().any(|allowed| allowed == linked) {
                 continue;
             }
             let remedy = if linked == HARNESS {
@@ -211,7 +227,8 @@ const TEXTDOMAIN: (&str, &str) = (
 /// The table of the two leaves.
 const LEAVES: (&str, &str) = (
     TABLE,
-    "# Two leaves.\natomos-gettext\tlinks nothing\natomos-textdomain\tlinks nothing\n",
+    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n# Two leaves.\n\
+     atomos-gettext\tlinks nothing\natomos-textdomain\tlinks nothing\n",
 );
 
 /// A workspace of the keyring and the binding of Linux-PAM.
@@ -322,7 +339,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
+                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                     atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
                 ),
             ],
             links: &[],
@@ -338,7 +356,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "atomos-textdomain\twhy\natomos-textdomain\twhy\natomos-gone\twhy\nno row\n",
+                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                     atomos-textdomain\twhy\natomos-textdomain\twhy\natomos-gone\twhy\nno row\n",
                 ),
             ],
             links: &[],
@@ -360,7 +379,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "atomos-keyring\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
+                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                     atomos-keyring\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a table whose header declares other columns",
+            files: &[
+                ROOT_OF_TWO,
+                TEXTDOMAIN,
+                (
+                    "crates/atomos-gettext/Cargo.toml",
+                    "[package]\nname = \"atomos-gettext\"\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[uses:]\twhy\n\
+                     atomos-gettext\twhy\natomos-textdomain\twhy\n",
                 ),
             ],
             links: &[],
@@ -378,7 +415,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "atomos-login\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
+                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
+                     atomos-login\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
                 ),
             ],
             links: &[],
@@ -397,7 +435,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     TABLE,
-                    "# Two crates.\n\natomos-gettext\tlinks: atomos-textdomain\twhy\natomos-textdomain\twhy\n",
+                    "# kind: data\n# columns:\tcrate\t[links:]\twhy\n# Two crates.\n\n\
+                     atomos-gettext\tlinks: atomos-textdomain\twhy\natomos-textdomain\twhy\n",
                 ),
             ],
             links: &[],
@@ -416,7 +455,8 @@ mod tests {
     /// development dependencies, the revision to the build dependencies,
     /// each side of the table without the other, and the binding of
     /// Linux-PAM linked by a crate but the login daemon, whatever its row
-    /// permits.
+    /// permits; and a table whose header declares other columns than the
+    /// rule reads, said at the table.
     #[test]
     fn each_departure_from_the_table_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
@@ -458,12 +498,12 @@ mod tests {
         assert_eq!(
             said(5),
             [
-                "ci/dependency-direction.tsv:2:0: names atomos-textdomain a second time: a crate \
+                "ci/dependency-direction.tsv:4:0: names atomos-textdomain a second time: a crate \
                  has one row (C-CRATES-2, §5 direction)",
-                "ci/dependency-direction.tsv:3:0: names atomos-gone, which is no member of the \
+                "ci/dependency-direction.tsv:5:0: names atomos-gone, which is no member of the \
                  workspace: the table and the members in Cargo.toml are two halves of one \
                  statement; change both (C-CRATES-2, §5 direction)",
-                "ci/dependency-direction.tsv:4:0: \"no row\" is no row: write the crate, a tab, \
+                "ci/dependency-direction.tsv:6:0: \"no row\" is no row: write the crate, a tab, \
                  `links:` and the crates it may link, a tab, and why (C-CRATES-2, §5 direction)",
                 "crates/atomos-gettext/Cargo.toml:0:0: declares crate \"atomos-gettext\", not one \
                  of the crates in §5: either rename it or amend §5 and \
@@ -486,6 +526,14 @@ mod tests {
                  too; ask atomos-login for what the crate needs (C-CRATES-2, §5 direction)"
             ]
         );
+        assert_eq!(
+            said(8),
+            [
+                "ci/dependency-direction.tsv:0:0: declares the columns `crate [uses:] why`, where \
+                 its reader reads `crate [links:] why` (C-CRATES-2, §5 direction)"
+            ]
+        );
+        assert_eq!(RULE.breakers.len(), 9);
     }
 
     /// Verifies: REQ-CI-38. Technique: fault-injection. Oracle: specification

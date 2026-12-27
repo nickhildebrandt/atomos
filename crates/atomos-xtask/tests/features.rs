@@ -154,14 +154,16 @@ impl Workspace {
     /// A stand-in for cargo in the workspace, its path: it answers
     /// `metadata` and `tree` with what `FIXTURE_METADATA` and
     /// `FIXTURE_TREE` say, and refuses with
-    /// `FIXTURE_REFUSED` where that is set.
+    /// `FIXTURE_REFUSED` where that is set -- `tree` alone with
+    /// `FIXTURE_TREE_REFUSED`.
     fn stand_in_cargo(&self) -> String {
         let cargo = self.root().join("cargo");
         atomos_testkit::executable::write(
             &cargo,
             "#!/bin/sh\ncase \"$1\" in\n\
              metadata) printf '%s' \"$FIXTURE_METADATA\" ;;\n\
-             tree) printf '%s' \"$FIXTURE_TREE\" ;;\nesac\n\
+             tree) [ -n \"$FIXTURE_TREE_REFUSED\" ] && { echo \"$FIXTURE_TREE_REFUSED\" >&2; exit 101; }\n\
+             printf '%s' \"$FIXTURE_TREE\" ;;\nesac\n\
              [ -n \"$FIXTURE_REFUSED\" ] && { echo \"$FIXTURE_REFUSED\" >&2; exit 101; }\n\
              exit 0\n",
             0o755,
@@ -178,6 +180,19 @@ impl Workspace {
             environment,
         )
     }
+}
+
+/// `cargo metadata --no-deps`'s answer for a workspace at `root` of one
+/// member, `a`, its manifest `manifest` and its targets `targets`, each a
+/// target's object, comma-separated: the form the driver's one reader of
+/// it reads (`atomos_ci::deps::metadata`), with no graph.
+fn answer(root: &str, manifest: &str, targets: &str) -> String {
+    format!(
+        "{{\"packages\":[{{\"id\":\"a 0.1.0\",\"name\":\"a\",\"version\":\"0.1.0\",\
+         \"source\":null,\"manifest_path\":\"{manifest}\",\"targets\":[{targets}]}}],\
+         \"workspace_members\":[\"a 0.1.0\"],\"workspace_root\":\"{root}\",\
+         \"resolve\":null}}"
+    )
 }
 
 #[test]
@@ -282,26 +297,21 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
 
     let cargo = workspace.stand_in_cargo();
     let root = workspace.root().display().to_string();
-    let members = |manifest: &str| {
-        format!(
-            "{{\"packages\":[{{\"name\":\"a\",\"manifest_path\":\"{manifest}\",\"targets\":[]}}],\
-             \"workspace_root\":\"{root}\"}}"
-        )
-    };
+    let members = |manifest: &str| answer(&root, manifest, "");
     let inside = members(&format!("{root}/crates/json/Cargo.toml"));
     let gone = members(&format!("{root}/crates/gone/Cargo.toml"));
     for (environment, cause) in [
         (
             vec![("CARGO", "/nonexistent/cargo")],
-            "cargo could not be asked",
+            "cargo metadata could not be asked",
         ),
         (
             vec![("CARGO", cargo.as_str()), ("FIXTURE_REFUSED", "no lock")],
-            "--format-version 1 --no-deps --frozen --offline failed: no lock",
+            "cargo metadata could not say what the workspace resolves: no lock",
         ),
         (
             vec![("CARGO", cargo.as_str()), ("FIXTURE_METADATA", "[]")],
-            "cargo metadata's answer is not in its form",
+            "cargo metadata's answer for the workspace is not in its form",
         ),
         (
             vec![
@@ -328,6 +338,14 @@ fn what_cannot_be_asked_read_or_written_is_said_and_fails() {
                 ("FIXTURE_TREE", ""),
             ],
             "crates/gone/Cargo.toml cannot be read",
+        ),
+        (
+            vec![
+                ("CARGO", cargo.as_str()),
+                ("FIXTURE_METADATA", &inside),
+                ("FIXTURE_TREE_REFUSED", "no registry"),
+            ],
+            "failed: no registry",
         ),
     ] {
         let said = workspace.features("check", &environment);
@@ -368,9 +386,10 @@ fn a_program_whose_own_build_holds_no_epoch_is_no_root() {
     // A program the workspace's tree names -- a feature another member
     // turns on can bring the epochs' crate into the workspace's build --
     // whose own tree holds no epoch: no root of its own.
-    let program = format!(
-        "{{\"packages\":[{{\"name\":\"a\",\"manifest_path\":\"{root}/crates/json/Cargo.toml\",\
-         \"targets\":[{{\"kind\":[\"bin\"]}}]}}],\"workspace_root\":\"{root}\"}}"
+    let program = answer(
+        &root,
+        &format!("{root}/crates/json/Cargo.toml"),
+        "{\"name\":\"a\",\"kind\":[\"bin\"],\"src_path\":\"/a/src/main.rs\"}",
     );
     let said = workspace.features(
         "regenerate",

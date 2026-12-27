@@ -223,10 +223,13 @@ fn cited(root: &Path) {
 pub(crate) fn audited(root: &Path) {
     workspace(root);
     for (path, text) in [
-        ("ci/cryptography-crates.tsv", "# crate\tkind\twhy: none\n"),
+        (
+            "ci/cryptography-crates.tsv",
+            "# kind: data\n# columns:\tcrate\tkind\twhy\n",
+        ),
         (
             "ci/cryptography-dependents.tsv",
-            "# kind\tsubject\tscope\tends\twhy: none\n",
+            "# kind: data\n# columns:\tkind\tsubject\tscope\tends\twhy\n",
         ),
         (
             "crates/atomos-cryptography/src/policy.rs",

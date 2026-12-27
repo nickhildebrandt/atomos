@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What Cargo resolved: `cargo metadata --format-version 1`, read into the
-//! fields the `deps` stage and the `contract` stage's cryptography audit
-//! hold -- each package's name, version, source, manifest, licence,
-//! categories, `links`, declared dependencies and features, the
-//! workspace's members, and the resolved graph's edges, each with the name
-//! the dependent calls it by and the kinds it is declared under, and
-//! features.
+//! fields the `deps` stage, the `contract` stage's cryptography audit, the
+//! resolved features' generator (`crate::features`), the build directories'
+//! sweep and the restructuring's comparison hold -- each package's name,
+//! version, source, manifest, licence, categories, `links`, targets,
+//! declared dependencies and features, the workspace's members, and the
+//! resolved graph's edges, each with the name the dependent calls it by and
+//! the kinds it is declared under, and features. The driver's one reader
+//! of `cargo metadata` (roadmap M0.296).
 //!
 //! A graph is asked of Cargo with every feature on, from the lock and
 //! offline (`--all-features --locked --offline`): what any build of the
 //! workspace could link, never what a manifest's text seems to say, so
 //! that an edge counts whatever section, target or feature declares it and
-//! through whatever crate it is reached.
+//! through whatever crate it is reached. A caller that reads the members
+//! alone asks for them alone ([`members`], `--no-deps --locked --offline`),
+//! and Cargo resolves no graph for it.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -20,6 +24,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use crate::json::Unparsed;
 use crate::process::{self, Program};
 
 /// How long Cargo may take to say a graph: about a second on the
@@ -125,6 +130,18 @@ pub struct Declaration {
     /// The features the declaration turns on.
     #[serde(default)]
     pub features: Vec<String>,
+    /// The versions it accepts, as Cargo writes the requirement: `^1.0`.
+    #[serde(default)]
+    pub req: String,
+    /// `dev` or `build`; none for `[dependencies]`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Whether it is optional, linked only where a feature turns it on.
+    #[serde(default)]
+    pub optional: bool,
+    /// The platform it is declared for, `cfg(unix)`; none for every one.
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
 /// A target of a package.
@@ -207,10 +224,31 @@ pub struct Resolve {
 pub struct Metadata {
     /// Every package.
     pub packages: Vec<Package>,
-    /// The IDs of the workspace's members.
+    /// The IDs of the workspace's members, in Cargo's order of them.
     pub workspace_members: Vec<String>,
     /// The resolved graph.
     pub resolve: Resolve,
+}
+
+/// A workspace's members alone, as Cargo says them without resolving a
+/// graph (`--no-deps`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Members {
+    /// Every member's package.
+    pub packages: Vec<Package>,
+    /// Their IDs, in Cargo's order of them.
+    pub workspace_members: Vec<String>,
+    /// The workspace's directory, as an absolute path.
+    pub workspace_root: String,
+}
+
+impl Members {
+    /// The members' packages, in Cargo's order of them.
+    pub fn members(&self) -> impl Iterator<Item = &Package> {
+        self.workspace_members
+            .iter()
+            .filter_map(|id| self.packages.iter().find(|package| &package.id == id))
+    }
 }
 
 impl Metadata {
@@ -243,14 +281,15 @@ pub enum Error {
         said: String,
     },
     /// What Cargo said is not its form.
-    #[error("cargo metadata's answer for {project} is not in its form: {fault}")]
+    #[error("cargo metadata's answer for {project} is not in its form")]
     Malformed {
         /// The project asked about.
         project: String,
         /// The kind of the departure and where it is, never the answer's
         /// own words: a graph names private sources, which a log must not
         /// carry (§6).
-        fault: String,
+        #[source]
+        fault: Unparsed,
     },
 }
 
@@ -263,6 +302,15 @@ pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
     serde_json::from_slice(bytes)
 }
 
+/// The members of `bytes`, `cargo metadata --no-deps`'s answer.
+///
+/// # Errors
+///
+/// The bytes are not that answer's form.
+pub fn read_members(bytes: &[u8]) -> Result<Members, serde_json::Error> {
+    serde_json::from_slice(bytes)
+}
+
 /// The graph of the project in `directory` -- the workspace, or the fuzz
 /// targets' -- with every feature on, from its lock, offline, as `cargo`
 /// says it.
@@ -271,13 +319,35 @@ pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
 ///
 /// Cargo could not be asked, refused, or answered out of its form.
 pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadata, Error> {
+    answer(directory, project, cargo, "--all-features")
+}
+
+/// The members of the project in `directory`, from its lock, offline, as
+/// `cargo` says them without resolving its graph.
+///
+/// # Errors
+///
+/// Cargo could not be asked, refused, or answered out of its form.
+pub fn members(directory: &Path, project: &str, cargo: &Program) -> Result<Members, Error> {
+    answer(directory, project, cargo, "--no-deps")
+}
+
+/// What `cargo metadata` says of the project in `directory` asked with
+/// `asked` -- the graph with every feature on, or the members alone --
+/// from its lock, offline.
+fn answer<T: serde::de::DeserializeOwned>(
+    directory: &Path,
+    project: &str,
+    cargo: &Program,
+    asked: &str,
+) -> Result<T, Error> {
     let said = cargo
         .clone()
         .args([
             "metadata",
             "--format-version",
             "1",
-            "--all-features",
+            asked,
             "--locked",
             "--offline",
         ])
@@ -294,14 +364,9 @@ pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadat
                 .to_owned(),
         });
     }
-    read(&said.output).map_err(|unread| Error::Malformed {
+    serde_json::from_slice(&said.output).map_err(|unread| Error::Malformed {
         project: project.to_owned(),
-        fault: format!(
-            "{:?} error at line {}, column {}",
-            unread.classify(),
-            unread.line(),
-            unread.column()
-        ),
+        fault: Unparsed::of(&unread),
     })
 }
 
@@ -318,8 +383,9 @@ mod tests {
                 {"id": "a 1", "name": "a", "version": "1.0.0", "source": null,
                  "manifest_path": "/r/a/Cargo.toml", "license": "Apache-2.0", "edition": "2024",
                  "categories": ["cryptography"], "links": "a",
-                 "dependencies": [{"name": "b", "rename": "c", "features": ["f"], "kind": null},
-                                  {"name": "d"}],
+                 "dependencies": [{"name": "b", "rename": "c", "features": ["f"], "kind": "build",
+                                   "req": "^2", "optional": true, "target": "cfg(unix)"},
+                                  {"name": "d", "kind": null, "target": null}],
                  "features": {"g": ["c?/f"]}},
                 {"id": "b 2", "name": "b", "version": "2.0.0",
                  "source": "registry+https://github.com/rust-lang/crates.io-index",
@@ -360,7 +426,17 @@ mod tests {
         assert_eq!(declared[0].name, "b");
         assert_eq!(declared[0].rename.as_deref(), Some("c"));
         assert_eq!(declared[0].features, ["f"]);
+        assert_eq!(declared[0].req, "^2");
+        assert_eq!(declared[0].kind.as_deref(), Some("build"));
+        assert!(declared[0].optional);
+        assert_eq!(declared[0].target.as_deref(), Some("cfg(unix)"));
         assert!(declared[1].rename.is_none() && declared[1].features.is_empty());
+        assert!(
+            declared[1].req.is_empty()
+                && declared[1].kind.is_none()
+                && !declared[1].optional
+                && declared[1].target.is_none()
+        );
         assert_eq!(metadata.packages[0].features["g"], ["c?/f"]);
         assert!(
             metadata.packages[1].dependencies.is_empty()
@@ -428,6 +504,40 @@ mod tests {
         assert_eq!(
             kinds,
             [(true, false), (false, true), (false, false), (false, false)]
+        );
+    }
+
+    /// Verifies: REQ-CI-6091
+    /// Technique: partition -- Cargo's answer without a graph (`"resolve":
+    /// null`), its members listed in another order than its packages, and
+    /// an answer without the workspace's directory.
+    /// Oracle: Cargo's form of `--no-deps`'s answer, written by hand: the
+    /// members in `workspace_members`' order, the directory as said.
+    #[test]
+    fn the_members_alone_are_read_in_cargo_s_order_without_a_graph() {
+        let said = br#"{
+            "packages": [
+                {"id": "b 1", "name": "b", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/b/Cargo.toml"},
+                {"id": "a 1", "name": "a", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/a/Cargo.toml"}
+            ],
+            "workspace_members": ["a 1", "b 1"],
+            "workspace_root": "/r",
+            "resolve": null,
+            "version": 1
+        }"#;
+        let members = super::read_members(said).expect("its form");
+        assert_eq!(members.workspace_root, "/r");
+        let names: Vec<&str> = members
+            .members()
+            .map(|package| package.name.as_str())
+            .collect();
+        assert_eq!(names, ["a", "b"]);
+        let rootless = br#"{"packages": [], "workspace_members": [], "resolve": null}"#;
+        assert_eq!(
+            super::read_members(rootless).map_err(|error| error.is_data()),
+            Err(true)
         );
     }
 }

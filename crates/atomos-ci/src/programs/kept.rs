@@ -50,8 +50,11 @@ const _: () = assert!(KEPT_LINES >= (KEPT_TIERS * KEPT_RUNS + 10) * KEPT_PROGRAM
 /// time still runs now and then.
 pub const LEAST_NEED: f64 = 0.05;
 
-/// How many fields a line of a run has.
-const FIELDS: usize = 7;
+/// The columns of a line of a run, as the module says them: a line out of
+/// this form is no run, passed over.
+pub const RUN_FORM: atomos_tsv::Form<7> = atomos_tsv::Form::new([
+    "when", "tier", "commit", "seconds", "result", "cores", "key",
+]);
 
 /// How a history knows a program: its package, the build directory it was
 /// built in (the coverage build's apart from the plain one), its file's
@@ -204,16 +207,16 @@ pub struct Error {
 #[must_use]
 pub fn measured(text: &str, tier: &str) -> HashMap<String, Measured> {
     let mut known: HashMap<String, Measured> = HashMap::new();
-    for line in text.lines() {
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != FIELDS || fields[1] != tier || !matches!(fields[4], "ok" | "hung") {
+    for row in RUN_FORM.rows(text).filter_map(Result::ok) {
+        let [_, kept_tier, _, seconds, result, cores, key] = row.values;
+        if kept_tier != tier || !matches!(result, "ok" | "hung") {
             continue;
         }
-        let (Ok(seconds), Ok(cores)) = (fields[3].parse::<f64>(), fields[5].parse::<f64>()) else {
+        let (Ok(seconds), Ok(cores)) = (seconds.parse::<f64>(), cores.parse::<f64>()) else {
             continue;
         };
-        let runs = known.entry(fields[6].to_owned()).or_default();
-        let hung = fields[4] == "hung";
+        let runs = known.entry(key.to_owned()).or_default();
+        let hung = result == "hung";
         runs.timed.push(Timed { seconds, hung });
         if !hung {
             runs.passed.push((seconds, cores));
@@ -252,11 +255,10 @@ pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
     let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
     let mut kept = Vec::new();
     for line in every.iter().rev() {
-        let fields: Vec<&str> = line.split('\t').collect();
-        if fields.len() != FIELDS {
+        let Ok([_, tier, _, _, _, _, key]) = RUN_FORM.row(line) else {
             continue;
-        }
-        let count = seen.entry((fields[1], fields[6])).or_default();
+        };
+        let count = seen.entry((tier, key)).or_default();
         *count += 1;
         if *count <= runs {
             kept.push(*line);
@@ -431,7 +433,7 @@ mod tests {
         let left: Vec<String> = compacted(&text, 10, 2)
             .unwrap_or_default()
             .lines()
-            .map(|line| line.split('\t').next().unwrap_or_default().to_owned())
+            .map(|line| super::RUN_FORM.row(line).expect("a run")[0].to_owned())
             .collect();
         assert_eq!(left, words(&["6", "7", "8", "9", "10", "11"]));
     }

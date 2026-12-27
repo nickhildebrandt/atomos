@@ -559,3 +559,19 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-26: the trend and the captures in the CI's own state
+
+The controller is the CI's driver, and its state is the CI's own
+directory, never atomos's: `$XDG_STATE_HOME/atomos/` is the state of
+`atomos` itself, which keeps its journal key there and refuses a directory
+of any mode but `0700` (decision 0101), and the CI's histories left it for
+`$XDG_STATE_HOME/atomos-ci/` (roadmap M0.125). The trend and the private
+archive follow them: `$XDG_STATE_HOME/atomos-ci/hardware/<machine>/
+trend.jsonl` and `.../captures/`, in place of the `atomos/hardware/` the
+trend and the two tiers above name. The state directory is found by the
+one reading of the XDG base directories the driver and the product share
+(`atomos_syscall_process::xdg`: an absolute `XDG_STATE_HOME`, else
+`.local/state` in an absolute `HOME`, else refused), roadmap M0.296. A
+trend kept in the former place is not moved (no compatibility before 1.0,
+decision 0082).

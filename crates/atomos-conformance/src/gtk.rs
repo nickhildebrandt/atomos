@@ -39,6 +39,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_tsv::{Fields, Form, Refused};
 use proc_macro2::{Delimiter, Group, Ident, Spacing, Span, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
@@ -50,6 +51,10 @@ const ID: &str = "R6.5";
 
 /// The allow-list, from the repository's root.
 const LIST: &str = "ci/gtk-macros.tsv";
+
+/// The allow-list's form: each row a macro's name, as written after its
+/// crate's path, and why it is allowed.
+const MACROS: Form<2> = Form::new(["name", "why"]);
 
 /// Where the Rust files held to the list are: all of the repository's.
 const SOURCES: &[&str] = crate::RUST_SOURCES;
@@ -68,7 +73,8 @@ const CLOSURES: &[&str] = &["clone", "closure", "closure_local"];
 /// Python's own cases allowed.
 const FOUR: (&str, &str) = (
     LIST,
-    "# The cases' list.\nclone\tglib::clone!\nobject_subclass\t#[glib::object_subclass]\n\
+    "# The cases' list.\n# kind: data\n# columns:\tname\twhy\n\
+     clone\tglib::clone!\nobject_subclass\t#[glib::object_subclass]\n\
      Properties\t#[derive(glib::Properties)]\nCompositeTemplate\t#[derive(gtk::CompositeTemplate)]\n",
 );
 
@@ -158,6 +164,17 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tmacro\twhy\nclone\tglib::clone!\n",
+                ),
+                ("crates/atomos-a/src/case.rs", "fn f() {}"),
+            ],
+            links: &[],
+        },
+        Case {
             name: "no Rust file of the crates to read",
             files: &[FOUR, ("fuzz/targets/read.rs", "fn main() {}")],
             links: &[],
@@ -165,7 +182,10 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a row without a reason, and a row without a name",
             files: &[
-                (LIST, "clone\n\tglib::clone!\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tname\twhy\nclone\n\tglib::clone!\n",
+                ),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
             ],
             links: &[],
@@ -504,18 +524,21 @@ fn listed(tree: &Tree) -> Result<(BTreeSet<&str>, Vec<Finding>), Finding> {
     })?;
     let text = std::str::from_utf8(bytes)
         .map_err(|why| whole(format!("is no text the rule can read ({why})")))?;
+    MACROS
+        .declared(text)
+        .map_err(|undeclared| whole(atomos_error::said(&undeclared)))?;
     let mut allowed = BTreeSet::new();
     let mut findings = Vec::new();
-    for (index, row) in text.lines().enumerate() {
-        if row.trim().is_empty() || row.starts_with('#') {
-            continue;
-        }
-        match row.split_once('\t') {
-            Some((name, why)) if !name.is_empty() && !why.trim().is_empty() => {
+    for row in MACROS.rows(text) {
+        match row {
+            Ok(Fields {
+                values: [name, _why],
+                ..
+            }) => {
                 allowed.insert(name);
             }
-            _ => findings.push(Finding {
-                line: index + 1,
+            Err(Refused { line, .. }) => findings.push(Finding {
+                line,
                 ..whole("names no macro or gives no reason".to_owned())
             }),
         }
@@ -652,6 +675,7 @@ mod tests {
                  that the allow-list sees it"
             )
         };
+        let listed = |message: &str| vec![(LIST, 0, 0, message.to_owned())];
         vec![
             (
                 "a macro nobody allowed",
@@ -676,14 +700,14 @@ mod tests {
             ),
             (
                 "no list",
-                vec![(
-                    LIST,
-                    0,
-                    0,
+                listed(
                     "is no file of the tree, and every gtk-rs macro is held to it: restore the \
-                     allow-list"
-                        .to_owned(),
-                )],
+                     allow-list",
+                ),
+            ),
+            (
+                "a list whose header declares other columns",
+                listed("declares the columns `macro why`, where its reader reads `name why`"),
             ),
             (
                 "no Rust file of the crates to read",
@@ -697,8 +721,8 @@ mod tests {
             (
                 "a row without a reason, and a row without a name",
                 vec![
-                    (LIST, 1, 0, "names no macro or gives no reason".to_owned()),
-                    (LIST, 2, 0, "names no macro or gives no reason".to_owned()),
+                    (LIST, 3, 0, "names no macro or gives no reason".to_owned()),
+                    (LIST, 4, 0, "names no macro or gives no reason".to_owned()),
                 ],
             ),
             (
@@ -881,7 +905,8 @@ mod tests {
     #[test]
     fn the_list_s_rows_are_read_as_the_python_read_them() {
         let source: &[u8] = b"use glib::wrapper;\nglib::wrapper!();";
-        let list = "# a comment\n\n   \nwrapper\tthe public type\r\n#no\tskipped\n  \t  \n\
+        let list = "# kind: data\n# columns:\tname\twhy\n# a comment\n\n   \n\
+                    wrapper\tthe public type\r\n#no\tskipped\n  \t  \n\
                     \tno name\nno reason\t  \nno tab\n";
         let row = |line: usize| {
             (
@@ -899,11 +924,11 @@ mod tests {
             [
                 (
                     "ci/gtk-macros.tsv".to_owned(),
-                    7,
+                    9,
                     "names no macro or gives no reason".to_owned()
                 ),
-                row(8),
-                row(9),
+                row(10),
+                row(11),
                 (
                     "crates/atomos-a/src/lib.rs".to_owned(),
                     1,

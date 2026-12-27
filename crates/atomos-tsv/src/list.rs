@@ -13,49 +13,58 @@
 //! [`WHOLE`] for the whole of its subject (CONTRIBUTING §7, archreview-r29
 //! R29-9: a row whose lines were left out read as the whole file).
 
-use super::declaration::{Column, DEBT_KEYS, Declaration, WHY};
+use crate::Undeclared;
+use crate::declaration::{self, Column, DEBT_KEYS, Declaration, WHY};
 
 /// A row of a list, as its declaration reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Row {
+pub struct Row {
     /// Its line in the list, from one.
-    pub(crate) line: usize,
+    pub line: usize,
     /// What it is about: its named columns but the reason, a tab between.
-    pub(crate) subject: String,
+    pub subject: String,
     /// Its first column, whose crate its figure counts to.
-    pub(crate) first: String,
+    pub first: String,
     /// Its reason, where its list has one.
-    pub(crate) why: String,
+    pub why: String,
     /// Its figure, where its list declares one: the unit and the number.
-    pub(crate) figure: Option<(String, u64)>,
+    pub figure: Option<(String, u64)>,
     /// Its last day, as written.
-    pub(crate) until: Option<String>,
+    pub until: Option<String>,
     /// The roadmap row whose work ends it, as written.
-    pub(crate) ended_by: Option<String>,
+    pub ended_by: Option<String>,
     /// The owner's grant it cites, as written.
-    pub(crate) granted: Option<String>,
+    pub granted: Option<String>,
     /// The list's optional `[key:]` columns it has, as written, in order:
     /// what narrows what it is about, as `lines: 3-9` does a file.
-    pub(crate) keyed: Vec<String>,
+    pub keyed: Vec<String>,
     /// Whether it says [`WHOLE`] where its keyed columns stand: its scope
     /// is the whole of its subject.
-    pub(crate) whole: bool,
+    pub whole: bool,
 }
 
 /// The word a row of a list that declares `# whole:` writes for its scope
 /// where it excepts the whole of its subject.
-pub(crate) const WHOLE: &str = "whole";
+pub const WHOLE: &str = "whole";
 
 impl Row {
     /// Whether the row says it is a debt.
-    pub(crate) fn is_debt(&self) -> bool {
+    #[must_use]
+    pub fn is_debt(&self) -> bool {
         self.until.is_some() || self.ended_by.is_some()
+    }
+
+    /// Its named columns but the reason, each as written, in their order:
+    /// what [`Row::subject`] holds, a column at a time.
+    #[must_use = "the named columns are what the row is about"]
+    pub fn named(&self) -> std::str::Split<'_, char> {
+        self.subject.split('\t')
     }
 }
 
 /// What makes a line no row of its list, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Misread {
+pub enum Misread {
     /// Two tabs in a row, or one at an end.
     #[error("has an empty column: separate its columns by one tab each")]
     EmptyColumn,
@@ -94,10 +103,43 @@ fn looks_keyed<'a>(column: &str, keys: &[&'a str]) -> Option<&'a str> {
     keys.iter().copied().find(|known| *known == key)
 }
 
+/// The declaration of the list `text`, held to the columns its reader
+/// reads, `columns`, each as `# columns:` writes it -- a name, `#<unit>`, or
+/// `[<key>:]` -- in their order: what a reader of a list whose rows may
+/// carry a keyed column, a figure, or a debt's or a grant's columns reads
+/// its rows by ([`rows`]), as a [`crate::Form`] is held to a list of named
+/// columns alone.
+///
+/// # Errors
+///
+/// [`Undeclared`]: the header is no declaration, or declares other
+/// columns.
+pub fn declaration(text: &str, columns: &[&str]) -> Result<Declaration, Undeclared> {
+    let declaration = declaration::declared(text, true).map_err(Undeclared::Malformed)?;
+    let declared: Vec<String> = declaration
+        .columns
+        .iter()
+        .map(|column| match column {
+            Column::Named(name) => name.clone(),
+            Column::Figure(unit) => format!("#{unit}"),
+            Column::Keyed(key) => format!("[{key}:]"),
+        })
+        .collect();
+    if declared.iter().eq(columns.iter()) {
+        Ok(declaration)
+    } else {
+        Err(Undeclared::Other {
+            declared: declared.join(" "),
+            read: columns.join(" "),
+        })
+    }
+}
+
 /// The rows of the list `text` holds, read against `declaration`; and,
 /// apart, each row that is not what the declaration says, by its line, with
 /// why.
-pub(crate) fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<(usize, Misread)>) {
+#[must_use]
+pub fn rows(text: &str, declaration: &Declaration) -> (Vec<Row>, Vec<(usize, Misread)>) {
     let mut rows = Vec::new();
     let mut wrong = Vec::new();
     let mut keys: Vec<&str> = DEBT_KEYS.to_vec();
@@ -252,8 +294,9 @@ fn debt(columns: &[&str], mut at: usize, row: &mut Row) -> Result<usize, Misread
 
 #[cfg(test)]
 mod tests {
-    use super::super::declaration::declared;
-    use super::{Row, rows};
+    use super::{Row, declaration, rows};
+    use crate::Undeclared;
+    use crate::declaration::{Malformed, declared};
 
     fn read(columns: &str, text: &str) -> (Vec<Row>, Vec<String>) {
         let declaration =
@@ -423,5 +466,65 @@ mod tests {
             (rows[0].subject.as_str(), rows[0].first.as_str()),
             ("atomos-a\tthe literal", "atomos-a")
         );
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over a list's header
+    /// against the columns its reader reads -- the same, a keyed column
+    /// and a figure as written, other names, another order, a key the
+    /// reader does not read, no declaration. Oracle: specification
+    /// (CONTRIBUTING §10's `# columns:` grammar: a name, `#<unit>`,
+    /// `[<key>:]`).
+    #[test]
+    fn a_list_s_header_declares_the_columns_its_reader_reads() {
+        let header = |columns: &str| format!("# kind: exceptions\n# columns:\t{columns}\n");
+        let read = ["path", "[lines:]", "#lines", "why"];
+        assert_eq!(
+            declaration(&header("path\t[lines:]\t#lines\twhy"), &read),
+            Ok(declared(&header("path\t[lines:]\t#lines\twhy"), true).expect("declared"))
+        );
+        for (columns, said) in [
+            ("file\t[lines:]\t#lines\twhy", "file [lines:] #lines why"),
+            ("path\t#lines\t[lines:]\twhy", "path #lines [lines:] why"),
+            ("path\t[sites:]\t#lines\twhy", "path [sites:] #lines why"),
+            ("path\t#lines\twhy", "path #lines why"),
+        ] {
+            assert_eq!(
+                declaration(&header(columns), &read),
+                Err(Undeclared::Other {
+                    declared: said.to_owned(),
+                    read: "path [lines:] #lines why".to_owned()
+                })
+            );
+        }
+        let undeclared = declaration("a.rs\t3\twhy\n", &read).expect_err("no header");
+        assert_eq!(
+            undeclared,
+            Undeclared::Malformed(vec![(0, Malformed::NoKind), (0, Malformed::NoColumns)])
+        );
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over a row's named
+    /// columns -- one, two with a keyed column and a debt between, three
+    /// beside a figure. Oracle: specification (a row's named columns are
+    /// the declared names but `why`, in their order, each as written).
+    #[test]
+    fn a_row_s_named_columns_are_its_declared_names_in_their_order() {
+        for (columns, text, named) in [
+            ("path\twhy", "a.rs\tthe claim\n", vec!["a.rs"]),
+            (
+                "kind\t[varies:]\tname\twhy",
+                "crate\tvaries: timing\tatomos-a\tuntil: 2027-01-31\trow: M0.8\tthe claim\n",
+                vec!["crate", "atomos-a"],
+            ),
+            (
+                "crate\t#lines\ttest\tthe literal\twhy",
+                "atomos-a\t3\ttests/a.rs\tTIMEOUT\tthe claim\n",
+                vec!["atomos-a", "tests/a.rs", "TIMEOUT"],
+            ),
+        ] {
+            let (rows, wrong) = read(columns, text);
+            assert_eq!(wrong, Vec::<String>::new(), "{text:?}");
+            assert_eq!(rows[0].named().collect::<Vec<_>>(), named, "{text:?}");
+        }
     }
 }

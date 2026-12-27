@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_crc::fnv;
+
 /// [`workspace`](super::workspace) in the directory `under`.
 ///
 /// # Panics
@@ -242,14 +244,12 @@ pub(super) fn named_for(checkout: &str, caller: &str, program: &str, test: &str)
 }
 
 /// FNV-1a over `parts`, a NUL after each, which none holds: an identity
-/// told apart by its parts, never by where one ends.
+/// told apart by its parts, never by where one ends. The workspace's one
+/// FNV-1a, atomos-crc's.
 fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
-    parts
-        .iter()
-        .flat_map(|part| part.bytes().chain([0]))
-        .fold(0xcbf2_9ce4_8422_2325_u64, |carried, byte| {
-            (carried ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+    parts.iter().fold(fnv::START, |carried, part| {
+        fnv::hash(&[0], fnv::hash(part.as_bytes(), carried))
+    })
 }
 
 /// A test's directory, taken away when the test passes and kept when it

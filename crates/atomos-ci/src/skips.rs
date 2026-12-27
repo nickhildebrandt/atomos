@@ -36,44 +36,54 @@ pub struct Unreadable {
     pub wrong: Vec<String>,
 }
 
+/// The columns the list declares: a row's pattern and why; a debt's or a
+/// grant's columns, which a row of a list of exceptions may have, stand
+/// undeclared before its why ([`atomos_tsv::list`]).
+const COLUMNS: [&str; 2] = ["reason", "why"];
+
 impl Allowed {
     /// The list `text` holds: every row but a comment (`#`) and a blank
     /// line.
     ///
     /// # Errors
     ///
-    /// A row without a tab and why after it, and a row whose pattern an
-    /// earlier row has: each named by its line.
+    /// A header that does not declare the list's columns; a row out of its
+    /// form -- a pattern, a debt's or a grant's columns where it has them,
+    /// and why, a tab between two -- and a row whose pattern an earlier row
+    /// has: each named by its line.
     pub fn read(text: &str) -> Result<Self, Unreadable> {
+        let declaration =
+            atomos_tsv::list::declaration(text, &COLUMNS).map_err(|undeclared| Unreadable {
+                wrong: vec![atomos_error::said(&undeclared)],
+            })?;
+        let (read, misread) = atomos_tsv::list::rows(text, &declaration);
+        let mut wrong: Vec<(usize, String)> = misread
+            .into_iter()
+            .map(|(line, why)| (line, format!("line {line} {why}")))
+            .collect();
         let mut rows: Vec<(String, String)> = Vec::new();
         let mut lines: Vec<usize> = Vec::new();
-        let mut wrong = Vec::new();
-        for (index, line) in text.lines().enumerate() {
-            let number = index + 1;
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let Some((pattern, why)) = line
-                .split_once('\t')
-                .filter(|(pattern, why)| !pattern.is_empty() && !why.trim().is_empty())
-            else {
-                wrong.push(format!("line {number} allows a skip and says not why"));
-                continue;
-            };
-            if let Some(first) = rows.iter().position(|(seen, _)| seen == pattern) {
-                wrong.push(format!(
-                    "line {number} is the row of line {} again",
-                    lines[first]
+        for row in read {
+            if let Some(first) = rows.iter().position(|(seen, _)| *seen == row.subject) {
+                wrong.push((
+                    row.line,
+                    format!(
+                        "line {} is the row of line {} again",
+                        row.line, lines[first]
+                    ),
                 ));
                 continue;
             }
-            rows.push((pattern.to_owned(), why.to_owned()));
-            lines.push(number);
+            rows.push((row.subject, row.why));
+            lines.push(row.line);
         }
+        wrong.sort_by_key(|(line, _)| *line);
         if wrong.is_empty() {
             Ok(Self { rows })
         } else {
-            Err(Unreadable { wrong })
+            Err(Unreadable {
+                wrong: wrong.into_iter().map(|(_, why)| why).collect(),
+            })
         }
     }
 
@@ -258,35 +268,60 @@ mod tests {
     use super::{Allowed, Judged, LIST, judged, matches};
     use crate::run::Outcome;
 
+    /// The list's header, which declares its columns: a debt's and a
+    /// grant's stand undeclared before a row's why.
+    const HEADER: &str = "# kind: exceptions\n# columns:\treason\twhy\n";
+
     /// Verifies: REQ-CI-25. Technique: partition. Oracle: specification.
     /// §10: a skip is allowed only by a row of the list, which says why -- a
     /// comment, a blank, a row, a row without why, a row without a tab, a row
     /// twice.
     #[test]
     fn a_list_is_read_with_every_row_that_says_why_and_refused_with_one_that_does_not() {
-        let allowed = Allowed::read("# the list\n\nthe tool: * is down\tanother's service\n")
-            .expect("a list");
+        let allowed = Allowed::read(&format!(
+            "# the list\n{HEADER}\nthe tool: * is down\tanother's service\n"
+        ))
+        .expect("a list");
         assert_eq!(
             allowed.why("the tool: the mirror is down"),
             Some("another's service")
         );
         assert_eq!(allowed.why("the tool: the mirror is slow"), None);
         assert_eq!(
-            Allowed::read("a\t \nb\n\tno pattern\nc\twhy\nc\twhy again\n")
-                .map_err(|error| error.wrong),
+            Allowed::read(&format!(
+                "{HEADER}a\t \nb\n\tno pattern\nc\twhy\nc\twhy again\n"
+            ))
+            .map_err(|error| error.wrong),
             Err(vec![
-                "line 1 allows a skip and says not why".to_owned(),
-                "line 2 allows a skip and says not why".to_owned(),
-                "line 3 allows a skip and says not why".to_owned(),
-                "line 5 is the row of line 4 again".to_owned(),
+                "line 3 has an empty column: separate its columns by one tab each".to_owned(),
+                "line 4 has no column `why`, which its list declares: write it, a tab before it"
+                    .to_owned(),
+                "line 5 has an empty column: separate its columns by one tab each".to_owned(),
+                "line 7 is the row of line 6 again".to_owned(),
             ])
         );
-        let refused = Allowed::read("a\n").expect_err("refused");
+        let refused = Allowed::read(&format!("{HEADER}a\n")).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "ci/skips-allowed.tsv is no list a skip is judged by: line 1 allows a skip and says not why"
+            "ci/skips-allowed.tsv is no list a skip is judged by: line 3 has no column `why`, \
+             which its list declares: write it, a tab before it"
         );
-        assert_eq!(Allowed::read(""), Ok(Allowed::default()));
+        // A debt's columns stand before the row's why, which is said alone.
+        let owed = Allowed::read(&format!(
+            "{HEADER}a *\tuntil: 2027-01-31\trow: M0.165\tanother's service\n"
+        ))
+        .expect("a list");
+        assert_eq!(owed.why("a b"), Some("another's service"));
+        assert_eq!(Allowed::read(HEADER), Ok(Allowed::default()));
+        // A list whose header declares other columns than its rows'.
+        assert_eq!(
+            Allowed::read("# kind: exceptions\n# columns:\tpattern\twhy\na\twhy\n")
+                .map_err(|error| error.wrong),
+            Err(vec![
+                "declares the columns `pattern why`, where its reader reads `reason why`"
+                    .to_owned()
+            ])
+        );
     }
 
     /// Verifies: REQ-CI-25. Technique: partition, boundary. Oracle:
@@ -344,7 +379,7 @@ mod tests {
     /// strictness.
     #[test]
     fn a_job_s_skips_are_judged_by_the_list_and_by_strictness() {
-        let allowed = Allowed::read("allowed *\tby design\n").expect("a list");
+        let allowed = Allowed::read(&format!("{HEADER}allowed *\tby design\n")).expect("a list");
         let reasons = |words: &[&str]| {
             words
                 .iter()

@@ -348,15 +348,25 @@ mod tests {
     /// code, its dependency and its file listed with `rows`.
     fn repository(root: &Path, rows: &str) {
         git(root, &["init", "-q"]);
-        staged(root, CRATES, "openssl\tpolicy\tOpenSSL\n");
+        staged(
+            root,
+            CRATES,
+            &format!("{CRATES_HEADER}openssl\tpolicy\tOpenSSL\n"),
+        );
         staged(root, DEPENDENTS, rows);
         staged(root, EXCEPTIONS, "Self::Ex7 => \"EX-7\",\n");
         staged(root, "crates/atomos-x/src/lib.rs", "use openssl::sha;\n");
         std::fs::create_dir_all(root.join("fuzz")).expect("made");
     }
 
-    /// The two rows that admit what `atomos-x` does, each a debt.
-    const ROWS: &str = "# the rows\ndependency\tatomos-x/openssl\tnormal\tphase 2, item 4\t\
+    /// The header of `ci/cryptography-crates.tsv`, which declares its
+    /// columns.
+    const CRATES_HEADER: &str = "# kind: data\n# columns:\tcrate\tkind\twhy\n";
+
+    /// The two rows that admit what `atomos-x` does, each a debt, under the
+    /// header of `ci/cryptography-dependents.tsv`.
+    const ROWS: &str = "# the rows\n# kind: data\n# columns:\tkind\tsubject\tscope\tends\twhy\n\
+                        dependency\tatomos-x/openssl\tnormal\tphase 2, item 4\t\
                         until: 2027-03-01\trow: M4.114\twhy\n\
                         file\tcrates/atomos-x/src/lib.rs\tcode\tphase 2, item 4\t\
                         until: 2027-03-01\trow: M4.114\twhy\n";
@@ -405,7 +415,7 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "  FAIL  ci/cryptography-dependents.tsv:3: crates/atomos-x/src/lib.rs admits a \
+                "  FAIL  ci/cryptography-dependents.tsv:5: crates/atomos-x/src/lib.rs admits a \
                  breach of the one cryptography crate, which phase 2, item 4 ends: it is a debt -- \
                  write `until: <YYYY-MM-DD>` and `row: M<milestone>.<item>`, the roadmap row that \
                  ends it, before its why (\u{a7}10, C-LISTS-1)",
@@ -508,7 +518,11 @@ mod tests {
             failed(&Program::new(&program))
                 .starts_with("the cryptography dependents: the index could not be read: "),
         );
-        staged(&root, CRATES, "openssl\tpolicy\tOpenSSL\n");
+        staged(
+            &root,
+            CRATES,
+            &format!("{CRATES_HEADER}openssl\tpolicy\tOpenSSL\n"),
+        );
         git(
             &root,
             &[

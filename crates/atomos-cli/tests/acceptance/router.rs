@@ -211,7 +211,11 @@ pub(crate) fn the_world(world_at: &Path, router: &Path) -> machine::Machine {
         ("claims", handed(world_at, "claims", String::new())),
         (
             "networks",
-            handed(world_at, "networks", wire::networks(&config)),
+            handed(
+                world_at,
+                "networks",
+                wire::networks(&config).expect("the networks written"),
+            ),
         ),
         ("world", world),
         (

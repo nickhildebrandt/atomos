@@ -35,8 +35,10 @@ atomos-cache = { workspace = true }
 # one speaks, under a certificate of its own.
 atomos-cryptography = { workspace = true }
 # An error reported or made text is said whole, every cause under it (§5d
-# rule 39): the fetcher's words for a transfer that went wrong.
-atomos-error = { workspace = true }
+# rule 39): the fetcher's words for a transfer that went wrong; and a
+# registry's document that does not parse said by the kind of its fault, in
+# the one wording (feature `serde_json`, roadmap M0.296).
+atomos-error = { features = ["serde_json"], workspace = true }
 # The one place in the project with network load (§14): HTTP over the one
 # HTTPS client, OpenSSL with the machine's own trust store and no bundled
 # list of roots (Q-237). A vendored bundle is a second trust store that ages

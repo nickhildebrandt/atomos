@@ -11,8 +11,15 @@
 //! the function is in a leaf that depends on nothing (decision 0200). Every
 //! caller names it here, as `atomos_error::said`: a crate does not hand on
 //! another workspace crate's item (§5d rule 11).
+//!
+//! A JSON document that does not parse is said the one way too, by the
+//! kind of its fault (`json::fault`), behind the feature `serde_json`,
+//! which the crates that read JSON ask for.
 
 #![forbid(unsafe_code)]
+
+#[cfg(feature = "serde_json")]
+pub mod json;
 
 /// An error and every cause under it, as one line: for the places an error
 /// stops being an error and becomes text -- a line for the journal, a

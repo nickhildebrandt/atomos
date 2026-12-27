@@ -18,7 +18,7 @@
 
 use jiff::civil::Date;
 
-use super::{Misread, day, revision, rows};
+use super::{Misread, day, line, revision, rows};
 use crate::continuous::{is_input_name, is_name};
 
 /// The table's path in the repository.
@@ -69,26 +69,42 @@ impl Crash {
     }
 
     /// The row as a line of the table, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
-        format!(
-            "{}\t{}\t{}\t{}\t{}\n",
-            self.target, self.input, self.seen, self.revision, self.says
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a column no row may hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
+        line(
+            &CRASHES_FORM,
+            [
+                &self.target,
+                &self.input,
+                &self.seen.to_string(),
+                &self.revision,
+                &self.says,
+            ],
         )
     }
 }
 
+/// The columns of a row, as [`HEADER`] declares them.
+const CRASHES_FORM: atomos_tsv::Form<5> =
+    atomos_tsv::Form::new(["target", "input", "seen", "revision", "says"]);
+
 /// The table `rows` make: its header, then each row, in order of target
 /// and input.
-#[must_use]
-pub fn write(rows: &[Crash]) -> String {
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a row's column no row may hold.
+pub fn write(rows: &[Crash]) -> Result<String, atomos_tsv::Unwritable> {
     let mut sorted = rows.to_vec();
     sorted.sort();
     let mut text = HEADER.to_owned();
     for row in &sorted {
-        text.push_str(&row.line());
+        text.push_str(&row.line()?);
     }
-    text
+    Ok(text)
 }
 
 /// The rows the table `text` holds.
@@ -100,7 +116,7 @@ pub fn write(rows: &[Crash]) -> String {
 /// a day or a revision out of its form.
 pub fn read(text: &str) -> Result<Vec<Crash>, Misread> {
     let mut crashes = Vec::new();
-    for (line, [target, input, seen, run, says]) in rows::<5>(text)? {
+    for (line, [target, input, seen, run, says]) in rows(&CRASHES_FORM, text)? {
         if !is_name(target) || !is_input(target, input) {
             return Err(Misread {
                 line,
@@ -153,12 +169,16 @@ mod tests {
     #[test]
     fn the_table_reads_as_its_rows_and_names_each_input_s_file() {
         let rows = vec![crash("relay_push", "b"), crash("edit", "171632ed0d035c99")];
-        let text = write(&rows);
+        let text = write(&rows).expect("written");
         assert!(text.starts_with(HEADER));
         let read = read(&text).expect("read");
         assert_eq!(read[0], rows[1]);
         assert_eq!(read[1], rows[0]);
         assert_eq!(read[0].name(), "171632ed0d035c99");
+        // A row no line may hold is refused, never written.
+        let mut silent = crash("edit", "a1");
+        silent.says = String::new();
+        assert_eq!(write(&[silent]), Err(atomos_tsv::Unwritable::Empty("says")));
     }
 
     /// Partition of the inputs: a crash's or a corpus's file of its

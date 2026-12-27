@@ -10,8 +10,10 @@
 //! row of the file changing. So no release is signed until the release set
 //! is a root of that file. The precondition is read positively, from the
 //! commit to be signed: its `resolved-features.tsv` holds a row of the root
-//! [`ROOT`]. Where the commit holds no such file, or no such row, the
-//! signature is held, and the refusal says why.
+//! [`ROOT`]. Where the commit holds no such file, one its reader refuses,
+//! or no such row, the signature is held, and the refusal says why -- an
+//! unread file with the reader's refusal as its cause, never as a missing
+//! root.
 
 use std::path::Path;
 
@@ -42,15 +44,31 @@ pub enum Held {
         /// The commit.
         commit: String,
     },
+    /// The file is out of its form: whether it records the root is not
+    /// known, and nothing is signed until it is read.
+    #[error(
+        "{FEATURES} at {commit} cannot be read, so whether it records the root `{ROOT}` is not known, and no release is signed until it is"
+    )]
+    Unread {
+        /// The commit.
+        commit: String,
+        /// The file's reader's refusal.
+        #[source]
+        source: atomos_cargo::Error,
+    },
 }
 
 /// Whether the generator's file `text` records the release set as a root:
-/// a row, not a comment, whose first field is [`ROOT`].
-#[must_use]
-pub fn rooted(text: &str) -> bool {
-    text.lines()
-        .filter(|line| !line.starts_with('#'))
-        .any(|line| line.split('\t').next() == Some(ROOT))
+/// a root's row whose root is [`ROOT`], as the file's one reader reads it
+/// ([`atomos_cargo::resolved::read`]).
+///
+/// # Errors
+///
+/// The reader's refusal of a file out of its form, which says nothing of
+/// its roots.
+pub fn rooted(text: &str) -> Result<bool, atomos_cargo::Error> {
+    atomos_cargo::resolved::read(text)
+        .map(|resolved| resolved.roots.iter().any(|(root, _)| root == ROOT))
 }
 
 /// Whether `commit`, of the repository at `root`, may be signed.
@@ -64,7 +82,11 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
             commit: commit.to_owned(),
         });
     };
-    if rooted(&String::from_utf8_lossy(&text)) {
+    let rooted = rooted(&String::from_utf8_lossy(&text)).map_err(|source| Held::Unread {
+        commit: commit.to_owned(),
+        source,
+    })?;
+    if rooted {
         Ok(())
     } else {
         Err(Held::NoRoot {
@@ -75,18 +97,108 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
 
 #[cfg(test)]
 mod tests {
-    use super::rooted;
+    use std::path::Path;
+
+    use super::{FEATURES, Held, rooted, signable};
+
+    /// The inputs line every file the generator writes begins its rows
+    /// with.
+    const INPUTS: &str = "inputs\t0123456789abcdef\n";
 
     #[test]
     fn the_release_set_is_a_root_where_a_row_s_first_field_names_it() {
-        // Partition: a row of the root, of another root, a comment, nothing.
-        assert!(rooted(
-            "# release\tcomment\ninputs\tabc\nrelease\tserde 1.0.0\tstd\n"
+        // Partition: a row of the root, of another root, a comment.
+        assert_eq!(
+            rooted(&format!(
+                "# release\tcomment\n{INPUTS}release\tserde 1.0.0\tstd\n"
+            )),
+            Ok(true)
+        );
+        assert_eq!(
+            rooted(&format!("{INPUTS}workspace\tserde 1.0.0\tstd\n")),
+            Ok(false)
+        );
+        assert_eq!(
+            rooted(&format!("{INPUTS}# release\tserde 1.0.0\tstd\n")),
+            Ok(false)
+        );
+        assert_eq!(
+            rooted(&format!("{INPUTS}releases\tserde 1.0.0\tstd\n")),
+            Ok(false)
+        );
+        assert_eq!(rooted(INPUTS), Ok(false));
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (an inputs line out of
+    /// its form beside a row of the root, a file of no inputs line).
+    /// Oracle: specification (a file its one reader refuses says nothing
+    /// of its roots: the refusal, never a missing root).
+    #[test]
+    fn a_file_its_reader_refuses_is_said_apart_from_a_missing_root() {
+        let refused = rooted("inputs\tabc\nrelease\tserde 1.0.0\tstd\n").expect_err("refused");
+        assert_eq!(refused.line, 1);
+        assert!(rooted("").is_err());
+    }
+
+    /// `arguments` asked of Git in `root`, which must answer.
+    fn git(root: &Path, arguments: &[&str]) {
+        let said = atomos_testkit::run::Run::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .env("GIT_AUTHOR_NAME", "a")
+            .env("GIT_AUTHOR_EMAIL", "a@example.invalid")
+            .env("GIT_COMMITTER_NAME", "a")
+            .env("GIT_COMMITTER_EMAIL", "a@example.invalid")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(said.status.success(), "{arguments:?}: {said:?}");
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over the commit's file
+    /// (none, out of its form, without the root, with it). Oracle:
+    /// specification (each held for its own reason, the reader's refusal
+    /// said as the cause of an unread file).
+    #[test]
+    fn a_commit_is_held_for_no_file_an_unread_file_or_no_root() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        let committed = |text: Option<&str>| {
+            let path = root.join(FEATURES);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(root.join("a"), format!("{text:?}")).expect("written");
+            if let Some(text) = text {
+                std::fs::write(&path, text).expect("written");
+            }
+            git(root, &["add", "-A"]);
+            git(root, &["commit", "-q", "-m", "a"]);
+            "HEAD"
+        };
+        assert!(matches!(
+            signable(root, committed(None)),
+            Err(Held::NoFile { .. })
         ));
-        assert!(!rooted("inputs\tabc\nworkspace\tserde 1.0.0\tstd\n"));
-        assert!(!rooted("# release\tserde 1.0.0\tstd\n"));
-        assert!(!rooted("releases\tserde 1.0.0\tstd\n"));
-        assert!(!rooted(""));
+        let unread = signable(root, committed(Some("inputs\tabc\n"))).expect_err("unread");
+        assert!(matches!(unread, Held::Unread { .. }), "{unread:?}");
+        let said = atomos_error::said(&unread);
+        assert!(
+            said.contains("cannot be read") && said.contains("line 1, \"inputs\\tabc\""),
+            "{said}"
+        );
+        assert!(matches!(
+            signable(root, committed(Some(INPUTS))),
+            Err(Held::NoRoot { .. })
+        ));
+        assert_eq!(
+            signable(
+                root,
+                committed(Some(&format!("{INPUTS}release\tserde 1.0.0\tstd\n")))
+            ),
+            Ok(())
+        );
     }
 
     /// The form engineepoch's generator writes (its
@@ -112,12 +224,16 @@ atomos-manual-build\tserde 1.0.228\tderive,std
         // Oracle: the generator's form; the release root is what 05-releaseroot
         // adds. A crate named like the root, the roots of today and the
         // comments mentioning releases are no release row.
-        assert!(!rooted(GENERATED));
-        assert!(!rooted(&format!(
-            "{GENERATED}workspace\trelease 1.0.0\t-\n"
-        )));
-        assert!(rooted(&format!(
-            "{GENERATED}release\tatomos-cli 0.1.0\t-\n"
-        )));
+        assert_eq!(rooted(GENERATED), Ok(false));
+        assert_eq!(
+            rooted(&format!(
+                "{GENERATED}atomos-manual-build\trelease 1.0.0\t-\n"
+            )),
+            Ok(false)
+        );
+        assert_eq!(
+            rooted(&format!("{GENERATED}release\tatomos-cli 0.1.0\t-\n")),
+            Ok(true)
+        );
     }
 }
