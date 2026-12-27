@@ -396,9 +396,10 @@ fn holds_its_series_feature_set(port: u16, root: &Path) {
     );
 }
 
-/// The test program of the testkit's target `target`, built for the host
-/// by cargo beneath `at` and not run: its bytes, to be handed to a machine.
-fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
+/// The test program of the target `target` of the crate `package`, built
+/// for the host by cargo beneath `at` and not run: its bytes, to be handed
+/// to a machine.
+pub(crate) fn a_crate_s_tests(at: &Path, package: &str, target: &str) -> Vec<u8> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let out = atomos_testkit::run::command(cargo)
         .args([
@@ -406,13 +407,13 @@ fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
             "--locked",
             "--offline",
             "--package",
-            "atomos-testkit",
+            package,
             "--test",
             target,
             "--no-run",
             "--message-format=json",
         ])
-        .env("CARGO_TARGET_DIR", at.join("testkit-tests"))
+        .env("CARGO_TARGET_DIR", at.join(format!("{package}-tests")))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .expect("cargo runs");
@@ -452,7 +453,7 @@ const OPENZFS_ASKED: &str = "openzfs_answers_as_recorded_where_a_dataset_is_hand
 /// the root the calls are made below is encrypted too, which the test names
 /// at the line the recording says `off` at, and fails.
 pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
-    let tests = the_testkit_s_tests(at, "zfs_answers");
+    let tests = a_crate_s_tests(at, "atomos-testkit", "zfs_answers");
     // The calls ended by coreutils' `timeout` on the machine, a scenario's
     // bound: a call that hangs fails the test there, never the tier's.
     let limit = Timeout::Scenario.duration().as_secs();
@@ -703,7 +704,7 @@ const LOAD_SECONDS: &str = "ATOMOS_OPENZFS_DEFECTS_FOR";
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn openzfs_defects_measured(at: &Path) {
-    let program = the_testkit_s_tests(at, "openzfs_defects");
+    let program = a_crate_s_tests(at, "atomos-testkit", "openzfs_defects");
     let seconds: u64 = std::env::var(LOAD_SECONDS)
         .ok()
         .and_then(|seconds| seconds.parse().ok())

@@ -23,6 +23,7 @@ pub(crate) mod disclosure;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
 pub(crate) mod help;
+pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;
 pub(crate) mod kept;
 pub(crate) mod kiosk;

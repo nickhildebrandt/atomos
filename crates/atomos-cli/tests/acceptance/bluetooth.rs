@@ -716,32 +716,48 @@ fn not_bondable(port: u16, root: &Path) {
     );
 }
 
-/// A session's PipeWire as `ada` starts it, WirePlumber told to hold
-/// Bluetooth whatever seat the session is on -- an SSH session is on none
-/// --, and the first controller's service UUIDs read until PipeWire's
-/// endpoints are among them: A2DP's source (`110a`) and sink (`110b`), and
-/// HFP's audio gateway (`111f`).
-const PIPEWIRE: &str = "\
-mkdir -p ~/.config/wireplumber/wireplumber.conf.d
-printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
-  > ~/.config/wireplumber/wireplumber.conf.d/80-atomos-test.conf
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user start pipewire.socket pipewire.service wireplumber.service 2>&1
+/// The first controller's service UUIDs read until PipeWire's endpoints
+/// are among them -- A2DP's source (`110a`) and sink (`110b`), and HFP's
+/// audio gateway (`111f`) --, then said on a line `uuids:`: the one poll
+/// of them every script here shares, whoever hosts PipeWire's endpoints.
+pub(crate) const ENDPOINTS_AWAITED: &str = "\
 for _ in $(seq 120); do
   uuids=$(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
   case \"$uuids\" in *0000110a-*) case \"$uuids\" in *0000110b-*) case \"$uuids\" in *0000111f-*) break ;; esac ;; esac ;; esac
   sleep 0.5
 done
 echo uuids: $uuids
+";
+
+/// A session's PipeWire as `ada` starts it, WirePlumber told to hold
+/// Bluetooth whatever seat the session is on -- an SSH session is on none
+/// --; then [`ENDPOINTS_AWAITED`], and [`PIPEWIRE_SAID`].
+const PIPEWIRE: &str = "\
+mkdir -p ~/.config/wireplumber/wireplumber.conf.d
+printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
+  > ~/.config/wireplumber/wireplumber.conf.d/80-atomos-test.conf
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+systemctl --user start pipewire.socket pipewire.service wireplumber.service 2>&1
+";
+
+/// The sound services' states and their journal, once PipeWire's
+/// endpoints are awaited.
+const PIPEWIRE_SAID: &str = "\
 echo pipewire: $(systemctl --user show -P ActiveState pipewire.service)
 echo wireplumber: $(systemctl --user show -P ActiveState wireplumber.service)
 journalctl --user -b --no-pager -o short-monotonic -u wireplumber.service -u pipewire.service | tail -n 60
 ";
 
 /// PipeWire's media endpoints held by the confined `bluetoothd`, once a
-/// session's PipeWire runs: what [`PIPEWIRE`] says, as `ada` by `key`.
+/// session's PipeWire runs: what [`PIPEWIRE`], [`ENDPOINTS_AWAITED`] and
+/// [`PIPEWIRE_SAID`] say, as `ada` by `key`.
 pub(crate) fn pipewire_s_endpoints_held(port: u16, key: &Path) {
-    let (_, said) = super::login::logged_in_as("ada", port, key, PIPEWIRE);
+    let (_, said) = super::login::logged_in_as(
+        "ada",
+        port,
+        key,
+        &format!("{PIPEWIRE}{ENDPOINTS_AWAITED}{PIPEWIRE_SAID}"),
+    );
     println!("{said}");
     let uuids = words_after(&said, "uuids:");
     for (uuid, what) in [
