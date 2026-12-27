@@ -357,12 +357,12 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         read.keys()
     );
     // The time service, the USB admission service, atomos Setup's
-    // install program, the power service, the health watch and the
-    // self-test of the disks atomos holds whole, which every machine's
-    // modules run (decisions 0207 and 0310, roadmap M8.29, roadmap
-    // M12.104, roadmap M7.16, roadmap M7.92) -- what every image carries
-    // but the init, which the engine lays -- read for each; said apart
-    // from those a condition brings.
+    // install program, the power service, the health watch, the self-test
+    // of the disks atomos holds whole and the layers' generator, which
+    // every machine's modules run (decisions 0207, 0310 and 0152, roadmap
+    // M8.29, roadmap M12.104, roadmap M7.16, roadmap M7.92) -- what every
+    // image carries but the init, which the engine lays -- read for each;
+    // said apart from those a condition brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
