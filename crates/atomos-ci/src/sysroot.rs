@@ -6,13 +6,13 @@
 //! on every machine, with no step by hand.
 //!
 //! The driver links nothing of the product, and no cryptography (§4): it
-//! starts programs. First the check, `atomos-sysroot`, a program that links
-//! the sysroot's own crate alone, so that a sysroot already laid costs the
-//! compile of that crate and a read of its files; only where it is not its
-//! pins, the laying, `cargo xtask sysroot lay`, the program that links the
-//! build facility (`atomos-manual-build`), which lays it from the
-//! facility's results, kept or built. A workspace that pins no component has
-//! no sysroot, and nothing is started for it.
+//! starts programs. First the check, `atomos-sysroot-check`, a program
+//! that links the sysroot's own crate alone, so that a sysroot already laid
+//! costs the compile of the two crates and a read of its files; only where
+//! it is not its pins, the laying, `cargo xtask sysroot lay`, the program
+//! that links the build facility (`atomos-manual-build`), which lays it
+//! from the facility's results, kept or built. A workspace that pins no
+//! component has no sysroot, and nothing is started for it.
 
 use std::path::Path;
 
@@ -47,12 +47,12 @@ pub fn handed(root: &Path, arguments: &[&str]) -> Program {
 }
 
 /// The program that says whether the sysroot of the workspace at `root` is
-/// its pins, `atomos-sysroot`, built beside the crates it links: what
+/// its pins, `atomos-sysroot-check`, built beside the crates it links: what
 /// `cargo xtask sysroot check` runs.
 #[must_use]
 pub fn checking(root: &Path) -> Program {
     Program::cargo()
-        .args(["run", "--quiet", "--package", "atomos-sysroot"])
+        .args(["run", "--quiet", "--package", "atomos-sysroot-check"])
         .current_dir(root)
 }
 
@@ -62,14 +62,14 @@ pub fn laying(root: &Path) -> Program {
     handed(root, &["sysroot", "lay"])
 }
 
-/// The word `atomos-sysroot` answers its components by
+/// The word `atomos-sysroot-check` answers its components by
 /// (`atomos_sysroot::ANSWER`).
 const ANSWER: &str = "components";
 
 /// The program that answers, once the sysroot of the workspace at `root`
 /// is its pins, the sysroot and each component's release and pin --
-/// `atomos-sysroot components`, built as [`checking`] builds it -- which
-/// the generator of the bindings reads ([`crate::binding`]).
+/// `atomos-sysroot-check components`, built as [`checking`] builds it --
+/// which the generator of the bindings reads ([`crate::binding`]).
 #[must_use]
 pub fn answering(root: &Path) -> Program {
     checking(root).args(["--", ANSWER])
@@ -108,12 +108,12 @@ mod tests {
         );
         let said = checking(root).said();
         assert!(
-            said.ends_with("run --quiet --package atomos-sysroot"),
+            said.ends_with("run --quiet --package atomos-sysroot-check"),
             "{said}"
         );
         let said = answering(root).said();
         assert!(
-            said.ends_with("run --quiet --package atomos-sysroot -- components"),
+            said.ends_with("run --quiet --package atomos-sysroot-check -- components"),
             "{said}"
         );
     }

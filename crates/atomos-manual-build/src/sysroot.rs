@@ -3,16 +3,16 @@
 //! `cargo xtask sysroot`: atomos's sysroot, laid from the build facility's
 //! own results and pinned by them (`atomos-sysroot`, roadmap M24.8).
 //!
-//! - **Laid** (`cargo xtask sysroot lay`, which `cargo xtask setup`, every
-//!   run of the CI's driver and every release build run before they
-//!   compile, where the program `atomos-sysroot` found the sysroot not its
-//!   pins): a sysroot that is every component's pin already is left as it
-//!   is, and that costs a read of its files and nothing else. Otherwise a
-//!   component laid as its pin is carried over from it, and each other
-//!   component's recipe is asked of the facility -- OpenZFS's userland from
+//! - **Laid** (`cargo xtask sysroot lay`, which `cargo xtask setup`, every run
+//!   of the CI's driver and every release build run before they compile, where
+//!   the program `atomos-sysroot-check` found the sysroot not its pins): a
+//!   sysroot that is every component's pin already is left as it is, and that
+//!   costs a read of its files and nothing else. Otherwise a component laid as
+//!   its pin is carried over from it, and each other component's recipe is
+//!   asked of the facility -- OpenZFS's userland from
 //!   `atomos_modules::zfs::userland`, the step an image's build runs -- its
-//!   result taken from the step store where an earlier build kept it under
-//!   its key, and built otherwise, in an environment held to the lock list
+//!   result taken from the step store where an earlier build kept it under its
+//!   key, and built otherwise, in an environment held to the lock list
 //!   [`LOCK`]. What it made of the sysroot's paths
 //!   (`atomos_sysroot::is_development`) is held to the pin, and the sysroot
 //!   laid whole.

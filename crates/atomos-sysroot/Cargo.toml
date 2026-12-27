@@ -6,13 +6,10 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The sysroot atomos's programs link against: the libraries atomos builds itself, pinned by the SHA-256 of every file, checked where a build script links them and by its own program before anything compiles, and laid by `cargo xtask setup`; its program never shipped"
+description = "The sysroot atomos's programs link against: the libraries atomos builds itself, pinned by the SHA-256 of every file, checked where a build script links them and by `atomos-sysroot-check` before anything compiles, and laid by `cargo xtask setup`; a library alone, so that a build script may link it"
 
-# What this crate's program is to atomos's one table of programs
-# (crates/atomos-programs): a program of the build host, in no image.
 [package.metadata.atomos]
 domain = "tools"
-host = "tool"
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -23,8 +20,6 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# What the program says, as every atomos tool says it (§6b).
-atomos-output = { workspace = true }
 # The sysroot and the linker's directory replaced whole (§5d rule 41).
 atomos-removal = { workspace = true }
 # One laying at a time: the lock beside the sysroot, held and let go as

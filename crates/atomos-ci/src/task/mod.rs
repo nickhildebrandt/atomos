@@ -121,7 +121,7 @@
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
 //! - `cargo xtask sysroot check` -- whether the sysroot is its pins, said
-//!   by `atomos-sysroot`, the program of the sysroot's own crate
+//!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 //!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin` and
@@ -421,7 +421,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    what cargo resolves, the features each build root turns on,\n\
     \x20                    written down for the cache epochs (derive --check holds it),\n\
     \x20                    and the release set, written or held to the programs' table\n\
-    \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot)\n\
+    \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot-check)\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
     \x20 compliance ..., sysroot lay|pin, rust ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
