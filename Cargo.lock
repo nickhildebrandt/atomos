@@ -2053,8 +2053,8 @@ dependencies = [
 name = "atomos-identity"
 version = "0.1.0"
 dependencies = [
- "atomos-brake",
  "atomos-config",
+ "atomos-dns",
  "atomos-error",
  "atomos-testkit",
  "hex",
