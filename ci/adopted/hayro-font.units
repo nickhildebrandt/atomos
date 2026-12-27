@@ -1,8 +1,11 @@
 src/cid.rs
 src/generated/
+src/glyph_name.rs
 src/lib.rs
 src/outline.rs
 src/program/
+src/query.rs
+src/simple.rs
 src/standard_font.rs
 src/true_type.rs
 src/type1.rs
