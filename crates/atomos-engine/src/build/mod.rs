@@ -1556,7 +1556,7 @@ pub fn recipes(
     prepared: Prepared,
     progress: &dyn Progress,
 ) -> Result<Prebuilt, Error> {
-    let Some(prepared) = prepared.up_to_its_recipes(registry) else {
+    let Some(mut prepared) = prepared.up_to_its_recipes(registry) else {
         return Ok(Prebuilt::default());
     };
     let steps = prepared.plan.steps.len();

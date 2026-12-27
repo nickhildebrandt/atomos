@@ -36,7 +36,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -444,7 +444,7 @@ pub fn started_by_the_bus(
     program: &Path,
     identifier: &str,
     request: Request<'_>,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> Served {
     let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
     wait_owned(&connection, identifier, &said);
@@ -536,7 +536,7 @@ pub struct Unasked {
 pub fn started_by_the_bus_unasked(
     program: &Path,
     identifier: &str,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> Unasked {
     let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);
     wait_owned(&connection, identifier, &said);
@@ -562,7 +562,7 @@ pub fn started_by_the_bus_unasked(
 /// and the program, ended as it goes.
 fn started_as_a_service(
     program: &Path,
-    prepared: impl FnOnce(&mut Command),
+    prepared: impl FnOnce(&mut atomos_testkit::run::Command),
 ) -> (atomos_testkit::bus::Bus, gio::DBusConnection, Said, Running) {
     let bus = atomos_testkit::bus::Bus::start("served");
     let mut command = atomos_testkit::run::command(program);

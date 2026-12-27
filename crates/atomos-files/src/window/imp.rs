@@ -149,6 +149,7 @@ impl Default for Window {
             connected: RefCell::default(),
             machine: OnceCell::default(),
             drives: RefCell::default(),
+            drives_read: Cell::default(),
             thumbnails: Queue::default(),
             toast: RefCell::default(),
             closed: RefCell::default(),

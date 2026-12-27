@@ -1495,6 +1495,7 @@ mod tests {
             relayed: 0,
             judging: Some(judging),
             verdict: directory.path().join("affected-legacy.verdict.json"),
+            records: None,
         };
         let work = Work::Cargo {
             arguments: Vec::new(),

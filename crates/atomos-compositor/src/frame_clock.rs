@@ -2773,6 +2773,7 @@ mod tests {
         }
     }
 
+    proptest! {
         #![proptest_config(atomos_testkit::properties::with_cases(
             64,
             "Each case runs a stream of up to sixty frames through the clock; 64 streams \

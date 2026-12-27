@@ -219,19 +219,19 @@ impl Lookup {
 /// Who `stream`'s process is, as the kernel, the control groups and logind
 /// say, judged under `roots` -- the machine's, [`Roots::machine`], but in a
 /// test: by the user it ran as, [`Caller::Root`] where that is `root`,
-/// [`caller::ROOT`] but in a test; the greeter where the process is of the
-/// login screen's unit in its user's session slice
-/// (`atomos_peer::Caller::judged_in_session`, [`caller::greeter_unit`])
-/// and that user is the greeter's account as `listed` names it; and
+/// [`caller::ROOT`] but in a test; the greeter where that is the greeter's
+/// account as `listed` names it and the process is of the login screen's
+/// unit in that account's session slice
+/// (`atomos_peer::Caller::judged_in_session`, [`caller::greeter_unit`]); and
 /// otherwise the session of [`caller::SESSIONS`] it leads
 /// (`atomos_peer::Caller::judged_session`), as `caller::of` reads it. A
 /// process that cannot be judged -- of no unit or session answered, ended
 /// while it was judged, outside the daemon's PID namespace -- is nobody it
 /// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused. The persons and the greeter are `listed` only
-/// for a process of the login screen's unit or the leader of a session of
-/// a kind answered: neither root, nor a process refused, nor any other
-/// process of a session asks the user database.
+/// many more were refused. The persons and the greeter are `listed` once
+/// a connection at most, the greeter's account to tell the login screen
+/// from a person: root, and a process the kernel names nobody by, ask the
+/// user database nothing.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
@@ -242,23 +242,16 @@ pub fn identified(
     let judged = atomos_peer::Caller::of(stream).and_then(|named| {
         let uid = named.user().uid();
         if uid == root {
-            return Ok(Caller::Root);
+            Ok(Caller::Root)
+        } else if listed().greeter == Some(uid) {
+            named
+                .judged_in_session(roots, &caller::greeter_unit())
+                .map(|_| Caller::Greeter)
+        } else {
+            named
+                .judged_session(roots, &caller::SESSIONS)
+                .map(|judged| caller::of(judged.verdict(), judged.user().uid(), listed))
         }
-        // The login screen's unit first, which asks the database nothing:
-        // only a process of it is asked for as the greeter's account.
-        if named
-            .judged_in_session(roots, &caller::greeter_unit())
-            .is_ok()
-        {
-            return Ok(if listed().greeter == Some(uid) {
-                Caller::Greeter
-            } else {
-                Caller::Other
-            });
-        }
-        named
-            .judged_session(roots, &caller::SESSIONS)
-            .map(|judged| caller::of(judged.verdict(), judged.user().uid(), listed))
     });
     match judged {
         Ok(caller) => caller,
@@ -963,7 +956,7 @@ mod tests {
                 greeter,
             }
         };
-        let unasked = || -> Listed { panic!("a process no leader asks no database") };
+        let unasked = || -> Listed { panic!("root and a descriptor of nobody ask no database") };
         let at = tempfile::tempdir().expect("a directory");
         let hush = Hush::default();
         // Root, where root is this test's own user: whatever session it is
@@ -1010,12 +1003,12 @@ mod tests {
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("5"), "user", "atomos-desktop", false);
         assert_eq!(
-            identified(&one, &unasked, (&roots, NO_ROOT), &hush),
+            identified(&one, &me(None), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("6"), "user", "login", true);
         assert_eq!(
-            identified(&one, &unasked, (&roots, NO_ROOT), &hush),
+            identified(&one, &me(None), (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -1024,7 +1017,7 @@ mod tests {
         assert_eq!(
             identified(
                 &one,
-                &unasked,
+                &me(None),
                 (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
                 &hush
             ),
