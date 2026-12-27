@@ -5,7 +5,8 @@
 // this crate's ATTRIBUTION.md; changed for atomos as that file records.
 
 //! Key derivation functions of OpenSSL 3's providers (`EVP_KDF`): HKDF
-//! (RFC 5869), which stretches a secret into keys, its extraction alone,
+//! (RFC 5869), which stretches a secret into keys, its extraction alone
+//! and its expansion alone (HPKE's labelled steps, RFC 9180 section 4),
 //! TLS 1.3's expansion of a secret under a label (RFC 8446 section 7.1),
 //! which QUIC's packet keys are made by (RFC 9001 section 5.1), and
 //! Argon2id (RFC 9106), which makes a key of a password at a cost in memory
@@ -143,6 +144,30 @@ pub fn hkdf_extract(
     kdf_digest(c"HKDF", &params, out)
 }
 
+/// Fills `out` with HKDF's second step over `digest` (RFC 5869 section
+/// 2.3, HKDF-Expand): the output keying material of the pseudorandom key
+/// `key` under the information `info`.
+///
+/// # Errors
+///
+/// If `out` is longer than 255 times the digest's length, or the digest is
+/// unknown to the provider.
+pub fn hkdf_expand(
+    digest: &MdRef,
+    key: &[u8],
+    info: &[u8],
+    out: &mut [u8],
+) -> Result<(), ErrorStack> {
+    let mut builder = OsslParamBuilder::new()?;
+    let name = digest.type_().short_name()?;
+    builder.add_utf8_string(OSSL_KDF_PARAM_DIGEST, name.as_bytes())?;
+    builder.add_octet_string(OSSL_KDF_PARAM_KEY, key)?;
+    builder.add_octet_string(OSSL_KDF_PARAM_INFO, info)?;
+    builder.add_int(OSSL_KDF_PARAM_MODE, ffi::EVP_KDF_HKDF_MODE_EXPAND_ONLY)?;
+    let params = builder.finish()?;
+    kdf_digest(c"HKDF", &params, out)
+}
+
 /// Fills `out` with TLS 1.3's `HKDF-Expand-Label(secret, label, "",
 /// out.len())` over `digest` (RFC 8446 section 7.1; OpenSSL's `TLS13-KDF`,
 /// expansion alone): the label after the prefix "tls13 ", and an empty
@@ -216,7 +241,7 @@ pub fn argon2id(
 
 #[cfg(test)]
 mod tests {
-    use super::{argon2id, hkdf, hkdf_extract, kdf_digest, tls13_expand_label};
+    use super::{argon2id, hkdf, hkdf_expand, hkdf_extract, kdf_digest, tls13_expand_label};
     use crate::md::Md;
     use crate::ossl_param::OsslParamBuilder;
 
@@ -262,6 +287,33 @@ mod tests {
         let key = "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b";
         assert_eq!(hkdf_sha256(key, None, None, expected), expected);
         assert_eq!(hkdf_sha256(key, Some(""), Some(""), expected), expected);
+    }
+
+    #[test]
+    fn hkdf_s_two_steps_apart_derive_rfc_5869_case_1_s_key() {
+        // Technique: known answer; oracle: RFC 5869 appendix A.1, its PRK
+        // extracted and its OKM expanded, each step alone.
+        let key = [0x0b; 22];
+        let salt = hex::decode("000102030405060708090a0b0c").expect("hex");
+        let mut prk = [0; 32];
+        hkdf_extract(Md::sha256(), &salt, &key, &mut prk).expect("extracted");
+        assert_eq!(
+            hex::encode(prk),
+            "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5"
+        );
+        let info = hex::decode("f0f1f2f3f4f5f6f7f8f9").expect("hex");
+        let mut okm = [0; 42];
+        hkdf_expand(Md::sha256(), &prk, &info, &mut okm).expect("expanded");
+        assert_eq!(
+            hex::encode(okm),
+            concat!(
+                "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf",
+                "34007208d5b887185865"
+            )
+        );
+        // RFC 5869: at most 255 blocks of the digest.
+        assert!(hkdf_expand(Md::sha256(), &prk, &info, &mut vec![0; 255 * 32]).is_ok());
+        assert!(hkdf_expand(Md::sha256(), &prk, &info, &mut vec![0; 255 * 32 + 1]).is_err());
     }
 
     #[test]
