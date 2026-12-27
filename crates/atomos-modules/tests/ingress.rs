@@ -2,10 +2,11 @@
 
 //! The XDP program in front of the network stack (decision 0086): what the
 //! build writes for it -- the object where the loader reads it, and the
-//! unit that loads it with two capabilities and no socket -- and, as
-//! oracles, the compiler atomos-ingress-definition's record names compiling the
-//! program as the facility does, and
-//! `systemd-analyze` scoring the unit under its ceiling.
+//! unit that loads it with two capabilities and no socket, each card of a
+//! bond judged by a unit of its own that udev's name for the card upholds
+//! -- and, as oracles, the compiler atomos-ingress-definition's record
+//! names compiling the program as the facility does, and `systemd-analyze`
+//! scoring the units under their ceilings.
 
 mod common;
 
@@ -53,6 +54,32 @@ const UNIT: &str = "/etc/systemd/system/atomos-ingress.service";
 /// The unit of the network `network` that attaches it.
 fn attaching(network: &str) -> String {
     format!("/etc/systemd/system/atomos-ingress@{network}.service")
+}
+
+/// The router of [`PROJECT`] with `servers` and `lan` on the bond `trunk`
+/// of a card by its address and one by its slot.
+fn bonded() -> atomos_config::schema::Config {
+    let mut config = on(PROJECT, ROUTER);
+    config.machine = Some(atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: vec!["lan".to_owned(), "servers".to_owned(), "uplink".to_owned()],
+        tagged: vec!["lan".to_owned()],
+        bonds: vec![atomos_config::machine::Bonded {
+            network: "servers".to_owned(),
+            mode: "802.3ad".to_owned(),
+            sockets: vec![
+                "52:54:00:00:30:01".to_owned(),
+                "pci-0000:00:10.0".to_owned(),
+            ],
+        }],
+        sockets: vec![
+            ("servers".to_owned(), "trunk".to_owned()),
+            ("lan".to_owned(), "trunk".to_owned()),
+            ("uplink".to_owned(), "52:54:00:00:30:09".to_owned()),
+        ],
+    });
+    config
 }
 
 /// The unit that tells it the clients that hold a lease.
@@ -162,74 +189,109 @@ fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket()
     assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-ingress.service"));
 }
 
-/// [`PROJECT`]'s router bound to its machine: `lan` on the card in the
-/// PCI slot `0000:00:03.0`.
-fn router_on_its_card() -> atomos_config::schema::Config {
-    let mut config = on(PROJECT, ROUTER);
-    config
-        .bind(atomos_config::machine::Machine {
-            hostname: "gw".to_owned(),
-            profiles: Vec::new(),
-            bound: vec!["lan".to_owned()],
-            tagged: vec!["lan".to_owned()],
-            bonds: Vec::new(),
-            sockets: vec![("lan".to_owned(), "pci-0000:00:03.0".to_owned())],
-        })
-        .expect("bound");
-    config
+/// The rules the build writes for [`bonded`]'s cards, without their
+/// comments.
+fn naming_rules(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
+    text(image, atomos_ingress_definition::units::RULES)
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
-/// Verifies: REQ-FIREWALL-214. Technique: decision table. Oracle: the
-/// units as the build writes them, against systemd.exec(5)'s
-/// `RestrictAddressFamilies=` and `CapabilityBoundingSet=`.
+/// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
 #[test]
-fn a_network_the_machine_s_binding_gives_a_card_waits_for_it_with_no_capability() {
-    let image = build_config(&router_on_its_card(), &Nothing);
-    let lan = text(&image, &attaching("lan"));
+fn each_card_of_a_bond_is_judged_by_a_unit_its_name_upholds_and_the_rules_only_name_it() {
+    // Decision 0086, amended 2026-12-25: a unit for each card of the bond,
+    // named by the bond's first network -- the VLAN `lan` -- and the card's
+    // number there, upheld by the device udev finds by the card's socket
+    // and names by the card's name; the rules name and run nothing.
+    let image = build_config(&bonded(), &Nothing);
+    for name in ["lan-1", "lan-2"] {
+        let card = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-ingress-card@{name}.service"),
+        );
+        assert_eq!(
+            values(&card, "BindsTo"),
+            [atomos_ingress_definition::units::card_device(name).expect("a name")]
+        );
+        // The program given the card's name, which it looks the socket up
+        // by among the attachments it is given.
+        let started = values(&card, "ExecStart");
+        assert!(
+            !started.is_empty()
+                && started
+                    .iter()
+                    .all(|line| line.contains(&format!(" attach-card {name} "))),
+            "{card}"
+        );
+        // The network units' two capabilities and no socket of any family:
+        // the card is found in sysfs and linked by the bpf call, and no unit
+        // holds netlink beside `CAP_NET_ADMIN` (decision 0086).
+        assert_eq!(values(&card, "RestrictAddressFamilies"), ["none"]);
+        assert_eq!(
+            values(&card, "CapabilityBoundingSet"),
+            ["CAP_NET_ADMIN CAP_BPF"]
+        );
+        let upholding = text(
+            &image,
+            &atomos_ingress_definition::units::card_upholding(name).expect("a name"),
+        );
+        assert!(
+            upholding.contains(&format!("\nUpholds=atomos-ingress-card@{name}.service\n")),
+            "{upholding}"
+        );
+    }
+    // The card by its address, while no bond holds it and once one does;
+    // the card by its slot: each named by its name.
+    let alias =
+        |name: &str| format!("ENV{{SYSTEMD_ALIAS}}+=\"/sys/subsystem/net/atomos-cards/{name}\"");
+    let event = r#"SUBSYSTEM=="net", ACTION!="remove", TEST=="device""#;
     assert_eq!(
-        values(&lan, "ExecStart"),
+        naming_rules(&image),
         [
-            "/usr/lib/atomos/atomos-ingress attach 1:lan/10+pci-0000:00:03.0=early,dhcp,storm@192.168.10.0"
+            format!(
+                r#"{event}, TEST!="bonding_slave", ATTR{{address}}=="52:54:00:00:30:01", {}"#,
+                alias("lan-1")
+            ),
+            format!(
+                r#"{event}, ATTR{{bonding_slave/perm_hwaddr}}=="52:54:00:00:30:01", {}"#,
+                alias("lan-1")
+            ),
+            format!(r#"{event}, KERNELS=="0000:00:10.0", {}"#, alias("lan-2")),
         ]
     );
-    // The attaching unit: the two capabilities and no socket, after the
-    // wait, which it wants.
-    assert_eq!(values(&lan, "RestrictAddressFamilies"), ["none"]);
-    assert_eq!(values(&lan, "Wants"), ["atomos-ingress-cards@lan.service"]);
+    // A machine with no bond has no card to name.
     assert!(
-        values(&lan, "After")
-            .iter()
-            .any(|after| after.ends_with(" atomos-ingress-cards@lan.service")),
-        "{lan}"
+        build_config(&on(PROJECT, ROUTER), &Nothing)
+            .read(atomos_ingress_definition::units::RULES)
+            .is_none()
     );
-    // The wait: netlink alone, and no capability at all.
-    let cards = text(
-        &image,
-        "/etc/systemd/system/atomos-ingress-cards@lan.service",
-    );
-    assert_eq!(
-        values(&cards, "ExecStart"),
-        [
-            "/usr/lib/atomos/atomos-ingress join 1:lan/10+pci-0000:00:03.0=early,dhcp,storm@192.168.10.0"
-        ]
-    );
-    assert_eq!(values(&cards, "RestrictAddressFamilies"), ["AF_NETLINK"]);
-    assert_eq!(values(&cards, "CapabilityBoundingSet"), [""]);
-    // Restarted with the network's unit -- a card plugged in again, a
-    // claim's breaker -- so that the attach after it waits for the bond
-    // again: a `Wants=` of a oneshot that stays active runs nothing.
-    assert_eq!(values(&cards, "PartOf"), ["atomos-ingress@lan.service"]);
+}
+
+/// Verifies: REQ-FIREWALL-219. Technique: syntax. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs the pinned udevadm, and the mechanism stage runs it"]
+fn udev_reads_the_rules_that_name_a_bond_s_cards_whole() {
+    let image = build_config(&bonded(), &Nothing);
+    let directory = scratch("atomos-udev-");
+    let name = std::path::Path::new(atomos_ingress_definition::units::RULES)
+        .file_name()
+        .expect("a file name");
+    let file = directory.path().join(name);
+    std::fs::write(&file, text(&image, atomos_ingress_definition::units::RULES))
+        .expect("the rules for udev to read");
+    let verified = atomos_testkit::run::pinned("udevadm")
+        .args(["verify", "--resolve-names=never"])
+        .arg(&file)
+        .output()
+        .expect("udevadm runs");
     assert!(
-        values(&cards, "AmbientCapabilities")
-            .iter()
-            .all(String::is_empty),
-        "{cards}"
-    );
-    // A network the binding gives no card: no wait.
-    assert!(!image.exists("/etc/systemd/system/atomos-ingress-cards@servers.service"));
-    assert_eq!(
-        values(&text(&image, &attaching("servers")), "Wants"),
-        Vec::<String>::new()
+        verified.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&verified.stdout),
+        String::from_utf8_lossy(&verified.stderr)
     );
 }
 
@@ -349,10 +411,9 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     // (`hardening:confined/<unit>`), asked of the units as the build writes
     // them.
     use atomos_config::expectations::{
-        INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+        INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
     };
-    // Bound, so that a network has its wait for its bond's cards.
-    let image = build_config(&router_on_its_card(), &Nothing);
+    let image = build_config(&bonded(), &Nothing);
     let temporary = scratch("atomos-ingress-unit-");
     let root = temporary.path();
     laid_out(
@@ -366,7 +427,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     for (unit, ceiling) in [
         ("atomos-ingress.service", INGRESS_EXPOSURE),
         ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
-        ("atomos-ingress-cards@lan.service", INGRESS_CARDS_EXPOSURE),
+        ("atomos-ingress-card@lan-2.service", INGRESS_ATTACH_EXPOSURE),
         ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
     ] {
         let out = atomos_testkit::run::pinned("systemd-analyze")
