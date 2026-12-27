@@ -1876,7 +1876,7 @@ can test.
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The CRCs atomos's own code computes: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
-| `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
+| `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-uri` | The one percent-encoding of atomos (RFC 3986 section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- and the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
@@ -3569,10 +3569,11 @@ inherited from the workspace, each by the crate it is:
   parts' needs of the hardware the requirements page ends with (Q-318), on
   `atomos-programs`, the one table of atomos's own programs (decision
   0264), on `atomos-yaml`, which reads a page's front matter and the
-  terminology (decision 0126), and on `atomos-syscall-process`, whose move
-  lays a tree into its name; of the libraries, on `png`, the workspace's
-  PNG codec, which reads and writes the website's pictures (decisions 0235
-  and 0251); nothing depends on it. It runs in the repository, never on a
+  terminology (decision 0126), on `atomos-syscall-process`, whose move
+  lays a tree into its name, and on `atomos-png`, the one owner of a PNG's
+  framing and of the pixels of atomos's own pictures, which reads and
+  writes the website's pictures (decision 0251 as amended 2026-12-27);
+  nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on `atomos-uri` alone of this project, the
   one percent-decoder a reference's fragment is read by (decision 0366),
