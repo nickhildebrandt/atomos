@@ -31,7 +31,9 @@ use super::building::{
 use super::desktop_memory::readout;
 use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
-use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
+use super::login::{
+    BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as, output_as,
+};
 use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
@@ -214,15 +216,128 @@ pub(crate) fn a_desktop_started(
     )
 }
 
+/// [`a_desktop_started`] or, `attacked`, [`a_desktop_started_attacked`],
+/// and root's reads of its kernel's files from its test daemon's first
+/// answer on ([`KernelFiles`]): for a measurement of the start itself.
+pub(crate) fn a_desktop_started_read_as_root(
+    at: &Path,
+    workspace: &Path,
+    key: &Path,
+    attacked: bool,
+) -> (PoweredOn<DesktopMachine>, KernelFiles) {
+    let handed = if attacked {
+        vec![atomos_testkit::qemu::attacked()]
+    } else {
+        Vec::new()
+    };
+    let (powered_on, port) = started_and_its_port(
+        at,
+        workspace,
+        (machine::Display::Vga, handed),
+        None,
+        key.to_owned(),
+    );
+    let files = KernelFiles {
+        port,
+        root: at.join("keys/ssh-root"),
+    };
+    (powered_on, files)
+}
+
+/// Root's reads of a machine's kernel files before its claims are told: a
+/// file under `/proc` or `/sys`, read whole, and nothing else -- no command
+/// of the caller's run, the port and root's key kept inside -- so that the
+/// session is reached only once [`PoweredOn::session`] hands it out. For a
+/// measurement of a start itself alone, which samples the machine as it
+/// starts: today measurement 0404's
+/// ([`over_its_start`](super::desktop_memory::over_its_start)).
+#[derive(Debug)]
+pub(crate) struct KernelFiles {
+    port: u16,
+    root: PathBuf,
+}
+
+/// What begins each file's part of [`KernelFiles::read`]'s answer: ASCII's
+/// record separator, which no file of the kernel's accounts writes, and `+`
+/// for a file there or `-` for one that is not.
+const RECORD: char = '\u{1e}';
+
+impl KernelFiles {
+    /// The text of each of `paths`, in their order, `None` for one that is
+    /// not there: read in one login, so that the files are read together.
+    ///
+    /// # Panics
+    ///
+    /// Where a path is none under `/proc` or `/sys` -- or holds `..`, or a
+    /// letter but ASCII's letters and digits, `/`, `.`, `_`, `-` and `:` --
+    /// or the login fails.
+    pub(crate) fn read(&self, paths: &[&str]) -> Vec<Option<String>> {
+        let script: String = paths
+            .iter()
+            .map(|path| {
+                assert!(
+                    is_a_kernel_file(path),
+                    "{path}: no file under /proc or /sys, all root reads before the claims are \
+                     told"
+                );
+                format!(
+                    "if [ -e '{path}' ]; then printf '\\036+\\n'; cat -- '{path}'; else printf \
+                     '\\036-\\n'; fi; "
+                )
+            })
+            .collect();
+        let said = String::from_utf8_lossy(&output_as(
+            "root",
+            self.port,
+            &self.root,
+            &script,
+            Timeout::Scenario,
+        ))
+        .into_owned();
+        let parts: Vec<Option<String>> = said
+            .split(RECORD)
+            .skip(1)
+            .map(|part| part.strip_prefix("+\n").map(str::to_owned))
+            .collect();
+        assert_eq!(
+            parts.len(),
+            paths.len(),
+            "the kernel's files {paths:?} read as other parts: {said}"
+        );
+        parts
+    }
+}
+
+/// Whether `path` names a file under `/proc` or `/sys` in letters a shell
+/// takes as they are within single quotes, and climbs out of neither.
+fn is_a_kernel_file(path: &str) -> bool {
+    (path.starts_with("/proc/") || path.starts_with("/sys/"))
+        && !path.contains("..")
+        && path
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "/._-:".contains(letter))
+}
+
 /// [`a_desktop_started`], its screen on `display`, `handed` handed to it,
 /// with `monitors` where it is told some, `ada` logging in by `key`.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
-    (display, handed): (machine::Display, Vec<machine::Credential>),
+    shown: (machine::Display, Vec<machine::Credential>),
     monitors: Option<&machine::Monitors>,
     key: PathBuf,
 ) -> PoweredOn<DesktopMachine> {
+    started_and_its_port(at, workspace, shown, monitors, key).0
+}
+
+/// [`a_desktop_started_showing`], and the port its SSH is forwarded to.
+fn started_and_its_port(
+    at: &Path,
+    workspace: &Path,
+    (display, handed): (machine::Display, Vec<machine::Credential>),
+    monitors: Option<&machine::Monitors>,
+    key: PathBuf,
+) -> (PoweredOn<DesktopMachine>, u16) {
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), workspace),
@@ -237,12 +352,13 @@ fn a_desktop_started_showing(
             },
         )
     });
-    PoweredOn::new(machine, move |machine, told| DesktopMachine {
+    let powered_on = PoweredOn::new(machine, move |machine, told| DesktopMachine {
         machine,
         port,
         key,
         told,
-    })
+    });
+    (powered_on, port)
 }
 
 /// The machine's hardware, with no disk yet, its one card plugged into
