@@ -15,9 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-json = { workspace = true }
 # OSCAL's JSON form, read into its model.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -8,7 +8,7 @@
 //!   key read is the bytes it reads from when written again;
 //! - an odd one: the rest as `.pcrsig`, systemd-measure's JSON, through
 //!   `policy::SignedPolicy::read`, for a fixed key: a file read is one
-//!   `serde_json`'s `Value`, which reads every value, reads too, and names
+//!   `atomos-json`'s `Value`, which reads every value, reads too, and names
 //!   under `sha256` an entry for PCR 11 alone by that key whose policy is
 //!   the one read. The signature is the TPM's to check, not the reader's.
 //!
@@ -49,21 +49,21 @@ fn exercise(data: &[u8]) {
 /// entry for PCR 11 alone by the key `fingerprint` whose policy is
 /// `approved`: the second reading the first is held to.
 fn named(json: &[u8], fingerprint: &[u8; 32], approved: &[u8; 32]) -> bool {
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(json) else {
+    let Ok(value) = atomos_json::from_slice::<atomos_json::Value>(json) else {
         return false;
     };
-    let Some(entries) = value.get("sha256").and_then(serde_json::Value::as_array) else {
+    let Some(entries) = value.get("sha256").and_then(atomos_json::Value::as_array) else {
         return false;
     };
     entries.iter().any(|entry| {
-        entry.get("pcrs") == Some(&serde_json::json!([11]))
+        entry.get("pcrs") == Some(&atomos_json::json!([11]))
             && entry
                 .get("pkfp")
-                .and_then(serde_json::Value::as_str)
+                .and_then(atomos_json::Value::as_str)
                 .is_some_and(|text| text.eq_ignore_ascii_case(&hex::encode(fingerprint)))
             && entry
                 .get("pol")
-                .and_then(serde_json::Value::as_str)
+                .and_then(atomos_json::Value::as_str)
                 .is_some_and(|text| text.eq_ignore_ascii_case(&hex::encode(approved)))
     })
 }

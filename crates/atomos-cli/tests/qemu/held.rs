@@ -240,12 +240,12 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
 /// `__MONOTONIC_TIMESTAMP`, and every unit's start under `MESSAGE_ID`.
 fn the_journal_says_what_the_daemon_reads_of_a_hold(as_root: &dyn Fn(&str) -> String) {
     let testd = atomos_config::expectations::reading::TESTD;
-    let entries = |matches: &str| -> Vec<serde_json::Value> {
+    let entries = |matches: &str| -> Vec<atomos_json::Value> {
         as_root(&format!(
             "{testd} read-journal --boot --output=json _PID=1 {matches}"
         ))
         .lines()
-        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter_map(|line| atomos_json::from_str(line).ok())
         .collect()
     };
     let skipped = format!(" skipped, unmet condition check ConditionPathExists=!{SWAP_HELD}");

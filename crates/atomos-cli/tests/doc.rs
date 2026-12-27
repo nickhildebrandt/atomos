@@ -5,9 +5,12 @@
 //!
 //! Each test names its technique and its oracle. The model's form is held
 //! to the schema generated from its types by atomos's JSON Schema checker
-//! (`atomos-cyclonedx`, which shares no code with the model), and to the
-//! model's own reader; what a part holds, to the files it was collected
-//! from, read here by another JSON reader; and the absence of a person's
+//! (`atomos-cyclonedx`, which shares no code with the model above the JSON
+//! both read through, `atomos-json`, itself held to the unchanged
+//! `serde_json` 1.0.157, `JSONTestSuite` and RFC 8785's outputs as its oracle),
+//! and to the model's own reader; what a part holds, to the files it was
+//! collected from, read here as a JSON value, not by the model's types;
+//! and the absence of a person's
 //! name (Q-489), to canaries put into every place a configuration names
 //! one.
 
@@ -76,9 +79,9 @@ fn example_projects() -> Vec<(String, std::path::PathBuf)> {
 /// The violations of `model` against the schema generated from the
 /// model's types.
 fn violations(model: &[u8]) -> Vec<String> {
-    let schema = atomos_cyclonedx::read(&atomos_doc_model::schema(), &[])
+    let schema = atomos_cyclonedx::read(&atomos_doc_model::schema().expect("the schema"), &[])
         .unwrap_or_else(|refused| panic!("the schema is read: {}", atomos_error::said(&refused)));
-    let value: serde_json::Value = serde_json::from_slice(model).expect("the model is JSON");
+    let value: atomos_json::Value = atomos_json::from_slice(model).expect("the model is JSON");
     schema
         .violations(&value)
         .expect("within the budget")
@@ -89,7 +92,7 @@ fn violations(model: &[u8]) -> Vec<String> {
 
 /// The parts of `model`, by the word each is named with.
 fn parts(model: &[u8]) -> Vec<String> {
-    let value: serde_json::Value = serde_json::from_slice(model).expect("the model is JSON");
+    let value: atomos_json::Value = atomos_json::from_slice(model).expect("the model is JSON");
     value["design"]["parts"]
         .as_array()
         .expect("the parts")
@@ -112,7 +115,11 @@ fn the_model_of_each_example_project_is_its_golden_and_an_instance_of_its_schema
         assert_eq!(violations(&model), Vec::<String>::new(), "{name}");
         let read = atomos_doc_model::read(&model)
             .unwrap_or_else(|refused| panic!("{name}: {}", atomos_error::said(&refused)));
-        assert_eq!(read.canonical().as_bytes(), model.as_slice(), "{name}");
+        assert_eq!(
+            read.canonical().expect("canonical").as_bytes(),
+            model.as_slice(),
+            "{name}"
+        );
         atomos_testkit::golden::held(
             Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/golden/doc/{name}.json")),
             model,
@@ -146,7 +153,10 @@ fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
         .expect("the project writes its title");
     std::fs::write(&file, written.replace(title, "title: Another title")).expect("written");
     let after = atomos_doc_model::read(&model(&at, &[])).expect("the model");
-    assert_ne!(before.design_digest(), after.design_digest());
+    assert_ne!(
+        before.design_digest().expect("a digest"),
+        after.design_digest().expect("a digest")
+    );
     assert_eq!(after.design.control.title.as_text(), "Another title");
     assert_eq!(before.design.parts, after.design.parts);
 }
@@ -174,7 +184,7 @@ fn bill(at: &Path, machine: &str) -> std::path::PathBuf {
 /// Every component `bill` lists, each one within another counted: read by
 /// another JSON reader than atomos's CycloneDX reader.
 fn components(bill: &Path) -> usize {
-    fn counted(components: &serde_json::Value) -> usize {
+    fn counted(components: &atomos_json::Value) -> usize {
         components.as_array().map_or(0, |listed| {
             listed
                 .iter()
@@ -182,8 +192,8 @@ fn components(bill: &Path) -> usize {
                 .sum()
         })
     }
-    let value: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(bill).expect("the bill")).expect("JSON");
+    let value: atomos_json::Value =
+        atomos_json::from_slice(&std::fs::read(bill).expect("the bill")).expect("JSON");
     counted(&value["components"])
 }
 
@@ -212,7 +222,7 @@ fn a_part_whose_source_is_absent_is_not_in_the_model_and_nothing_names_its_absen
     let bill = bill(&at, machine);
     let with = model(&path, &["--bill", bill.to_str().expect("UTF-8")]);
     assert_eq!(violations(&with), Vec::<String>::new());
-    let value: serde_json::Value = serde_json::from_slice(&with).expect("JSON");
+    let value: atomos_json::Value = atomos_json::from_slice(&with).expect("JSON");
     let inventory = value["design"]["parts"]
         .as_array()
         .expect("the parts")
@@ -267,13 +277,13 @@ fn a_file_that_is_no_bill_or_a_bill_of_no_image_is_refused() {
     assert!(!succeeded && answered.is_empty(), "{said}");
     assert!(said.contains("other.json: no bill of materials"), "{said}");
     let bill = bill(&at, "gw01");
-    let mut value: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&bill).expect("the bill")).expect("JSON");
+    let mut value: atomos_json::Value =
+        atomos_json::from_slice(&std::fs::read(&bill).expect("the bill")).expect("JSON");
     let removed = value["metadata"]
         .as_object_mut()
         .and_then(|metadata| metadata.remove("component"));
     assert!(removed.is_some(), "the bill names its image");
-    std::fs::write(&bill, serde_json::to_vec(&value).expect("JSON")).expect("the bill");
+    std::fs::write(&bill, atomos_json::to_vec(&value).expect("JSON")).expect("the bill");
     let (succeeded, _, said) = shown(&path, &["--bill", bill.to_str().expect("UTF-8")]);
     assert!(!succeeded, "{said}");
     assert!(
@@ -294,8 +304,8 @@ fn the_emergency_contacts_are_present_where_written_and_not_applicable_where_non
             .iter()
             .find(|(example, _)| example == name)
             .expect("the example");
-        let value: serde_json::Value =
-            serde_json::from_slice(&model(path, &[])).expect("the model is JSON");
+        let value: atomos_json::Value =
+            atomos_json::from_slice(&model(path, &[])).expect("the model is JSON");
         value["design"]["parts"]
             .as_array()
             .expect("the parts")
@@ -311,7 +321,7 @@ fn the_emergency_contacts_are_present_where_written_and_not_applicable_where_non
     let lobby = part("lobby");
     assert_eq!(
         lobby,
-        serde_json::json!({"not_applicable": "the project names no emergency contact"})
+        atomos_json::json!({"not_applicable": "the project names no emergency contact"})
     );
 }
 

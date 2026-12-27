@@ -26,8 +26,8 @@
 
 use std::fmt;
 
+use atomos_text_location::Location;
 use atomos_xml::{Bounds, Spaces};
-use atomos_yaml::Location;
 use jiff::civil::Date;
 
 /// The most bytes the ECB's document may have: it has some 1,500.

@@ -136,7 +136,7 @@ pub fn written(file: &str, filled: &Filled) -> crate::manifest::Variable {
         name: filled.name.clone(),
         from: filled.from.clone(),
         value: match filled.sha256 {
-            Some(_) => serde_json::Value::Null,
+            Some(_) => atomos_json::Value::Null,
             None => recorded(&filled.value),
         },
         sha256: filled.sha256.map(hex::encode),
@@ -147,15 +147,15 @@ pub fn written(file: &str, filled: &Filled) -> crate::manifest::Variable {
 /// number, `true` or `false`, an array, an object -- so that it reads back
 /// as the very value ([`recalled`]).
 #[must_use]
-pub fn recorded(value: &Datum) -> serde_json::Value {
+pub fn recorded(value: &Datum) -> atomos_json::Value {
     match value {
-        Datum::Text(text) => serde_json::Value::String(text.clone()),
-        Datum::Number(number) => serde_json::Value::from(*number),
-        Datum::Decimal(number) => serde_json::Number::from_f64(*number)
-            .map_or(serde_json::Value::Null, serde_json::Value::Number),
-        Datum::Truth(truth) => serde_json::Value::Bool(*truth),
-        Datum::List(values) => serde_json::Value::Array(values.iter().map(recorded).collect()),
-        Datum::Table(values) => serde_json::Value::Object(
+        Datum::Text(text) => atomos_json::Value::String(text.clone()),
+        Datum::Number(number) => atomos_json::Value::from(*number),
+        Datum::Decimal(number) => atomos_json::Number::from_f64(*number)
+            .map_or(atomos_json::Value::Null, atomos_json::Value::Number),
+        Datum::Truth(truth) => atomos_json::Value::Bool(*truth),
+        Datum::List(values) => atomos_json::Value::Array(values.iter().map(recorded).collect()),
+        Datum::Table(values) => atomos_json::Value::Object(
             values
                 .iter()
                 .map(|(name, value)| (name.clone(), recorded(value)))
@@ -168,18 +168,20 @@ pub fn recorded(value: &Datum) -> serde_json::Value {
 /// JSON number that is one, a decimal for any other. None for what no
 /// variable holds -- `null`, which no variable's value is.
 #[must_use]
-pub fn recalled(written: &serde_json::Value) -> Option<Datum> {
+pub fn recalled(written: &atomos_json::Value) -> Option<Datum> {
     Some(match written {
-        serde_json::Value::Null => return None,
-        serde_json::Value::Bool(truth) => Datum::Truth(*truth),
+        atomos_json::Value::Null => return None,
+        atomos_json::Value::Bool(truth) => Datum::Truth(*truth),
         // A whole number beyond what a variable holds is none.
-        serde_json::Value::Number(number) if number.is_f64() => Datum::Decimal(number.as_f64()?),
-        serde_json::Value::Number(number) => Datum::Number(number.as_i64()?),
-        serde_json::Value::String(text) => Datum::Text(text.clone()),
-        serde_json::Value::Array(values) => {
+        atomos_json::Value::Number(number) if !(number.is_i64() || number.is_u64()) => {
+            Datum::Decimal(number.as_f64()?)
+        }
+        atomos_json::Value::Number(number) => Datum::Number(number.as_i64()?),
+        atomos_json::Value::String(text) => Datum::Text(text.clone()),
+        atomos_json::Value::Array(values) => {
             Datum::List(values.iter().map(recalled).collect::<Option<_>>()?)
         }
-        serde_json::Value::Object(values) => Datum::Table(
+        atomos_json::Value::Object(values) => Datum::Table(
             values
                 .iter()
                 .map(|(name, value)| Some((name.clone(), recalled(value)?)))

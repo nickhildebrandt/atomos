@@ -42,20 +42,20 @@ fn exercise(data: &[u8]) {
     exercise_token(body);
 }
 
-/// The body as a token endpoint's answer, judged by `serde_json`'s own
+/// The body as a token endpoint's answer, judged by `atomos-json`'s own
 /// reading of it as a value wherever that reading takes it: the field that
 /// reading holds is the token. It refuses an escape of a lone surrogate,
 /// which JSON's grammar allows (RFC 8259 section 7) and the token reader
 /// passes over in a field it does not take.
 fn exercise_token(body: &[u8]) {
     let read = token::read(body);
-    let Ok(value) = serde_json::from_slice::<serde_json::Value>(body) else {
+    let Ok(value) = atomos_json::from_slice::<atomos_json::Value>(body) else {
         return;
     };
     let named = |field: &str| {
         value
             .get(field)
-            .and_then(serde_json::Value::as_str)
+            .and_then(atomos_json::Value::as_str)
             .map(str::to_owned)
     };
     let expected = named("token").or_else(|| named("access_token"));
@@ -79,7 +79,7 @@ fn exercise_token(body: &[u8]) {
 /// Whether `body` is a JSON object of distinct keys whose `token` and
 /// `access_token` are each a string, null or absent: the shape of a token
 /// answer, whatever else it holds. Its keys are counted by a map visitor of
-/// their own, as `serde_json::Value` keeps only the last of two equal keys.
+/// their own, as `atomos_json::Value` keeps only the last of two equal keys.
 fn token_shaped(body: &[u8]) -> bool {
     use serde::de::{Deserializer as _, MapAccess, Visitor};
 
@@ -87,7 +87,7 @@ fn token_shaped(body: &[u8]) -> bool {
     struct Entries;
 
     impl<'de> Visitor<'de> for Entries {
-        type Value = Vec<(String, serde_json::Value)>;
+        type Value = Vec<(String, atomos_json::Value)>;
 
         fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             formatter.write_str("a JSON object")
@@ -102,7 +102,7 @@ fn token_shaped(body: &[u8]) -> bool {
         }
     }
 
-    let mut reading = serde_json::Deserializer::from_slice(body);
+    let mut reading = atomos_json::Deserializer::from_slice(body);
     let Ok(entries) = reading.deserialize_map(Entries) else {
         return false;
     };

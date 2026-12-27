@@ -28,6 +28,7 @@ version = "0.17.0"
 [dependencies]
 # The model held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+atomos-json = { workspace = true }
 # The pins, YAML as every file of the project is (decision 0070), read by
 # the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
@@ -40,7 +41,6 @@ quote = { workspace = true }
 # The Smithy model, JSON as AWS publishes it, read into the shapes the
 # generator walks.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 # The generated tokens read as a file, for prettyplease.
 syn = { features = ["full", "parsing"], workspace = true }
 thiserror = { workspace = true }

@@ -306,7 +306,7 @@ fn a_permission_for_an_id_given_to_another_global_since_it_was_read_is_refused()
 }
 
 /// `pw-dump`'s listing of `daemon`'s objects, through its manager socket.
-fn dumped(daemon: &Daemon) -> Vec<serde_json::Value> {
+fn dumped(daemon: &Daemon) -> Vec<atomos_json::Value> {
     let output = Run::new("pw-dump")
         .env("XDG_RUNTIME_DIR", daemon.runtime())
         .env("PIPEWIRE_RUNTIME_DIR", daemon.runtime())
@@ -315,14 +315,14 @@ fn dumped(daemon: &Daemon) -> Vec<serde_json::Value> {
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(output.status.success(), "pw-dump: {output:?}");
-    serde_json::from_slice(&output.stdout)
+    atomos_json::from_slice(&output.stdout)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// A JSON value as the dictionary's text it was written from.
-fn as_text(value: &serde_json::Value) -> String {
+fn as_text(value: &atomos_json::Value) -> String {
     match value {
-        serde_json::Value::String(text) => text.clone(),
+        atomos_json::Value::String(text) => text.clone(),
         other => other.to_string(),
     }
 }
@@ -353,7 +353,7 @@ fn the_registry_is_what_pw_dump_lists_and_the_version_what_the_daemon_says() {
             .get("info")
             .and_then(|info| info.get("props"))
             .or_else(|| object.get("props"))
-            .and_then(serde_json::Value::as_object)
+            .and_then(atomos_json::Value::as_object)
             .cloned()
             .unwrap_or_default();
         if properties.get("application.name").map(as_text) == Some("pw-dump".to_owned())

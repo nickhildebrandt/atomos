@@ -82,9 +82,9 @@ pub fn called(call: &Call) -> Result<Request, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure;
-    use serde_json::{Value, json};
 
     use super::{Error, LONGEST, Request, called, read};
     use crate::cell::Cell;

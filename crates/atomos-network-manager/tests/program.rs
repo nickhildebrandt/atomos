@@ -20,6 +20,7 @@ mod common;
 use std::net::Ipv4Addr;
 use std::time::Duration;
 
+use atomos_json::{Value, json};
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
@@ -40,7 +41,6 @@ use atomos_syscall::net::RecvFlags;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
-use serde_json::{Value, json};
 
 use common::persons::wireless_home;
 use common::{

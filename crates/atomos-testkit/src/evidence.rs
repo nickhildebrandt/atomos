@@ -1169,15 +1169,15 @@ mod tests {
 
     /// The events of the timeline at `path`, read as the format's readers
     /// read a file whose closing bracket was left off.
-    fn events(path: &Path) -> Vec<serde_json::Value> {
+    fn events(path: &Path) -> Vec<atomos_json::Value> {
         let text = std::fs::read_to_string(path).expect("the timeline");
-        let read: serde_json::Value =
-            serde_json::from_str(&format!("{text}\n]")).expect("a JSON array once closed");
+        let read: atomos_json::Value =
+            atomos_json::from_str(&format!("{text}\n]")).expect("a JSON array once closed");
         read.as_array().expect("an array").clone()
     }
 
     /// The complete events of `test`'s own track in `events`, in order.
-    fn own(events: &[serde_json::Value], test: &str) -> Vec<serde_json::Value> {
+    fn own(events: &[atomos_json::Value], test: &str) -> Vec<atomos_json::Value> {
         let track = events
             .iter()
             .find(|event| event["ph"] == "M" && event["args"]["name"] == test)
@@ -1191,7 +1191,7 @@ mod tests {
     }
 
     /// A number of an event.
-    fn number(event: &serde_json::Value, field: &str) -> u64 {
+    fn number(event: &atomos_json::Value, field: &str) -> u64 {
         event[field].as_u64().expect("whole microseconds")
     }
 
@@ -1291,7 +1291,7 @@ mod tests {
     /// -- after holding that they follow one another from the whole's
     /// start without a gap or an overlap and add up to the whole, to the
     /// microsecond.
-    fn following(read: &[serde_json::Value], test: &str) -> Vec<(String, String, u64)> {
+    fn following(read: &[atomos_json::Value], test: &str) -> Vec<(String, String, u64)> {
         let spans = own(read, test);
         let (whole, parts): (Vec<_>, Vec<_>) =
             spans.iter().partition(|event| event["cat"] == "route");

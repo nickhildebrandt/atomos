@@ -26,8 +26,8 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::lists::identity::{Target, TestIdentity};
+use atomos_json::Value;
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
 
 /// The variable cargo names the package a program is built of in.
 const PACKAGE: &str = "CARGO_PKG_NAME";
@@ -94,7 +94,7 @@ pub enum Error {
         path: PathBuf,
         /// The line's number, from 1.
         line: usize,
-        /// What kind of fault, as `atomos_error::json::fault` says it.
+        /// What kind of fault, as `atomos_json::Error::fault` says it.
         why: &'static str,
         /// Where in the line.
         column: usize,
@@ -275,10 +275,10 @@ pub fn read(path: &Path) -> Result<Vec<Recorded>, Error> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
-            serde_json::from_str(line).map_err(|error| Error::Line {
+            atomos_json::from_str(line).map_err(|error| Error::Line {
                 path: path.to_owned(),
                 line: index + 1,
-                why: atomos_error::json::fault(&error),
+                why: error.fault(),
                 column: error.column(),
             })
         })

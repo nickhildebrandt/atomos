@@ -13,8 +13,8 @@
 use atomos_document_scanner_model::scanner::{
     Capabilities, Condition, Input, Key, Mode, Progress, Refusal, Request, Scanner, Source,
 };
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Map, Value};
 
 /// The interface's name.
 pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Scanner");

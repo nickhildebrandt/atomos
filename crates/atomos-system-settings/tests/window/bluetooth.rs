@@ -73,9 +73,9 @@ fn daemon(powered: bool, refusing: bool) -> Service {
         "de.ts13.atomos.Bluetooth.Discover" => vec![reply("{}", true)],
         "de.ts13.atomos.Bluetooth.SetPowered" if refusing => vec![Reply::failed(
             "de.ts13.atomos.Bluetooth.Refused",
-            serde_json::Map::from_iter([(
+            atomos_json::Map::from_iter([(
                 String::from("said"),
-                serde_json::Value::from("org.bluez.Error.Blocked"),
+                atomos_json::Value::from("org.bluez.Error.Blocked"),
             )]),
         )],
         _ => vec![reply("{}", false)],
@@ -129,7 +129,7 @@ fn listed_with_their_states() {
     until("the search is asked", || {
         daemon.asked().contains(&(
             String::from("de.ts13.atomos.Bluetooth.Discover"),
-            serde_json::json!({"adapter": HCI0}),
+            atomos_json::json!({"adapter": HCI0}),
         ))
     });
     drawn_and_named(&window, "bluetooth");
@@ -160,15 +160,15 @@ fn asked() {
     let expected = [
         (
             "de.ts13.atomos.Bluetooth.SetPowered",
-            serde_json::json!({"adapter": HCI0, "powered": false}),
+            atomos_json::json!({"adapter": HCI0, "powered": false}),
         ),
         (
             "de.ts13.atomos.Bluetooth.Pair",
-            serde_json::json!({"device": HEADSET}),
+            atomos_json::json!({"device": HEADSET}),
         ),
         (
             "de.ts13.atomos.Bluetooth.Disconnect",
-            serde_json::json!({"device": MOUSE}),
+            atomos_json::json!({"device": MOUSE}),
         ),
     ];
     until("every change is asked", || {

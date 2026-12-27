@@ -9,13 +9,13 @@
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Condvar, Mutex};
 
+use atomos_json::Value;
 use atomos_scand::keys;
 use atomos_scand::service::{Discovery, Service};
 use atomos_scand::serving;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::message::Call;
-use serde_json::Value;
 
 /// A service, its keys in a directory of the test's, finding scanners by
 /// its discovery, its journal kept; and the directory.

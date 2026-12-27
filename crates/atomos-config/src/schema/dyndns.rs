@@ -165,12 +165,12 @@ pub struct Dyndns {
 /// A protocol not yet read: the block's own fields say which, as the file is
 /// read, and a block that names none is refused then.
 fn unkept() -> Spanned<Protocol> {
-    Spanned::new(Protocol::Dyndns2, atomos_yaml::Location::UNKNOWN)
+    Spanned::new(Protocol::Dyndns2, atomos_text_location::Location::UNKNOWN)
 }
 
 /// A server not yet read, as [`unkept`] is a protocol.
 fn unset() -> Spanned<String> {
-    Spanned::new(String::new(), atomos_yaml::Location::UNKNOWN)
+    Spanned::new(String::new(), atomos_text_location::Location::UNKNOWN)
 }
 
 impl Dyndns {

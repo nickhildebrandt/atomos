@@ -30,7 +30,7 @@ use std::path::Path;
 
 use atomos_config::error::Error;
 use atomos_config::project::{self, Project};
-use atomos_yaml::Span;
+use atomos_text_location::Span;
 use atomos_yaml::events::Event;
 
 use common::refusals::refused_at;

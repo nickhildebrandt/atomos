@@ -357,7 +357,9 @@ pub fn route(observed: &Observed<'_>, signal: Signal) -> Option<Route> {
         // an argument the store might read as `name[]` too is fixed here
         // under each, so that no client's passes either.
         Signal::Logs => {
-            let filter = format!("{{\"workload\":\"{}\"}}", observed.name);
+            // Written by the one JSON writer, so that a name holding `"` or
+            // `\` is escaped as JSON requires.
+            let filter = atomos_json::json!({ "workload": observed.name }).to_string();
             (
                 LOGS_ENDPOINTS,
                 vec![

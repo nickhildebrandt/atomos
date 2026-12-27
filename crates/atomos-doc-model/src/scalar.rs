@@ -6,14 +6,18 @@
 //! construction -- read by the model's reader as strictly, and its schema
 //! says the same bound, so that the reader and the schema refuse alike.
 
-use crate::element::{Definitions, Element, Malformed, integer, object, wrong};
-use crate::json::{Integer, Value};
+use atomos_json::Value;
+use atomos_json::canonical::Integer;
+use serde::de::{self, Unexpected};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::element::{Definitions, Element, object};
 
 /// How many of something: an integer from 0 to 2^53 - 1.
 ///
 /// ```compile_fail
 /// // A count is made by its constructor alone, which refuses one below 0.
-/// let below = atomos_doc_model::Count(atomos_doc_model::json::Integer::MIN);
+/// let below = atomos_doc_model::Count(atomos_json::canonical::Integer::MIN);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Count(Integer);
@@ -50,21 +54,27 @@ impl From<u32> for Count {
     }
 }
 
+impl Serialize for Count {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Count {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read = Integer::deserialize(deserializer)?;
+        Self::new(read).map_err(|Negative| {
+            de::Error::invalid_value(Unexpected::Signed(read.value()), &"a count, 0 or more")
+        })
+    }
+}
+
 impl Element for Count {
-    fn encode(&self) -> Value {
-        Value::Integer(self.0)
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let read = integer(value, at)?;
-        Self::new(read).map_err(|_| wrong(at, "a count, 0 or more"))
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         object(vec![
-            ("type", Value::Text("integer".to_owned())),
-            ("minimum", Value::Integer(Integer::from(0_u8))),
-            ("maximum", Value::Integer(Integer::MAX)),
+            ("type", Value::from("integer")),
+            ("minimum", Value::from(0)),
+            ("maximum", Value::from(Integer::MAX)),
         ])
     }
 }
@@ -99,24 +109,28 @@ impl Level {
     }
 }
 
-impl Element for Level {
-    fn encode(&self) -> Value {
-        Value::Integer(Integer::from(self.number()))
+impl Serialize for Level {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.number())
     }
+}
 
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let read = integer(value, at)?;
+impl<'de> Deserialize<'de> for Level {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read = i64::deserialize(deserializer)?;
         Self::ALL
             .into_iter()
-            .find(|level| i64::from(level.number()) == read.value())
-            .ok_or_else(|| wrong(at, "a level, 1 to 4"))
+            .find(|level| i64::from(level.number()) == read)
+            .ok_or_else(|| de::Error::invalid_value(Unexpected::Signed(read), &"a level, 1 to 4"))
     }
+}
 
+impl Element for Level {
     fn schema(_: &mut Definitions) -> Value {
         object(vec![
-            ("type", Value::Text("integer".to_owned())),
-            ("minimum", Value::Integer(Integer::from(1_u8))),
-            ("maximum", Value::Integer(Integer::from(4_u8))),
+            ("type", Value::from("integer")),
+            ("minimum", Value::from(1)),
+            ("maximum", Value::from(4)),
         ])
     }
 }
@@ -162,22 +176,23 @@ impl Language {
     }
 }
 
+impl Serialize for Language {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
 impl Element for Language {
-    fn encode(&self) -> Value {
-        Value::Text(self.0.clone())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let Value::Text(tag) = value else {
-            return Err(wrong(at, "a language tag"));
-        };
-        Self::new(tag.clone()).map_err(|_| wrong(at, "a language tag of BCP 47"))
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         object(vec![
-            ("type", Value::Text("string".to_owned())),
-            ("pattern", Value::Text(LANGUAGE_PATTERN.to_owned())),
+            ("type", Value::from("string")),
+            ("pattern", Value::from(LANGUAGE_PATTERN)),
         ])
     }
 }
@@ -269,52 +284,66 @@ impl Sha512 {
     }
 }
 
+impl Serialize for Sha512 {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Sha512 {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
 impl Element for Sha512 {
-    fn encode(&self) -> Value {
-        Value::Text(self.0.clone())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let Value::Text(digest) = value else {
-            return Err(wrong(at, "a SHA-512 digest"));
-        };
-        Self::new(digest.clone())
-            .map_err(|_| wrong(at, "a SHA-512 digest of 128 small hexadecimal digits"))
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         object(vec![
-            ("type", Value::Text("string".to_owned())),
-            ("pattern", Value::Text(SHA512_PATTERN.to_owned())),
+            ("type", Value::from("string")),
+            ("pattern", Value::from(SHA512_PATTERN)),
         ])
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::canonical::{self, Integer};
+
     use super::{Count, Language, Level, Sha512, is_language_tag};
-    use crate::element::Element;
-    use crate::json::{Integer, Value};
+
+    /// `input` read as a `T`, or the refusal said.
+    fn read<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, String> {
+        atomos_json::from_str(input).map_err(|refused| atomos_error::said(&refused))
+    }
 
     /// Verifies: REQ-DOCUMENT-22. Technique: boundary. Oracle: specification.
     #[test]
     fn a_count_is_zero_or_more_and_a_level_one_to_four() {
-        let integer = |value: i64| Value::Integer(Integer::new(value).expect("exact"));
-        assert_eq!(Count::decode(&integer(0), "/c").map(Count::value), Ok(0));
+        assert_eq!(read::<Count>("0").map(Count::value), Ok(0));
         assert_eq!(
-            Count::decode(&integer(-1), "/c").map_err(|wrong| wrong.at),
-            Err("/c".to_owned())
+            read::<Count>("9007199254740991").map(Count::value),
+            Ok(9_007_199_254_740_991)
         );
+        assert_eq!(
+            read::<Count>("-1"),
+            Err("invalid value: integer `-1`, expected a count, 0 or more".to_owned())
+        );
+        assert_eq!(Count::new(Integer::MIN), Err(super::Negative));
         assert_eq!(Count::from(7_u32).value(), 7);
-        assert_eq!(Level::decode(&integer(4), "/l"), Ok(Level::Four));
-        for outside in [0, 5, -7] {
-            assert!(Level::decode(&integer(outside), "/l").is_err(), "{outside}");
+        assert_eq!(read::<Level>("4"), Ok(Level::Four));
+        for outside in ["0", "5", "-7"] {
+            let why = read::<Level>(outside).expect_err(outside);
+            assert!(why.contains("expected a level, 1 to 4"), "{outside}: {why}");
         }
-        assert!(Level::decode(&Value::Text("1".to_owned()), "/l").is_err());
+        assert!(read::<Level>("\"1\"").is_err());
         assert_eq!(Level::ALL.map(Level::number), [1, 2, 3, 4]);
         for level in Level::ALL {
-            assert_eq!(Level::decode(&level.encode(), "/l"), Ok(level));
+            let written = canonical::to_string(&level).expect("written");
+            assert_eq!(written, level.number().to_string());
+            assert_eq!(read::<Level>(&written), Ok(level));
         }
+        let count = canonical::to_string(&Count::from(12_u32)).expect("written");
+        assert_eq!(count, "12");
     }
 
     /// Verifies: REQ-DOCUMENT-22. Technique: partition. Oracle: specification.
@@ -338,6 +367,12 @@ mod tests {
             assert!(is_language_tag(tag), "{tag}");
             assert_eq!(
                 Language::new(tag).map(|tag| tag.as_text().to_owned()),
+                Ok(tag.to_owned())
+            );
+            let written = canonical::to_string(&Language::new(tag).expect("a tag")).expect("JSON");
+            assert_eq!(written, format!("\"{tag}\""));
+            assert_eq!(
+                read::<Language>(&written).map(|read| read.0),
                 Ok(tag.to_owned())
             );
         }
@@ -368,7 +403,11 @@ mod tests {
         ] {
             assert!(Language::new(wrong).is_err(), "{wrong}");
         }
-        assert!(Language::decode(&Value::Integer(Integer::from(1_u8)), "/g").is_err());
+        assert!(read::<Language>("1").is_err());
+        assert_eq!(
+            read::<Language>("\"de_DE\"").map(|read| read.0),
+            Err("not a language tag of BCP 47 (RFC 5646): language[-Script][-REGION]".to_owned())
+        );
     }
 
     /// Verifies: REQ-DOCUMENT-22. Technique: boundary. Oracle: specification.
@@ -388,15 +427,15 @@ mod tests {
         ] {
             assert!(Sha512::new(wrong.as_str()).is_err(), "{wrong}");
         }
-        assert!(Sha512::decode(&Value::Integer(Integer::from(1_u8)), "/s").is_err());
+        assert!(read::<Sha512>("1").is_err());
+        let short = read::<Sha512>(&format!("\"{}\"", "0".repeat(127)));
         assert_eq!(
-            Sha512::decode(&Value::Text("0".repeat(127)), "/s").map_err(|wrong| wrong.problem),
-            Err("expected a SHA-512 digest of 128 small hexadecimal digits".to_owned())
+            short.map(|read| read.0),
+            Err("not a SHA-512 digest: 128 hexadecimal digits in small letters".to_owned())
         );
-        assert_eq!(
-            Sha512::decode(&Value::Text(digest.clone()), "/s")
-                .map(|read| read.as_text().to_owned()),
-            Ok(digest)
-        );
+        let quoted = format!("\"{digest}\"");
+        let written = canonical::to_string(&Sha512::new(digest.as_str()).expect("a digest"));
+        assert_eq!(written.ok(), Some(quoted.clone()));
+        assert_eq!(read::<Sha512>(&quoted).map(|read| read.0), Ok(digest));
     }
 }

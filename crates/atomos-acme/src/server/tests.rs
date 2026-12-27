@@ -1429,6 +1429,16 @@ fn a_resource_that_does_not_exist_and_a_request_that_is_no_csr_are_refused() {
     assert!(format!("{ready:?}").starts_with("Client { plan: Plan { directory: Url("));
 }
 
+/// No instant, written through `instant` alone: the field's `None`, which
+/// a resource skips before `instant` is asked.
+struct Absent;
+
+impl serde::Serialize for Absent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::resource::instant::serialize(&None, serializer)
+    }
+}
+
 /// Verifies: REQ-ACME-15, REQ-ACME-6. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_client_asks_for_a_nonce_where_none_came_and_stops_at_a_challenge_without_a_token() {
@@ -1480,8 +1490,8 @@ fn a_client_asks_for_a_nonce_where_none_came_and_stops_at_a_challenge_without_a_
     });
     assert_eq!(written, br#"{"identifiers":[]}"#);
     assert_eq!(
-        crate::resource::instant::serialize(&None, serde_json::value::Serializer).expect("written"),
-        serde_json::Value::Null
+        atomos_json::to_value(Absent).expect("written"),
+        atomos_json::Value::Null
     );
 }
 

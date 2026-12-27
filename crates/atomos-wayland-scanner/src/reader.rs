@@ -42,8 +42,8 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use atomos_text_location::Location;
 use atomos_xml::{Bounds, Spaces};
-use atomos_yaml::Location;
 
 use crate::enumerations::{flag, variant};
 use crate::naming::{camel, snake, upper};

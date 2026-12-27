@@ -6,10 +6,11 @@
 
 use std::borrow::Cow;
 
+use atomos_text_location::Span;
+
 use super::Style;
 use super::parser::{Context, refused};
 use crate::error::{Construct, Error, Kind};
-use crate::location::Span;
 
 /// A scalar as read: what it holds, how it is written, and the bytes it
 /// covers.
@@ -581,7 +582,10 @@ mod tests {
     #[test]
     fn a_literal_block_s_header_has_its_indicators_and_a_comment() {
         let read = literal("|-2 # why\n    a\n", 0, 0).expect("reads");
-        assert_eq!(read.comment.map(crate::location::Span::range), Some(4..9));
+        assert_eq!(
+            read.comment.map(atomos_text_location::Span::range),
+            Some(4..9)
+        );
         for (text, kind) in [
             ("|x\n", Kind::BlockHeader),
             ("|0\n", Kind::BlockHeader),

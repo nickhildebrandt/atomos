@@ -3,10 +3,10 @@
 //! The reader held to its bounds, to the refusals it states, and to what
 //! it reads; escaping held to reading back as itself.
 
+use atomos_text_location::Location;
 use atomos_xml::{
     Bounds, Element, Error, Invalid, LONGEST_NAMESPACE, Spaces, escaped, holds, read,
 };
-use atomos_yaml::Location;
 use proptest::prelude::*;
 
 /// The namespaces these tests tell apart.

@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_reference_is_read_by_a_reader_that_knows_no_newtype_as_its_text() {
-        let read: VaultRef = serde_json::from_str("\"vault:wifi\"").expect("text");
+        let read: VaultRef = atomos_json::from_str("\"vault:wifi\"").expect("text");
         assert_eq!(read.entry(), "wifi");
     }
 

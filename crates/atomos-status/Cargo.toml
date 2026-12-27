@@ -19,6 +19,7 @@ kind = "own"
 # entry an item belongs to (decision 0302, roadmap M7.18): the leaf the
 # runtime catalogue's checks are written in too.
 atomos-catalogue = { workspace = true }
+atomos-json = { workspace = true }
 # The one envelope of every `--json` answer, and how a size is written.
 atomos-output = { workspace = true }
 # Every text from the machine escaped before it is shown, and every line
@@ -29,7 +30,6 @@ atomos-terminal-text = { workspace = true }
 jiff = { workspace = true }
 # The JSON form, written from the model's own types.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

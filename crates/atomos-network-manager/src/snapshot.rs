@@ -109,7 +109,7 @@ impl Kept {
     #[must_use]
     pub fn json(&self) -> Vec<u8> {
         // Every value of it is written by serde's derived forms.
-        serde_json::to_vec(self).unwrap_or_default()
+        atomos_json::to_vec(self).unwrap_or_default()
     }
 }
 
@@ -121,7 +121,7 @@ impl Kept {
 /// [`Error::Malformed`], [`Error::Lineage`], [`Error::Object`] and
 /// [`Error::Profiles`].
 pub fn read(input: &[u8]) -> Result<Kept, Error> {
-    let kept: Kept = serde_json::from_slice(input).map_err(|error| Error::Malformed {
+    let kept: Kept = atomos_json::from_slice(input).map_err(|error| Error::Malformed {
         line: error.line(),
         column: error.column(),
     })?;

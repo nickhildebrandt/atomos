@@ -10,10 +10,11 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+use atomos_text_location::{Lines, Span};
+
 use super::scalar::{self, Token, ends_at_colon, is_marker, line_end, skip_blank};
 use super::{Event, Notation, Sink, Style};
 use crate::error::{Construct, Error, Kind, LONGEST_KEY, MOST_BYTES, MOST_DEPTH, MOST_VALUES};
-use crate::location::{Lines, Span};
 
 /// Where a scalar stands: in a block, where only a line's end, a `: ` and a
 /// ` #` end a plain one, or inside brackets, where a flow indicator does too.

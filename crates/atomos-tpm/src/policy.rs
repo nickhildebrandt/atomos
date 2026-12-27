@@ -274,7 +274,7 @@ pub struct SignedPolicy {
 /// it (`atomos_image::pcr::written`; REQ-TPM-3, decision 0065): the bank's
 /// signed policies, and no other member.
 ///
-/// No member is passed over unread: `serde_json` passes over the value of a
+/// No member is passed over unread: `atomos-json` passes over the value of a
 /// member it is not asked for without holding it to what it holds a value
 /// it reads to -- a string UTF-8 (RFC 8259 §8.1), a `\u` escape a Unicode
 /// scalar value, alone or as a surrogate pair (§8.2), a number within its
@@ -321,7 +321,7 @@ impl SignedPolicy {
                 json.len()
             )));
         }
-        let measured: Measured = serde_json::from_slice(json).map_err(|why| {
+        let measured: Measured = atomos_json::from_slice(json).map_err(|why| {
             Error::PolicySignature(format!(
                 "not systemd-measure's short JSON of the SHA-256 bank ({why})"
             ))
@@ -629,7 +629,7 @@ mod tests {
         /// Whatever bytes stand as a signature, or as the name and the value
         /// -- quoted, or bare as a number's characters or any bytes -- of a
         /// member beside an entry's or the bank's: a file read is one
-        /// `serde_json`'s `Value`, which reads every value, reads too.
+        /// `atomos-json`'s `Value`, which reads every value, reads too.
         #[test]
         fn a_file_read_is_one_a_reader_of_every_value_reads_whatever_bytes_stand_in_it(
             name in proptest::collection::vec(any::<u8>(), 0..6),
@@ -652,7 +652,7 @@ mod tests {
                 two_entries(&key, b"AAEC", b"", &bare),
             ] {
                 if SignedPolicy::read(&file, &key, None).is_ok() {
-                    prop_assert!(serde_json::from_slice::<serde_json::Value>(&file).is_ok());
+                    prop_assert!(atomos_json::from_slice::<atomos_json::Value>(&file).is_ok());
                 }
             }
         }

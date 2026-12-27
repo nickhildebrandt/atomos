@@ -80,7 +80,7 @@ pub enum Error {
         /// Where it was asked for.
         url: String,
         /// What reading it said.
-        why: serde_json::Error,
+        why: atomos_json::Error,
     },
     /// No import has been made since the release file was signed.
     #[error(
@@ -452,7 +452,7 @@ impl Snapshot {
         );
         let Some(listed) = fetch(&url)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Listed>(&bytes).ok())
+            .and_then(|bytes| atomos_json::from_slice::<Listed>(&bytes).ok())
         else {
             return false;
         };
@@ -511,7 +511,7 @@ fn first_import(
     let mut attempt = 0;
     loop {
         let listed: Listed =
-            serde_json::from_slice(&fetch(&url)?).map_err(|why| Error::Unlisted {
+            atomos_json::from_slice(&fetch(&url)?).map_err(|why| Error::Unlisted {
                 url: url.clone(),
                 why,
             })?;
@@ -593,7 +593,7 @@ mod tests {
 
     /// snapshot.debian.org's list of an archive's imports.
     fn listed(archive: &str, imports: &[&str]) -> Vec<u8> {
-        serde_json::json!({"result": {archive: imports}})
+        atomos_json::json!({"result": {archive: imports}})
             .to_string()
             .into_bytes()
     }
@@ -608,7 +608,7 @@ mod tests {
         if url.contains("archive=debian-security") {
             return listed("debian-security", &["20261121T120000Z"]);
         }
-        let mut answer = serde_json::json!({"result": {"debian": [
+        let mut answer = atomos_json::json!({"result": {"debian": [
             "20261121T023257Z", "not a moment", "20261121T144936Z", "20261121T093758Z"
         ]}});
         answer["_comment"] = "foo".into();

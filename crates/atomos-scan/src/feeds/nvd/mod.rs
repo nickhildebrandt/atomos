@@ -129,10 +129,11 @@ struct Data {
 /// [`Error`], for a document that is no feed of version 2.0, or that could
 /// not be read, or a score outside CVSS's range.
 pub fn read(input: impl std::io::Read) -> Result<Vec<Scored>, Error> {
-    let feed: Feed =
-        serde_json::from_reader(std::io::BufReader::new(input)).map_err(|error| Error::Unread {
+    let feed: Feed = atomos_json::from_reader(std::io::BufReader::new(input)).map_err(|error| {
+        Error::Unread {
             why: atomos_error::said(&error),
-        })?;
+        }
+    })?;
     feed.vulnerabilities
         .into_iter()
         .map(|Wrapped { cve }| {

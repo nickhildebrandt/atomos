@@ -26,6 +26,7 @@ use atomos_compositor::session::{Session, watch_questions};
 use atomos_compositor::time::now_us;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_json::{Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -40,7 +41,6 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActi
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use proptest::prelude::*;
-use serde_json::{Value, json};
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use wayland_client::protocol::wl_seat;
 

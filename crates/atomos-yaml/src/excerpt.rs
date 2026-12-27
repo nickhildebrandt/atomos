@@ -31,8 +31,9 @@
 
 use std::ops::Range;
 
+use atomos_text_location::Span;
+
 use crate::events::{Event, Notation, Prefix, Style, prefix};
-use crate::location::Span;
 
 /// How many asterisks stand for a value that may be a secret: the same for
 /// every such value, so that its length is not shown.

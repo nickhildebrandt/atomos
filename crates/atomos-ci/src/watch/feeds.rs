@@ -125,7 +125,7 @@ pub fn index(name: &str, bytes: &[u8]) -> Result<Vec<Entry>, Unreadable> {
         if line.trim().is_empty() {
             continue;
         }
-        let read: Line = serde_json::from_str(line).map_err(|error| Unreadable::Entry {
+        let read: Line = atomos_json::from_str(line).map_err(|error| Unreadable::Entry {
             line: number + 1,
             why: crate::json::Unparsed::of(&error),
         })?;

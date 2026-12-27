@@ -52,7 +52,7 @@ pub struct Documented {
 /// A table of error codes is not the table's shape.
 #[derive(Debug, thiserror::Error)]
 #[error("the error codes are no table of AWS's")]
-pub struct Malformed(#[source] pub serde_json::Error);
+pub struct Malformed(#[source] pub atomos_json::Error);
 
 /// Every code of the table in `bytes`, each with its group, in the
 /// table's order.
@@ -62,7 +62,7 @@ pub struct Malformed(#[source] pub serde_json::Error);
 /// [`Malformed`] for bytes that are no table of groups of codes.
 pub fn read(bytes: &[u8]) -> Result<Vec<Documented>, Malformed> {
     let groups: crate::model::Ordered<Vec<Documented>> =
-        serde_json::from_slice(bytes).map_err(Malformed)?;
+        atomos_json::from_slice(bytes).map_err(Malformed)?;
     Ok(groups
         .0
         .into_iter()

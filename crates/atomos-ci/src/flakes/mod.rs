@@ -428,7 +428,7 @@ pub fn workspace(root: &Path) -> Result<Vec<String>, Error> {
 pub fn units(messages: &str) -> Vec<Unit> {
     let mut units: BTreeSet<Unit> = BTreeSet::new();
     for line in messages.lines() {
-        let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else {
+        let Ok(message) = atomos_json::from_str::<atomos_json::Value>(line) else {
             continue;
         };
         if message["reason"] != "compiler-artifact" || message["profile"]["test"] != true {

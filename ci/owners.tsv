@@ -314,11 +314,11 @@ method	gio::MenuItem::set_label	crates/atomos-desktop-kit/src/label.rs	where-dep
 method	gtk4::FileDialog::set_accept_label	crates/atomos-desktop-kit/src/label.rs	where-depended	a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)
 method	gtk4::builders::FileDialogBuilder::accept_label	crates/atomos-desktop-kit/src/label.rs	where-depended	a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)
 # A JSON document that does not parse is said by the kind of its fault,
-# never by serde_json's own message, which quotes the value it stopped at
-# (CONTRIBUTING.md §6). The kind is classified in one place, the leaf the
-# CI's driver and the product both link, and said there in the one wording
-# every reader of JSON says it by (decision 0200, roadmap M0.296).
-method	serde_json::Error::classify	crates/atomos-error/src/json.rs	where-depended	a JSON fault is said by its kind through atomos_error::json::fault, the one wording (CONTRIBUTING.md §7a rule 17, C-OWNERS-1, class C; decision 0200)
+# never by the reader's own message, which quotes the value it stopped at
+# (CONTRIBUTING.md §6). The kind is classified in one place, atomos-json's
+# own error, and said there in the one wording every reader of JSON says it
+# by (decision 0200, roadmap M3.104).
+method	atomos_json::Error::classify	crates/atomos-json/tests/canonical.rs,crates/atomos-json/tests/common/mod.rs,crates/atomos-json/tests/data_model.rs,crates/atomos-json/tests/read.rs,crates/atomos-json/tests/refusals.rs	where-depended	a JSON fault is said by its kind through atomos_json::Error::fault, the one wording (CONTRIBUTING.md §7a rule 17, C-OWNERS-1, class C; decision 0200)
 # A port drawn at random is no port of the test's own: another test of the
 # binary may draw it, a program it starts bind it. It is drawn for a server
 # proven to hold it, or for code that binds by number and is asked again.
@@ -455,6 +455,13 @@ crate	termion	-	-	one terminal interface: a terminal library is atomos-tui's and
 # cannot name it (in place of the contract stage's scan of the manifests and
 # the sources, decision 0259 §14).
 crate	anyhow	atomos-cli,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer,mdbook-summary	-	the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product
+# serde_json, adopted as atomos-json (decision 0007 as amended 2026-12-27,
+# roadmap M3.104): atomos's JSON is atomos-json's alone, so a crate that
+# takes serde_json again does not build, whatever it names, and a branch
+# begun before the move is told so by name. atomos-json's tests take the
+# unchanged original as their oracle and baseline, and the manual's
+# toolchain, which atomos-manual-build alone reaches, builds on it.
+crate	serde_json	atomos-json,elasticlunr-rs,handlebars,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer	-	one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product
 # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
 # on GLib's own main loop, the one a GTK program is (decision 0103), and
 # atomos speaks D-Bus through its own client, synchronous (decision 0150).

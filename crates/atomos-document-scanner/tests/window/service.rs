@@ -32,13 +32,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
+use atomos_json::{Map, Value, json};
 use atomos_scanner_interface::reply::INTERFACE;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use gio::prelude::SocketExt as _;
-use serde_json::{Map, Value, json};
 
 use super::said;
 

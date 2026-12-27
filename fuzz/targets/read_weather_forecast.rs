@@ -16,9 +16,10 @@
 
 use atomos_forecasts_interface::symbol::well_formed;
 use atomos_weather_model::condition::Symbol;
+use atomos_json::Value;
 use atomos_weather_model::forecast::{self, Forecast, STEPS};
 use atomos_weather_model::units::{System, Units};
-use atomos_weather_model::{TimeZone, Value, current, days, hours, trends};
+use atomos_weather_model::{TimeZone, current, days, hours, trends};
 
 /// Zones of the tz database the days are split in: UTC, whole hours with
 /// and without daylight saving time, half and quarter hours, both
@@ -77,7 +78,7 @@ fn exercise(data: &[u8]) {
     let Ok(zone) = TimeZone::get(name) else {
         return;
     };
-    let Ok(value) = serde_json::from_slice::<Value>(rest) else {
+    let Ok(value) = atomos_json::from_slice::<Value>(rest) else {
         return;
     };
     for error in ERRORS {

@@ -14,8 +14,8 @@ use std::fmt::Write as _;
 use atomos_config::error::Error;
 use atomos_config::schema::variables::Datum;
 use atomos_config::substitution::{Inherited, Scope, Values, read};
+use atomos_json::{Value as Json, json};
 use proptest::prelude::*;
-use serde_json::{Value as Json, json};
 
 /// The machine's file the tests read.
 const FILE: &str = "gw.atomos.yaml";

@@ -55,7 +55,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_yaml::{Location, Spanned};
+use atomos_text_location::Location;
+use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use crate::protocol::Protocol;

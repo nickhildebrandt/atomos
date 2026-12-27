@@ -12,9 +12,8 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use atomos_text_location::Location;
 use serde::de::{Deserialize, Deserializer, Error as _, IgnoredAny, MapAccess, Visitor};
-
-use crate::location::Location;
 
 /// The name the deserializer knows a [`Spanned`] by, which no type of a
 /// file is called.
@@ -98,11 +97,11 @@ impl<'de, T: Deserialize<'de>> Visitor<'de> for SpannedVisitor<T> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_text_location::Location;
     use serde::Deserialize as _;
     use serde::de::value::{Error, MapDeserializer};
 
     use super::{SPANNED_DEFINED, SPANNED_VALUE, Spanned};
-    use crate::location::Location;
 
     #[test]
     fn a_spanned_value_is_its_value_and_its_place() {
@@ -115,7 +114,8 @@ mod tests {
 
     #[test]
     fn a_spanned_value_is_written_as_its_value() {
-        let written = serde_json::to_string(&Spanned::new("x", Location::UNKNOWN)).expect("writes");
+        let written =
+            atomos_json::to_string(&Spanned::new("x", Location::UNKNOWN)).expect("writes");
         assert_eq!(written, "\"x\"");
     }
 
@@ -128,7 +128,7 @@ mod tests {
             format!("missing field `{SPANNED_DEFINED}`")
         );
 
-        let place_alone = serde_json::json!({ SPANNED_DEFINED: [1, 1, 0] });
+        let place_alone = atomos_json::json!({ SPANNED_DEFINED: [1, 1, 0] });
         let error = Spanned::<u8>::deserialize(place_alone).expect_err("no value");
         assert_eq!(
             error.to_string(),

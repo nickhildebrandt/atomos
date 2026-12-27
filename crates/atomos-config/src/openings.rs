@@ -1528,8 +1528,8 @@ mod tests {
         assert_eq!(peered, 4, "the backup, the failover and the cluster's two");
         for (direction, word) in [(Outbound, "outbound"), (BiDirectional, "bi-directional")] {
             assert_eq!(
-                serde_json::to_value(direction).ok(),
-                Some(serde_json::json!(word))
+                atomos_json::to_value(direction).ok(),
+                Some(atomos_json::json!(word))
             );
         }
     }

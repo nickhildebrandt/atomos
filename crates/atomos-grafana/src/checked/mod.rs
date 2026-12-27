@@ -238,7 +238,7 @@ pub enum Refusal {
     /// The file is no JSON.
     #[error("no JSON: {why}")]
     NotJson {
-        /// What `serde_json` said.
+        /// What `atomos-json` said.
         why: String,
     },
     /// The file is JSON and no dashboard of either model.
@@ -412,8 +412,8 @@ impl Checked {
         });
         document.push(name, written);
         let value = document.value();
-        // A value of serde_json's own is written without fail.
-        let mut written = serde_json::to_vec_pretty(&value).unwrap_or_default();
+        // A value of atomos-json's own is written without fail.
+        let mut written = atomos_json::to_vec_pretty(&value).unwrap_or_default();
         written.push(b'\n');
         written
     }

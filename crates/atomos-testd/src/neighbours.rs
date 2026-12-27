@@ -15,9 +15,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_json::{Map, Value, json};
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value, json};
 
 use crate::answer::Answer;
 
@@ -111,8 +111,8 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
 
+    use atomos_json::{Value, json};
     use atomos_varlink::client::Client;
-    use serde_json::{Value, json};
 
     use super::{about, asked};
 
@@ -120,7 +120,7 @@ mod tests {
     /// was asked.
     fn model(reply: &Value) -> (Client, std::thread::JoinHandle<Value>) {
         let (ours, mut theirs) = UnixStream::pair().expect("a pair");
-        let mut reply = serde_json::to_vec(reply).expect("written");
+        let mut reply = atomos_json::to_vec(reply).expect("written");
         reply.push(0);
         let answering = std::thread::spawn(move || {
             let mut call = Vec::new();
@@ -129,7 +129,7 @@ mod tests {
                 call.push(byte[0]);
             }
             theirs.write_all(&reply).expect("answered");
-            serde_json::from_slice(&call).expect("a call")
+            atomos_json::from_slice(&call).expect("a call")
         });
         (Client::over(ours, 1 << 20), answering)
     }

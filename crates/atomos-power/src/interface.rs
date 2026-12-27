@@ -15,9 +15,9 @@
 //! have, with `MethodNotFound`. Who may change the profile is
 //! [`crate::seat`]'s, after this.
 
+use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use atomos_varlink::service::{self, Failure, Interface};
-use serde_json::{Map, Value, json};
 
 use crate::machine::Degraded;
 use crate::policy::{Battery as Held, Policy, Refused};

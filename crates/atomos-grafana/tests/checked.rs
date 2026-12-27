@@ -13,8 +13,8 @@
 use atomos_grafana::checked::{self, Admission, Model, Place, Refusal};
 use atomos_grafana::provisioning::{DataSource, Plugin};
 use atomos_grafana::uid::{Kind, Uid};
+use atomos_json::{Value, json};
 use proptest::prelude::*;
-use serde_json::{Value, json};
 
 /// The project's domain.
 const DOMAIN: &str = "example.org";
@@ -190,7 +190,7 @@ fn v2() -> Value {
 
 /// `document`, read with the workload's sources and the project's domain.
 fn read(document: &Value) -> Result<checked::Checked, checked::Error> {
-    let bytes = serde_json::to_vec(document)
+    let bytes = atomos_json::to_vec(document)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     read_bytes(&bytes)
 }
@@ -983,14 +983,14 @@ fn schema_v2_is_read_by_its_exact_version_member_and_text_in_markdown_only() {
 #[test]
 fn a_file_of_four_mebibytes_is_read_and_one_byte_more_is_refused_unread() {
     let file = |size: usize| {
-        let bare = serde_json::to_vec(&with(classic(), "/panels/0/description", json!("")))
+        let bare = atomos_json::to_vec(&with(classic(), "/panels/0/description", json!("")))
             .unwrap_or_default();
         let padded = with(
             classic(),
             "/panels/0/description",
             json!("x".repeat(size - bare.len())),
         );
-        serde_json::to_vec(&padded).unwrap_or_default()
+        atomos_json::to_vec(&padded).unwrap_or_default()
     };
     for size in [checked::LARGEST - 1, checked::LARGEST] {
         let bytes = file(size);
@@ -1119,7 +1119,7 @@ fn addresses_of_grafana_s_own_page_and_of_the_project_s_hosts_are_admitted() {
     assert!(read(&expression).is_ok());
     let sources = sources();
     let without = checked::read(
-        &serde_json::to_vec(&classic()).unwrap_or_default(),
+        &atomos_json::to_vec(&classic()).unwrap_or_default(),
         &Admission {
             sources: &sources,
             domain: None,
@@ -1141,7 +1141,7 @@ fn an_accepted_file_is_rewritten_with_atomos_s_uid_and_its_inputs_bound() {
     let folder = Uid::derived(Kind::Folder, &["home"]);
     let classic = read(&classic()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let rewritten: Value =
-        serde_json::from_slice(&classic.rewritten(&uid, &folder)).unwrap_or_default();
+        atomos_json::from_slice(&classic.rewritten(&uid, &folder)).unwrap_or_default();
     assert_eq!(rewritten["uid"], uid.text());
     assert_eq!(rewritten.get("id"), None);
     for list in ["__inputs", "__requires", "__elements"] {
@@ -1154,7 +1154,8 @@ fn an_accepted_file_is_rewritten_with_atomos_s_uid_and_its_inputs_bound() {
     );
     assert_eq!(rewritten["title"], "Climate");
     let v2 = read(&v2()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let rewritten: Value = serde_json::from_slice(&v2.rewritten(&uid, &folder)).unwrap_or_default();
+    let rewritten: Value =
+        atomos_json::from_slice(&v2.rewritten(&uid, &folder)).unwrap_or_default();
     assert_eq!(
         rewritten["metadata"],
         json!({ "name": uid.text(), "annotations": { "grafana.app/folder": folder.text() } })
@@ -1277,7 +1278,7 @@ proptest! {
         let verdict = read(&document);
         prop_assert_eq!(verdict.is_ok(), admitted, "{}", document);
         if let Ok(checked) = verdict {
-            let rewritten: Value = serde_json::from_slice(&checked.rewritten(
+            let rewritten: Value = atomos_json::from_slice(&checked.rewritten(
                 &Uid::derived(Kind::Dashboard, &["home", "x"]),
                 &Uid::derived(Kind::Folder, &["home"]),
             )).unwrap_or_default();

@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_json::{Map, Value, json};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
 use atomos_network_manager::control::Fact;
@@ -35,7 +36,6 @@ use atomos_syscall::net::filter::Filter;
 use atomos_varlink::connection::{Connection, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use proptest::prelude::{prop, proptest};
-use serde_json::{Map, Value, json};
 
 use common::{Hosting, called, engine_reply, name, switch_port, switch_port_gone};
 

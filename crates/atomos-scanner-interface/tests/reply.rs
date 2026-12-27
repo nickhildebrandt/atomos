@@ -10,12 +10,12 @@
 use atomos_document_scanner_model::scanner::{
     Capabilities, Condition, Input, Key, Mode, Progress, Refusal, Region, Request, Scanner, Source,
 };
+use atomos_json::{Map, Value, json};
 use atomos_scanner_interface::reply::{self, Error, INTERFACE};
 use atomos_varlink::message::{Message, Reply};
 use proptest::prelude::{
     Just, Strategy, any, prop, prop_assert, prop_assert_eq, prop_oneof, proptest,
 };
-use serde_json::{Map, Value, json};
 
 /// The fields of `value`, an object.
 fn fields(value: Value) -> Map<String, Value> {

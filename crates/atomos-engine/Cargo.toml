@@ -128,6 +128,7 @@ atomos-init = { workspace = true }
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.
 atomos-installer = { workspace = true }
+atomos-json = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
@@ -181,11 +182,6 @@ hex = { workspace = true }
 # (decision 0200, roadmap M0.296).
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# A record holds a variable's decimal exactly and reads it back as itself:
-# serde_json's faster reading may be a step of the last digit off, and a
-# build from the record would then see another value than it holds (found
-# by `a_value_written_into_a_record_reads_back_as_itself`).
-serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }

@@ -15,8 +15,8 @@ use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::scanner::{Condition, Key, Refusal};
 use atomos_journal::Priority;
+use atomos_json::{Value, json};
 use atomos_varlink::message::Reply;
-use serde_json::{Value, json};
 
 use super::service::{
     PAPER_DPI, ScanService, Script, Step, capabilities, key_shown, refusal, source,

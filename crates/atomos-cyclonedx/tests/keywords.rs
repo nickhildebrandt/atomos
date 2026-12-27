@@ -7,7 +7,7 @@
 //! keywords otherwise, each difference in both dialects.
 
 use atomos_cyclonedx::{Error, Exhausted, Schema, Violation};
-use serde_json::{Value, json};
+use atomos_json::{Value, json};
 
 /// The schema `schema`, read alone.
 fn schema(schema: &Value) -> Schema {
@@ -29,7 +29,7 @@ fn broken(of: &Value, document: &Value) -> Vec<(&'static str, String)> {
         .map(|violation| (violation.keyword, violation.instance))
         .collect();
     // An object's members are walked in the order its map keeps them,
-    // which a feature of serde_json's decides.
+    // which a feature of atomos-json's decides.
     found.sort();
     found
 }
@@ -357,8 +357,8 @@ fn the_fuzz_target_s_fan_out_seed_is_that_shape_small() {
     // takes a second -- and ends in the violation at the bottom.
     let text =
         include_str!("../../../fuzz/corpus/read_json_schema/fan-out-onto-a-long-pattern.json");
-    let document: Value =
-        serde_json::from_str(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let document: Value = atomos_json::from_str(text)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(document, fan_out(6, 60));
     assert_eq!(
         broken(&document, &document),

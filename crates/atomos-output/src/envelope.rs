@@ -93,15 +93,15 @@ struct Envelope<'a, R> {
 ///
 /// # Errors
 ///
-/// [`serde_json::Error`], where `result` does not serialise -- a map whose
+/// [`atomos_json::Error`], where `result` does not serialise -- a map whose
 /// keys are no strings, or a type's own serialisation that fails: the
 /// command says so and fails, rather than answering nothing as if it had
 /// answered.
 pub fn written<R: Serialize>(
     result: &R,
     findings: &[Finding<'_>],
-) -> Result<String, serde_json::Error> {
-    let mut text = serde_json::to_string_pretty(&Envelope { result, findings })?;
+) -> Result<String, atomos_json::Error> {
+    let mut text = atomos_json::to_string_pretty(&Envelope { result, findings })?;
     text.push('\n');
     Ok(text)
 }
@@ -164,7 +164,7 @@ mod tests {
                 because: None,
             },
         ];
-        let text = written(&serde_json::json!({"images": []}), &findings).expect("written");
+        let text = written(&atomos_json::json!({"images": []}), &findings).expect("written");
         assert_eq!(
             text,
             "{\n  \"result\": {\n    \"images\": []\n  },\n  \"findings\": [\n    \
@@ -174,7 +174,7 @@ mod tests {
              \"id\": \"feeds-reproduced\",\n      \"kind\": \"information\",\n      \"text\": \"a \
              reproduction\"\n    }\n  ]\n}\n"
         );
-        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let read: atomos_json::Value = atomos_json::from_str(&text).expect("JSON");
         assert!(read.get("version").is_none(), "no version before 1.0");
     }
 

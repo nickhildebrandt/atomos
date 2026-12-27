@@ -17,7 +17,7 @@ use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::text::Text;
 use atomos_journal::Priority;
-use serde_json::{Map, Value, json};
+use atomos_json::{Map, Value, json};
 
 use super::service::{
     PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, PHOTO_JPEG, ScanService, Script, Shade, Step,

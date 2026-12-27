@@ -19,14 +19,13 @@ kind = "own"
 # The resolved features' inputs hashed by the workspace's one FNV-1a
 # (roadmap M0.296): a leaf on nothing.
 atomos-crc = { workspace = true }
+# The checksum file of a crate laid as a directory source written as JSON
+# by the workspace's one JSON writer, never by hand.
+atomos-json = { workspace = true }
 # The resolved features' file, its inputs line and its rows read and written
 # by the one reader of tab-separated values, its columns declared once
 # (roadmap M0.296): a leaf of thiserror alone, so this crate stays one.
 atomos-tsv = { workspace = true }
-# The checksum file of a crate laid as a directory source written as JSON
-# by a JSON writer, never by hand (the coordinator's ruling of 2026-12-27:
-# the interim carrier until atomos-json lands under this crate).
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

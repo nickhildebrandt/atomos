@@ -23,6 +23,7 @@ atomos-error = { workspace = true }
 # What the journal is to hear of the service's connections, by its
 # priority.
 atomos-journal = { workspace = true }
+atomos-json = { workspace = true }
 # Its interface's name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
 # Who connected, named by the kernel, and the unit of the person's service
@@ -33,7 +34,6 @@ atomos-syscall = { workspace = true }
 # The service Settings and the shell call, as the Network Manager's model
 # is called (decisions 0136, 0226): a Varlink message is a JSON object.
 atomos-varlink = { workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

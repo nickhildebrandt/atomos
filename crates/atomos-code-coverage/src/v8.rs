@@ -79,7 +79,7 @@ pub enum Error {
     /// It is not V8's coverage as Node.js writes it.
     #[error("not V8's coverage as Node.js writes it: {why}")]
     Malformed {
-        /// What `serde_json` says, at which line and column.
+        /// What `atomos-json` says, at which line and column.
         why: String,
     },
     /// A function with no range, or a range that ends before it starts.
@@ -159,7 +159,7 @@ struct WrittenRange {
 /// [`Error::Unfit`] for a function without a range or a range that ends
 /// before it starts.
 pub fn read(input: &[u8]) -> Result<Profile, Error> {
-    let written: Written = serde_json::from_slice(input).map_err(|error| Error::Malformed {
+    let written: Written = atomos_json::from_slice(input).map_err(|error| Error::Malformed {
         why: atomos_error::said(&error),
     })?;
     let mut scripts = Vec::with_capacity(written.result.len());

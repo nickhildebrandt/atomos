@@ -102,7 +102,10 @@ and RFC 9485's I-Regexp, over `serde_json`'s value.**
   any conforming tool; what the Compliance Test Suite accepts and refuses,
   atomos accepts and refuses.
 - `serde_json` is still the workspace's JSON; when M3.104 adopts it as
-  `atomos-json`, the crate moves with every other caller.
+  `atomos-json`, the crate moves with every other caller. **Fulfilled
+  2026-12-26** (jsonadopt, roadmap M3.104): the query is asked of
+  `atomos-json`'s value, which is serde_json 1.0.157's adopted, and the
+  crate links nothing else for JSON.
 - The General Category table follows Unicode's versions with
   `atomos-matching`'s `UNICODE_VERSION`: when it moves, the crate stops
   building until `ci/general-category.py` is run again for the new version.

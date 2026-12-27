@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
+use atomos_json::Value;
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
 use atomos_power::interface::{State, refusal};
 use atomos_power::policy::{Policy, Refused};
@@ -24,7 +25,6 @@ use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::Reply;
-use serde_json::Value;
 
 /// What the test has the service do.
 pub(crate) enum Order {

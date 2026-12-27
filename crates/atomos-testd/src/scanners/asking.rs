@@ -27,12 +27,12 @@ use std::time::Duration;
 
 use atomos_cryptography::digest::Sha256;
 use atomos_error::said;
+use atomos_json::{Map, Value, json};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value, json};
 
 use super::{monotonic, stamped};
 
@@ -93,7 +93,7 @@ impl Asked {
         }
         let (method, parameters) = match rest {
             [method] => (method, Map::new()),
-            [method, parameters] => match serde_json::from_str(parameters) {
+            [method, parameters] => match atomos_json::from_str(parameters) {
                 Ok(Value::Object(parameters)) => (method, parameters),
                 _ => return Err(usage("the parameters are no JSON object")),
             },
@@ -278,13 +278,13 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
+    use atomos_json::{Value, json};
     use atomos_syscall::event::{PollFd, PollFlags};
     use atomos_syscall::time::Timespec;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection::{Connection, Descriptors, Filled};
     use atomos_varlink::message::{Message, Reply};
-    use serde_json::{Value, json};
 
     use super::{Asked, conversed, read_page};
 
@@ -305,7 +305,7 @@ mod tests {
     fn said(out: &[u8]) -> Vec<Value> {
         String::from_utf8_lossy(out)
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a JSON line"))
+            .map(|line| atomos_json::from_str(line).expect("a JSON line"))
             .collect()
     }
 

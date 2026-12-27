@@ -1209,7 +1209,7 @@ entered by the block that adds it.
 | M3.101 | - | in force | REQ-DEP-19, REQ-DEP-20, REQ-DEP-21 |
 | M3.102 | 2026-12-20 | in force | owed: DEP |
 | M3.103 | - | in force | owed: CONFIG |
-| M3.104 | - | in force | owed: FORMAT, DEP |
+| M3.104 | - | in force | REQ-CI-6089; owed: FORMAT, DEP |
 | M3.105 | - | in force | owed: DOCS |
 | M3.107 | - | in force | owed: BUILD |
 | M3.108 | - | in force | REQ-RESOURCE-13; owed: BUILD, FLEET |

@@ -176,13 +176,13 @@ impl Recorded {
     /// built it or of this one is not known, or the archive's state it names
     /// is no state, or not the one its release files make.
     pub fn read(text: &str, builder: &Builder) -> Result<Self, Refusal> {
-        let unread = |error: serde_json::Error| {
+        let unread = |error: atomos_json::Error| {
             Refusal(format!(
                 "it is not the record of a build: {}",
                 atomos_error::said(&error)
             ))
         };
-        let recorded = Self::from(serde_json::from_str::<Whole>(text).map_err(unread)?);
+        let recorded = Self::from(atomos_json::from_str::<Whole>(text).map_err(unread)?);
         if recorded.atomos != ATOMOS {
             return Err(Refusal(format!(
                 "the record was built by atomos {}, and this is atomos {ATOMOS}: the atomos that \
@@ -201,7 +201,7 @@ impl Recorded {
     /// no record that this atomos can read at all.
     #[must_use]
     pub fn earlier(text: &str) -> Option<Self> {
-        serde_json::from_str::<Whole>(text).ok().map(Self::from)
+        atomos_json::from_str::<Whole>(text).ok().map(Self::from)
     }
 
     /// The archive's state the record names, with the release files it is
@@ -831,14 +831,14 @@ mod tests {
                 file: "atomos.project.yaml".to_owned(),
                 name: "release".to_owned(),
                 from: "the file RELEASE".to_owned(),
-                value: serde_json::Value::Null,
+                value: atomos_json::Value::Null,
                 sha256: Some(sha256.to_owned()),
             },
             Variable {
                 file: "gw.atomos.yaml".to_owned(),
                 name: "revision".to_owned(),
                 from: "/usr/bin/git rev-parse HEAD".to_owned(),
-                value: serde_json::json!(value),
+                value: atomos_json::json!(value),
                 sha256: None,
             },
         ]
@@ -864,7 +864,7 @@ mod tests {
             (
                 "record.json",
                 written(|value| {
-                    value["outputs"] = serde_json::json!([
+                    value["outputs"] = atomos_json::json!([
                         {"format": "uki", "bytes": 1, "sha256": "ab".repeat(32)},
                         {"format": "root", "bytes": 2, "sha256": "ef".repeat(32)},
                     ]);
@@ -873,7 +873,7 @@ mod tests {
             (
                 "laid.json",
                 written(|value| {
-                    value["laid"] = serde_json::json!([
+                    value["laid"] = atomos_json::json!([
                         {"name": "atomos-init", "kind": "program", "part": "initramfs",
                          "files": [{"path": "/init", "sha256": "01".repeat(32)}]},
                         {"name": "atomos-pools", "kind": "program", "part": null,
@@ -891,9 +891,9 @@ mod tests {
             (
                 "nothing-installed.json",
                 written(|value| {
-                    value["archive"] = serde_json::Value::Null;
+                    value["archive"] = atomos_json::Value::Null;
                     for none in ["packages", "steps", "initramfs"] {
-                        value[none] = serde_json::json!([]);
+                        value[none] = atomos_json::json!([]);
                     }
                 }),
             ),
@@ -1000,7 +1000,7 @@ mod tests {
 
     /// The record of [`recorded`]'s build as the build writes it, as JSON,
     /// after `change` changed it.
-    fn written(change: impl FnOnce(&mut serde_json::Value)) -> String {
+    fn written(change: impl FnOnce(&mut atomos_json::Value)) -> String {
         let record = recorded();
         let key = record.steps[0].key.clone();
         let written = crate::manifest::Manifest {
@@ -1028,7 +1028,7 @@ mod tests {
             initramfs: record.initramfs,
             ..crate::manifest::tests::a_record()
         };
-        let mut value: serde_json::Value = serde_json::from_str(&written.json()).expect("JSON");
+        let mut value: atomos_json::Value = atomos_json::from_str(&written.json()).expect("JSON");
         change(&mut value);
         value.to_string()
     }
@@ -1037,8 +1037,10 @@ mod tests {
     fn a_record_is_read_as_the_inputs_it_names() {
         assert_eq!(read(&written(|_| {})), Ok(recorded()));
         // A build that installed nothing names no archive, and is one too.
-        let nothing =
-            read(&written(|value| value["archive"] = serde_json::Value::Null)).expect("read");
+        let nothing = read(&written(|value| {
+            value["archive"] = atomos_json::Value::Null;
+        }))
+        .expect("read");
         assert_eq!(nothing.state(), Ok(None));
     }
 
@@ -1105,7 +1107,7 @@ mod tests {
              not know it, and an atomos whose commit is unknown is an input no build can be held \
              to"
         ));
-        let null = written(|value| value["commit"] = serde_json::Value::Null);
+        let null = written(|value| value["commit"] = atomos_json::Value::Null);
         for reads in [Some(BUILDER), None] {
             assert_eq!(
                 Recorded::read(&null, &builder(reads)),
@@ -1180,7 +1182,7 @@ mod tests {
     fn a_record_of_another_compiler_is_refused_naming_both() {
         let record = |toolchain: Option<Toolchain>| {
             written(|value| {
-                value["toolchain"] = serde_json::to_value(toolchain).expect("JSON");
+                value["toolchain"] = atomos_json::to_value(toolchain).expect("JSON");
             })
         };
         let reads = |toolchain: Option<Toolchain>| Builder {
@@ -1246,8 +1248,8 @@ mod tests {
     fn a_record_without_a_key_it_always_writes_is_refused_and_one_of_null_is_read() {
         let builder = builder(Some(BUILDER));
         let reads =
-            |change: &dyn Fn(&mut serde_json::Value)| Recorded::read(&written(change), &builder);
-        let kept = |value: &mut serde_json::Value, key: &str| {
+            |change: &dyn Fn(&mut atomos_json::Value)| Recorded::read(&written(change), &builder);
+        let kept = |value: &mut atomos_json::Value, key: &str| {
             if let Some(entries) = value.as_object_mut() {
                 entries.remove(key);
             }
@@ -1270,7 +1272,7 @@ mod tests {
         // Written as `null`, each is read as naming nothing -- the compiler
         // refused then as one not stated beside one that is.
         let null = reads(&|value| {
-            value["toolchain"] = serde_json::Value::Null;
+            value["toolchain"] = atomos_json::Value::Null;
         });
         assert!(
             null.as_ref()
@@ -1278,7 +1280,7 @@ mod tests {
             "{null:?}"
         );
         let read = Recorded::read(
-            &written(|value| value["toolchain"] = serde_json::Value::Null),
+            &written(|value| value["toolchain"] = atomos_json::Value::Null),
             &Builder {
                 commit: Some(BUILDER.to_owned()),
                 toolchain: None,
@@ -1303,7 +1305,7 @@ mod tests {
             let commit = if dirty { format!("{BUILDER}-dirty") } else { BUILDER.to_owned() };
             let text = written(|value| {
                 value["commit"] = commit.as_str().into();
-                value["toolchain"] = serde_json::to_value(&toolchain).expect("JSON");
+                value["toolchain"] = atomos_json::to_value(&toolchain).expect("JSON");
             });
             let builder = Builder {
                 commit: Some(commit.clone()),
@@ -1393,7 +1395,7 @@ mod tests {
     #[test]
     fn a_record_whose_archive_state_is_none_or_not_its_own_is_refused() {
         let unknown = read(&written(|value| {
-            value["archive"]["state"] = serde_json::Value::Null;
+            value["archive"]["state"] = atomos_json::Value::Null;
         }));
         assert_eq!(
             unknown,
@@ -1411,7 +1413,7 @@ mod tests {
             ))
         );
         let bare = read(&written(|value| {
-            value["archive"]["releases"] = serde_json::json!([]);
+            value["archive"]["releases"] = atomos_json::json!([]);
         }));
         assert!(bare.is_err_and(|refused| refused.0.contains("none of the release files")),);
         let changed = read(&written(|value| {
@@ -1511,7 +1513,7 @@ mod tests {
             file: "gw.atomos.yaml".to_owned(),
             name: "branch".to_owned(),
             from: crate::variables::LITERAL.to_owned(),
-            value: serde_json::json!("main"),
+            value: atomos_json::json!("main"),
             sha256: None,
         });
         assert_eq!(

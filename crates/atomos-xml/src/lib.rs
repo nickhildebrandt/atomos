@@ -52,7 +52,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Debug;
 
-use atomos_yaml::{Lines, Location};
+use atomos_text_location::{Lines, Location};
 use quick_xml::NsReader;
 use quick_xml::XmlVersion;
 use quick_xml::errors::IllFormedError;

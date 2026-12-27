@@ -30,7 +30,7 @@ fn a_signature_of_rfc_7515_s_es256_key_holds_only_over_the_input_it_was_made_for
         &decode_url("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0").expect("y"),
     )
     .expect("the appendix's key");
-    let header = serde_json::json!({
+    let header = atomos_json::json!({
         "alg": "ES256",
         "kid": "https://example.com/acme/acct/evOfKhNU60wg",
         "nonce": "oFvnlFP1wIhRlYS2jTaXbA",
@@ -41,7 +41,7 @@ fn a_signature_of_rfc_7515_s_es256_key_holds_only_over_the_input_it_was_made_for
         payload: "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ".to_owned(),
         signature: "DtEhU3ljbEg8L38VWAfUAqOyKAM6-Xx-F4GawxaepmXFCgfTjDxw5djxLa8ISlSApmWQxfKTUJqPP3-Kg6NU1Q".to_owned(),
     };
-    let request = Unverified::read(&serde_json::to_vec(&jws).expect("JSON")).expect("read");
+    let request = Unverified::read(&atomos_json::to_vec(&jws).expect("JSON")).expect("read");
     assert_eq!(
         *request.signatory(),
         Signatory::Account(atomos_acme::resource::Url::new(

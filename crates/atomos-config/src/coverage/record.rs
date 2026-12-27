@@ -96,7 +96,7 @@ pub enum Error {
     /// It is not the record's JSON.
     #[error("not a record of a run of atomos test: {why}")]
     Malformed {
-        /// What `serde_json` says, at which line and column.
+        /// What `atomos-json` says, at which line and column.
         why: String,
     },
     /// A member's value is not of its kind.
@@ -165,7 +165,7 @@ struct Whole {
 /// [`Error::Malformed`] for what is not the record's JSON;
 /// [`Error::Unfit`] for a value that is not of its kind.
 pub fn read(input: &[u8]) -> Result<Record, Error> {
-    let whole: Whole = serde_json::from_slice(input).map_err(|error| Error::Malformed {
+    let whole: Whole = atomos_json::from_slice(input).map_err(|error| Error::Malformed {
         why: atomos_error::said(&error),
     })?;
     let mut connections = Vec::with_capacity(whole.connections.len());
@@ -279,7 +279,7 @@ impl Record {
     pub fn json(&self) -> String {
         // Strings, and a list of what holds only strings: nothing here can
         // fail to serialise.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        let mut text = atomos_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text
     }

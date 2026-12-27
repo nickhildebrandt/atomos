@@ -13,6 +13,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use atomos_json::Value;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
@@ -22,7 +23,6 @@ use atomos_password_policy::throttle::Throttle;
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
-use serde_json::Value;
 
 /// The accounts: two persons, the greeter's, and a service's.
 pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\

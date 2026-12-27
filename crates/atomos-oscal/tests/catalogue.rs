@@ -4,9 +4,9 @@
 //! order with its parent, OSCAL's own properties told from a publisher's,
 //! and every document that is no OSCAL 1 catalogue refused with its reason.
 
+use atomos_json::{Value, json};
 use atomos_oscal::catalogue::{Error, MOST, OSCAL_NAMESPACE, read};
 use proptest::prelude::{Strategy, prop, prop_assert_eq, proptest};
-use serde_json::{Value, json};
 
 /// A catalogue of `groups` and `controls` outside any group, written as
 /// OSCAL 1.2.3's JSON writes one.

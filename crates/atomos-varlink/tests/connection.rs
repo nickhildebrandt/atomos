@@ -14,6 +14,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use atomos_json::Map;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
 use atomos_syscall::time::Timespec;
@@ -21,7 +22,6 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
 use atomos_varlink::framer;
 use atomos_varlink::message::{Call, Message, Reply};
-use serde_json::Map;
 
 /// A connection that takes descriptors at one end, and the plain socket of
 /// the other.
@@ -144,8 +144,8 @@ fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
     let mut sending = Connection::new(ours, 1 << 24, Descriptors::Refused);
     // A message larger than the socket's buffer: sent in parts.
-    let parameters = serde_json::json!({ "filler": "x".repeat(1 << 21) });
-    let serde_json::Value::Object(parameters) = parameters else {
+    let parameters = atomos_json::json!({ "filler": "x".repeat(1 << 21) });
+    let atomos_json::Value::Object(parameters) = parameters else {
         panic!("an object");
     };
     let big = Call::new("a.b.Big", parameters).json();

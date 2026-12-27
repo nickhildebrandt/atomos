@@ -21,6 +21,16 @@ tree: `atomos-escl` now depends on `atomos-xml`; see item 8)
 > readers might share: that crate's one job is an error said whole, as
 > one line (decision 0200), which a line index with its cache would bend,
 > and neither reader links it outside its tests. Item 8 reads with this.
+>
+> **Amended 2026-12-27** (block jsonadopt, its review's finding 3; the
+> coordinator's ruling): the place type is a crate of its own,
+> `atomos-text-location` -- `Location`, `Span` and `Lines`, moved out of
+> `atomos-yaml` unchanged and the old place deleted -- because a third
+> reader, `atomos-json`, names it too, and a reader of JSON that linked
+> the reader of YAML for a type would be the bent dependency the first
+> amendment accepted for one reader. `atomos-xml` depends on
+> `atomos-text-location` alone, as `atomos-yaml` and `atomos-json` do;
+> `atomos-error` stays without it, for the reason above.
 
 ## Context
 

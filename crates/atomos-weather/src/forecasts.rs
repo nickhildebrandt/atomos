@@ -23,12 +23,12 @@ use std::time::{Duration, Instant};
 
 use atomos_forecasts_interface::SOCKET;
 use atomos_forecasts_interface::call::{self, Method, Position};
+use atomos_json::Value;
 use atomos_places::Coordinates;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
 use atomos_varlink::message::Reply;
 use atomos_weather_model::forecast::{self, Forecast};
-use serde_json::Value;
 
 /// The longest reply read: a forecast of ten days of MET's steps is about
 /// 60 KiB, and a reply longer than this is no forecast of the service's.

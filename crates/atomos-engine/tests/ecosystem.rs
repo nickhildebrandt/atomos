@@ -94,10 +94,10 @@ fn laying(into: &Path) -> PathBuf {
 
 /// The parity project's lock, its package `place` pinned by `integrity`.
 fn pinned_by(place: &str, integrity: &str) -> Vec<u8> {
-    let mut lock: serde_json::Value =
-        serde_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
-    lock["packages"][place]["integrity"] = serde_json::Value::from(integrity);
-    serde_json::to_vec(&lock).expect("JSON")
+    let mut lock: atomos_json::Value =
+        atomos_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
+    lock["packages"][place]["integrity"] = atomos_json::Value::from(integrity);
+    atomos_json::to_vec(&lock).expect("JSON")
 }
 
 /// Verifies: REQ-ECOSYSTEM-6. Technique: state-transition -- an empty
@@ -272,8 +272,8 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
     let files = registry();
     let seven = &files["https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz"];
 
-    let mut twice: serde_json::Value =
-        serde_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
+    let mut twice: atomos_json::Value =
+        atomos_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
     twice["packages"]["node_modules/is-odd/node_modules/is-number"] =
         twice["packages"]["node_modules/is-number"].clone();
     let served = Registry::of(files.clone());
@@ -281,7 +281,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
     let supplied = ecosystem::npm(
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
-        &serde_json::to_vec(&twice).expect("JSON"),
+        &atomos_json::to_vec(&twice).expect("JSON"),
         &Admitted::registry_alone(),
         &into,
     )
@@ -562,20 +562,20 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
 #[test]
 fn packages_with_install_scripts_are_named_once_in_one_note_and_their_scripts_stay_off() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
-    let mut lock: serde_json::Value =
-        serde_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
+    let mut lock: atomos_json::Value =
+        atomos_json::from_slice(&parity_lock()).expect("the fixture's lock is JSON");
     for place in [
         "node_modules/is-odd",
         "node_modules/is-number",
         "node_modules/is-odd/node_modules/is-number",
     ] {
-        lock["packages"][place]["hasInstallScript"] = serde_json::Value::Bool(true);
+        lock["packages"][place]["hasInstallScript"] = atomos_json::Value::Bool(true);
     }
     let served = Registry::of(registry());
     let supplied = ecosystem::npm(
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
-        &serde_json::to_vec(&lock).expect("JSON"),
+        &atomos_json::to_vec(&lock).expect("JSON"),
         &Admitted::registry_alone(),
         &workspace.path().join("laid"),
     )

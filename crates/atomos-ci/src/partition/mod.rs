@@ -481,8 +481,8 @@ impl Divided {
     ///
     /// # Errors
     ///
-    /// What `serde_json` answered, which a division of names never makes.
-    pub fn line(&self) -> Result<String, serde_json::Error> {
+    /// What `atomos-json` answered, which a division of names never makes.
+    pub fn line(&self) -> Result<String, atomos_json::Error> {
         tagged("divided", self)
     }
 }
@@ -508,14 +508,17 @@ impl Ran {
     ///
     /// # Errors
     ///
-    /// What `serde_json` answered, which a list of names never makes.
-    pub fn line(&self) -> Result<String, serde_json::Error> {
+    /// What `atomos-json` answered, which a list of names never makes.
+    pub fn line(&self) -> Result<String, atomos_json::Error> {
         tagged("ran", self)
     }
 }
 
 /// `body` as a line of JSON with its kind of event first.
-fn tagged<T: serde::Serialize>(event: &'static str, body: &T) -> Result<String, serde_json::Error> {
+fn tagged<T: serde::Serialize>(
+    event: &'static str,
+    body: &T,
+) -> Result<String, atomos_json::Error> {
     /// The line: the event and the body's own fields.
     #[derive(serde::Serialize)]
     struct Tagged<'a, T> {
@@ -523,7 +526,7 @@ fn tagged<T: serde::Serialize>(event: &'static str, body: &T) -> Result<String, 
         #[serde(flatten)]
         body: &'a T,
     }
-    serde_json::to_string(&Tagged { event, body })
+    atomos_json::to_string(&Tagged { event, body })
 }
 
 /// The names Git gives the index of the repository at `root` -- the name
@@ -643,7 +646,7 @@ enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The division could not be written as JSON: said without `serde_json`'s
+    /// The division could not be written as JSON: said without `atomos-json`'s
     /// cause, whose message may say the input it was handed (§6 secret
     /// causes); a division of names and lists has none to give.
     #[error("the division could not be written as JSON")]
@@ -1113,7 +1116,7 @@ mod tests {
         let (other, other_divided) = selected(second, "t/q", &listed, &read).expect("selected");
         let other_line = other_divided.line().expect("a line");
         assert_eq!(other, "b\nc\n");
-        let written: Divided = serde_json::from_str(&line).expect("a division's line");
+        let written: Divided = atomos_json::from_str(&line).expect("a division's line");
         assert_eq!(
             written,
             Divided {
@@ -1125,7 +1128,7 @@ mod tests {
                 }
             }
         );
-        let theirs: Divided = serde_json::from_str(&other_line).expect("a division's line");
+        let theirs: Divided = atomos_json::from_str(&other_line).expect("a division's line");
         assert_eq!(theirs.division, written.division);
         assert_eq!(theirs.part, 2);
         assert_eq!(

@@ -15,7 +15,7 @@
 
 use atomos_forecasts_interface::forecast::{Error, field, invalid, number, object};
 use atomos_forecasts_interface::reply::Cause;
-use serde_json::{Map, Value, json};
+use atomos_json::{Map, Value, json};
 
 use crate::cell::Cell;
 
@@ -258,7 +258,7 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
     if input.len() > LARGEST {
         return Err(Error::TooLarge);
     }
-    let value: Value = serde_json::from_slice(input).map_err(Error::Json)?;
+    let value: Value = atomos_json::from_slice(input).map_err(Error::Json)?;
     let root = object(&value, "state")?;
     if let Some(key) = root.keys().find(|key| {
         ![
@@ -291,9 +291,9 @@ pub fn read(input: &[u8]) -> Result<State, Error> {
 mod tests {
     use atomos_forecasts_interface::forecast::Error;
     use atomos_forecasts_interface::reply::Cause;
+    use atomos_json::{Value, json};
     use atomos_testkit::floats;
     use proptest::prelude::*;
-    use serde_json::{Value, json};
 
     use super::{Asked, Backoff, ENTRIES, LARGEST, State, Wait, read};
     use crate::cell::Cell;
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn a_value_that_breaks_a_bound_is_refused_by_where_it_is() {
-        let base = || -> Value { serde_json::from_slice(&state().json()).expect("JSON") };
+        let base = || -> Value { atomos_json::from_slice(&state().json()).expect("JSON") };
         let cases: [(&str, Option<Value>, &str); 22] = [
             ("", Some(json!(1)), "state is no object"),
             (
@@ -455,7 +455,7 @@ mod tests {
             ..State::default()
         };
         assert_eq!(
-            refused(&serde_json::from_slice(&many.json()).expect("JSON")),
+            refused(&atomos_json::from_slice(&many.json()).expect("JSON")),
             format!("state.fetched holds more than {ENTRIES} entries")
         );
         assert!(matches!(

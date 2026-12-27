@@ -11,8 +11,8 @@
 //! Weather are built from one tree and shipped in one image, so an unknown
 //! field is a mismatch between them, which is said ([`crate::forecast`]).
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value};
 
 use crate::forecast::{self, Error, Forecast, invalid, object, only};
 use crate::{INTERFACE, NOT_HELD, TOO_MANY, UNAVAILABLE};
@@ -158,9 +158,9 @@ pub fn refusal(error: &str, parameters: &Value) -> Result<Option<Refusal>, Error
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_varlink::message::Message;
     use proptest::prelude::*;
-    use serde_json::{Value, json};
 
     use super::{CAUSES, Cause, Refusal, forecast, read, refusal};
     use crate::DESCRIPTION;

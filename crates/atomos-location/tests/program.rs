@@ -21,6 +21,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_error::said;
 use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_json::{Map, Value, json};
 use atomos_location::access_point::AccessPoint;
 use atomos_location::asking;
 use atomos_location::coarsening::Offset;
@@ -38,7 +39,6 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Broken;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Map, Value, json};
 
 /// How long the loop waits for a connection before it ends, here.
 const IDLE: Duration = Duration::from_secs(1);

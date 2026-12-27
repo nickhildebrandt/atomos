@@ -2148,7 +2148,7 @@ domian: x
         file: &str,
         name: &str,
         from: &str,
-        (value, sha256): (serde_json::Value, Option<String>),
+        (value, sha256): (atomos_json::Value, Option<String>),
     ) -> atomos_engine::manifest::Variable {
         atomos_engine::manifest::Variable {
             file: file.to_owned(),
@@ -2186,14 +2186,14 @@ domian: x
                     "atomos.project.yaml",
                     "edition",
                     "a literal",
-                    (serde_json::json!("one"), None)
+                    (atomos_json::json!("one"), None)
                 ),
                 recorded_as(
                     "machines/b.atomos.yaml",
                     "version",
                     "the file VERSION",
                     (
-                        serde_json::Value::Null,
+                        atomos_json::Value::Null,
                         Some(hex::encode(atomos_cryptography::digest::sha256(b"b's own")))
                     )
                 ),
@@ -2201,7 +2201,7 @@ domian: x
                     "gw.atomos.yaml",
                     "serial",
                     &format!("/usr/bin/mktemp -p {}", runs.display()),
-                    (serde_json::json!(ran[0]), None)
+                    (atomos_json::json!(ran[0]), None)
                 ),
             ]
         );
@@ -2261,13 +2261,13 @@ domian: x
             atomos_config::project::FILE,
             "edition",
             "a literal",
-            (serde_json::json!("one"), None),
+            (atomos_json::json!("one"), None),
         );
         let version = recorded_as(
             "machines/b.atomos.yaml",
             "version",
             "the file VERSION",
-            (serde_json::Value::Null, Some("0a".repeat(32))),
+            (atomos_json::Value::Null, Some("0a".repeat(32))),
         );
         let taken = super::Taken {
             project: project.clone(),
@@ -2454,14 +2454,14 @@ domian: x
                     "kiosk.atomos.yaml",
                     "hall",
                     "a literal",
-                    (serde_json::json!("east"), None)
+                    (atomos_json::json!("east"), None)
                 ),
                 recorded_as(
                     "kiosk.atomos.yaml",
                     "seat",
                     "the file SEAT",
                     (
-                        serde_json::Value::Null,
+                        atomos_json::Value::Null,
                         Some(hex::encode(atomos_cryptography::digest::sha256(b"front")))
                     )
                 ),

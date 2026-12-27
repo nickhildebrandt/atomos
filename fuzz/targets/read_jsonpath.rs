@@ -11,8 +11,8 @@
 //!
 //! Checksums: none.
 
+use atomos_json::Value;
 use atomos_jsonpath::{LONGEST_QUERY, Query};
-use serde_json::Value;
 
 /// The work a selection is given: small, so that a run stays far below
 /// AFL's time limit whatever the query asks for.
@@ -37,8 +37,8 @@ fn exercise(data: &[u8]) {
         return;
     };
     assert_eq!(query.to_string(), text);
-    let document: Value = serde_json::from_slice(rest)
-        .unwrap_or_else(|_| serde_json::from_str(DOCUMENT).expect("the fixed document is JSON"));
+    let document: Value = atomos_json::from_slice(rest)
+        .unwrap_or_else(|_| atomos_json::from_str(DOCUMENT).expect("the fixed document is JSON"));
     let Ok(nodes) = query.select_within(&document, WORK) else {
         return;
     };

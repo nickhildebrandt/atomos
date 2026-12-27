@@ -47,10 +47,8 @@ atomos-dns = { workspace = true }
 # product does not.
 atomos-elf = { workspace = true }
 # An error said with every cause under it, as every program says its last
-# word (§5d rule 39); and a JSON document that does not parse said by the
-# kind of its fault, in the one wording (feature `serde_json`, roadmap
-# M0.296).
-atomos-error = { features = ["serde_json"], workspace = true }
+# word (§5d rule 39).
+atomos-error = { workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
@@ -59,6 +57,7 @@ atomos-frametrace = { workspace = true }
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
 atomos-intake = { workspace = true }
+atomos-json = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
@@ -94,7 +93,6 @@ jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it;
 # a release builder's statement, in-toto provenance (decision 0115).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.
 tempfile = { workspace = true }

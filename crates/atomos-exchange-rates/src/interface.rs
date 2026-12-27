@@ -12,9 +12,9 @@
 //! interface's, with `InterfaceNotFound` -- the service interface every
 //! Varlink service answers is the answerer's, before this.
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{self, Call, Reply};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value};
 
 use crate::rates::Rates;
 
@@ -94,10 +94,10 @@ pub fn not_held() -> Reply {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure;
     use jiff::civil::date;
-    use serde_json::{Value, json};
 
     use super::{DEFINITION, INTERFACE, NOT_HELD, Request, SOCKET, called, not_held, rates};
     use crate::rates::{Currency, Rate, Rates};

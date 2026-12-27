@@ -26,6 +26,7 @@ version = "636312669359ad271317248032734f688c822da2"
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+atomos-json = { workspace = true }
 # The search's folding, the desktop's one (decision 0205).
 atomos-matching = { workspace = true }
 # The settings daemon's Bluetooth methods, named from atomos's namespace
@@ -41,7 +42,6 @@ atomos-pulseaudio = { workspace = true }
 # A service's state as its Varlink interface sends it, read into the
 # model's own types (decision 0136: a Varlink message is a JSON object).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

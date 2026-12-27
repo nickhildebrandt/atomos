@@ -109,7 +109,7 @@ pub(super) fn encoded(
         atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
     // A shape, a list of lists of strings and an order of strings, numbers
     // and steps: nothing in it can fail to serialise.
-    let _ = serde_json::to_writer(
+    let _ = atomos_json::to_writer(
         written.expose_secret_mut(),
         &Handed {
             shape,
@@ -207,7 +207,7 @@ pub(super) fn handed(
 pub(super) fn decoded(
     bytes: &[u8],
 ) -> Result<atomos_secret::SecretBox<Handed<Vec<Vec<String>>>>, Error> {
-    let handed: atomos_secret::SecretBox<Handed<Vec<Vec<String>>>> = serde_json::from_slice(bytes)
+    let handed: atomos_secret::SecretBox<Handed<Vec<Vec<String>>>> = atomos_json::from_slice(bytes)
         .map(|handed| atomos_secret::SecretBox::new(Box::new(handed)))
         .map_err(|error| Error::Io {
             path: "the commands on standard input".to_owned(),
@@ -372,7 +372,7 @@ mod tests {
         /// own writing of any commands with either shape -- words of any
         /// character, control characters escaped as six bytes among them --
         /// is never longer than [`super::longest_encoding`] says (a property
-        /// test; the oracle is `serde_json`'s output).
+        /// test; the oracle is `atomos-json`'s output).
         #[test]
         fn any_commands_fit_the_buffer_made_for_them(
             commands in proptest::collection::vec(
@@ -382,7 +382,7 @@ mod tests {
             recipe in proptest::bool::ANY,
         ) {
             let shape = if recipe { super::Shape::Recipe } else { super::Shape::Packages };
-            let written = serde_json::to_vec(&super::Handed {
+            let written = atomos_json::to_vec(&super::Handed {
                 shape,
                 commands: &commands,
                 order: None,

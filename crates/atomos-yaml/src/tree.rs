@@ -6,9 +6,10 @@
 
 use std::borrow::Cow;
 
+use atomos_text_location::Span;
+
 use crate::error::Error;
 use crate::events::{Event, Sink, Style};
-use crate::location::Span;
 
 /// One node of a text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,9 +132,10 @@ pub(crate) fn read(text: &str) -> Result<Node<'_>, Error> {
 mod tests {
     use std::borrow::Cow;
 
+    use atomos_text_location::Span;
+
     use super::{Builder, Node, Shape, read};
     use crate::events::{Event, Sink, Style};
-    use crate::location::Span;
 
     fn plain(at: usize, text: &str) -> Node<'_> {
         Node::written(

@@ -18,6 +18,8 @@ kind = "own"
 # Whose side a refusal is on, the caller's or the service's, as every
 # error of atomos's says it (§5d rule 39).
 atomos-error = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its method's, built from
 # atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -30,8 +32,6 @@ atomos-syscall-process = { workspace = true }
 # The protocol: the call, its descriptor beside it, the reply, the
 # connection upgraded to the feed and its one bounded wait (decision 0136).
 atomos-varlink = { workspace = true }
-# A reply's parameters, as atomos-varlink carries them.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -20,6 +20,7 @@ use atomos_bluetooth::service::{
 };
 use atomos_dbus::value::Value as DbusValue;
 use atomos_journal::Priority;
+use atomos_json::{Map, Value, json};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, geteuid, getrlimit, setrlimit};
 use atomos_syscall::time::Timespec;
@@ -28,7 +29,6 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as ConnectionError;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Map, Value, json};
 
 use common::bluez::{FAR_AWAY, HCI0, HEADSET, Mock, PATIENCE, Pairing, add};
 use common::bus::{Bus, started};

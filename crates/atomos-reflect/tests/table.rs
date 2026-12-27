@@ -18,12 +18,12 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_json::{Value, json};
 use atomos_reflect::table::{
     self, Error, LONGEST_NAME, Network, Pair, Port, Ports, Reach, Table, Transport,
 };
 use proptest::collection::{btree_set, vec};
 use proptest::prelude::*;
-use serde_json::{Value, json};
 
 use common::{
     CAMERA, GUEST, GUEST_ROUTER, IOT, IOT_ROUTER, LAN, LAN_ROUTER, LAPTOP, NAS, PRINTER,
@@ -38,7 +38,7 @@ fn reread(table: &Table) -> Result<Table, Error> {
 /// The table's JSON, the ports of the first pair's first reach replaced by
 /// `ports`, read.
 fn with_ports(ports: Value) -> Result<Table, Error> {
-    let mut written: Value = serde_json::from_str(&routed().json()).expect("the writer's JSON");
+    let mut written: Value = atomos_json::from_str(&routed().json()).expect("the writer's JSON");
     written["pairs"][0]["reach"][0]["ports"] = ports;
     table::read(written.to_string().as_bytes())
 }
@@ -82,7 +82,7 @@ fn a_table_of_no_json_or_of_unknown_fields_is_malformed() {
             String::from_utf8_lossy(input)
         );
     }
-    let written: Value = serde_json::from_str(&routed().json()).expect("the writer's JSON");
+    let written: Value = atomos_json::from_str(&routed().json()).expect("the writer's JSON");
     for place in [
         &["extra"][..],
         &["networks", "0", "extra"],

@@ -113,7 +113,7 @@ pub enum Error {
     /// It is not JSON, or not an OSCAL catalogue's JSON: a field missing,
     /// one of another type. Its message names the line and the column.
     #[error("the document is no OSCAL catalogue")]
-    Syntax(#[source] serde_json::Error),
+    Syntax(#[source] atomos_json::Error),
     /// It is written in a version of OSCAL other than 1.
     #[error("the document is written in OSCAL {found}, and only OSCAL 1 is read")]
     Version {
@@ -223,7 +223,7 @@ pub fn read(text: &str) -> Result<Catalogue, Error> {
     if text.len() > MOST {
         return Err(Error::TooLarge { bytes: text.len() });
     }
-    let document: Document = serde_json::from_str(text).map_err(Error::Syntax)?;
+    let document: Document = atomos_json::from_str(text).map_err(Error::Syntax)?;
     let written = document.catalogue;
     let oscal_version = written.metadata.oscal_version;
     if oscal_version.split('.').next() != Some("1") {

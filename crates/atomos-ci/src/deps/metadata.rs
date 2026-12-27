@@ -298,8 +298,8 @@ pub enum Error {
 /// # Errors
 ///
 /// The bytes are not that answer's form.
-pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
-    serde_json::from_slice(bytes)
+pub fn read(bytes: &[u8]) -> Result<Metadata, atomos_json::Error> {
+    atomos_json::from_slice(bytes)
 }
 
 /// The members of `bytes`, `cargo metadata --no-deps`'s answer.
@@ -307,8 +307,8 @@ pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
 /// # Errors
 ///
 /// The bytes are not that answer's form.
-pub fn read_members(bytes: &[u8]) -> Result<Members, serde_json::Error> {
-    serde_json::from_slice(bytes)
+pub fn read_members(bytes: &[u8]) -> Result<Members, atomos_json::Error> {
+    atomos_json::from_slice(bytes)
 }
 
 /// The graph of the project in `directory` -- the workspace, or the fuzz
@@ -364,7 +364,7 @@ fn answer<T: serde::de::DeserializeOwned>(
                 .to_owned(),
         });
     }
-    serde_json::from_slice(&said.output).map_err(|unread| Error::Malformed {
+    atomos_json::from_slice(&said.output).map_err(|unread| Error::Malformed {
         project: project.to_owned(),
         fault: Unparsed::of(&unread),
     })
@@ -536,8 +536,8 @@ mod tests {
         assert_eq!(names, ["a", "b"]);
         let rootless = br#"{"packages": [], "workspace_members": [], "resolve": null}"#;
         assert_eq!(
-            super::read_members(rootless).map_err(|error| error.is_data()),
-            Err(true)
+            super::read_members(rootless).map_err(|error| error.fault()),
+            Err("a value is not what the document holds there")
         );
     }
 }

@@ -43,7 +43,7 @@
 //!     ..Forecast::default()
 //! };
 //! let written = reply::forecast(&held);
-//! let parameters = serde_json::Value::Object(written.parameters);
+//! let parameters = atomos_json::Value::Object(written.parameters);
 //! assert_eq!(reply::read(&parameters).expect("a forecast"), held);
 //! ```
 

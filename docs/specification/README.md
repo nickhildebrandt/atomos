@@ -1421,6 +1421,7 @@ at the rates that measurement assumes.
 | crates/atomos-journal/src/recording.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md); M0.127 | a journal that keeps every entry in order, or hands each as it is said to a test on another thread, for the tests that read a program's entries by message; a fault hides or invents an entry in a test, visible as the test failing |
 | crates/atomos-journal/src/reader/ | critical | [0095](../decisions/0095-journal-verification-in-rust.md); [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md) | a journal file read where it lies, each object held to the format at its offset; a misread lets the retention delete a record not yet due or keep a forged one |
 | crates/atomos-journal/src/system.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md); M0.127 | where a program's entries go, journald's native protocol or text; a fault loses a program's entries, visible at once |
+| crates/atomos-json/ | major | [0007](../decisions/0007-initial-dependencies.md); [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md); REQ-DOCUMENT-1 | the one JSON reader and writer and its canonical form by RFC 8785; a fault refuses or misreads a document, or changes a digest, visibly |
 | crates/atomos-jsonpath/ | major | [0288](../decisions/0288-atomos-jsonpath.md) | JSONPath over a JSON value within a bounded amount of work; a fault selects wrong nodes, visibly |
 | crates/atomos-kernel-modules/ | major | CONTRIBUTING §12 | the kernel's modules as depmod describes them; a fault fails the build, visibly |
 | crates/atomos-keyring/ | major | Q-115; [0031](../decisions/0031-the-vault-opened-at-boot.md); [0033](../decisions/0033-the-runtime-vault.md) | the one process holding a running machine's vault open |
@@ -2290,6 +2291,7 @@ at the rates that measurement assumes.
 | crates/atomos-text-editor/src/style.rs | major | M22.3 | the look |
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
+| crates/atomos-text-location/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the place every reader of a text format names; a fault says a refusal at the wrong line or column, visibly |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
 | crates/atomos-time-record/ | major | [0207](../decisions/0207-the-time-service.md) | the time service's status record, its types, reader and writer; a fault misreports the clock's state, which the server then refuses to answer by |
 | crates/atomos-time-record/src/waiting.rs | major | [0207](../decisions/0207-the-time-service.md); [0078](../decisions/0078-the-tpm-anchored-minimum-version.md), amended 2026-12-26 | whether the clock is synchronised as the kernel says it, and the one wait for it, which `atomos-time wait` and the updater's check of the minimum version wait by; a fault holds or releases time-sync.target wrongly, or holds the check longer or shorter -- never its verdict, which reads the clock anew after the wait |
@@ -2443,7 +2445,6 @@ at the rates that measurement assumes.
 | crates/atomos-yaml/src/events/ | major | [0126](../decisions/0126-atomos-yaml.md) | the grammar the deserializer, the editor and the excerpt read; a fault refuses or misreads a text, visibly |
 | crates/atomos-yaml/src/excerpt.rs | critical | REQ-CONFIG-708 | the refused line with every value masked; a fault shows a secret or its length beside a refusal |
 | crates/atomos-yaml/src/lib.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the crate's surface |
-| crates/atomos-yaml/src/location.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a byte range's line and column; a fault names another place |
 | crates/atomos-yaml/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
 | crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |

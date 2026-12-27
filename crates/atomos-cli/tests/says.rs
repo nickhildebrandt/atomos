@@ -470,8 +470,8 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{}", stderr(&out));
     let text = std::fs::read_to_string(&timeline).expect("the timeline");
-    let events: Vec<serde_json::Value> =
-        serde_json::from_str(&format!("{text}\n]")).expect("a JSON array, once closed");
+    let events: Vec<atomos_json::Value> =
+        atomos_json::from_str(&format!("{text}\n]")).expect("a JSON array, once closed");
     let route = format!("Validate {EXAMPLE}");
     let steps: Vec<&str> = events
         .iter()
@@ -906,14 +906,14 @@ const THIS_MACHINE_S: &str = "<this machine's>";
 /// [`OF_THE_MACHINE`] -- its state and what was found -- said as
 /// [`THIS_MACHINE_S`], and the findings that say those rows short left
 /// out: what every machine answers alike.
-fn normalised(mut answer: serde_json::Value) -> serde_json::Value {
+fn normalised(mut answer: atomos_json::Value) -> atomos_json::Value {
     let of_the_machine = |id: &str| OF_THE_MACHINE.contains(&id);
     // Read by `get_mut`: a role not asked stays absent, as answered.
     for role in ["build", "test"] {
         let rows = answer
             .get_mut("result")
             .and_then(|result| result.get_mut(role))
-            .and_then(serde_json::Value::as_array_mut);
+            .and_then(atomos_json::Value::as_array_mut);
         for row in rows.into_iter().flatten() {
             if row["id"].as_str().is_some_and(of_the_machine) {
                 row["state"] = THIS_MACHINE_S.into();
@@ -923,7 +923,7 @@ fn normalised(mut answer: serde_json::Value) -> serde_json::Value {
     }
     let findings = answer
         .get_mut("findings")
-        .and_then(serde_json::Value::as_array_mut);
+        .and_then(atomos_json::Value::as_array_mut);
     if let Some(findings) = findings {
         findings.retain(|finding| {
             !finding["text"]
@@ -937,8 +937,8 @@ fn normalised(mut answer: serde_json::Value) -> serde_json::Value {
 
 /// `answer`, normalised, held to the golden answer `name` -- or written
 /// as it, with `ATOMOS_BLESS=1`.
-fn as_kept(name: &str, answer: &serde_json::Value) {
-    let text = serde_json::to_string_pretty(&normalised(answer.clone())).expect("serialised");
+fn as_kept(name: &str, answer: &atomos_json::Value) {
+    let text = atomos_json::to_string_pretty(&normalised(answer.clone())).expect("serialised");
     let text = format!("{text}\n");
     let path = std::path::Path::new(DOCTOR_GOLDEN).join(format!("{name}.json"));
     atomos_testkit::golden::held(path, text);
@@ -947,7 +947,7 @@ fn as_kept(name: &str, answer: &serde_json::Value) {
 /// What `atomos doctor --for <role> --json` answers here, with the cache
 /// in `at` and a proxy that refuses on the loopback named for both
 /// schemes, and how it ended.
-fn the_doctor(at: &Workspace, role: &str) -> (serde_json::Value, Output) {
+fn the_doctor(at: &Workspace, role: &str) -> (atomos_json::Value, Output) {
     let said = common::atomos()
         .args(["doctor", "--for", role, "--json", "--cache"])
         .args([at.join("cache")])
@@ -957,7 +957,7 @@ fn the_doctor(at: &Workspace, role: &str) -> (serde_json::Value, Output) {
         .env_remove("NO_PROXY")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let answer: serde_json::Value = serde_json::from_slice(&said.stdout)
+    let answer: atomos_json::Value = atomos_json::from_slice(&said.stdout)
         .unwrap_or_else(|error| panic!("{}: {}", atomos_error::said(&error), stderr(&said)));
     (answer, said)
 }

@@ -32,8 +32,8 @@ use std::ops::RangeInclusive;
 
 use atomos_forecasts_interface::forecast as interface;
 use atomos_forecasts_interface::reply::{self, Cause, Refusal};
+use atomos_json::Value;
 use jiff::{SignedDuration, Timestamp};
-use serde_json::Value;
 
 use crate::condition::Symbol;
 
@@ -510,13 +510,13 @@ fn made_period(period: &interface::Period, at: &str) -> Result<Period, Error> {
 mod tests {
     use atomos_forecasts_interface::forecast as interface;
     use atomos_forecasts_interface::reply::{CAUSES, Cause, Refusal};
+    use atomos_json::json;
     use jiff::Timestamp;
-    use serde_json::json;
 
     use super::{Error, Fault, Length, failed, made, read};
 
     /// A step of the interface, at `time`, with one period of an hour.
-    fn step(time: i64) -> serde_json::Value {
+    fn step(time: i64) -> atomos_json::Value {
         json!({
             "time": time,
             "temperature": 3.4,
@@ -526,12 +526,12 @@ mod tests {
 
     /// A forecast of the interface with `steps`, as the service's writer
     /// sets its fields.
-    fn answer(steps: &[serde_json::Value]) -> serde_json::Value {
+    fn answer(steps: &[atomos_json::Value]) -> atomos_json::Value {
         let mut forecast = json!({
             "latitude": 59.92, "longitude": 10.74, "altitude": null,
             "updated": 1_766_276_932, "fetched": 1_766_279_221, "expires": 1_766_281_033,
         });
-        forecast["steps"] = serde_json::Value::from(steps.to_vec());
+        forecast["steps"] = atomos_json::Value::from(steps.to_vec());
         json!({ "forecast": forecast })
     }
 
@@ -731,7 +731,7 @@ mod tests {
     /// forecast is named where no field is.
     #[test]
     fn each_refusal_of_the_interface_s_is_said_at_its_place() {
-        let json = serde_json::from_str::<serde_json::Value>("{").expect_err("no JSON");
+        let json = atomos_json::from_str::<atomos_json::Value>("{").expect_err("no JSON");
         for (error, at, why) in [
             (
                 interface::Error::TooLarge,
@@ -774,7 +774,7 @@ mod tests {
             assert_eq!(
                 failed(
                     &reply.error.expect("an error"),
-                    &serde_json::Value::Object(reply.parameters)
+                    &atomos_json::Value::Object(reply.parameters)
                 ),
                 error
             );

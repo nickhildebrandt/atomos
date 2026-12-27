@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use serde_json::{Value, json};
+use atomos_json::{Value, json};
 
 use crate::{NOW, said};
 
@@ -189,7 +189,7 @@ pub(crate) fn forecast(age: i64, left: i64) -> Value {
     let text = std::fs::read_to_string(crate::fixture("forecasts").join("oslo.json"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut parameters: Value =
-        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_json::from_str(&text).unwrap_or_else(|error| panic!("{}", said(&error)));
     parameters["forecast"]["fetched"] = json!(NOW - age);
     parameters["forecast"]["expires"] = json!(NOW + left);
     parameters
@@ -242,7 +242,7 @@ fn serve(stream: UnixStream, state: &Mutex<State>) {
             Ok(_) => {}
         }
         call.pop();
-        let call = serde_json::from_slice::<Value>(&call).unwrap_or_default();
+        let call = atomos_json::from_slice::<Value>(&call).unwrap_or_default();
         let method = call["method"].as_str().unwrap_or_default().to_owned();
         let coordinate = |key: &str| call["parameters"][key].as_f64().unwrap_or(f64::NAN);
         let position = (coordinate("latitude"), coordinate("longitude"));

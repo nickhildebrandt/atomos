@@ -2130,9 +2130,9 @@ mod tests {
         // record of the same names (decision 0287). Technique: records of
         // one vulnerability, an informational one beside a malicious and
         // an unsound one. Oracle: the rule.
-        let of = |id: &str, aliases: &[&str], specific: serde_json::Value| {
+        let of = |id: &str, aliases: &[&str], specific: atomos_json::Value| {
             record(
-                &serde_json::json!({
+                &atomos_json::json!({
                     "id": id, "modified": "2026-12-20T00:00:00Z", "aliases": aliases,
                     "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
                                   "ranges": [{"type": "SEMVER", "events": [{"introduced": "0.0.0-0"}]}],
@@ -2145,18 +2145,18 @@ mod tests {
             of(
                 "RUSTSEC-2026-8",
                 &["MAL-2026-8"],
-                serde_json::json!({"informational": "notice"}),
+                atomos_json::json!({"informational": "notice"}),
             ),
-            of("MAL-2026-8", &["RUSTSEC-2026-8"], serde_json::json!({})),
+            of("MAL-2026-8", &["RUSTSEC-2026-8"], atomos_json::json!({})),
             of(
                 "RUSTSEC-2026-9",
                 &["GHSA-hhhh"],
-                serde_json::json!({"informational": "unmaintained"}),
+                atomos_json::json!({"informational": "unmaintained"}),
             ),
             of(
                 "GHSA-hhhh",
                 &["RUSTSEC-2026-9"],
-                serde_json::json!({"informational": "unsound"}),
+                atomos_json::json!({"informational": "unsound"}),
             ),
         ];
         let found = crates(&[held("c", "1.0.0")], &records);
@@ -2191,7 +2191,7 @@ mod tests {
         // not.
         let advisory =
             |id: &str, aliases: &[&str], related: &[&str], fixed: &str| {
-                record(&serde_json::json!({
+                record(&atomos_json::json!({
                 "id": id, "modified": "2026-12-20T00:00:00Z",
                 "aliases": aliases, "related": related,
                 "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
@@ -2202,7 +2202,7 @@ mod tests {
         // A record of every version of `c`, of RustSec's kind `kind` where
         // one is given.
         let unfixed = |id: &str, aliases: &[&str], kind: Option<&str>| {
-            record(&serde_json::json!({
+            record(&atomos_json::json!({
                 "id": id, "modified": "2026-12-20T00:00:00Z", "aliases": aliases,
                 "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},
                               "ranges": [{"type": "SEMVER", "events": [{"introduced": "0.0.0-0"}]}],
@@ -2235,7 +2235,7 @@ mod tests {
             // high: no vulnerability, the rating said beside it.
             unfixed("RUSTSEC-2026-7", &["GHSA-gggg"], Some("unmaintained")),
             record(
-                &serde_json::json!({
+                &atomos_json::json!({
                     "id": "GHSA-gggg", "modified": "2026-12-20T00:00:00Z",
                     "aliases": ["RUSTSEC-2026-7"],
                     "affected": [{"package": {"ecosystem": "crates.io", "name": "c"},

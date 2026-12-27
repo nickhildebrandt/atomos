@@ -30,7 +30,7 @@ fn exercise(data: &[u8]) {
             Method::Begin {
                 account: Some(account),
             } => {
-                let mut parameters = serde_json::Map::new();
+                let mut parameters = atomos_json::Map::new();
                 parameters.insert("account".to_owned(), account.clone().into());
                 let method = format!("{}.Begin", protocol::INTERFACE);
                 let frame = message::Call::new(&method, parameters).json();

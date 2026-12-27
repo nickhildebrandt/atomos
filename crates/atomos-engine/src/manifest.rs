@@ -310,7 +310,7 @@ pub struct Variable {
     /// for a file's, which the record names by its digest alone: a file is
     /// the project's source, and what it holds -- a key, as like as not --
     /// travels with no image.
-    pub value: serde_json::Value,
+    pub value: atomos_json::Value,
     /// The SHA-256 of the file a file's variable read, as hexadecimal: what
     /// a build from the record holds the file to, read again. `null` for a
     /// literal and a command's.
@@ -601,7 +601,7 @@ impl Manifest {
     pub fn json(&self) -> String {
         // Every field is a string, a number, a boolean or a list of them:
         // nothing here can fail to serialise.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        let mut text = atomos_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text
     }
@@ -679,7 +679,7 @@ pub(crate) fn needed(
 /// or names no version a slot's name can carry.
 #[must_use]
 pub fn version(record: &str) -> Option<String> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     let version = record["version"].as_str()?;
     atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
 }
@@ -689,7 +689,7 @@ pub fn version(record: &str) -> Option<String> {
 /// Nothing where the text is no record, or declares nothing.
 #[must_use]
 pub fn declaration(record: &str) -> Option<String> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     record["declaration"]
         .as_str()
         .filter(|declaration| !declaration.is_empty())
@@ -711,7 +711,7 @@ pub fn generations<'a>(
     record: &str,
     components: impl IntoIterator<Item = &'a Component>,
 ) -> Option<Result<Vector, Unreadable>> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     let packages: std::collections::BTreeMap<&str, &str> = record["packages"]
         .as_array()?
         .iter()
@@ -728,12 +728,12 @@ pub fn generations<'a>(
 /// Nothing where the text is no record, or names no packages.
 #[must_use]
 pub fn kept(record: &str) -> Option<std::collections::BTreeSet<String>> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     let removed: Vec<&str> = record["tooling"]["removed"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(serde_json::Value::as_str)
+        .filter_map(atomos_json::Value::as_str)
         .collect();
     let packages = record["packages"].as_array()?;
     Some(
@@ -750,8 +750,8 @@ pub fn kept(record: &str) -> Option<std::collections::BTreeSet<String>> {
 /// Nothing where the text is no record, or carries no requirements.
 #[must_use]
 pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requirements> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
-    serde_json::from_value(record.get("requirements")?.clone()).ok()
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
+    atomos_json::from_value(record.get("requirements")?.clone()).ok()
 }
 
 /// The reasons the record `record` says the configuration acknowledged its
@@ -759,8 +759,8 @@ pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requi
 /// the text is no record, or carries none.
 #[must_use]
 pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowledged> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
-    serde_json::from_value(record.get("hardware_warnings")?.clone()).ok()
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
+    atomos_json::from_value(record.get("hardware_warnings")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -1034,7 +1034,7 @@ impl Finished {
     ///
     /// [`Unread`] for text that is no record.
     pub fn read(text: &str) -> Result<Self, Unread> {
-        serde_json::from_str(text).map_err(|error| Unread {
+        atomos_json::from_str(text).map_err(|error| Unread {
             why: atomos_error::said(&error),
         })
     }
@@ -1095,10 +1095,10 @@ pub(crate) mod tests {
             ],
             ..a_record()
         };
-        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
         assert_eq!(
             written["steps"],
-            serde_json::json!([
+            atomos_json::json!([
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": true},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
@@ -1233,10 +1233,10 @@ pub(crate) mod tests {
             ],
             ..a_record()
         };
-        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
         assert_eq!(
             written["durations"],
-            serde_json::json!([
+            atomos_json::json!([
                 {"step": "Read package indexes", "phase": "fetch", "outcome": "ran",
                  "microseconds": 3_816_199},
                 {"step": "Install packages: vim", "phase": "step", "module": "packages",
@@ -1326,7 +1326,7 @@ pub(crate) mod tests {
             reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
         };
         let requirements = atomos_hardware::requirements::Requirements::default();
-        let record = serde_json::json!({
+        let record = atomos_json::json!({
             "requirements": requirements,
             "hardware_warnings": acknowledged,
         })

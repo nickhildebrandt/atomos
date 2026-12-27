@@ -23,9 +23,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_json::{Map, Value};
 use atomos_secret::{Bytes, SecretBox, SecretString};
 use atomos_varlink::message::{self, Message};
-use serde_json::{Map, Value};
 
 use crate::protocol::{self, Note, PromptStyle, Step};
 
@@ -132,7 +132,7 @@ fn told(notes: &[Note], said: &mut dyn std::io::Write) {
 
 /// The step a reply's parameters carry.
 fn step(parameters: &Map<String, Value>) -> Option<Step> {
-    serde_json::from_value(parameters.get("step")?.clone()).ok()
+    atomos_json::from_value(parameters.get("step")?.clone()).ok()
 }
 
 /// What an error the daemon answered with means for the password, said to
@@ -146,7 +146,7 @@ fn refused(error: &str, parameters: &Map<String, Value>, said: &mut dyn std::io:
         "AuthenticationFailed" => {
             let notes: Vec<Note> = parameters
                 .get("notes")
-                .and_then(|notes| serde_json::from_value(notes.clone()).ok())
+                .and_then(|notes| atomos_json::from_value(notes.clone()).ok())
                 .unwrap_or_default();
             told(&notes, said);
             Verdict::Refused
@@ -219,8 +219,8 @@ pub fn verify(
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value, json};
     use atomos_secret::SecretString;
-    use serde_json::{Map, Value, json};
 
     use super::{Verdict, answer_frame, password, refused, step, verify};
 

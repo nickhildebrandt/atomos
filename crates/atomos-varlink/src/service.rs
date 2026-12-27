@@ -6,8 +6,8 @@
 //! and the errors the protocol names for every service ([`Failure`]).
 //! `varlinkctl info` and `varlinkctl introspect` ask these.
 
+use atomos_json::{Map, Value, json};
 use atomos_namespace::{ReverseDomainName, Standard};
-use serde_json::{Map, Value, json};
 
 use crate::message::{Call, Reply};
 
@@ -260,8 +260,8 @@ impl Info {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value, json};
     use atomos_namespace::{ReverseDomainName, name};
-    use serde_json::{Map, Value, json};
 
     use super::{DEFINITION, DESCRIPTION, Failure, INTERFACE, Info, Interface, declares};
     use crate::message::Call;
@@ -281,7 +281,7 @@ mod tests {
     fn called(method: &str, parameters: Value) -> Call {
         Call::new(
             method,
-            serde_json::from_value(parameters).expect("an object"),
+            atomos_json::from_value(parameters).expect("an object"),
         )
     }
 

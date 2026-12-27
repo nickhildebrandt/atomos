@@ -20,7 +20,7 @@ fn exercise(data: &[u8]) {
     assert!(kept.cell().is_some());
     let written = kept.json();
     assert_eq!(read(&written).ok().as_ref(), Some(&kept));
-    let Ok(serde_json::Value::Object(fields)) = serde_json::from_slice(&written) else {
+    let Ok(atomos_json::Value::Object(fields)) = atomos_json::from_slice(&written) else {
         panic!("a kept forecast is written as an object");
     };
     assert!(

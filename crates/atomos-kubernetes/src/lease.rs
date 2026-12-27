@@ -8,7 +8,7 @@
 //! Kubernetes' own leader election writes it, so that no write leaves the
 //! record as it was.
 
-use serde_json::{Map, Value};
+use atomos_json::{Map, Value};
 
 use crate::object::{Name, Namespace, Object};
 

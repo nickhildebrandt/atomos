@@ -11,7 +11,7 @@
 //! other (decision 0119): so the schema is written out here as `Shape`s,
 //! and held to CTRF's own examples (`tests/fixtures/ctrf/`).
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use self::Shape::{
     Boolean, Count, Filled, Format, Free, Integer, List, Moment, Named, Object, Ordinal, Status,
@@ -386,7 +386,7 @@ pub(crate) fn conforms(value: &Value, shape: Shape, at: &str) -> Result<(), Brea
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use serde_json::{Value, json};
+    use atomos_json::{Value, json};
 
     use super::Shape::{
         Boolean, Count, Filled, Format, Free, Integer, List, Moment, Named, Object, Ordinal,
@@ -406,7 +406,7 @@ mod tests {
     /// A fixture, read as JSON.
     fn example(name: &str) -> Value {
         let text = std::fs::read_to_string(fixtures().join(name)).expect("vendored");
-        serde_json::from_str(&text).expect("JSON")
+        atomos_json::from_str(&text).expect("JSON")
     }
 
     #[test]

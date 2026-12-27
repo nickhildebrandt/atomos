@@ -20,12 +20,13 @@ atomos-cryptography = { workspace = true }
 # Every request over the one HTTPS client, by its caller's policy, its
 # answer's body read by its one bounded read (Q-237, §5d rule 38).
 atomos-https = { workspace = true }
+# Kubernetes' objects as JSON, read and written by the workspace's one JSON.
+atomos-json = { workspace = true }
 # A Lease's `renewTime` and `acquireTime` written, by the calendar every
 # moment is counted in (decision 0107).
 jiff = { workspace = true }
 # Kubernetes' objects read as the API writes them, and written back whole.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

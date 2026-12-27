@@ -108,7 +108,7 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
 /// keeps it for OpenSSL's `c_rehash`: no package of the prober's depends on
 /// the tooling.
 pub(crate) fn the_prober_goes_without_the_package_tooling(at: &Path) {
-    let record: serde_json::Value = serde_json::from_str(
+    let record: atomos_json::Value = atomos_json::from_str(
         &std::fs::read_to_string(at.join("image.manifest.json")).expect("the prober's record"),
     )
     .expect("the record is JSON");

@@ -44,7 +44,7 @@ const HELD: &str = include_str!("../fixtures/held-state/releases.json");
 /// packages beside it. The state's digest.
 fn held_by_the_lock_list(project: &std::path::Path) -> String {
     let releases: Vec<atomos_engine::upstream::ReleaseFile> =
-        serde_json::from_str(HELD).expect("release files");
+        atomos_json::from_str(HELD).expect("release files");
     let state = hex::encode(atomos_engine::upstream::state_of(&releases));
     std::fs::write(
         project.join("atomos.project.lock"),
@@ -62,7 +62,7 @@ fn held_by_the_lock_list(project: &std::path::Path) -> String {
 /// nor the one a build of a lock list behind the archive raises
 /// ([`BEHIND`]), which says when it ran: a build from a record takes no
 /// lock list.
-fn what_was_built_wherever(at: &std::path::Path) -> serde_json::Value {
+fn what_was_built_wherever(at: &std::path::Path) -> atomos_json::Value {
     let mut record = what_was_built(at);
     if let Some(releases) = record["archive"]["releases"].as_array_mut() {
         for release in releases {
@@ -80,7 +80,7 @@ fn what_was_built_wherever(at: &std::path::Path) -> serde_json::Value {
 /// The compiler `rustc -vV` says it is, in the checkout, as a record names
 /// one: what the release's flags state for every program they build
 /// (ci/release-flags.sh).
-fn the_compiler() -> serde_json::Value {
+fn the_compiler() -> atomos_json::Value {
     let out = atomos_testkit::run::command("rustc")
         .arg("-vV")
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -94,7 +94,7 @@ fn the_compiler() -> serde_json::Value {
             .unwrap_or_else(|| panic!("rustc -vV says no {name}: {said}"))
             .to_owned()
     };
-    serde_json::json!({"release": field("release: "), "commit": field("commit-hash: ")})
+    atomos_json::json!({"release": field("release: "), "commit": field("commit-hash: ")})
 }
 
 /// Whether the record of the build at `at` warns that it was built from
@@ -137,7 +137,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let one = built(&first, &flagship, false, None);
     assert_eq!(
         archive_state(&record_of(&first)),
-        &serde_json::json!(held),
+        &atomos_json::json!(held),
         "the first build is built on the state its lock list names"
     );
     the_keys_of(&first, &second);
@@ -153,7 +153,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // and none stated where they did not (REQ-BUILD-707).
     let compiler = match atomos_version::TOOLCHAIN {
         Some(_) => the_compiler(),
-        None => serde_json::Value::Null,
+        None => atomos_json::Value::Null,
     };
     assert_eq!(record_of(&first)["toolchain"], compiler);
 

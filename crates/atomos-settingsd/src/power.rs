@@ -27,7 +27,7 @@
 
 use atomos_catalogue::runtime::evaluate::battery_low;
 use atomos_catalogue::status::Verdict;
-use serde_json::{Map, Value};
+use atomos_json::{Map, Value};
 
 /// The interface's name.
 pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Power");

@@ -17,6 +17,12 @@ kind = "own"
 [dependencies]
 # The design part's SHA-512 (decision 0074, Q-363).
 atomos-cryptography = { workspace = true }
+# The model's canonical JSON (RFC 8785), written and read back exactly:
+# atomos's one canonical JSON, and the values its schema is built of.
+atomos-json = { workspace = true }
+# Each type of the model written and read by its serde implementation,
+# derived beside the type.
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -29,12 +35,8 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the goldens' one mode (§5d rule 32).
 atomos-testkit = { workspace = true }
-hex = { workspace = true }
 # Models of every shape, held to their schema and read back (§7).
 proptest = { workspace = true }
-# The oracle's inputs read as any JSON reader reads them, and the documents
-# the schema checker takes.
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

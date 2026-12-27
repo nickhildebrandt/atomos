@@ -15,15 +15,15 @@ domain = "desktop/session/forecasts"
 kind = "own"
 
 [dependencies]
+# A forecast as JSON, written and read; a number written as the shortest
+# text that reads back to it, so that a forecast kept reads back as itself.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
 # The protocol: the interface's description, a call and a reply (decision
 # 0136).
 atomos-varlink = { workspace = true }
-# A forecast as JSON, written and read; a number written as it reads back
-# (`float_roundtrip`), so that a forecast kept reads back as itself.
-serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_json::{Map, Value};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
@@ -53,7 +54,6 @@ use atomos_network_plan::{
 use atomos_syscall::event::PollFd;
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value};
 
 /// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
 pub(crate) const KERNEL: u8 = 2;
@@ -116,7 +116,7 @@ pub(crate) fn ip(arguments: &[&str]) -> String {
 pub(crate) fn shown(arguments: &[&str]) -> Vec<Value> {
     let mut asked = vec!["-json", "-details"];
     asked.extend(arguments);
-    serde_json::from_str(&ip(&asked)).expect("ip's JSON")
+    atomos_json::from_str(&ip(&asked)).expect("ip's JSON")
 }
 
 /// A message of `nfnetlink`'s, as the batch the firewall's ruleset is loaded
@@ -741,7 +741,7 @@ pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
 
 /// The fields of `value`, an object.
 pub(crate) fn fields(value: Value) -> Map<String, Value> {
-    serde_json::from_value(value).expect("an object")
+    atomos_json::from_value(value).expect("an object")
 }
 
 /// The call of `method` with `parameters`.
@@ -1079,7 +1079,7 @@ pub(crate) fn engine_reply(facts: &[Value]) -> Vec<u8> {
 /// address ending in `chassis`, its port `swp7`, two minutes to live, and
 /// its system's name.
 pub(crate) fn switch_port(chassis: u8) -> Value {
-    serde_json::json!({ "neighbour": {
+    atomos_json::json!({ "neighbour": {
         "chassisSubtype": "macAddress",
         "chassisIdentifier": format!("0200000000{chassis:02x}"),
         "portSubtype": "interfaceName",
@@ -1094,7 +1094,7 @@ pub(crate) fn switch_port(chassis: u8) -> Value {
 
 /// The switch's port of [`switch_port`] as an engine tells it gone.
 pub(crate) fn switch_port_gone(chassis: u8) -> Value {
-    serde_json::json!({ "neighbourGone": {
+    atomos_json::json!({ "neighbourGone": {
         "chassisSubtype": "macAddress",
         "chassisIdentifier": format!("0200000000{chassis:02x}"),
         "portSubtype": "interfaceName",

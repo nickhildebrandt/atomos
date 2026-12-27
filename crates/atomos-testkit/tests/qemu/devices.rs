@@ -145,14 +145,14 @@ pub(super) fn handed_in(at: &Path) -> (Vec<machine::Handed>, Vec<machine::Creden
 /// What QEMU says is in each slot of the first bus, by `query-pci`'s
 /// `answer`: the vendor and the device of each device's first function.
 pub(super) fn in_slots(answer: &str) -> BTreeMap<u8, (u16, u16)> {
-    let answer: serde_json::Value = serde_json::from_str(answer).expect("QMP answers JSON");
+    let answer: atomos_json::Value = atomos_json::from_str(answer).expect("QMP answers JSON");
     answer["return"][0]["devices"]
         .as_array()
         .expect("the first bus's devices")
         .iter()
         .filter(|device| device["function"] == 0)
         .map(|device| {
-            let number = |value: &serde_json::Value| value.as_u64().expect("a number");
+            let number = |value: &atomos_json::Value| value.as_u64().expect("a number");
             (
                 u8::try_from(number(&device["slot"])).expect("a slot"),
                 (

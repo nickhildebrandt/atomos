@@ -5,10 +5,10 @@
 //! bytes come, reading them ends -- read, or refused -- and what is read
 //! writes back to what reads the same.
 
+use atomos_json::{Map, Number, Value};
 use atomos_varlink::message::{Call, Message, Reply, read};
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
-use serde_json::{Map, Number, Value};
 
 /// A JSON value, nested a little.
 fn value() -> impl Strategy<Value = Value> {

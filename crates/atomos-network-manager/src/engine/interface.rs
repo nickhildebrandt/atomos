@@ -13,10 +13,10 @@
 
 use std::collections::BTreeSet;
 
+use atomos_json::{Map, Value, json};
 use atomos_network_plan::InterfaceName;
 use atomos_varlink::message::{Call, Reply};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value, json};
 
 use super::lldp::{Capabilities, ChassisSubtype, Msap, Neighbour, PortSubtype};
 use super::neighbours::Change;

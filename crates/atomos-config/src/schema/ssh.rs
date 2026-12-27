@@ -87,7 +87,7 @@ impl SshUser {
 /// What an `ssh` block that names no network is reached from: nowhere, written
 /// nowhere.
 fn reached_from_nowhere() -> Spanned<Vec<Spanned<String>>> {
-    Spanned::new(Vec::new(), atomos_yaml::Location::UNKNOWN)
+    Spanned::new(Vec::new(), atomos_text_location::Location::UNKNOWN)
 }
 
 /// Check the block on its own terms. Whether the accounts exist is coherence,

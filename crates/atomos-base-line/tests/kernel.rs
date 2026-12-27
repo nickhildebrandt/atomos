@@ -219,7 +219,7 @@ struct Check {
 /// golden's.
 #[test]
 fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
-    let checks: Vec<Check> = serde_json::from_str(&fixture("kernel/hardening.json"))
+    let checks: Vec<Check> = atomos_json::from_str(&fixture("kernel/hardening.json"))
         .unwrap_or_else(|error| panic!("the report: {}", atomos_error::said(&error)));
     let golden = Format::Kconfig
         .read(&fixture("effective/linux-7.3.10.config"))

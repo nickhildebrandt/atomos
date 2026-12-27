@@ -555,7 +555,7 @@ mod tests {
             }
         }
         assert_eq!(written.pop(), Some(0), "one message, ended by its NUL");
-        let reply: serde_json::Value = serde_json::from_slice(&written).expect("JSON");
+        let reply: atomos_json::Value = atomos_json::from_slice(&written).expect("JSON");
         assert_eq!(reply["continues"], true, "{reply}");
         let facts = reply["parameters"]["facts"].as_array().expect("facts");
         assert_eq!(facts.len(), 1, "{reply}");

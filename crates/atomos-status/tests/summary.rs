@@ -305,7 +305,7 @@ fn kept(n: usize, spec: &Spec, tier: Tier) -> Vec<String> {
 fn holds_in_json(status: &Status, chosen: &[(&'static Spec, Kind)], summary: Summary) {
     let tier = status.tier;
     let written = json(status).expect("the JSON");
-    let answer: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+    let answer: atomos_json::Value = atomos_json::from_str(&written).expect("JSON");
     let result = &answer["result"];
     assert_eq!(result["summary"]["all_well"], summary.all_well());
     assert_eq!(result["summary"]["exit_code"], summary.exit_code());

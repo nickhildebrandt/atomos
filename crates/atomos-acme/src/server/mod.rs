@@ -1091,7 +1091,7 @@ impl Server {
                     Problem::new(Kind::BadAttestationStatement, said(&refused))
                 })?)
             } else {
-                let _: serde_json::Map<String, serde_json::Value> =
+                let _: atomos_json::Map<String, atomos_json::Value> =
                     read("a challenge's answer", signed.payload())?;
                 None
             };

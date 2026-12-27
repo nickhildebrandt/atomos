@@ -296,8 +296,8 @@ pub(crate) const RULE: Rule = Rule {
                 "#[derive(Serialize)]\npub struct Report {\n    version: String,\n}\n\n\
                  impl Report {\n    fn new() -> Self {\n        Self { version: FORM.into() }\n    \
                  }\n}\n\n\
-                 fn envelope() -> serde_json::Value {\n    \
-                 serde_json::json!({ \"result\": [], \"version\": 1 })\n}\n",
+                 fn envelope() -> atomos_json::Value {\n    \
+                 atomos_json::json!({ \"result\": [], \"version\": 1 })\n}\n",
             )],
             links: &[],
         },
@@ -362,17 +362,17 @@ pub(crate) const RULE: Rule = Rule {
                      fn on(path: &str) -> bool { path.starts_with(CARD) }\n\
                      fn said() -> String { format!(\"{DECISION}: said\\n\") }\n\
                      const VERSION: &str = env!(\"CARGO_PKG_VERSION\");\n\
-                     fn info() -> serde_json::Value { serde_json::json!({ \"version\": VERSION, \
+                     fn info() -> atomos_json::Value { atomos_json::json!({ \"version\": VERSION, \
                      \"name\": name }) }\n\
-                     fn bom() -> serde_json::Value { serde_json::json!({ \"specVersion\": SPEC }) \
+                     fn bom() -> atomos_json::Value { atomos_json::json!({ \"specVersion\": SPEC }) \
                      }\n\
                      fn read(bom: &Bom) -> bool { bom.spec_version == \"1.7\" }\n\
-                     fn package(found: &Found) -> serde_json::Value { serde_json::json!({ \
+                     fn package(found: &Found) -> atomos_json::Value { atomos_json::json!({ \
                      \"version\": found.version }) }\n\
                      const DHCP: &str = \"udp/67\";\n\
                      fn open(ports: &mut Vec<String>) { ports.push(DHCP.to_owned()); }\n\
                      fn asked(port: &str) -> bool { port == DHCP }\n\
-                     fn tool() -> serde_json::Value { serde_json::json!({ \"version\": \
+                     fn tool() -> atomos_json::Value { atomos_json::json!({ \"version\": \
                      atomos_version::STATED }) }\n\
                      #[derive(Serialize)]\nstruct Info { version: String }\n\
                      fn told() -> Info { Info { version: env!(\"CARGO_PKG_VERSION\").to_owned() } \

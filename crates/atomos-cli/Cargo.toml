@@ -192,6 +192,7 @@ atomos-init = { workspace = true }
 # The installer's core, which atomos Setup's install program calls too
 # (roadmap M8.18, M8.29): the disks laid out, written and started.
 atomos-installer = { workspace = true }
+atomos-json = { workspace = true }
 # The admission register's log in a project without a plane: its
 # checkpoint's composite key, made from a seed the vault keeps, and the
 # verifier the register is read with (decisions 0307 and 0379).
@@ -257,6 +258,9 @@ atomos-test-image = { workspace = true }
 # A field escaped as the line the prober reads it in: the public keys a
 # test hands it (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 atomos-tui = { workspace = true }
 # The manifest `atomos publish` signs, and the push and the report, as the
 # machine reads them (decisions 0067 and 0098).
@@ -280,7 +284,6 @@ roff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 
 [dev-dependencies]
 # The object path an app's name makes, which the QEMU desktop test asks

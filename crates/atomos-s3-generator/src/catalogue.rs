@@ -120,12 +120,12 @@ fn operation(model: &Model, target: &str, shape: &Shape) -> Result<Bound, Error>
     let http = shape.traits.get(HTTP).ok_or_else(unbound)?;
     let method = http
         .get("method")
-        .and_then(serde_json::Value::as_str)
+        .and_then(atomos_json::Value::as_str)
         .ok_or_else(unbound)?
         .to_owned();
     let uri = http
         .get("uri")
-        .and_then(serde_json::Value::as_str)
+        .and_then(atomos_json::Value::as_str)
         .ok_or_else(unbound)?
         .to_owned();
     let unread = || Error::Uri {

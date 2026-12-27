@@ -38,8 +38,8 @@ mod called {
 /// out.
 fn phases_in(record: &Path, test: &str) -> Vec<String> {
     let written = std::fs::read_to_string(record.join("timeline.json")).expect("the timeline");
-    let read: serde_json::Value =
-        serde_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
+    let read: atomos_json::Value =
+        atomos_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
     let events = read.as_array().expect("an array");
     let track = events
         .iter()
@@ -960,7 +960,7 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
         for _ in 0..2 {
             let mut line = String::new();
             reader.read_line(&mut line).expect("asked");
-            let value: serde_json::Value = serde_json::from_str(&line).expect("JSON");
+            let value: atomos_json::Value = atomos_json::from_str(&line).expect("JSON");
             if let Some(file) = value["arguments"]["filename"].as_str() {
                 // Two pixels, red and blue, as QEMU's screendump writes them.
                 std::fs::write(file, b"P6\n2 1\n255\n\xff\x00\x00\x00\x00\xff")

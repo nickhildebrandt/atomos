@@ -14,7 +14,7 @@ use std::process::Stdio;
 /// request. The requests are written by a thread of their own, as the
 /// oracle answers each as it reads it: so neither side waits on a full
 /// pipe.
-pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_json::Value> {
+pub(crate) fn ask(program: &str, requests: &[atomos_json::Value]) -> Vec<atomos_json::Value> {
     let mut child = atomos_testkit::run::pinned("python3")
         .args(["-I", program])
         .stdin(Stdio::piped())
@@ -38,12 +38,12 @@ pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_js
         .unwrap_or_else(|error| panic!("the oracle answers: {}", atomos_error::said(&error)));
     assert!(output.status.success(), "the oracle ends well");
     assert!(writer.join().is_ok(), "every request is written");
-    let answers: Vec<serde_json::Value> = output
+    let answers: Vec<atomos_json::Value> = output
         .stdout
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_empty())
         .map(|line| {
-            serde_json::from_slice(line).unwrap_or_else(|error| {
+            atomos_json::from_slice(line).unwrap_or_else(|error| {
                 panic!("the oracle's answer: {}", atomos_error::said(&error))
             })
         })

@@ -238,7 +238,7 @@ mod tests {
             .expect("the record's field");
         assert!(kept.len() > atomos_journal::entry::LONGEST_VALUE);
         assert_eq!(kept, long.line());
-        let read: serde_json::Value = serde_json::from_str(&kept).expect("a record");
+        let read: atomos_json::Value = atomos_json::from_str(&kept).expect("a record");
         assert_eq!(read["claim"], "suspend");
     }
 

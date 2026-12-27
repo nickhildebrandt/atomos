@@ -4,7 +4,7 @@
 //! one identity the API gives it for its whole life whatever its name,
 //! whether it claims a volume, and the node it was bound to.
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use crate::object::{Name, Namespace, Object};
 
@@ -147,7 +147,7 @@ impl Pod {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use atomos_json::{Value, json};
 
     use super::{Pod, Uid, path};
     use crate::object;

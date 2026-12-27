@@ -15,10 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A record read and written as a JSON object, a line each.
+atomos-json = { workspace = true }
 # A record is a JSON object, as Varlink carries it and the harness keeps it
 # a line each (decision 0225).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

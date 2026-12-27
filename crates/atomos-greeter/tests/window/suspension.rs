@@ -31,9 +31,9 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::until_telling;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
+use atomos_json::json;
 use atomos_testkit::timeout::Timeout;
 use gtk::gdk;
-use serde_json::json;
 
 use crate::fakes::{Rig, password, people};
 use crate::until;

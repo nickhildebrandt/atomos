@@ -68,7 +68,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
-| `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; and, behind its feature `serde_json`, what kind a JSON parser's fault is (amendment of 2026-12-26) | nothing by default; `serde_json` by its feature |
+| `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
@@ -717,3 +717,15 @@ order is the coordinator's (ruling on the review of block directories,
 2026-12-27, finding 2 (b)): the block widened past its brief to take
 `xdg`'s callers once block sharedleaves had landed it. The driver's
 captures and trend stay in its own `atomos-ci/`, as before.
+
+## Amendment of 2026-12-27: a JSON fault said by the one JSON (M3.104, block jsonadopt)
+
+serde_json is adopted as `atomos-json`, the one JSON every crate reads
+and writes (decision 0007 as amended 2026-12-27), so the saying of what
+kind a JSON parser's fault is moves into it: `atomos_json::Error::fault`,
+in the same four wordings the 2026-12-26 amendment gave `atomos-error`'s
+feature `serde_json`. The feature and its module are gone, and
+`atomos-error` is a leaf of nothing again. `ci/owners.tsv` holds
+`atomos_json::Error::classify` to its own crate and its tests, as it held serde_json's
+to `atomos-error`. The driver and the product still say a fault by one
+function, now beside the reader whose fault it is.

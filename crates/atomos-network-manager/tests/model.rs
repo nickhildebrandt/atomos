@@ -15,6 +15,7 @@ mod common;
 use std::collections::{BTreeMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_json::json;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelAddress, KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
@@ -30,7 +31,6 @@ use atomos_network_manager::model::{
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_plan::{Addressing, Link, LinkKind, Network};
-use serde_json::json;
 
 use common::{CARDS, Fake, gateway, leased, name, prefix};
 
@@ -53,7 +53,7 @@ fn a_kind_is_named_by_its_word_and_read_back() {
         assert_eq!(kind.word().parse::<Kind>(), Ok(kind));
         // serde names it by the same word.
         assert_eq!(
-            serde_json::to_value(kind).expect("json"),
+            atomos_json::to_value(kind).expect("json"),
             json!(kind.word())
         );
     }
@@ -100,7 +100,7 @@ fn a_cause_says_what_and_by_whom() {
     assert_eq!(cause.from.as_deref(), Some("atomos-kea-leases"));
     assert_eq!(cause.to_string(), "a fact of atomos-kea-leases");
     assert_eq!(
-        serde_json::to_value(&cause).expect("json"),
+        atomos_json::to_value(&cause).expect("json"),
         json!({ "kind": "fact", "from": "atomos-kea-leases" })
     );
 }
@@ -557,7 +557,7 @@ fn a_link_s_carrier_is_the_kernel_s_whatever_its_state_up_and_addresses() {
     assert!(network(&objects, "uplink").configured);
     // The interface's form: `carrier: ?bool`, null where none is said.
     let written =
-        |name: &str| serde_json::to_value(link(&objects, name)).expect("json")["carrier"].clone();
+        |name: &str| atomos_json::to_value(link(&objects, name)).expect("json")["carrier"].clone();
     assert_eq!(
         [written("lan_a"), written("uplink"), written("iot")],
         [json!(true), json!(false), json!(null)]
@@ -1225,7 +1225,7 @@ fn the_model_is_json_and_back() {
         7,
         "taken",
     );
-    let written = serde_json::to_value(&model).expect("json");
+    let written = atomos_json::to_value(&model).expect("json");
     assert_eq!(
         written,
         json!({
@@ -1261,11 +1261,11 @@ fn the_model_is_json_and_back() {
             }],
         })
     );
-    let read: Model = serde_json::from_value(written).expect("the model");
+    let read: Model = atomos_json::from_value(written).expect("the model");
     assert_eq!(read, model);
     // Entries are a list; an object of them is no model.
     assert!(
-        serde_json::from_value::<Model>(json!({
+        atomos_json::from_value::<Model>(json!({
             "generation": 0,
             "entries": {},
             "history": [],
@@ -1397,7 +1397,7 @@ fn a_link_another_changed_is_departed_and_says_what_departed() {
     assert_eq!(link(&objects, "iot").state, LinkState::Held);
     assert_eq!(link(&objects, "iot").departures, Vec::<String>::new());
     assert_eq!(
-        serde_json::to_value(link(&objects, "lab")).expect("JSON")["state"],
+        atomos_json::to_value(link(&objects, "lab")).expect("JSON")["state"],
         "departed"
     );
 }

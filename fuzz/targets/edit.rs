@@ -24,8 +24,8 @@
 use atomos_config::edit::{
     self, Error, Operation, Placement, Scalar, Segment, Substitution, Value,
 };
+use atomos_json::Value as Json;
 use atomos_yaml::events::{self as yaml, Event};
-use serde_json::Value as Json;
 
 /// The values an operation writes, the selector byte picking one: plain
 /// words, lines and separators, and every kind of scalar the reader may
@@ -67,7 +67,7 @@ fn reading(text: &str) -> Option<Json> {
         .iter()
         .all(|(event, _)| matches!(event, Event::Comment(_)))
     {
-        return Some(Json::Object(serde_json::Map::new()));
+        return Some(Json::Object(atomos_json::Map::new()));
     }
     atomos_yaml::read(text).ok()
 }
@@ -108,7 +108,7 @@ fn expected(before: &Json, operation: &Operation) -> Option<Json> {
         Operation::Insert { key, value, .. } => {
             let here = json_at(&mut json, segments);
             if !here.is_object() {
-                *here = Json::Object(serde_json::Map::new());
+                *here = Json::Object(atomos_json::Map::new());
             }
             here[key.as_str()] = json_of(value)?;
         }

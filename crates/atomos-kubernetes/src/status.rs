@@ -16,7 +16,7 @@ use serde::Deserialize;
 pub enum Error {
     /// It is no JSON of the form a `Status` has.
     #[error("the answer is no Status of the API's")]
-    Unread(#[source] serde_json::Error),
+    Unread(#[source] atomos_json::Error),
     /// It is an object of another kind.
     #[error("the answer is a {kind}, no Status")]
     OtherKind {
@@ -93,7 +93,7 @@ struct Written {
 ///
 /// [`Error`] where `input` is no `Status`, or its code no HTTP status.
 pub fn read(input: &[u8]) -> Result<Refusal, Error> {
-    let written: Written = serde_json::from_slice(input).map_err(Error::Unread)?;
+    let written: Written = atomos_json::from_slice(input).map_err(Error::Unread)?;
     if written.kind != "Status" {
         return Err(Error::OtherKind { kind: written.kind });
     }

@@ -130,7 +130,7 @@ fn the_program_serves_the_socket_it_is_handed_and_ends_at_sigterm() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let reply = client
         .call(
-            &Call::new("de.ts13.atomos.Power.GetState", serde_json::Map::new()),
+            &Call::new("de.ts13.atomos.Power.GetState", atomos_json::Map::new()),
             Vec::new(),
             Timeout::Start.duration(),
         )

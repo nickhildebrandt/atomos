@@ -604,7 +604,7 @@ fn the_holder_followed_the_session_s_asked_stop(port: u16, root: &Path) {
     // holder starts, before the session's unit starts again and binds to
     // it. A holder killed, or a session that ends unasked, turns this red.
     let holders = its_entries(port, root, HOLDER);
-    let started: Vec<&serde_json::Value> = holders
+    let started: Vec<&atomos_json::Value> = holders
         .iter()
         .filter(|entry| {
             field(entry, "JOB_TYPE") == Some("start") && field(entry, "JOB_RESULT") == Some("done")
@@ -623,7 +623,7 @@ fn the_holder_followed_the_session_s_asked_stop(port: u16, root: &Path) {
             said_of(&[first])
         )
     });
-    let ended: Vec<&serde_json::Value> = holders
+    let ended: Vec<&atomos_json::Value> = holders
         .iter()
         .filter(|entry| field(entry, "INVOCATION_ID") == Some(held))
         .collect();
@@ -698,7 +698,7 @@ const SESSION: &str = "atomos-desktop.service";
 
 /// The service manager's own entries about `unit` of this boot, each a
 /// JSON object of the journal's fields, as root reads them.
-fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<serde_json::Value> {
+fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<atomos_json::Value> {
     acceptance::pooled::as_root(
         port,
         root,
@@ -706,7 +706,7 @@ fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<serde_json::Value> {
     )
     .lines()
     .map(|line| {
-        serde_json::from_str(line).unwrap_or_else(|error| {
+        atomos_json::from_str(line).unwrap_or_else(|error| {
             panic!(
                 "a journal entry that is no JSON ({}): {line}",
                 atomos_error::said(&error)
@@ -717,18 +717,18 @@ fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<serde_json::Value> {
 }
 
 /// The field `name` of the journal's `entry`, where it is text.
-fn field<'a>(entry: &'a serde_json::Value, name: &str) -> Option<&'a str> {
-    entry.get(name).and_then(serde_json::Value::as_str)
+fn field<'a>(entry: &'a atomos_json::Value, name: &str) -> Option<&'a str> {
+    entry.get(name).and_then(atomos_json::Value::as_str)
 }
 
 /// When the journal's `entry` was written, in microseconds of the
 /// monotonic clock.
-fn written_at(entry: &serde_json::Value) -> Option<u64> {
+fn written_at(entry: &atomos_json::Value) -> Option<u64> {
     field(entry, "__MONOTONIC_TIMESTAMP")?.parse().ok()
 }
 
 /// What `entries` say, one line each, with their run and job fields.
-fn said_of(entries: &[&serde_json::Value]) -> String {
+fn said_of(entries: &[&atomos_json::Value]) -> String {
     entries
         .iter()
         .map(|entry| {

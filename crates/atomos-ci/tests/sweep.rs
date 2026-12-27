@@ -189,9 +189,9 @@ impl Planting {
         let unit = fingerprint.parent().expect("a unit").to_owned();
         std::fs::create_dir(unit.join("out")).expect("made");
         std::fs::write(unit.join("out/program"), [0_u8; 64]).expect("written");
-        let mut record: serde_json::Value = serde_json::from_str(RECORD).expect("a record");
+        let mut record: atomos_json::Value = atomos_json::from_str(RECORD).expect("a record");
         if let Some((field, value)) = how.changed {
-            record[field] = serde_json::Value::String(value.to_owned());
+            record[field] = atomos_json::Value::String(value.to_owned());
         }
         let default = [format!("test-lib-{}", package.replace('-', "_"))];
         let stems: Vec<String> = how.stems.map_or_else(

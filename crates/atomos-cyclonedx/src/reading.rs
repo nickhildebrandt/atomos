@@ -33,7 +33,7 @@
 
 use std::collections::HashMap;
 
-use serde_json::{Map, Value};
+use atomos_json::{Map, Value};
 
 use crate::format::Format;
 use crate::pattern::Pattern;
@@ -100,7 +100,7 @@ pub enum Error {
         document: usize,
         /// What the JSON reader said.
         #[source]
-        source: serde_json::Error,
+        source: atomos_json::Error,
     },
     /// A document names another meta-schema than draft 7's or 2020-12's.
     #[error("{at} names the meta-schema {found}, neither JSON Schema draft 7's nor 2020-12's")]
@@ -222,7 +222,7 @@ struct Reader {
 pub fn read(root: &str, referenced: &[&str]) -> Result<Schema, Error> {
     let mut documents = Vec::with_capacity(referenced.len() + 1);
     for (index, text) in [root].iter().chain(referenced).enumerate() {
-        let value: Value = serde_json::from_str(text).map_err(|source| Error::Json {
+        let value: Value = atomos_json::from_str(text).map_err(|source| Error::Json {
             document: index + 1,
             source,
         })?;

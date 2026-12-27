@@ -91,7 +91,7 @@ pub mod messages {
 pub enum Error {
     /// The reply's parameters are not the interface's `State`.
     #[error("the power service's reply is not its state")]
-    Malformed(#[source] serde_json::Error),
+    Malformed(#[source] atomos_json::Error),
 }
 
 /// A program's hold of a profile.
@@ -152,7 +152,7 @@ struct Parameters {
 ///
 /// [`Error::Malformed`] where they carry no state of the interface's form.
 pub fn read(input: &[u8]) -> Result<State, Error> {
-    serde_json::from_slice::<Parameters>(input)
+    atomos_json::from_slice::<Parameters>(input)
         .map(|parameters| parameters.state)
         .map_err(Error::Malformed)
 }

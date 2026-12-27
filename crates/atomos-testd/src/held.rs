@@ -389,7 +389,7 @@ impl Held {
         };
         let (ours, others) = excerpt(
             read.lines()
-                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
                 .filter_map(|entry| self.of_interest(&entry)),
         );
         let named = self.units.join(" ");
@@ -416,7 +416,7 @@ impl Held {
     /// `entry` of PID 1's as it is said, and whether it is of one of the
     /// units: a line of one of them, or another unit's start -- none of any
     /// other.
-    fn of_interest(&self, entry: &serde_json::Value) -> Option<(bool, String)> {
+    fn of_interest(&self, entry: &atomos_json::Value) -> Option<(bool, String)> {
         let unit = entry.get("UNIT").map(crate::journal::message)?;
         let ours = self.units.contains(&unit);
         let starting = entry

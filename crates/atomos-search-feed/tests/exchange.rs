@@ -17,6 +17,7 @@ use std::path::Path;
 
 use atomos_error::{Side, Sided as _};
 use atomos_journal::{Priority, per_connection};
+use atomos_json::{Map, Value, json};
 use atomos_search_feed::Error;
 use atomos_search_feed_interface::client::requested;
 use atomos_search_feed_interface::refusal::Refusal;
@@ -24,7 +25,6 @@ use atomos_search_feed_interface::{DESCRIPTION, GRANT, INTERFACE, LIMIT, PATIENC
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value, json};
 
 use common::{opened, service};
 

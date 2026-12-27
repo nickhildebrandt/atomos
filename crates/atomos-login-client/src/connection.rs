@@ -33,9 +33,9 @@ use std::os::unix::net::UnixStream;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use atomos_json::{Map, Value};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{self, Message};
-use serde_json::{Map, Value};
 
 /// The variable the compositor names the socket's number in.
 pub const VARIABLE: &str = "ATOMOS_LOGIN_SOCKET";

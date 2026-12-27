@@ -229,7 +229,7 @@ impl Keeper {
             .get(&latest_key(feed))
             .ok()
             .flatten()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| atomos_json::from_slice(&bytes).ok())
     }
 
     /// What this machine knows of `feed`'s document of digest `sha256`:
@@ -241,7 +241,7 @@ impl Keeper {
             .get(&known_key(feed, sha256))
             .ok()
             .flatten()
-            .and_then(|bytes| serde_json::from_slice::<Known>(&bytes).ok());
+            .and_then(|bytes| atomos_json::from_slice::<Known>(&bytes).ok());
         known.map_or((None, None), |known| {
             (
                 atomos_engine::moment::of_recorded(&known.confirmed),
@@ -259,7 +259,7 @@ impl Keeper {
     /// one cache, in one process or two, lose nothing of each other's.
     fn remembered(&self, feed: &Feed, kept: &Kept) -> Result<(), Error> {
         // Strings and numbers: it serialises.
-        let text = serde_json::to_vec(kept).unwrap_or_default();
+        let text = atomos_json::to_vec(kept).unwrap_or_default();
         Ok(self.store.put(&latest_key(feed), &text)?)
     }
 
@@ -272,7 +272,7 @@ impl Keeper {
             dated: taken.kept.dated.clone(),
         };
         // Strings: it serialises.
-        let text = serde_json::to_vec(&known).unwrap_or_default();
+        let text = atomos_json::to_vec(&known).unwrap_or_default();
         Ok(self
             .store
             .put(&known_key(&taken.kept.feed, &taken.kept.sha256), &text)?)
@@ -678,7 +678,7 @@ impl Keeper {
             if let Some(scored) = self
                 .store
                 .get(&reduced)?
-                .and_then(|bytes| serde_json::from_slice::<Vec<Scored>>(&bytes).ok())
+                .and_then(|bytes| atomos_json::from_slice::<Vec<Scored>>(&bytes).ok())
             {
                 return Ok((scored, published));
             }
@@ -687,7 +687,7 @@ impl Keeper {
             })?;
             // Strings, numbers and booleans: it serialises.
             self.store
-                .put(&reduced, &serde_json::to_vec(&scored).unwrap_or_default())?;
+                .put(&reduced, &atomos_json::to_vec(&scored).unwrap_or_default())?;
             Ok((scored, published))
         })
     }

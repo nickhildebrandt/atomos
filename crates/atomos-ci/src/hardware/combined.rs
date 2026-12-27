@@ -75,7 +75,7 @@ pub fn combined(earlier: &[Row], row: &Row) -> Option<Runs> {
 pub fn rows(text: &str) -> Result<Vec<Row>, usize> {
     text.lines()
         .enumerate()
-        .map(|(index, line)| serde_json::from_str(line).map_err(|_| index + 1))
+        .map(|(index, line)| atomos_json::from_str(line).map_err(|_| index + 1))
         .collect()
 }
 

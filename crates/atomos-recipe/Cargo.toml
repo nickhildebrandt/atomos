@@ -38,6 +38,9 @@ atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
+# Meson's record of the options a build took, intro-buildoptions.json: the
+# workspace's JSON reader.
+atomos-json = { workspace = true }
 # An artefact's output and interface digests: the content digest of the
 # tree it is (roadmap M15.77).
 atomos-tree-digest = { workspace = true }
@@ -50,9 +53,6 @@ hex = { workspace = true }
 # one reader of time.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# Meson's record of the options a build took, intro-buildoptions.json: the
-# workspace's JSON reader.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

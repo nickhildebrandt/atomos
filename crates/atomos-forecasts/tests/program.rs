@@ -23,12 +23,12 @@ use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, s
 use atomos_forecasts::service::Service;
 use atomos_forecasts_interface::forecast::{Forecast, Step};
 use atomos_forecasts_interface::{DESCRIPTION, INTERFACE};
+use atomos_json::{Value, json};
 use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Broken;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Value, json};
 
 use common::{Moved, PATH, Said, forecast_document, oslo, path_of, service};
 
@@ -559,7 +559,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         r#"{"latitude":59.9138,"longitude":10.7522}"#,
     ]);
     assert!(answered, "{forecast}");
-    let forecast: Value = serde_json::from_str(&forecast).expect("JSON");
+    let forecast: Value = atomos_json::from_str(&forecast).expect("JSON");
     assert_eq!(
         (
             &forecast["forecast"]["latitude"],

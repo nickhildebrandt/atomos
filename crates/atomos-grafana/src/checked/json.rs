@@ -7,9 +7,9 @@
 //! the last of two members of one name, Go's `encoding/json` matches a
 //! struct's field to a name in any case -- and refuse it.
 //!
-//! The text is read by `serde_json`, the workspace's one reader of JSON
+//! The text is read by `atomos-json`, the workspace's one reader of JSON
 //! (CONTRIBUTING §4), into this tree, its nesting bounded by
-//! `serde_json`'s own limit of 128.
+//! `atomos-json`'s own limit of 128.
 
 use std::fmt;
 
@@ -22,8 +22,8 @@ pub(crate) enum Json {
     Null,
     /// `true` or `false`.
     Bool(bool),
-    /// A number, as `serde_json` holds it.
-    Number(serde_json::Number),
+    /// A number, as `atomos-json` holds it.
+    Number(atomos_json::Number),
     /// A string.
     String(String),
     /// An array.
@@ -78,18 +78,18 @@ impl Json {
         }
     }
 
-    /// As `serde_json`'s value, a member's name written twice being
+    /// As `atomos-json`'s value, a member's name written twice being
     /// refused before ([`super::read`]).
-    pub(crate) fn value(&self) -> serde_json::Value {
+    pub(crate) fn value(&self) -> atomos_json::Value {
         match self {
-            Self::Null => serde_json::Value::Null,
-            Self::Bool(value) => serde_json::Value::Bool(*value),
-            Self::Number(number) => serde_json::Value::Number(number.clone()),
-            Self::String(text) => serde_json::Value::String(text.clone()),
+            Self::Null => atomos_json::Value::Null,
+            Self::Bool(value) => atomos_json::Value::Bool(*value),
+            Self::Number(number) => atomos_json::Value::Number(number.clone()),
+            Self::String(text) => atomos_json::Value::String(text.clone()),
             Self::Array(elements) => {
-                serde_json::Value::Array(elements.iter().map(Self::value).collect())
+                atomos_json::Value::Array(elements.iter().map(Self::value).collect())
             }
-            Self::Object(members) => serde_json::Value::Object(
+            Self::Object(members) => atomos_json::Value::Object(
                 members
                     .iter()
                     .map(|(name, value)| (name.clone(), value.value()))
@@ -121,9 +121,9 @@ impl<'de> Visitor<'de> for Reading {
     }
 
     fn visit_f64<E: de::Error>(self, value: f64) -> Result<Json, E> {
-        // JSON's grammar has no NaN or infinity, so serde_json hands over
+        // JSON's grammar has no NaN or infinity, so atomos-json hands over
         // a finite number alone, which a Number holds.
-        Ok(serde_json::Number::from_f64(value).map_or(Json::Null, Json::Number))
+        Ok(atomos_json::Number::from_f64(value).map_or(Json::Null, Json::Number))
     }
 
     fn visit_str<E: de::Error>(self, value: &str) -> Result<Json, E> {
@@ -157,10 +157,10 @@ impl<'de> Deserialize<'de> for Json {
     }
 }
 
-/// `bytes` read as one JSON document, or `serde_json`'s refusal with its
+/// `bytes` read as one JSON document, or `atomos-json`'s refusal with its
 /// line and column.
-pub(crate) fn read(bytes: &[u8]) -> Result<Json, serde_json::Error> {
-    serde_json::from_slice(bytes)
+pub(crate) fn read(bytes: &[u8]) -> Result<Json, atomos_json::Error> {
+    atomos_json::from_slice(bytes)
 }
 
 #[cfg(test)]
@@ -190,12 +190,12 @@ mod tests {
         assert_eq!(Json::Null.text(), None);
         assert_eq!(
             document.get("b").map(Json::value),
-            Some(serde_json::json!([1, -2, 2.5, true, null, "x"]))
+            Some(atomos_json::json!([1, -2, 2.5, true, null, "x"]))
         );
     }
 
     /// Verifies: REQ-APPOBS-6. Technique: boundary. Oracle: specification.
-    /// Nesting at `serde_json`'s limit and past it, and text that is no JSON. A refusal with its line
+    /// Nesting at `atomos-json`'s limit and past it, and text that is no JSON. A refusal with its line
     /// and column, never a panic.
     #[test]
     fn nesting_past_the_limit_and_text_that_is_no_json_are_refused_at_their_place() {
@@ -207,7 +207,7 @@ mod tests {
         );
         assert!(read(br#"{"a": }"#).is_err());
         assert!(read(&format!("{}{}", "[".repeat(100), "]".repeat(100)).into_bytes()).is_ok());
-        let expected = <serde_json::Error as serde::de::Error>::invalid_type(
+        let expected = <atomos_json::Error as serde::de::Error>::invalid_type(
             serde::de::Unexpected::Unit,
             &Reading,
         );
@@ -225,7 +225,7 @@ mod tests {
         object.push("uid", Json::String("u".to_owned()));
         assert_eq!(
             object.value(),
-            serde_json::json!({ "title": "x", "uid": "u" })
+            atomos_json::json!({ "title": "x", "uid": "u" })
         );
         let mut other = Json::Array(Vec::new());
         other.retain(|_| false);

@@ -117,7 +117,7 @@ fn power_service(profile: &'static str, refusing: bool) -> Service {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state(profile)],
         "de.ts13.atomos.Power.SetProfile" if refusing => vec![Reply::failed(
             "de.ts13.atomos.Power.ProfileNotOffered",
-            serde_json::Map::new(),
+            atomos_json::Map::new(),
         )],
         _ => vec![reply("{}", false)],
     })
@@ -217,7 +217,7 @@ fn power_chosen() {
             .collect::<Vec<_>>(),
         [&(
             String::from("de.ts13.atomos.Power.SetProfile"),
-            serde_json::json!({"profile": "performance"})
+            atomos_json::json!({"profile": "performance"})
         )]
     );
     window.destroy();
@@ -316,7 +316,7 @@ fn network() {
     let service = Service::start(|call| {
         assert_eq!(
             call.parameters.get("kinds"),
-            Some(&serde_json::json!(["network", "link"]))
+            Some(&atomos_json::json!(["network", "link"]))
         );
         assert!(call.more);
         vec![reply(SNAPSHOT, true)]
@@ -413,9 +413,9 @@ fn network_resynchronised() {
                 reply(SNAPSHOT, true),
                 Reply::failed(
                     "de.ts13.atomos.NetworkManager.ResyncRequired",
-                    serde_json::Map::from_iter([(
+                    atomos_json::Map::from_iter([(
                         String::from("generation"),
-                        serde_json::json!(9),
+                        atomos_json::json!(9),
                     )]),
                 ),
             ]
@@ -443,7 +443,7 @@ fn denied() {
     let service = Service::start(|_| {
         vec![Reply::failed(
             "org.varlink.service.PermissionDenied",
-            serde_json::Map::new(),
+            atomos_json::Map::new(),
         )]
     });
     let (_directory, sources) = sources(None, Some(&service));
@@ -482,7 +482,7 @@ fn first_refused() {
     let network = Service::start(|_| {
         vec![Reply::failed(
             "org.varlink.service.PermissionDenied",
-            serde_json::Map::new(),
+            atomos_json::Map::new(),
         )]
     });
     let (_directory, sources) = sources(None, Some(&network));
@@ -903,7 +903,7 @@ fn unreachable() {
         service.asked(),
         [(
             String::from("de.ts13.atomos.Power.Subscribe"),
-            serde_json::json!({})
+            atomos_json::json!({})
         )]
     );
     window.destroy();

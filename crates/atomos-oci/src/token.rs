@@ -37,8 +37,8 @@ struct Answer {
 /// has none. Every other field is passed over.
 ///
 /// The answer is JSON, and so UTF-8 (RFC 8259 section 8.1), all of it:
-/// `serde_json` passes over the bytes of a field it is not asked for
-/// without looking at them. And it is an object: `serde_json` reads a
+/// `atomos-json` passes over the bytes of a field it is not asked for
+/// without looking at them. And it is an object: `atomos-json` reads a
 /// struct from an array as well, by the order of its fields, which no token
 /// endpoint writes.
 ///
@@ -54,7 +54,7 @@ pub fn read(body: &[u8]) -> Result<SecretString, Refusal> {
     {
         return Err(Refusal::Unread);
     }
-    let answer: Answer = serde_json::from_str(text).map_err(|_| Refusal::Unread)?;
+    let answer: Answer = atomos_json::from_str(text).map_err(|_| Refusal::Unread)?;
     // Both are held to be wiped, the one not taken included.
     let token = answer.token.map(SecretString::from);
     let access_token = answer.access_token.map(SecretString::from);

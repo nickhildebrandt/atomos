@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use serde_json::{Map, Value};
+use atomos_json::{Map, Value};
 
 /// The most bytes a name of the API's may have (a DNS subdomain's, RFC 1123).
 pub const MOST_NAME: usize = 253;
@@ -27,7 +27,7 @@ pub const MOST_NAME: usize = 253;
 pub enum Error {
     /// It is no JSON.
     #[error("the answer is no JSON")]
-    Unread(#[source] serde_json::Error),
+    Unread(#[source] atomos_json::Error),
     /// It is no object, or a list whose items are none.
     #[error("the answer is no object of the API's")]
     NoObject,
@@ -195,9 +195,9 @@ impl Object {
             Value::String(self.version.clone()),
         );
         value.insert("metadata".to_owned(), Value::Object(metadata));
-        // A map of JSON values is always written: serde_json fails only on
+        // A map of JSON values is always written: atomos-json fails only on
         // a key that is no string, which a map of strings never has.
-        serde_json::to_vec(&Value::Object(value)).unwrap_or_default()
+        atomos_json::to_vec(&Value::Object(value)).unwrap_or_default()
     }
 }
 
@@ -210,7 +210,7 @@ impl Object {
 /// [`Error`] where `input` is no JSON, no object, or one whose metadata
 /// the API would not have written.
 pub fn read(input: &[u8]) -> Result<Vec<Object>, Error> {
-    let value: Value = serde_json::from_slice(input).map_err(Error::Unread)?;
+    let value: Value = atomos_json::from_slice(input).map_err(Error::Unread)?;
     let Value::Object(mut top) = value else {
         return Err(Error::NoObject);
     };
@@ -392,7 +392,7 @@ mod tests {
         );
         assert_eq!(
             lease.metadata().get("managedFields"),
-            Some(&serde_json::json!([{"manager": "x"}]))
+            Some(&atomos_json::json!([{"manager": "x"}]))
         );
         assert!(lease.member("spec").is_some() && lease.member("status").is_none());
         // Its metadata is no member: it is the object's own.
@@ -433,7 +433,7 @@ mod tests {
         let written = lease.written(|members| {
             members.insert(
                 "spec".to_owned(),
-                serde_json::json!({"holderIdentity": "node2"}),
+                atomos_json::json!({"holderIdentity": "node2"}),
             );
         });
         let [again] = <[_; 1]>::try_from(read(&written).expect("read again")).expect("one");
@@ -442,7 +442,7 @@ mod tests {
         assert_eq!(again.annotations(), lease.annotations());
         assert_eq!(
             again.member("spec"),
-            Some(&serde_json::json!({"holderIdentity": "node2"}))
+            Some(&atomos_json::json!({"holderIdentity": "node2"}))
         );
         assert_eq!(again.member("apiVersion"), lease.member("apiVersion"));
         assert_eq!(again.metadata(), lease.metadata());
@@ -461,9 +461,9 @@ mod tests {
         };
         assert_eq!(version_of(&lease.written(|_| {})), "4711");
         let relabelled = lease.written(|members| {
-            if let Some(serde_json::Value::Object(metadata)) = members.get_mut("metadata") {
+            if let Some(atomos_json::Value::Object(metadata)) = members.get_mut("metadata") {
                 metadata.insert("resourceVersion".to_owned(), "9".into());
-                metadata.insert("labels".to_owned(), serde_json::json!({"tier": "a"}));
+                metadata.insert("labels".to_owned(), atomos_json::json!({"tier": "a"}));
             }
         });
         let [again] = <[_; 1]>::try_from(read(&relabelled).expect("read again")).expect("one");
@@ -475,7 +475,7 @@ mod tests {
         let [again] = <[_; 1]>::try_from(read(&taken).expect("read again")).expect("one");
         assert_eq!(again.metadata(), lease.metadata());
         let replaced = lease.written(|members| {
-            members.insert("metadata".to_owned(), serde_json::Value::Null);
+            members.insert("metadata".to_owned(), atomos_json::Value::Null);
         });
         assert_eq!(version_of(&replaced), "4711");
     }
@@ -613,7 +613,7 @@ mod tests {
             version in "[0-9]{1,12}",
             annotation in ".{0,40}",
         ) {
-            let text = serde_json::json!({
+            let text = atomos_json::json!({
                 "kind": "Lease",
                 "metadata": {
                     "name": name, "resourceVersion": version,

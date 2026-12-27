@@ -6,8 +6,8 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
+use atomos_json::Value;
 use atomos_jsonpath::Query;
-use serde_json::Value;
 
 /// No node: what a query that selects nothing selects.
 pub(crate) const NONE: [&str; 0] = [];

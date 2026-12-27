@@ -7,9 +7,9 @@
 
 use std::path::PathBuf;
 
+use atomos_json::{Map, Value, json};
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value, json};
 
 use crate::INTERFACE;
 
@@ -224,9 +224,9 @@ impl Refusal {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value};
     use atomos_varlink::message::Reply;
     use proptest::prelude::{any, proptest};
-    use serde_json::{Map, Value};
 
     use super::Refusal;
     use crate::INTERFACE;

@@ -90,7 +90,7 @@ write two sentences.
 | [0004](0004-squashfs-writer.md) | *(superseded by 0005)* `mksquashfs` writes the image; `backhand` rejected on fidelity, correctness and C |
 | [0005](0005-own-squashfs-writer.md) | atomos writes squashfs itself; `mksquashfs` becomes a test oracle |
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |
-| [0007](0007-initial-dependencies.md) | *(superseded in part by 0126)* What serde, serde-saphyr (superseded by 0126), thiserror, indoc, clap and anyhow are for |
+| [0007](0007-initial-dependencies.md) | *(superseded in part by 0126; amended 2026-12-27: serde_json adopted as atomos-json, the canonical form of JSON within it)* What serde, serde-saphyr (superseded by 0126), thiserror, indoc, clap and anyhow are for |
 | [0008](0008-link-libzstd.md) | libzstd is linked, not rewritten; the container writer stays ours |
 | [0009](0009-exec-is-not-an-invocation.md) | *(proposed; superseded in part by 0125, 2026-12-20: the `execv` made through `atomos-syscall`; atomos-init forbids `unsafe`)* `execv` in PID 1 is a handover, not an invocation §3 forbids |
 | [0010](0010-the-tree-is-data.md) | *(proposed; amended by Q-117 (c): the tree written out once a build and kept)* The tree a module writes into is data, not a directory: ownership without privilege |

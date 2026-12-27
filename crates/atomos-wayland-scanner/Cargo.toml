@@ -37,6 +37,9 @@ version = "1.26.0"
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # A protocol's XML, read by the one XML reader of atomos (the reader
 # module), every refusal at its line and column.
 atomos-xml = { workspace = true }

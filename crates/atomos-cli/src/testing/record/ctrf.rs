@@ -16,7 +16,7 @@
 //! measured -- one nobody asked, the run's own, the breaking run's -- has a
 //! `duration` of 0, which CTRF requires present.
 
-use serde_json::{Map, Value, json};
+use atomos_json::{Map, Value, json};
 
 use super::{Entry, Record};
 
@@ -90,7 +90,7 @@ pub(super) fn document(record: &Record) -> String {
         "generatedBy": "atomos",
         "results": results,
     });
-    let mut text = serde_json::to_string_pretty(&document).unwrap_or_default();
+    let mut text = atomos_json::to_string_pretty(&document).unwrap_or_default();
     text.push('\n');
     text
 }
@@ -170,8 +170,8 @@ pub(super) fn attachments(entry: &Entry) -> Value {
 /// What of an entry CTRF has no field of its own for: the record's own
 /// words, under atomos's key.
 pub(super) fn extra(entry: &Entry) -> Value {
-    let mut fields: Map<String, Value> = serde_json::to_value(entry)
-        .and_then(serde_json::from_value)
+    let mut fields: Map<String, Value> = atomos_json::to_value(entry)
+        .and_then(atomos_json::from_value)
         .unwrap_or_default();
     // What CTRF's own fields say already.
     for said in ["reason", "duration_ms", "evidence"] {
@@ -182,8 +182,8 @@ pub(super) fn extra(entry: &Entry) -> Value {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::Value;
     use proptest::prelude::proptest;
-    use serde_json::Value;
 
     use super::document;
     use crate::testing::record::tests::records;
@@ -193,7 +193,7 @@ mod tests {
         #[test]
         fn every_record_is_a_ctrf_document_whose_summary_counts_its_tests(record in records()) {
             let text = document(&record);
-            let written: Value = serde_json::from_str(&text).expect("JSON");
+            let written: Value = atomos_json::from_str(&text).expect("JSON");
             proptest::prop_assert_eq!(atomos_report_oracles::ctrf::report(&written), Ok(()));
             let summary = &written["results"]["summary"];
             let tests = written["results"]["tests"].as_array().expect("tests");

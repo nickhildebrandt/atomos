@@ -12,9 +12,9 @@ use std::net::IpAddr;
 use std::num::NonZeroU8;
 
 use atomos_error::said;
+use atomos_text_location::Location;
 use atomos_yaml::{
-    Expected, Found, Kind, Location, SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Shape, Spanned,
-    Trap, read,
+    Expected, Found, Kind, SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Shape, Spanned, Trap, read,
 };
 use serde::Deserialize;
 use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visitor};
@@ -185,7 +185,7 @@ fn a_number_with_a_fraction_reads_as_json_writes_it() {
     let past = "line 1, column 1: expected a number here, and found a number past those bounds";
     assert_eq!(refusal_of::<f64>("1e400"), past);
     assert_eq!(refusal_of::<f32>("-1e39"), past);
-    assert_eq!(refusal_of::<serde_json::Value>("1e400"), past);
+    assert_eq!(refusal_of::<atomos_json::Value>("1e400"), past);
     for (text, found) in [
         (
             ".5",
@@ -403,25 +403,25 @@ fn where_a_value_of_any_kind_goes_a_word_other_readers_type_is_refused() {
              goes, write it in quotes",
         ),
     ] {
-        assert_eq!(refusal_of::<serde_json::Value>(text), said, "{text}");
+        assert_eq!(refusal_of::<atomos_json::Value>(text), said, "{text}");
     }
     // Inside a table and a list, at the word's own place.
     assert_eq!(
-        refusal_of::<serde_json::Value>("a:\n  - x\n  - off\n"),
+        refusal_of::<atomos_json::Value>("a:\n  - x\n  - off\n"),
         "line 3, column 5: `off` is text to atomos, but YAML 1.1 reads it as a truth value: \
          where a value of any kind goes, write it in quotes -- \"off\""
     );
     // Quoted, it is the text it says; in a field of text, the field says
     // what it is; and text no reader types is text.
     assert_eq!(
-        value_of::<serde_json::Value>("'yes'"),
-        serde_json::json!("yes")
+        value_of::<atomos_json::Value>("'yes'"),
+        atomos_json::json!("yes")
     );
     assert_eq!(value_of::<String>("yes"), "yes");
     assert_eq!(value_of::<String>("0644"), "0644");
     assert_eq!(
-        value_of::<serde_json::Value>("gateway"),
-        serde_json::json!("gateway")
+        value_of::<atomos_json::Value>("gateway"),
+        atomos_json::json!("gateway")
     );
 }
 
@@ -1152,7 +1152,7 @@ fn a_spanned_value_of_an_empty_text_is_at_its_start() {
 
 /// Whatever the deserializer hands a type that asks as a [`Spanned`] does.
 #[derive(Debug, PartialEq)]
-struct Handed(Vec<(String, serde_json::Value)>);
+struct Handed(Vec<(String, atomos_json::Value)>);
 
 impl<'de> Deserialize<'de> for Handed {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -1189,8 +1189,8 @@ fn a_spanned_value_is_handed_its_place_then_its_value_and_no_more() {
     assert_eq!(
         handed["a"],
         Handed(vec![
-            (SPANNED_DEFINED.to_owned(), serde_json::json!([2, 3, 5])),
-            (SPANNED_VALUE.to_owned(), serde_json::json!({ "b": [1] })),
+            (SPANNED_DEFINED.to_owned(), atomos_json::json!([2, 3, 5])),
+            (SPANNED_VALUE.to_owned(), atomos_json::json!({ "b": [1] })),
         ])
     );
 }
@@ -1198,7 +1198,7 @@ fn a_spanned_value_is_handed_its_place_then_its_value_and_no_more() {
 /// A type that asks a table for a value before any key, against serde's
 /// contract.
 #[derive(Debug, PartialEq)]
-struct Keyless(serde_json::Value);
+struct Keyless(atomos_json::Value);
 
 impl<'de> Deserialize<'de> for Keyless {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -1225,19 +1225,19 @@ impl<'de> Deserialize<'de> for Keyless {
 fn a_value_asked_for_before_its_key_is_the_table_itself() {
     assert_eq!(
         value_of::<Keyless>("a: 1\n"),
-        Keyless(serde_json::json!({ "a": 1 }))
+        Keyless(atomos_json::json!({ "a": 1 }))
     );
 }
 
 #[test]
 fn a_spanned_value_refuses_another_deserializer_that_hands_it_no_place() {
-    let error = Spanned::<u8>::deserialize(serde_json::json!("x")).expect_err("no table");
+    let error = Spanned::<u8>::deserialize(atomos_json::json!("x")).expect_err("no table");
     assert_eq!(
         error.to_string(),
         "invalid type: string \"x\", expected a value read by atomos-yaml, with where it is \
          written"
     );
-    let error = Spanned::<u8>::deserialize(serde_json::json!({
+    let error = Spanned::<u8>::deserialize(atomos_json::json!({
         SPANNED_DEFINED: "line 1",
         SPANNED_VALUE: 1,
     }))

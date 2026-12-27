@@ -98,7 +98,7 @@ pub enum Signatory {
 struct Header {
     alg: String,
     #[serde(default)]
-    jwk: Option<serde_json::Value>,
+    jwk: Option<atomos_json::Value>,
     #[serde(default)]
     kid: Option<String>,
     #[serde(default)]
@@ -108,7 +108,7 @@ struct Header {
     /// Extensions a recipient must understand (RFC 7515 section 4.1.11):
     /// none here, so any is refused.
     #[serde(default)]
-    crit: Option<serde_json::Value>,
+    crit: Option<atomos_json::Value>,
 }
 
 /// The protected header, as [`sign`] writes it: the key itself or the
@@ -371,8 +371,8 @@ mod tests {
     fn a_request_signed_by_the_key_itself_is_read_back_and_verified() {
         let signer = Software::new().expect("a key");
         let jws = sign(&signer, None, &nonce(), &url(), Some(b"{}")).expect("signed");
-        let header: serde_json::Value =
-            serde_json::from_slice(&decode_url(&jws.protected).expect("b64u")).expect("JSON");
+        let header: atomos_json::Value =
+            atomos_json::from_slice(&decode_url(&jws.protected).expect("b64u")).expect("JSON");
         assert_eq!(header["alg"], "ES384");
         assert_eq!(header["nonce"], nonce().as_str());
         assert_eq!(header["url"], url().as_str());

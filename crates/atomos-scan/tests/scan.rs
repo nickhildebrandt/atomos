@@ -638,7 +638,7 @@ fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
 /// version the image holds: its packages' ancestors of the architecture
 /// `source`, their purls' names and versions percent-decoded.
 fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
-    let document: serde_json::Value = serde_json::from_slice(bill).expect("a bill");
+    let document: atomos_json::Value = atomos_json::from_slice(bill).expect("a bill");
     let decoded = |text: &str| {
         let mut out = String::new();
         let mut rest = text;
@@ -694,8 +694,8 @@ fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
     let report = of_gw(directory.path(), &Taking::Live);
     let image = &report.images[0];
     let sources = debian_sources(&fixture("gw.cdx.json"));
-    let tracker: serde_json::Value =
-        serde_json::from_slice(&fixture("tracker.json")).expect("the tracker's fixture");
+    let tracker: atomos_json::Value =
+        atomos_json::from_slice(&fixture("tracker.json")).expect("the tracker's fixture");
     let household = Weighing {
         exposure: atomos_catalogue::Severity::Low,
         tier: atomos_config::risk::Tier::Micro,

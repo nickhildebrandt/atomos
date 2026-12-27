@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_json::Value;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
@@ -38,7 +39,6 @@ use atomos_network_manager::wifi::card::{self, Card as _};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{BondMode, Family};
 use atomos_testkit::timeout::Timeout;
-use serde_json::Value;
 
 use common::persons::wired_dock;
 use common::{

@@ -65,11 +65,11 @@ use atomos_escl::capabilities::{Capabilities, Input, Source};
 use atomos_escl::choice::{self, Request as Chosen};
 use atomos_escl::client::{self, Patience};
 use atomos_journal::Priority;
+use atomos_json::{Map, Value, json};
 use atomos_mdns::browse::Instance;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value, json};
 
 use crate::found::{self, Scanner};
 use crate::interface::{self, Asked};
@@ -1126,9 +1126,9 @@ mod tests {
     use std::time::Duration;
 
     use atomos_escl::client::Patience as _;
+    use atomos_json::json;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::message::Reply;
-    use serde_json::json;
 
     use super::{Answering, MOST_STOPPING, Pages, Refusal, Stopper, Stopping, Watching, hung_up};
 
@@ -1201,7 +1201,7 @@ mod tests {
         let (reply, mut descriptors) = kept.replies.remove(0);
         assert!(reply.continues);
         assert_eq!(
-            serde_json::Value::Object(reply.parameters),
+            atomos_json::Value::Object(reply.parameters),
             json!({ "page": 3, "descriptor": 0 })
         );
         let mut read = Vec::new();
@@ -1372,7 +1372,7 @@ mod tests {
                 reply.error.as_deref(),
                 Some(format!("de.ts13.atomos.Scanner.{name}").as_str())
             );
-            assert_eq!(serde_json::Value::Object(reply.parameters), parameters);
+            assert_eq!(atomos_json::Value::Object(reply.parameters), parameters);
             // Every error is the interface's own.
             assert!(
                 super::super::interface::DESCRIPTION.contains(&format!("error {name} (")),
@@ -1435,7 +1435,7 @@ mod tests {
         );
         // Nothing found: the discovery asked, and nothing said.
         assert_eq!(
-            serde_json::Value::Object(service.list().parameters),
+            atomos_json::Value::Object(service.list().parameters),
             json!({ "scanners": [], "pending": [] })
         );
         std::io::Write::flush(&mut journal.clone()).expect("flushed");
@@ -1559,7 +1559,7 @@ mod tests {
 
     #[test]
     fn a_value_that_is_no_object_has_no_fields() {
-        assert_eq!(super::object(json!(1)), serde_json::Map::new());
+        assert_eq!(super::object(json!(1)), atomos_json::Map::new());
     }
 
     #[test]

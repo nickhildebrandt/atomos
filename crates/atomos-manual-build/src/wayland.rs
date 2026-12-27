@@ -152,7 +152,7 @@ pub(crate) enum Error {
         project: String,
         /// Why.
         #[source]
-        source: serde_json::Error,
+        source: atomos_json::Error,
     },
     /// A project lists no release that is no pre-release.
     #[error("{project} lists no release that is no pre-release")]
@@ -392,10 +392,11 @@ struct Listed {
 /// whose third number, where it has one, is below 90 (Wayland's own rule:
 /// `1.25.91` is the second pre-release of `1.26.0`).
 fn newest(project: &str, listing: &[u8]) -> Result<String, Error> {
-    let listed: Vec<Listed> = serde_json::from_slice(listing).map_err(|source| Error::Listing {
-        project: project.to_owned(),
-        source,
-    })?;
+    let listed: Vec<Listed> =
+        atomos_json::from_slice(listing).map_err(|source| Error::Listing {
+            project: project.to_owned(),
+            source,
+        })?;
     listed
         .into_iter()
         .filter_map(|release| numbers(&release.tag_name).map(|numbers| (numbers, release)))

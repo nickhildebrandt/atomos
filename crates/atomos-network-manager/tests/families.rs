@@ -14,6 +14,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_json::Value;
 use atomos_netlink::Overrun;
 use atomos_netlink::ethtool::{self, Channel, Count, Device, Duplex, Ethtool};
 use atomos_netlink::nftables::TableFamily;
@@ -23,7 +24,6 @@ use atomos_network_manager::netlink::Socket;
 use atomos_network_manager::netlink::generic::Generic;
 use atomos_network_manager::netlink::netfilter::{Netfilter, POLICY};
 use netlink_packet_route::RouteNetlinkMessage;
-use serde_json::Value;
 
 use common::{guarded_kernel, ip, namespaced, policy_table, ran, shown};
 
@@ -267,7 +267,7 @@ fn vlans(socket: &mut Socket, index: u32) -> BTreeMap<u16, VlanMembership> {
 /// id, ranges said as each of their VLANs.
 fn bridge_says(name: &str) -> BTreeMap<u16, VlanMembership> {
     let said: Vec<Value> =
-        serde_json::from_str(&ran("bridge", &["-json", "vlan", "show", "dev", name]))
+        atomos_json::from_str(&ran("bridge", &["-json", "vlan", "show", "dev", name]))
             .expect("bridge's JSON");
     let mut vlans = BTreeMap::new();
     for entry in said
@@ -546,7 +546,7 @@ fn the_firewall_s_tables_are_what_nft_lists() {
             &["add table inet atomos; add table ip6 filter { flags dormant; }; add table bridge b"],
         );
         let listed: Value =
-            serde_json::from_str(&ran("/usr/sbin/nft", &["-j", "list", "tables"])).expect("JSON");
+            atomos_json::from_str(&ran("/usr/sbin/nft", &["-j", "list", "tables"])).expect("JSON");
         let mut said: Vec<(String, String)> = listed["nftables"]
             .as_array()
             .expect("a list")

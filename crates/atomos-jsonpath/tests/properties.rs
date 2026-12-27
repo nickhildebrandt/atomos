@@ -12,10 +12,10 @@ mod common;
 
 use std::fmt::Write as _;
 
+use atomos_json::{Value, json};
 use atomos_jsonpath::{Query, equal};
 use atomos_testkit::floats;
 use proptest::prelude::*;
-use serde_json::{Value, json};
 
 use common::query;
 

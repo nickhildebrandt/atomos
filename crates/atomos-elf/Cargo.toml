@@ -17,7 +17,7 @@ kind = "own"
 [dependencies]
 # A dlopen note's description, a JSON array (UAPI.12), read by the JSON
 # reader every crate of atomos reads JSON with.
-serde_json = { workspace = true }
+atomos-json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

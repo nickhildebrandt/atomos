@@ -597,7 +597,7 @@ pub(crate) mod tests {
                 .unwrap_or(begun.hardware_warnings.clone()),
             ..begun
         };
-        let mut record: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        let mut record: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
         for (field, said) in [
             ("requirements", requirements.is_some()),
             ("hardware_warnings", acknowledged.is_some()),
@@ -778,7 +778,7 @@ pub(crate) mod tests {
         );
         let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
             .expect("written");
-        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
         assert!(answer.get("version").is_none(), "no version before 1.0");
         assert_eq!(answer["result"]["target"]["machine"]["cores"], 1);
         assert_eq!(answer["result"]["target"]["machine"]["secure_boot"], "on");
@@ -804,7 +804,7 @@ pub(crate) mod tests {
             examined.said[0]
                 .warning
                 .severity
-                .map_or(serde_json::Value::Null, |severity| severity.word().into())
+                .map_or(atomos_json::Value::Null, |severity| severity.word().into())
         );
         assert!(text.ends_with("}\n"));
         // Unacknowledged: no reason carried.
@@ -816,7 +816,7 @@ pub(crate) mod tests {
         let examined = found(&told(Some(uki), true), (&root, processor())).expect("found");
         let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
             .expect("written");
-        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
         assert_eq!(
             answer["findings"][0]["id"], "below-recommended-processors",
             "{text}"
@@ -932,7 +932,7 @@ pub(crate) mod tests {
                 None,
             )
             .expect("written");
-            let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+            let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
             let rows: Vec<(&str, &str)> = answer["result"][wanted]
                 .as_array()
                 .expect("the role's rows")
@@ -946,7 +946,7 @@ pub(crate) mod tests {
                 .collect();
             assert_eq!(rows, states, "{text}");
             assert_eq!(
-                answer["result"].as_object().map(serde_json::Map::len),
+                answer["result"].as_object().map(atomos_json::Map::len),
                 Some(1),
                 "{text}"
             );
@@ -967,8 +967,8 @@ pub(crate) mod tests {
         }
         // Every role: the build's and the test's rows, in the table's order.
         let every = judged_roles(&as_role(None, true), &host);
-        let answer: serde_json::Value =
-            serde_json::from_str(&answered(&every, &host, None).expect("written")).expect("json");
+        let answer: atomos_json::Value =
+            atomos_json::from_str(&answered(&every, &host, None).expect("written")).expect("json");
         let ids: Vec<&str> = answer["result"]["build"]
             .as_array()
             .expect("build")
@@ -1031,8 +1031,8 @@ pub(crate) mod tests {
         assert_eq!(code, ExitCode::from(SHORT));
         // ... and `--json` says where, beside the row it is short of alone.
         let roles = judged_roles(&as_role(Some(DoctorRole::Build), true), &host);
-        let answer: serde_json::Value =
-            serde_json::from_str(&answered(&roles, &host, None).expect("written")).expect("json");
+        let answer: atomos_json::Value =
+            atomos_json::from_str(&answered(&roles, &host, None).expect("written")).expect("json");
         let rows = answer["result"]["build"].as_array().expect("build");
         let sandbox = rows
             .iter()
@@ -1041,7 +1041,7 @@ pub(crate) mod tests {
         assert_eq!(sandbox["state"], "short");
         assert_eq!(sandbox["refused"]["step"], "overlay");
         assert_eq!(sandbox["refused"]["errno"], "EINVAL");
-        assert_eq!(sandbox["refused"]["causes"], serde_json::json!([]));
+        assert_eq!(sandbox["refused"]["causes"], atomos_json::json!([]));
         let ids = rows
             .iter()
             .find(|row| row["id"] == "build.subordinate-ids")

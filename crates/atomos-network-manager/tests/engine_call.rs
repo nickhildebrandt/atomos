@@ -11,6 +11,7 @@ mod common;
 
 use std::num::NonZeroU16;
 
+use atomos_json::{Map, Value, json};
 use atomos_network_manager::engine::confinement::{allow_list, restrictions};
 use atomos_network_manager::engine::interface::{
     DEFINITION, REFUSED, SERVE, Serve, facts, read_serve, refused, serve_call,
@@ -25,7 +26,6 @@ use atomos_network_manager::engine::slot::{CONNECTION, FIRST, Slot, UnknownSlot}
 use atomos_syscall::seccomp::{Argument, SystemCall};
 use atomos_varlink::message::Call;
 use atomos_varlink::service::Failure;
-use serde_json::{Map, Value, json};
 
 use common::name;
 

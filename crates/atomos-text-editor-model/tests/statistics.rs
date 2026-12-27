@@ -202,8 +202,8 @@ proptest! {
 
 /// What Pango counts of texts, read one attribute for each character.
 fn ask_pango(texts: &[String]) -> Vec<Statistics> {
-    let requests: Vec<serde_json::Value> =
-        texts.iter().map(|text| serde_json::json!(text)).collect();
+    let requests: Vec<atomos_json::Value> =
+        texts.iter().map(|text| atomos_json::json!(text)).collect();
     ask(ORACLE, &requests)
         .into_iter()
         .map(|answer| {

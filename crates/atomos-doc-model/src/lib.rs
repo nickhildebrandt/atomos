@@ -10,13 +10,15 @@
 //!   configuration says and its build derived and analysed, each part
 //!   present with its content or not applicable with its reason, and no
 //!   part whose source atomos does not build.
-//! - [`Element`]: every type encoded, decoded and described by one
+//! - [`Element`]: every type written and read through serde, its
+//!   attributes beside it, and described by JSON Schema by its own
 //!   implementation, so that the schema is never written apart from the
 //!   types; [`Text`], [`List`], [`Listing`] and [`Applicability`], the
 //!   shapes that make an empty field impossible to write (Q-461).
-//! - [`json`]: the canonical form, written and read back exactly, for the
-//!   integers and strings the model holds -- no floating-point number
-//!   anywhere, so the form is exact by construction.
+//! - The canonical form, written and read back exactly, is atomos's one
+//!   canonical JSON, [`atomos_json::canonical`], for the integers and
+//!   strings the model holds -- no floating-point number anywhere, so the
+//!   form is exact by construction.
 //! - [`Document::design_digest`]: the SHA-512 of the design part, which the
 //!   plan the approvers sign will carry (Q-358) once roadmap M9.16 builds
 //!   that plan.
@@ -55,27 +57,26 @@
 //!         .expect("in the table of contents' order"),
 //!     },
 //! };
-//! let model = document.canonical();
+//! let model = document.canonical().expect("canonical JSON");
 //! assert!(model.starts_with("{\"design\":{\"control\":"));
 //! assert_eq!(read(model.as_bytes()).expect("the model"), document);
 //! ```
 //!
 //! No part of the model holds a floating-point number, as [`Element`] has
-//! no implementation for one:
+//! no implementation for one, so no schema describes it:
 //!
 //! ```compile_fail
-//! use atomos_doc_model::Element;
-//! let ratio = 0.5_f64.encode();
+//! use atomos_doc_model::{Definitions, Element};
+//! let ratio = <f64 as Element>::schema(&mut Definitions::default());
 //! ```
 
 #![forbid(unsafe_code)]
 
 mod document;
 mod element;
-pub mod json;
 mod scalar;
 
-use crate::json::Value;
+use atomos_json::canonical;
 
 pub use document::{
     Acknowledgement, Answer, Bill, Breaker, Claim, Contact, Control, Design, Disordered, Document,
@@ -83,7 +84,7 @@ pub use document::{
     Parts, Reach, RiskAnalysis, SCHEMA, Scale, Severity, Site, SoftwareInventory, SystemContext,
     TestEvidence, Tier,
 };
-pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Malformed, Text};
+pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Text};
 pub use scalar::{
     Count, LANGUAGE_PATTERN, Language, Level, Negative, NotADigest, NotALanguage, SHA512_PATTERN,
     Sha512, is_language_tag,
@@ -93,14 +94,16 @@ pub use scalar::{
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// Why bytes are no model.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// They are no canonical JSON.
+    /// They are no canonical JSON of integers and strings.
     #[error("the model is no canonical JSON")]
-    Json(#[source] json::Error),
-    /// They are canonical JSON, but no model of [`SCHEMA`].
+    Json(#[source] canonical::Error),
+    /// They are canonical JSON, but no model of [`SCHEMA`]: of no
+    /// document ([`canonical::Error::Data`]), or of one written otherwise
+    /// than the model writes it ([`canonical::Error::OtherForm`]).
     #[error("the model is no document of {SCHEMA}")]
-    Malformed(#[source] Malformed),
+    Malformed(#[source] canonical::Error),
 }
 
 /// The model whose canonical JSON `input` is: `model.json`, read.
@@ -109,35 +112,36 @@ pub enum Error {
 ///
 /// [`Error::Json`] where `input` is not canonical JSON (RFC 8785) of
 /// integers and strings, [`Error::Malformed`] where it is no document of
-/// [`SCHEMA`].
+/// [`SCHEMA`] as the model writes one.
 pub fn read(input: &[u8]) -> Result<Document, Error> {
-    let value = json::read(input).map_err(Error::Json)?;
-    Document::decode(&value, "").map_err(Error::Malformed)
+    canonical::from_slice(input).map_err(|refused| match refused {
+        canonical::Error::Data(_) | canonical::Error::OtherForm { .. } => Error::Malformed(refused),
+        other => Error::Json(other),
+    })
 }
 
 /// The schema of the model, `schema.json`: JSON Schema 2020-12, its
 /// identifier [`SCHEMA`], generated from the types, in its canonical
 /// JSON.
-#[must_use]
-pub fn schema() -> String {
+///
+/// # Errors
+///
+/// [`canonical::Error`] where the canonical form holds no text of it,
+/// which a schema of integers and strings alone never meets.
+pub fn schema() -> Result<String, canonical::Error> {
     let mut definitions = Definitions::default();
-    let root = Document::schema(&mut definitions);
-    let mut members = vec![
-        ("$schema".to_owned(), Value::Text(DIALECT.to_owned())),
-        ("$id".to_owned(), Value::Text(SCHEMA.to_owned())),
-        ("title".to_owned(), Value::Text("atomos.doc/1".to_owned())),
-        (
-            "$defs".to_owned(),
-            Value::Object(
-                definitions
-                    .named
-                    .into_iter()
-                    .map(|(name, schema)| (name.to_owned(), schema))
-                    .collect(),
-            ),
-        ),
-    ];
-    // The root is the document's reference, `$ref` beside the members above.
-    members.extend(root.into_members());
-    json::write(&Value::Object(members))
+    // The root is the document's reference, `$ref` beside the members below.
+    let reference = Document::schema(&mut definitions);
+    let mut root = atomos_json::Map::new();
+    root.insert("$schema".to_owned(), DIALECT.into());
+    root.insert("$id".to_owned(), SCHEMA.into());
+    root.insert("title".to_owned(), "atomos.doc/1".into());
+    let named = definitions
+        .named
+        .into_iter()
+        .map(|(name, schema)| (name.to_owned(), schema))
+        .collect();
+    root.insert("$defs".to_owned(), atomos_json::Value::Object(named));
+    root.insert("$ref".to_owned(), reference["$ref"].clone());
+    canonical::to_string(&root)
 }

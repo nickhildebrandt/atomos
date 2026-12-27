@@ -32,12 +32,12 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_json::{Map, Value, json};
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
-use serde_json::{Map, Value, json};
 
 use crate::control::{
     self, DEFINITION, ElementRequest, Fact, LONGEST, REFUSED, RESYNC_REQUIRED, Request, TOO_MANY,
@@ -200,7 +200,8 @@ pub fn wire(key: &Key, generation: u64, object: Option<&Object>) -> Value {
     wired.insert("kind".to_owned(), json!(key.0.word()));
     wired.insert("key".to_owned(), json!(key.1));
     wired.insert("generation".to_owned(), json!(generation));
-    if let Some(Value::Object(fields)) = object.and_then(|object| serde_json::to_value(object).ok())
+    if let Some(Value::Object(fields)) =
+        object.and_then(|object| atomos_json::to_value(object).ok())
     {
         wired.extend(fields);
     }
@@ -330,7 +331,7 @@ fn explained(scope: Scope, key: &Key, model: &Model) -> Reply {
     let transactions: Vec<Value> = model
         .explained(key)
         .into_iter()
-        .filter_map(|transaction| serde_json::to_value(transaction).ok())
+        .filter_map(|transaction| atomos_json::to_value(transaction).ok())
         .collect();
     Reply::new(fields([
         ("object", json!(entry.map(|entry| wired(key, entry)))),

@@ -15,15 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# A refusal of serde_json said whole, every cause under it (§5d rule 39).
+# A refusal of atomos-json said whole, every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-json = { workspace = true }
 # Cobertura's attribute values and text escaped as the one XML reader of
 # atomos reads them back.
 atomos-xml = { workspace = true }
 # V8's coverage, the JSON Node.js writes for NODE_V8_COVERAGE, read as atomos
 # reads JSON everywhere.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 # A refusal, an error of the crate's own.
 thiserror = { workspace = true }
 

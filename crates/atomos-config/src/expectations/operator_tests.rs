@@ -40,7 +40,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// A claim as a kind makes it: the field it is written under and its place,
 /// how much it proves, what is asked, and how it is broken.
-type Made = (&'static str, atomos_yaml::Location, Level, Check, Breaker);
+type Made = (
+    &'static str,
+    atomos_text_location::Location,
+    Level,
+    Check,
+    Breaker,
+);
 
 /// One test's claim, for a test with its one kind -- which the check holds
 /// every test to.

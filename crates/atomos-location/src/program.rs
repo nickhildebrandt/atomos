@@ -856,9 +856,9 @@ fn read(
                                     ),
                                 );
                             }
-                            Reply::failed(NO_SOURCE, serde_json::Map::new())
+                            Reply::failed(NO_SOURCE, atomos_json::Map::new())
                         }
-                        Err(Unwatched::Full(_)) => Reply::failed(TOO_MANY, serde_json::Map::new()),
+                        Err(Unwatched::Full(_)) => Reply::failed(TOO_MANY, atomos_json::Map::new()),
                     }
                 }
                 Ok(Request::Uses) => match service.listen(id, connection.person) {
@@ -867,7 +867,7 @@ fn read(
                         send(connection, Reply::new(interface::uses(&uses)), true);
                         continue;
                     }
-                    Err(_) => Reply::failed(TOO_MANY, serde_json::Map::new()),
+                    Err(_) => Reply::failed(TOO_MANY, atomos_json::Map::new()),
                 },
             },
         };

@@ -11,7 +11,7 @@ use atomos_compliance::grundschutz::{
     written,
 };
 use atomos_compliance::{Carrying, Requirement, Row, Standing};
-use serde_json::{Value, json};
+use atomos_json::{Value, json};
 
 /// A commit's full name.
 const COMMIT: &str = "91e640d02c7297417fa2bdee15b0b6084416e964";
@@ -218,7 +218,7 @@ fn a_document_whose_requirements_are_not_each_one_label_and_one_uuid_is_refused(
         ("version", "two weeks"),
         ("oscal-version", "1.2.3\u{00a0}"),
     ] {
-        let mut document: Value = serde_json::from_slice(&three()).expect("JSON");
+        let mut document: Value = atomos_json::from_slice(&three()).expect("JSON");
         document["catalog"]["metadata"][field] = json!(value);
         match Pinned::of(COMMIT, document.to_string().as_bytes()) {
             Err(Refused::Text { value: found, .. }) => assert_eq!(found, value),

@@ -162,13 +162,13 @@ mod tests {
         let account = Software::new().expect("a key");
         let secret = key(1);
         let binding = bind("cluster-a", &secret, account.key(), &url()).expect("bound");
-        let header: serde_json::Value = serde_json::from_slice(
+        let header: atomos_json::Value = atomos_json::from_slice(
             &atomos_cryptography::base64::decode_url(&binding.protected).expect("b64u"),
         )
         .expect("JSON");
         assert_eq!(
             header,
-            serde_json::json!({"alg": "HS256", "kid": "cluster-a", "url": url().as_str()})
+            atomos_json::json!({"alg": "HS256", "kid": "cluster-a", "url": url().as_str()})
         );
         let known = |kid: &str| (kid == "cluster-a").then_some(&secret);
         assert_eq!(

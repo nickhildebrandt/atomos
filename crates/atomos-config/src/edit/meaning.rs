@@ -406,17 +406,17 @@ mod tests {
             if written.as_deref() == Ok(text.as_str()) {
                 assert!(reads_as_text(text), "{text}");
                 let document = format!("a: {text}\n");
-                let read: serde_json::Value = atomos_yaml::read(&document).expect("read");
-                assert_eq!(read, serde_json::json!({ "a": text }), "{text}");
+                let read: atomos_json::Value = atomos_yaml::read(&document).expect("read");
+                assert_eq!(read, atomos_json::json!({ "a": text }), "{text}");
                 let typed: Field = atomos_yaml::read(&document).expect("read");
                 assert_eq!(typed.a.as_deref(), Some(text.as_str()));
             }
             // Every key the editor writes plain reads as its characters.
             let written = crate::edit::render::key(text, crate::edit::render::Context::Block);
             if written.as_deref() == Ok(text.as_str()) {
-                let keyed: serde_json::Value =
+                let keyed: atomos_json::Value =
                     atomos_yaml::read(&format!("{text}: 1\n")).expect("read");
-                assert_eq!(keyed, serde_json::json!({ text.as_str(): 1 }), "{text}");
+                assert_eq!(keyed, atomos_json::json!({ text.as_str(): 1 }), "{text}");
             }
         }
     }

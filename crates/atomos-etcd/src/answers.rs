@@ -48,9 +48,9 @@ pub struct Members {
 
 /// A number of etcd's in its JSON: a string of digits, as the protocol's
 /// mapping writes a 64-bit one, or a number.
-fn number(value: Option<&serde_json::Value>) -> Option<u64> {
+fn number(value: Option<&atomos_json::Value>) -> Option<u64> {
     match value? {
-        serde_json::Value::String(text) => text.parse().ok(),
+        atomos_json::Value::String(text) => text.parse().ok(),
         other => other.as_u64(),
     }
 }
@@ -88,8 +88,8 @@ pub enum Error {
 }
 
 /// The JSON `body` holds.
-fn json(body: &str) -> Result<serde_json::Value, Error> {
-    serde_json::from_str(body).map_err(|error| Error::NotJson {
+fn json(body: &str) -> Result<atomos_json::Value, Error> {
+    atomos_json::from_str(body).map_err(|error| Error::NotJson {
         line: error.line(),
         column: error.column(),
     })
@@ -106,7 +106,7 @@ pub fn members(body: &str) -> Result<Members, Error> {
     let answering = number(answer.pointer("/header/member_id")).ok_or(Error::NoneAnswered)?;
     answer
         .get("members")
-        .and_then(serde_json::Value::as_array)
+        .and_then(atomos_json::Value::as_array)
         .ok_or(Error::NoMembers)?
         .iter()
         .map(|member| {
@@ -116,7 +116,7 @@ pub fn members(body: &str) -> Result<Members, Error> {
                 // field at its default.
                 learner: member
                     .get("isLearner")
-                    .and_then(serde_json::Value::as_bool)
+                    .and_then(atomos_json::Value::as_bool)
                     .unwrap_or(false),
             })
         })
@@ -184,12 +184,12 @@ pub fn transacted(body: &str) -> Result<Transacted, Error> {
     answer.get("header").ok_or(Error::Unheaded)?;
     let value = answer
         .get("responses")
-        .and_then(serde_json::Value::as_array)
+        .and_then(atomos_json::Value::as_array)
         .into_iter()
         .flatten()
         .find_map(|response| response.pointer("/response_range/kvs/0"))
         .map(|kv| {
-            let text = kv.get("value").and_then(serde_json::Value::as_str);
+            let text = kv.get("value").and_then(atomos_json::Value::as_str);
             // A value of nothing is left out, as a field at its default.
             text.map_or_else(
                 || Ok(Vec::new()),
@@ -200,7 +200,7 @@ pub fn transacted(body: &str) -> Result<Transacted, Error> {
     Ok(Transacted {
         succeeded: answer
             .get("succeeded")
-            .and_then(serde_json::Value::as_bool)
+            .and_then(atomos_json::Value::as_bool)
             .unwrap_or(false),
         value,
     })

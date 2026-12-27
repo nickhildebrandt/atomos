@@ -13,7 +13,7 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fmt;
 
-use serde_json::{Map, Number, Value};
+use atomos_json::{Map, Number, Value};
 
 use crate::format::Format;
 use crate::pattern::{Pattern, Places};
@@ -773,7 +773,7 @@ fn against(integer: i128, float: f64) -> Ordering {
 mod tests {
     use std::cmp::Ordering;
 
-    use serde_json::{Number, json};
+    use atomos_json::{Number, json};
 
     use super::{
         BUDGET, Budget, PER_VALUE, Type, Walk, budget, compare, equal, kind, order, twice,
@@ -781,7 +781,8 @@ mod tests {
 
     /// The number `value` writes.
     fn number(value: &str) -> Number {
-        serde_json::from_str(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        atomos_json::from_str(value)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     #[test]

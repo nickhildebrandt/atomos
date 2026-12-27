@@ -106,7 +106,7 @@ fn read_run(evidence: &Evidence, reds: &mut Vec<String>) -> Read {
     };
     let place = &evidence.place;
     for (number, text) in evidence.events.lines().enumerate() {
-        let Ok(line) = serde_json::from_str::<Line>(text) else {
+        let Ok(line) = atomos_json::from_str::<Line>(text) else {
             reds.push(format!(
                 "{place}: line {} of its events is no event",
                 number + 1

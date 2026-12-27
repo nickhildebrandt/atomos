@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use crate::object::{Name, Object};
 

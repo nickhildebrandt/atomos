@@ -1206,8 +1206,8 @@ mod tests {
             // Its record declares what the build digested into the image,
             // as a build of a machine that takes updates writes it.
             let record = image.with_extension("manifest.json");
-            let mut recorded: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&record).expect("a record"))
+            let mut recorded: atomos_json::Value =
+                atomos_json::from_str(&std::fs::read_to_string(&record).expect("a record"))
                     .expect("json");
             recorded["declaration"] = declared.lines().into();
             std::fs::write(&record, recorded.to_string()).expect("written");
@@ -1862,9 +1862,9 @@ mod tests {
         project.published(&image, &first).expect("published");
         // Its record kept without the base-files its generation is read from.
         let kept = project.store().join("20240101T0000Z/record.json");
-        let mut recorded: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&kept).expect("kept")).expect("json");
-        recorded["packages"] = serde_json::Value::Array(Vec::new());
+        let mut recorded: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(&kept).expect("kept")).expect("json");
+        recorded["packages"] = atomos_json::Value::Array(Vec::new());
         std::fs::write(&kept, recorded.to_string()).expect("written");
         // The next publication says it and goes on past it: the version is
         // pushed nothing from, and stays where it is.

@@ -273,7 +273,7 @@ fn site() -> Variable {
         file: "gw.atomos.yaml".to_owned(),
         name: "site".to_owned(),
         from: "a literal".to_owned(),
-        value: serde_json::json!("office"),
+        value: atomos_json::json!("office"),
         sha256: None,
     }
 }

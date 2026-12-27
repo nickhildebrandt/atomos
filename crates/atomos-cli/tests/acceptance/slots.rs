@@ -884,8 +884,8 @@ fn publishable(at: &Path, tested: &[u8], next: bool) -> PathBuf {
     held_by_its_record(&image, "uki", tested);
     if next {
         let record_at = image.with_extension("manifest.json");
-        let mut record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
+        let mut record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
                 .expect("a record");
         let carrier = record["packages"]
             .as_array_mut()
@@ -898,7 +898,7 @@ fn publishable(at: &Path, tested: &[u8], next: bool) -> PathBuf {
             .and_then(|version| version.split('.').next())
             .and_then(|major| major.parse().ok())
             .expect("base-files at a release's number");
-        carrier["version"] = serde_json::Value::String(format!("{}.1", major + 1));
+        carrier["version"] = atomos_json::Value::String(format!("{}.1", major + 1));
         std::fs::write(&record_at, record.to_string()).expect("the record");
     }
     image
@@ -908,8 +908,8 @@ fn publishable(at: &Path, tested: &[u8], next: bool) -> PathBuf {
 /// its output of `format`.
 fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
     let record_at = image.with_extension("manifest.json");
-    let mut record: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
+    let mut record: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
             .expect("a record");
     let outputs = record["outputs"].as_array_mut().expect("its outputs");
     let output = outputs
@@ -917,8 +917,8 @@ fn held_by_its_record(image: &Path, format: &str, bytes: &[u8]) {
         .find(|output| output["format"] == format)
         .unwrap_or_else(|| panic!("the record names its {format}"));
     output["sha256"] =
-        serde_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
-    output["bytes"] = serde_json::Value::from(bytes.len());
+        atomos_json::Value::String(hex::encode(atomos_cryptography::digest::sha256(bytes)));
+    output["bytes"] = atomos_json::Value::from(bytes.len());
     std::fs::write(&record_at, record.to_string()).expect("the record");
 }
 
@@ -977,7 +977,7 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
         }
     };
     let text = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
-    let record: serde_json::Value = serde_json::from_str(&text).expect("a record");
+    let record: atomos_json::Value = atomos_json::from_str(&text).expect("a record");
     let uki = std::fs::read(output(at, "efi")).expect("the UKI");
     let declared = declared_by_the_project((slotted, at));
     assert_eq!(
@@ -996,7 +996,7 @@ fn as_published((slotted, at): (&Slotted, &Path)) -> PathBuf {
         system: held_of("root.raw"),
         verity: held_of("root-verity.raw"),
         uki: held_of("efi"),
-        requirements: serde_json::from_value(record["requirements"].clone())
+        requirements: atomos_json::from_value(record["requirements"].clone())
             .expect("the record says what the image needs"),
         expires: atomos_vault::administrator::Day::of(std::time::SystemTime::now())
             .days_later(atomos_update::manifest::VALID_DAYS),

@@ -44,8 +44,8 @@ fn exercise(data: &[u8]) {
         .unwrap_or_else(|error| panic!("a rewritten file reads again: {error}"));
     assert_eq!(again.title(), checked.title());
     assert_eq!(again.model(), checked.model());
-    let value: serde_json::Value =
-        serde_json::from_slice(&rewritten).unwrap_or_else(|error| panic!("{error}"));
+    let value: atomos_json::Value =
+        atomos_json::from_slice(&rewritten).unwrap_or_else(|error| panic!("{error}"));
     let named = match checked.model() {
         Model::Classic => &value["uid"],
         Model::V2 => &value["metadata"]["name"],

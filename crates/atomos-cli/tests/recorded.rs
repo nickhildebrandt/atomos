@@ -318,13 +318,13 @@ fn its_variables(release: &str) -> Vec<atomos_engine::manifest::Variable> {
             "atomos.project.yaml",
             "branch",
             format!("{NO_PROGRAM} symbolic-ref HEAD"),
-            serde_json::json!("main"),
+            atomos_json::json!("main"),
         ),
         variable(
             "desk.atomos.yaml",
             "seat",
             format!("{NO_PROGRAM} seat"),
-            serde_json::json!(3),
+            atomos_json::json!(3),
         ),
         atomos_engine::manifest::Variable {
             sha256: Some(hex::encode(atomos_cryptography::digest::sha256(
@@ -334,14 +334,14 @@ fn its_variables(release: &str) -> Vec<atomos_engine::manifest::Variable> {
                 "gw.atomos.yaml",
                 "release",
                 "the file RELEASE".to_owned(),
-                serde_json::Value::Null,
+                atomos_json::Value::Null,
             )
         },
         variable(
             "gw.atomos.yaml",
             "revision",
             format!("{NO_PROGRAM} rev-parse HEAD"),
-            serde_json::json!("0123abc"),
+            atomos_json::json!("0123abc"),
         ),
     ]
 }
@@ -451,7 +451,7 @@ fn a_private_key_in_a_variable_is_refused_by_every_build_naming_the_vault() {
     for variable in [
         format!(
             "    value: {}\n",
-            serde_json::to_string(&key).expect("JSON")
+            atomos_json::to_string(&key).expect("JSON")
         ),
         format!(
             "    command: [/usr/bin/cat, {}]\n",

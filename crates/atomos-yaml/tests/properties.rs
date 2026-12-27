@@ -8,10 +8,10 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use atomos_json::Value;
 use atomos_yaml::events::{self, Event, Style, holds};
 use atomos_yaml::{Resolution, elsewhere, resolution};
 use proptest::prelude::*;
-use serde_json::Value;
 
 /// A value a text holds.
 #[derive(Debug, Clone)]
@@ -26,7 +26,7 @@ enum Tree {
 }
 
 impl Tree {
-    /// The tree as JSON, as a reader of it into `serde_json::Value` makes it.
+    /// The tree as JSON, as a reader of it into `atomos_json::Value` makes it.
     fn json(&self) -> Value {
         match self {
             Self::Null => Value::Null,

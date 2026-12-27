@@ -110,7 +110,7 @@ pub enum Error {
         line: usize,
         /// What is wrong with it.
         #[source]
-        source: serde_json::Error,
+        source: atomos_json::Error,
     },
 }
 
@@ -124,7 +124,7 @@ pub fn read(text: &str) -> Result<Vec<Record>, Error> {
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(index, line)| {
-            serde_json::from_str(line).map_err(|source| Error::Malformed {
+            atomos_json::from_str(line).map_err(|source| Error::Malformed {
                 line: index + 1,
                 source,
             })
@@ -137,15 +137,15 @@ impl Record {
     #[must_use]
     pub fn json(&self) -> String {
         // A record of integers, booleans and nulls always writes.
-        serde_json::to_string(self).unwrap_or_default()
+        atomos_json::to_string(self).unwrap_or_default()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value};
     use proptest::option;
     use proptest::prelude::{any, proptest};
-    use serde_json::{Map, Value};
 
     use super::{Error, Presented, Record, read};
 
@@ -210,7 +210,7 @@ mod tests {
     fn a_record_writes_every_field_the_decision_names_and_null_where_it_has_none() {
         let mut expected: Vec<&str> = FIELDS.to_vec();
         expected.sort_unstable();
-        let written: Value = serde_json::from_str(&shown().json()).expect("JSON");
+        let written: Value = atomos_json::from_str(&shown().json()).expect("JSON");
         assert_eq!(keys(&written), expected);
         let mut presented = PRESENTED.to_vec();
         presented.sort_unstable();
@@ -227,7 +227,7 @@ mod tests {
             rejected: None,
             ..shown()
         };
-        let written: Value = serde_json::from_str(&unshown.json()).expect("JSON");
+        let written: Value = atomos_json::from_str(&unshown.json()).expect("JSON");
         assert_eq!(keys(&written), expected);
         assert_eq!(written["presented"], Value::Null);
     }
@@ -237,7 +237,7 @@ mod tests {
     /// missing fields are refused".
     #[test]
     fn a_record_with_a_field_too_many_or_one_missing_is_refused_by_its_line() {
-        let whole: Value = serde_json::from_str(&shown().json()).expect("JSON");
+        let whole: Value = atomos_json::from_str(&shown().json()).expect("JSON");
         for field in FIELDS {
             let mut short: Map<String, Value> = whole.as_object().cloned().expect("an object");
             short.remove(field);

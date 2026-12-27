@@ -14,7 +14,7 @@ pub const CHECKSUM_FILE: &str = ".cargo-checksum.json";
 /// besides (an empty `files`).
 #[must_use]
 pub fn checksum_file(package: &str) -> Vec<u8> {
-    serde_json::json!({ "files": {}, "package": package })
+    atomos_json::json!({ "files": {}, "package": package })
         .to_string()
         .into_bytes()
 }
@@ -32,8 +32,8 @@ mod tests {
         );
         // Written as JSON, not pasted: what the lock holds cannot end the
         // string early.
-        let read: serde_json::Value = serde_json::from_slice(&checksum_file("a\"b")).unwrap();
+        let read: atomos_json::Value = atomos_json::from_slice(&checksum_file("a\"b")).unwrap();
         assert_eq!(read["package"], "a\"b");
-        assert_eq!(read["files"], serde_json::json!({}));
+        assert_eq!(read["files"], atomos_json::json!({}));
     }
 }

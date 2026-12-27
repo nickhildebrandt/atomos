@@ -300,9 +300,9 @@ impl Statement {
     /// newline at its end.
     #[must_use]
     pub fn written(&self) -> String {
-        // A struct of strings, numbers and lists: nothing serde_json
+        // A struct of strings, numbers and lists: nothing atomos-json
         // cannot write.
-        serde_json::to_string_pretty(self).map_or_else(|_| String::new(), |text| text + "\n")
+        atomos_json::to_string_pretty(self).map_or_else(|_| String::new(), |text| text + "\n")
     }
 
     /// `text`, read as a builder's statement.
@@ -310,8 +310,8 @@ impl Statement {
     /// # Errors
     ///
     /// Where it is not one: not JSON, or not of this form.
-    pub fn read(text: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(text)
+    pub fn read(text: &str) -> Result<Self, atomos_json::Error> {
+        atomos_json::from_str(text)
     }
 
     /// The commit it names as built.

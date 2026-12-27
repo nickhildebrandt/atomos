@@ -73,9 +73,9 @@ use std::time::{Duration, Instant};
 
 use atomos_config::expectations::reading::TESTD;
 use atomos_config::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
+use atomos_json::{Value, json};
 use atomos_testkit::run::ended;
 use atomos_testkit::timeout::Timeout;
-use serde_json::{Value, json};
 
 use super::alarms::Desktop;
 
@@ -92,7 +92,7 @@ use super::alarms::Desktop;
 pub(crate) fn the_image_lays_what_its_roots_reach(at: &Path) {
     // Technique: equivalence -- the record's programs against the closure
     // of the image's roots. Oracle: the program table (decision 0264).
-    let record: Value = serde_json::from_str(
+    let record: Value = atomos_json::from_str(
         &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
     )
     .expect("the record is JSON");
@@ -252,7 +252,7 @@ impl Heard {
                 for line in BufReader::new(output).lines().map_while(Result::ok) {
                     println!("{who}: {line}");
                     let value =
-                        serde_json::from_str(&line).unwrap_or_else(|_| json!({ "unread": line }));
+                        atomos_json::from_str(&line).unwrap_or_else(|_| json!({ "unread": line }));
                     heard
                         .lines
                         .lock()
@@ -489,7 +489,8 @@ fn scan_service_answers(desktop: &Desktop, arguments: &str) -> Vec<Value> {
     println!("ask-scanner {arguments}:\n{said}");
     said.lines()
         .map(|line| {
-            serde_json::from_str(line).unwrap_or_else(|_| panic!("no line of JSON: {line}\n{said}"))
+            atomos_json::from_str(line)
+                .unwrap_or_else(|_| panic!("no line of JSON: {line}\n{said}"))
         })
         .collect()
 }
@@ -550,7 +551,7 @@ pub(crate) fn ten_scanners_are_listed(desktop: &Desktop, network: &Network) {
     ));
     let lines: Vec<Value> = said
         .lines()
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|_| panic!("{line}\n{said}")))
+        .map(|line| atomos_json::from_str(line).unwrap_or_else(|_| panic!("{line}\n{said}")))
         .collect();
     let replies = replies(&lines);
     assert_eq!(replies.len(), SAMPLES, "{said}");

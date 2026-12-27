@@ -195,7 +195,7 @@ mod tests {
     fn violations(parts: &Parts) -> Vec<String> {
         let schema = atomos_cyclonedx::published()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let document = serde_json::to_value(parts.bill()).expect("JSON");
+        let document = atomos_json::to_value(parts.bill()).expect("JSON");
         schema
             .violations(&document)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -248,10 +248,10 @@ mod tests {
         let found = violations(&parts);
         assert!(found.is_empty(), "{found:#?}");
         assert_eq!(atomos_cyclonedx::VERSION, parts.bill().spec_version);
-        let bill = serde_json::to_value(parts.bill()).expect("JSON");
+        let bill = atomos_json::to_value(parts.bill()).expect("JSON");
         assert_eq!(
             bill["metadata"]["component"],
-            serde_json::json!({
+            atomos_json::json!({
                 "bom-ref": "system",
                 "type": "device",
                 "manufacturer": {"name": "LENOVO"},

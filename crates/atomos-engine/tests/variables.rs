@@ -569,7 +569,7 @@ fn what_a_command_or_a_file_gives_is_data_never_substituted_again() {
     std::fs::write(directory.join("given.txt"), given).expect("written");
     std::fs::write(
         directory.join("given.yaml"),
-        format!("{}\n", serde_json::to_string(given).expect("text")),
+        format!("{}\n", atomos_json::to_string(given).expect("text")),
     )
     .expect("written");
     for (way, declaration) in [
@@ -915,7 +915,11 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
 
 /// A variable of `gw.yaml` a literal or a command fills, as a record
 /// names it.
-fn recorded(name: &str, from: &str, value: serde_json::Value) -> atomos_engine::manifest::Variable {
+fn recorded(
+    name: &str,
+    from: &str,
+    value: atomos_json::Value,
+) -> atomos_engine::manifest::Variable {
     atomos_engine::manifest::Variable {
         file: "gw.yaml".to_owned(),
         name: name.to_owned(),
@@ -930,7 +934,7 @@ fn recorded(name: &str, from: &str, value: serde_json::Value) -> atomos_engine::
 fn recorded_file(name: &str, from: &str, bytes: &[u8]) -> atomos_engine::manifest::Variable {
     atomos_engine::manifest::Variable {
         sha256: Some(hex::encode(atomos_cryptography::digest::sha256(bytes))),
-        ..recorded(name, from, serde_json::Value::Null)
+        ..recorded(name, from, atomos_json::Value::Null)
     }
 }
 
@@ -967,10 +971,10 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
         recorded(
             "revision",
             "/usr/bin/atomos-no-such-program rev-parse HEAD",
-            serde_json::json!("0123abc"),
+            atomos_json::json!("0123abc"),
         ),
         recorded_file("release", "the file VERSION", VERSION.as_bytes()),
-        recorded("site", "a literal", serde_json::json!("hamburg")),
+        recorded("site", "a literal", atomos_json::json!("hamburg")),
     ];
     let resolve = |record: &[atomos_engine::manifest::Variable]| {
         variables::resolve(
@@ -1091,7 +1095,7 @@ fn a_build_from_a_record_refuses_a_variable_the_record_does_not_name_so() {
         ("a literal", "a literal"),
     ] {
         assert_eq!(
-            refused(&[recorded("revision", then, serde_json::json!("abc"))]),
+            refused(&[recorded("revision", then, atomos_json::json!("abc"))]),
             format!(
                 "gw.yaml:3:15: the variable \"revision\" is filled from /usr/bin/git rev-parse \
                  HEAD now, and the record's from {then}: a build from a record takes its inputs \
@@ -1101,10 +1105,10 @@ fn a_build_from_a_record_refuses_a_variable_the_record_does_not_name_so() {
         );
     }
     for written in [
-        serde_json::Value::Null,
-        serde_json::json!([1, null]),
-        serde_json::json!({"a": null}),
-        serde_json::json!(u64::MAX),
+        atomos_json::Value::Null,
+        atomos_json::json!([1, null]),
+        atomos_json::json!({"a": null}),
+        atomos_json::json!(u64::MAX),
     ] {
         assert_eq!(
             refused(&[recorded(
@@ -1149,7 +1153,7 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     };
     let literal = format!(
         "variables:\n  - name: tls\n    value: {}\n",
-        serde_json::to_string(&key).expect("JSON")
+        atomos_json::to_string(&key).expect("JSON")
     );
     let said = refused(&literal, None);
     assert!(
@@ -1175,13 +1179,13 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     let from = format!("/usr/bin/cat {}", directory.join("site.key").display());
     refused(
         &command,
-        Some(&[recorded("tls", &from, serde_json::json!(key))]),
+        Some(&[recorded("tls", &from, atomos_json::json!(key))]),
     );
     // In a list or a table, the same.
     refused(
         &format!(
             "variables:\n  - name: tls\n    value: {{ keys: [{}] }}\n",
-            serde_json::to_string(&key).expect("JSON")
+            atomos_json::to_string(&key).expect("JSON")
         ),
         None,
     );
@@ -1273,9 +1277,9 @@ variables:
             .map(|one| (one.name.as_str(), one.value.clone()))
             .collect::<Vec<_>>(),
         [
-            ("logged-literal", serde_json::json!("literal-value-qx7")),
-            ("logged-file", serde_json::Value::Null),
-            ("logged-command", serde_json::json!("command-value-qx7")),
+            ("logged-literal", atomos_json::json!("literal-value-qx7")),
+            ("logged-file", atomos_json::Value::Null),
+            ("logged-command", atomos_json::json!("command-value-qx7")),
         ]
     );
 }
@@ -1294,24 +1298,24 @@ fn a_value_of_every_kind_is_recorded_as_json_s_kind_of_it_and_read_back() {
     for (value, written) in [
         (
             Datum::Text("office".to_owned()),
-            serde_json::json!("office"),
+            atomos_json::json!("office"),
         ),
-        (Datum::Number(-3), serde_json::json!(-3)),
-        (Datum::Decimal(2.5), serde_json::json!(2.5)),
-        (Datum::Decimal(2.0), serde_json::json!(2.0)),
-        (Datum::Truth(true), serde_json::json!(true)),
+        (Datum::Number(-3), atomos_json::json!(-3)),
+        (Datum::Decimal(2.5), atomos_json::json!(2.5)),
+        (Datum::Decimal(2.0), atomos_json::json!(2.0)),
+        (Datum::Truth(true), atomos_json::json!(true)),
         (
             Datum::List(vec![Datum::Number(1), Datum::Text("x".to_owned())]),
-            serde_json::json!([1, "x"]),
+            atomos_json::json!([1, "x"]),
         ),
         (
             Datum::Table(table),
-            serde_json::json!({"a": 1, "b": [false]}),
+            atomos_json::json!({"a": 1, "b": [false]}),
         ),
     ] {
         assert_eq!(variables::recorded(&value), written, "{value:?}");
         let text = written.to_string();
-        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let read: atomos_json::Value = atomos_json::from_str(&text).expect("JSON");
         let back = variables::recalled(&read).expect("a value");
         assert_eq!(format!("{back:?}"), format!("{value:?}"), "{text}");
     }
@@ -1350,7 +1354,7 @@ proptest::proptest! {
     #[test]
     fn a_value_written_into_a_record_reads_back_as_itself(value in any_value()) {
         let text = variables::recorded(&value).to_string();
-        let read: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let read: atomos_json::Value = atomos_json::from_str(&text).expect("JSON");
         let back = variables::recalled(&read).expect("a value");
         let same = |one: &Datum, other: &Datum| format!("{one:?}") == format!("{other:?}");
         proptest::prop_assert!(same(&back, &value), "{back:?} and {value:?}");

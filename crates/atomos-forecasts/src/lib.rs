@@ -52,7 +52,7 @@ pub const USER_AGENT: &str = concat!(
 /// What the service's tests share.
 #[cfg(test)]
 pub(crate) mod tests {
-    use serde_json::Value;
+    use atomos_json::Value;
 
     /// `value` with what is at `pointer` (RFC 6901) set to `to`, or taken
     /// away where `to` is none; the whole, where `pointer` is empty.

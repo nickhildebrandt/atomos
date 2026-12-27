@@ -156,7 +156,7 @@ mod tests {
 
     /// The word `word`, read as JSON reads it.
     fn read<T: serde::de::DeserializeOwned>(word: &str) -> Option<T> {
-        serde_json::from_str(&format!("\"{word}\"")).ok()
+        atomos_json::from_str(&format!("\"{word}\"")).ok()
     }
 
     #[test]

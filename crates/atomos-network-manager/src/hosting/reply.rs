@@ -25,8 +25,8 @@
 
 use std::collections::BTreeSet;
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value};
 
 use crate::engine::interface::{
     CAPABILITY_WORDS, CHASSIS_SUBTYPE_WORDS, LONGEST_CALL, PORT_SUBTYPE_WORDS, REFUSED,

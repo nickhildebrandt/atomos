@@ -26,15 +26,15 @@ version = "2.24.0"
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The recorded cases are JSON lines (tests/fixtures/jinja2), and the oracle answers in
+# them. Already in the workspace's build.
+atomos-json = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
 # Properties the engine holds for any value or template, checked inside
 # every `cargo test` (CONTRIBUTING §7). Already in the build.
 proptest = { workspace = true }
-# The recorded cases are JSON lines (tests/fixtures/jinja2), and the oracle answers in
-# them. Already in the workspace's build.
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

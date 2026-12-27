@@ -136,9 +136,9 @@ fn quoted(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::Value;
     use atomos_report_oracles::tap::read;
     use proptest::prelude::proptest;
-    use serde_json::Value;
 
     use super::{document, escaped, one_line, quoted};
     use crate::testing::record::tests::records;

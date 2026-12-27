@@ -12,9 +12,9 @@
 //! Whether the position is one on the Earth is the service's to judge, as
 //! it turns the position into its cell.
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{self, Call};
 use atomos_varlink::service::Failure;
-use serde_json::{Map, Value};
 
 use crate::INTERFACE;
 
@@ -99,11 +99,11 @@ fn position(parameters: &Map<String, Value>) -> Result<Position, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_testkit::floats;
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure;
     use proptest::prelude::*;
-    use serde_json::{Value, json};
 
     use super::{Method, Position, call, read};
     use crate::DESCRIPTION;

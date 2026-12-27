@@ -32,7 +32,7 @@
 //! how many cases are refused, is written below, so that a change of
 //! either is seen.
 
-use serde_json::Value;
+use atomos_json::Value;
 
 /// The directory the suite's files are in.
 const SUITE: &str = concat!(
@@ -96,7 +96,7 @@ struct Judged {
 
 /// The cases of the file `name`, each judged.
 fn judged(name: &str) -> Judged {
-    let cases: Value = serde_json::from_slice(&pinned(name)).expect("the suite's JSON");
+    let cases: Value = atomos_json::from_slice(&pinned(name)).expect("the suite's JSON");
     let mut judged = Judged::default();
     for case in cases.as_array().expect("a list of cases") {
         let described = case["description"].as_str().expect("a description");

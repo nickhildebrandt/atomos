@@ -109,7 +109,7 @@ fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_w
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stdout);
-    let record: serde_json::Value = serde_json::from_str(said.trim_end()).expect("one JSON line");
+    let record: atomos_json::Value = atomos_json::from_str(said.trim_end()).expect("one JSON line");
     assert_eq!(record["claim"], "camera");
     assert_eq!(record["verdict"], "failed");
     assert!(said.ends_with("}\n") && said.lines().count() == 1, "{said}");
@@ -132,7 +132,7 @@ fn a_capture_asked_of_a_laid_out_machine_answers_its_record() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let said = String::from_utf8_lossy(&out.stdout);
-    let record: serde_json::Value = serde_json::from_str(said.trim_end()).expect("one JSON line");
+    let record: atomos_json::Value = atomos_json::from_str(said.trim_end()).expect("one JSON line");
     assert_eq!(record["claim"], "capture-display");
     assert_eq!(record["verdict"], "unmet");
     assert!(

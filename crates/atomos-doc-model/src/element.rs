@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What every type of the model is: an [`Element`] -- encoded as JSON,
-//! decoded from it and described by JSON Schema 2020-12, the three from
-//! one implementation side by side, so that the schema is generated from
-//! the types and never written apart from them (decision 0314 §4) -- and
-//! the few shapes every part is built of.
+//! What every type of the model is: an [`Element`] -- written as JSON and
+//! read from it through serde, its attributes beside the type, and
+//! described by JSON Schema 2020-12 by its own implementation beside them,
+//! so that the schema is generated from the types and never written apart
+//! from them (decision 0314 §4) -- and the few shapes every part is built
+//! of.
 //!
 //! **Never an empty field** (Q-461) is a property of these shapes, not a
 //! check: a [`Text`] holds at least one character that is not white space,
 //! a [`List`] at least one item, a [`Listing`] its items or the reason
 //! there are none, an [`Applicability`] a part's content or the reason it
-//! does not apply. **Integers and strings only**: [`Element`] is
-//! implemented for [`Text`] and the model's own types, its integers each
-//! narrowed to what it counts, and for no floating-point number, so a
-//! model that holds one does not compile.
+//! does not apply; and each is read as strictly as it is made. **Integers
+//! and strings only**: [`Element`] is implemented for [`Text`] and the
+//! model's own types, its integers each narrowed to what it counts, and for
+//! no floating-point number, so a model that holds one has no schema and
+//! does not compile.
 
 use std::collections::BTreeMap;
 
-use crate::json::{Integer, Value};
+use atomos_json::{Map, Value};
+use serde::de::{self, DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The `$defs` of the schema being generated: each named type's schema,
 /// by the name its references use.
@@ -42,33 +46,13 @@ impl Definitions {
             let made = schema(self);
             self.named.insert(name, made);
         }
-        object(vec![("$ref", Value::Text(format!("#/$defs/{name}")))])
+        object(vec![("$ref", Value::from(format!("#/$defs/{name}")))])
     }
 }
 
-/// Why a JSON value is not the element it was read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{at}: {problem}")]
-pub struct Malformed {
-    /// Where, as an RFC 6901 JSON Pointer from the document's root.
-    pub at: String,
-    /// What is wrong there.
-    pub problem: String,
-}
-
-/// A type of the model: encoded as JSON, decoded from it, and described by
-/// JSON Schema, the three side by side.
-pub trait Element: Sized {
-    /// Its JSON.
-    fn encode(&self) -> Value;
-
-    /// The element `value` is, `at` a JSON Pointer.
-    ///
-    /// # Errors
-    ///
-    /// [`Malformed`] where `value` is not one.
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed>;
-
+/// A type of the model: written as JSON and read from it through serde,
+/// and described by JSON Schema, the three side by side.
+pub trait Element: Serialize + DeserializeOwned {
     /// Its schema: a reference into `definitions` for a type with a name, or
     /// the schema itself.
     fn schema(definitions: &mut Definitions) -> Value;
@@ -80,90 +64,13 @@ pub(crate) fn object(members: Vec<(&str, Value)>) -> Value {
         members
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
+            .collect::<Map<String, Value>>(),
     )
 }
 
 /// A JSON array of the words `words`.
 fn words(words: &[&str]) -> Value {
-    Value::Array(
-        words
-            .iter()
-            .map(|word| Value::Text((*word).to_owned()))
-            .collect(),
-    )
-}
-
-/// The refusal of `value` `at` its place for want of `expected`.
-pub(crate) fn wrong(at: &str, expected: &str) -> Malformed {
-    Malformed {
-        at: at.to_owned(),
-        problem: format!("expected {expected}"),
-    }
-}
-
-/// The JSON Pointer of the member `name` below `at` (RFC 6901 §3).
-fn below(at: &str, name: &str) -> String {
-    format!("{at}/{}", name.replace('~', "~0").replace('/', "~1"))
-}
-
-/// The members of a record being decoded: each taken once by its name, and
-/// none left over.
-pub(crate) struct Members<'a> {
-    /// The record's place.
-    at: &'a str,
-    /// Its members not yet taken.
-    left: Vec<&'a (String, Value)>,
-}
-
-impl<'a> Members<'a> {
-    /// The members of `value`, a record `at` its place.
-    ///
-    /// # Errors
-    ///
-    /// [`Malformed`] where `value` is no object.
-    pub(crate) fn of(value: &'a Value, at: &'a str) -> Result<Self, Malformed> {
-        match value {
-            Value::Object(members) => Ok(Self {
-                at,
-                left: members.iter().collect(),
-            }),
-            _ => Err(wrong(at, "an object")),
-        }
-    }
-
-    /// The member `name`, decoded.
-    ///
-    /// # Errors
-    ///
-    /// [`Malformed`] where it is missing or not what it is read as.
-    pub(crate) fn take<T: Element>(&mut self, name: &str) -> Result<T, Malformed> {
-        let place = self
-            .left
-            .iter()
-            .position(|(member, _)| member == name)
-            .ok_or_else(|| Malformed {
-                at: self.at.to_owned(),
-                problem: format!("the member {name} is missing"),
-            })?;
-        let (_, value) = self.left.swap_remove(place);
-        T::decode(value, &below(self.at, name))
-    }
-
-    /// The end of the record.
-    ///
-    /// # Errors
-    ///
-    /// [`Malformed`] where a member is left that the record does not have.
-    pub(crate) fn end(self) -> Result<(), Malformed> {
-        match self.left.first() {
-            None => Ok(()),
-            Some((name, _)) => Err(Malformed {
-                at: self.at.to_owned(),
-                problem: format!("the record has no member {name}"),
-            }),
-        }
-    }
+    Value::Array(words.iter().map(|word| Value::from(*word)).collect())
 }
 
 /// The schema of a record of `members`, each required and no other
@@ -171,10 +78,10 @@ impl<'a> Members<'a> {
 pub(crate) fn record(members: Vec<(&str, Value)>) -> Value {
     let required: Vec<&str> = members.iter().map(|(name, _)| *name).collect();
     object(vec![
-        ("type", Value::Text("object".to_owned())),
+        ("type", Value::from("object")),
         ("properties", object(members)),
         ("required", words(&required)),
-        ("additionalProperties", Value::Boolean(false)),
+        ("additionalProperties", Value::Bool(false)),
     ])
 }
 
@@ -192,63 +99,12 @@ pub(crate) fn choice(variants: Vec<(&str, Value)>) -> Value {
     )])
 }
 
-/// The variant of a choice `value` is, `at` its place: its name, its
-/// content and the content's place.
-///
-/// # Errors
-///
-/// [`Malformed`] where `value` is no object of exactly one member.
-pub(crate) fn variant<'a>(
-    value: &'a Value,
-    at: &str,
-) -> Result<(&'a str, &'a Value, String), Malformed> {
-    match value {
-        Value::Object(members) => match members.as_slice() {
-            [(name, content)] => Ok((name.as_str(), content, below(at, name))),
-            _ => Err(wrong(at, "an object of exactly one member")),
-        },
-        _ => Err(wrong(at, "an object of exactly one member")),
-    }
-}
-
 /// The schema of one of `words`.
 pub(crate) fn enumeration(words: &[&str]) -> Value {
     object(vec![
-        ("type", Value::Text("string".to_owned())),
+        ("type", Value::from("string")),
         ("enum", self::words(words)),
     ])
-}
-
-/// The word of `all` that `value` is, `at` its place, by `word`.
-///
-/// # Errors
-///
-/// [`Malformed`] where `value` is none of them.
-pub(crate) fn word_of<T: Copy>(
-    value: &Value,
-    at: &str,
-    all: &[T],
-    word: fn(T) -> &'static str,
-) -> Result<T, Malformed> {
-    if let Value::Text(text) = value
-        && let Some(found) = all.iter().find(|candidate| word(**candidate) == text)
-    {
-        return Ok(*found);
-    }
-    let said: Vec<&str> = all.iter().map(|candidate| word(*candidate)).collect();
-    Err(wrong(at, &format!("one of {}", said.join(", "))))
-}
-
-/// `value` as an integer, which the model's integer types narrow.
-///
-/// # Errors
-///
-/// [`Malformed`] where `value` is no integer.
-pub(crate) fn integer(value: &Value, at: &str) -> Result<Integer, Malformed> {
-    match value {
-        Value::Integer(integer) => Ok(*integer),
-        _ => Err(wrong(at, "an integer")),
-    }
 }
 
 /// Text for a person: at least one character that is not white space, so
@@ -312,26 +168,25 @@ impl Text {
     }
 }
 
+impl Serialize for Text {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Text {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(String::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
 impl Element for Text {
-    fn encode(&self) -> Value {
-        Value::Text(self.0.clone())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        match value {
-            Value::Text(text) => {
-                Self::new(text.clone()).map_err(|_| wrong(at, "a text that is not empty"))
-            }
-            _ => Err(wrong(at, "a text")),
-        }
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         // ECMA-262's `\S`, which a JSON Schema pattern is read as: a
         // character that is not white space, somewhere.
         object(vec![
-            ("type", Value::Text("string".to_owned())),
-            ("pattern", Value::Text("\\S".to_owned())),
+            ("type", Value::from("string")),
+            ("pattern", Value::from("\\S")),
         ])
     }
 }
@@ -366,35 +221,33 @@ impl<T> List<T> {
     }
 }
 
+impl<T: Serialize> Serialize for List<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for List<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(Vec::deserialize(deserializer)?)
+            .map_err(|Empty| de::Error::invalid_length(0, &"an array of one item at least"))
+    }
+}
+
 impl<T: Element> Element for List<T> {
-    fn encode(&self) -> Value {
-        Value::Array(self.0.iter().map(Element::encode).collect())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let Value::Array(items) = value else {
-            return Err(wrong(at, "an array"));
-        };
-        let decoded = items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| T::decode(item, &format!("{at}/{index}")))
-            .collect::<Result<Vec<T>, Malformed>>()?;
-        Self::new(decoded).map_err(|_| wrong(at, "an array of one item at least"))
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         object(vec![
-            ("type", Value::Text("array".to_owned())),
+            ("type", Value::from("array")),
             ("items", T::schema(definitions)),
-            ("minItems", Value::Integer(Integer::from(1_u8))),
+            ("minItems", Value::from(1)),
         ])
     }
 }
 
 /// Items, or the reason there are none: a list that may be empty says why
 /// it is (Q-461).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Listing<T> {
     /// The items, one at least.
     Of(List<T>),
@@ -411,22 +264,6 @@ impl<T> Listing<T> {
 }
 
 impl<T: Element> Element for Listing<T> {
-    fn encode(&self) -> Value {
-        match self {
-            Self::Of(items) => object(vec![("of", items.encode())]),
-            Self::None(why) => object(vec![("none", why.encode())]),
-        }
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        match name {
-            "of" => Ok(Self::Of(List::decode(content, &place)?)),
-            "none" => Ok(Self::None(Text::decode(content, &place)?)),
-            _ => Err(wrong(at, "of or none")),
-        }
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         choice(vec![
             ("of", List::<T>::schema(definitions)),
@@ -438,7 +275,8 @@ impl<T: Element> Element for Listing<T> {
 /// A part of the document for the project: present with its content, or
 /// not applicable with the reason -- one row of the document's "not
 /// applicable" table, never an empty part (decision 0314 §1, Q-461).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Applicability<T> {
     /// The part, as it holds for the project.
     Present(T),
@@ -447,22 +285,6 @@ pub enum Applicability<T> {
 }
 
 impl<T: Element> Element for Applicability<T> {
-    fn encode(&self) -> Value {
-        match self {
-            Self::Present(content) => object(vec![("present", content.encode())]),
-            Self::NotApplicable(why) => object(vec![("not_applicable", why.encode())]),
-        }
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        match name {
-            "present" => Ok(Self::Present(T::decode(content, &place)?)),
-            "not_applicable" => Ok(Self::NotApplicable(Text::decode(content, &place)?)),
-            _ => Err(wrong(at, "present or not_applicable")),
-        }
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         choice(vec![
             ("present", T::schema(definitions)),
@@ -473,61 +295,59 @@ impl<T: Element> Element for Applicability<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Applicability, Definitions, Element, Empty, List, Listing, Members, Text, below, integer,
-        object, variant, word_of,
-    };
-    use crate::json::{Integer, Value};
+    use atomos_json::Value;
+    use atomos_json::canonical;
+
+    use super::{Applicability, Definitions, Element, Empty, List, Listing, Text};
 
     /// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_type_referred_to_again_is_defined_once() {
         let mut definitions = Definitions::default();
         let mut made = 0;
-        let first = definitions.reference("text", |_| {
+        let mut schema = |_: &mut Definitions| {
             made += 1;
             Value::Null
-        });
-        let again = definitions.reference("text", |_| {
-            made += 1;
-            Value::Null
-        });
+        };
+        let first = definitions.reference("text", &mut schema);
+        let again = definitions.reference("text", &mut schema);
         assert_eq!(first, again);
+        assert_eq!(first, atomos_json::json!({"$ref": "#/$defs/text"}));
         assert_eq!(made, 1);
         assert_eq!(definitions.named.len(), 1);
     }
 
-    /// The word of the numbers 1 and 2.
-    fn numeral(number: u8) -> &'static str {
-        if number == 1 { "one" } else { "two" }
+    /// The refusal of `input` read as a `T`, said; empty where it is one.
+    fn refusal<T: Element>(input: &str) -> String {
+        atomos_json::from_str::<T>(input)
+            .err()
+            .map_or_else(String::new, |refused| refused.to_string())
     }
 
     /// Verifies: REQ-DOCUMENT-2. Technique: partition. Oracle: specification.
+    /// A value of another kind is refused, the error saying what belongs
+    /// there and the column it is found at.
     #[test]
-    fn a_value_of_another_kind_is_refused_at_its_place_naming_what_belongs_there() {
-        let one = Value::Integer(Integer::from(1_u8));
-        let refused = integer(&Value::Text("1".to_owned()), "/a").expect_err("a text");
+    fn a_value_of_another_kind_is_refused_naming_what_belongs_there() {
         assert_eq!(
-            (refused.at.as_str(), refused.problem.as_str()),
-            ("/a", "expected an integer")
+            refusal::<Text>("1"),
+            "invalid type: integer `1`, expected a string at line 1 column 1"
         );
-        assert_eq!(
-            Text::decode(&one, "/b").map_err(|refused| refused.at),
-            Err("/b".to_owned())
+        assert!(
+            refusal::<List<Text>>("[1]").contains("expected a string at line 1 column 2"),
+            "{}",
+            refusal::<List<Text>>("[1]")
         );
-        assert!(List::<Text>::decode(&one, "/c").is_err());
-        let item = List::<Text>::decode(&Value::Array(vec![one.clone()]), "/d");
-        assert_eq!(item.map_err(|refused| refused.at), Err("/d/0".to_owned()));
-        let other = object(vec![("some", one)]);
-        assert!(Listing::<Text>::decode(&other, "/e").is_err());
-        let word = word_of(&Value::Text("three".to_owned()), "/f", &[1_u8, 2], numeral);
-        assert_eq!(
-            word.expect_err("no word").problem,
-            "expected one of one, two"
+        assert!(refusal::<List<Text>>("1").contains("expected a sequence"));
+        let unknown = refusal::<Listing<Text>>(r#"{"some":1}"#);
+        assert!(
+            unknown.starts_with("unknown variant `some`, expected `of` or `none`"),
+            "{unknown}"
         );
-        assert_eq!(
-            word_of(&Value::Text("two".to_owned()), "/f", &[1_u8, 2], numeral),
-            Ok(2)
+        let unknown = refusal::<Applicability<Text>>(r#"{"other":null}"#);
+        assert!(
+            unknown.starts_with("unknown variant `other`, expected `present` or `not_applicable`"),
+            "{unknown}"
         );
     }
 
@@ -548,6 +368,17 @@ mod tests {
             Text::new(" a ").map(|text| text.as_text().to_owned()),
             Ok(" a ".to_owned())
         );
+        assert_eq!(
+            refusal::<Text>(r#"" ""#),
+            "an empty text, which no field of the release document holds (Q-461)"
+        );
+        // Within an array or an object, the refusal says where it stands.
+        let within = refusal::<Listing<Text>>(r#"{"of":["a"," "]}"#);
+        assert!(
+            within.starts_with("an empty text, which no field")
+                && within.contains(" at line 1 column "),
+            "{within}"
+        );
     }
 
     /// Verifies: REQ-DOCUMENT-2. Technique: boundary. Oracle: specification.
@@ -563,47 +394,90 @@ mod tests {
                 Text::new("none raised").unwrap_or_else(|_| unreachable!("a text"))
             ))
         );
+        assert_eq!(
+            refusal::<List<Text>>("[]"),
+            "invalid length 0, expected an array of one item at least"
+        );
     }
 
-    /// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-DOCUMENT-1, REQ-DOCUMENT-2. Technique: partition. Oracle: specification.
+    /// Each shape is written as its schema describes it, and read back.
     #[test]
-    fn a_pointer_escapes_the_tilde_and_the_solidus_of_a_member_s_name() {
-        assert_eq!(below("/a", "b~/c"), "/a/b~0~1c");
+    fn each_shape_is_written_as_its_schema_describes_it_and_read_back() {
+        let text = |words: &str| Text::new(words).unwrap_or_else(|_| unreachable!("a text"));
+        let list = List::new(vec![text("a"), text("b")]).unwrap_or_else(|_| unreachable!("two"));
+        let cases: [(Applicability<Listing<Text>>, &str); 3] = [
+            (
+                Applicability::Present(Listing::Of(list)),
+                r#"{"present":{"of":["a","b"]}}"#,
+            ),
+            (
+                Applicability::Present(Listing::None(text("none"))),
+                r#"{"present":{"none":"none"}}"#,
+            ),
+            (
+                Applicability::NotApplicable(text("why")),
+                r#"{"not_applicable":"why"}"#,
+            ),
+        ];
+        for (shape, written) in cases {
+            assert_eq!(canonical::to_string(&shape).ok().as_deref(), Some(written));
+            let read: Applicability<Listing<Text>> =
+                canonical::from_slice(written.as_bytes()).expect("read back");
+            assert_eq!(read, shape);
+        }
+        let mut definitions = Definitions::default();
+        assert_eq!(
+            Applicability::<Listing<Text>>::schema(&mut definitions),
+            atomos_json::json!({"oneOf": [
+                {
+                    "type": "object",
+                    "properties": {"present": {"oneOf": [
+                        {
+                            "type": "object",
+                            "properties": {"of": {
+                                "type": "array",
+                                "items": {"type": "string", "pattern": "\\S"},
+                                "minItems": 1,
+                            }},
+                            "required": ["of"],
+                            "additionalProperties": false,
+                        },
+                        {
+                            "type": "object",
+                            "properties": {"none": {"type": "string", "pattern": "\\S"}},
+                            "required": ["none"],
+                            "additionalProperties": false,
+                        },
+                    ]}},
+                    "required": ["present"],
+                    "additionalProperties": false,
+                },
+                {
+                    "type": "object",
+                    "properties": {"not_applicable": {"type": "string", "pattern": "\\S"}},
+                    "required": ["not_applicable"],
+                    "additionalProperties": false,
+                },
+            ]})
+        );
     }
 
     /// Verifies: REQ-DOCUMENT-2. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_record_refuses_a_missing_and_an_unknown_member() {
-        let value = Value::Object(vec![(
-            "known".to_owned(),
-            Value::Integer(Integer::from(1_u8)),
-        )]);
-        let mut members = Members::of(&value, "").unwrap_or_else(|_| unreachable!("an object"));
-        let missing = members.take::<Text>("absent");
-        assert_eq!(
-            missing.map_err(|malformed| malformed.problem),
-            Err("the member absent is missing".to_owned())
-        );
-        let unknown = Members::of(&value, "").and_then(Members::end);
-        assert_eq!(
-            unknown.map_err(|malformed| malformed.problem),
-            Err("the record has no member known".to_owned())
-        );
-        assert!(Members::of(&Value::Null, "").is_err());
-    }
-
-    /// Verifies: REQ-DOCUMENT-2. Technique: partition. Oracle: specification.
+    /// A choice is an object of exactly one member: none, two, or a word
+    /// for a variant with content is refused.
     #[test]
     fn a_choice_is_an_object_of_exactly_one_member() {
-        assert!(variant(&Value::Object(Vec::new()), "").is_err());
-        assert!(variant(&Value::Null, "").is_err());
-        let applicability = Applicability::<Text>::decode(
-            &Value::Object(vec![("other".to_owned(), Value::Null)]),
-            "",
-        );
-        assert!(applicability.is_err());
-        let listing =
-            Listing::<Text>::decode(&Value::Object(vec![("other".to_owned(), Value::Null)]), "");
-        assert!(listing.is_err());
+        for input in [
+            "{}",
+            r#"{"none":"a","of":["b"]}"#,
+            r#""none""#,
+            r#"{"none":null}"#,
+        ] {
+            assert!(
+                canonical::from_slice::<Listing<Text>>(input.as_bytes()).is_err(),
+                "{input}"
+            );
+        }
     }
 }

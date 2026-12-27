@@ -41,10 +41,10 @@ use atomos_dns::message::{
     CLASS_ANY, CLASS_IN, Data, Flag, Flags, MULTICAST_BIT, Message, Question, Record, TYPE_ANY,
 };
 use atomos_dns::name::Name;
+use atomos_json::{Value, json};
 use atomos_mdns::browse::{MULTICAST, PORT};
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
-use serde_json::{Value, json};
 
 use super::{host, model, uuid};
 
@@ -351,9 +351,9 @@ mod tests {
         TYPE_ANY, TYPE_PTR, TYPE_SRV, TYPE_TXT,
     };
     use atomos_dns::name::Name;
+    use atomos_json::json;
     use atomos_mdns::browse::{MULTICAST, instances};
     use proptest::prelude::*;
-    use serde_json::json;
 
     use super::{Advertised, LATEST, LEGACY_TTL, SERVICE, SOONEST, answered, delay, heard, sent};
 

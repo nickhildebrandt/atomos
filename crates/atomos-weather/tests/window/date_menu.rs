@@ -12,13 +12,13 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_json::json;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_interface::items;
 use atomos_shell_model::provided::{DATE_MENU, Item};
 use atomos_weather::date_menu::{DateMenu, SHOW_PLACE, registered};
 use atomos_weather::search_provider::{OBJECT, Places};
 use atomos_weather::settings::{SCHEMA, keys};
-use serde_json::json;
 
 use crate::provider::shell;
 use crate::service::{self, Answer, fake};

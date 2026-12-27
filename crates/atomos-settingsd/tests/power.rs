@@ -6,6 +6,7 @@
 //! from the service's own policy -- no copy of its schema -- and read by
 //! `Power::of`, so that a field the service renames or retypes fails here.
 
+use atomos_json::{Map, Value};
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
 use atomos_power::interface::{State, refusal};
 use atomos_power::machine::Degraded;
@@ -13,7 +14,6 @@ use atomos_power::policy::{Hold, Policy, Refused};
 use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
 use atomos_settingsd::power::{Malformed, Power, Saver, Warning};
-use serde_json::{Map, Value};
 
 /// A supply on mains or not, with a battery at `percent` (none where it
 /// says none), charging or not.
@@ -241,18 +241,18 @@ fn a_state_of_another_shape_is_refused_by_its_field() {
     );
     for (battery, field) in [
         (
-            serde_json::json!({"percent": 101, "charging": false}),
+            atomos_json::json!({"percent": 101, "charging": false}),
             "battery.percent",
         ),
         (
-            serde_json::json!({"percent": -1, "charging": false}),
+            atomos_json::json!({"percent": -1, "charging": false}),
             "battery.percent",
         ),
         (
-            serde_json::json!({"percent": "full", "charging": false}),
+            atomos_json::json!({"percent": "full", "charging": false}),
             "battery.percent",
         ),
-        (serde_json::json!({"percent": 50}), "battery.charging"),
+        (atomos_json::json!({"percent": 50}), "battery.charging"),
     ] {
         assert_eq!(
             broken("battery", Some(battery.clone())),
