@@ -71,7 +71,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
     AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits,
     NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
-    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
+    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, Variable, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 
@@ -96,8 +96,8 @@ pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub use record::placed_by_the_builder;
 pub use sealing::{
-    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, tpm_stack, unconfigured,
-    using_the_tpm,
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,
+    tpm_stack, unconfigured, using_the_tpm,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
@@ -1106,7 +1106,11 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
     // with it (systemd.exec(5)), which is why a session's service sets
     // neither (`sayable`).
-    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
+    let _ = writeln!(
+        out,
+        "UnsetEnvironment={}",
+        SESSION_UNSET.map(Variable::word).join(" ")
+    );
 }
 
 /// The address families a service may open a socket in, as its walls say
