@@ -197,7 +197,7 @@ fn every_bound_is_held_and_its_breach_named() {
         "the profile is not one: it is no JSON of a profile's form, from line 1, column 2"
     );
     // A field no profile has refuses it whole.
-    let extra = String::from_utf8(wlan().json().expose_secret().clone())
+    let extra = String::from_utf8(wlan().json().expose_secret().to_vec())
         .expect("text")
         .replacen("\"autoconnect\"", "\"metered\": true, \"autoconnect\"", 1);
     assert!(matches!(
@@ -665,7 +665,7 @@ fn renderings(secret: &str) -> Vec<String> {
         }
     });
     render(&tunnel);
-    let misplaced = String::from_utf8(json.expose_secret().clone())
+    let misplaced = String::from_utf8(json.expose_secret().to_vec())
         .expect("text")
         .replacen(
             "\"hidden\": false",

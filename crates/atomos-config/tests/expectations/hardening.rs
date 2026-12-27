@@ -474,7 +474,12 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
         );
         assert_eq!(
             filters,
-            ["@system-service", "@sandbox", "~@privileged", "~@resources"]
+            [
+                "@system-service memfd_secret",
+                "@sandbox",
+                "~@privileged",
+                "~@resources"
+            ]
         );
         for wall in [
             "--property=NoNewPrivileges=yes",

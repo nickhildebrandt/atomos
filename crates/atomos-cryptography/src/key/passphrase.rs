@@ -16,7 +16,7 @@
 //! (decision 0074) with its calls unchanged: a key file written before
 //! opens as it did, and the same salt and IV write the same bytes.
 
-use atomos_secret::{SecretBox, SecretString};
+use atomos_secret::{Bytes, SecretBox, SecretString};
 
 use super::PrivateKey;
 use crate::Refused;
@@ -112,7 +112,7 @@ impl PrivateKey {
             SCRYPT_MEMORY,
             derived.expose_secret_mut(),
         )?;
-        let plain = SecretBox::new(Box::new(self.key.private_key_to_pkcs8()?));
+        let plain = Bytes::from(self.key.private_key_to_pkcs8()?);
         let encrypted = atomos_openssl::symm::encrypt_pbes2(
             derived.expose_secret(),
             iv,

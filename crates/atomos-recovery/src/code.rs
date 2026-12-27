@@ -42,8 +42,9 @@ pub(crate) const VERSION: u8 = 1;
 /// How many bytes the secret is.
 pub(crate) const SECRET: usize = 32;
 
-/// The words a code is written in: their indices in a list, wiped when
-/// they go.
+/// The words a code is written in: their indices in a list, eleven bits
+/// each, kept in secret memory, where the check's arithmetic reads them,
+/// and wiped when they go.
 pub(crate) type Symbols = SecretBox<[u16; WORDS]>;
 
 /// A recovery code of the kind `K`: 256 secret bits, wiped when it goes,
@@ -118,8 +119,8 @@ impl<K: Kind> Code<K> {
     /// The code's 27 words in `language`, as indices: the 24 that carry it
     /// and the three that check them.
     pub(crate) fn symbols(&self, language: Language) -> Symbols {
-        let mut out = SecretBox::new(Box::new([0u16; WORDS]));
-        let words = out.expose_secret_mut();
+        let mut symbols = Symbols::default();
+        let words = symbols.expose_secret_mut();
         let (mut accumulated, mut bits, mut filled) = (0u32, 0u32, 0usize);
         let tag = [tagged(K::NAME)];
         for byte in tag.iter().chain(self.secret.expose_secret()) {
@@ -132,11 +133,9 @@ impl<K: Kind> Code<K> {
                 accumulated &= (1 << bits) - 1;
             }
         }
-        let mut data = SecretBox::new(Box::new([0u16; DATA]));
-        data.expose_secret_mut().copy_from_slice(&words[..DATA]);
-        let checks = check::checked(&header(K::NAME, language), data.expose_secret());
+        let checks = check::checked(&header(K::NAME, language), &words[..DATA]);
         words[DATA..].copy_from_slice(&checks);
-        out
+        symbols
     }
 
     /// Whether `other` is this code, compared in constant time.

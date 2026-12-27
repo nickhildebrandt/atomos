@@ -23,7 +23,7 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     assert!(rendered.contains_key("X-AtomosWholeProc"), "{unit}");
     assert_eq!(rendered["RestrictNamespaces"], "user pid net");
     assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=chroot\n"),
+        unit.contains("SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=chroot\n"),
         "the baseline's set and one call more, in that order: {unit}"
     );
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
@@ -47,7 +47,7 @@ fn a_packet_filter_is_a_case_with_one_call_more_and_nothing_lifted() {
         plain().excepted(Exception::PacketFilter),
     ));
     assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
+        unit.contains("SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=bpf\n"),
         "the baseline's set and one call more, in that order: {unit}"
     );
     assert!(unit.contains("makes the bpf system call"), "{unit}");
@@ -67,7 +67,7 @@ fn a_packet_filter_s_table_is_a_case_with_the_same_call_and_its_own_reason() {
         plain().excepted(Exception::PacketFilterTable),
     ));
     assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallFilter=bpf\n"),
+        unit.contains("SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=bpf\n"),
         "{unit}"
     );
     assert!(
@@ -98,7 +98,7 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     assert_eq!(rendered["ProcSubset"], "pid");
     assert!(!rendered.contains_key("X-AtomosWholeProc"), "{unit}");
     assert!(
-        unit.contains("SystemCallFilter=@system-service\nSystemCallErrorNumber"),
+        unit.contains("SystemCallFilter=@system-service memfd_secret\nSystemCallErrorNumber"),
         "no call beyond the baseline's set: {unit}"
     );
     assert!(
@@ -124,7 +124,7 @@ fn a_change_feed_is_a_case_with_fanotify_s_calls_the_homes_read_only_and_openat2
     let unit = unit_of(&Service::declared(plain().excepted(Exception::ChangeFeed)));
     assert!(
         unit.contains(
-            "SystemCallFilter=@system-service\nSystemCallFilter=fanotify_init fanotify_mark\n"
+            "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=fanotify_init fanotify_mark\n"
         ),
         "the baseline's set and two calls more, in that order: {unit}"
     );
