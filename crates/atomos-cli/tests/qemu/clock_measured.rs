@@ -17,7 +17,6 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_frametrace::statistics::quantile;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{self, Network};
 use atomos_qemu::timekeeping::WorldClock;
@@ -380,7 +379,7 @@ fn the_world_keeping(world_at: &Path, router: &Path, kept: &machine::Machine) ->
             world_at,
             router,
             (
-                crate::acceptance::router::WAY_OUT,
+                crate::common::fixtures::WAY_OUT,
                 crate::acceptance::router::WORLD_CARD,
             ),
         )
@@ -596,8 +595,24 @@ fn session_ended(
     eprintln!("the sampler's session ended: {status}");
 }
 
-/// `samples` in microseconds as `p50 / p95 / max`, by the nearest rank
-/// ([`quantile`]), to the microsecond: `-` where there are none.
+/// The `per_mille` quantile of `values` as every measurement of atomos is
+/// read (decision 0343: Hyndman and Fan's eighth definition, by
+/// atomos-statistics), to the whole unit; the least and the most at nought
+/// and a thousand: none where there are no values.
+fn quantile(values: &[i64], per_mille: u16) -> Option<i64> {
+    match per_mille {
+        0 => values.iter().copied().min(),
+        1000 => values.iter().copied().max(),
+        _ => {
+            let sample = atomos_statistics::Sample::of_integers(values).ok()?;
+            let level = atomos_statistics::Level::new(f64::from(per_mille) / 1000.0).ok()?;
+            Some(sample.quantile_rounded(level))
+        }
+    }
+}
+
+/// `samples` in microseconds as `p50 / p95 / max` ([`quantile`]), to the
+/// microsecond: `-` where there are none.
 fn percentiles_in_microseconds(samples: &[i64]) -> String {
     let [Some(p50), Some(p95), Some(most)] =
         [500, 950, 1000].map(|per_mille| quantile(samples, per_mille))
