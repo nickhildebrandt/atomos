@@ -267,18 +267,43 @@ Added for atomos:
   `set_session_timeout` and `set_ticket_keys` over
   `SSL_CTX_set_tlsext_ticket_key_evp_cb` -- went again on 2026-12-26,
   called by nobody (decision 0261, as amended on 2026-12-26).
+- For Argon2id's lanes computed at once (roadmap M4.245), atomos's own on
+  2026-12-27: `thread::lift_limit` over `OSSL_set_max_threads` for the
+  default library context, the widest limit and the only one offered (a
+  lower one, set for the whole process, would refuse every other part's
+  derivations; the setter of any limit stays in the crate, for the tests),
+  its refusal typed (`Unthreaded`, a library built without the pool, which
+  queues no error); and `kdf::argon2id` takes `kdf::Threads`, the lanes
+  one after another on the calling thread or a thread of the pool each,
+  where it computed every lane on one thread. Changed from upstream, whose
+  `argon2id` asks as many threads as the pool's limit allows, up to one a
+  lane: the caller says which form, so that the lanes on one thread stay a
+  call of their own (the oracle of the tests), and a limit read from the
+  pool cannot meet a pool another derivation holds -- OpenSSL refuses a
+  derivation that finds fewer threads free than it asks for
+  (`providers/implementations/kdfs/argon2.c`). No count between one and
+  the lanes: OpenSSL 3.5.0 to 3.5.9 reuse a thread's slot after freeing
+  its handle there, and join the freed handle when a later thread fails to
+  start (OS-12). Their tests: RFC 9106's vector both ways; the two forms'
+  thread counts at one lane, four, 64 and RFC 9106's most; a property over
+  passwords, salts, lanes and passes, the lanes on a thread each against
+  one after another; the pool's limit lifted and read back, and its two
+  answers (`raw::kdf::tests`, `raw::thread::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
   (`raw::tests`), and the header macros' arithmetic (`header_macros`).
-- The preconditions OS-1 to OS-11 of `raw` (its module docs), which every
+- The preconditions OS-1 to OS-12 of `raw` (its module docs), which every
   `SAFETY:` comment names, and the tests that pin them: each core
   constructor initialises OpenSSL first, in a process of its own (OS-2);
   an owner frees its object once, a copy answered as null is never owned,
   and a borrowed form cannot outlive its owner, a compile-fail doctest
   (`raw::foreign`, OS-3 to OS-5); a passphrase callback's panic is resumed
   only after OpenSSL returned, and an answer beyond its buffer is no
-  passphrase (`raw::util`, `tests/core.rs`, OS-6, OS-8); and property tests
+  passphrase (`raw::util`, `tests/core.rs`, OS-6, OS-8); a derivation on
+  the pool's threads is refused where fewer are free when it starts, and
+  has given every one back when it returns, in a process of its own
+  (`raw::kdf`, OS-12); and property tests
   of base64 and of the digests' interfaces against each other
   (`tests/core.rs`).
 
@@ -358,3 +383,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/quic/mod.rs` -- QUIC's TLS handshake through OpenSSL 3.5's interface for third-party QUIC stacks and the header protection's mask; rust-openssl has no such layer
 - own -> `src/raw/quic/tests.rs` -- its tests
 - own -> `src/raw/secret_service.rs`
+- own -> `src/raw/thread.rs` -- OpenSSL's thread pool, which Argon2's lanes run on; rust-openssl binds `OSSL_set_max_threads` only in `openssl-sys`, as `unsafe` code

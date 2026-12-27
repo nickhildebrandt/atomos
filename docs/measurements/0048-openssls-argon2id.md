@@ -51,7 +51,11 @@ that the crates and OpenSSL derive the same key is no longer held by a test.
   crate offers only as a raw binding — `unsafe` code, which §3 allows in
   `atomos-init` alone. Not taken, and not measured: `openssl kdf` refuses
   `threads:4` for the same reason, and with one thread takes the 1.39 s the
-  vault does.
+  vault does. **Amended 2026-12-27** (roadmap M4.245): taken, and measured
+  in [measurement 0462](0462-argon2id-s-lanes-on-threads.md). Since
+  decision 0261 the binding is atomos-openssl, whose `raw` module is where
+  every OpenSSL call's `unsafe` lives, so the pool's size is one more call
+  there; the derivation computes its four lanes on four threads.
 - **No debug-build exception is needed any more.** The workspace compiled
   `argon2` and `blake2` with optimisation in debug builds
   ([measurement 0008](0008-the-vault-derivation-cost.md)); OpenSSL is
