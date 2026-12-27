@@ -5,10 +5,12 @@
 //! command given the flag later is in this table or the test fails --
 //! rehearsed where its act would be done, with nothing on standard input
 //! and no terminal, so that a passphrase or a confirmation asked for fails
-//! the run; it says what would be done, and leaves every file under its
-//! project, its administrator's key and its cache as it found them. And
-//! each rehearsed again under `--yes` at a terminal: refused there where its
-//! run asks, as the run is.
+//! the run -- each secret its run reads named by its file, as the run's
+//! would be (CLI-060), a passphrase there that opens nothing, so that a
+//! rehearsal that opened the key with it fails as well; it says what would
+//! be done, and leaves every file under its project, its administrator's
+//! key and its cache as it found them. And each rehearsed again under
+//! `--yes` at a terminal: refused there where its run asks, as the run is.
 //!
 //! What each act does, and the refusals its rehearsal shares with it, are
 //! held beside the act: `tests/register.rs`, `tests/key.rs`,
@@ -58,8 +60,9 @@ struct Rehearsal {
     /// Each phrase it says.
     says: &'static [&'static str],
     /// Whether its act, when it runs, asks for answers -- a passphrase, a
-    /// recovery key's words: under `--yes` with standard input a terminal,
-    /// where they would come from, its rehearsal refuses as its run does.
+    /// recovery key's words: under `--yes` with no file named for them,
+    /// where nobody is there to type them, its rehearsal refuses as its run
+    /// does.
     asks: bool,
 }
 
@@ -134,7 +137,19 @@ const REHEARSALS: &[Rehearsal] = &[
     },
     Rehearsal {
         command: "atomos key create",
-        arguments: &["key", "create", "recovery", "-n"],
+        // A script's: with no terminal, the words go to a file and are read
+        // back from it, as its run's would (CLI-044).
+        arguments: &[
+            "--yes",
+            "key",
+            "create",
+            "recovery",
+            "--recovery-key-output",
+            "{at}/words.txt",
+            "--recovery-key-file",
+            "{at}/words.txt",
+            "-n",
+        ],
         ready: Ready::Registered,
         acting: None,
         says: &["Recovery key would be made", "Made by ada"],
@@ -247,11 +262,16 @@ fn every_command_that_takes_dry_run_has_its_rehearsal_in_the_table() {
 /// no terminal -- every passphrase, recovery word or confirmation it asked
 /// for would end the run unanswered -- it succeeds, says what would be
 /// done, and every file under the project, the administrators' keys and
-/// the cache is as it was: written, made and taken away alike.
+/// the cache is as it was: written, made and taken away alike. The
+/// passphrase's file is named where the act opens the key, as its run's
+/// would be, and holds a phrase that opens nothing: a rehearsal that opened
+/// the key with it would fail.
 #[test]
 fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
+    let (_held, opens_nothing) = common::passphrase_file("a phrase that opens no key");
+    let opens_nothing = opens_nothing.display().to_string();
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
@@ -262,11 +282,14 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
             |name| person_s_key(at, name),
         );
         let at_text = at.display().to_string();
-        let arguments: Vec<String> = rehearsal
+        let mut arguments: Vec<String> = rehearsal
             .arguments
             .iter()
             .map(|argument| argument.replace("{at}", &at_text))
             .collect();
+        if rehearsal.asks {
+            arguments.extend(["--passphrase-file".to_owned(), opens_nothing.clone()]);
+        }
         let before = common::every_file(at);
         let (ok, said) = run_as(at, &key, &arguments, &[]);
         assert!(ok, "{arguments:?}: {said}");
@@ -287,9 +310,9 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
 ///
 /// Each rehearsal under `--yes` with standard input a terminal: one whose
 /// act asks when it runs refuses before anything else, as its run does --
-/// nobody is to be asked, so the answers would come from standard input,
-/// and that is the terminal -- and one whose act asks nothing says what it
-/// would do; neither asks anything there, and every file is as it was.
+/// nobody is to be asked, and no file is named for what would be typed --
+/// and one whose act asks nothing says what it would do; neither asks
+/// anything there, and every file is as it was.
 #[test]
 fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
     let registered = with_a_register();
@@ -318,7 +341,7 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
         let before = common::every_file(at);
         let ran = common::at_a_terminal(at, &key, &arguments);
         let said = format!("{}{}", ran.said, ran.shown);
-        let refused = says_whole(&said, "and standard input is this terminal. Pipe them in");
+        let refused = says_whole(&said, "and --yes says nobody is there to type it");
         assert!(
             ran.ok != rehearsal.asks && refused == rehearsal.asks,
             "{arguments:?}: {said}"
@@ -417,7 +440,7 @@ fn with_a_recovery_use() -> Workspace {
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper.display().to_string(),
         ],
         &[PHRASE],

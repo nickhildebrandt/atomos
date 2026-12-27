@@ -1328,9 +1328,12 @@ fn ran(
         .env("http_proxy", &arm.proxy)
         .env_remove("no_proxy")
         .env_remove("NO_PROXY");
-    // An operated project's every command, as its administrator.
+    // An operated project's every command, as its administrator: the key's
+    // passphrase read from standard input, as `--passphrase-file -` names
+    // it (CLI-026).
     if scenario.operated.is_some() {
         program = program
+            .args(["--passphrase-file", "-"])
             .env("ATOMOS_ADMIN_KEY", operator_key(arm, scenario.project))
             .input(format!("{}\n", arm.passphrase));
     }

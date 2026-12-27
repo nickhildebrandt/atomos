@@ -701,7 +701,7 @@ fn braked_first(slotted: &Slotted, at: &Path, file: &Path, braking: &Braking<'_>
                 "recovery".as_ref(),
                 "--project".as_ref(),
                 at.as_os_str(),
-                "--recovery-key-file".as_ref(),
+                "--recovery-key-output".as_ref(),
                 file.as_os_str(),
             ],
             &[PASSPHRASE],

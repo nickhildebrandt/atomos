@@ -196,7 +196,7 @@ pub(crate) fn renew(
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let held = Held::opened(asking)?;
     let read = read(project)?;
     let listed = &read.administrators;
