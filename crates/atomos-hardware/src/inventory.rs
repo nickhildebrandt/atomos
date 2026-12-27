@@ -17,6 +17,7 @@
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
 //! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial as udev spells it ([`crate::serial`]), else its kernel's name, and an `NVMe` namespace's own NGUID, EUI-64 or number beside it ([`Disk::identity`], [`Disk::namespace`]) -- and what it is: its class, sectors, write cache, zone model, error recovery control, RAID, controller, place and model ([`crate::disk`]) | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
+//! | Graphics cards | `/sys/bus/pci/devices`: each function of the display class, by its vendor and device, and its model where udev's hardware database named it ([`crate::graphics`]) | The configuration space's own identifiers, which say the card whether a driver took it or not -- an NVIDIA card has none on atomos (decision 0407) -- and the capability `graphics` where one of them is not NVIDIA's or there is none |
 //!
 //! The files are read under a root, `/` on a machine, so that a test can
 //! lay out a machine of its own; what the kernel writes in each is read by
@@ -32,11 +33,12 @@
 //! ```text
 //! memory 2147483648
 //! cores 2
-//! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+//! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot,graphics
 //! secure-boot on
 //! disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
 //! disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported not-reported no-raid namespace=1 controller=0000:00:04.0 port=pci-0000:00:04.0-nvme-1 model=Samsung\x20SSD\x20980\x20PRO\x20256GB
 //! port enp0s2
+//! graphics 0000:00:02.0 8086:a7a0
 //! ```
 
 use std::collections::BTreeSet;
@@ -112,6 +114,10 @@ pub struct Inventory {
     pub disks: Vec<Disk>,
     /// Its wired network ports, by the kernel's name for each.
     pub ports: Vec<String>,
+    /// Its graphics cards, by their PCI addresses: the capability
+    /// [`Capability::Graphics`] wherever one of them is drawn on
+    /// ([`crate::graphics::drawn_on`]).
+    pub graphics: Vec<crate::graphics::Card>,
 }
 
 /// Nothing: what a machine whose hardware was not read is known to have.
@@ -124,6 +130,7 @@ impl Default for Inventory {
             secure_boot: SecureBoot::Absent,
             disks: Vec::new(),
             ports: Vec::new(),
+            graphics: Vec::new(),
         }
     }
 }
@@ -221,6 +228,9 @@ impl Inventory {
         for port in &self.ports {
             let _ = writeln!(text, "port {port}");
         }
+        for card in &self.graphics {
+            let _ = writeln!(text, "graphics {}", card.words());
+        }
         text
     }
 
@@ -285,6 +295,10 @@ impl Inventory {
             ],
             ["Disks".to_owned(), or_none(disks)],
             ["Network ports".to_owned(), or_none(self.ports.clone())],
+            [
+                "Graphics cards".to_owned(),
+                or_none(self.graphics.iter().map(ToString::to_string).collect()),
+            ],
             ["Secure Boot".to_owned(), self.secure_boot.to_string()],
         ]
     }
@@ -299,6 +313,7 @@ impl Inventory {
     /// a requirement.
     pub fn of(root: &Path, processor: BTreeSet<Capability>) -> Result<Self, Unread> {
         let secure_boot = secure_boot(root)?;
+        let graphics = crate::graphics::cards(root)?;
         let platform = [
             (Capability::Virtualisation, root.join(KVM).exists()),
             (
@@ -308,6 +323,7 @@ impl Inventory {
             (Capability::Tpm2, tpm2(&root.join(TPMS))?),
             (Capability::Uefi, root.join(EFI).is_dir()),
             (Capability::SecureBoot, secure_boot != SecureBoot::Absent),
+            (Capability::Graphics, crate::graphics::drawn_on(&graphics)),
         ];
         let mut capabilities = processor;
         capabilities.extend(
@@ -325,6 +341,7 @@ impl Inventory {
             secure_boot,
             disks: crate::disk::disks(root)?,
             ports: ports(&root.join(INTERFACES))?,
+            graphics,
         })
     }
 }
@@ -347,9 +364,11 @@ pub enum Error {
 pub const LARGEST: usize = 256 << 10;
 
 /// The inventory `text` records: its memory, processors, capabilities and
-/// Secure Boot's state, then each disk as [`Disk::line`] writes it, and
-/// each port, in the order they were read, each line in its one way of
-/// being written.
+/// Secure Boot's state, then each disk as [`Disk::line`] writes it, each
+/// port and each graphics card, in the order they were read, each line in
+/// its one way of being written. A card is recorded by its identifiers
+/// alone, never its model; the capability `graphics` is read as the
+/// capabilities' line says it, which is what a machine is judged by.
 ///
 /// # Errors
 ///
@@ -414,24 +433,49 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         secure_boot,
         disks: Vec::new(),
         ports: Vec::new(),
+        graphics: Vec::new(),
     };
+    listed(&mut inventory, &all)?;
+    Ok(inventory)
+}
+
+/// The disks, ports and graphics cards of a record after its four lines of
+/// the machine, into `inventory`: each kind after the one before it, each
+/// line in its one way of being written.
+///
+/// # Errors
+///
+/// [`Error::Line`] for the first line that is not what is expected there.
+fn listed(inventory: &mut Inventory, all: &[Option<&str>]) -> Result<(), Error> {
+    let refused = |line, expected| Error::Line { line, expected };
     for (line, whole) in (1..).zip(all.iter().copied()).skip(4) {
         let expected = "a disk, `disk <name> <bytes> <identity> <class> <logical>/<physical> \
-                        <cache> <zones> <recovery> <raid> [<key>=<value>...]`, or a port \
-                        after them, `port <name>`";
+                        <cache> <zones> <recovery> <raid> [<key>=<value>...]`, a port after \
+                        them, `port <name>`, or a graphics card after those, `graphics \
+                        <address> <vendor>:<device>`";
         let whole = whole.ok_or(refused(line, expected))?;
-        if let Some(port) = whole.strip_prefix("port ").filter(|port| named(port)) {
+        if let Some(card) = whole
+            .strip_prefix("graphics ")
+            .and_then(crate::graphics::Card::read)
+        {
+            inventory.graphics.push(card);
+            continue;
+        }
+        if let Some(port) = whole
+            .strip_prefix("port ")
+            .filter(|port| named(port) && inventory.graphics.is_empty())
+        {
             inventory.ports.push(port.to_owned());
             continue;
         }
         let disk = whole
             .strip_prefix("disk ")
-            .filter(|_| inventory.ports.is_empty())
+            .filter(|_| inventory.ports.is_empty() && inventory.graphics.is_empty())
             .and_then(Disk::from_line)
             .ok_or(refused(line, expected))?;
         inventory.disks.push(disk);
     }
-    Ok(inventory)
+    Ok(())
 }
 
 /// Whether `name` is a name as [`escaped`] writes one: printable ASCII, no
@@ -789,6 +833,24 @@ mod tests {
         }
     }
 
+    /// A hybrid laptop's two graphics cards under `at`, and the NVIDIA
+    /// card's HDMI audio, which is no graphics card.
+    fn functions(at: &Path) {
+        for (function, class, vendor, device) in [
+            ("0000:00:02.0", "0x030000", "0x8086", "0xa7a0"),
+            ("0000:01:00.0", "0x030200", "0x10de", "0x25a2"),
+            ("0000:01:00.1", "0x040300", "0x10de", "0x2291"),
+        ] {
+            for (file, said) in [("class", class), ("vendor", vendor), ("device", device)] {
+                put(
+                    at,
+                    &format!("sys/bus/pci/devices/{function}/{file}"),
+                    format!("{said}\n"),
+                );
+            }
+        }
+    }
+
     /// A machine as QEMU's Q35 with OVMF under Secure Boot, KVM, an IOMMU, a
     /// vTPM, an `NVMe` namespace of 256 GB, two virtio disks, a removable
     /// disk, a disk on USB, two virtio cards, a bridge, a radio, a modem, a
@@ -824,6 +886,7 @@ mod tests {
         put(at, super::SECURE_BOOT[0], b"\x06\0\0\0\x01");
         put(at, super::SECURE_BOOT[1], b"\x06\0\0\0\0");
         virtio_disks(at);
+        functions(at);
         for (name, sectors, removable) in [
             ("vda", "41943040", "0"),
             ("vdb", "83886080", "0"),
@@ -908,6 +971,7 @@ mod tests {
                     Capability::Tpm2,
                     Capability::Uefi,
                     Capability::SecureBoot,
+                    Capability::Graphics,
                 ]
                 .into(),
                 secure_boot: SecureBoot::On,
@@ -930,6 +994,20 @@ mod tests {
                     "enp0s2".to_owned(),
                     "enp0s3".to_owned(),
                     "w\\xc3\\xa4n".to_owned()
+                ],
+                graphics: vec![
+                    crate::graphics::Card {
+                        address: "0000:00:02.0".to_owned(),
+                        vendor: 0x8086,
+                        device: 0xa7a0,
+                        model: None,
+                    },
+                    crate::graphics::Card {
+                        address: "0000:01:00.0".to_owned(),
+                        vendor: 0x10de,
+                        device: 0x25a2,
+                        model: None,
+                    },
                 ],
             }
         );
@@ -1075,13 +1153,14 @@ mod tests {
         assert_eq!(
             lines,
             "memory 402653184\ncores 2\ncapabilities \
-             x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\nsecure-boot on\n\
+             x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot,graphics\nsecure-boot on\n\
              disk nvme0n1 256060514304 [nvme0n1] nvme 512/512 write-back not-reported \
              not-reported no-raid controller=0000:00:04.0\n\
              disk vda 21474836480 vd-serial-1 virtual host host host host host \
              controller=0000:00:05.0\n\
              disk vdb 42949672960 [vdb] virtual host host host host host \
-             controller=0000:00:06.0\nport enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n"
+             controller=0000:00:06.0\nport enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n\
+             graphics 0000:00:02.0 8086:a7a0\ngraphics 0000:01:00.0 10de:25a2\n"
         );
         assert_eq!(super::read(&lines), Ok(read));
         let bare = Inventory::default();
@@ -1118,13 +1197,20 @@ mod tests {
                 ["Processors", "2"],
                 [
                     "Capabilities",
-                    "x86-64-v3, AES-NI, VT-x or AMD-V enabled, an IOMMU enabled, TPM 2.0, UEFI, Secure Boot"
+                    "x86-64-v3, AES-NI, VT-x or AMD-V enabled, an IOMMU enabled, TPM 2.0, UEFI, \
+                     Secure Boot, graphics atomos 1.0 draws on (a card other than NVIDIA's, or \
+                     none)"
                 ],
                 [
                     "Disks",
                     "nvme0n1 of 256.0 GB on NVMe, vda of 21.4 GB, vdb of 42.9 GB"
                 ],
                 ["Network ports", "enp0s2, enp0s3, w\\xc3\\xa4n"],
+                [
+                    "Graphics cards",
+                    "Intel's card 8086:a7a0 at 0000:00:02.0, NVIDIA's card 10de:25a2 at \
+                     0000:01:00.0"
+                ],
                 ["Secure Boot", "on"],
             ]
             .map(|[name, said]| [name.to_owned(), said.to_owned()])
@@ -1134,7 +1220,15 @@ mod tests {
             bare.iter()
                 .map(|[_, said]| said.as_str())
                 .collect::<Vec<_>>(),
-            ["0 MiB", "0", "none", "none", "none", "not in the firmware"]
+            [
+                "0 MiB",
+                "0",
+                "none",
+                "none",
+                "none",
+                "none",
+                "not in the firmware"
+            ]
         );
     }
 
@@ -1229,6 +1323,52 @@ mod tests {
             let error = crate::disk::disks(root.path()).expect_err("refused");
             assert!(error.path().ends_with(file), "{}", error.path().display());
         }
+    }
+
+    /// Verifies: REQ-PLANE-30. Technique: partition, syntax. Oracle: specification.
+    #[test]
+    fn a_record_s_graphics_cards_come_last_by_their_identifiers() {
+        let refused = |text: &str| match super::read(text) {
+            Err(super::Error::Line { line, .. }) => line,
+            Ok(read) => panic!("{text:?} read as {read:?}"),
+        };
+        let good = "memory 1\ncores 1\ncapabilities aes,graphics\nsecure-boot absent\ndisk sda 2 \
+                    sda hdd 512/512 write-back not-reported not-reported no-raid\nport eno1\n";
+        // Graphics cards after the ports, by their identifiers alone.
+        let beside = "graphics 0000:01:00.0 10de:2520\ngraphics 0000:02:00.0 1a03:2000\n";
+        let read = super::read(&format!("{good}{beside}")).expect("read");
+        assert_eq!(
+            read.graphics
+                .iter()
+                .map(crate::graphics::Card::words)
+                .collect::<Vec<_>>(),
+            ["0000:01:00.0 10de:2520", "0000:02:00.0 1a03:2000"]
+        );
+        assert!(read.graphics.iter().all(|card| card.model.is_none()));
+        assert_eq!(read.lines(), format!("{good}{beside}"));
+        // The capability is read as its line says it, which the machine is
+        // judged by.
+        let nvidia = format!(
+            "{}graphics 0000:01:00.0 10de:2520\n",
+            good.replace("aes,graphics", "aes")
+        );
+        let read = super::read(&nvidia).expect("read");
+        assert!(!read.capabilities.contains(&Capability::Graphics));
+        assert_eq!(read.lines(), nvidia);
+        assert_eq!(
+            refused(&format!(
+                "{good}graphics 0000:00:02.0 8086:a7a0\nport eno2\n"
+            )),
+            8
+        );
+        assert_eq!(
+            refused(&format!(
+                "{good}graphics 0000:00:02.0 8086:a7a0\ndisk sdb 2 sdb hdd 512/512 write-back \
+                 not-reported not-reported no-raid\n"
+            )),
+            8
+        );
+        assert_eq!(refused(&format!("{good}graphics 0000:00:02.0 8086\n")), 7);
     }
 
     #[test]
@@ -1362,7 +1502,12 @@ mod tests {
                 .contains(&Capability::MicroarchitectureLevel),
             "{read:?}"
         );
-        assert_eq!(super::read(&read.lines()), Ok(read));
+        // A record carries a card's identifiers, never its model.
+        let mut recorded = read.clone();
+        for card in &mut recorded.graphics {
+            card.model = None;
+        }
+        assert_eq!(super::read(&read.lines()), Ok(recorded));
     }
 
     /// The fuzz target's seeds are read, each by the reader its first byte

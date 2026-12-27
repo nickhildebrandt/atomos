@@ -155,6 +155,10 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
                     atomos_hardware::capability::Capability::Tpm2,
                     atomos_hardware::capability::Capability::Uefi,
                     atomos_hardware::capability::Capability::SecureBoot,
+                    // No graphics card in PCI: a session would draw in
+                    // software on the firmware's framebuffer (decision
+                    // 0407).
+                    atomos_hardware::capability::Capability::Graphics,
                 ])
                 .collect(),
             secure_boot: atomos_hardware::sysfs::SecureBoot::On,
@@ -165,6 +169,7 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
                 .expect("a plain disk's line")
             ],
             ports: vec!["enp0s2".to_owned()],
+            graphics: Vec::new(),
         }
     );
     // Half a gibibyte, short of what any version of the tests needs:

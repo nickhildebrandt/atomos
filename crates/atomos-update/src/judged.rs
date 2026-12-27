@@ -47,11 +47,13 @@
 //!   version needs at its minimum ([`atomos_hardware::judged::judged`],
 //!   decision 0099, amended 2026-12-23): a version that asks more than the
 //!   machine has is refused before anything is written, and the version
-//!   that runs stays; a machine whose hardware was not read is held to
-//!   nothing it has. Below the recommended level alone it is written, and
-//!   each shortfall said as a warning -- one the configuration acknowledged
-//!   when the machine was installed, or one a newer version raised since,
-//!   which nobody did.
+//!   that runs stays, the refusal naming the graphics cards the record
+//!   lists where it lacks graphics atomos draws on (decision 0407); a
+//!   machine whose hardware was not read is held to nothing it has
+//!   ([`atomos_hardware::judged::judged_level`]). Below the recommended
+//!   level alone it is written, and each shortfall said as a warning -- one
+//!   the configuration acknowledged when the machine was installed, or one
+//!   a newer version raised since, which nobody did.
 //!
 //! What it does not check yet, and where each goes (decision 0067): the
 //! machine key's scope (M18.30) and the revocation list a Management Server
@@ -275,14 +277,15 @@ pub fn judged(
         return Ok(Verdict::Running);
     }
     let newer = || {
-        let hardware = atomos_hardware::judged::judged_level(
-            &manifest.requirements,
-            &running
-                .hardware
-                .map_or_else(atomos_hardware::requirements::Level::default, |read| {
-                    read.level()
-                }),
-        );
+        // The machine as it was read, its graphics cards with it, so that
+        // a refusal names them (decision 0407); nothing where it was not.
+        let hardware = match running.hardware {
+            Some(read) => atomos_hardware::judged::judged(&manifest.requirements, read),
+            None => atomos_hardware::judged::judged_level(
+                &manifest.requirements,
+                &atomos_hardware::requirements::Level::default(),
+            ),
+        };
         if hardware.refuses() {
             return Err(Refusal::Hardware {
                 version: manifest.version.clone(),
@@ -346,6 +349,7 @@ mod tests {
         secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
         disks: Vec::new(),
         ports: Vec::new(),
+        graphics: Vec::new(),
     };
 
     /// The day of the minimum version the TPM holds: the version that runs,
@@ -782,6 +786,54 @@ mod tests {
             ),
             Ok(Verdict::Running)
         ));
+    }
+
+    /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_version_drawn_on_a_screen_is_refused_a_machine_of_nvidia_s_cards_naming_them() {
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let drawn = Manifest {
+            requirements: Requirements::new(
+                &Level {
+                    capabilities: [atomos_hardware::capability::Capability::Graphics].into(),
+                    ..Level::default()
+                },
+                &Level::default(),
+            ),
+            ..manifest("20261213T1200Z")
+        };
+        // The machine as its record says it: NVIDIA's card alone, which a
+        // record lists by its identifiers.
+        let recorded = atomos_hardware::inventory::read(
+            "memory 2147483648\ncores 2\ncapabilities none\nsecure-boot absent\ngraphics \
+             0000:01:00.0 10de:2520\n",
+        )
+        .expect("a record");
+        let refused = super::judged(
+            &signed(&drawn, &key),
+            &Ed25519 {
+                administrators: &list,
+            },
+            (
+                &settings(),
+                Running {
+                    version: "20261201T0800Z",
+                    root_hash: &RUNNING_ROOT,
+                    floor: Some(FLOOR.parse().expect("a day")),
+                    hardware: Some(&recorded),
+                },
+            ),
+            today(),
+        )
+        .expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the manifest brings 20261213T1200Z, which needs more than this machine has -- This \
+             computer has only an NVIDIA graphics card (10de:2520). atomos 1.0 does not support \
+             NVIDIA cards, so it cannot show a desktop or a kiosk here. -- so it would not run \
+             here: the version that runs stays, and nothing is written"
+        );
     }
 
     #[test]
