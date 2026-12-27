@@ -73,8 +73,11 @@ pub enum Malformed {
 
 /// A recipe's name, and so a name another recipe or the watch refers to it
 /// by: lower-case letters, digits and single hyphens, beginning with a
-/// letter, at most 64 characters -- the grammar of atomos's names
-/// (`docs/schema/rules.md`, N2).
+/// letter, at most 64 characters -- kebab-case, as atomos writes its
+/// identifiers. It is not the project's name rule
+/// (`atomos_dns::name::is_name`), whose bound of one DNS label is there
+/// because a name the operator gives may become a host's, where a recipe
+/// names an upstream release and never a host.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Name(String);
