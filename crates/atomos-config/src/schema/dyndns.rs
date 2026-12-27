@@ -90,16 +90,13 @@ pub fn url_at(url: &str) -> Option<(String, u16, String)> {
     Some((host, port, path))
 }
 
-/// DNS over TLS's port (RFC 7858 section 3.1), where `rfc2136`'s zone's
-/// primary is asked when the block names no other: an update goes over TLS
-/// alone, its server proved by the name the block gives it.
-pub const PRIMARY_PORT: u16 = 853;
-
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
-/// case, and its port, [`PRIMARY_PORT`] where it names none.
+/// case, and its port -- where it names none, DNS over TLS's
+/// ([`atomos_dns::TLS_PORT`], RFC 7858 section 3.1): an update goes over
+/// TLS alone, its server proved by the name the block gives it.
 #[must_use]
 pub fn primary_at(server: &str) -> Option<(String, u16)> {
-    host_and_port(server, PRIMARY_PORT)
+    host_and_port(server, atomos_dns::TLS_PORT)
 }
 
 /// A host and a port after a colon, `default` where there is none.
