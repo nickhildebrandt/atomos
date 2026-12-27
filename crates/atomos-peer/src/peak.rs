@@ -334,6 +334,9 @@ mod tests {
             "x.service held at most 12 bytes[   24.0354] a record",
             "x.service held at most 12 bytes[   .035416] a record",
             "x.service held at most 12 bytes[   24.035416 a record",
+            "x.service held at most 12 bytes[   24] a record",
+            "x.service held at most 12 bytes[   2x.035416] a record",
+            "x.service held at most 12 bytes[   24.03541] a record",
             "x.service: Consumed 1.045s CPU time, 2.4M memory peak.",
         ] {
             assert_eq!(Peak::said_in(line), None, "{line:?}");
