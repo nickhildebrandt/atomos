@@ -12,14 +12,14 @@
 //! (the bus and the relay are one test process), and the two streams in
 //! hexadecimal, 64 digits a line, `>` the client's and `<` the bus's.
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use atomos_bus::broker::{Broker, Credentials, Limits, Monitoring, Options, Ownership, Unlisted};
+use atomos_bus::broker::{Broker, Credentials, Limits, Monitoring, Options, Scope};
+use atomos_bus::policy::Policy;
 
 use super::bus::GUID;
 
@@ -77,10 +77,7 @@ impl Transcript {
             guid: GUID,
             machine_id: None,
             monitoring: Monitoring::Refused,
-            ownership: Ownership {
-                unlisted: Unlisted::Permitted,
-                grants: BTreeMap::new(),
-            },
+            policy: Policy::of(Scope::Session),
             limits: Limits::default(),
             activatable: std::collections::BTreeSet::new(),
             own_uid: self.uid,
@@ -95,7 +92,7 @@ impl Transcript {
         let peer = broker
             .connect(Credentials {
                 uid: self.uid,
-                gids: Vec::new(),
+                gids: atomos_bus::policy::Groups::default(),
                 pid: Some(self.pid),
                 pidfd: None,
             })

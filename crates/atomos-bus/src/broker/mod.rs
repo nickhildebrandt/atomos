@@ -37,7 +37,6 @@ mod driver;
 mod ledger;
 mod outbox;
 mod peer;
-mod policy;
 mod principal;
 mod scope;
 
@@ -56,6 +55,7 @@ use atomos_syscall::net::MAX_DESCRIPTORS;
 use crate::identity::{Identity, Unidentified};
 use crate::matches::Rules;
 use crate::names::{Change, Registry};
+use crate::policy::{Decision, Groups, Principal as PolicyPrincipal};
 use crate::replies::Pending;
 use activation::{Activations, Waiting};
 use ledger::{Held, Ledger};
@@ -68,7 +68,6 @@ pub use budget::{LONGEST_MATCH_RULE, Limits, Usage};
 pub use ledger::CONNECTION_DESCRIPTORS;
 pub use outbox::{Chunk, FRAME_COST, Outbox};
 pub use peer::{Ending, Unadmitted, Violation};
-pub use policy::{Ownership, Unlisted};
 pub use scope::{Instance, Monitoring, Options, Scope};
 
 /// The bus's own name, and the sender of what it says.
@@ -142,8 +141,8 @@ impl PeerId {
 pub struct Credentials {
     /// Its user (`SO_PEERCRED`).
     pub uid: u32,
-    /// Its groups (`SO_PEERGROUPS`).
-    pub gids: Vec<u32>,
+    /// Its groups (`SO_PEERGROUPS`, and its effective group), in order.
+    pub gids: Groups,
     /// Its process, where the bus's PID namespace sees it.
     pub pid: Option<u32>,
     /// Its process's descriptor (`SO_PEERPIDFD`), which names the process
@@ -342,16 +341,16 @@ impl Broker {
             .map(|connection| &connection.credentials)
     }
 
-    /// The bus's policy -- who may monitor it, who may own which name,
-    /// each connection's budget and the names it may start -- as
-    /// `options`, compiled again, say; its
-    /// GUID, the machine's ID and its own user and process stay what they
-    /// are. Every `ReloadConfig` waiting for it is answered: what a call
-    /// meets from now on is the new policy. A name owned, a monitor or a
-    /// rule is kept, as `dbus-daemon` keeps them over a reload.
+    /// The bus's policy -- who may monitor it, who may own which name and
+    /// send and receive which message, each connection's budget and the
+    /// names it may start -- as `options`, compiled again, say; its GUID,
+    /// the machine's ID and its own user and process stay what they are.
+    /// Every `ReloadConfig` waiting for it is answered: what a call meets
+    /// from now on is the new policy. A name owned, a monitor or a rule is
+    /// kept, as `dbus-daemon` keeps them over a reload.
     pub fn configure(&mut self, options: Options) {
         self.options.monitoring = options.monitoring;
-        self.options.ownership = options.ownership;
+        self.options.policy = options.policy;
         self.options.limits = options.limits;
         // A name no longer activatable whose start is under way keeps what
         // waits for it until its start ends: whoever started it says so.
@@ -359,6 +358,26 @@ impl Broker {
         for (peer, reply) in std::mem::take(&mut self.reloads) {
             if let Some(reply) = reply {
                 self.send(peer, Ok(reply));
+            }
+        }
+        self.settle();
+    }
+
+    /// The bus's policy could not be compiled again, for `why`: the bus
+    /// keeps the one it has, and every `ReloadConfig` waiting for it is
+    /// refused (`org.freedesktop.DBus.Error.Failed`) with why, as
+    /// `dbus-daemon` refuses a reload of a configuration it cannot read.
+    pub fn unconfigured(&mut self, why: &str) {
+        for (peer, reply) in std::mem::take(&mut self.reloads) {
+            if let Some(reply) = reply
+                && let Some(serial) = reply.reply_serial()
+            {
+                self.refuse_to(
+                    peer,
+                    serial,
+                    "org.freedesktop.DBus.Error.Failed",
+                    &format!("the bus keeps the policy it has: {why}"),
+                );
             }
         }
         self.settle();
@@ -633,16 +652,118 @@ impl Broker {
         match message.destination().map(ToString::to_string) {
             Some(destination) if destination == BUS_NAME => {
                 self.watched(&message, &charge);
-                self.driver(sender, &message);
+                if self.sent_to_the_bus(peer, &message) {
+                    self.driver(sender, &message);
+                }
             }
+            // A call without a destination is the bus's to answer, and is
+            // judged as a call to it.
             None if message.kind() == Kind::MethodCall => {
                 self.watched(&message, &charge);
-                self.peer_interface(peer, &message);
+                if self.sent_to_the_bus(peer, &message) {
+                    self.peer_interface(peer, &message);
+                }
             }
             None if message.kind() == Kind::Signal => self.broadcast(&charge, peer, message),
             // A reply to nobody answers no call.
             None => self.watched(&message, &charge),
             Some(destination) => self.unicast(sender, &destination, message),
+        }
+        Ok(())
+    }
+
+    /// Whether `peer` may send `message`, a method call, to the bus itself
+    /// by its policy ([`crate::policy`]); one it may not is refused
+    /// `AccessDenied`.
+    fn sent_to_the_bus(&mut self, peer: PeerId, message: &Message) -> bool {
+        // A connection's `Hello` is no rule's to judge: before it the
+        // connection has no name, and `dbus-daemon` judges nothing it sends
+        // until it has one.
+        let welcoming = self
+            .peers
+            .get(&peer)
+            .is_some_and(|connection| matches!(connection.state, State::Welcoming));
+        if message.kind() != Kind::MethodCall || welcoming {
+            return true;
+        }
+        let Err(refused) = self.judged(Some(peer), None, message) else {
+            return true;
+        };
+        self.refuse(peer, message, ACCESS_DENIED, &atomos_error::said(&refused));
+        false
+    }
+
+    /// Whether `message` may go from `sender` -- `None` for the bus
+    /// itself, whose own messages no rule of sending judges -- to
+    /// `recipient` -- `None` for the bus itself, which receives what it is
+    /// sent ([`Broker::judged_between`]; an owner to be started, which has
+    /// no rules of receiving yet, is [`End::started`]).
+    fn judged(
+        &self,
+        sender: Option<PeerId>,
+        recipient: Option<PeerId>,
+        message: &Message,
+    ) -> Result<(), Error> {
+        self.judged_between(&self.end_of(sender), &self.end_of(recipient), message)
+    }
+
+    /// The connection `peer` -- `None` for the bus itself -- as one end of
+    /// a message the policy judges: what it holds, and who it is. Made
+    /// once for a broadcast's sender, and once for each recipient.
+    fn end_of(&self, peer: Option<PeerId>) -> End<'_> {
+        let names = peer.map_or_else(|| vec![BUS_NAME], |peer| self.names.held(peer).collect());
+        let who = peer
+            .and_then(|peer| self.peers.get(&peer))
+            .map(|connection| {
+                (
+                    connection.unique.as_str(),
+                    PolicyPrincipal {
+                        uid: connection.credentials.uid,
+                        groups: &connection.credentials.gids,
+                    },
+                )
+            });
+        End { peer, names, who }
+    }
+
+    /// Whether `message` may go from `sender` to `recipient`: the sender's
+    /// rules of sending, then the recipient's of receiving
+    /// ([`crate::policy`]); the refusal's text where either denies it,
+    /// naming the connection, its principal, the message and the rule.
+    fn judged_between(
+        &self,
+        sender: &End<'_>,
+        recipient: &End<'_>,
+        message: &Message,
+    ) -> Result<(), Error> {
+        let policy = &self.options.policy;
+        if let Some(peer) = sender.peer {
+            let (unique, principal) = sender.judged_as(peer)?;
+            let decision = policy.send(principal, message, &recipient.names);
+            if !decision.allows() {
+                return Err(Error::denied(
+                    unique,
+                    principal,
+                    "send",
+                    message,
+                    &format!("to {}", recipient.party()),
+                    decision,
+                ));
+            }
+        }
+        if let Some(peer) = recipient.peer {
+            let (unique, principal) = recipient.judged_as(peer)?;
+            let decision = policy.receive(principal, message, &sender.names);
+            if !decision.allows() {
+                return Err(Error::denied(
+                    unique,
+                    principal,
+                    "receive",
+                    message,
+                    &format!("from {}", sender.party()),
+                    decision,
+                ));
+            }
         }
         Ok(())
     }
@@ -669,6 +790,40 @@ impl Broker {
         };
         let cost = Cost::of(bytes.len(), message.fds().len());
         if self.starts(destination, &message) {
+            // The policy is asked before the name is asked to be started,
+            // so that a sender it denies starts nothing: the activatable
+            // name stands for its owner to be, which will hold that name
+            // and no other. So `dbus-daemon` asks it: `bus_dispatch`
+            // (bus/dispatch.c) hands a message to a name nobody owns to
+            // `bus_activation_activate_service` (bus/activation.c), which
+            // calls `bus_context_check_security_policy` (bus/bus.c) with no
+            // recipient before it starts anything, and
+            // `bus_client_policy_check_can_send` (bus/policy.c) meets a
+            // `send_destination` with the message's destination where
+            // there is no recipient yet. Rules of receiving wait for the
+            // owner: the message is judged whole once it is handed to it
+            // (`Broker::activated`, then `Broker::route`). `dbus-broker`
+            // asks nothing before: `driver_forward_unicast`
+            // (src/bus/driver.c) queues the message by
+            // `activation_queue_message` (src/bus/activation.c), which asks
+            // the start at once, and judges it by the sender's policy only
+            // when the name is owned (`peer_queue_unicast` in
+            // `driver_name_activated`) -- a denied sender would start the
+            // unit.
+            let judged = if matches!(message.kind(), Kind::MethodCall | Kind::Signal) {
+                self.judged_between(
+                    &self.end_of(Some(peer)),
+                    &End::started(destination),
+                    &message,
+                )
+            } else {
+                Ok(())
+            };
+            if let Err(refused) = judged {
+                self.watched(&message, sender);
+                self.refuse(peer, &message, ACCESS_DENIED, &atomos_error::said(&refused));
+                return;
+            }
             self.await_activation(principal, destination, message, cost);
             return;
         }
@@ -694,7 +849,7 @@ impl Broker {
             }
             Err((name, text)) => {
                 self.watched(&message, sender);
-                self.refuse(peer, &message, name, text);
+                self.refuse(peer, &message, name, &text);
             }
         }
     }
@@ -711,17 +866,20 @@ impl Broker {
         destination: &str,
         message: &Message,
         cost: Cost,
-    ) -> Result<PeerId, (&'static str, &'static str)> {
+    ) -> Result<PeerId, (&'static str, String)> {
+        let refused = |(name, text): (&'static str, &str)| (name, text.to_owned());
         let callee = if destination.starts_with(':') {
             PeerId::of(destination)
                 .filter(|id| self.peers.get(id).is_some_and(Peer::is_registered))
-                .ok_or((
-                    "org.freedesktop.DBus.Error.NameHasNoOwner",
-                    "the destination is not connected",
-                ))?
+                .ok_or_else(|| {
+                    refused((
+                        "org.freedesktop.DBus.Error.NameHasNoOwner",
+                        "the destination is not connected",
+                    ))
+                })?
         } else {
-            self.names.owner(destination).ok_or(
-                if message.flags().contains(Flags::NO_AUTO_START) {
+            self.names.owner(destination).ok_or_else(|| {
+                refused(if message.flags().contains(Flags::NO_AUTO_START) {
                     (
                         "org.freedesktop.DBus.Error.NameHasNoOwner",
                         "the name has no owner, and the message asks that none be started",
@@ -731,19 +889,26 @@ impl Broker {
                         SERVICE_UNKNOWN,
                         "the name has no owner and is not activatable",
                     )
-                },
-            )?
+                })
+            })?
         };
+        // A call or a signal is judged by the policy before it costs
+        // anything; a reply goes where its call waits for it, which the
+        // bus judges itself (`Broker::expected`).
+        if matches!(message.kind(), Kind::MethodCall | Kind::Signal) {
+            self.judged(Some(peer), Some(callee), message)
+                .map_err(|refused| (ACCESS_DENIED, atomos_error::said(&refused)))?;
+        }
         if message.unix_fds() > 0
             && !self
                 .peers
                 .get(&callee)
                 .is_some_and(|callee| callee.unix_fds)
         {
-            return Err((
+            return Err(refused((
                 "org.freedesktop.DBus.Error.NotSupported",
                 "the destination does not take descriptors",
-            ));
+            )));
         }
         // A call or a signal beyond the sender's share of the callee's
         // outbox is the sender's to be told of; a reply is the caller's
@@ -754,9 +919,10 @@ impl Broker {
                 .get(&callee)
                 .is_some_and(|callee| callee.outbox.takes(cost, sender, &self.options.limits))
         {
-            return Err(FULL);
+            return Err(refused(FULL));
         }
-        self.expected(peer, callee, message).map_or(Ok(callee), Err)
+        self.expected(peer, callee, message)
+            .map_or(Ok(callee), |refusal| Err(refused(refusal)))
     }
 
     /// What of `message` from `peer` to `callee` the waiting replies
@@ -786,13 +952,23 @@ impl Broker {
     }
 
     /// A signal from `peer` to every connection with a rule that matches
-    /// it and room for it in `peer`'s share of its outbox: there being
-    /// nobody to tell, a recipient beyond it is not sent it.
+    /// it, that the policy lets it go to ([`Broker::judged`]: the sender's
+    /// rules and each recipient's, so that a match rule never widens what
+    /// a connection receives), and with room for it in `peer`'s share of
+    /// its outbox: there being nobody to tell, a recipient beyond it is not
+    /// sent it -- nor a recipient the policy keeps it from, as
+    /// `dbus-daemon` passes it over unsaid: a broadcast's every denied
+    /// recipient said would flood the journal.
     fn broadcast(&mut self, charge: &Charge, peer: PeerId, mut message: Message) {
         let sender = peer.unique_name();
         let mut senders: Vec<&str> = vec![&sender];
         senders.extend(self.names.owned_by(peer));
-        let recipients = self.rules.recipients(&message, &senders);
+        let mut recipients = self.rules.recipients(&message, &senders);
+        let from = self.end_of(Some(peer));
+        recipients.retain(|recipient| {
+            self.judged_between(&from, &self.end_of(Some(*recipient)), &message)
+                .is_ok()
+        });
         // A signal too long to be written with its sender goes to nobody:
         // nobody waits for it.
         let Some(frame) = self.forwarded(peer, &mut message) else {
@@ -889,12 +1065,20 @@ impl Broker {
 
     /// The bus's own refusal of `peer`'s `message`, the error `name` saying
     /// `text`: answered ([`Broker::answer_refused`]), and recorded where the
-    /// bus denied it.
+    /// bus denied it. A signal to one connection that the policy denies is
+    /// answered too, as `dbus-daemon` answers it (measured on 1.16.6 by the
+    /// differential tests).
     fn refuse(&mut self, peer: PeerId, message: &Message, name: &str, text: &str) {
-        if name == ACCESS_DENIED {
+        let denied = name == ACCESS_DENIED;
+        if denied {
             self.refusals.push((peer, text.to_owned()));
         }
-        self.answer_refused(peer, message, name, text);
+        if denied && message.kind() == Kind::Signal {
+            let serial = message.serial().unwrap_or(NonZeroU32::MIN);
+            self.refuse_to(peer, serial, name, text);
+        } else {
+            self.answer_refused(peer, message, name, text);
+        }
     }
 
     /// The error `name` saying `text`, from the bus, to `peer` for its
@@ -936,10 +1120,22 @@ impl Broker {
             })
             .and_then(|signal| signal.with_body(body));
         if let Some(peer) = peer {
-            return self.send(peer, made);
+            // Held to the recipient's rules of receiving as every signal
+            // is, and dropped where they deny it, as `dbus-daemon` drops
+            // its own.
+            let signal = made.ok()?;
+            if self.judged(None, Some(peer), &signal).is_err() {
+                return Some(());
+            }
+            return self.send(peer, Ok(signal));
         }
         let mut signal = made.and_then(|signal| signal.with_sender(BUS_NAME)).ok()?;
-        let recipients = self.rules.recipients(&signal, &[BUS_NAME]);
+        let mut recipients = self.rules.recipients(&signal, &[BUS_NAME]);
+        let from = self.end_of(None);
+        recipients.retain(|recipient| {
+            self.judged_between(&from, &self.end_of(Some(*recipient)), &signal)
+                .is_ok()
+        });
         let serial = self.next_serial();
         let frame = Self::frame(&mut signal, serial)?;
         self.watch(&signal, &frame, &Charge::Bus);
@@ -1139,6 +1335,98 @@ pub(crate) const SERVICE_UNKNOWN: &str = "org.freedesktop.DBus.Error.ServiceUnkn
 /// The error what waited for a name's start is refused by where its start
 /// failed for a reason no error of systemd's names.
 pub(crate) const SPAWN_FAILED: &str = "org.freedesktop.DBus.Error.Spawn.Failed";
+
+/// One end of a message the policy judges ([`Broker::end_of`]).
+struct End<'a> {
+    /// The connection; `None` for the bus itself, and for the owner an
+    /// activatable name's start is to bring ([`End::started`]).
+    peer: Option<PeerId>,
+    /// The names it owns or waits for: `org.freedesktop.DBus` for the bus,
+    /// the name to be started for its owner to be.
+    names: Vec<&'a str>,
+    /// Its unique name and its principal; `None` for the bus, for the
+    /// owner to be, and for a connection the bus does not hold.
+    who: Option<(&'a str, PolicyPrincipal<'a>)>,
+}
+
+impl<'a> End<'a> {
+    /// The owner the start of the activatable `name` is to bring, as the
+    /// recipient of a message that waits for it: it will hold `name` and
+    /// no other, and has no rules of receiving yet (`dbus-daemon`'s
+    /// recipient `NULL` with an activation entry,
+    /// `bus_context_check_security_policy` in bus/bus.c).
+    fn started(name: &'a str) -> Self {
+        Self {
+            peer: None,
+            names: vec![name],
+            who: None,
+        }
+    }
+
+    /// Its unique name and its principal, `peer`'s: a connection the bus
+    /// does not hold is judged by no rule, and so refused, never let
+    /// through.
+    fn judged_as(&self, peer: PeerId) -> Result<(&'a str, PolicyPrincipal<'a>), Error> {
+        self.who.ok_or_else(|| Error::Unknown(peer.unique_name()))
+    }
+
+    /// How a refusal names it: its unique name and the names it holds; the
+    /// bus by its name, and an owner to be by the name it is to own.
+    fn party(&self) -> String {
+        match self.peer {
+            Some(peer) if !self.names.is_empty() => {
+                format!("{} ({})", peer.unique_name(), self.names.join(", "))
+            }
+            Some(peer) => peer.unique_name(),
+            None if self.names == [BUS_NAME] => BUS_NAME.to_owned(),
+            None => format!("{}, to be started", self.names.join(", ")),
+        }
+    }
+}
+
+/// Why the bus's policy refuses a message ([`crate::policy`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum Error {
+    /// A connection's principal may not send it, or may not receive it:
+    /// the connection, its principal, the act, the message, and the rule
+    /// that denied it or that none allowed it, said whole.
+    #[error("{0}")]
+    Denied(String),
+    /// A connection the bus does not hold, which no rule can judge.
+    #[error("the connection {0} is none the bus holds")]
+    Unknown(String),
+}
+
+impl Error {
+    /// The refusal of `message` that `decision` denies the connection
+    /// `unique` of `principal`, which would `act` it to or from `party`.
+    fn denied(
+        unique: &str,
+        principal: PolicyPrincipal<'_>,
+        act: &str,
+        message: &Message,
+        party: &str,
+        decision: Decision<'_>,
+    ) -> Self {
+        // A call and a signal, the two judged, each have a member.
+        let interface = message
+            .interface()
+            .map_or_else(String::new, |interface| format!("{interface}."));
+        let member = message
+            .member()
+            .map_or_else(String::new, ToString::to_string);
+        let what = format!("{} {interface}{member}", message.kind().word());
+        let by = if decision.rule.is_some() {
+            format!("by {decision}")
+        } else {
+            "as no rule allows it".to_owned()
+        };
+        Self::Denied(format!(
+            "the connection {unique} of {principal} may not {act} the {what} {party}: the bus's \
+             policy denies it, {by}"
+        ))
+    }
+}
 
 /// What a call of a serial that waits for its reply already is answered
 /// with. A reply no call waits for is dropped: a reply is answered by

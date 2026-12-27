@@ -1,6 +1,7 @@
 # 0240 -- The broker's name ownership and each connection's budget
 
-**Date:** 2026-12-21 · **Status:** proposed · **Paragraphs:** §3, §5, §12
+**Date:** 2026-12-21, amended 2026-12-26 (name ownership by the compiled
+policy, below) · **Status:** proposed · **Paragraphs:** §3, §5, §12
 ("Everything has a rate limit") · **Amends:** [decision
 0228](0228-the-d-bus-broker-s-core.md) · [measurement
 0171](../measurements/0171-the-broker-s-budgets-measured.md) · roadmap
@@ -73,6 +74,39 @@ to the users that may own it. A name not listed follows `Unlisted`:
   and a unit's identity come with the launcher's compiler (M22.37) when a
   policy needs them. The model is built to take them: a grant's set of
   users becomes a set of principals.
+
+### Amended 2026-12-26: ownership by the compiled policy (M22.37 part 2)
+
+The launcher's compiler is built (block buslauncher2, [decision
+0228](0228-the-d-bus-broker-s-core.md)'s amendment "The policy"), and
+`Ownership` and `Unlisted` are gone. A name is owned by the compiled
+policy's `own` and `own_prefix` rules, with `dbus-daemon`'s semantics:
+the default context, then the connection's groups, then its user, and the
+last rule that matches decides. The system bus's defaults deny `own="*"`,
+and a session bus's allow it. This changes three points of the decision
+above:
+
+- **Groups and prefixes come now.** The host's files that the compiler
+  must read hold them beside the users. The grant's set of users became
+  principals, as the decision foresaw.
+- **A name a file lists is, for now, its users' alone only on the bus
+  whose files list it.** The policy of one bus is that bus's files: a
+  session bus allows every name unless a session file denies it. That is
+  the price of `dbus-daemon`'s semantics, which the differential tests hold
+  the broker to (the coordinator's ruling on the review of buslauncher2,
+  finding 2, option a: the per-bus semantics hold). The decision's
+  invariant is not dropped: that a name the policy grants is its users'
+  alone on every bus, a person's session bus included, is owed, as
+  REQ-PERM-275 ("not met until M22.37"), and comes with part 3
+  (06-buslauncher), which binds a name to the units that declare it with
+  their identity. REQ-PERM-110 says what holds until then.
+- **`AccessDenied`** names the connection, its user and groups, the name,
+  and the rule that decided it with its file and line, or "no rule allows
+  it".
+
+The superuser is still no exception, a queue request is still held to the
+policy, and `ReleaseName` is still never refused. `tests/ownership.rs`
+became `tests/policy.rs`.
 
 ### Each connection's budget
 
@@ -533,7 +567,8 @@ budget uses too):
 
 ## What checks it
 
-- **`tests/ownership.rs`:**
+- **`tests/ownership.rs`** (since 2026-12-26 `tests/policy.rs`, by the
+  compiled policy):
   - the system bus refuses every name its policy does not give, the
     superuser included;
   - a listed name is refused to other users, queue requests included;

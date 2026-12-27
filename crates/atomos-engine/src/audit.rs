@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Sixteen rules
+//! ## Seventeen rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -157,6 +157,18 @@
 //! than starting it; and a person's bus's file names a unit a person's
 //! instance can be made of (`atomos_peer::unit::person_instance`, for the
 //! longest user ID). One check, for both buses' directories.
+//!
+//! **A bus's policy that does not compile** (roadmap M22.37). The system
+//! bus and every session bus read their policy -- who may own a name, send
+//! and receive -- from D-Bus's XML files under `/usr/share/dbus-1` and
+//! `/etc/dbus-1`, which atomos's own bus compiles as it starts -- its
+//! launcher, before the broker -- and where one file does not compile, the
+//! bus does not start: `at_console`, an include out of the policy's
+//! directories, a file that does not read. One compiler at two moments:
+//! the build runs the same one over the image's own files -- never the
+//! build machine's -- with the image's own accounts, so a file a package
+//! or a module ships that the bus would refuse is refused here first, the
+//! file, its line and why named.
 //!
 //! **A part of sshd's configuration atomos did not write** (the
 //! coordinator's ruling, 2026-12-24, on the block rsaout). The `ssh` module
@@ -561,6 +573,21 @@ pub enum Carries {
         /// The first service file past them, in the order of their names.
         path: String,
     },
+
+    /// A bus's policy files that do not compile.
+    #[error(
+        "the finished image's {bus} bus policy does not compile -- {why} -- and atomos's bus \
+         compiles the same files by the same compiler as it starts, so the bus would not start \
+         on any machine built from this configuration (roadmap M22.37). Change the file, or \
+         leave out the module or the package that ships it"
+    )]
+    BusPolicy {
+        /// The bus: `system` or `session`.
+        bus: &'static str,
+        /// Why, as the compiler says it whole: the file, its line and
+        /// column where it has them, and the reason.
+        why: String,
+    },
 }
 
 /// Look through the finished tree for what must not be in it.
@@ -624,6 +651,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     no_file_raises_a_privilege(image)?;
     every_owner_is_defined(image)?;
     every_bus_service_is_systemd_s(image)?;
+    every_bus_policy_compiles(image)?;
     no_unit_in_a_packaged_ones_place(image)?;
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)?;
@@ -845,6 +873,66 @@ fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
             path: format!("/{past}"),
         }),
         None => Ok(()),
+    }
+}
+
+/// The rule of a bus's policy, alone: the policy files of the system bus,
+/// then of the session bus, as `image` holds them -- read where the bus
+/// reads them, through every link -- compile with the accounts of the
+/// image's own `/etc/passwd` and `/etc/group`, by the compiler atomos's
+/// bus runs as it starts (roadmap M22.37). What [`fit_to_ship`] asks of
+/// the finished image.
+///
+/// Verifies: M22.37, class C: the build refuses to make an image whose
+/// bus would not start for its policy, so no image that ships has one.
+///
+/// # Errors
+///
+/// [`Carries::BusPolicy`], naming the bus and saying the compiler's
+/// refusal whole: the first file that does not compile, the place and why.
+pub fn every_bus_policy_compiles(image: &Rootfs) -> Result<(), Carries> {
+    use atomos_bus::broker::Scope;
+    use atomos_bus::policy::{Accounts, compile};
+    let sources = BusPolicyFiles(image);
+    for scope in [Scope::System, Scope::Session] {
+        let refused = |error: atomos_bus::policy::Error| Carries::BusPolicy {
+            bus: scope.word(),
+            why: atomos_error::said(&error),
+        };
+        let accounts = Accounts::read(&sources).map_err(refused)?;
+        compile(scope, &sources, &accounts).map_err(refused)?;
+    }
+    Ok(())
+}
+
+/// An image's tree as a bus's policy is read from it: a path absolute,
+/// as the machine names it, every symbolic link on the way followed, its
+/// last component's too, and a hard link read as the file it names -- the
+/// one way a build and its tests read an image's policy files.
+#[derive(Debug)]
+pub struct BusPolicyFiles<'a>(pub &'a Rootfs);
+
+impl atomos_bus::policy::Sources for BusPolicyFiles<'_> {
+    fn file(&self, path: &str) -> Result<Option<Vec<u8>>, std::io::Error> {
+        crate::deliver::file(self.0, path)
+            .map(|found| found.map(|(_, contents)| contents.to_vec()))
+            .map_err(std::io::Error::other)
+    }
+
+    fn directory(&self, path: &str) -> Result<Vec<String>, std::io::Error> {
+        let Some(key) = crate::deliver::directory(self.0, path).map_err(std::io::Error::other)?
+        else {
+            return Ok(Vec::new());
+        };
+        Ok(self
+            .0
+            .under(&key)
+            .into_iter()
+            .filter_map(|(below, _)| {
+                let name = below.strip_prefix(key.as_str())?.strip_prefix('/')?;
+                (!name.contains('/')).then(|| name.to_owned())
+            })
+            .collect())
     }
 }
 

@@ -939,3 +939,211 @@ fn a_bluetooth_step_is_run_from_its_category_s_word() {
     assert!(image.exists(BLUEZ_MAIN));
     assert!(image.exists(REGULATORY), "and the radio's beside it");
 }
+
+// --- The system bus's policies, compiled ---------------------------------------
+
+/// The groups of the person a grant is not for: their own.
+static SOMEBODY_ELSES_GROUPS: std::sync::LazyLock<atomos_bus::policy::Groups> =
+    std::sync::LazyLock::new(|| atomos_bus::policy::Groups::of([1000]));
+
+/// The person a grant is not for: a user of the people's range, in their
+/// own group.
+fn somebody_else() -> atomos_bus::policy::Principal<'static> {
+    atomos_bus::policy::Principal {
+        uid: 1000,
+        groups: &SOMEBODY_ELSES_GROUPS,
+    }
+}
+
+/// The system bus's policy file `path` of `image`, compiled after the bus's
+/// defaults by the bus's own compiler with the image's own accounts --
+/// what the machine's bus reads it as --, nothing set aside; and the
+/// accounts.
+fn compiled_in(
+    image: &Rootfs,
+    path: &str,
+) -> (atomos_bus::policy::Policy, atomos_bus::policy::Accounts) {
+    use atomos_bus::broker::Scope;
+    use atomos_bus::policy::{Accounts, Policy, compile_text};
+
+    let accounts = Accounts::of(
+        &text_of(image, "/etc/passwd"),
+        &text_of(image, "/etc/group"),
+    );
+    let compiled = compile_text(
+        Policy::of(Scope::System),
+        path,
+        &text_of(image, path),
+        &accounts,
+    )
+    .unwrap_or_else(|error| panic!("{path} compiles: {}", atomos_error::said(&error)));
+    let aside: Vec<String> = compiled.set_aside.iter().map(ToString::to_string).collect();
+    assert!(aside.is_empty(), "{path}: {aside:?}");
+    (compiled.policy, accounts)
+}
+
+/// The ids of the service account `name` of `accounts`, as the bus knows a
+/// connection of its: its user's, and its own group's alone.
+fn ids_of(
+    accounts: &atomos_bus::policy::Accounts,
+    name: &str,
+) -> (u32, atomos_bus::policy::Groups) {
+    let id = |table: &std::collections::BTreeMap<String, u32>, kind: &str| {
+        *table
+            .get(name)
+            .unwrap_or_else(|| panic!("the image has the {kind} {name}"))
+    };
+    (
+        id(&accounts.users, "user"),
+        atomos_bus::policy::Groups::of([id(&accounts.groups, "group")]),
+    )
+}
+
+/// A call of `member` on `interface`, at `path`.
+fn call(path: &str, interface: &str, member: &str) -> atomos_dbus::message::Message {
+    atomos_dbus::message::Message::method_call(path, member)
+        .and_then(|call| call.with_interface(interface))
+        .expect("a call")
+}
+
+/// Verifies: M22.37, REQ-PERM-110. Technique: decision table, act by principal. Oracle: dbus-daemon(1)'s semantics as the compiled policy judges them, and decision 0243 point 9.
+/// The supplicant's bus policy, as the drivers module writes it, compiles by
+/// the bus's own compiler, and grants what decision 0243 point 9 says: the
+/// supplicant's user alone holds its name, what drives the radio --
+/// NetworkManager, as root -- alone calls it, by its name or its holder's
+/// unique name, and alone hears its signals.
+#[test]
+fn the_supplicant_s_bus_policy_compiles_and_grants_its_user_the_name_and_root_its_calls() {
+    use atomos_bus::policy::Principal;
+    use atomos_config::schema::hardware::{SUPPLICANT_ACCOUNT, SUPPLICANT_BUS_NAME};
+    use atomos_dbus::message::Message;
+    use atomos_modules::drivers::SUPPLICANT_POLICY;
+
+    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
+    let (policy, accounts) = compiled_in(&image, SUPPLICANT_POLICY);
+    let (uid, groups) = ids_of(&accounts, SUPPLICANT_ACCOUNT);
+    let supplicant = Principal {
+        uid,
+        groups: &groups,
+    };
+    let roots = atomos_bus::policy::Groups::of([0]);
+    let root = Principal {
+        uid: 0,
+        groups: &roots,
+    };
+    let holder = [":1.7", SUPPLICANT_BUS_NAME];
+    let create = call(
+        "/fi/w1/wpa_supplicant1",
+        SUPPLICANT_BUS_NAME,
+        "CreateInterface",
+    );
+    let added = Message::signal(
+        "/fi/w1/wpa_supplicant1",
+        SUPPLICANT_BUS_NAME,
+        "InterfaceAdded",
+    )
+    .expect("a signal");
+    // Its name: its user's, and nobody else's, root's neither.
+    assert!(policy.own(supplicant, SUPPLICANT_BUS_NAME).allows());
+    for other in [root, somebody_else()] {
+        let decision = policy.own(other, SUPPLICANT_BUS_NAME);
+        assert!(!decision.allows(), "{other} owns it by {decision}");
+    }
+    // Its calls and its signals: root's, and nobody else's.
+    assert!(policy.send(root, &create, &holder).allows());
+    assert!(policy.receive(root, &added, &holder).allows());
+    let decision = policy.send(somebody_else(), &create, &holder);
+    assert!(!decision.allows(), "somebody else calls it by {decision}");
+    let decision = policy.receive(somebody_else(), &added, &holder);
+    assert!(!decision.allows(), "somebody else hears it by {decision}");
+    // Somebody else's signals reach somebody else as before: the denial is
+    // the supplicant's alone.
+    assert!(
+        policy
+            .receive(somebody_else(), &added, &[":1.9", "org.example.Other"])
+            .allows()
+    );
+}
+
+/// Verifies: M22.37, REQ-PERM-110. Technique: decision table, act by principal and destination. Oracle: dbus-daemon(1)'s semantics as the compiled policy judges them, and the policy's doc comment.
+/// BlueZ's bus policy, as the drivers module writes it, compiles by the bus's
+/// own compiler, and grants `bluetoothd`'s user BlueZ's name and the calls it
+/// makes of what registered with it at any destination, but no call to the
+/// supplicant, even on an interface it is granted (roadmap M22.104).
+#[test]
+fn bluez_s_bus_policy_compiles_and_grants_its_user_its_name_and_its_calls_but_not_the_supplicant() {
+    use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, SUPPLICANT_BUS_NAME};
+    use atomos_modules::drivers::BLUEZ_POLICY;
+
+    let (image, _) = build_asking("hardware: [bluetooth]\n");
+    let (policy, accounts) = compiled_in(&image, BLUEZ_POLICY);
+    let (uid, groups) = ids_of(&accounts, BLUETOOTH_ACCOUNT);
+    let bluetoothd = atomos_bus::policy::Principal {
+        uid,
+        groups: &groups,
+    };
+    assert!(policy.own(bluetoothd, "org.bluez").allows());
+    let decision = policy.own(somebody_else(), "org.bluez");
+    assert!(!decision.allows(), "somebody else owns it by {decision}");
+    // What registered with it is known by its unique name alone.
+    let agent = [":1.42"];
+    for (interface, member) in [
+        ("org.bluez.Agent1", "RequestConfirmation"),
+        ("org.bluez.MediaEndpoint1", "SetConfiguration"),
+        ("org.freedesktop.DBus.Properties", "Get"),
+    ] {
+        let message = call("/agent", interface, member);
+        let decision = policy.send(bluetoothd, &message, &agent);
+        assert!(decision.allows(), "{interface}: {decision}");
+        let decision = policy.send(somebody_else(), &message, &agent);
+        assert!(!decision.allows(), "somebody else, {interface}: {decision}");
+    }
+    // Not the supplicant, though it is granted its properties' interface.
+    let rewrite = call(
+        "/fi/w1/wpa_supplicant1",
+        "org.freedesktop.DBus.Properties",
+        "Set",
+    );
+    let decision = policy.send(bluetoothd, &rewrite, &[":1.7", SUPPLICANT_BUS_NAME]);
+    assert!(
+        !decision.allows(),
+        "it rewrites the supplicant by {decision}"
+    );
+}
+
+/// Verifies: M22.37, REQ-PERM-115. Technique: error guessing, a form the compiler refuses. Oracle: the compiler's own refusal, said whole.
+/// A bus policy a module would write that does not compile is refused where its
+/// plan is made, naming the module, the file, the line and why
+/// (`atomos_modules::bus::compiled_policy`, which every module that writes one
+/// asks in its `steps()`); what the drivers module writes compiles, and its
+/// plan is made.
+#[test]
+fn a_bus_policy_a_module_would_write_that_does_not_compile_is_refused_naming_the_file_and_line() {
+    use atomos_modules::drivers::{ID, SUPPLICANT_POLICY};
+
+    let Err(error) = atomos_modules::bus::compiled_policy(
+        ID,
+        SUPPLICANT_POLICY,
+        "<busconfig>\n  <policy at_console=\"true\"/>\n</busconfig>\n",
+    ) else {
+        panic!("at_console is refused");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.starts_with(&format!(
+            "drivers: {SUPPLICANT_POLICY}, the system bus's policy it would write, does not \
+             compile: {SUPPLICANT_POLICY}, line 2, column 3: at_console is refused"
+        )),
+        "{said}"
+    );
+    // And what the module writes compiles: the plan of a machine with both
+    // radios is made.
+    let config = common::on(&sited_in("Europe/Vienna"), "hardware: [bluetooth, wifi]\n");
+    let steps = atomos_modulekit::module::Legacy::steps(
+        &atomos_modules::drivers::Drivers,
+        &config,
+        &atomos_modulekit::material::Generated::default(),
+    )
+    .unwrap_or_else(|error| panic!("the plan: {}", atomos_error::said(&error)));
+    assert_eq!(steps.len(), 1);
+}
