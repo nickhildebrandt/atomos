@@ -111,6 +111,7 @@ status, quality, level and verification beside them.
 | DIRECTORIES | A person's directories, read once for every program: the XDG base directories as the environment names them, and the user directories of `user-dirs.dirs` | `REQ-DIRECTORIES-<n>` | [directories.md](directories.md) | `atomos-directories` |
 | KMS | etcd's encryption at rest: the KMS v2 plugin, its messages, its sealing of the API servers' seeds and its key IDs | `REQ-KMS-<n>` | [kms.md](kms.md) | `atomos-kms` |
 | DIAGRAM | The diagram engine: the drawing model, every text measured from the face the page embeds, the geometric check and the SVG writer; the layouts as their parts add them | `REQ-DIAGRAM-<n>` | [diagram.md](diagram.md) | `atomos-diagram`, `atomos-font` |
+| SOUND | The sound graph's clock: the rate PipeWire runs at, the quantum a client is given, and the silence that wakes nothing, as the media module sets them | `REQ-SOUND-<n>` | [sound.md](sound.md) | `crates/atomos-modules/src/media.rs`, `crates/atomos-config/src/media.rs` |
 
 ## The integrity level of every module
 
