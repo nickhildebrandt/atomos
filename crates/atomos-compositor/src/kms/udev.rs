@@ -506,6 +506,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests play udev's monitor, a kernel uevent sent to the compositor's filtered socket (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_battery_s_events_never_wake_the_compositor_and_a_card_s_wake_it_once() {
         let (_directory, path, reader, writer) = filtered();
         let mut events = EventLoop::<Rc<Cell<usize>>>::new().expect("a loop");
@@ -556,6 +560,10 @@ mod tests {
 
     /// Verifies: REQ-SYSCALL-2. Technique: state transition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests play udev's monitor, a kernel uevent sent to the compositor's filtered socket (ci/raw-datagram-senders.tsv)"
+    )]
     fn the_compositor_s_udev_socket_keeps_its_filter_locked() {
         // The socket `open` makes, its filter locked: the kernel refuses
         // another in its place (EPERM), whatever it would keep.
