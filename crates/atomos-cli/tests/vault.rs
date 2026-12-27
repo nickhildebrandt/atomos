@@ -471,6 +471,95 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
     );
 }
 
+/// What `controller`, a pseudo-terminal's controlling side, shows, added to
+/// `shown` until `question` is in it -- what a person reads before they
+/// type -- or, with none, until the terminal's other side is closed by
+/// every process that had it: within the bound of a start.
+fn shown_on(controller: &mut std::fs::File, question: Option<&str>, shown: &mut String) {
+    use std::io::Read as _;
+
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+
+    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let mut bytes = [0_u8; 1024];
+    while !question.is_some_and(|question| shown.contains(question)) {
+        let ready = atomos_testkit::polled::within(deadline, |left| {
+            poll(&mut [PollFd::new(&*controller, PollFlags::IN)], Some(left))
+        })
+        .expect("polled");
+        assert_eq!(ready, 1, "{question:?} not shown within the bound: {shown}");
+        match controller.read(&mut bytes) {
+            Ok(0) => break,
+            Ok(read) => shown.push_str(&String::from_utf8_lossy(&bytes[..read])),
+            // pts(4): the other side closed by all that had it.
+            Err(error)
+                if question.is_none()
+                    && atomos_syscall_process::Errno::from_io_error(&error)
+                        == Some(atomos_syscall_process::Errno::IO) =>
+            {
+                break;
+            }
+            Err(error) => panic!(
+                "{question:?} not shown: {}: {shown}",
+                atomos_error::said(&error)
+            ),
+        }
+    }
+}
+
+fn a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored() {
+    // Partition of where a secret comes from, its class typed (CLI-026):
+    // no `--file`, no `--generate`, and a person at a terminal -- asked
+    // there, after the passphrase that opens the vault, each once its
+    // question shows. Oracle: the vault lists the entry, and what was
+    // typed is not shown.
+    use std::io::Write as _;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let at = project_of_gw("typed");
+    run(&at, &ADA, &[PHRASE, PHRASE]);
+    let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+    let side = || {
+        atomos_syscall::fs::open(
+            terminal.path().as_path(),
+            OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("its terminal side")
+    };
+    let child = atomos_testkit::run::command(common::released::alone())
+        .env(atomos_testkit::run::STATE_HOME, common::state())
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
+        .current_dir(&*at)
+        .args(["vault", "set", "gw.atomos.yaml", "pppoe-isp"])
+        .stdin(std::process::Stdio::from(side()))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::from(side()))
+        .spawn()
+        .expect("started");
+    let mut controller = std::fs::File::from(terminal.controller);
+    let mut shown = String::new();
+    for (question, typed) in [
+        ("the passphrase of your administrator key: ", PHRASE),
+        ("the secret for \"pppoe-isp\": ", "hunter2"),
+    ] {
+        shown_on(&mut controller, Some(question), &mut shown);
+        controller
+            .write_all(format!("{typed}\n").as_bytes())
+            .expect("typed");
+    }
+    shown_on(&mut controller, None, &mut shown);
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("ended within its bound");
+    assert!(out.status.success(), "{shown}");
+    assert!(
+        !shown.contains("hunter2") && !shown.contains(PHRASE),
+        "{shown}"
+    );
+    let (ok, said) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok && said.contains("pppoe-isp"), "{said}");
+}
+
 fn a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked() {
     // Nothing on standard input: had it asked for the passphrase first, the
     // refusal would have been about an empty passphrase.
@@ -2332,6 +2421,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked",
         body: a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked,
+    },
+    Test {
+        name: "a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored",
+        body: a_secret_typed_at_a_terminal_is_asked_unseen_after_the_passphrase_and_stored,
     },
     Test {
         name: "a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked",
