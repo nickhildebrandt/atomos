@@ -7,7 +7,8 @@
 # the legacy provider, which WPA-Enterprise's MSCHAPv2 needs
 # (D-20261223-0556-2); RC4 of the legacy provider, with which the PDF
 # renderer's helper reads a document encrypted with it (D-20261223-0640);
-# and the deprecated API, which OpenSSH 10.6 still calls.
+# the deprecated API, which OpenSSH 10.6 still calls; and the thread pool,
+# on whose threads Argon2id computes its lanes at once (M4.245).
 name: openssl
 version: 3.5.10
 tag: openssl-3.5.10
@@ -69,6 +70,12 @@ build:
       - enable: deprecated
         verified_in: [Configure:463]
         reason: {decision: D-20261223-0229-4}
+      - enable: thread-pool
+        verified_in: ["Configure:548,717-718"]
+        reason: {row: M4.245}
+      - enable: default-thread-pool
+        verified_in: ["Configure:459,718"]
+        reason: {row: M4.245}
       - disable: aria
         verified_in: [Configure:433]
         reason: {decision: D-20261223-0206}
