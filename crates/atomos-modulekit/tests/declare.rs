@@ -82,12 +82,7 @@ fn expectation(id: &str) -> Expectation {
     Expectation {
         id: id.to_owned(),
         level: Level::One,
-        origin: Origin {
-            field: "user".to_owned(),
-            line: None,
-            column: None,
-            in_project: false,
-        },
+        origin: Origin::defaulted("user"),
         check: Check::FileEquals {
             path: "/etc/user".to_owned(),
             content: id.to_owned(),

@@ -33,7 +33,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let kiosk = &kiosk.value;
     let user = &kiosk.user;
     let account = user.value.as_str();
-    let as_whom = Origin::declared("kiosk.user", user.defined.line());
+    let as_whom = Origin::placed("kiosk.user", user);
     let graphical = kiosk.shown_on() == Display::Graphical;
     // The units the kiosk runs in, each with its account: the program's
     // alone on the console; on a graphical display the compositor's, as an
@@ -53,15 +53,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         id: "kiosk:running".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=ActiveState".to_owned(),
-                format!("{UNIT}.service"),
-            ],
-            needle: "ActiveState=active".to_owned(),
-        },
+        check: Check::unit_active(&format!("{UNIT}.service")),
     }];
     // A process of the account's, started as the program with what it shows:
     // looked for in /proc, the account by name and the program and the address
@@ -73,12 +65,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         (Some(url), _) => (
             "*/chromium".to_owned(),
             Some(url.value.clone()),
-            Origin::declared("kiosk.url", url.defined.line()),
+            Origin::placed("kiosk.url", url),
         ),
         (None, Some(command)) => (
             command.value.first().cloned().unwrap_or_default(),
             None,
-            Origin::declared("kiosk.command", command.defined.line()),
+            Origin::placed("kiosk.command", command),
         ),
         (None, None) => return out,
     };
@@ -152,7 +144,7 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
                 "kiosk:administrator-key",
                 "--administrator-key",
                 key.value.to_string(),
-                Origin::declared("kiosk.administrator_key", key.defined.line()),
+                Origin::placed("kiosk.administrator_key", key),
             )
         }),
         kiosk.blank_after.as_ref().map(|lit| {
@@ -160,7 +152,7 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
                 "kiosk:blank-after",
                 "--blank-after",
                 lit.value.seconds().to_string(),
-                Origin::declared("kiosk.blank_after", lit.defined.line()),
+                Origin::placed("kiosk.blank_after", lit),
             )
         }),
     ];
@@ -344,7 +336,7 @@ fn compositor_handed(account: &str, option: &str, value: &str) -> String {
 fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
     let origin = kiosk.display.as_ref().map_or_else(
         || Origin::defaulted("kiosk.display"),
-        |display| Origin::declared("kiosk.display", display.defined.line()),
+        |display| Origin::placed("kiosk.display", display),
     );
     let script = match kiosk.shown_on() {
         Display::Graphical => showing(account, "*/atomos-compositor", Some("--kiosk")),
@@ -384,7 +376,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
 fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
     let origin = kiosk.display.as_ref().map_or_else(
         || Origin::defaulted("kiosk.display"),
-        |display| Origin::declared("kiosk.display", display.defined.line()),
+        |display| Origin::placed("kiosk.display", display),
     );
     let unit = format!("{PROGRAM_UNIT}.service");
     Expectation {
