@@ -16,7 +16,7 @@
 //! mechanism stage would run as a group named by it; an empty line and one
 //! that starts with `#` are none at all. The rows are read by the lists'
 //! one reader, `atomos_tsv::list`, against the columns the list's header
-//! declares ([`COLUMNS`]).
+//! declares (`COLUMNS`).
 //!
 //! What a group needs is a word of its programs: a program, by its name
 //! along `PATH` or by its whole path; `file=<path>`, a file a test reads;
@@ -115,7 +115,7 @@ pub enum Row {
 /// # Errors
 ///
 /// [`atomos_tsv::Undeclared`]: the header declares no columns, or others
-/// than [`COLUMNS`].
+/// than `COLUMNS`.
 pub fn rows(text: &str) -> Result<Vec<Row>, atomos_tsv::Undeclared> {
     let declaration = atomos_tsv::list::declaration(text, &COLUMNS)?;
     let (read, misread) = atomos_tsv::list::rows(text, &declaration);
