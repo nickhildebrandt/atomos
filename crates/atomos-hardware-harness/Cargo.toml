@@ -60,7 +60,9 @@ atomos-hardware = { workspace = true }
 # their one reader (§5d rule 28), and the one arithmetic of a TPM's
 # policies, which a build signs by and the claim `unlock-policy` holds the
 # TPM to (roadmap M9.81); an edge from the test domain to the build
-# domain, named in atomos-conformance's domain table.
+# domain, named in atomos-conformance's domain table;
+# and the sort key systemd-boot ranks the running UKI by, read by the one
+# model of its order (roadmap M9.84): the rollback's trial ranks beside it.
 atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
