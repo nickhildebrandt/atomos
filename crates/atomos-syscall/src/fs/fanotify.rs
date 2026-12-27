@@ -22,6 +22,7 @@
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 use bitflags::bitflags;
 
 use super::{FileHandle, OFlags};
@@ -69,6 +70,10 @@ bitflags! {
     /// `FAN_*` of a mark's mask and of an event's: what happened.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct EventFlags: u64 {
+        /// `FAN_ACCESS`: a file read.
+        const ACCESS = libc::FAN_ACCESS;
+        /// `FAN_OPEN`: a file opened.
+        const OPEN = libc::FAN_OPEN;
         /// `FAN_MODIFY`: a file written.
         const MODIFY = libc::FAN_MODIFY;
         /// `FAN_ATTRIB`: a file's metadata changed.
@@ -172,6 +177,11 @@ pub struct Identifier {
 pub struct Event {
     /// What happened.
     pub mask: EventFlags,
+    /// The process that did it, where the group may learn it: none where
+    /// the kernel withheld it -- a group made without `CAP_SYS_ADMIN` learns
+    /// its own process's acts alone -- or it was cleared
+    /// ([`without_pids`]).
+    pub process: Option<Pid>,
     /// The records that identify files, in the order the kernel wrote
     /// them; a record of another kind is passed over.
     pub identifiers: Vec<Identifier>,
@@ -300,8 +310,13 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
             });
         }
         let mask = EventFlags::from_bits_retain(u64::from_ne_bytes(native(bytes, at + MASK_AT)));
+        let process = Pid::from_raw(i32::from_ne_bytes(native(bytes, at + PID_AT)));
         let identifiers = identifiers(bytes, at + metadata, at + said)?;
-        events.push(Event { mask, identifiers });
+        events.push(Event {
+            mask,
+            process,
+            identifiers,
+        });
         at += said;
     }
     Ok(events)
@@ -373,11 +388,12 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Pid;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        EventFlags, Identified, InitFlags, METADATA, Malformed, MarkFlags, PID_AT, VERSION,
+        Event, EventFlags, Identified, InitFlags, METADATA, Malformed, MarkFlags, PID_AT, VERSION,
     };
     use crate::fs::{FileHandle, Mode, OFlags};
 
@@ -516,6 +532,64 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-107. Technique: scenario. Oracle: specification.
+    /// A marked file's opening and reading are told with the process that
+    /// did them, to a group made without privilege where that process is
+    /// its own (the kernel tells such a group of others' acts with no
+    /// process).
+    #[test]
+    fn a_marked_file_s_opening_and_reading_are_told_with_this_process() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("read");
+        std::fs::write(&file, b"x").expect("written");
+        let fanotify = super::init(
+            InitFlags::CLOEXEC | InitFlags::NONBLOCK | InitFlags::REPORT_FID,
+            OFlags::RDONLY | OFlags::CLOEXEC,
+        )
+        .expect("a group, unprivileged");
+        let marked = crate::fs::open(&file, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
+            .expect("opened");
+        super::mark(
+            &fanotify,
+            MarkFlags::ADD,
+            EventFlags::ACCESS | EventFlags::OPEN,
+            &marked,
+        )
+        .expect("marked");
+        let mut buffer = vec![0_u8; 4096];
+        assert_eq!(crate::io::read(&fanotify, &mut buffer), Err(Errno::AGAIN));
+        assert_eq!(std::fs::read(&file).expect("read"), b"x");
+        let length = crate::io::read(&fanotify, &mut buffer).expect("told");
+        let this = crate::process::getpid().ok();
+        let told: Vec<(EventFlags, Option<Pid>, Vec<Identified>)> = super::read(&buffer[..length])
+            .expect("events")
+            .into_iter()
+            .map(|event| {
+                (
+                    event.mask,
+                    event.process,
+                    event
+                        .identifiers
+                        .iter()
+                        .map(|identifier| identifier.identified)
+                        .collect(),
+                )
+            })
+            .collect();
+        // The kernel merges a process's events on one file while they wait
+        // to be read: the opening and the reading come as one event or two.
+        let masks = told
+            .iter()
+            .fold(EventFlags::empty(), |masks, (mask, ..)| masks | *mask);
+        assert_eq!(masks, EventFlags::OPEN | EventFlags::ACCESS, "{told:?}");
+        assert!(
+            told.iter()
+                .all(|(_, process, identified)| *process == this
+                    && *identified == [Identified::File]),
+            "{told:?}"
+        );
+    }
+
     #[test]
     fn a_file_system_s_mark_is_refused_without_the_capability() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -554,6 +628,8 @@ mod tests {
             assert_eq!(ours, theirs);
         }
         for (ours, theirs) in [
+            (EventFlags::ACCESS, 0x0000_0001),
+            (EventFlags::OPEN, 0x0000_0020),
             (EventFlags::MODIFY, 0x0000_0002),
             (EventFlags::ATTRIB, 0x0000_0004),
             (EventFlags::CLOSE_WRITE, 0x0000_0008),
@@ -646,13 +722,26 @@ mod tests {
             bytes[at..at + 4].copy_from_slice(&1234_i32.to_ne_bytes());
         }
         let events = super::read(&bytes).expect("read");
+        assert!(
+            events
+                .iter()
+                .all(|event| event.process == Pid::from_raw(1234)),
+            "{events:?}"
+        );
         super::without_pids(&mut bytes).expect("cleared");
         for at in [PID_AT, second + PID_AT] {
             assert_eq!(bytes[at..at + 4], [0; 4]);
         }
+        let unsaid: Vec<Event> = events
+            .into_iter()
+            .map(|event| Event {
+                process: None,
+                ..event
+            })
+            .collect();
         assert_eq!(
             super::read(&bytes).expect("read"),
-            events,
+            unsaid,
             "nothing else changed"
         );
         let whole = bytes.len();
