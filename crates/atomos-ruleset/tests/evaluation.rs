@@ -19,7 +19,7 @@ use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
     Term, Values, Verdict, families, protocols, states,
 };
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space};
+use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, NO_SOCKET, Space};
 use proptest::prelude::*;
 
 /// One concrete packet: a value of every field a generated rule reads.
@@ -41,6 +41,10 @@ struct Packet {
     /// Whether a route leads back (`space::reverse_path`).
     reverse_path: u128,
     fragment: bool,
+    /// The account whose socket sent it, for what the machine sends; none
+    /// for one no process's socket sent -- an arriving packet, or the
+    /// kernel's own.
+    owner: Option<&'static str>,
 }
 
 /// What the world was asked on one packet's way, and answered: whether a
@@ -81,6 +85,11 @@ impl Packet {
             }
             (Field::OutputInterface, Values::Names(names)) => {
                 Some(names.iter().any(|name| Some(name.as_str()) == self.output))
+            }
+            // Of no process's socket, the kernel ends the rule.
+            (Field::SocketUser, Values::Names(names)) => {
+                let owner = self.owner?;
+                Some(names.iter().any(|name| name == owner))
             }
             (_, Values::Intervals(intervals)) => {
                 let value = self.value(field)?;
@@ -140,6 +149,7 @@ fn packets() -> Vec<Packet> {
                                                 destination,
                                                 reverse_path,
                                                 fragment,
+                                                owner: None,
                                             });
                                         }
                                     }
@@ -392,11 +402,15 @@ fn interpreted(
         .collect();
     hooked.sort_by_key(|(priority, ..)| *priority);
     let local = packet.destination != 4;
-    for hook in [
-        Hook::Prerouting,
-        if local { Hook::Input } else { Hook::Forward },
-    ] {
-        for (_, _, index) in hooked.iter().filter(|(_, at, _)| *at == hook) {
+    let hooks: &[Hook] = if packet.input.is_empty() {
+        &[Hook::Output, Hook::Postrouting]
+    } else if local {
+        &[Hook::Prerouting, Hook::Input]
+    } else {
+        &[Hook::Prerouting, Hook::Forward]
+    };
+    for hook in hooks {
+        for (_, _, index) in hooked.iter().filter(|(_, at, _)| at == hook) {
             let chain = &table.chains[*index];
             let mut verdict = None;
             'rules: for (number, rule) in chain.rules.iter().enumerate() {
@@ -474,7 +488,14 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
         (dimension, atom)
     };
     vec![
-        (Dimension::InputInterface, space.interface(packet.input)),
+        (
+            Dimension::InputInterface,
+            if packet.input.is_empty() {
+                NO_INTERFACE
+            } else {
+                space.interface(packet.input)
+            },
+        ),
         (
             Dimension::OutputInterface,
             packet
@@ -493,6 +514,10 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
         at(Dimension::ReversePath, packet.reverse_path),
         at(Dimension::Source, 1),
         at(Dimension::Fragment, u128::from(packet.fragment)),
+        (
+            Dimension::SocketUser,
+            packet.owner.map_or(NO_SOCKET, |owner| space.account(owner)),
+        ),
     ]
 }
 
@@ -540,6 +565,7 @@ fn domain() -> Boundaries {
         intervals.push((Dimension::Protocol, Interval::of(protocol)));
     }
     Boundaries {
+        accounts: Vec::new(),
         names: vec![A.to_owned(), B.to_owned()],
         intervals,
     }
@@ -651,4 +677,207 @@ fn the_comparison_tells_a_ruleset_from_its_mutants() {
         );
     }
     assert_eq!(differing(&original, &original), None);
+}
+
+/// The rules the output hook's chain of a ruleset of what the machine sends
+/// draws from: the owner of the socket, by itself, negated and in a set,
+/// beside the way out, the destination, the port and the connection, a
+/// set filled at run time and the fixed one, a limit and a statement alone.
+const SENT: &[&str] = &[
+    "meta skuid \"u\" accept",
+    "meta skuid != \"u\" drop",
+    "meta skuid { \"u\", \"v\" } oifname \"b\" drop",
+    "oifname \"a\" udp dport 53 drop",
+    "meta skuid \"u\" oifname { \"b\" } ip daddr { 8.8.8.8 } meta l4proto { tcp, udp } th dport 53 accept",
+    "meta skuid \"u\" meta l4proto { tcp, udp } th dport 53 counter drop",
+    "iifname \"a\" drop",
+    "iifname != \"a\" tcp dport 22 accept",
+    "ip daddr @s drop",
+    "ct state established accept",
+    "ct state new limit rate over 1/second drop",
+    "fib daddr type local accept",
+    "ip daddr @k drop",
+    "meta skuid \"v\" log prefix \"seen \" level warn",
+    "meta skuid != { \"u\", \"v\" } accept",
+];
+
+/// The rules the output hook's chain before the connection tracker draws
+/// from: no connection's field, and `notrack`.
+const SENT_EARLY: &[&str] = &[
+    "oifname \"a\" udp dport 53 notrack",
+    "ip daddr @k drop",
+    "meta skuid \"v\" drop",
+];
+
+/// The rules the postrouting hook's chain draws from.
+const LEAVING: &[&str] = &[
+    "oifname \"b\" ct state untracked drop",
+    "meta skuid \"u\" tcp dport 22 drop",
+    "oifname \"a\" accept",
+    "ip daddr @s accept",
+];
+
+/// A ruleset of what the machine sends: an output chain before the
+/// connection tracker, one after it, and a postrouting chain, each with
+/// the rules `early`, `output` and `leaving` pick, and the policies
+/// `policies` says of the last two -- beside an input chain no packet the
+/// machine sends meets.
+fn sending_ruleset(
+    early: &[usize],
+    output: &[usize],
+    leaving: &[usize],
+    policies: (bool, bool),
+) -> String {
+    let written = |rules: &[usize], from: &[&str]| -> String {
+        rules
+            .iter()
+            .flat_map(|rule| ["\t\t", from[rule % from.len()], "\n"])
+            .collect()
+    };
+    let policy = |accept: bool| if accept { "accept" } else { "drop" };
+    format!(
+        "flush ruleset\n\ntable inet atomos {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+         \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = {{ 10.0.0.9 }}\n\t}}\n\
+         \tchain input {{\n\t\ttype filter hook input priority filter; policy drop;\n\t\tmeta skuid \"u\" accept\n\t}}\n\
+         \tchain early_output {{\n\t\ttype filter hook output priority raw; policy accept;\n{}\t}}\n\
+         \tchain output {{\n\t\ttype filter hook output priority filter; policy {};\n{}\t}}\n\
+         \tchain leaving {{\n\t\ttype filter hook postrouting priority srcnat; policy {};\n{}\t}}\n}}\n",
+        written(early, SENT_EARLY),
+        policy(policies.0),
+        written(output, SENT),
+        policy(policies.1),
+        written(leaving, LEAVING),
+    )
+}
+
+/// Every packet the machine sends of the domain: from each account's
+/// socket and from none, out by each way, to the machine itself or beyond.
+fn sent_packets() -> Vec<Packet> {
+    let mut all = Vec::new();
+    for owner in [None, Some("u"), Some("v"), Some("w")] {
+        for output in [A, B, UNNAMED] {
+            for protocol in [protocols::TCP, protocols::UDP] {
+                for (target, destination) in [(address("8.8.8.8"), 4), (address("10.0.0.9"), 0)] {
+                    for port in [22, 53] {
+                        for state in [states::NEW, states::ESTABLISHED, states::INVALID] {
+                            all.push(Packet {
+                                input: "",
+                                output: Some(output),
+                                protocol,
+                                source: address("10.0.0.1"),
+                                target,
+                                port,
+                                state,
+                                flags: 16,
+                                // A bare ACK's: none (the base's packets').
+                                window: 0,
+                                destination,
+                                reverse_path: 0,
+                                fragment: false,
+                                owner,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The first packet the machine sends whose fates in the interpreter's
+/// worlds differ from those `sending` gives the classes that hold it,
+/// under either load; `None` where every one meets the same fates both
+/// ways.
+fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
+    let ruleset = rules::read(evaluated).expect("the family reads");
+    let interpreted = rules::read(interpreted).expect("the family reads");
+    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &domain())
+        .expect("the family is modelled");
+    let space = evaluation.space();
+    for load in [Load::Any, Load::Within] {
+        let outcomes = evaluation.sending(&space.everything(), load);
+        for packet in &sent_packets() {
+            let concrete = every_fate(&interpreted, packet, load);
+            let found = symbolic(space, &outcomes, &atoms_of(space, packet));
+            if found != concrete {
+                return Some(format!(
+                    "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter {concrete:?}"
+                ));
+            }
+        }
+    }
+    None
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FIREWALL-2. Technique: property, exhaustive (every
+    /// packet the machine sends of the domain, from every socket's owner
+    /// and none, in every state of the world, for each ruleset generated).
+    /// Oracle: specification (the kernel's first-match semantics on the
+    /// output and postrouting hooks, `meta skuid` ending the rule where no
+    /// process's socket sent the packet, interpreted packet by packet).
+    #[test]
+    fn every_fate_a_packet_the_machine_sends_can_meet_is_the_evaluation_s(
+        early in prop::collection::vec(0..SENT_EARLY.len(), 0..3),
+        output in prop::collection::vec(0..SENT.len(), 0..7),
+        leaving in prop::collection::vec(0..LEAVING.len(), 0..3),
+        policies in (any::<bool>(), any::<bool>()),
+    ) {
+        let text = sending_ruleset(&early, &output, &leaving, policies);
+        if let Some(difference) = differing_sent(&text, &text) {
+            return Err(TestCaseError::fail(format!("{difference} in\n{text}")));
+        }
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: exhaustive, every rule of the
+/// family of what the machine sends alone in its chain, each policy.
+/// Oracle: specification (the interpreter).
+#[test]
+fn each_rule_of_what_the_machine_sends_alone_meets_the_interpreter() {
+    for rule in 0..SENT.len() {
+        for policies in [(false, false), (true, true)] {
+            let text = sending_ruleset(&[], &[rule], &[], policies);
+            assert_eq!(differing_sent(&text, &text), None, "{text}");
+        }
+    }
+    for rule in 0..SENT_EARLY.len() {
+        let text = sending_ruleset(&[rule], &[], &[0], (true, true));
+        assert_eq!(differing_sent(&text, &text), None, "{text}");
+    }
+    for rule in 0..LEAVING.len() {
+        let text = sending_ruleset(&[], &[], &[rule], (true, false));
+        assert_eq!(differing_sent(&text, &text), None, "{text}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: mutation of the oracle's input,
+/// the owner a rule names changed, its test turned, and the rule gone.
+/// Oracle: the comparison itself, which must tell each apart.
+#[test]
+fn the_comparison_of_what_the_machine_sends_tells_a_ruleset_from_its_mutants() {
+    let original = sending_ruleset(&[2], &[4, 5, 9], &[1], (true, true));
+    let mutants = [
+        sending_ruleset(&[2], &[4, 5, 9], &[1], (true, false)),
+        sending_ruleset(&[2], &[5, 9], &[1], (true, true)),
+        sending_ruleset(&[], &[4, 5, 9], &[1], (true, true)),
+        original.replace(
+            "meta skuid \"u\" meta l4proto",
+            "meta skuid \"v\" meta l4proto",
+        ),
+        original.replace(
+            "meta skuid \"u\" meta l4proto",
+            "meta skuid != \"u\" meta l4proto",
+        ),
+    ];
+    for mutant in mutants {
+        assert_ne!(mutant, original);
+        assert!(
+            differing_sent(&original, &mutant).is_some(),
+            "no packet tells apart\n{original}\nfrom\n{mutant}"
+        );
+    }
+    assert_eq!(differing_sent(&original, &original), None);
 }

@@ -220,6 +220,7 @@ impl Layer {
                 "dns:over_tls",
                 "dns:tls_protocol",
                 "dns:nothing_in_the_clear",
+                "firewall:resolver_walled",
                 "ssh:policy",
                 "ssh:audited",
                 "time:nts_audited",

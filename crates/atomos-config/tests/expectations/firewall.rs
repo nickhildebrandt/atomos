@@ -538,3 +538,118 @@ fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
         [(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)]
     );
 }
+
+/// Verifies: REQ-FIREWALL-217. Technique: partition -- a router that asks
+/// its resolvers over TLS, one that asks them in the clear, and one with no
+/// way out. Oracle: specification (the wall holds wherever the machine runs
+/// its own resolver and has a way out; its claim, where the resolver
+/// forwards and so holds a zone of a policy's).
+///
+/// The router's claim makes Unbound resolve a name beneath a zone of a
+/// policy's told it without its cover -- from the root's servers, in the
+/// clear -- and holds when the wall counted and said it and a chain of the
+/// claim's own after the wall counted nothing; broken by the wall's drop
+/// taken out. The command's parts are held here; what the kernel does with
+/// the rules, the evaluation's oracle on the output hook, and the command
+/// itself the QEMU test of a router cut off.
+#[test]
+fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
+    use super::{COHERENT, HOME};
+    let claims = claims_on(HOME, COHERENT);
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "firewall:resolver_walled")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Four);
+    assert_eq!(claim.origin.field, "dns.upstream");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert_eq!(
+        argv[..5],
+        ["timeout", "--kill-after=10", "120", "sh", "-c"].map(str::to_owned)
+    );
+    let command = &argv[5];
+    for part in [
+        "trap 'nft delete table inet atomos_claimed; rm -f \
+         /etc/unbound/atomos.d/zz-atomos-broken.conf; systemctl reload unbound.service' EXIT; \
+         trap 'exit 1' TERM;",
+        // After the firewall's own output chain: what passes the wall.
+        "nft add chain inet atomos_claimed out '{ type filter hook output priority 10; }'",
+        // Of each family, nobody named: everything passing counts.
+        "nft add rule inet atomos_claimed out meta skuid unbound oifname != lo meta nfproto ipv4 \
+         meta l4proto '{ tcp, udp }' th dport 53 counter name passed drop && nft add rule inet \
+         atomos_claimed out meta skuid unbound oifname != lo meta nfproto ipv6 meta l4proto '{ \
+         tcp, udp }' th dport 53 counter name passed drop",
+        "held=$(counted atomos clear.unbound)",
+        // The kernel's lines since the claim began, none before it: a
+        // difference of two counts of the whole buffer goes wrong once the
+        // buffer lets earlier lines go.
+        // In UTC on both sides: no hour said twice when summer time ends.
+        "since=$(TZ=UTC0 date '+%Y-%m-%d %H:%M:%S.%6N')",
+        "said=$(TZ=UTC0 dmesg --since \"$since\" | grep -cF -- 'atomos-in-the-clear \
+         unbound.service: ' || :)",
+        // The mend taken out: rootleak's hole, its zone without its cover.
+        "printf '%s\\n' 'rpz:' '    name: \"uncovered.atomos.ts13.de.\"' '    zonefile: \
+         \"/run/atomos-broken.rpz\"' > /etc/unbound/atomos.d/zz-atomos-broken.conf",
+        "{ dig +time=5 +tries=1 unheld-by-any-zone.uncovered.atomos.ts13.de. > /dev/null || :; }",
+        "[ \"$held\" -gt 0 ] && [ \"$passed\" -eq 0 ] && [ \"$said\" -gt 0 ]",
+    ] {
+        assert!(command.contains(part), "{part}\nin {command}");
+    }
+    assert!(!command.contains("- said"), "{command}");
+    let at = |part: &str| {
+        command
+            .find(part)
+            .unwrap_or_else(|| panic!("{part} in {command}"))
+    };
+    assert!(
+        at("since=") < at("> /etc/unbound/atomos.d/zz-atomos-broken.conf"),
+        "the start is taken before the zone is told: {command}"
+    );
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert!(
+        breaks.contains(
+            "nft -a list chain inet atomos output | grep -F -- 'counter name \"clear.unbound\"'"
+        ),
+        "{breaks}"
+    );
+    assert!(mends.contains("/run/atomos-broken.nft"), "{mends}");
+    // In the clear, the wall stands and lets the resolvers through: the
+    // claim stands too, and what goes to them is no leak it counts.
+    let plain = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ),
+    );
+    let walled = plain
+        .iter()
+        .find(|claim| claim.id == "firewall:resolver_walled")
+        .expect("claimed in the clear too");
+    let Check::CommandSucceeds { argv } = &walled.check else {
+        panic!("{:?}", walled.check);
+    };
+    assert!(
+        argv[5].contains(
+            "meta nfproto ipv4 ip daddr != '{ 149.112.112.112, 9.9.9.9 }' meta l4proto '{ tcp, \
+             udp }' th dport 53 counter name passed drop"
+        ),
+        "{}",
+        argv[5]
+    );
+    // No way out: no wall, and no claim of it.
+    let inside = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 10\n    range: \
+         192.168.10.0/24\n",
+        "networks:\n  - network: private\n    role: provider\nvault:\n  unlock: passphrase\n",
+    );
+    assert!(
+        !inside
+            .iter()
+            .any(|claim| claim.id == "firewall:resolver_walled")
+    );
+}
