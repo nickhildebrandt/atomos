@@ -1,0 +1,30 @@
+     Running /w/debug/build/atomos-ci/01/out/doctests-0123456789abcdef
+
+running 2 tests
+
+running 1 test
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - Giac (line 21) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - Giac (line 21)
+
+test result: FAILED. 0 passed; 1 failed
+test each_block_fails_the_job    ... ok
+test the_bus_refuses             ... FAILED
+
+failures:
+
+---- the_bus_refuses ----
+test printed_by_it ... FAILED
+
+
+failures:
+    the_bus_refuses
+
+test result: FAILED. 1 passed; 1 failed
+error: test failed: /w/debug/build/atomos-ci/01/out/doctests-0123456789abcdef of atomos-ci ended with status 101
