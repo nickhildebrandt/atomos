@@ -37,9 +37,6 @@ use crate::sys;
 /// are loaded: a USB stick takes seconds to be counted, a virtual disk none.
 const PATIENCE: Duration = Duration::from_secs(15);
 
-/// Where randomness that waits until the kernel's generator is seeded is read.
-const RANDOM: &str = "/dev/random";
-
 /// Why the ID, or the name from it, could not be kept.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
@@ -108,6 +105,12 @@ pub(crate) enum Error {
     NotAnId {
         /// The file.
         path: PathBuf,
+    },
+    /// The kernel's randomness could not be drawn.
+    #[error("drawing the kernel's randomness: {why}")]
+    Undrawn {
+        /// What the kernel answered.
+        why: atomos_syscall_process::Errno,
     },
     /// The EFI variables could not be mounted.
     #[error("mounting the EFI variables: {why}")]
@@ -415,14 +418,7 @@ fn named(root: &Path) -> Result<Option<String>, Error> {
     {
         kept
     } else {
-        let mut random = [0u8; 16];
-        std::fs::File::open(RANDOM)
-            .and_then(|mut source| source.read_exact(&mut random))
-            .map_err(|why| Error::Unread {
-                path: RANDOM.into(),
-                why,
-            })?;
-        let made = esp::fresh_machine_id(random);
+        let made = esp::fresh_machine_id(drawn()?);
         if let Err(why) = std::fs::write(&etc, format!("{made}\n")) {
             return Err(Error::Unwritten { path: etc, why });
         }
@@ -660,6 +656,18 @@ fn each_forgotten(
     done
 }
 
+/// 128 bits of the kernel's randomness for a new machine ID
+/// (`atomos_syscall_process::random::fill`, `getrandom(2)` without flags):
+/// drawn once the kernel's generator is seeded, which an ID that is to last
+/// the machine's life is worth the wait for -- none, on any kernel this
+/// boots -- and through no device file. An ID tells one machine from
+/// another and guards nothing: no secret (decision 0074).
+fn drawn() -> Result<[u8; 16], Error> {
+    let mut random = [0_u8; 16];
+    atomos_syscall_process::random::fill(&mut random).map_err(|why| Error::Undrawn { why })?;
+    Ok(random)
+}
+
 /// The ID on the ESP mounted at `at`, or a new one written there where there
 /// is no file, on the disk before this returns -- the file, the directory
 /// made for it and the table that gives it room -- as the ESP stays mounted
@@ -673,17 +681,7 @@ fn read_or_make(at: &Path) -> Result<(String, bool), Error> {
                 path: file.to_owned(),
             }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let mut random = [0u8; 16];
-            // /dev/random rather than urandom: it waits until the kernel's
-            // generator is seeded, which an ID that is to last the machine's
-            // life is worth the wait for -- none, on any kernel this boots.
-            std::fs::File::open(RANDOM)
-                .and_then(|mut source| source.read_exact(&mut random))
-                .map_err(|why| Error::Unread {
-                    path: RANDOM.into(),
-                    why,
-                })?;
-            let id = esp::fresh_machine_id(random);
+            let id = esp::fresh_machine_id(drawn()?);
             if let Some(directory) = file.parent() {
                 std::fs::create_dir_all(directory).map_err(|why| Error::Unmade {
                     path: directory.to_owned(),
@@ -1405,6 +1403,35 @@ mod tests {
                 "{} is not a machine ID, and is left as it is; and /dev/vda1 stays at /efi, as \
                  unmounting it failed: Device or resource busy (os error 16)",
                 file.display()
+            )
+        );
+    }
+
+    /// Verifies: REQ-BOOT-74. Technique: property. Oracle: specification.
+    /// Two machines' IDs, made where there was none, are two -- each drawn
+    /// from the kernel's randomness -- and each a machine ID; a draw the
+    /// kernel refused is said with its answer.
+    #[test]
+    fn two_ids_made_are_two_and_a_refused_draw_is_said() {
+        let made = || {
+            let temporary = tempfile::Builder::new()
+                .prefix("atomos-init-machine-id-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let (id, fresh) = read_or_make(temporary.path()).expect("made");
+            assert!(fresh, "an ID was found where there was none");
+            assert_eq!(esp::machine_id(id.as_bytes()), Some(id.clone()));
+            id
+        };
+        assert_ne!(made(), made());
+        let refused = Error::Undrawn {
+            why: atomos_syscall_process::Errno::NOSYS,
+        };
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "drawing the kernel's randomness: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::NOSYS)
             )
         );
     }

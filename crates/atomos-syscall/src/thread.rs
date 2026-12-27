@@ -126,6 +126,36 @@ pub fn remove_capability_from_bounding_set(capability: CapabilitySet) -> Result<
     .map(drop)
 }
 
+/// Every capability the thread holds given up: taken out of the bounding
+/// set where the thread holds `CAP_SETPCAP`, so that no program it executes
+/// regains one, and its three sets emptied, the ambient set with them --
+/// the one way atomos gives a thread's capabilities up (CONTRIBUTING §5d
+/// rule 28).
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn give_up_capabilities() -> Result<(), Errno> {
+    if capabilities()?.effective.contains(CapabilitySet::SETPCAP) {
+        (0..u64::BITS).try_for_each(out_of_bounds)?;
+    }
+    let none = CapabilitySet::empty();
+    set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+}
+
+/// Capability number `bit` taken out of the bounding set: past the last
+/// capability the kernel knows (`EINVAL`), there is none to take out.
+fn out_of_bounds(bit: u32) -> Result<(), Errno> {
+    match remove_capability_from_bounding_set(CapabilitySet::from_bits_retain(1 << bit)) {
+        Err(Errno::INVAL) => Ok(()),
+        dropped => dropped,
+    }
+}
+
 /// `gettid(2)`: the calling thread's ID, the process's for its first
 /// thread.
 ///
@@ -199,19 +229,6 @@ pub(crate) fn in_namespaces() -> bool {
         && std::fs::write("/proc/self/gid_map", format!("0 {group} 1")).is_ok()
 }
 
-/// A test's process without a capability left: every set emptied; whether
-/// it was.
-#[cfg(test)]
-pub(crate) fn without_capabilities() -> bool {
-    let none = CapabilitySet::empty();
-    set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
@@ -260,22 +277,82 @@ mod tests {
         let status = forked(|| {
             super::in_namespaces()
                 && super::remove_capability_from_bounding_set(CapabilitySet::SYS_MODULE).is_ok()
-                && std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
-                    status.lines().any(|line| {
-                        line.strip_prefix("CapBnd:").is_some_and(|bits| {
-                            u64::from_str_radix(bits.trim(), 16)
-                                .is_ok_and(|bits| bits & CapabilitySet::SYS_MODULE.bits() == 0)
-                        })
-                    })
-                })
+                && bounding().is_some_and(|bits| !bits.contains(CapabilitySet::SYS_MODULE))
                 && super::remove_capability_from_bounding_set(
                     CapabilitySet::SYS_ADMIN | CapabilitySet::BPF,
                 ) == Err(Errno::INVAL)
                 && super::remove_capability_from_bounding_set(CapabilitySet::empty())
                     == Err(Errno::INVAL)
-                && super::without_capabilities()
+                && super::give_up_capabilities().is_ok()
                 && super::remove_capability_from_bounding_set(CapabilitySet::SYS_TIME)
                     == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// The thread's bounding set, as `/proc/self/status` says it
+    /// (its `CapBnd` line, proc(5)); none where it says none.
+    fn bounding() -> Option<CapabilitySet> {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        let bits = status
+            .lines()
+            .find_map(|line| line.strip_prefix("CapBnd:"))?;
+        u64::from_str_radix(bits.trim(), 16)
+            .ok()
+            .map(CapabilitySet::from_bits_retain)
+    }
+
+    /// Whether the loopback of the thread's network namespace was brought
+    /// up, which takes `CAP_NET_ADMIN` there (rtnetlink(7)): in a namespace
+    /// of its own, the loopback is the first card.
+    fn loopback_brought_up() -> bool {
+        use crate::net::netlink::tests::wire;
+        let up = libc::IFF_UP.cast_unsigned();
+        wire::new_link(0, &wire::link_message(1, up, up))
+    }
+
+    /// Every capability given up, by a thread that holds them all in a user
+    /// namespace of its own: its three sets and its bounding set empty, and
+    /// a call that takes `CAP_NET_ADMIN`, made before, refused after
+    /// (capabilities(7)).
+    #[test]
+    fn capabilities_given_up_leave_every_set_and_the_bounding_set_empty() {
+        let status = forked(|| {
+            super::in_namespaces()
+                && super::unshare(UnshareFlags::NEWNET).is_ok()
+                && loopback_brought_up()
+                && super::give_up_capabilities().is_ok()
+                && super::capabilities().is_ok_and(|now| {
+                    now.effective.is_empty()
+                        && now.permitted.is_empty()
+                        && now.inheritable.is_empty()
+                })
+                && bounding().is_some_and(|bits| bits.is_empty())
+                && !loopback_brought_up()
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// Given up by a thread without `CAP_SETPCAP`, every set is emptied
+    /// and the bounding set, which only that capability changes, is left
+    /// as it was.
+    #[test]
+    fn capabilities_given_up_without_setpcap_leave_the_bounding_set() {
+        let status = forked(|| {
+            super::in_namespaces()
+                && super::capabilities().is_ok_and(|held| {
+                    let before = bounding();
+                    super::set_capabilities(CapabilitySets {
+                        effective: held.effective - CapabilitySet::SETPCAP,
+                        ..held
+                    })
+                    .is_ok()
+                        && super::give_up_capabilities().is_ok()
+                        && super::capabilities()
+                            .is_ok_and(|now| now.effective.is_empty() && now.permitted.is_empty())
+                        && before.is_some_and(|bits| bits.contains(CapabilitySet::SYS_ADMIN))
+                        && bounding() == before
+                })
         });
         assert_eq!(status, 0);
     }

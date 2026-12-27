@@ -750,6 +750,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-palette",
  "atomos-places",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
