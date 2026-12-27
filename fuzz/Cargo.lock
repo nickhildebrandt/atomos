@@ -342,6 +342,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-debian",
  "atomos-diff",
+ "atomos-directories",
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
@@ -441,6 +442,7 @@ dependencies = [
  "atomos-composition",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-error",
@@ -601,6 +603,13 @@ dependencies = [
 [[package]]
 name = "atomos-diff"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-directories"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-dns"
@@ -913,6 +922,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-debian",
  "atomos-dhcp",
+ "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-document-scanner-model",
@@ -1541,6 +1551,7 @@ name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -1820,6 +1831,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -2108,6 +2120,7 @@ name = "atomos-search"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-matching",
@@ -2159,6 +2172,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -2203,6 +2217,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-bluetooth",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -2342,6 +2357,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-dhcp",
+ "atomos-directories",
  "atomos-dns",
  "atomos-error",
  "atomos-escl-simulator",

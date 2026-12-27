@@ -534,6 +534,7 @@ dependencies = [
  "atomos-crc",
  "atomos-debian",
  "atomos-diff",
+ "atomos-directories",
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
@@ -569,6 +570,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-directories",
  "atomos-doc-model",
  "atomos-engine",
  "atomos-error",
@@ -675,6 +677,7 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-config",
  "atomos-desktop-testkit",
+ "atomos-directories",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -816,6 +819,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-error",
@@ -1143,6 +1147,17 @@ version = "0.1.0"
 dependencies = [
  "atomos-testkit",
  "proptest",
+]
+
+[[package]]
+name = "atomos-directories"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -2419,6 +2434,7 @@ name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -2813,6 +2829,7 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3261,6 +3278,7 @@ name = "atomos-search"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-matching",
@@ -3325,6 +3343,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3393,6 +3412,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-bluetooth",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3758,6 +3778,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-dhcp",
+ "atomos-directories",
  "atomos-dns",
  "atomos-dyndns",
  "atomos-engine",

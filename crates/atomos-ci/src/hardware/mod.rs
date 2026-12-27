@@ -802,7 +802,7 @@ pub enum Fault {
     },
     /// Nothing says where the user's state is, and no `--trend` was named.
     #[error("no place for the trend: name one with --trend")]
-    Homeless(#[source] atomos_syscall_process::xdg::Homeless),
+    Homeless(#[source] atomos_directories::Error),
     /// The trend file could not be written.
     #[error("the trend {} could not be written", path.display())]
     Trend {
@@ -919,8 +919,11 @@ fn trend_of(named: Option<&Path>, host: &str) -> Result<PathBuf, Fault> {
     if let Some(named) = named {
         return Ok(named.to_path_buf());
     }
-    let state_home = atomos_syscall_process::xdg::state_home().map_err(Fault::Homeless)?;
-    Ok(record::trend(&state_home, host))
+    let directories = atomos_directories::Directories::of_this_process();
+    let state_home = directories
+        .base(atomos_directories::Base::State)
+        .map_err(Fault::Homeless)?;
+    Ok(record::trend(state_home, host))
 }
 
 /// The time now, as the trend writes it.
@@ -2116,9 +2119,9 @@ mod tests {
             said: "Connection timed out".to_owned(),
         };
         assert_eq!(unreachable.status(), 75);
-        let homeless = Fault::Homeless(atomos_syscall_process::xdg::Homeless {
-            base: atomos_syscall_process::xdg::Base::State,
-        });
+        let homeless = Fault::Homeless(atomos_directories::Error::Homeless(
+            atomos_directories::Base::State,
+        ));
         assert_eq!(homeless.status(), 1);
         assert_eq!(
             unreachable.to_string(),

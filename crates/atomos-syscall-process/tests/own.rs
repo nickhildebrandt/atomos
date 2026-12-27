@@ -2,10 +2,10 @@
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
-//! the descriptors it hands on, the orphans it takes in, the end of its
-//! parent it hears, and the places its environment names. A test of a
-//! harness runs beside others on threads of one process; this is a program
-//! of its own, run once, that panics on the first claim that fails.
+//! the descriptors it hands on, the orphans it takes in and the end of its
+//! parent it hears. A test of a harness runs beside others on threads of
+//! one process; this is a program of its own, run once, that panics on the
+//! first claim that fails.
 
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::process::Stdio;
@@ -32,79 +32,11 @@ fn main() {
         inheritor();
         return;
     }
-    if std::env::var_os(ROLE).is_some_and(|role| role == "places") {
-        places();
-        return;
-    }
     a_noted_signal_is_kept_rather_than_ending_the_process();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
-    a_process_s_places_are_read_from_its_own_environment();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
-}
-
-/// The role of a process whose environment a claim set: says the cache and
-/// the state directory it finds, each on a line of its own.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn places() {
-    println!("{:?}", atomos_syscall_process::xdg::cache_home());
-    println!("{:?}", atomos_syscall_process::xdg::state_home());
-}
-
-/// What a process started as [`places`] says, its environment's `HOME`,
-/// `XDG_CACHE_HOME` and `XDG_STATE_HOME` set to `values`' or, where one is
-/// `None`, unset.
-fn places_under(values: [(&str, Option<&str>); 3]) -> String {
-    let mut command = atomos_testkit::run::command(std::env::current_exe().expect("this program"));
-    command.env(ROLE, "places").stdout(Stdio::piped());
-    for (variable, value) in values {
-        match value {
-            Some(value) => command.env(variable, value),
-            None => command.env_remove(variable),
-        };
-    }
-    let mut child = command.spawn().expect("started");
-    let mut output = child.stdout.take().expect("its output");
-    let (said, heard) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut text = String::new();
-        let _ = output.read_to_string(&mut text);
-        let _ = said.send(text);
-    });
-    let text = heard
-        .recv_timeout(WITHIN)
-        .expect("it said its places and ended");
-    assert!(child.wait().expect("reaped").success());
-    text
-}
-
-/// Verifies: REQ-CI-6088
-/// Technique: partition over the process's environment: a variable
-/// absolute, unset beside an absolute home, and nothing absolute at all.
-/// Oracle: the XDG Base Directory Specification 0.8: `$XDG_STATE_HOME`
-/// where set, else `$HOME/.cache` for an unset `$XDG_CACHE_HOME`; a
-/// relative value ignored.
-fn a_process_s_places_are_read_from_its_own_environment() {
-    assert_eq!(
-        places_under([
-            ("HOME", Some("/home/ada")),
-            ("XDG_CACHE_HOME", None),
-            ("XDG_STATE_HOME", Some("/var/state")),
-        ]),
-        "Ok(\"/home/ada/.cache\")\nOk(\"/var/state\")\n"
-    );
-    assert_eq!(
-        places_under([
-            ("HOME", Some("relative/home")),
-            ("XDG_CACHE_HOME", Some("relative/cache")),
-            ("XDG_STATE_HOME", None),
-        ]),
-        "Err(Homeless { base: Cache })\nErr(Homeless { base: State })\n"
-    );
 }
 
 /// The role of a grandchild: the end of the shell that started it heard as

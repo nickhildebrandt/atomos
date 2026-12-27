@@ -111,6 +111,30 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     );
 }
 
+/// Without a home, the person's settings and data have no place: the
+/// program says so and ends, rather than look for them anywhere else.
+///
+/// Verifies: REQ-DIRECTORIES-2. Technique: partition. Oracle: specification.
+#[test]
+fn the_program_without_a_home_says_so_and_ends() {
+    for home in [None, Some("relative")] {
+        let run = program(atomos_testkit::bus::CLOSED).env_remove("XDG_DATA_HOME");
+        let run = match home {
+            Some(home) => run.env("HOME", home),
+            None => run.env_remove("HOME"),
+        };
+        let (code, said) = ended(run);
+        assert_eq!(code, Some(1));
+        assert!(
+            said.ends_with(
+                "<3>atomos-portal: the person's files have no place: \
+                 neither XDG_CONFIG_HOME nor HOME names an absolute path\n"
+            ),
+            "{home:?}: {said}"
+        );
+    }
+}
+
 #[test]
 fn the_program_without_a_session_bus_says_so_and_ends() {
     let (code, said) = ended(program("").env_remove("DBUS_SESSION_BUS_ADDRESS"));

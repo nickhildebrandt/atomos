@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Error};
+use atomos_directories::{Base, Directories};
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
@@ -703,7 +704,7 @@ fn completion(shell: ShellName) {
 /// instead: a name there that every user can predict is one another user can
 /// make first, and fill with results this build would then serve.
 pub(crate) fn default_cache() -> Result<PathBuf, Error> {
-    cache_under(atomos_syscall_process::xdg::cache_home())
+    cache_under(Directories::of_this_process().base(Base::Cache))
 }
 
 /// Where results are kept: where `--cache` says, or [`default_cache`].
@@ -719,10 +720,8 @@ pub(crate) fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf, Error> {
 }
 
 /// [`default_cache`], beneath the user's cache directory `cache_home`
-/// (`atomos_syscall_process::xdg`), where one is known.
-fn cache_under(
-    cache_home: Result<PathBuf, atomos_syscall_process::xdg::Homeless>,
-) -> Result<PathBuf, Error> {
+/// (`atomos_directories`), where one is known.
+fn cache_under(cache_home: Result<&Path, atomos_directories::Error>) -> Result<PathBuf, Error> {
     let base = cache_home.context(
         "this user's cache is nowhere atomos knows of; --cache names a directory for it",
     )?;
@@ -1196,6 +1195,8 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
+    use atomos_directories::{Base, Directories, Variable};
+
     use super::{built, cache_root, cache_under, said_refused, shipped_program};
     use crate::command_line::arguments::a_cache_size;
 
@@ -1444,9 +1445,14 @@ mod tests {
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
-        let given = |value: &'static str| Some(std::ffi::OsStr::new(value));
-        let under = |cache_home, home| {
-            cache_under(atomos_syscall_process::xdg::Base::Cache.of(cache_home, home))
+        let given = |value: &'static str| Some(std::ffi::OsString::from(value));
+        let under = |cache_home: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>| {
+            let directories = Directories::of(|variable| match variable {
+                Variable::CacheHome => cache_home.clone(),
+                Variable::Home => home.clone(),
+                _ => None,
+            });
+            cache_under(directories.base(Base::Cache))
         };
         assert_eq!(
             under(given("/var/cache/me"), given("/home/me")).expect("said"),

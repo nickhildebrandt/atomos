@@ -1692,7 +1692,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and where a user's cache and state are, the XDG base directories both read (roadmap M0.296) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop, the compositor's and the reactor's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -1762,6 +1762,7 @@ can test.
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
 | `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
+| `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3002,6 +3003,14 @@ inherited from the workspace, each by the crate it is:
   own tables read by alike. A leaf on `thiserror` alone, so that both sides
   may link it and the driver still links nothing of the product (§5a, "a
   function both the driver and the product need lives in a leaf").
+- `atomos-directories` depends on nothing of this project: a person's
+  directories, read once (§5d rule 28; roadmap M22.621) -- the base
+  directories of the XDG Base Directory Specification as the environment's
+  variables name them, each read only where it names an absolute path, and
+  the user directories `user-dirs.dirs` names, read as the shell sources
+  the file. A leaf, so that a service, the command line, a model without a
+  screen and a GTK program find a person's places by the same rules, and
+  none writes them a second time.
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), on `atomos-crc`, whose FNV-1a an epoch is made of
@@ -3609,8 +3618,9 @@ named in [decision 0200](docs/decisions/0200-the-ci-in-rust.md), never
 twice** (the owner's "no separate worlds, shared code", D-20261224-0250;
 roadmap M0.296). The driver links nothing of the product (0200), so the
 function goes beneath both, into a leaf that depends on nothing of the
-project's programs: `atomos-syscall-process` (a process's own calls, and
-the XDG Base Directory places, `xdg`), `atomos-error` (an error said whole,
+project's programs: `atomos-syscall-process` (a process's own calls),
+`atomos-directories` (a person's directories, the XDG Base Directory
+places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
 (Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
@@ -3944,7 +3954,8 @@ it.
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines beside its messages
-    at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    at the root, matching's `usage` beside its matching at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
+    base directories at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

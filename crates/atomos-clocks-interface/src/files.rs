@@ -40,7 +40,7 @@ pub const ALARMS_TYPE: &str = "(aa{sv}aa{sv})";
 pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 
 /// The path of the file `name` under `state`, the person's state directory
-/// (`glib::user_state_dir`).
+/// (`atomos_directories::Directories::base` of `Base::State`).
 #[must_use]
 pub fn path(state: &Path, name: &str) -> PathBuf {
     state.join(DIRECTORY).join(name)

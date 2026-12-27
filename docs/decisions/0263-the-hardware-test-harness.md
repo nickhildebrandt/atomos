@@ -759,7 +759,8 @@ archive follow them: `$XDG_STATE_HOME/atomos-ci/hardware/<machine>/
 trend.jsonl` and `.../captures/`, in place of the `atomos/hardware/` the
 trend and the two tiers above name. The state directory is found by the
 one reading of the XDG base directories the driver and the product share
-(`atomos_syscall_process::xdg`: an absolute `XDG_STATE_HOME`, else
-`.local/state` in an absolute `HOME`, else refused), roadmap M0.296. A
+(`atomos-directories` since 0200's amendment of 2026-12-27: an absolute
+`XDG_STATE_HOME`, else `.local/state` in an absolute `HOME`, else
+refused), roadmap M0.296 and M22.621. A
 trend kept in the former place is not moved (no compatibility before 1.0,
 decision 0082).

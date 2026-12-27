@@ -51,6 +51,9 @@ atomos-bluetooth = { workspace = true }
 # D-Bus without GLib: logind and systemd on the system bus, its object and
 # the notifications on the session bus (decision 0150).
 atomos-dbus = { workspace = true }
+# The person's runtime directory, by the one reader of a person's
+# directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # A failure said whole (§5d rule 39).
 atomos-error = { workspace = true }
 # The journal's priorities, and systemd told the daemon is ready.

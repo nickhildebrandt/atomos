@@ -650,6 +650,9 @@ atomos-yaml = { path = "../crates/atomos-yaml" }
 # A line of the account databases, read as passwd(5) and as group(5) and
 # written back (`read_accounts_line`, decision 0290).
 atomos-accounts = { path = "../crates/atomos-accounts" }
+# A person's user-dirs.dirs, read as the user directories of xdg-user-dirs
+# (`read_user_directories`, roadmap M22.621).
+atomos-directories = { path = "../crates/atomos-directories" }
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -2588,3 +2591,7 @@ path = "targets/drive_acme_server.rs"
 [[bin]]
 name = "check_tsv_table"
 path = "targets/check_tsv_table.rs"
+
+[[bin]]
+name = "read_user_directories"
+path = "targets/read_user_directories.rs"

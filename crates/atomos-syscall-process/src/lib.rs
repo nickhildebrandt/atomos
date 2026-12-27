@@ -15,9 +15,7 @@
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
 //! files by ([`random`]) and the temporary directory ([`temporary`]) --
 //! beneath atomos-syscall, so that the CI's driver replaces as every
-//! program does (decision 0200, its amendment of 2026-12-24); and where a
-//! user's cache and state are ([`xdg`]), which it reads from the
-//! environment as the driver and the product both do (roadmap M0.296).
+//! program does (decision 0200, its amendment of 2026-12-24).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -43,6 +41,5 @@ mod raw;
 pub mod replacement;
 pub mod temporary;
 pub mod termios;
-pub mod xdg;
 
 pub use errno::Errno;

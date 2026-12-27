@@ -28,6 +28,9 @@ name = "namespaced"
 # The session bus the shell asks the provider on, through atomos's own
 # client (decision 0150).
 atomos-dbus = { workspace = true }
+# The person's home and runtime directory, by the one reader of a person's
+# directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # A failure said whole, each cause under it once (§5d rule 39).
 atomos-error = { workspace = true }
 # The priority of the program's lines (§5d rule 27).
