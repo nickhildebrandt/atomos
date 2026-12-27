@@ -534,9 +534,12 @@ const UNITS: &[&str] = &[SUPPLICANT.unit, BLUEZ.unit];
 /// What every graphics category needs, whoever made the card.
 ///
 /// The vendor decides the kernel driver and the firmware; everything above
-/// those is the same stack three times over, so it is named
+/// those is the same stack twice over, so it is named
 /// once. `libgl1-mesa-dri` carries the Gallium drivers themselves — `radeonsi`,
-/// `iris`, `nouveau` — and the rest are the interfaces something draws through.
+/// `iris` -- and the rest are the interfaces something draws through.
+/// Debian's package carries nouveau's beside them, which no image uses: no
+/// card it drives gets a kernel driver (decision 0407); atomos's own Mesa
+/// (roadmap M24.17) builds none.
 /// None of them is GLX, X's own way to OpenGL: OpenGL is reached through
 /// EGL, as a Wayland client and the compositor reach it.
 const GRAPHICS: &[&str] = &[
@@ -546,7 +549,7 @@ const GRAPHICS: &[&str] = &[
     // an X server.
     "libegl-mesa0",
     "libgbm1",
-    // Vulkan: the loader, and RADV, ANV and NVK behind it.
+    // Vulkan: the loader, and RADV and ANV behind it.
     "libvulkan1",
     "mesa-vulkan-drivers",
     // And what answers "does any of this work" at a console, which is the same
@@ -742,7 +745,7 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
 /// always, their firmware where the project's consent takes it, and their
 /// video decoding where it takes codecs under patent pools (Q-521).
 ///
-/// A set rather than a list: the three graphics categories share most of their
+/// A set rather than a list: the two graphics categories share most of their
 /// packages.
 #[must_use]
 pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
@@ -768,12 +771,8 @@ pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
 fn free_for(driver: Hardware) -> &'static [&'static str] {
     match driver {
         // `amdgpu` and `radeon` are in the kernel, Mesa's `radeonsi` and RADV
-        // in the shared stack; and nouveau, the open driver, the only NVIDIA
-        // one (Q-072) -- in the kernel, with Mesa's OpenGL driver and NVK for
-        // Vulkan. Debian builds NVIDIA's own with DKMS on the machine, and
-        // the signing key and the per-machine firmware enrolment a module
-        // built there needs are not worth what it buys.
-        Hardware::AmdGraphics | Hardware::IntelGraphics | Hardware::NvidiaGraphics => &[],
+        // in the shared stack; `i915` and `xe`, iris and ANV, likewise.
+        Hardware::AmdGraphics | Hardware::IntelGraphics => &[],
         // `alsa-ucm-conf` and `alsa-topology-conf` are named because they are
         // *recommends* of the sound library and recommends are never installed
         // (§15.5) -- and on a modern laptop the machine has no audio routing at
@@ -833,9 +832,6 @@ fn firmware_for(driver: Hardware) -> &'static [&'static str] {
         // GPU is declared wedged, without the DMC its display never powers
         // down.
         Hardware::IntelGraphics => &["firmware-intel-graphics"],
-        // The signed firmware nouveau needs on anything from Turing onwards
-        // -- without it a recent card does not come up at all.
-        Hardware::NvidiaGraphics => &["firmware-nvidia-graphics"],
         // Almost every machine made since Skylake needs one of these two
         // for its sound card to produce a sound: SOF's firmware and its
         // topologies, and the older SST DSPs'.
@@ -876,7 +872,7 @@ fn firmware_for(driver: Hardware) -> &'static [&'static str] {
 /// project's consent takes them.
 fn codecs_for(driver: Hardware) -> &'static [&'static str] {
     match driver {
-        Hardware::AmdGraphics | Hardware::NvidiaGraphics => VIDEO,
+        Hardware::AmdGraphics => VIDEO,
         // Intel's own besides Mesa's, because `intel-media-va-driver`
         // covers Gen8 and later and `i965-va-driver` everything before it;
         // neither is the non-free variant.
@@ -999,14 +995,7 @@ fn said(taken: bool) -> &'static str {
 
 /// The category a step's input names.
 fn from_name(name: &str) -> Option<Hardware> {
-    [
-        Hardware::AmdGraphics,
-        Hardware::IntelGraphics,
-        Hardware::NvidiaGraphics,
-        Hardware::Audio,
-        Hardware::Wifi,
-        Hardware::Bluetooth,
-    ]
-    .into_iter()
-    .find(|driver| driver.word() == name)
+    Hardware::ALL
+        .into_iter()
+        .find(|driver| driver.word() == name)
 }
