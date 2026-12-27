@@ -404,8 +404,8 @@ const INIT_CRATES: [[&str; 4]; 3] = [
 /// initramfs, with the crates of [`INIT_CRATES`]; two programs of
 /// `/usr/lib/atomos` -- the keyring, handed with no list of its crates,
 /// and the loader of the XDP object, whose name is the object's but for one
-/// character, of the workspace's crates alone -- the object, and the
-/// manual's tree of two files.
+/// character, of the workspace's crates alone -- the object, the manual's
+/// tree of two files, and linux-firmware's firmware of one.
 fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
     use atomos_concordance::Kind;
     use atomos_engine::manifest::{Crate, Laid, LaidFile, Scope};
@@ -433,6 +433,7 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
             part: Some("initramfs"),
             files: vec![file("/init", "a1")],
             crates: Some(init_crates),
+            version: None,
         },
         Laid {
             name: "atomos-keyring".to_owned(),
@@ -440,6 +441,7 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
             part: None,
             files: vec![file("/usr/lib/atomos/atomos-keyring", "a2")],
             crates: None,
+            version: None,
         },
         Laid {
             name: "atomos-manual".to_owned(),
@@ -450,6 +452,7 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
                 file("/usr/share/atomos/manual/css/general.css", "a4"),
             ],
             crates: None,
+            version: None,
         },
         Laid {
             name: "atomos-ingress".to_owned(),
@@ -457,6 +460,7 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
             part: None,
             files: vec![file("/usr/lib/atomos/atomos-ingress", "a6")],
             crates: Some(Vec::new()),
+            version: None,
         },
         Laid {
             name: "atomos_ingress".to_owned(),
@@ -464,6 +468,15 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
             part: None,
             files: vec![file("/usr/lib/atomos/xdp/ingress.o", "a5")],
             crates: None,
+            version: None,
+        },
+        Laid {
+            name: "linux-firmware".to_owned(),
+            kind: Kind::Firmware,
+            part: None,
+            files: vec![file("/usr/lib/firmware/e1000e/a.bin", "a7")],
+            crates: None,
+            version: Some("20261124".to_owned()),
         },
     ]
 }
@@ -843,6 +856,25 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
              "hashes": [{"alg": "SHA-256", "content": "a3".repeat(32)}]},
             {"type": "file", "name": "/usr/share/atomos/manual/css/general.css",
              "hashes": [{"alg": "SHA-256", "content": "a4".repeat(32)}]}
+        ])
+    );
+
+    // The firmware of a release: firmware at the release's version,
+    // supplied by its project, not atomos, each file the image holds of it
+    // within it (the coordinator's ruling of 2026-12-27, point 5).
+    let firmware = component(&sbom, "linux-firmware");
+    assert_eq!(firmware["type"], "firmware");
+    assert_eq!(firmware["bom-ref"], "laid-firmware-linux-firmware");
+    assert_eq!(firmware["version"], "20261124");
+    assert!(
+        firmware.get("supplier").is_none(),
+        "its project's, not atomos's"
+    );
+    assert_eq!(
+        firmware["components"],
+        atomos_json::json!([
+            {"type": "file", "name": "/usr/lib/firmware/e1000e/a.bin",
+             "hashes": [{"alg": "SHA-256", "content": "a7".repeat(32)}]}
         ])
     );
 
