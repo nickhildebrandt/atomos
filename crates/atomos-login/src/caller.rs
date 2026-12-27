@@ -157,83 +157,34 @@ pub fn session_unit(account: &str) -> String {
     format!("{SESSION_TEMPLATE}{account}.service")
 }
 
-<<<<<<< HEAD
-/// The caller a process is, found `in` a session of one of [`SESSIONS`]
-/// and running as `uid`, as `listed` names the greeter's account and the
-/// persons who may log in: asked only of a session's leader of a kind
-/// answered, so that no other process makes the daemon ask the user
-/// database.
-||||||| 342d21d3e4d
-/// The caller a process is, found `in` a session of one of [`SESSIONS`]
-/// and running as `uid`: `greeter` is the greeter's account's uid, where
-/// the image has the account, and `people` the persons who may log in.
-=======
 /// The caller a process is that `found` leads or is in a session of
-/// [`SESSIONS`], running as `uid`, `people` the persons who may log in: a
-/// lock screen where it is the session's leader and a person of this
-/// machine, nobody otherwise.
->>>>>>> 6465ca1304e
+/// [`SESSIONS`], running as `uid`, as `listed` names the persons who may
+/// log in: a lock screen where it is the session's leader and a person of
+/// this machine, nobody otherwise -- `listed` asked only of a session's
+/// leader of a kind answered, so that no other process makes the daemon
+/// ask the user database. The greeter is found by its unit, never here
+/// ([`greeter_unit`]).
 #[must_use]
-<<<<<<< HEAD
 pub fn of(found: &InSession, uid: u32, listed: &dyn Fn() -> Listed) -> Caller {
-    if !found.leader {
-||||||| 342d21d3e4d
-pub fn of(found: &InSession, uid: u32, greeter: Option<u32>, people: &[Account]) -> Caller {
-    if !found.leader {
-=======
-pub fn of(found: &InSession, uid: u32, people: &[Account]) -> Caller {
     if !found.leader || found.kind != 0 {
->>>>>>> 6465ca1304e
         return Caller::Other;
     }
-<<<<<<< HEAD
-    match found.kind {
-        0 if listed().greeter == Some(uid) => Caller::Greeter,
-        1 => listed()
-            .people
-            .unwrap_or_default()
-            .into_iter()
-            .find(|person| person.uid == uid)
-            .map_or(Caller::Other, |person| Caller::Session {
-                account: person.person.account,
-            }),
-        _ => Caller::Other,
-    }
-||||||| 342d21d3e4d
-    match found.kind {
-        0 if greeter == Some(uid) => Caller::Greeter,
-        1 => people
-            .iter()
-            .find(|person| person.uid == uid)
-            .map_or(Caller::Other, |person| Caller::Session {
-                account: person.person.account.clone(),
-            }),
-        _ => Caller::Other,
-    }
-=======
-    people
-        .iter()
+    listed()
+        .people
+        .unwrap_or_default()
+        .into_iter()
         .find(|person| person.uid == uid)
         .map_or(Caller::Other, |person| Caller::Session {
-            account: person.person.account.clone(),
+            account: person.person.account,
         })
->>>>>>> 6465ca1304e
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_peer::InSession;
 
-<<<<<<< HEAD
-    use super::{Caller, DESKTOP_SESSION, GREETER_SESSION, SESSIONS, of, session_unit};
-    use crate::people::{Account, Listed};
-||||||| 342d21d3e4d
-    use super::{Caller, DESKTOP_SESSION, GREETER_SESSION, SESSIONS, of, session_unit};
-    use crate::people::Account;
-=======
     use super::{Caller, DESKTOP_SESSION, SESSIONS, greeter_unit, of, session_unit};
-    use crate::people::Account;
->>>>>>> 6465ca1304e
+    use crate::people::{Account, Listed};
     use crate::protocol::Person;
 
     /// alice, a person, listed; the greeter's account's uid `greeter`.
@@ -290,115 +241,41 @@ mod tests {
         );
     }
 
-<<<<<<< HEAD
-    /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
-||||||| 342d21d3e4d
-=======
-    /// Requirement: the greeter is answered by the unit the image runs the
-    /// login screen in (block greeterunit). Technique: reference. Oracle:
-    /// the login screen's program's name, `atomos-greeter`, and the unit
-    /// named after it.
->>>>>>> 6465ca1304e
+    /// Verifies: REQ-LOGIN-36. Technique: reference. Oracle: the login
+    /// screen's program's name, `atomos-greeter`, and the unit named after
+    /// it (block greeterunit).
     #[test]
     fn the_greeter_s_unit_is_the_login_screen_s_program_s() {
         assert_eq!(greeter_unit(), "atomos-greeter.service");
         assert_eq!(
-<<<<<<< HEAD
-            of(&found(0, true), 990, &people(Some(990))),
-            Caller::Greeter
-        );
-        // Another account leading it, an image without the greeter's
-        // account, and a process the leader started -- which asks nothing.
-        assert_eq!(of(&found(0, true), 1000, &people(Some(990))), Caller::Other);
-        assert_eq!(of(&found(0, true), 990, &people(None)), Caller::Other);
-        assert_eq!(of(&found(0, false), 990, &unasked), Caller::Other);
-        // A database that does not answer, the greeter's uid kept from its
-        // last answer: the greeter still.
-        let kept = || Listed {
-            people: None,
-            greeter: Some(990),
-        };
-        assert_eq!(of(&found(0, true), 990, &kept), Caller::Greeter);
-||||||| 342d21d3e4d
-            of(&found(0, true), 990, Some(990), &people()),
-            Caller::Greeter
-        );
-        // Another account leading it, an image without the greeter's
-        // account, and a process the leader started.
-        assert_eq!(
-            of(&found(0, true), 1000, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(of(&found(0, true), 990, None, &people()), Caller::Other);
-        assert_eq!(
-            of(&found(0, false), 990, Some(990), &people()),
-            Caller::Other
-        );
-=======
             greeter_unit(),
             format!("{}.service", atomos_programs::GREETER.name)
         );
->>>>>>> 6465ca1304e
     }
 
     /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_lock_screen_is_a_person_leading_a_desktop_session() {
         assert_eq!(
-<<<<<<< HEAD
-            of(&found(1, true), 1000, &people(Some(990))),
-||||||| 342d21d3e4d
-            of(&found(1, true), 1000, Some(990), &people()),
-=======
-            of(&found(0, true), 1000, &people()),
->>>>>>> 6465ca1304e
+            of(&found(0, true), 1000, &people(Some(990))),
             Caller::Session {
                 account: "alice".to_owned()
             }
         );
-<<<<<<< HEAD
-        // Somebody who is no person of this machine; a role, an input
-        // method or an app the session started, which asks nothing; the
-        // greeter's account.
-        assert_eq!(of(&found(1, true), 1001, &people(Some(990))), Caller::Other);
-        assert_eq!(of(&found(1, false), 1000, &unasked), Caller::Other);
-        assert_eq!(of(&found(1, true), 990, &people(Some(990))), Caller::Other);
-        // A kind of no index answered, which asks nothing.
-        assert_eq!(of(&found(2, true), 1000, &unasked), Caller::Other);
+        // Somebody who is no person of this machine; a part, an input
+        // method or an app the session started, and a kind of no index
+        // answered, which ask nothing; the greeter's account leading the
+        // desktop's session, which is no person's.
+        assert_eq!(of(&found(0, true), 1001, &people(Some(990))), Caller::Other);
+        assert_eq!(of(&found(0, false), 1000, &unasked), Caller::Other);
+        assert_eq!(of(&found(1, true), 1000, &unasked), Caller::Other);
+        assert_eq!(of(&found(0, true), 990, &people(Some(990))), Caller::Other);
         // A database that does not answer names no person.
         let unlisted = || Listed {
             people: None,
             greeter: Some(990),
         };
-        assert_eq!(of(&found(1, true), 1000, &unlisted), Caller::Other);
-||||||| 342d21d3e4d
-        // Somebody who is no person of this machine; a role, an input
-        // method or an app the session started; the greeter's account.
-        assert_eq!(
-            of(&found(1, true), 1001, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(
-            of(&found(1, false), 1000, Some(990), &people()),
-            Caller::Other
-        );
-        assert_eq!(
-            of(&found(1, true), 990, Some(990), &people()),
-            Caller::Other
-        );
-        // A kind of no index answered.
-        assert_eq!(
-            of(&found(2, true), 1000, Some(990), &people()),
-            Caller::Other
-        );
-=======
-        // Somebody who is no person of this machine; a part, an input
-        // method or an app the session started.
-        assert_eq!(of(&found(0, true), 1001, &people()), Caller::Other);
-        assert_eq!(of(&found(0, false), 1000, &people()), Caller::Other);
-        // A kind of no index answered.
-        assert_eq!(of(&found(1, true), 1000, &people()), Caller::Other);
->>>>>>> 6465ca1304e
+        assert_eq!(of(&found(0, true), 1000, &unlisted), Caller::Other);
     }
 
     /// Verifies: REQ-LOGIN-53. Technique: partition. Oracle: specification (the account

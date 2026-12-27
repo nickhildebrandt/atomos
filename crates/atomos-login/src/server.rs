@@ -136,7 +136,6 @@ impl Hush {
     }
 }
 
-<<<<<<< HEAD
 /// The user database as the daemon asks it: the greeter's account's uid
 /// kept from its last answer, so that the greeter it named once is still
 /// the greeter while it does not answer -- told that nobody can be listed
@@ -217,43 +216,22 @@ impl Lookup {
     }
 }
 
-/// Who `stream`'s process is, as the kernel and logind say, judged under
-/// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
-/// ran as -- [`Caller::Root`] where that is `root`, [`caller::ROOT`] but in
-/// a test -- and otherwise the session of one of [`caller::SESSIONS`] it
-/// is in (`atomos_peer::Caller::judged_session`), as `caller::of` reads
-/// them. A process that cannot be judged -- in no session answered, ended
-/// while it was judged, outside the daemon's PID namespace -- is nobody it
-/// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused. The persons and the greeter are `listed` only
-/// for the leader of a session of a kind answered (`caller::of`): neither
-/// root, nor a process refused, nor any other process of a session asks
-/// the user database.
-||||||| 342d21d3e4d
-/// Who `stream`'s process is, as the kernel and logind say, judged under
-/// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
-/// ran as -- [`Caller::Root`] where that is `root`, [`caller::ROOT`] but in
-/// a test -- and otherwise the session of one of [`caller::SESSIONS`] it
-/// is in (`atomos_peer::Caller::judged_session`), as `caller::of` reads
-/// them. A process that cannot be judged -- in no session answered, ended
-/// while it was judged, outside the daemon's PID namespace -- is nobody it
-/// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused.
-=======
 /// Who `stream`'s process is, as the kernel, the control groups and logind
 /// say, judged under `roots` -- the machine's, [`Roots::machine`], but in a
 /// test: by the user it ran as, [`Caller::Root`] where that is `root`,
-/// [`caller::ROOT`] but in a test; the greeter where that is the
-/// greeter's account, `greeter`, and the process is of the login screen's
-/// unit in that account's session slice (`atomos_peer::Caller::
-/// judged_in_session`, [`caller::greeter_unit`]); and otherwise the
-/// session of [`caller::SESSIONS`] it leads (`atomos_peer::Caller::
-/// judged_session`), as `caller::of` reads it. A process that cannot be
-/// judged -- of no unit or session answered, ended while it was judged,
-/// outside the daemon's PID namespace -- is nobody it answers, and why is
-/// said, as `hush` lets it: once a minute, with how many more were
-/// refused.
->>>>>>> 6465ca1304e
+/// [`caller::ROOT`] but in a test; the greeter where the process is of the
+/// login screen's unit in its user's session slice
+/// (`atomos_peer::Caller::judged_in_session`, [`caller::greeter_unit`])
+/// and that user is the greeter's account as `listed` names it; and
+/// otherwise the session of [`caller::SESSIONS`] it leads
+/// (`atomos_peer::Caller::judged_session`), as `caller::of` reads it. A
+/// process that cannot be judged -- of no unit or session answered, ended
+/// while it was judged, outside the daemon's PID namespace -- is nobody it
+/// answers, and why is said, as `hush` lets it: once a minute, with how
+/// many more were refused. The persons and the greeter are `listed` only
+/// for a process of the login screen's unit or the leader of a session of
+/// a kind answered: neither root, nor a process refused, nor any other
+/// process of a session asks the user database.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
@@ -264,27 +242,26 @@ pub fn identified(
     let judged = atomos_peer::Caller::of(stream).and_then(|named| {
         let uid = named.user().uid();
         if uid == root {
-            Ok(Caller::Root)
-        } else if greeter == Some(uid) {
-            named
-                .judged_in_session(roots, &caller::greeter_unit())
-                .map(|_| Caller::Greeter)
-        } else {
-            named
-                .judged_session(roots, &caller::SESSIONS)
-                .map(|judged| caller::of(judged.verdict(), judged.user().uid(), people))
+            return Ok(Caller::Root);
         }
+        // The login screen's unit first, which asks the database nothing:
+        // only a process of it is asked for as the greeter's account.
+        if named
+            .judged_in_session(roots, &caller::greeter_unit())
+            .is_ok()
+        {
+            return Ok(if listed().greeter == Some(uid) {
+                Caller::Greeter
+            } else {
+                Caller::Other
+            });
+        }
+        named
+            .judged_session(roots, &caller::SESSIONS)
+            .map(|judged| caller::of(judged.verdict(), judged.user().uid(), listed))
     });
     match judged {
-<<<<<<< HEAD
-        Ok(None) => Caller::Root,
-        Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), listed),
-||||||| 342d21d3e4d
-        Ok(None) => Caller::Root,
-        Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
-=======
         Ok(caller) => caller,
->>>>>>> 6465ca1304e
         Err(refusal) => {
             if let Some(more) = hush.heard(Instant::now()) {
                 say!(
@@ -331,17 +308,7 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
                 caller.who()
             );
             continue;
-<<<<<<< HEAD
         };
-        // A thread that could not be made ends the connection, which the
-        // closure owned, and gives its place back with it.
-        let _ = std::thread::Builder::new()
-||||||| 342d21d3e4d
-        }
-        let serving = Arc::clone(daemon);
-        let spawned = std::thread::Builder::new()
-=======
-        }
         // Who is answered, as who is not is: once a connection, at the
         // level of a trace, as root's every `verify` is one.
         say!(
@@ -349,9 +316,9 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
             "a connection of {} is answered",
             caller.who()
         );
-        let serving = Arc::clone(daemon);
-        let spawned = std::thread::Builder::new()
->>>>>>> 6465ca1304e
+        // A thread that could not be made ends the connection, which the
+        // closure owned, and gives its place back with it.
+        let _ = std::thread::Builder::new()
             .name("connection".to_owned())
             .spawn(move || {
                 Connection {
@@ -952,10 +919,6 @@ mod tests {
         assert_eq!(frame.expose_secret().len(), crate::protocol::LONGEST - 1);
     }
 
-<<<<<<< HEAD
-    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-37. Technique: decision-table. Oracle: specification.
-||||||| 342d21d3e4d
-=======
     /// Roots under `at` in which this test's own process is of the login
     /// screen's unit, `unit`, in its user's session slice.
     fn in_the_greeter_s_unit(at: &Path, unit: &str) -> Roots {
@@ -978,12 +941,10 @@ mod tests {
         roots
     }
 
-    /// Requirement: the daemon answers root, the login screen by its unit
-    /// and the greeter's account, a lock screen as its desktop session's
-    /// leader, and nobody else (block greeterunit; decision 0216).
-    /// Technique: equivalence partitioning of who connects and where it
-    /// runs. Oracle: `docs/desktop/login.md`, "Who is answered".
->>>>>>> 6465ca1304e
+    /// Verifies: REQ-LOGIN-36, REQ-LOGIN-37. Technique: decision-table.
+    /// Oracle: specification (`docs/desktop/login.md`, "Who is answered"):
+    /// root, the login screen by its unit and the greeter's account, a lock
+    /// screen as its desktop session's leader, and nobody else.
     #[test]
     fn the_greeter_s_unit_root_or_a_lock_screen_is_answered_and_nobody_else_is() {
         // This test's own process, at both ends of a socket pair, judged by
@@ -1015,24 +976,13 @@ mod tests {
         // The greeter: the login screen's unit, as the greeter's account.
         let screen = in_the_greeter_s_unit(&at.path().join("1"), "atomos-greeter.service");
         assert_eq!(
-<<<<<<< HEAD
-            identified(&one, &me(Some(uid)), (&roots, NO_ROOT), &hush),
-||||||| 342d21d3e4d
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
-=======
-            identified(&one, &me, Some(uid), (&screen, NO_ROOT), &hush),
->>>>>>> 6465ca1304e
+            identified(&one, &me(Some(uid)), (&screen, NO_ROOT), &hush),
             Caller::Greeter
         );
         // The same unit, as an account that is no greeter's: the person's
         // own process in it is the person, never the greeter.
         assert_eq!(
-<<<<<<< HEAD
-            identified(&one, &me(Some(uid)), (&roots, NO_ROOT), &hush),
-||||||| 342d21d3e4d
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
-=======
-            identified(&one, &me, None, (&screen, NO_ROOT), &hush),
+            identified(&one, &me(None), (&screen, NO_ROOT), &hush),
             Caller::Other
         );
         // The greeter's account in another unit, and as the leader of a
@@ -1040,45 +990,32 @@ mod tests {
         // before, is answered no more.
         let other = in_the_greeter_s_unit(&at.path().join("2"), "atomos-greeter-session.service");
         assert_eq!(
-            identified(&one, &me, Some(uid), (&other, NO_ROOT), &hush),
+            identified(&one, &me(Some(uid)), (&other, NO_ROOT), &hush),
             Caller::Other
         );
         let leader = sessioned(&at.path().join("3"), "greeter", "atomos-greeter", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&leader, NO_ROOT), &hush),
+            identified(&one, &me(Some(uid)), (&leader, NO_ROOT), &hush),
             Caller::Other
         );
         // A lock screen: a person leading the desktop's session.
         let roots = sessioned(&at.path().join("4"), "user", "atomos-desktop", true);
         assert_eq!(
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush),
->>>>>>> 6465ca1304e
+            identified(&one, &me(None), (&roots, NO_ROOT), &hush),
             Caller::Session {
                 account: "me".to_owned()
             }
-        );
-        // The greeter's account leading the desktop's session is the
-        // greeter's account still: judged by its unit alone.
-        assert_eq!(
-            identified(&one, &unasked, (&roots, NO_ROOT), &hush),
-            Caller::Other
         );
         // A process the desktop's session started -- a role on its own, an
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("5"), "user", "atomos-desktop", false);
         assert_eq!(
-<<<<<<< HEAD
             identified(&one, &unasked, (&roots, NO_ROOT), &hush),
-||||||| 342d21d3e4d
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
-=======
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("6"), "user", "login", true);
         assert_eq!(
-            identified(&one, &me, None, (&roots, NO_ROOT), &hush),
->>>>>>> 6465ca1304e
+            identified(&one, &unasked, (&roots, NO_ROOT), &hush),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -1087,15 +1024,7 @@ mod tests {
         assert_eq!(
             identified(
                 &one,
-<<<<<<< HEAD
                 &unasked,
-||||||| 342d21d3e4d
-                &me,
-                Some(uid),
-=======
-                &me,
-                None,
->>>>>>> 6465ca1304e
                 (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
                 &hush
             ),
@@ -1104,13 +1033,7 @@ mod tests {
         let file = std::fs::File::open("/dev/null").expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
         assert_eq!(
-<<<<<<< HEAD
-            identified(&stream, &unasked, (&roots, NO_ROOT), &hush),
-||||||| 342d21d3e4d
-            identified(&stream, &me, Some(uid), (&roots, NO_ROOT), &hush),
-=======
-            identified(&stream, &me, Some(uid), (&screen, NO_ROOT), &hush),
->>>>>>> 6465ca1304e
+            identified(&stream, &unasked, (&screen, NO_ROOT), &hush),
             Caller::Other
         );
     }
