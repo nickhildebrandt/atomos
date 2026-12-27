@@ -584,7 +584,7 @@ fn table_sized(build: &mut Build<'_>) -> Result<(), Error> {
             "the connection table is sized for this machine's memory before the kernel's settings \
              and the ruleset load",
         );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.before = vec!["systemd-sysctl.service".to_owned(), UNIT.to_owned()];
     systemd::install(build.image, ID, &service)
 }

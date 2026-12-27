@@ -1207,7 +1207,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
         Stage::LocalFileSystems,
         "the ARC is held to its share before any pool is read",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.after = vec!["systemd-modules-load.service".to_owned()];
     service.before = pools
         .iter()
@@ -1233,7 +1233,7 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
 /// again, and fails it too -- the next start keeps it, as this machine's.
 ///
 /// A shutdown that comes while it runs stops it, as it stops every early
-/// service ([`systemd::Service::early`]): `atomos-pools` holds the stop off
+/// service ([`systemd::Ordering::Early`]): `atomos-pools` holds the stop off
 /// where the act may not end -- while labels are cleared, the pool is
 /// created and its GUID kept -- and ends at once while a member is waited
 /// for, writing nothing; the ESP is unmounted only once it has ended. A
@@ -1276,7 +1276,7 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
         Stage::LocalFileSystems,
         "the pool is created at the first start, before its import, and never again",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     // And unmounted only once the unit has ended, at a shutdown that comes
     // while it runs: the GUID it keeps is written whole or not at all.
     service.mounts = vec![recorded_in().to_owned()];
@@ -1378,7 +1378,7 @@ fn imported(
         Stage::LocalFileSystems,
         "the pool is imported before its datasets are mounted",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     let create = create_unit(pool);
     service.requires = vec![create.clone()];
     // The GUID it imports by is read off the ESP.
@@ -1445,7 +1445,7 @@ fn reserving(
         Stage::LocalFileSystems,
         "each kept dataset's room is set once its pool is imported",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
@@ -1592,7 +1592,11 @@ fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
             .conditions
             .push(("ConditionPathExists".to_owned(), EARLY_GIVE.to_owned()));
     }
-    service.early = loading.early;
+    service.ordering = if loading.early {
+        systemd::Ordering::Early
+    } else {
+        systemd::Ordering::Default
+    };
     systemd::install(image, ID, &service)
 }
 
