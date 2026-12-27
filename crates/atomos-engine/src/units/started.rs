@@ -312,7 +312,7 @@ fn by_devices(image: &Rootfs) -> Vec<String> {
             };
             let contents = String::from_utf8_lossy(contents);
             out.extend(
-                super::assignments(&contents, "Unit")
+                atomos_modulekit::unit_file::assignments(&contents, "Unit")
                     .into_iter()
                     .filter(|(key, _)| STARTING.contains(&key.as_str()))
                     .flat_map(|(_, value)| super::unit_names(&value))
