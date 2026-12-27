@@ -827,6 +827,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-backup-moment",
+ "atomos-base-line",
  "atomos-bus-policy",
  "atomos-cache",
  "atomos-cargo",
@@ -1192,6 +1193,7 @@ dependencies = [
  "atomos-jpeg2000",
  "atomos-json",
  "atomos-jsonpath",
+ "atomos-kernel-firmware",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
@@ -1719,6 +1721,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kernel-firmware"
+version = "0.1.0"
+dependencies = [
+ "atomos-kernel-modules",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
@@ -1950,6 +1960,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-recipe",
  "atomos-unit-file",
  "thiserror",
 ]
