@@ -646,12 +646,19 @@ impl Prepared {
     }
 
     /// Every stage a build of this goes through, in order: what [`build`]
-    /// says to its [`Progress`] as it goes.
+    /// says to its [`Progress`] as it goes -- its phases that can wait for
+    /// snapshot.debian.org held to the wait where the record or the lock
+    /// list it takes names a state ([`crate::lock::waits`]).
     #[must_use]
     pub fn stages(&self, config: &Config) -> Stages {
+        let waits = crate::lock::waits(
+            (self.recorded.as_ref(), self.locking.as_ref()),
+            self.plan.installs(),
+        );
         Stages::of(
             &self.plan,
             (&self.programs, config.vault_opened_at_boot().is_some()),
+            waits,
         )
     }
 }
