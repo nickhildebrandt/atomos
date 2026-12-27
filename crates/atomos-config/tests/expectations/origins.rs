@@ -521,7 +521,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     ),
     (
         "media",
-        "reference.atomos.yaml media:sound/starts_for_a_person",
+        "reference.atomos.yaml media:sound/starts_for_a_person/ada",
         "hardware:181:28",
     ),
     (
