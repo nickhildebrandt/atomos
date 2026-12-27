@@ -292,7 +292,7 @@ fn get_popup<D>(
             surface: data.surface.clone(),
         },
     );
-    locked(&role.inner).kind = Kind::Popup(PopupState {
+    locked(&role.inner).kind = Kind::Popup(Box::new(PopupState {
         resource: Some(resource),
         parent,
         positioner,
@@ -303,7 +303,7 @@ fn get_popup<D>(
         sent: VecDeque::new(),
         acknowledged: None,
         grabbed: false,
-    });
+    }));
     let popup = PopupSurface {
         surface: data.surface.clone(),
         role,
