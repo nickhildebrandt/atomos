@@ -54,7 +54,7 @@ pub static UNWRITTEN: Exit = Exit {
 };
 
 /// 75, `EX_TEMPFAIL`: the claim was invalid, and the run is to be made
-/// again ([`crate::record::status`]).
+/// again ([`atomos_test_record::exit_status`]).
 pub static INVALID: Exit = Exit {
     status: 75,
     meaning: "the claim was invalid; the run is to be made again",

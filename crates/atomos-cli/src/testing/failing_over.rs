@@ -170,11 +170,9 @@ fn carried_again(
 
 /// Whether the claim the daemon's `line` answers holds, and why not.
 fn holds(line: &str) -> Result<(), String> {
-    match report::answered(line, Speaker::Machine).map(|claim| claim.given) {
-        Some(report::Given::Held) => Ok(()),
-        Some(
-            report::Given::Failed(why) | report::Given::Unbuilt(why) | report::Given::Unjudged(why),
-        ) => Err(why),
+    match report::answered(line, Speaker::Machine).map(|claim| claim.answer) {
+        Some(answer) if answer.verdict == atomos_test_record::Verdict::Held => Ok(()),
+        Some(answer) => Err(answer.reason),
         None => Err(format!("{line:?} is no answer")),
     }
 }

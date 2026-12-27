@@ -87,7 +87,7 @@ pub(crate) fn counted(
         })?;
         let after = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
         if super::report::answered(&asked, Speaker::Prober)
-            .is_some_and(|claim| claim.given != super::report::Given::Held)
+            .is_some_and(|claim| claim.answer != super::report::Answer::held())
         {
             out.push_str(asked.trim_end_matches('\r'));
             out.push('\n');

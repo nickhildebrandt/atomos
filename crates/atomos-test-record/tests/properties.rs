@@ -8,7 +8,8 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_suite_report::{Case, Format, MOST_CASES, Outcome, Report};
+use atomos_test_record::Status;
+use atomos_test_record::suite::{Case, Format, MOST_CASES, Report};
 use proptest::prelude::*;
 
 /// One case a generated report says.
@@ -67,13 +68,14 @@ fn complete_cases(document: &[u8], format: Format) -> Vec<Case> {
         format: read,
         cases,
         incomplete,
-    } = atomos_suite_report::read(document).expect("a report");
+    } = atomos_test_record::suite::read(document).expect("a report");
     assert_eq!(read, format);
     assert_eq!(incomplete, None);
     cases
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: decision 0277 §5 (every reader is total). Technique:
     /// property. Oracle: invariant (no panic; a report read is of the
     /// format its first byte says and within its bound).
@@ -90,18 +92,18 @@ proptest! {
     ) {
         let document = [start, &bytes].concat();
         let lengths = [
-            atomos_suite_report::read(&document).map(|report| report.cases.len()),
-            atomos_suite_report::junit::read(&document).map(|cases| cases.len()),
-            atomos_suite_report::ctrf::read(&document).map(|cases| cases.len()),
+            atomos_test_record::suite::read(&document).map(|report| report.cases.len()),
+            atomos_test_record::suite::junit::read(&document).map(|cases| cases.len()),
+            atomos_test_record::suite::ctrf::read(&document).map(|cases| cases.len()),
         ];
         for length in lengths.into_iter().flatten() {
             prop_assert!(length <= MOST_CASES);
         }
-        if let Ok(report) = atomos_suite_report::read(&document) {
+        if let Ok(report) = atomos_test_record::suite::read(&document) {
             prop_assert_eq!(Some(report.format), Format::of(&document));
         }
         if let Ok(text) = std::str::from_utf8(&document) {
-            let _ = atomos_suite_report::tap::read(text);
+            let _ = atomos_test_record::suite::tap::read(text);
         }
     }
 
@@ -153,11 +155,11 @@ proptest! {
                 escaped(&case.name)
             );
             let (outcome, message) = match case.kind {
-                0 => (Outcome::Passed, String::new()),
-                1 if case.message.is_empty() => (Outcome::Failed, "trace".to_owned()),
-                1 => (Outcome::Failed, case.message.clone()),
-                2 => (Outcome::Failed, prefixed("error", &case.message)),
-                _ => (Outcome::Skipped, case.message.clone()),
+                0 => (Status::Passed, String::new()),
+                1 if case.message.is_empty() => (Status::Failed, "trace".to_owned()),
+                1 => (Status::Failed, case.message.clone()),
+                2 => (Status::Failed, prefixed("error", &case.message)),
+                _ => (Status::Skipped, case.message.clone()),
             };
             expected.push(Case {
                 name: if classed { format!("c.d.{}", case.name) } else { case.name.clone() },
@@ -198,11 +200,11 @@ proptest! {
             }
             tests.push(test);
             let (outcome, message) = match status {
-                "passed" => (Outcome::Passed, case.message.clone()),
-                "failed" => (Outcome::Failed, case.message.clone()),
-                "pending" => (Outcome::Skipped, prefixed("pending", &case.message)),
-                "skipped" => (Outcome::Skipped, case.message.clone()),
-                _ => (Outcome::Skipped, prefixed("other", &case.message)),
+                "passed" => (Status::Passed, case.message.clone()),
+                "failed" => (Status::Failed, case.message.clone()),
+                "pending" => (Status::Skipped, prefixed("pending", &case.message)),
+                "skipped" => (Status::Skipped, case.message.clone()),
+                _ => (Status::Other, prefixed("other", &case.message)),
             };
             expected.push(Case {
                 name: case.name.clone(),
@@ -270,7 +272,7 @@ proptest! {
             document.push_str(&plan);
         }
         let strict = atomos_report_oracles::tap::read(&document);
-        let report = atomos_suite_report::tap::read(&document);
+        let report = atomos_test_record::suite::tap::read(&document);
         prop_assert!(strict.is_ok(), "the strict reader: {document:?}: {strict:?}");
         prop_assert!(report.is_ok(), "{document:?}: {report:?}");
         let (Ok(strict), Ok(report)) = (strict, report) else {
@@ -285,11 +287,11 @@ proptest! {
                 .as_ref()
                 .map_or_default(|block| block["message"].as_str().expect("text"));
             let (outcome, message) = match (&point.directive, point.ok) {
-                (Some((word, why)), _) if word == "SKIP" => (Outcome::Skipped, why.clone()),
-                (Some((_, why)), true) => (Outcome::Passed, format!("todo: {why}")),
-                (Some((_, why)), false) => (Outcome::Skipped, format!("todo: {why}")),
-                (None, true) => (Outcome::Passed, said.to_owned()),
-                (None, false) => (Outcome::Failed, said.to_owned()),
+                (Some((word, why)), _) if word == "SKIP" => (Status::Skipped, why.clone()),
+                (Some((_, why)), true) => (Status::Passed, format!("todo: {why}")),
+                (Some((_, why)), false) => (Status::Skipped, format!("todo: {why}")),
+                (None, true) => (Status::Passed, said.to_owned()),
+                (None, false) => (Status::Failed, said.to_owned()),
             };
             prop_assert_eq!(case.outcome, outcome);
             prop_assert_eq!(&case.message, &message);

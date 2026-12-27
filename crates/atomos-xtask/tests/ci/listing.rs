@@ -237,7 +237,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
              echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
             atomos_testkit::case::VARIABLE,
             atomos_testkit::oracle::ENVIRONMENT,
-            atomos_testkit::evidence::RECORDS,
+            atomos_test_record::qemu::RECORDS,
             atomos_testkit::driver_run::VARIABLE,
             atomos_testkit::measured::VARIABLE,
         ),
@@ -266,7 +266,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
                 .command(&arguments)
                 .env("XDG_RUNTIME_DIR", directory.path())
                 .env(atomos_testkit::oracle::ENVIRONMENT, "/srv/oracles/cfb48654")
-                .env(atomos_testkit::evidence::RECORDS, "/run/ci/1-2/qemu")
+                .env(atomos_test_record::qemu::RECORDS, "/run/ci/1-2/qemu")
                 .env(atomos_testkit::driver_run::VARIABLE, "/run/ci/1-2")
                 .env("ATOMOS_TIER", "release")
                 .env(atomos_testkit::measured::VARIABLE, "/run/ci/measured")
