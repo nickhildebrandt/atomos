@@ -212,10 +212,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, GLIBC_TUNABLES, Kind, Network, Output, PersonBus, PersonsOwn,
-    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY, SESSION_BUS,
-    SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice,
-    User, WAYLAND_DISPLAY,
+    Capability, Device, Kind, Network, Output, PersonBus, PersonsOwn, ProgramManifest,
+    RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS,
+    SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice, User,
+    WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1874,13 +1874,6 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         (SESSION_CLASS, "user"),
         (SESSION_TYPE, "wayland"),
         (SESSION_DESKTOP, "atomos"),
-        // glibc's own first threshold for serving an allocation by mmap(2),
-        // held: named, glibc no longer raises it to the size of each such
-        // block freed, so that a window's pixels -- 2.5 MiB for a window of
-        // 1082x602 -- are mapped and given back whole when the window goes,
-        // never kept in the heap for a window that never comes back
-        // (desktop-quality ST-5).
-        (GLIBC_TUNABLES, "glibc.malloc.mmap_threshold=131072"),
     ]
     .into_iter()
     .map(|(name, value)| (name, value.to_owned()))
