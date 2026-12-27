@@ -5,8 +5,8 @@
 //! was asked, by the test; and, in a coverage run (`--coverage`), how much
 //! of each service's own code ran, or why no coverage was recorded of it
 //! (decision 0277 §9, roadmap M3.155). `atomos test --report
-//! coverage=<file>` writes it as JSON; `atomos coverage show --record
-//! <file>` reads it beside the configuration.
+//! reach=<file>` writes it as JSON; `atomos reach show --record <file>`
+//! reads it beside the configuration, the code coverage in rows of its own.
 //!
 //! ```json
 //! {"connections": [{"machine": "sensor01", "test": "tests:readings-are-current",

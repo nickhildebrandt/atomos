@@ -109,7 +109,7 @@ claim that holds it or why nothing does. The matrix is the one of the
 machine as the command bound it to its sockets, so a VLAN that its socket
 carries untagged is said as the image has it. A cell that a class requires
 and that nothing accounts for is atomos's own fault, and `atomos validate`,
-`atomos protection show`, `atomos coverage show` and every build refuse the
+`atomos protection show`, `atomos reach show` and every build refuse the
 configuration for it, naming the cell. All four bind the machine one way:
 to the internal CA's root it trusts, the project's SSH host authority and
 the host certificate kept for it, and the sockets its file names -- and a
