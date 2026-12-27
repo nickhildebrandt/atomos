@@ -289,9 +289,9 @@ fn every_stage_is_known_before_the_first_begins() {
     assert_eq!(
         through.names(),
         [
-            "Check build sandbox",
             "Verify signed Debian archive release",
             "Read package indexes",
+            "Check build sandbox",
             "Fetch rescue shell (busybox-static)",
             "install something",
         ]

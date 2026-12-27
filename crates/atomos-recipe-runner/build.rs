@@ -34,7 +34,6 @@ fn main() {
         atomos_epoch::literal(&derived.with_name("PROTOCOL")),
     );
     print!("{}", epochs.instructions());
-    let out = std::env::var_os("OUT_DIR");
-    atomos_epoch::generate(out.as_deref(), "epoch.rs", &generated)
+    atomos_epoch::generate("epoch.rs", &generated)
         .unwrap_or_else(|error| atomos_epoch::stop(&error, "The recipe runner's epoch"));
 }

@@ -127,13 +127,13 @@ pub fn named(path: &str, place: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the
-    /// pathspecs the driver writes -- a literal path, which names itself and
-    /// everything beneath it; a glob's `**`, any number of names, its `*`
-    /// and `?` within one; a form it does not write -- and over where the
-    /// link stands to what each names: above it, at it, beside it. Oracle:
-    /// specification -- Git's pathspecs (gitglossary(7), "pathspec"), the
-    /// link above a path the place could name.
+    /// Verifies: REQ-DEP-1. Technique: partition (the pathspecs the driver
+    /// writes -- a literal path, which names itself and everything beneath
+    /// it; a glob's `**`, any number of names, its `*` and `?` within one; a
+    /// form it does not write -- and where the link stands to what each
+    /// names: above it, at it, beside it). Oracle: specification (Git's
+    /// pathspecs, gitglossary(7) "pathspec": the link above a path the place
+    /// could name).
     #[test]
     fn a_place_names_a_path_beneath_a_link_as_git_s_pathspecs_would() {
         for (link, place, expected) in [

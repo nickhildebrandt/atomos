@@ -542,6 +542,10 @@ mod tests {
         assert_eq!(found("S1", &sources).expect("found"), Some(sdb.clone()));
         assert_eq!(found("S3", &sources).expect("found"), Some(sdb.clone()));
         assert_eq!(found("S9", &sources).expect("none"), None);
+        // A link whose disk is gone leads to none.
+        std::os::unix::fs::symlink(directory.path().join("gone"), by_id.join("ata-Gone_S5"))
+            .expect("a link");
+        assert_eq!(found("S5", &sources).expect("gone"), None);
         std::os::unix::fs::symlink(&sdc, by_id.join("scsi-0QEMU_S1")).expect("a link");
         let two = found("S1", &sources).expect_err("two");
         assert_eq!(

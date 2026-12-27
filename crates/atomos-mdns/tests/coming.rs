@@ -85,7 +85,7 @@ fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
         if first {
             first = false;
             let _ = heard.send(());
-            let _ = answer_now.recv_timeout(Timeout::Answer.duration());
+            let _ = atomos_testkit::waited::received(&answer_now, Timeout::Answer);
         }
         sent(
             socket,
@@ -95,8 +95,7 @@ fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
     });
     let browsing =
         std::thread::spawn(|| Browse::new(vec![uscan()], Timeout::Answer.duration()).run());
-    first_heard
-        .recv_timeout(Timeout::Answer.duration())
+    atomos_testkit::waited::received(&first_heard, Timeout::Answer)
         .expect("the browse asked on the card that transmits");
     // Every frame of the network, from before the late card comes up.
     let frames = net::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL))

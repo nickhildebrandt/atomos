@@ -104,7 +104,7 @@ fn systemd_s_manager_answers_atomos_s_client_as_its_own_tools_read_it() {
     refused_without_privileges(port, &root, &key);
 
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 

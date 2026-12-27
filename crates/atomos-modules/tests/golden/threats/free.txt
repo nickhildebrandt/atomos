@@ -411,6 +411,9 @@ enable atomos-connection-table.service
 # nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -442,6 +445,9 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the setup module runs:
 enable atomos-setup.service
 
@@ -464,9 +470,10 @@ enable atomos-feeds.timer
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

@@ -28,6 +28,12 @@ pub enum Fitting {
     /// The daemon breaks what it asked, once it has, and asks again
     /// (Q-230): [`atomos_image_names::BREAK`].
     Breaking,
+    /// Every new USB device held until the admission service decides, the
+    /// QEMU world of new hardware at a locked machine (decision 0310):
+    /// [`atomos_config::expectations::USB_HOLDING`], which no shipped image
+    /// carries before the test laptop proves it
+    /// ([`atomos_config::expectations::USB_HOLDING_SHIPPED`]).
+    UsbHeld,
     /// The kernel's console on the serial line, which a harness reads with
     /// a pipe and nothing else (Q-184: "a console on the serial line").
     Console,
@@ -110,8 +116,9 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Breaking,
+        Self::UsbHeld,
         Self::Console,
         Self::JournalOnTheConsole,
         Self::Rescue,
@@ -137,6 +144,7 @@ impl Fitting {
         match self {
             Self::Breaking => "Q-230",
             Self::ShortPeriods => "Q-266",
+            Self::UsbHeld => "decision 0310",
             Self::Console | Self::JournalOnTheConsole | Self::Daemon => "Q-184",
             Self::Rescue => "Q-094",
             Self::CommandLine => "decision 0102, decision 0260",
@@ -160,6 +168,7 @@ impl Fitting {
     pub const fn parameter(self) -> Option<&'static str> {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
+            Self::UsbHeld => Some(atomos_config::expectations::USB_HOLDING),
             Self::Console => Some("console=ttyS0"),
             Self::JournalOnTheConsole => Some("systemd.journald.forward_to_console=1"),
             Self::Rescue => Some(atomos_image_names::RESCUE),
@@ -188,6 +197,7 @@ impl Fitting {
             Self::Policy => &[Section::PcrPublicKey, Section::PcrSignature],
             Self::Breaking
             | Self::ShortPeriods
+            | Self::UsbHeld
             | Self::Console
             | Self::JournalOnTheConsole
             | Self::Rescue
@@ -242,6 +252,9 @@ pub struct TestFitting<'a> {
     pub breaking: bool,
     /// Whether the machine's periods are short ([`Fitting::ShortPeriods`]).
     pub short_periods: bool,
+    /// What the machine's kernel does with a new USB device
+    /// ([`Fitting::UsbHeld`]).
+    pub usb: Usb,
     /// For an image whose vault opens at boot, the vault the test opens
     /// instead ([`Fitting::Vault`]): the operator's under a passphrase of
     /// the run's own.
@@ -279,6 +292,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("fixtures", &self.fixtures)
             .field("breaking", &self.breaking)
             .field("short_periods", &self.short_periods)
+            .field("usb", &self.usb)
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("aired", &self.aired)
             .field("setup", &self.setup)
@@ -302,6 +316,7 @@ impl<'a> TestFitting<'a> {
             fixtures: Vec::new(),
             breaking: false,
             short_periods: false,
+            usb: Usb::AsShipped,
             vault: None,
             aired: &[],
             setup: false,
@@ -320,6 +335,7 @@ impl<'a> TestFitting<'a> {
             .filter(|fitting| fitting.parameter().is_some())
             .filter(|fitting| match fitting {
                 Fitting::Breaking => self.breaking,
+                Fitting::UsbHeld => self.usb == Usb::Held,
                 _ => ALWAYS.contains(fitting),
             })
             .collect()
@@ -346,6 +362,19 @@ impl<'a> TestFitting<'a> {
         }
         line
     }
+}
+
+/// What the kernel of a test's machine does with a new USB device
+/// (decision 0310).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Usb {
+    /// What its image says
+    /// ([`atomos_config::expectations::USB_HOLDING_SHIPPED`]).
+    #[default]
+    AsShipped,
+    /// Every new device held until the admission service decides
+    /// ([`Fitting::UsbHeld`]).
+    Held,
 }
 
 /// Whether an image's command line is a test image's: what `atomos test`
@@ -518,26 +547,43 @@ pub const SETUP_STAGED: &str = "atomos-test: the vault is staged for its first s
 
 #[cfg(test)]
 mod tests {
-    use super::{ALWAYS, Aired, Fitting, TestFitting, fitted_for_a_test, stands_in_for_setup};
+    use super::{ALWAYS, Aired, Fitting, TestFitting, Usb, fitted_for_a_test, stands_in_for_setup};
 
     /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
     ///
-    /// Every rule of the two switches a test asks for; the parameters are
-    /// the ones Q-184, Q-094 and Q-230 name, in the order the line has
-    /// always had them. The long run's short periods (Q-266) are no word
-    /// of the line: they are the keyring's configuration, in the layer.
+    /// Every rule of the three switches a test asks for; the parameters are
+    /// the ones Q-184, Q-094, Q-230 and decision 0310 name, in the order the
+    /// line has always had them: the kernel's hold of new USB devices after
+    /// the others a test asks for, before the ones every test image has. The
+    /// long run's short periods (Q-266) are no word of the line: they are the
+    /// keyring's configuration, in the layer.
     #[test]
     fn the_command_line_adds_exactly_the_fittings_asked_for() {
         let image = "atomos.upper_size=50% roothash=x";
-        for (breaking, short_periods, said) in [
-            (false, false, ""),
-            (true, false, " atomos.break"),
-            (false, true, ""),
-            (true, true, " atomos.break"),
+        for (breaking, short_periods, usb, said) in [
+            (false, false, Usb::AsShipped, ""),
+            (true, false, Usb::AsShipped, " atomos.break"),
+            (false, true, Usb::AsShipped, ""),
+            (true, true, Usb::AsShipped, " atomos.break"),
+            (false, false, Usb::Held, " usbcore.authorized_default=0"),
+            (
+                true,
+                false,
+                Usb::Held,
+                " atomos.break usbcore.authorized_default=0",
+            ),
+            (false, true, Usb::Held, " usbcore.authorized_default=0"),
+            (
+                true,
+                true,
+                Usb::Held,
+                " atomos.break usbcore.authorized_default=0",
+            ),
         ] {
             let fitting = TestFitting {
                 breaking,
                 short_periods,
+                usb,
                 ..TestFitting::alone(b"a daemon")
             };
             let line = fitting.command_line(image);
@@ -564,23 +610,24 @@ mod tests {
     const fn place_of(fitting: Fitting) -> usize {
         match fitting {
             Fitting::Breaking => 0,
-            Fitting::Console => 1,
-            Fitting::JournalOnTheConsole => 2,
-            Fitting::Rescue => 3,
-            Fitting::Daemon => 4,
-            Fitting::Devices => 5,
-            Fitting::WorldTrust => 6,
-            Fitting::ShortPeriods => 7,
-            Fitting::UpdatesSaid => 8,
-            Fitting::VaultOpenedLate => 9,
-            Fitting::Vault => 10,
-            Fitting::Radios => 11,
-            Fitting::SetupStandIn => 12,
-            Fitting::Laid => 13,
-            Fitting::Fixtures => 14,
-            Fitting::Measured => 15,
-            Fitting::CommandLine => 16,
-            Fitting::Policy => 17,
+            Fitting::UsbHeld => 1,
+            Fitting::Console => 2,
+            Fitting::JournalOnTheConsole => 3,
+            Fitting::Rescue => 4,
+            Fitting::Daemon => 5,
+            Fitting::Devices => 6,
+            Fitting::WorldTrust => 7,
+            Fitting::ShortPeriods => 8,
+            Fitting::UpdatesSaid => 9,
+            Fitting::VaultOpenedLate => 10,
+            Fitting::Vault => 11,
+            Fitting::Radios => 12,
+            Fitting::SetupStandIn => 13,
+            Fitting::Laid => 14,
+            Fitting::Fixtures => 15,
+            Fitting::Measured => 16,
+            Fitting::CommandLine => 17,
+            Fitting::Policy => 18,
         }
     }
 
@@ -653,6 +700,7 @@ mod tests {
             on_the_line,
             [
                 Fitting::Breaking,
+                Fitting::UsbHeld,
                 Fitting::Console,
                 Fitting::JournalOnTheConsole,
                 Fitting::Rescue
@@ -691,9 +739,9 @@ mod tests {
         assert_eq!(
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
-             mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), aired: [], setup: false, updates_said: false, laid: [], \
-             measured: [] }"
+             mode: 600, content: 25 bytes }], breaking: false, short_periods: false, usb: \
+             AsShipped, vault: Some(\"the test's copy\"), aired: [], setup: false, updates_said: \
+             false, laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {
