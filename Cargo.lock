@@ -2642,6 +2642,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-scand",
  "atomos-search-feed-interface",
+ "atomos-secret",
  "atomos-settings",
  "atomos-signer",
  "atomos-template",

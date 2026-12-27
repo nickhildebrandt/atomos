@@ -53,10 +53,11 @@ use super::{Breaker, Check, Expectation, Level, Origin};
 pub const SERIAL_PASSWORD_AGENT: &str = "atomos-ask-password-serial";
 
 /// What [`SERIAL_PASSWORD_AGENT`] runs: systemd's password agent on the
-/// first serial line.
+/// first serial line, answering the questions there are and ending
+/// (`--query`), started while a question is there.
 pub const SERIAL_PASSWORD_AGENT_RUNS: &[&str] = &[
     "/usr/bin/systemd-tty-ask-password-agent",
-    "--watch",
+    "--query",
     "--console=/dev/ttyS0",
 ];
 

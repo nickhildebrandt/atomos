@@ -236,6 +236,9 @@ Description=Lay the cluster's authorities down where k3s finds them
 StartLimitIntervalSec=0
 After=atomos-keyring.service
 RequiresMountsFor=/var/lib/rancher/k3s
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
@@ -384,6 +387,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
