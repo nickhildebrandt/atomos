@@ -1,0 +1,18 @@
+[package]
+name = "atomos-authority-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What atomos's own polkit and the image's build that lays it share (decision 0297 point 4): polkit's name on the system bus, the system bus's policy of it and where an image holds the authority's table"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true

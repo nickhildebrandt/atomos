@@ -13,6 +13,7 @@ updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
 keyboard	Set keyboard layout: de
 networks	Install NetworkManager to manage the interfaces
+authority	Install atomos's own polkit (atomos-authority): its account, its unit and its name on the system bus
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:berlin-office/10=early
 journal	Configure the journal: on the pool data, 90 days
@@ -20,6 +21,7 @@ setup	Write atomos Setup's target, its install program's service and what the im
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 storage	Create and import the pools data and mount /srv, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
+authority	Compile the image's polkit actions into the authority's table
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices of their own
 sleep	Install the power service: the power profiles and the empty battery's power-off
