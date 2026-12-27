@@ -1850,8 +1850,8 @@ mod tests {
         impl Fn(Sections<'_>) -> Vec<u8>,
         atomos_image::verity::Verity,
     ) {
-        use atomos_image::uki::{Payload, open};
-        let stub = crate::slot::tests::stub();
+        use atomos_image::uki::Payload;
+        let stub = atomos_testkit::uki::stub();
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         std::fs::write(directory.join("image.root.raw"), &image).expect("written");
@@ -1860,6 +1860,9 @@ mod tests {
         crate::slot::tests::booted_beside(directory, "image", (&stub, &written.verity));
         let verity = written.verity;
         let sections_of = move |sections: Sections<'_>| {
+            // An `.osrel` naming atomos and a version first, as every
+            // image's UKI carries one and systemd-boot makes an entry of
+            // it: laid by the one test maker of UKIs.
             let payloads: Vec<Payload<'_>> = sections
                 .iter()
                 .map(|(section, data)| Payload {
@@ -1867,9 +1870,12 @@ mod tests {
                     data,
                 })
                 .collect();
-            let (mut uki, last) = open(&stub, &payloads, Section::Cmdline, &[]).expect("opened");
-            uki.extend_from_slice(format!("quiet {}\0", written.verity.cmdline()).as_bytes());
-            last.close(uki).expect("closed")
+            let line = format!("quiet {}\0", written.verity.cmdline());
+            atomos_testkit::uki::sectioned(
+                &atomos_testkit::uki::release_of("20261222t0304z"),
+                &payloads,
+                (Section::Cmdline, line.as_bytes()),
+            )
         };
         (sections_of, verity)
     }
@@ -2209,7 +2215,7 @@ mod tests {
     fn a_section_of_an_image_that_is_not_text_is_said_by_its_name() {
         use atomos_image::uki::{Payload, Section, open};
         let directory = tempfile::tempdir().expect("a directory");
-        let stub = crate::slot::tests::stub();
+        let stub = atomos_testkit::uki::stub();
         let (mut uki, last) = open(
             &stub,
             &[
@@ -2368,7 +2374,7 @@ mod tests {
         use atomos_image::uki::{Payload, Section, open};
 
         let directory = tempfile::tempdir().expect("a directory");
-        let stub = crate::slot::tests::stub();
+        let stub = atomos_testkit::uki::stub();
         let path = directory.path().join("image.efi");
         for (claims, said) in [
             (None, "reading its .claims section"),
@@ -2482,7 +2488,7 @@ mod tests {
         let mut more = crate::slot::tests::a_record(
             "image",
             crate::slot::tests::RECORDED,
-            (&crate::slot::tests::stub(), verity),
+            (&atomos_testkit::uki::stub(), verity),
             Vec::new(),
         );
         let asked = atomos_hardware::requirements::Level {
@@ -2595,8 +2601,9 @@ mod tests {
         );
         // And that disk starts the test's UKI from itself as it starts its
         // own: by its systemd-boot, under the version's name.
+        let test = atomos_testkit::uki::of_version("20261214t0900z", "the test's UKI");
         let (again, sector) = disk
-            .disk(directory.path(), "again", (&started, b"MZ, the test's UKI"))
+            .disk(directory.path(), "again", (&started, &test))
             .expect("written");
         assert_eq!(
             sector,
@@ -2606,7 +2613,7 @@ mod tests {
         let read = started_over(&again, &started);
         assert!(disk.image.started.is_some(), "started by systemd-boot");
         assert_eq!(read.started, disk.image.started);
-        assert_eq!(read.uki, b"MZ, the test's UKI");
+        assert_eq!(read.uki, test);
     }
 
     #[test]
@@ -2867,18 +2874,14 @@ mod tests {
             &written.partition,
         )
         .expect("written");
-        crate::slot::tests::booted_beside(directory.path(), "gw", (b"MZ uki", &written.verity));
+        let uki = atomos_testkit::uki::of_version("20261214t0900z", "uki");
+        crate::slot::tests::booted_beside(directory.path(), "gw", (&uki, &written.verity));
         let slot = crate::slot::Slot::beside(&path, &line).expect("read");
-        let disk = super::building::around(
-            directory.path(),
-            "gw",
-            b"MZ uki",
-            (b"", slot.in_its_slot()),
-            &[],
-        )
-        .expect("written");
+        let disk =
+            super::building::around(directory.path(), "gw", &uki, (b"", slot.in_its_slot()), &[])
+                .expect("written");
         let read = atomos_image::read::image(&disk).expect("read");
-        assert_eq!(read.uki, b"MZ uki");
+        assert_eq!(read.uki, uki);
         // The boot loader the firmware has to trust: the one beside the UKI,
         // and for an image the firmware starts itself, none.
         let mut carried = wired("", "", Vec::new());

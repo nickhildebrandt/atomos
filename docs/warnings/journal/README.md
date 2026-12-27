@@ -726,6 +726,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`restart-reason-not-left`](#restart-reason-not-left) | `atomos-update` | The machine is not started again |
 | [`trial-fall-back`](#trial-fall-back) | `atomos-update` | A version on trial did not complete its boot |
 | [`trial-no-try-left`](#trial-no-try-left) | `atomos-update` | No version on the ESP has a try left |
+| [`trial-stayed`](#trial-stayed) | `atomos-update` | A check of a boot failed while every newer version is out of tries |
 | [`trial-undecided`](#trial-undecided) | `atomos-update` | Whether the machine starts again is not decided |
 | [`marked-good-unknown`](#marked-good-unknown) | `atomos-update` | Whether the version that runs is marked good is not known |
 | [`clock-state-unread`](#clock-state-unread) | `atomos-update` | Whether the clock is set could not be read |
@@ -9485,6 +9486,18 @@ The version that runs is on trial and its boot did not complete, and no version 
 ### What to do
 
 A person decides: read why the boots failed, then choose a version from the boot menu, or publish one that mends it.
+
+## trial-stayed
+
+**A check of a boot failed while every newer version is out of tries.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9cf32ae3aadc46e5a9607245b8544089`
+
+### What it says
+
+The version that runs counts no try, a check of its boot's assessment failed, and each newer version on the ESP was written and failed three times: no version completes a boot on this machine -- as a fault of the machine's own, a TPM that does not answer or a link down, fails every version -- so it stays where it is, nothing repaired. The entry names the version that runs and the versions out of tries.
+
+### What to do
+
+A person decides: `systemctl --failed` names the check and `journalctl -b -u <check>` says why it failed; with that mended, push a version newer than the newest the entry names, which is not tried again.
 
 ## trial-undecided
 
