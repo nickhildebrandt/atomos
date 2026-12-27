@@ -234,8 +234,8 @@ fn root_cannot_be_logged_into() -> Expectation {
 fn hostname(config: &Config) -> Vec<Expectation> {
     let value = config.host_name().to_owned();
     let origin = match &config.hostname {
-        Some(h) => Origin::declared("hostname", h.defined.line()),
-        None => Origin::declared("name", config.name.defined.line()),
+        Some(h) => Origin::placed("hostname", h),
+        None => Origin::placed("name", &config.name),
     };
     if let Some(class) = config.device_of() {
         return device_s(class, origin);
@@ -332,7 +332,7 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
         breaker,
         id: "system:fqdn".to_owned(),
         level: Level::Three,
-        origin: Origin::declared("domain", domain.defined.line()),
+        origin: Origin::placed("domain", domain),
         check: Check::CommandSucceeds {
             argv: argv(&["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")]),
         },
@@ -365,7 +365,7 @@ fn timezone(config: &Config) -> Vec<Expectation> {
 
 fn keyboard(config: &Config) -> Vec<Expectation> {
     let value = config.keyboard.value.as_str().to_owned();
-    let origin = Origin::declared("keyboard", config.keyboard.defined.line());
+    let origin = Origin::placed("keyboard", &config.keyboard);
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -434,7 +434,7 @@ fn keymap_compiled_once(origin: Origin) -> Expectation {
 
 fn locale(config: &Config) -> Vec<Expectation> {
     let value = config.locale.value.as_str().to_owned();
-    let origin = Origin::declared("locale", config.locale.defined.line());
+    let origin = Origin::placed("locale", &config.locale);
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -631,10 +631,7 @@ fn sleep(config: &Config) -> Vec<Expectation> {
 }
 
 fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {
-    field.map_or_else(
-        || Origin::defaulted(name),
-        |v| Origin::declared(name, v.defined.line()),
-    )
+    field.map_or_else(|| Origin::defaulted(name), |v| Origin::placed(name, v))
 }
 
 fn argv(parts: &[&str]) -> Vec<String> {
