@@ -81,10 +81,12 @@ pub(crate) fn wrap(text: &[char], settings: &Settings) -> Result<Vec<String>, Re
             used += next.len();
             line.push(next);
         }
-        if chunks.last().is_some_and(|next| next.len() > width) {
+        if let Some(next) = chunks.last_mut()
+            && next.len() > width
+        {
             // Less than one character wide, a line still takes one.
             let room = if width == 0 { 1 } else { width - used };
-            if !(long_word(text, &mut chunks, &mut line, room, settings)?) && line.is_empty() {
+            if !(long_word(text, next, &mut line, room, settings)?) && line.is_empty() {
                 line.extend(chunks.pop());
             }
         }
@@ -98,13 +100,13 @@ pub(crate) fn wrap(text: &[char], settings: &Settings) -> Result<Vec<String>, Re
     Ok(lines)
 }
 
-/// Breaks the next chunk of `reversed`, too long for any line, where the
+/// Breaks `chunk`, the next one and too long for any line, where the
 /// settings allow it: as much of it as `room` holds goes on `line` -- up to
 /// and with its last hyphen within that, where there is one with something
 /// other than hyphens before it. Whether it broke the chunk.
 fn long_word(
     text: &[char],
-    reversed: &mut [Range<usize>],
+    chunk: &mut Range<usize>,
     line: &mut Vec<Range<usize>>,
     room: usize,
     settings: &Settings,
@@ -118,9 +120,6 @@ fn long_word(
     if settings.fraction && settings.width > 0 {
         return Err(Refused::Fraction);
     }
-    let Some(chunk) = reversed.last_mut() else {
-        return Ok(false);
-    };
     let mut end = room;
     if hyphens {
         let fits = &text[chunk.start..chunk.start + room];

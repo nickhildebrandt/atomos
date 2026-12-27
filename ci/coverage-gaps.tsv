@@ -56,26 +56,6 @@ crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	6
 crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the injector makes of a uinput device the kernel made -- an event sent, the device's name in sysfs read -- which only root with /dev/uinput reaches: the guest's latency suites run them in QEMU; everything the injector decides and sends is covered through its recording emitter, and the laptop ran them (measurement 0184)
 crates/atomos-image/src/authenticode.rs	2
-crates/atomos-jinja/src/compiler/ast.rs	2
-crates/atomos-jinja/src/compiler/codegen.rs	10
-crates/atomos-jinja/src/compiler/instructions.rs	1
-crates/atomos-jinja/src/compiler/lexer.rs	3
-crates/atomos-jinja/src/compiler/parser.rs	2
-crates/atomos-jinja/src/filters.rs	3
-crates/atomos-jinja/src/json.rs	3
-crates/atomos-jinja/src/output.rs	1
-crates/atomos-jinja/src/printf.rs	3
-crates/atomos-jinja/src/textwrap.rs	1
-crates/atomos-jinja/src/value/argtypes.rs	4
-crates/atomos-jinja/src/value/merge_object.rs	7
-crates/atomos-jinja/src/value/mod.rs	18
-crates/atomos-jinja/src/value/namespace_object.rs	1
-crates/atomos-jinja/src/value/object.rs	8
-crates/atomos-jinja/src/value/ops.rs	4
-crates/atomos-jinja/src/vm/context.rs	6
-crates/atomos-jinja/src/vm/loop_object.rs	8
-crates/atomos-jinja/src/vm/mod.rs	5
-crates/atomos-jinja/src/vm/state.rs	7
 crates/atomos-keyring/src/give.rs	1
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	4

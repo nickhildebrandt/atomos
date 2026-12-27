@@ -59,3 +59,47 @@ impl Namespace {
         lock(&self.data).values().cloned().collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::{self, Write as _};
+
+    use super::Namespace;
+    use crate::value::Value;
+
+    /// An output that takes `room` bytes and refuses the write past them.
+    struct Refusing {
+        room: usize,
+        written: String,
+    }
+
+    impl fmt::Write for Refusing {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            self.room = self.room.checked_sub(text.len()).ok_or(fmt::Error)?;
+            self.written.push_str(text);
+            Ok(())
+        }
+    }
+
+    /// A namespace printed into an output that refuses its table half way
+    /// stops at the refused write, its table and its close unwritten, and
+    /// says the output refused it.
+    ///
+    /// Technique: boundary. Oracle: specification (a table is written
+    /// "stopping at the first write that fails", `object::table`).
+    #[test]
+    fn a_namespace_stops_printing_where_the_output_refuses_its_table() {
+        let namespace = Namespace::default();
+        namespace.set_value("a", Value::from("x"));
+        let value = Value::from_object(namespace);
+        let mut whole = String::new();
+        write!(whole, "{value}").expect("an output with room takes it all");
+        assert_eq!(whole, "<Namespace {'a': 'x'}>");
+        let mut out = Refusing {
+            room: "<Namespace {".len(),
+            written: String::new(),
+        };
+        assert_eq!(write!(out, "{value}"), Err(fmt::Error));
+        assert_eq!(out.written, "<Namespace {");
+    }
+}

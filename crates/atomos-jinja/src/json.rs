@@ -234,6 +234,7 @@ fn string(text: &str, out: &mut String) {
 mod tests {
     use super::dumps;
     use crate::value::Value;
+    use crate::{Environment, Error, ErrorKind};
 
     #[test]
     fn values_are_written_as_python_writes_them() {
@@ -262,5 +263,33 @@ mod tests {
             dumps(&Value::from(Vec::<Value>::new()), Some("  ")).expect("JSON"),
             "[]"
         );
+    }
+
+    /// A value holding an error -- which only a caller's context hands a
+    /// template, inside a list, as a name holding one is refused where it is
+    /// looked up -- fails `tojson` with that error, alone or inside the
+    /// list: it is no value JSON has no form of, but a failure.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn a_value_holding_an_error_fails_tojson_with_its_error() {
+        let broken = Value::from(Error::new(ErrorKind::InvalidOperation, "broken on purpose"));
+        let list = Value::from(vec![Value::from(1), broken]);
+        let context: Value = [("list", list)].into_iter().collect();
+        let environment = Environment::new();
+        for source in [
+            "{{ (list|last)|tojson }}",
+            "{{ list|tojson }}",
+            "{{ list|tojson(2) }}",
+        ] {
+            let template = environment
+                .template_from_named_str("json", source)
+                .expect("compiled");
+            let error = template
+                .render_to_write(context.clone(), Vec::new())
+                .expect_err("refused");
+            assert_eq!(error.kind(), ErrorKind::InvalidOperation, "{source}");
+            assert_eq!(error.detail(), Some("broken on purpose"), "{source}");
+        }
     }
 }

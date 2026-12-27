@@ -10,13 +10,13 @@
 
 use std::borrow::Cow;
 
-use crate::bounds::{MAX_ITEMS, MAX_TEXT, too_long, too_many, untrusted_size_hint};
+use crate::bounds::{MAX_ITEMS, MAX_TEXT, too_long, too_many};
 use crate::compiler::instructions::{
     CompareOp, Instruction, Instructions, LOOP_FLAG_ADJACENT, LOOP_FLAG_RECURSIVE,
     LOOP_FLAG_WITH_LOOP_VAR, MAX_LOCALS,
 };
 use crate::environment::Environment;
-use crate::error::{Error, ErrorKind};
+use crate::error::{Error, ErrorKind, defect};
 use crate::escaping::{AutoEscape, markup_joined};
 use crate::macros::{ok, some};
 use crate::output::Output;
@@ -119,7 +119,7 @@ impl<'env> Vm<'env> {
         out: &mut Output,
     ) -> Result<(Option<Value>, State<'template, 'env>), Error> {
         let mut state = State::new(
-            Context::new_with_frame(self.env, ok!(Frame::new_checked(root))),
+            Context::new(self.env, ok!(Frame::new_checked(root))),
             instructions,
         );
         Self::eval_impl(&mut state, out, Stack::default(), 0).map(|x| (x, state))
@@ -177,8 +177,8 @@ impl<'env> Vm<'env> {
 
             macro_rules! func_binop {
                 ($method:ident) => {{
-                    b = stack.pop();
-                    a = stack.pop();
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     let made = ctx_ok!(ops::$method(&a, &b));
                     ctx_ok!(pay_for(state, &made));
                     stack.push(made);
@@ -189,16 +189,16 @@ impl<'env> Vm<'env> {
             // compare one, inside a list or a table too ([`equal`]).
             macro_rules! equality {
                 ($equal:literal) => {{
-                    b = stack.pop();
-                    a = stack.pop();
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     stack.push(Value::from(ctx_ok!(equal(&a, &b)) == $equal));
                 }};
             }
 
             macro_rules! order_binop {
                 ($op:literal) => {{
-                    b = stack.pop();
-                    a = stack.pop();
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     ctx_ok!(assert_defined(&a));
                     ctx_ok!(assert_defined(&b));
                     stack.push(Value::from(ctx_ok!(python_order($op, &a, &b))));
@@ -237,8 +237,8 @@ impl<'env> Vm<'env> {
 
             match instr {
                 Instruction::Swap => {
-                    a = stack.pop();
-                    b = stack.pop();
+                    a = ctx_ok!(stack.pop());
+                    b = ctx_ok!(stack.pop());
                     stack.push(a);
                     stack.push(b);
                 }
@@ -247,12 +247,12 @@ impl<'env> Vm<'env> {
                     ctx_ok!(state.spend_text(out.take_unpaid()));
                 }
                 Instruction::Emit => {
-                    let value = stack.pop();
+                    let value = ctx_ok!(stack.pop());
                     ctx_ok!(state.print(&value, out));
                     ctx_ok!(state.spend_text(out.take_unpaid()));
                 }
                 Instruction::StoreLocal(name) => {
-                    state.ctx.store(name, stack.pop());
+                    state.ctx.store(name, ctx_ok!(stack.pop()));
                 }
                 Instruction::Lookup(name) => {
                     stack.push(assert_valid!(
@@ -260,7 +260,7 @@ impl<'env> Vm<'env> {
                     ));
                 }
                 Instruction::GetAttr(name) => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     // This is a common enough operation that it's interesting to consider a fast
                     // path here.  This is slightly faster than the regular attr lookup because we
                     // do not need to pass down the error object for the more common success case.
@@ -272,8 +272,8 @@ impl<'env> Vm<'env> {
                     });
                 }
                 Instruction::SetAttr(name) => {
-                    b = stack.pop();
-                    a = stack.pop();
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     if let Some(ns) = b.downcast_object_ref::<Namespace>() {
                         let walked = ctx_ok!(crate::value::assert_shallow(&a, b.as_object()));
                         ctx_ok!(fuel::consume_items(walked));
@@ -286,18 +286,18 @@ impl<'env> Vm<'env> {
                     }
                 }
                 Instruction::GetItem => {
-                    a = stack.pop();
-                    b = stack.pop();
+                    a = ctx_ok!(stack.pop());
+                    b = ctx_ok!(stack.pop());
                     stack.push(match b.get_item_opt(&a) {
                         Some(value) => assert_valid!(value),
                         None => ctx_ok!(undefined_lookup(b.is_undefined())),
                     });
                 }
                 Instruction::Slice => {
-                    let step = stack.pop();
-                    let end = stack.pop();
-                    b = stack.pop();
-                    a = stack.pop();
+                    let step = ctx_ok!(stack.pop());
+                    let end = ctx_ok!(stack.pop());
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     if a.is_undefined() {
                         bail!(Error::from(ErrorKind::UndefinedError));
                     }
@@ -315,10 +315,10 @@ impl<'env> Vm<'env> {
                         bail!(too_many());
                     }
                     let mut map = ValueMap::new();
-                    stack.reverse_top(*pair_count * 2);
+                    ctx_ok!(stack.reverse_top(*pair_count * 2));
                     for _ in 0..*pair_count {
-                        let key = stack.pop();
-                        let value = stack.pop();
+                        let key = ctx_ok!(stack.pop());
+                        let value = ctx_ok!(stack.pop());
                         ctx_ok!(crate::value::assert_key(&key));
                         map.insert(key, value);
                     }
@@ -328,34 +328,27 @@ impl<'env> Vm<'env> {
                 }
                 Instruction::BuildKwargs(pair_count) => {
                     let mut map = ValueMap::new();
-                    stack.reverse_top(*pair_count * 2);
+                    ctx_ok!(stack.reverse_top(*pair_count * 2));
                     for _ in 0..*pair_count {
-                        let key = stack.pop();
-                        let value = stack.pop();
+                        let key = ctx_ok!(stack.pop());
+                        let value = ctx_ok!(stack.pop());
                         map.insert(key, value);
                     }
                     stack.push(Kwargs::wrap(map));
                 }
                 Instruction::MergeKwargs(count) => {
-                    let mut kwargs_sources = Vec::from_iter((0..*count).map(|_| stack.pop()));
-                    kwargs_sources.reverse();
+                    let kwargs_sources = ctx_ok!(stack.take_top(*count));
                     stack.push(ctx_ok!(Self::merge_kwargs(kwargs_sources)));
                 }
                 Instruction::BuildList(n) => {
-                    let count = n.unwrap_or_else(|| {
-                        usize::try_from(stack.pop()).unwrap_or_else(|_| {
-                            unreachable!("what unpacks lists pushes how many it unpacked")
-                        })
-                    });
+                    let count = match n {
+                        Some(count) => *count,
+                        None => ctx_ok!(stack.pop_count()),
+                    };
                     if count > MAX_ITEMS {
                         bail!(too_many());
                     }
-                    let mut v = Vec::with_capacity(untrusted_size_hint(count));
-                    for _ in 0..count {
-                        v.push(stack.pop());
-                    }
-                    v.reverse();
-                    let made = Value::from_object(v);
+                    let made = Value::from_object(ctx_ok!(stack.take_top(count)));
                     ctx_ok!(pay_for(state, &made));
                     stack.push(made);
                 }
@@ -363,9 +356,9 @@ impl<'env> Vm<'env> {
                     ctx_ok!(Self::unpack_list(&mut stack, *count));
                 }
                 Instruction::UnpackLists(count) => {
-                    let lists = Vec::from_iter((0..*count).map(|_| stack.pop()));
+                    let lists = ctx_ok!(stack.take_top(*count));
                     let mut len = 0;
-                    for list in lists.into_iter().rev() {
+                    for list in lists {
                         for item in ctx_ok!(list.try_iter()) {
                             // As many as a list holds: `*text` is a
                             // character each, and text is long.
@@ -398,17 +391,17 @@ impl<'env> Vm<'env> {
                 Instruction::Lt => order_binop!("<"),
                 Instruction::Lte => order_binop!("<="),
                 Instruction::Not => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     stack.push(Value::from(!ctx_ok!(is_true(&a))));
                 }
                 Instruction::StringConcat => {
-                    a = stack.pop();
-                    b = stack.pop();
+                    a = ctx_ok!(stack.pop());
+                    b = ctx_ok!(stack.pop());
                     stack.push(ctx_ok!(concat(state, &b, &a)));
                 }
                 Instruction::In => {
-                    a = stack.pop();
-                    b = stack.pop();
+                    a = ctx_ok!(stack.pop());
+                    b = ctx_ok!(stack.pop());
                     // Either side undefined is refused, whether or not an
                     // item is compared -- stricter than Jinja2, whose
                     // `x in []` is false (`refused-strictly`): a name
@@ -418,8 +411,8 @@ impl<'env> Vm<'env> {
                     stack.push(ctx_ok!(ops::contains(&a, &b)));
                 }
                 Instruction::CompareAndPreserve(op) => {
-                    b = stack.pop();
-                    a = stack.pop();
+                    b = ctx_ok!(stack.pop());
+                    a = ctx_ok!(stack.pop());
                     let result = match op {
                         CompareOp::Eq => ctx_ok!(equal(&a, &b)),
                         CompareOp::Ne => !ctx_ok!(equal(&a, &b)),
@@ -458,12 +451,12 @@ impl<'env> Vm<'env> {
                     stack.push(Value::from(result));
                 }
                 Instruction::Neg => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     ctx_ok!(assert_defined(&a));
                     stack.push(ctx_ok!(ops::neg(&a)));
                 }
                 Instruction::Pos => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     ctx_ok!(assert_defined(&a));
                     stack.push(ctx_ok!(ops::pos(&a)));
                 }
@@ -471,22 +464,20 @@ impl<'env> Vm<'env> {
                     ctx_ok!(state.ctx.push_frame(Frame::default()));
                 }
                 Instruction::PopFrame => {
-                    state.ctx.pop_frame();
+                    ctx_ok!(state.ctx.pop_frame());
                 }
                 Instruction::PopLoopFrame => {
-                    let Some(mut l) = state.ctx.pop_frame().current_loop else {
-                        unreachable!("a loop's frame is popped by the loop that pushed it")
-                    };
+                    let mut l = ctx_ok!(state.ctx.pop_loop_frame());
                     if let Some((target, end_capture)) = l.current_recursion_jump.take() {
                         pc = target;
                         if end_capture {
-                            stack.push(out.end_capture(state.auto_escape.get()));
+                            stack.push(ctx_ok!(out.end_capture(state.auto_escape.get())));
                         }
                         continue;
                     }
                 }
                 Instruction::PushLoop(flags) => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     ctx_ok!(Self::push_loop(
                         state,
                         &a,
@@ -504,9 +495,7 @@ impl<'env> Vm<'env> {
                     }
                 }
                 Instruction::PushDidNotIterate => {
-                    let Some(current) = state.ctx.current_loop() else {
-                        unreachable!("an else of a loop is compiled inside the loop")
-                    };
+                    let current = ctx_ok!(state.ctx.innermost_loop());
                     stack.push(Value::from(current.did_not_iterate()));
                 }
                 Instruction::Jump(jump_target) => {
@@ -514,28 +503,28 @@ impl<'env> Vm<'env> {
                     continue;
                 }
                 Instruction::JumpIfFalse(jump_target) => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     if !ctx_ok!(is_true(&a)) {
                         pc = *jump_target;
                         continue;
                     }
                 }
                 Instruction::JumpIfFalseOrPop(jump_target) => {
-                    if !ctx_ok!(is_true(stack.peek())) {
+                    if !ctx_ok!(is_true(ctx_ok!(stack.peek()))) {
                         pc = *jump_target;
                         continue;
                     }
-                    stack.pop();
+                    ctx_ok!(stack.pop());
                 }
                 Instruction::JumpIfTrueOrPop(jump_target) => {
-                    if ctx_ok!(is_true(stack.peek())) {
+                    if ctx_ok!(is_true(ctx_ok!(stack.peek()))) {
                         pc = *jump_target;
                         continue;
                     }
-                    stack.pop();
+                    ctx_ok!(stack.pop());
                 }
                 Instruction::PushAutoEscape => {
-                    a = stack.pop();
+                    a = ctx_ok!(stack.pop());
                     auto_escape_stack.push(state.auto_escape.get());
                     // Jinja2's: escaped where the value is true, which any
                     // text is, `'none'` too.
@@ -546,16 +535,18 @@ impl<'env> Vm<'env> {
                     });
                 }
                 Instruction::PopAutoEscape => {
-                    let Some(outer) = auto_escape_stack.pop() else {
-                        unreachable!("an autoescape block ends only after it began")
-                    };
+                    let outer = ctx_ok!(
+                        auto_escape_stack
+                            .pop()
+                            .ok_or_else(|| defect("an autoescape block ends only after it began"))
+                    );
                     state.auto_escape.set(outer);
                 }
                 Instruction::BeginCapture => {
                     out.begin_capture();
                 }
                 Instruction::EndCapture => {
-                    stack.push(out.end_capture(state.auto_escape.get()));
+                    stack.push(ctx_ok!(out.end_capture(state.auto_escape.get())));
                 }
                 Instruction::ApplyFilter(name, arg_count, local_id) => {
                     let normalised_name = normalise_filter_test_name(name);
@@ -570,11 +561,11 @@ impl<'env> Vm<'env> {
                             )
                         })
                     );
-                    let args = stack.get_call_args(*arg_count);
+                    let args = ctx_ok!(stack.get_call_args(*arg_count));
                     let arg_count = args.len();
                     a = ctx_ok!(filter.call(state, args));
                     ctx_ok!(pay_for(state, &a));
-                    stack.drop_top(arg_count);
+                    ctx_ok!(stack.drop_top(arg_count));
                     stack.push(a);
                 }
                 Instruction::PerformTest(name, arg_count, local_id) => {
@@ -590,14 +581,14 @@ impl<'env> Vm<'env> {
                             )
                         })
                     );
-                    let args = stack.get_call_args(*arg_count);
+                    let args = ctx_ok!(stack.get_call_args(*arg_count));
                     let arg_count = args.len();
                     a = ctx_ok!(test.call(state, args));
-                    stack.drop_top(arg_count);
+                    ctx_ok!(stack.drop_top(arg_count));
                     stack.push(Value::from(a.is_true()));
                 }
                 Instruction::CallFunction(name, arg_count) => {
-                    let args = stack.get_call_args(*arg_count);
+                    let args = ctx_ok!(stack.get_call_args(*arg_count));
                     let rv = if let Some(func) = state.lookup(name) {
                         // calling loops is a special operation that starts the recursion process.
                         // this bypasses the actual `call` implementation which would just fail
@@ -621,28 +612,29 @@ impl<'env> Vm<'env> {
                         ));
                     };
                     let arg_count = args.len();
-                    stack.drop_top(arg_count);
+                    ctx_ok!(stack.drop_top(arg_count));
                     stack.push(rv);
                 }
                 Instruction::CallMethod(name, arg_count) => {
-                    let args = stack.get_call_args(*arg_count);
+                    let args = ctx_ok!(stack.get_call_args(*arg_count));
                     let arg_count = args.len();
                     a = ctx_ok!(args[0].call_method(state, name, &args[1..]));
-                    stack.drop_top(arg_count);
+                    ctx_ok!(stack.drop_top(arg_count));
                     stack.push(a);
                 }
                 Instruction::CallObject(arg_count) => {
-                    let args = stack.get_call_args(*arg_count);
+                    let args = ctx_ok!(stack.get_call_args(*arg_count));
                     let arg_count = args.len();
                     a = ctx_ok!(args[0].call(state, &args[1..]));
-                    stack.drop_top(arg_count);
+                    ctx_ok!(stack.drop_top(arg_count));
                     stack.push(a);
                 }
                 Instruction::DupTop => {
-                    stack.push(stack.peek().clone());
+                    let top = ctx_ok!(stack.peek()).clone();
+                    stack.push(top);
                 }
                 Instruction::DiscardTop => {
-                    stack.pop();
+                    ctx_ok!(stack.pop());
                 }
                 Instruction::FastRecurse => {
                     if let Some(l) = state.ctx.current_loop() {
@@ -760,7 +752,7 @@ impl<'env> Vm<'env> {
     /// unpacks: anything that can be gone through, text among it, holding
     /// exactly that many -- and no more of it taken than tells which.
     fn unpack_list(stack: &mut Stack, count: usize) -> Result<(), Error> {
-        let top = stack.pop();
+        let top = ok!(stack.pop());
         let iter = ok!(top.try_iter().map_err(|_| Error::new(
             ErrorKind::CannotUnpack,
             format!("cannot unpack {}", top.kind())
@@ -773,10 +765,9 @@ impl<'env> Vm<'env> {
         }
 
         if n == count {
-            stack.reverse_top(n);
-            Ok(())
+            stack.reverse_top(n)
         } else {
-            stack.drop_top(n);
+            ok!(stack.drop_top(n));
             Err(Error::new(
                 ErrorKind::CannotUnpack,
                 if n > count {
@@ -801,8 +792,39 @@ fn place_error(error: &mut Error, pc: u32, state: &State) {
     if error.line().is_none() {
         if let Some(span) = state.instructions.get_span(pc) {
             error.set_filename_and_span(state.instructions.name(), span);
-        } else if let Some(lineno) = state.instructions.get_line(pc) {
-            error.set_filename_and_line(state.instructions.name(), lineno);
+        } else {
+            error.set_filename_and_line(state.instructions.name(), state.instructions.get_line(pc));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Vm;
+    use crate::compiler::instructions::{Instruction, Instructions};
+    use crate::output::Output;
+    use crate::{Environment, ErrorKind, Value};
+
+    /// An `autoescape` block ends only after it began: instructions that end
+    /// one alone stop the render with the engine's defect, naming the rule,
+    /// at no line, as none was given.
+    ///
+    /// Technique: state-transition (an end without its beginning). Oracle:
+    /// specification.
+    #[test]
+    fn an_autoescape_block_ended_before_it_began_is_the_engine_s_defect() {
+        let environment = Environment::new();
+        let mut code = Instructions::new("defect");
+        code.add(Instruction::PopAutoEscape);
+        let mut text = String::new();
+        let mut out = Output::new(&mut text);
+        let answer = Vm::new(&environment).eval(&code, Value::from(()), &mut out);
+        let error = answer.map(drop).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Defect);
+        assert_eq!(error.line(), None);
+        assert_eq!(
+            error.detail(),
+            Some("an autoescape block ends only after it began")
+        );
     }
 }

@@ -203,6 +203,19 @@ them, and no template makes the engine panic. Forty-four unit tests where a
 part is best tested alone. Line coverage is 97.4 %; what is left is
 `unreachable!` on the code generator's own invariants and trait methods nothing
 in atomos calls.
+*Amended 2026-12-27* (block coverjinja, roadmap M0.392): no `unreachable!` is
+left, and every line is covered. What could not fail is a type now: the code
+generator patches only jumps it added (a pending jump, taken when patched),
+an assignment's target is a type of its own rather than any expression, the
+folding takes only the nodes it folds, the lexer holds the tag it is inside
+rather than a stack, an instruction's line is looked up without a case for
+none, and a number hashes as its own type. What rests on one part keeping
+another's rule -- the machine's stack, its frames, captures, `autoescape`
+blocks, a body read inside a tag -- answers an error, never a panic: the
+engine's own kind `Defect` ("defect of the engine", with the rule broken),
+each tested alone. No template can cause one, so the fuzz target and the
+property test that no template makes the engine panic take a `Defect` for a
+finding, as they take a panic.
 
 **The fuzz target `render_template`** gives any text to the engine as a
 template, against a context holding a value of every kind, and requires it to

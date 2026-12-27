@@ -193,3 +193,78 @@ impl Object for MergeSeq {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::MergeSeq;
+    use crate::error::ErrorKind;
+    use crate::value::{Object, Value};
+    use crate::vm::fuel::{self, FuelTracker};
+
+    /// Lists joined with a stream of unknown length print as an iterator:
+    /// the join does not know its length either.
+    ///
+    /// Technique: partition. Oracle: specification (`ObjectRepr::Iterable`:
+    /// `"<iterator>"` where the length is not known).
+    #[test]
+    fn a_join_with_a_stream_of_unknown_length_prints_as_an_iterator() {
+        let stream = Value::make_iterable(|| (0_i64..3).filter(|n| n % 2 == 0));
+        let joined = MergeSeq::new_iterable(vec![stream, Value::from(vec![9])]);
+        assert_eq!(format!("{joined:?}"), "<iterator>");
+        let joined = Value::from_object(joined);
+        assert_eq!(joined.len(), None);
+        assert_eq!(joined.to_string(), "<iterator>");
+    }
+
+    /// An item of joined lists is looked up by its index across the parts;
+    /// a key that is no index, or an index past the last part, finds none.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn an_item_of_joined_lists_is_found_by_its_index_across_the_parts() {
+        let joined = Arc::new(MergeSeq::new(vec![
+            Value::from(vec![1, 2]),
+            Value::from(vec![3]),
+        ]));
+        assert_eq!(joined.get_value(&Value::from(2)), Some(Value::from(3)));
+        assert_eq!(joined.get_value(&Value::from(3)), None);
+        assert_eq!(joined.get_value(&Value::from("a")), None);
+    }
+
+    /// Each part looked through for an item is paid a fuel: short of it the
+    /// lookup finds none and the render has run out.
+    ///
+    /// Technique: boundary. Oracle: specification (decision 0030: the work
+    /// bounded always).
+    #[test]
+    fn an_item_of_joined_lists_looked_up_short_of_fuel_is_none() {
+        let joined = Arc::new(MergeSeq::new(vec![
+            Value::from(vec![1, 2]),
+            Value::from(vec![3]),
+        ]));
+        let _fuel = FuelTracker::new(1);
+        assert_eq!(joined.get_value(&Value::from(0)), None);
+        assert!(fuel::ran_out());
+    }
+
+    /// A part that cannot be gone through gives, where its items would be,
+    /// one value holding why -- which fails where it is used -- and the parts
+    /// after it give theirs.
+    ///
+    /// Technique: partition. Oracle: specification (`Object`: an iterator
+    /// that must fail yields an invalid value).
+    #[test]
+    fn a_part_that_cannot_be_gone_through_gives_its_error_as_an_item() {
+        let joined = Value::from_object(MergeSeq::new(vec![Value::from(1), Value::from(vec![2])]));
+        let items: Vec<Value> = joined.try_iter().expect("a join is gone through").collect();
+        let [refused, two] = items.as_slice() else {
+            panic!("two items: {items:?}");
+        };
+        let error = refused.clone().validate().expect_err("an error held");
+        assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(error.detail(), Some("number is not iterable"));
+        assert_eq!(two, &Value::from(2));
+    }
+}

@@ -2,7 +2,9 @@
 
 //! A template, compiled and rendered (§7: every parser boundary): any text at
 //! all, against a context that holds a value of every kind. It renders or it
-//! is refused -- a panic is the finding -- and it renders the same twice: a
+//! is refused -- a panic is the finding, and so is a refusal that is the
+//! engine's own defect (`ErrorKind::Defect`: one of its parts broke a rule of
+//! another's, which no template can cause) -- and it renders the same twice: a
 //! step's cache key is the text its template renders to (§13), and a render
 //! that answered differently twice would be a key that changes for nothing.
 //!
@@ -28,7 +30,7 @@
 //!
 //! Checksums: none.
 
-use atomos_jinja::{Environment, Value};
+use atomos_jinja::{Environment, Error, ErrorKind, Value};
 
 /// A value of each kind a template meets: text, numbers of every size, a
 /// truth, none, a list and a table that nest.
@@ -61,14 +63,26 @@ fn context() -> Value {
     .collect()
 }
 
+/// A refusal the template causes, as it prints: never the engine's own
+/// defect, which is a finding as a panic is.
+fn refusal(error: &Error) -> String {
+    assert_ne!(
+        error.kind(),
+        ErrorKind::Defect,
+        "the engine broke a rule of its own: {}",
+        atomos_error::said(error)
+    );
+    error.to_string()
+}
+
 fn render(environment: &Environment<'_>, source: &str) -> Result<String, String> {
     let template = environment
         .template_from_named_str("fuzz", source)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| refusal(&error))?;
     let mut out = Vec::new();
     template
         .render_to_write(context(), &mut out)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| refusal(&error))?;
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 

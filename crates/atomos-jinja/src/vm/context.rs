@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::environment::Environment;
-use crate::error::{Error, ErrorKind};
+use crate::error::{Error, ErrorKind, defect};
 use crate::macros::ok;
 use crate::value::Value;
 use crate::vm::loop_object::LoopState;
@@ -123,7 +123,8 @@ impl Default for Stack {
 
 // The code generator emits the instructions that push the values an
 // instruction takes before that instruction: a stack short of them is a fault
-// in it, never in a template, and it stops the engine with what it assumed.
+// in it, never in a template, and the render stops with the engine's
+// defect, saying which rule failed.
 impl Stack {
     /// Pushes `arg`, for an instruction after this one.
     pub(crate) fn push(&mut self, arg: Value) {
@@ -131,48 +132,57 @@ impl Stack {
     }
 
     /// Pops the top value, which an earlier instruction pushed.
-    #[track_caller]
-    pub(crate) fn pop(&mut self) -> Value {
+    pub(crate) fn pop(&mut self) -> Result<Value, Error> {
         self.values
             .pop()
-            .unwrap_or_else(|| unreachable!("an instruction pops only what an earlier one pushed"))
+            .ok_or_else(|| defect("an instruction pops only what an earlier one pushed"))
+    }
+
+    /// Pops the count an unpacking pushed above what it unpacked.
+    pub(crate) fn pop_count(&mut self) -> Result<usize, Error> {
+        ok!(self.pop())
+            .as_usize()
+            .ok_or_else(|| defect("what unpacks values pushes how many it unpacked"))
     }
 
     /// Where the top `n` values start.
-    #[track_caller]
-    fn top(&self, n: usize) -> usize {
+    fn top(&self, n: usize) -> Result<usize, Error> {
         self.values
             .len()
             .checked_sub(n)
-            .unwrap_or_else(|| unreachable!("an instruction takes only what earlier ones pushed"))
+            .ok_or_else(|| defect("an instruction takes only what earlier ones pushed"))
+    }
+
+    /// Pops the top `n` values, in the order they were pushed.
+    pub(crate) fn take_top(&mut self, n: usize) -> Result<Vec<Value>, Error> {
+        let start = ok!(self.top(n));
+        Ok(self.values.split_off(start))
     }
 
     /// Turns the top `n` values round, so that what was pushed first is
     /// popped first.
-    pub(crate) fn reverse_top(&mut self, n: usize) {
-        let start = self.top(n);
+    pub(crate) fn reverse_top(&mut self, n: usize) -> Result<(), Error> {
+        let start = ok!(self.top(n));
         self.values[start..].reverse();
+        Ok(())
     }
 
     /// The arguments of a call, the top `n` values in the order they were
     /// pushed; where `n` is none, an unpacking pushed their count above them.
-    pub(crate) fn get_call_args(&mut self, n: Option<u16>) -> &[Value] {
+    pub(crate) fn get_call_args(&mut self, n: Option<u16>) -> Result<&[Value], Error> {
         let n = match n {
             Some(n) => usize::from(n),
-            // Unpacking pushes the count of what it unpacked.
-            None => self
-                .pop()
-                .as_usize()
-                .unwrap_or_else(|| unreachable!("the arguments unpacked are counted")),
+            None => ok!(self.pop_count()),
         };
-        let start = self.top(n);
-        &self.values[start..]
+        let start = ok!(self.top(n));
+        Ok(&self.values[start..])
     }
 
     /// Drops the top `n` values: a call's arguments, once it was made.
-    pub(crate) fn drop_top(&mut self, n: usize) {
-        let start = self.top(n);
+    pub(crate) fn drop_top(&mut self, n: usize) -> Result<(), Error> {
+        let start = ok!(self.top(n));
         self.values.truncate(start);
+        Ok(())
     }
 
     /// Pops the top value, if there is one: what the instructions left when
@@ -182,11 +192,10 @@ impl Stack {
     }
 
     /// The top value, left where it is.
-    #[track_caller]
-    pub(crate) fn peek(&self) -> &Value {
-        self.values.last().unwrap_or_else(|| {
-            unreachable!("an instruction looks only at what an earlier one pushed")
-        })
+    pub(crate) fn peek(&self) -> Result<&Value, Error> {
+        self.values
+            .last()
+            .ok_or_else(|| defect("an instruction looks only at what an earlier one pushed"))
     }
 }
 
@@ -194,34 +203,28 @@ impl Stack {
 /// innermost loop or block, and the environment beyond them.
 pub(crate) struct Context<'env> {
     env: &'env Environment<'env>,
-    stack: Vec<Frame<'env>>,
+    /// The template's own frame, the context it was given: always there.
+    root: Frame<'env>,
+    /// The frames of the loops and blocks inside it, innermost last.
+    frames: Vec<Frame<'env>>,
 }
 
 impl fmt::Debug for Context<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Context")
-            .field("frames", &self.stack.len())
+            .field("frames", &self.depth())
             .finish_non_exhaustive()
     }
 }
 
 impl<'env> Context<'env> {
-    /// Creates an empty context.
-    pub(crate) fn new(env: &'env Environment<'env>) -> Context<'env> {
+    /// A context whose own frame is `root`.
+    pub(crate) fn new(env: &'env Environment<'env>, root: Frame<'env>) -> Context<'env> {
         Context {
             env,
-            stack: Vec::with_capacity(40),
+            root,
+            frames: Vec::with_capacity(40),
         }
-    }
-
-    /// Creates a context
-    pub(crate) fn new_with_frame(
-        env: &'env Environment<'env>,
-        frame: Frame<'env>,
-    ) -> Context<'env> {
-        let mut rv = Context::new(env);
-        rv.stack.push(frame);
-        rv
     }
 
     /// The env
@@ -230,18 +233,28 @@ impl<'env> Context<'env> {
         self.env
     }
 
-    /// Stores a variable in the context.
+    /// The frames, innermost first, the template's own last.
+    fn innermost_first(&self) -> impl Iterator<Item = &Frame<'env>> {
+        self.frames.iter().rev().chain(std::iter::once(&self.root))
+    }
+
+    /// The frames, innermost first, the template's own last, to change.
+    fn innermost_first_mut(&mut self) -> impl Iterator<Item = &mut Frame<'env>> {
+        self.frames
+            .iter_mut()
+            .rev()
+            .chain(std::iter::once(&mut self.root))
+    }
+
+    /// Stores a variable in the innermost frame.
     pub(crate) fn store(&mut self, key: &'env str, value: Value) {
-        let top = self
-            .stack
-            .last_mut()
-            .unwrap_or_else(|| unreachable!("a context is made with its root frame, which stays"));
+        let top = self.frames.last_mut().unwrap_or(&mut self.root);
         top.locals.insert(key, value);
     }
 
     /// Looks up a variable in the context.
     pub(crate) fn load(&self, key: &str) -> Option<Value> {
-        for frame in self.stack.iter().rev() {
+        for frame in self.innermost_first() {
             // look at locals first
             if let Some(value) = frame.locals.get(key) {
                 return Some(value.clone());
@@ -268,23 +281,34 @@ impl<'env> Context<'env> {
     /// Pushes a new layer.
     pub(crate) fn push_frame(&mut self, layer: Frame<'env>) -> Result<(), Error> {
         ok!(self.check_depth());
-        self.stack.push(layer);
+        self.frames.push(layer);
         Ok(())
     }
 
-    /// Pops the topmost layer.
-    #[track_caller]
-    pub(crate) fn pop_frame(&mut self) -> Frame<'env> {
-        self.stack
+    /// Pops the innermost frame a loop or a block pushed.
+    pub(crate) fn pop_frame(&mut self) -> Result<Frame<'env>, Error> {
+        self.frames
             .pop()
-            .unwrap_or_else(|| unreachable!("a frame is popped only after it was pushed"))
+            .ok_or_else(|| defect("a frame is popped only after it was pushed"))
+    }
+
+    /// Pops the innermost frame, a loop's, and returns its loop.
+    pub(crate) fn pop_loop_frame(&mut self) -> Result<LoopState, Error> {
+        ok!(self.pop_frame())
+            .current_loop
+            .ok_or_else(|| defect("a loop's frame is popped by the loop that pushed it"))
+    }
+
+    /// The innermost loop, which an instruction inside a loop's own
+    /// instructions works on.
+    pub(crate) fn innermost_loop(&mut self) -> Result<&mut LoopState, Error> {
+        self.current_loop()
+            .ok_or_else(|| defect("an else of a loop is compiled inside the loop"))
     }
 
     /// Returns the current innermost loop state.
     pub(crate) fn current_loop(&mut self) -> Option<&mut LoopState> {
-        self.stack
-            .iter_mut()
-            .rev()
+        self.innermost_first_mut()
             .find_map(|x| x.current_loop.as_mut())
     }
 
@@ -292,9 +316,7 @@ impl<'env> Context<'env> {
     /// none where the loop is done.
     pub(crate) fn next_loop_item(&mut self) -> Option<Value> {
         let frame = self
-            .stack
-            .iter_mut()
-            .rev()
+            .innermost_first_mut()
             .find(|x| x.current_loop.is_some())?;
         let item = frame.current_loop.as_mut()?.next();
         if item.is_some() {
@@ -303,9 +325,10 @@ impl<'env> Context<'env> {
         item
     }
 
-    /// The real depth of the context.
+    /// The real depth of the context: the frames inside the template's own,
+    /// and it.
     pub(crate) fn depth(&self) -> usize {
-        self.stack.len()
+        self.frames.len() + 1
     }
 
     fn check_depth(&self) -> Result<(), Error> {
@@ -316,5 +339,111 @@ impl<'env> Context<'env> {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Context, Frame, Stack};
+    use crate::{Environment, Error, ErrorKind, Value};
+
+    /// What the engine answers where one of its parts broke a rule of
+    /// another's: its defect, with the rule.
+    fn rule_broken<T>(answer: Result<T, Error>) -> String {
+        match answer {
+            Ok(_) => panic!("the rule held"),
+            Err(error) => {
+                assert_eq!(error.kind(), ErrorKind::Defect);
+                error.to_string()
+            }
+        }
+    }
+
+    /// Each instruction takes from the stack only what earlier ones pushed:
+    /// one that takes more stops the render with the engine's defect, naming
+    /// the rule -- an empty stack popped, looked at, taken from or turned,
+    /// and an unpacking's count that is no count.
+    ///
+    /// Technique: partition (enough values, too few, a count of the wrong
+    /// kind). Oracle: specification (the rule each method states).
+    #[test]
+    fn a_stack_short_of_what_an_instruction_takes_is_the_engine_s_defect() {
+        let mut stack = Stack::default();
+        assert_eq!(
+            rule_broken(stack.pop()),
+            "defect of the engine: an instruction pops only what an earlier one pushed"
+        );
+        assert_eq!(
+            rule_broken(stack.peek()),
+            "defect of the engine: an instruction looks only at what an earlier one pushed"
+        );
+        let short = "defect of the engine: an instruction takes only what earlier ones pushed";
+        assert_eq!(rule_broken(stack.take_top(1)), short);
+        assert_eq!(rule_broken(stack.reverse_top(1)), short);
+        assert_eq!(rule_broken(stack.drop_top(1)), short);
+        assert_eq!(rule_broken(stack.get_call_args(Some(1))), short);
+        stack.push(Value::from("a"));
+        assert_eq!(
+            rule_broken(stack.pop_count()),
+            "defect of the engine: what unpacks values pushes how many it unpacked"
+        );
+    }
+
+    /// What an instruction takes it takes in the order it was pushed: a
+    /// call's arguments counted by the unpacking above them, the top values
+    /// taken off, turned round, dropped.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn a_stack_hands_its_top_values_in_the_order_they_were_pushed() {
+        let mut stack = Stack::default();
+        for value in ["a", "b", "c"] {
+            stack.push(Value::from(value));
+        }
+        stack.push(Value::from(2));
+        let args = stack.get_call_args(None).map(<[Value]>::to_vec);
+        assert_eq!(args.ok(), Some(vec![Value::from("b"), Value::from("c")]));
+        assert!(stack.reverse_top(2).is_ok());
+        assert_eq!(stack.peek().ok(), Some(&Value::from("b")));
+        assert_eq!(
+            stack.take_top(2).ok(),
+            Some(vec![Value::from("c"), Value::from("b")])
+        );
+        assert!(stack.drop_top(1).is_ok());
+        assert_eq!(stack.try_pop(), None);
+    }
+
+    /// A context holds the template's own frame always: a name is set there
+    /// where nothing is pushed, a frame pushed ends with its names, and a
+    /// frame popped past the pushed ones, a loop's frame that holds no loop
+    /// and a loop asked of where none runs are the engine's defect.
+    ///
+    /// Technique: state-transition (the root alone, a scope pushed and
+    /// popped). Oracle: specification.
+    #[test]
+    fn the_template_s_own_frame_stays_and_a_frame_popped_was_pushed() {
+        let environment = Environment::new();
+        let mut context = Context::new(&environment, Frame::default());
+        assert_eq!(format!("{context:?}"), "Context { frames: 1, .. }");
+        context.store("outer", Value::from(1));
+        assert!(context.push_frame(Frame::default()).is_ok());
+        context.store("inner", Value::from(2));
+        assert_eq!(context.depth(), 2);
+        assert_eq!(context.load("outer"), Some(Value::from(1)));
+        assert_eq!(context.load("inner"), Some(Value::from(2)));
+        assert_eq!(
+            rule_broken(context.pop_loop_frame()),
+            "defect of the engine: a loop's frame is popped by the loop that pushed it"
+        );
+        assert_eq!(context.load("inner"), None);
+        assert_eq!(context.load("outer"), Some(Value::from(1)));
+        assert_eq!(
+            rule_broken(context.pop_frame()),
+            "defect of the engine: a frame is popped only after it was pushed"
+        );
+        assert_eq!(
+            rule_broken(context.innermost_loop()),
+            "defect of the engine: an else of a loop is compiled inside the loop"
+        );
     }
 }
