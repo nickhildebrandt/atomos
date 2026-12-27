@@ -1454,7 +1454,7 @@ mod tests {
 
     #[test]
     fn a_machine_beside_others_leaves_them_their_networks_and_knows_a_member_of_its_cluster() {
-        // Requirement: docs/planning/the-project-test-world.md, a network
+        // Docs/planning/the-project-test-world.md, a network
         // another machine of the project runs is that machine's, not the
         // world's; decision 0148, a member of the cluster booted beside it
         // is one a disturbance can take away. Technique: partition -- the
@@ -1506,7 +1506,7 @@ mod tests {
 
     #[test]
     fn a_member_of_the_cluster_beside_the_machine_is_set_apart_and_the_hub_alone_is_asked() {
-        // Requirement: decision 0148 -- the member of the machine's cluster
+        // Decision 0148 -- the member of the machine's cluster
         // booted beside it is handed to the test, which a disturbance stops
         // a while -- and Q-454, the hub that pulls the machine asked on its
         // own line meanwhile, a member too but never the one set apart.

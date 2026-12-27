@@ -49,7 +49,7 @@ impl tracing::Subscriber for Own {
     fn exit(&self, _: &tracing::span::Id) {}
 }
 
-/// Requirement: a test's own subscriber hears a line said on its thread,
+/// A test's own subscriber hears a line said on its thread,
 /// whichever thread reached the statement first, once the test made the
 /// log nobody speaks to known (`atomos_testkit::heard::unheard_known`).
 /// Technique: one statement, reached first on a thread no log listens on

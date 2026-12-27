@@ -473,6 +473,7 @@ mod tests {
         }
     }
 
+    /// Verifies: R9.4.
     #[test]
     fn interface_definitions_give_their_translatable_elements_in_the_order_of_their_names() {
         let ui = directory(&[

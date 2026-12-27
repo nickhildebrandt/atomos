@@ -32,6 +32,7 @@ fn a_service_runs_as_a_user_of_its_own() {
     assert!(!rendered.contains_key("PrivatePIDs"), "{rendered:?}");
 }
 
+/// Verifies: C-ACCOUNTS-5.
 #[test]
 fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     let unit = unit_of(&Service::declared(ProgramManifest {
@@ -130,6 +131,7 @@ fn root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name() {
     }
 }
 
+/// Verifies: C-ACCOUNTS-6.
 #[test]
 fn root_runs_only_what_runs_to_its_end() {
     // Root that keeps running is refused: the first process of a PID
@@ -166,6 +168,7 @@ fn root_runs_only_what_runs_to_its_end() {
     }
 }
 
+/// Verifies: C-ACCOUNTS-4.
 #[test]
 fn a_user_of_the_moment_says_why_it_leaves_nothing_behind() {
     let refused = |program: &ProgramManifest, rootfs: &mut Rootfs| {
@@ -540,7 +543,7 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
     }
 }
 
-/// Requirement: decisions 0067 and 0098, Q-300 -- a unit starts the
+/// Decisions 0067 and 0098, Q-300 -- a unit starts the
 /// machine again as it succeeds only with no command at all, as a oneshot,
 /// on a condition of systemd's. Technique: equivalence partitioning over
 /// each kind of command a unit has, the kind of unit, and no condition.
@@ -652,7 +655,7 @@ fn restarting_with(program: ProgramManifest) -> Service {
     }
 }
 
-/// Requirement: a unit starts the machine again as it succeeds only where
+/// A unit starts the machine again as it succeeds only where
 /// no command of its own could decide otherwise -- systemd's condition
 /// alone does (decisions 0067 and 0098, Q-300). Technique: the one shape
 /// the builder takes, rendered, beside the refusals above. Oracle:

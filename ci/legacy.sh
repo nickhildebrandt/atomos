@@ -13,7 +13,8 @@
 # where they are kept (ATOMOS_CI_HISTORY), whether a skip is a failure
 # (ATOMOS_CI_STRICT), the file a skip is said into (ATOMOS_CI_SKIPS), the
 # cores the driver's allotment granted the stage (ATOMOS_CI_JOB_CORES), which
-# its checks run side by side on, the driver itself, for the judge of
+# its checks run side by side on, the checks of ci/rules/legacy-checks.tsv
+# the stage runs (ATOMOS_CI_CHECKS), the driver itself, for the judge of
 # times, the deadline of each test step and acceptance test and the tests
 # a program runs (ATOMOS_CI_DRIVER: `judge`, `deadlines`, `gating`), the
 # directory the QEMU tests keep their records in (ATOMOS_CI_RECORDS), a
@@ -214,6 +215,54 @@ in_list() {
         [ "$entry" = "$stage" ] && return 0
     done
     return 1
+}
+
+# Whether the check $1 is one the driver handed the stage: a row of
+# ci/rules/legacy-checks.tsv of the stage's, its name in ATOMOS_CI_CHECKS,
+# the rows' names in the table's order, a space between two. A stage runs
+# a check only where it is handed, so that no check of the shell enters a
+# gate without its row, and a row taken off runs nowhere (decision 0279,
+# sections 1 and 5). A breaker runs the check it breaks whatever was
+# handed: a breaker is no stage.
+listed() {
+    [ -n "${ASKING_BREAKER:-}" ] && return 0
+    [[ " ${ATOMOS_CI_CHECKS:-} " == *" $1 "* ]]
+}
+
+# Every check the driver handed the stage is one of the script's: a
+# function of its own, or a program of ci/. A name that is neither fails,
+# in every stage: the table names a check the script no longer has, and a
+# stage that went on would run nothing in its place (REQ-CI-6093). A stage
+# handed nothing at all -- ATOMOS_CI_CHECKS unset -- fails too: nothing
+# disables itself silently (§10).
+handed_known() {
+    local name
+    if [ -z "${ATOMOS_CI_CHECKS+set}" ]; then
+        fail "the driver handed no checks (ATOMOS_CI_CHECKS is unset): the stage would run none of ci/rules/legacy-checks.tsv's"
+        action "run the stage through the driver, cargo xtask ci, which hands each stage its rows"
+        return
+    fi
+    for name in $ATOMOS_CI_CHECKS; do
+        case "$name" in
+            check_*) declare -F "$name" >/dev/null && continue ;;
+            ci/*) [ -f "$REPO_ROOT/$name" ] && continue ;;
+        esac
+        fail "the driver handed $name, which is neither a function of ci/legacy.sh nor a program of ci/ (ci/rules/legacy-checks.tsv)"
+        action "take its row off the table, or give the script its check back"
+    done
+}
+
+# The functions among the checks handed (listed), in the table's order, in
+# HANDED: what a stage whose checks run side by side runs. Each is a
+# function of the script: run_stage refused any other first (handed_known).
+handed_functions() {
+    local name
+    HANDED=()
+    for name in ${ATOMOS_CI_CHECKS:-}; do
+        if [[ "$name" == check_* ]] && declare -F "$name" >/dev/null; then
+            HANDED+=("$name")
+        fi
+    done
 }
 
 
@@ -2002,30 +2051,14 @@ breaker_side_by_side_asked_each() {
 }
 
 stage_contract() {
-    checks_side_by_side \
-        check_property_cases \
-        check_test_durations \
-        check_executables_written_apart \
-        check_released_ports \
-        check_bounded_programs \
-        check_machine_tests \
-        check_one_hypervisor_command_line \
-        check_one_power_writer \
-        check_no_configuration_from_code \
-        check_modules_resolve_nothing \
-        check_modules_leave_the_record \
-        check_epoch_unshipped \
-        check_test_programs \
-        check_test_steps \
-        check_side_by_side \
-        check_readme \
-        check_breaker_list \
-        check_skips_allowed \
-        check_host_tools
+    # The functions ci/rules/legacy-checks.tsv lists for the stage, in its
+    # order.
+    handed_functions
+    checks_side_by_side "${HANDED[@]}"
     # The flakes stage's own breakers: it can fail, in every gate (§10).
-    flakes_rounds --breakers
+    listed ci/flakes.py && flakes_rounds --breakers
     # And the fuzz stage's: its seeds' measure and its verdict on AFL's runs.
-    fuzz_seeds breakers
+    listed ci/fuzz-seeds.py && fuzz_seeds breakers
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
@@ -2292,8 +2325,8 @@ ADVISORY_DB="${ATOMOS_CI_ADVISORY_DB:-}"
 # CI-4); adopted code's record and its advisories, judged offline by the
 # driver's own `adopted` job (decision 0125 §6), are asked from here.
 stage_deps() {
-    check_adopted
-    check_adopted_advisories
+    listed check_adopted && check_adopted
+    listed check_adopted_advisories && check_adopted_advisories
 }
 
 # The breakers of the checks that read a place the tree may move (D8): each
@@ -2357,11 +2390,11 @@ manual_style_of() {
 # The documentation built (stage 2): rustdoc without a warning, every
 # documented example read by the atomos just built, every transcript run again.
 stage_docbuild() {
-    check_documented_examples
-    check_documented_transcripts
-    check_revision_statement
-    check_version_identity
-    check_manual
+    listed check_documented_examples && check_documented_examples
+    listed check_documented_transcripts && check_documented_transcripts
+    listed check_revision_statement && check_revision_statement
+    listed check_version_identity && check_version_identity
+    listed check_manual && check_manual
 
     RUSTDOCFLAGS=-Dwarnings cargo_step "cargo doc" cargo cargo doc --workspace --no-deps
 }
@@ -2405,7 +2438,8 @@ check_manual() {
     since="$(date +%s)"
     if cargo_step "the manual, checked" cargo \
         env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask manual check; then
-        check_manual_in_a_browser "$target/manual/check/first" "$since"
+        listed check_manual_in_a_browser \
+            && check_manual_in_a_browser "$target/manual/check/first" "$since"
     fi
     # What the build generates -- the command reference from the program's
     # help, the glossary from the terminology -- is the manual's prose as
@@ -4337,6 +4371,8 @@ FLAKES_ROUNDS="${ATOMOS_FLAKES_ROUNDS:-42}"
 FLAKES_ROWS="${ATOMOS_FLAKES_ROWS:-}"
 stage_flakes() {
     if ! have_workspace; then skip "flakes: no workspace yet"; return 0; fi
+    # The stage is ci/flakes.py's rounds, a check of the table's.
+    listed ci/flakes.py || return 0
     # Since the two parted, as the mutation stage compares: what is on
     # main alone is no change of this tree's.
     local base
@@ -5381,7 +5417,9 @@ stage_coverage() {
     # only one of them reaches is covered in one run and not in the next, and
     # a gate that passes by chance is no gate. Every line is run by fixed
     # tests; the property tests run in the mechanism stage, and above.
-    check_property_names || return
+    if listed check_property_names; then
+        check_property_names || return
+    fi
     local -a without_properties=()
     local name
     while IFS= read -r name; do
@@ -5404,8 +5442,16 @@ stage_coverage() {
     # wrote -- never what an earlier build left in the build directory. The
     # breaker goes first, and a measurement that could read such a program
     # is not taken.
+    #
+    # Before both, a check of its own, which reads no measurement: a
+    # socket's address shorter than the build's tmp/.
+    if listed check_sockets_out_of_reach; then
+        check_sockets_out_of_reach || return
+    fi
+    # What follows is ci/coverage.py's check: the measurement, proved by its
+    # breaker, and its judgement.
+    listed ci/coverage.py || return
     coverage_breaker || return
-    check_sockets_out_of_reach || return
     # The oracle groups measured beside the fixed tests, resolved after the
     # breaker, whose fixture's measurement runs none (COVERAGE_ORACLES).
     coverage_oracles || return
@@ -5515,6 +5561,9 @@ FUZZ_SECONDS="${ATOMOS_FUZZ_SECONDS:-120}"
 stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
     if [ ! -d "$fuzz_dir" ]; then skip "fuzz: no targets yet"; return; fi
+    # The stage is ci/fuzz-seeds.py's measure and judgement of its runs, a
+    # check of the table's: without the measure no target has its timeout.
+    listed ci/fuzz-seeds.py || return
 
     # That every target builds, has a committed corpus and passes every
     # input of it is the replay stage's, in stages 2 and 3 (the driver's
@@ -6888,6 +6937,7 @@ run_stage() {
     STAGE_SKIPS=0
     SKIP_REASONS=()
     printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
+    handed_known
     "stage_$stage" "$@"
     took="$(seconds_since "$began")"
     if [ "$STAGE_SKIPS" -gt 0 ]; then

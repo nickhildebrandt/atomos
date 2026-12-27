@@ -5,7 +5,7 @@
 //! `fixtures/recorded/messages` (systemd 257.13, recorded with `busctl capture`; its
 //! header says how).
 //!
-//! Requirement: the client speaks `org.freedesktop.systemd1` as systemd
+//! The client speaks `org.freedesktop.systemd1` as systemd
 //! itself does (the brief's marshalling golden). Technique: golden of a
 //! reference implementation -- every recorded method, its call's object,
 //! interface, member, destination, signature, body values and body bytes,

@@ -491,7 +491,7 @@ fn readelf_hardening(path: &str) -> atomos_image::elf::Hardening {
     }
 }
 
-/// Requirement: the reader says of a real program or library what the
+/// The reader says of a real program or library what the
 /// loader reads -- what `readelf` says -- for every protection the base
 /// line's build profile asks for (decision 0300, M24.2). Technique: oracle
 /// comparison over Debian's programs, its libraries and a program Rust

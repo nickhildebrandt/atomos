@@ -435,6 +435,8 @@ fn alone(variables: &[(&str, &Path)]) -> std::process::Output {
 }
 
 /// `--version` prints the program's name and version, and opens nothing.
+///
+/// Verifies: R13.3.
 fn version() {
     let output = program(&["--version"], Vec::new());
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -455,6 +457,8 @@ fn list() {
 }
 
 /// A panel the program does not know is said, and the program fails.
+///
+/// Verifies: R13.3.
 fn unknown() {
     let output = program(&["nightlight"], Vec::new());
     assert_eq!(output.status.code(), Some(1), "{output:?}");
@@ -466,6 +470,8 @@ fn unknown() {
 }
 
 /// The program without its schema says so and fails.
+///
+/// Verifies: R13.3.
 fn without_settings() {
     let empty = scratch("schemas-");
     let output = alone(&[("GSETTINGS_SCHEMA_DIR", empty.path())]);
@@ -499,6 +505,8 @@ fn without_the_desktop_settings() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let directory = scratch("schemas-");
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")

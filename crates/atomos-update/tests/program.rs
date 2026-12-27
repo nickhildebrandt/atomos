@@ -443,7 +443,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     assert!(!next.exists(), "recorded unread");
 }
 
-/// Requirement: decision 0094, amended 2026-12-23 -- with the minimum
+/// Decision 0094, amended 2026-12-23 -- with the minimum
 /// ahead of a clock its keeper set and no record of the last version marked
 /// good, a version passes the check only where its own moment, signed in
 /// its image, is of the last thirty days; a record taken away, written
@@ -569,7 +569,7 @@ fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<
     .ok()
 }
 
-/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// Decision 0067 -- a version on trial whose boot did not
 /// complete starts the machine again where a version keeps a try, and
 /// nothing else does; the decision is the program's, run confined, and
 /// reaches systemd as a reason left where the unit that starts the machine
@@ -673,7 +673,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no variables");
 }
 
-/// Requirement: decision 0078 -- the minimum is raised for a version marked
+/// Decision 0078 -- the minimum is raised for a version marked
 /// good on this boot or never on trial, skipped on trial or marked bad, and
 /// where it cannot be said, the raise's unit fails rather than skip: a
 /// minimum never raised and nobody told would be no minimum. Technique:

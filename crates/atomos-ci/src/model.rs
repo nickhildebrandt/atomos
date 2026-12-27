@@ -291,6 +291,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-PIPELINE-5, C-PIPELINE-11.
     #[test]
     fn the_stages_are_the_tiers_of_decision_0059() {
         let in_tier = |tier| -> Vec<&str> {

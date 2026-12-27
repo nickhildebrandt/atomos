@@ -1294,6 +1294,7 @@ mod tests {
     /// commit yet, develop's first commit, a block's staged work on develop,
     /// two blocks' commits stacked on a branch of develop, and a base named;
     /// the oracle is the history Git keeps.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn the_base_is_where_the_change_parts_from_develop() {

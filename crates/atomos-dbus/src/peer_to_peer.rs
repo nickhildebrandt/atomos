@@ -217,7 +217,7 @@ mod tests {
         (server, client.join().expect("the client"))
     }
 
-    /// Requirement: a descriptor lent to a send reaches the other end and
+    /// A descriptor lent to a send reaches the other end and
     /// stays the sender's, and a message that carries descriptors of its
     /// own lends none beside them. Technique: partition -- lent, and
     /// carried and lent. Oracle: the pipe's bytes, read through what came

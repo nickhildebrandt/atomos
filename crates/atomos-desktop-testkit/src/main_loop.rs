@@ -357,6 +357,7 @@ mod tests {
     /// State transition of a wait, oracle GLib's contract of
     /// `g_main_context_iteration` with `may_block`: blocked in the poll, the
     /// wait ends with the one dispatch that makes it hold, never the bound's.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_ends_with_the_dispatch_that_makes_it_hold() {
@@ -379,6 +380,7 @@ mod tests {
     /// GLib's contract of `g_main_context_iteration` on a context that is
     /// not the default: what that context dispatches makes the wait hold,
     /// and the default context, which nothing here runs, is not asked.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_on_a_thread_s_own_context_ends_with_its_own_dispatch() {
@@ -398,6 +400,7 @@ mod tests {
     /// State transition across threads, oracle GLib's contract of
     /// `g_source_attach` (it wakes the context's poll): a source another
     /// thread attaches ends the wait, never the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_is_woken_by_what_another_thread_attaches_to_its_context() {
@@ -426,6 +429,7 @@ mod tests {
     /// Boundary value of the bound, nought, oracle the timeout
     /// source's dispatch: a wait whose state never holds is out after one
     /// look before the poll and one after the bound's dispatch.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_wait_whose_bound_passes_first_fails() {
@@ -448,6 +452,7 @@ mod tests {
     /// Error guessing, oracle the bound's mark: a state that changes
     /// with nothing dispatched on the context is found only at the bound,
     /// and the wait fails as late rather than passing.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn what_holds_unannounced_is_found_late_not_held() {
@@ -466,6 +471,7 @@ mod tests {
     /// State transition of a bound's source, oracle
     /// `g_source_is_destroyed`: destroyed when its wait ends, and a dropped
     /// bound wakes no later wait.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_bound_s_source_is_gone_when_its_wait_ends() {
@@ -499,6 +505,7 @@ mod tests {
     /// Boundary value of a window, nought, oracle
     /// `g_main_context_pending`: what was ready is dispatched, and the
     /// window's own source is not left behind.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_window_dispatches_what_comes_in_it_and_ends_at_its_end() {
@@ -511,6 +518,7 @@ mod tests {
 
     /// Equivalence partitioning of the misses, oracle the words
     /// [`Missed`] documents: each says its bound's category and length.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn what_a_wait_missed_says_its_bound() {
@@ -527,6 +535,7 @@ mod tests {
 
     /// State transition to settled, oracle
     /// `g_main_context_pending`: every ready source dispatched, nothing left.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_settled_context_has_nothing_pending() {
@@ -542,6 +551,7 @@ mod tests {
     /// Equivalence partitioning of the ends of a wait, oracle [`Missed`]'s
     /// variants: held is no miss; late and out are each said with the bound
     /// the wait had.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn each_end_of_a_wait_is_said_with_its_bound() {
@@ -561,6 +571,7 @@ mod tests {
     /// Error guessing, oracle the panic's words: a wait that missed fails
     /// the test where it waited, saying what it waited for and how it
     /// missed it.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the window shown did not happen within 30s, Answer's bound")]
@@ -571,6 +582,7 @@ mod tests {
     /// Error guessing, oracle the panic's words: a wait that missed and
     /// tells fails the test where it waited, saying what it waited for, how
     /// it missed it, and the state it ended on.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(

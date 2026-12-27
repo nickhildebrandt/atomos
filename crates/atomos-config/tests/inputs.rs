@@ -323,6 +323,7 @@ fn chmod(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
+/// Verifies: C-REPRODUCIBILITY-4.
 #[test]
 fn a_link_out_of_the_project_on_the_way_to_a_source_needs_a_declared_mode() {
     // `./outside/token` is spelled like a file of the project; through the
@@ -395,6 +396,7 @@ fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
 }
 
+/// Verifies: C-REPRODUCIBILITY-4.
 #[test]
 fn a_file_private_on_disk_needs_a_declared_mode() {
     // 0600 is somebody's decision, and Git's 0644 would undo it in the image

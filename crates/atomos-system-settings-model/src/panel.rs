@@ -541,6 +541,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R1.6.
     #[test]
     fn night_light_is_found_nowhere() {
         // The rulebook, R1.6: no setting or keyword for night light.

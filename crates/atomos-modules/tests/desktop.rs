@@ -539,7 +539,7 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
     }
 }
 
-/// Requirement: each place of the person's home a part of the shell binds
+/// Each place of the person's home a part of the shell binds
 /// is made at every start, the person's and `0700`, only where it is not
 /// there, its base directory first -- so that a setting the person changes
 /// in their first session is in the place the bar reads (the coordinator's ruling (b) of 2026-12-23).
@@ -577,7 +577,7 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
     assert!(!bare.exists(atomos_modules::storage::SESSION_PLACES));
 }
 
-/// Requirement: under her account's bound an app falls before the session
+/// Under her account's bound an app falls before the session
 /// it runs in: the compositor's process and each part of the shell are
 /// weighed for memory at the system manager's own 0, below the 200 her
 /// service manager gives each app, and said so in their units (the
@@ -876,7 +876,7 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     ));
 }
 
-/// Requirement: a desktop session's image lays the scan service -- its
+/// A desktop session's image lays the scan service -- its
 /// account, its unit and its socket -- where the machine runs it
 /// (`atomos_config::schema::desktop::scans`), and while the Desktop root does
 /// not take it, until its reach is held to the scanners a browse found,
@@ -911,7 +911,7 @@ fn a_desktop_session_lays_the_scan_service_where_the_machine_runs_it() {
     }
 }
 
-/// Requirement: the program, its socket and its unit are where the
+/// The program, its socket and its unit are where the
 /// configuration claims them and the build lays the program (decision
 /// 0224), and its state directory is the state model's place of the
 /// scanners' keys (decision 0094, roadmap M22.261). Technique: the one
@@ -943,7 +943,7 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
     );
 }
 
-/// Requirement: the scan service's unit scores under the ceiling the booted
+/// The scan service's unit scores under the ceiling the booted
 /// machine is held to (`hardening:confined/atomos-scand.service`, SC-18's
 /// 2.0 at most). Technique: the unit as the desktop module writes it where
 /// the machine runs the service, scored offline in a tree of its own. Oracle: `systemd-analyze security`'s own
@@ -996,7 +996,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     eprintln!("{score}");
 }
 
-/// Requirement: every image with a desktop session carries the person's
+/// Every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
 /// opening local sockets alone, declared the shell's provider of file
 /// results by a hidden entry under Files' name and icon; and the feed of a
@@ -1058,7 +1058,7 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
     }
 }
 
-/// Requirement: the feed, whose unit has `RestrictSUIDSGID=` lifted for
+/// The feed, whose unit has `RestrictSUIDSGID=` lifted for
 /// `openat2(2)`, writes nowhere -- what makes the lift harmless (decision
 /// 0205 point 6; the coordinator's ruling of 2026-12-24): the file system
 /// read-only to it, no path made writable, no directory of its own, no

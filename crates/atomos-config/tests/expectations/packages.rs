@@ -73,6 +73,7 @@ fn a_dot_in_a_package_s_name_is_taken_as_itself_by_its_breaker() {
     );
 }
 
+/// Verifies: C-DEBIAN-5, C-LOCK-4.
 #[test]
 fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
     // Derived from no declaration: a file with no packages makes it too, and

@@ -28,7 +28,7 @@ fn settings() -> Vec<&'static str> {
         .collect()
 }
 
-/// Requirement: a program lives where its role puts it, and its unit
+/// A program lives where its role puts it, and its unit
 /// starts it there (the coordinator's ruling of 2026-12-22; atomos's one
 /// table of programs). Technique: an inspection of the unit. Oracle: the
 /// table's place for the service, a service's: `/usr/lib/atomos`.

@@ -1111,6 +1111,7 @@ fn the_token_names_the_hash_of_the_servers_authority_and_a_fresh_password() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: C-LISTING-1.
     #[test]
     fn whatever_order_the_files_are_in_they_are_read_back_in_k3s_s(
         order in proptest::strategy::Strategy::prop_shuffle(

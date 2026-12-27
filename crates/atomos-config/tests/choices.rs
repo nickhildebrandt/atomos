@@ -171,6 +171,7 @@ users:
     service: false
 ";
 
+/// Verifies: S-CLASS-7.
 #[test]
 fn every_choice_missing_is_refused_at_once() {
     let missing = missing_of(OFFICE, &[GW, FILES, LAPTOP]);
@@ -473,6 +474,7 @@ fn time_is_asked_where_a_machine_reaches_the_internet() {
     );
 }
 
+/// Verifies: S-CLASS-14.
 #[test]
 fn a_choice_written_where_it_does_not_apply_is_refused_at_its_line() {
     let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\n";
@@ -618,6 +620,7 @@ fn a_share_or_ssh_served_to_others_keeps_a_machine_up_and_neither_leaves_sleep_i
     );
 }
 
+/// Verifies: S-CLASS-12.
 #[test]
 fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
     let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\n";
@@ -685,6 +688,7 @@ fn each_removed_field_is_refused_at_its_line_with_what_follows_it() {
     }
 }
 
+/// Verifies: S-CLASS-4, S-CLASS-15.
 #[test]
 fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
     // A bond's mode is the switch's; an account is a person's or a

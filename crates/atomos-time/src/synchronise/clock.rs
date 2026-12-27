@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn a_process_started_again_in_the_boot_finds_the_clock_set_by_its_marker() {
-        // Requirement: decision 0207, amended 2026-12-24 -- a process
+        // Decision 0207, amended 2026-12-24 -- a process
         // started again after the clock was set asks for no step, though
         // the kernel's mark was cleared: by the process before it, cut off
         // from its sources by a breaker, as on line H+mend's clocked tests

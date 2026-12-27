@@ -731,7 +731,7 @@ mod tests {
         matches!(error, ureq::Error::Io(error) if error.kind() == kind)
     }
 
-    // Requirement: what an abandoned response leaves on a link is read and
+    // What an abandoned response leaves on a link is read and
     // thrown away, or the link reset where it does not end -- bytes that
     // frame no response, or a time run out -- and a device gone is said as
     // gone, never reset (SC-7, SC-8). Technique: partition of what the
@@ -779,7 +779,7 @@ mod tests {
         assert_eq!(asked.lock().expect("asked").resets, 0);
     }
 
-    // Requirement: SC-8 -- links that hold abandoned responses when the
+    // SC-8 -- links that hold abandoned responses when the
     // links go are made ready side by side, within the one bound a device
     // has to be usable again: two links of silent devices take one drain's
     // bound, not two. Technique: a scenario that fails made one after
@@ -829,7 +829,7 @@ mod tests {
         );
     }
 
-    // Requirement: SC-7 -- a link whose device went while it held an
+    // SC-7 -- a link whose device went while it held an
     // abandoned response is dropped as it is made ready, and once no link
     // is left and none is out, a request fails at once as gone; one that
     // waits for a link with no bound named takes it once it comes free.
@@ -871,7 +871,7 @@ mod tests {
         assert!(waiting.join().expect("the waiter"));
     }
 
-    // Requirement: the transport carries what `ureq` writes whatever its
+    // The transport carries what `ureq` writes whatever its
     // pieces -- a head held until whole, a body with it or after it -- and
     // refuses what no exchange may do: a head past the bound, an answer
     // awaited before a request, a link used after it failed. Technique:
@@ -958,7 +958,7 @@ mod tests {
         assert_eq!(asked.lock().expect("asked").resets, 1);
     }
 
-    // Requirement: every part of the transport says what it holds when
+    // Every part of the transport says what it holds when
     // debugged (§5d: every type is Debug), never a link's bytes.
     // Technique: partition of the types and the framing's states. Oracle:
     // specification.

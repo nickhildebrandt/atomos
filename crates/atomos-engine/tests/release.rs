@@ -112,7 +112,7 @@ fn the_four_kinds() -> Vec<(&'static str, String, Vec<u8>)> {
     ]
 }
 
-/// Requirement: a release is taken only when it is the one pinned and its
+/// A release is taken only when it is the one pinned and its
 /// project's signature over it holds, by the pinned key, in each of the
 /// four ways a project authenticates one; the wrong key, the wrong hash and
 /// a missing signature are each refused (brief: "a breaker per signature
@@ -197,7 +197,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     ));
 }
 
-/// Requirement: a key file atomos carries holds the pinned certificate
+/// A key file atomos carries holds the pinned certificate
 /// alone; one that holds a second beside it is refused, naming the pins it
 /// holds, so that the second never signs a release the recipe pins to the
 /// first -- and the pinned one alone is taken, its primary the signer.
@@ -247,7 +247,7 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     assert_eq!(verified.signers, keyring.fingerprints());
 }
 
-/// Requirement: every key the line carries is its recipe's pinned
+/// Every key the line carries is its recipe's pinned
 /// certificate alone, so that a recipe added with a key file that holds
 /// another is refused here, before any release is verified against it.
 /// Technique: exhaustive over the line, each recipe judged by its kind of
@@ -299,7 +299,7 @@ fn commit_source(tree: &str, content: &str) -> Source {
     atomos_yaml::read(&text).expect("a source")
 }
 
-/// Requirement: a branch's commit is taken on the content its archive
+/// A branch's commit is taken on the content its archive
 /// holds -- git's tree and atomos's canonical SHA-256 -- whatever the
 /// archive's own bytes, and refused where either differs or the archive
 /// does not read (the coordinator's ruling on block gnupart: no archive of
@@ -349,7 +349,7 @@ fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
     );
 }
 
-/// Requirement: the evidence must say what the recipe says -- a list that
+/// The evidence must say what the recipe says -- a list that
 /// names the file, within the bound of evidence -- and an unsigned source
 /// is taken on atomos's own pin alone, said so. Technique: breakers per
 /// field. Oracle: the recipe's pins.
@@ -436,7 +436,7 @@ fn tag_source(object: &[u8], commit: &str) -> Source {
     )
 }
 
-/// Requirement: a tag object is taken only as signed: one whose payload
+/// A tag object is taken only as signed: one whose payload
 /// changed after its signature is refused by the signature, one that is no
 /// text before it is read (debianexit's addendum, item 4). Technique: a
 /// breaker of each. Oracle: the signer's own signature over the payload.
@@ -486,7 +486,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     );
 }
 
-/// Requirement: a tag object must name the recipe's tag and commit and
+/// A tag object must name the recipe's tag and commit and
 /// carry a signature, and be the one pinned; a release signed decompressed
 /// must decompress (debianexit's addendum, item 4). Technique: breakers per
 /// field. Oracle: the recipe's pins.
@@ -563,7 +563,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     );
 }
 
-/// Requirement: a release signed decompressed is read whole, every stream
+/// A release signed decompressed is read whole, every stream
 /// of it, as tar's own decompression reads it: a stream appended after the
 /// signed one is refused, never built unsigned (the review of M24.2).
 /// Technique: breaker per format, xz and gzip. Oracle: the xz and gzip
@@ -618,7 +618,7 @@ fn moment(text: &str) -> Moment {
     Moment::try_from(text.to_owned()).expect("a moment")
 }
 
-/// Requirement: a recipe's release moment, every program of its build's
+/// A recipe's release moment, every program of its build's
 /// `SOURCE_DATE_EPOCH`, is the moment its project signed the release
 /// (M24.7; Q-277 as amended by decision 0300): a recipe older than its
 /// upstream release is refused, and so is one younger, in every signed
@@ -665,7 +665,7 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
     );
 }
 
-/// Requirement: a list of checksums whose signature does not hold is
+/// A list of checksums whose signature does not hold is
 /// refused as the project's signature, before anything it names is taken.
 /// Technique: error guessing -- one byte of the signed text changed.
 /// Oracle: RFC 9580's clear-signed message: the signature covers the text.

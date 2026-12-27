@@ -245,7 +245,7 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     );
 }
 
-/// Requirement: a session's end waits for its apps alone; the shell's
+/// A session's end waits for its apps alone; the shell's
 /// components are not waited for, their units stopping them as the
 /// compositor says it stops (`STOPPING=1`) (roadmap M0.209;
 /// D-20261222-2030, the coordinator's ruling of 2026-12-23 22:15). Technique:

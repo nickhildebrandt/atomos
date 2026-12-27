@@ -590,7 +590,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0355 -- wherever management frames are
+    /// Decision 0355 -- wherever management frames are
     /// protected, the operating channel is validated and the beacons are
     /// protected; where they are not, neither is asked, since both rest on
     /// them. Technique: combinatorial, every key management by every

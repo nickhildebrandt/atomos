@@ -138,7 +138,7 @@ fn named_in(file: &Path) -> (Vec<Vec<u8>>, Vec<String>) {
     (names, tiers)
 }
 
-// Requirement: decision 0144's point 4, ported once (decision 0200), the
+// Decision 0144's point 4, ported once (decision 0200), the
 // answers of the rule it replaced kept for every stage and step a machine
 // recorded. Technique: differential, over every recorded name, tier and
 // set of bounds the script asked. Oracle: the script's own awk.
@@ -185,7 +185,7 @@ proptest! {
     // the default's 256 would, in a quarter of the processes.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    // Requirement: as above, past what the machines happened to record --
+    // As above, past what the machines happened to record --
     // runs that hung among those that passed, windows of every length,
     // floors and bounds of every size, names that are no UTF-8 and differ
     // only there. Technique: differential over generated histories.

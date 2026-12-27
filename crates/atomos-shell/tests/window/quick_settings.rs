@@ -8,7 +8,7 @@
 //! of `org.gnome.SessionManager` --, the test's bus standing in for the
 //! system bus too. Each fake records what it was asked.
 //!
-//! Requirements: roadmap M22.12 (the quick settings: brightness, Do Not
+//! Roadmap M22.12 (the quick settings: brightness, Do Not
 //! Disturb, the system row), decision 0215 (the settings daemon's
 //! interface), decision 0217 (each setting through its one owner), M22.94
 //! (the session's end through the session manager), decision 0238 (the

@@ -1216,6 +1216,7 @@ mod tests {
     /// Boundary values of the calendar: the last day of each kind of month
     /// and the day after it, and February in a leap year by each of the
     /// Gregorian rules (oracle: the Gregorian calendar's rules).
+    ///
     /// Verifies: C-TEST-44, C-CODE-44
     #[test]
     fn a_day_is_one_the_calendar_has() {
@@ -1242,6 +1243,7 @@ mod tests {
 
     /// Equivalence partitioning of a row's number: milestone and item, each
     /// digits (oracle: the roadmap's `M<milestone>.<item>`).
+    ///
     /// Verifies: C-TEST-44, C-CODE-44
     #[test]
     fn a_roadmap_row_is_a_milestone_and_an_item() {
@@ -1260,6 +1262,7 @@ mod tests {
     /// Equivalence partitioning of the files: a crate's `tests/` and a test
     /// kit's are a test's whole; a crate's `src/`, a crate's directory
     /// named like a test's and a place outside `crates/` are not.
+    ///
     /// Verifies: C-TEST-44, C-CODE-44
     #[test]
     fn a_file_is_a_test_s_by_its_crate_s_place() {

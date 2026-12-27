@@ -122,6 +122,7 @@ fn a_program_named_wrongly_or_twice_is_refused_naming_it_before_anything_is_read
     assert!(!at.join("gw.efi").exists(), "nothing was built");
 }
 
+/// Verifies: C-COMMAND-1.
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(!every.is_empty(), "the grammar has commands for people");
@@ -746,6 +747,7 @@ const UNATTENDED: &[&[&str]] = &[
     ],
 ];
 
+/// Verifies: C-COMMAND-3.
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
     std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");

@@ -128,6 +128,7 @@ fn drivers_is_no_key_and_hardware_is_said() {
     no_key("drivers: [wifi]\n", "drivers", 1, "hardware");
 }
 
+/// Verifies: S-FILE-2, S-CLASS-16.
 #[test]
 fn what_is_the_project_s_to_say_is_no_key_of_a_machine_s_file() {
     // Its name, its domain, its host name, its clock and its country are its
@@ -172,6 +173,7 @@ fn an_ssh_grant_s_name_is_no_key_and_its_user_is_said() {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: S-PRINCIPLE-6, S-CLASS-12.
 #[test]
 fn postgres_is_no_key_and_cloudnativepg_in_k3s_is_said() {
     // A key whose function left the language (Q-362): no successor to
@@ -242,6 +244,7 @@ fn a_kiosk_s_display_weston_or_console_is_refused_for_graphical_or_text() {
     }
 }
 
+/// Verifies: S-PRINCIPLE-6.
 #[test]
 fn client_groups_are_no_key_and_a_network_of_their_own_is_said() {
     // A key whose function left the language (the owner's decision of
@@ -344,6 +347,7 @@ fn a_near_miss_of_a_removed_key_hears_why_it_went() {
     assert!(!message.contains("is no key any more"), "{message}");
 }
 
+/// Verifies: S-CLASS-12.
 #[test]
 fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // A removal's word is left out of the keys the blocks that refuse it

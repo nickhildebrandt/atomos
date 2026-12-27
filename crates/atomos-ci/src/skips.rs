@@ -338,7 +338,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-25. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-CI-25, C-PIPELINE-18. Technique: decision-table. Oracle: specification.
     /// §10: a skip no row allows fails, an allowed one is a skip, and a strict
     /// run fails every one -- a job's outcome over findings, skips and
     /// strictness.

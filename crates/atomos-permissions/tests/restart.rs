@@ -187,7 +187,7 @@ fn the_person_s_table_and_history_are_written_as_their_one_text() {
     );
 }
 
-/// Requirement: a build that grants a sensor, or anything of an app's, on a
+/// A build that grants a sensor, or anything of an app's, on a
 /// machine with persons fails, saying why (the owner, 2026-12-22, ~22:29
 /// and ~22:31). Technique: the project's table as the build would write
 /// it, read as a start reads it. Oracle: his words -- the person at the

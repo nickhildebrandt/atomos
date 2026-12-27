@@ -543,6 +543,7 @@ fn failed_saying(test: impl FnOnce() -> String) -> String {
 /// ends `Halted`; one whose machine goes on saying nothing ends at its
 /// patience; one whose line was said returns the whole lines, a line
 /// found by its words where escape sequences lie inside them.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
@@ -633,6 +634,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
 /// fails each wait, naming what was not said, how the wait ended and
 /// the machine's last lines, escape sequences gone; a wait for several
 /// names only those not said.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_lines() {
@@ -702,7 +704,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 
 #[test]
 fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_runs_out() {
-    // Requirement: a machine still running is read again until what is
+    // A machine still running is read again until what is
     // waited for is said, and no longer than the patience; then all it
     // said is answered (the harness's waiting, §5d rule 35). Technique:
     // boundary of the patience, on a machine whose QEMU stands in as a
@@ -725,7 +727,7 @@ fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_r
 
 #[test]
 fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read_on() {
-    // Requirement: every machine starts under Secure Boot (decision
+    // Every machine starts under Secure Boot (decision
     // 0063). Technique: state transition over the readings of one boot,
     // before the kernel's verdict, after it, and after more lines.
     // Oracle: the kernel's verdict and the store's, which agree.
@@ -1467,6 +1469,7 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
     assert!(!path.exists(), "taken away once the test passed");
 }
 
+/// Verifies: C-TESTCODE-8.
 #[test]
 fn a_workspace_is_named_for_the_file_that_asks_for_it() {
     let under = tempfile::tempdir().expect("a directory of the test's own");

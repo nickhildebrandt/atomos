@@ -22,7 +22,7 @@ use atomos_modulekit::instances::Presence;
 use atomos_modulekit::module::ModuleId;
 use atomos_testkit::variants;
 
-/// Requirement: a machine's modules are the ones its configuration asks
+/// A machine's modules are the ones its configuration asks
 /// for work and everything those need on it, each pulled one with a chain
 /// of declared needs (Q-464); and a module is pulled in only where its work
 /// is done by what needs it, never one whose own steps the configuration
@@ -123,7 +123,7 @@ fn every_variant_s_modules_are_what_it_asks_for_and_what_those_need_each_said_wh
     assert!(rows.len() > 1, "a covering array of more than one row");
 }
 
-/// Requirement: the registry's modules have an order, and every need on a
+/// The registry's modules have an order, and every need on a
 /// machine is ordered before what needs it (the trait's `same_machine`).
 /// Technique: property over the real registry. Oracle: the levels.
 #[test]

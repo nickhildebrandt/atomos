@@ -109,6 +109,8 @@ pub(crate) fn pictured(window: &Window, topic: &str, name: &str) {
 
 /// Holds `window`'s accessibility tree to its golden `name` of `topic`,
 /// and every control in it named.
+///
+/// Verifies: R11.1.
 #[track_caller]
 pub(crate) fn accessible(window: &Window, topic: &str, name: &str) {
     assert_eq!(accessibility::unnamed(window), Vec::<String>::new());

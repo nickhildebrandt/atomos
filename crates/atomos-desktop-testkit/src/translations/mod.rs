@@ -265,6 +265,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: C-LISTING-1.
         #[test]
         fn what_a_listing_gives_is_the_same_in_every_order(
             entries in Just(

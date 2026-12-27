@@ -40,6 +40,7 @@ fn running(more: &str) -> Result<Config, Error> {
     on(&ours(more), RUNS)
 }
 
+/// Verifies: S-NAME-1, S-NAME-2.
 #[test]
 fn network_names_that_cannot_be_interface_aliases_are_rejected() {
     // The name becomes an interface alias and a firewall chain name, and both
@@ -318,6 +319,7 @@ fn vlan_ids_outside_the_standard_are_rejected() {
     }
 }
 
+/// Verifies: C-NETWORK-1.
 #[test]
 fn a_network_this_machine_runs_says_which_vlan_it_is() {
     // The id belongs to the network rather than to this machine's wiring: two
@@ -513,6 +515,7 @@ fn a_session_admits_chap_or_chap_and_pap_and_every_other_method_is_refused_at_it
     );
 }
 
+/// Verifies: S-SECRET-1.
 #[test]
 fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let source = joins(

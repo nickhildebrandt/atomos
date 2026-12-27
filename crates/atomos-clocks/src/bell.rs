@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn a_stream_without_an_error_says_nothing_and_one_with_tells_its_ringer() {
-        // Requirement: a bell whose stream fails tells its ringer, once per
+        // A bell whose stream fails tells its ringer, once per
         // failure GTK says (archreview-r31 R31-10). Technique: partition of
         // the error GTK notifies: none, one. Oracle: the ringer told for the
         // one alone.

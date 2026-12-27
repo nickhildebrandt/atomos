@@ -150,7 +150,7 @@ pub(crate) const RULE: Rule = Rule {
     statement: "unsafe only in the six exceptions' raw modules, each use under a // SAFETY: \
                 comment, the lint lifted exactly once on each, every other crate root forbidding \
                 it and the exceptions' denying it",
-    verifies: &["REQ-CI-28"],
+    verifies: &["REQ-CI-28", "C-EXCEPTIONS-1"],
     // A security invariant (measurement 0182): no unaudited unsafe code,
     // the property of §3 itself.
     class: Class::Security,

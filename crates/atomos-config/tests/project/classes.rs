@@ -62,6 +62,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
     );
 }
 
+/// Verifies: S-INSTANCE-4.
 #[test]
 fn a_class_s_file_is_refused_a_card_s_hardware_address() {
     let card = "networks:\n  - network: lan\n    role: consumer\n    socket: \"52:54:00:00:36:01\"\n    \
@@ -228,6 +229,7 @@ fn kiosk(rest: &str) -> String {
     )
 }
 
+/// Verifies: S-INSTANCE-4, S-INSTANCE-5.
 #[test]
 fn a_class_s_vault_holds_only_what_every_device_shares() {
     // Rule 4: the passphrase of the network every device joins -- nothing
@@ -248,6 +250,7 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
     assert!(class.wireguard.is_empty() && class.links.is_empty() && class.backup.is_none());
 }
 
+/// Verifies: S-INSTANCE-4, S-SECRET-3, S-NAME-2.
 #[test]
 fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
     // The entries atomos keeps itself are each one machine's: the CA's key,
@@ -268,6 +271,7 @@ fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
     }
 }
 
+/// Verifies: S-INSTANCE-2, S-INSTANCE-4, S-SECRET-3.
 #[test]
 fn a_class_is_refused_a_tunnel_s_key() {
     // Rule 4 by rule 1: a tunnel's key is its end's, and its end is the
@@ -281,6 +285,7 @@ fn a_class_is_refused_a_tunnel_s_key() {
     assert!(refused.problem.contains("class"), "{}", refused.problem);
 }
 
+/// Verifies: S-INSTANCE-4.
 #[test]
 fn a_class_s_file_is_refused_a_host_name_of_its_own() {
     // Rule 4: a class's host name is each device's, its class's and its

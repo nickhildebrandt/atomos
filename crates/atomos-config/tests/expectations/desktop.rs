@@ -193,7 +193,7 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     );
 }
 
-/// Requirement: what is claimed of the scan service follows whether the
+/// What is claimed of the scan service follows whether the
 /// machine runs it (`schema::desktop::scans`): a desktop machine's claims
 /// name it where the Desktop root takes it, and not while it is not carried
 /// (decision 0224, roadmap M22.96 and M22.130); a machine without a desktop

@@ -480,7 +480,7 @@ mod tests {
 
     #[test]
     fn a_backend_key_is_never_printed_with_its_message() {
-        // Requirement: a cancel key is a credential, never printed
+        // A cancel key is a credential, never printed
         // (decision 0156, CONTRIBUTING §5d rule 48). Technique: error
         // guessing on the message's Debug; oracle: the key's bytes are in
         // neither printing, its length is.

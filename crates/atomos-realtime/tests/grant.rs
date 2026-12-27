@@ -100,6 +100,7 @@ fn a_thread_of_the_caller_s_own_bounded_in_time_is_granted() {
     waited_out(&named);
 }
 
+/// Verifies: R22.47.
 #[test]
 fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -140,6 +141,7 @@ fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
     assert_eq!(kept.asked(), Vec::<(i32, Scheduling)>::new());
 }
 
+/// Verifies: R22.47.
 #[test]
 fn a_caller_whose_realtime_time_is_not_bounded_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");

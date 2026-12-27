@@ -96,7 +96,7 @@ fn brim(bus: &mut Driven, peer: PeerId, limits: &Limits) -> usize {
     cost
 }
 
-/// Requirement: a connection's pidfd that `GetConnectionCredentials`
+/// A connection's pidfd that `GetConnectionCredentials`
 /// hands out is shared with the answer, never copied -- the broker's
 /// filter refuses the `fcntl` a copy takes (decision 0139) --, counted in
 /// the asker's outbox as any descriptor is, and open until the write hands

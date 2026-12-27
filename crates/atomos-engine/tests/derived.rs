@@ -124,6 +124,7 @@ fn an_image_with_nothing_in_it_and_nothing_installed_is_fit() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
+/// Verifies: C-SILENCE-3, C-COMPOSITION-11.
 #[test]
 fn an_account_or_a_group_nobody_declared_is_refused_by_its_name() {
     let (mut passwd, mut group) = image();
@@ -170,6 +171,7 @@ fn an_account_of_atomos_s_own_whose_module_did_not_run_is_refused() {
     );
 }
 
+/// Verifies: C-COMPOSITION-11.
 #[test]
 fn an_account_a_package_installed_makes_and_a_declared_one_are_each_missed_by_name() {
     assert_eq!(
@@ -199,6 +201,7 @@ fn an_account_a_package_installed_makes_and_a_declared_one_are_each_missed_by_na
     );
 }
 
+/// Verifies: C-COMPOSITION-11.
 #[test]
 fn a_membership_nobody_declared_and_a_declared_one_missing_are_each_refused() {
     // `_chrony` in `audio` is chrony's to make (§12a): decision 0026's

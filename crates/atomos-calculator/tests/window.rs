@@ -794,6 +794,8 @@ fn looking(view: View, keypad: bool) -> Window {
 }
 
 /// Every look's window: its picture and its tree, and no control unnamed.
+///
+/// Verifies: R11.1.
 fn every_view() {
     for (word, view, keypad) in LOOKS {
         let window = looking(view, keypad);
@@ -1087,6 +1089,8 @@ fn converter() {
 }
 
 /// The present value dialog's result in the display.
+///
+/// Verifies: R11.1.
 fn financial() {
     let window = window(View::Financial);
     press(
@@ -1108,6 +1112,8 @@ fn financial() {
 }
 
 /// The character dialog's code point.
+///
+/// Verifies: R11.1.
 fn character_code() {
     let window = window(View::Programming);
     press(&window, "cal.insert-character", None);
@@ -1212,6 +1218,8 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
 
 /// The preferences, shown by `app.preferences`, write the settings at
 /// once.
+///
+/// Verifies: R11.1.
 fn preferences() {
     let window = window(View::Basic);
     registered().activate_action("preferences", None);
@@ -1329,6 +1337,8 @@ fn german() {
 
 /// The program, as a person starts it: `--solve` prints the answer, or the
 /// failure with exit code 1.
+///
+/// Verifies: R13.3.
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-calculator");
     let run = |arguments: &[&str]| {
@@ -1442,6 +1452,8 @@ fn enumerations() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let directory = scratch("schemas-");
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")

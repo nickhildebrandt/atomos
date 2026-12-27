@@ -684,6 +684,7 @@ fn every_refusal_says_its_place_and_its_reason_in_the_file_s_words() {
     }
 }
 
+/// Verifies: S-FILE-4.
 #[test]
 fn every_construct_left_out_is_refused_by_a_text_that_writes_it() {
     let refused: Vec<Construct> = refusals()

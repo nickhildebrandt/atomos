@@ -28,6 +28,7 @@ fn layered(source: &str) -> Vec<Expectation> {
         .collect()
 }
 
+/// Verifies: C-HARDENING-18.
 #[test]
 fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has_one() {
     let ids = |claims: &[Expectation]| {
@@ -1051,7 +1052,7 @@ fn the_pool_s_kept_rooms_are_found_where_the_kernel_mounted_them() {
     assert!(!script.contains("value mountpoint"), "{script}");
 }
 
-/// Requirement: decision 0152's full pool, asked again while the machine
+/// Decision 0152's full pool, asked again while the machine
 /// settles -- the claim finds its pool as it was before it, and a dataset
 /// it cannot make is said with the room it found. Technique: the effect's
 /// rehearsal of 2026-12-24 as a case: on gw01 the claim's fourth run made
@@ -1084,7 +1085,7 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
     );
 }
 
-/// Requirement: the pool's dirt the claim bounds is said with where it came
+/// The pool's dirt the claim bounds is said with where it came
 /// from -- each transaction group's, and what each dataset was written --
 /// so that a reading above the bound names its writer (the flagship's
 /// effect run of 2026-12-25 read 28647424 bytes and said no more).
@@ -1167,7 +1168,7 @@ fn the_pool_s_dirt_is_said_by_group_and_by_the_dataset_written() {
     );
 }
 
-/// Requirement: the journal on a full pool rotates whole -- every file
+/// The journal on a full pool rotates whole -- every file
 /// journald keeps gone from its name, and each it holds open made again --
 /// and a rotation that leaves one behind fails the claim, naming it.
 /// Technique: the router on a pool's breaking run of 2026-12-25 as a case:

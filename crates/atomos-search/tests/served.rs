@@ -117,7 +117,7 @@ fn uri(home: &Path, path: &str) -> String {
     format!("file://{}/{path}", home.display())
 }
 
-/// Requirement: each method of `org.gnome.Shell.SearchProvider2` is
+/// Each method of `org.gnome.Shell.SearchProvider2` is
 /// answered on the session bus from the index (decision 0262: GNOME's
 /// semantics kept; decision 0205, point 8; roadmap M22.48). Technique:
 /// equivalence partitioning -- one call of each method, a narrower query,
@@ -231,7 +231,7 @@ fn every_method_of_the_provider_is_answered_on_the_bus_from_the_index() {
     serving.join().expect("served").expect("ended as asked");
 }
 
-/// Requirement: a result is opened, and the search launched, by Files --
+/// A result is opened, and the search launched, by Files --
 /// the provider links no GLib (decision 0238: an app asked through
 /// `org.freedesktop.Application`; roadmap M22.48) -- and an identifier the
 /// provider did not give opens nothing. Technique: partitions -- a
@@ -325,7 +325,7 @@ fn a_result_is_opened_and_the_search_launched_by_files() {
     serving.join().expect("served").expect("ended as asked");
 }
 
-/// Requirement: the object answers what every D-Bus object answers and
+/// The object answers what every D-Bus object answers and
 /// refuses what it is not (D-Bus Specification, standard interfaces and
 /// errors; roadmap M22.48). Technique: partitions of path, interface and
 /// method, and calls that ask for no answer. Oracle: `Introspect` names
@@ -455,7 +455,7 @@ fn answers_to(
     answers.into_iter().map(|(_, answer)| answer).collect()
 }
 
-/// Requirement: a query typed over is given up and the last one answered
+/// A query typed over is given up and the last one answered
 /// whole (roadmap M22.48: generations and cancellation of a stale query;
 /// decision 0262, point 6). Technique: state transition -- queries of one
 /// sender sent back to back, as the shell sends one a keystroke, while the
@@ -500,7 +500,7 @@ fn queries_typed_over_are_given_up_and_the_last_one_answered_whole() {
     serving.join().expect("served").expect("ended as asked");
 }
 
-/// Requirement: what callers make the service hold is bounded (roadmap
+/// What callers make the service hold is bounded (roadmap
 /// M22.48): at most `serving::SEARCHES` searches wait for their answers,
 /// and a query past them is refused at once, not queued. Technique:
 /// boundary value -- the bound's searches and one more, sent while the
@@ -554,7 +554,7 @@ fn queries_past_the_searches_that_wait_are_refused() {
     serving.join().expect("served").expect("ended as asked");
 }
 
-/// Requirement: a home that is no home dataset is followed by the
+/// A home that is no home dataset is followed by the
 /// service's own marks, and the index is kept at the session's end with
 /// what changed until then (decision 0205, points 5 to 7; roadmap M22.48).
 /// Technique: state transition -- walked, a file made, a directory made

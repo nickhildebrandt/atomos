@@ -117,6 +117,7 @@ fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
     );
 }
 
+/// Verifies: C-ACCOUNTS-1.
 #[test]
 fn a_service_user_is_the_same_six_things_every_time() {
     // §12b names them, and a pattern nobody checks is a habit. What this asserts
@@ -380,6 +381,7 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
     );
 }
 
+/// Verifies: C-ACCOUNTS-2.
 #[test]
 fn an_account_logged_in_at_by_keys_takes_a_program_atomos_writes_as_its_shell_and_no_other() {
     // CONTRIBUTING "The account pattern": the one case of a shell, the
@@ -801,7 +803,7 @@ fn systemd_base() -> Rootfs {
     rootfs
 }
 
-/// Requirement: REQ-PERM-1 as amended 2026-12-24 -- an account layer zero
+/// REQ-PERM-1 as amended 2026-12-24 -- an account layer zero
 /// laid from the sysusers declarations is taken by name and id: the account
 /// module never rewrites or drops it, gives no new account its name or id,
 /// and joins it only by adding members. Technique: state transition over

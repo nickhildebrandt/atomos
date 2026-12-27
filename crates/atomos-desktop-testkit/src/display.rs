@@ -601,6 +601,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R15.2.
     #[test]
     fn a_runtime_directory_is_removed_whole_or_its_removal_said() {
         let runtime = directory();
@@ -673,6 +674,7 @@ mod tests {
         assert!(!process.exists(), "{} outlived its drop", process.display());
     }
 
+    /// Verifies: R15.4.
     #[test]
     fn the_fonts_are_the_one_family_and_its_cache_the_display_s() {
         let written = fonts(Path::new("/run/display/fontconfig"));

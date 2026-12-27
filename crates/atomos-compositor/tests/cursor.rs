@@ -667,7 +667,7 @@ fn a_move_reads_no_image_and_a_new_image_is_read_alone_between_frames() {
 
 #[test]
 fn a_cursor_surface_on_a_plane_is_told_its_output_and_scale_as_one_drawn_is() {
-    // Requirement: the coordinator's design of 2026-12-24, point 3 -- the
+    // The coordinator's design of 2026-12-24, point 3 -- the
     // pointer on a plane still follows the outputs: its surface is told
     // the output it is on and the scale it is preferred, as a pointer
     // drawn into the frames is, and a move draws no frame for it.

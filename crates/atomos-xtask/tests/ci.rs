@@ -170,6 +170,13 @@ impl Fixture {
         let fixture = Self { directory };
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
+            // The table of the shell's checks, with no row: the stages are
+            // handed none.
+            (
+                atomos_conformance::registry::legacy::TABLE,
+                "# The checks of the shell.\n# kind: exceptions\n\
+                 # columns:\tcheck\tstage\trules\tclass\twhy\n",
+            ),
             ("ci/revision.py", &format!("{TOLD}{REVISION}")),
             ("ci/tools.tsv", tools),
             (
@@ -604,6 +611,7 @@ fn a_job_keeps_what_it_leaves_in_its_run_s_directory() {
     );
 }
 
+/// Verifies: C-PIPELINE-8.
 #[test]
 fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_in_atomos_s() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -774,6 +782,8 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
 /// value (a bound of nought, which any run is above) and a partition by the
 /// bound's file (in the index, not). Oracle: the ruling's "the gate fails
 /// above a bound".
+///
+/// Verifies: C-PIPELINE-13.
 #[test]
 fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_starts() {
     let fixture = Fixture::new(TOOLS);
@@ -1129,6 +1139,7 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     assert!(said.all().contains("latin1.rs"), "{said:?}");
 }
 
+/// Verifies: C-PIPELINE-16.
 #[test]
 fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
@@ -1150,7 +1161,7 @@ fn a_skip_ends_in_two_and_in_one_where_the_run_is_strict() {
     );
 }
 
-/// Verifies: REQ-CI-601. Technique: partition (each writer mode, the empty
+/// Verifies: REQ-CI-601, C-PIPELINE-4. Technique: partition (each writer mode, the empty
 /// value at its boundary). Oracle: specification (CONTRIBUTING §5d rule 32:
 /// a golden is blessed by a person's command, never by a gate).
 /// A stage that would write what it judges under a caller's writer mode
@@ -1214,6 +1225,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     assert_eq!(
         own,
         [
+            "ATOMOS_CI_CHECKS",
             "ATOMOS_CI_DRIVER",
             "ATOMOS_CI_HISTORY",
             "ATOMOS_CI_JOB_CORES",
@@ -1280,6 +1292,7 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate(
     }
 }
 
+/// Verifies: C-PIPELINE-21.
 #[test]
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
@@ -1442,6 +1455,7 @@ fn the_plan_is_said_and_nothing_started() {
     assert_eq!(fixture.kept(), []);
 }
 
+/// Verifies: C-PIPELINE-3.
 #[test]
 fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let fixture = Fixture::new(&format!(
@@ -1595,7 +1609,7 @@ fn outside_a_repository_nothing_is_planned() {
     }
 }
 
-// Requirement: decision 0144's point 4 held by one rule (decision 0200):
+// Decision 0144's point 4 held by one rule (decision 0200):
 // the shell script's test steps and acceptance tests ask the driver for
 // their deadlines, a line a name, as `deadlines_of` printed them.
 // Technique: partition (measured, never measured, a misused command line,
@@ -1669,7 +1683,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     );
 }
 
-// Requirement: measurement 0194's replay a command (roadmap): a
+// Measurement 0194's replay a command (roadmap): a
 // machine's stage history replayed against the deadlines the driver holds
 // its jobs to, failing where one would have ended a run that passed.
 // Technique: partition (bounds that hold, a passing run they would have
@@ -2306,6 +2320,71 @@ fn tests_to_run(program: &std::path::Path, asked: &[&str]) -> Said {
         .into()
 }
 
+/// The repository's own `ci/legacy.sh` asked for its deps stage as the
+/// driver starts it, handed `checks` -- none where there are none -- in a
+/// directory of the test's own: its status and what it said.
+fn deps_stage_handed(checks: Option<&str>) -> Said {
+    let directory =
+        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let run = Run::new("bash")
+        .args([
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"),
+            "deps",
+        ])
+        .env("ATOMOS_CI_DRIVER", PROGRAM)
+        .env("ATOMOS_CI_HISTORY", directory.path().join("times"))
+        .env("ATOMOS_CI_KEPT", directory.path().join("kept"))
+        .env("ATOMOS_CI_TIER", "commit")
+        .env("ATOMOS_CI_SKIPS", directory.path().join("skips"));
+    let run = match checks {
+        Some(checks) => run.env("ATOMOS_CI_CHECKS", checks),
+        None => run.env_remove("ATOMOS_CI_CHECKS"),
+    };
+    run.timeout(Timeout::Start)
+        .output()
+        .expect("ci/legacy.sh ran")
+        .into()
+}
+
+/// Every stage of the shell's script fails a check it is handed that is
+/// none of its own -- no function of the script, no program of `ci/` --
+/// and fails when it is handed no checks at all; handed only its own, or
+/// an empty list, it runs. The deps stage stands for every stage: the
+/// script judges what it was handed before it runs any stage.
+///
+/// Verifies: REQ-CI-6093. Technique: partition -- a function and a program
+/// of the script's, a function and a program it lacks, an empty list, no
+/// list. Oracle: specification (REQ-CI-6093: the script fails a name that
+/// is none of its checks; CONTRIBUTING §10: nothing disables itself
+/// silently).
+#[test]
+fn a_stage_fails_a_check_handed_that_is_none_of_its_own_and_a_run_handed_no_checks() {
+    for checks in ["", "check_manual ci/coverage.py"] {
+        let said = deps_stage_handed(Some(checks));
+        assert_eq!(said.code, Some(0), "{checks}: {said:?}");
+    }
+    let said = deps_stage_handed(Some("check_manual check_nonesuch ci/nonesuch.py"));
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let told = format!("{}{}", said.output, said.errors);
+    for name in ["check_nonesuch", "ci/nonesuch.py"] {
+        assert!(
+            told.contains(&format!(
+                "the driver handed {name}, which is neither a function of ci/legacy.sh nor a \
+                 program of ci/"
+            )),
+            "{told}"
+        );
+    }
+    assert!(!told.contains("the driver handed check_manual,"), "{told}");
+    let said = deps_stage_handed(None);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        format!("{}{}", said.output, said.errors)
+            .contains("the driver handed no checks (ATOMOS_CI_CHECKS is unset)"),
+        "{said:?}"
+    );
+}
+
 /// §5d rule 33, end to end: the tests a stage runs of a test program by
 /// their names are those it lists less those it ignores -- an ignored test
 /// run by its name without `--ignored` is not run and its program exits
@@ -2600,6 +2679,8 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
 /// a find said by status 4, and nothing found the second time -- and a
 /// command line out of its form refused with 3, a record that cannot be
 /// written with 1.
+///
+/// Verifies: C-FUZZ-10.
 #[test]
 fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let fixture = Fixture::new(TOOLS);

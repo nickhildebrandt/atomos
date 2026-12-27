@@ -20,6 +20,7 @@ use crate::acceptance::router::{
     router_client_and_world_built, the_router, the_world, the_world_s_wire,
 };
 
+/// Verifies: C-TARGETS-6.
 #[test]
 fn a_router_serves_its_network_to_a_machine_on_it() {
     // Q-052, Q-091, Q-116 and Q-119 end to end: a machine that runs two

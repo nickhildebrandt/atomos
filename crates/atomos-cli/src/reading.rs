@@ -1700,7 +1700,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_inputs_are_the_variables_its_configuration_holds_read_beside_its_file() {
-        // Requirement: decision 0282 T4 and the manifest's `variables` (the
+        // Decision 0282 T4 and the manifest's `variables` (the
         // values substituted into this machine's configuration); a file's
         // variables are read beside that file. Technique: state over a
         // project of two machines, one file below the project's, with a
@@ -1797,7 +1797,7 @@ mod tests {
 
     #[test]
     fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
-        // Requirement: every finding a command raised is said, by its entry
+        // Every finding a command raised is said, by its entry
         // or grey with the configuration's reason (decision 0042, round
         // 16). Technique: one of each saying -- information, operational,
         // acknowledged. Oracle: nothing is refused on the way; the labels

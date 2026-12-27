@@ -637,6 +637,8 @@ fn enumerations() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let directory = crate::scratch("schemas-");
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")

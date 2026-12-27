@@ -314,7 +314,7 @@ mod tests {
         atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    /// Requirement: an autotools run-check is read with the check it
+    /// An autotools run-check is read with the check it
     /// serves and its status, and one whose program the loader refused is
     /// refused naming both (basebuildplan section 3.2: a run-check against
     /// an input laid `noexec` answers no silently). Technique: equivalence
@@ -376,7 +376,7 @@ mod tests {
         );
     }
 
-    /// Requirement: as above, for meson's log: a named run-check by its
+    /// As above, for meson's log: a named run-check by its
     /// answer, a run without a name by its loader's refusal alone, a check
     /// that did not compile none, a check that only compiles none.
     /// Technique: equivalence partitioning. Oracle: meson's
@@ -415,7 +415,7 @@ mod tests {
         assert!(matches!(ran(Log::Meson, log), Err(Refused::NotRun(not)) if not.len() == 3));
     }
 
-    /// Requirement: the kinds whose configuration runs a program the plan
+    /// The kinds whose configuration runs a program the plan
     /// reads have their log, the others none. Technique: specification
     /// table. Oracle: the module's table.
     #[test]

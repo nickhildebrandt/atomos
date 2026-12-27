@@ -355,7 +355,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs sh, cat and awk, and the mechanism stage runs it"]
     fn the_command_holds_the_place_s_leases_as_kea_reads_its_files_back() {
-        // Requirement: decision 0094's reboot claim holds every lease still
+        // Decision 0094's reboot claim holds every lease still
         // to be there, as its holder's (RFC 2131, section 4: the server's
         // database of allocated addresses and leases). Technique: state
         // transition, over each way a memfile line ends a lease (Kea 2.6's
@@ -460,7 +460,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs sh, cat, grep, sed, tail, head, awk, mktemp and mv, and the mechanism stage runs it"]
     fn the_command_holds_the_place_s_leases_each_still_its_holder_s_after_a_reboot() {
-        // Requirement: a lease held before a reboot is still its holder's
+        // A lease held before a reboot is still its holder's
         // after it (decision 0094, archreview-r25 R25-2). Technique: state
         // transition, end to end -- Kea's files as Kea writes them, read by
         // the place's own content, held by the claim's own command across

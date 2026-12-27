@@ -49,6 +49,8 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
 }
 
 /// `window` drawn and named, compared with the goldens `name` of `topic`.
+///
+/// Verifies: R11.1.
 pub(crate) fn compared(window: &Window, topic: &str, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();

@@ -11,7 +11,7 @@ use atomos_testkit::kernel_module::{linux_7_3_modinfo, object, object_with};
 
 #[test]
 fn every_entry_a_module_says_of_itself_is_read_in_its_order() {
-    // Requirement: M15.71 -- the modinfo `firmware` edge, and a module's
+    // M15.71 -- the modinfo `firmware` edge, and a module's
     // soft and weak dependencies read as the files' are. Technique:
     // partition over the entries' keys (name, depends, softdep, weakdep,
     // firmware, others) and their values (none, one, several).
@@ -51,7 +51,7 @@ fn every_entry_a_module_says_of_itself_is_read_in_its_order() {
 
 #[test]
 fn linux_7_3_s_modules_say_what_their_sources_declare() {
-    // Requirement: M15.71, seeds from the kernel atomos builds (v7.3).
+    // M15.71, seeds from the kernel atomos builds (v7.3).
     // Technique: example-based on the kernel's own objects; oracle: each
     // module's source at v7.3.10 (`MODULE_FIRMWARE`, `MODULE_SOFTDEP`, the
     // symbols it imports as modpost wrote them).
@@ -204,7 +204,7 @@ proptest::proptest! {
 #[test]
 #[ignore = "an oracle: needs the pinned modinfo, and the mechanism stage runs it"]
 fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
-    // Requirement: M15.71 -- one reader of what a module says of itself.
+    // M15.71 -- one reader of what a module says of itself.
     // Technique: differential; oracle: kmod's own reader -- the image's,
     // Debian's pinned (decision 0077) -- over every module the build
     // machine's kernel has: the same `depends`, `softdep` and `firmware`,

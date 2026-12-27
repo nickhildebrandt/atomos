@@ -142,7 +142,9 @@ fn kfence() -> [Expectation; 2] {
 /// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
 /// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
 ///
-/// Verifies: STD-SEC-37, class P. That the running line is the image's own,
+/// Verifies: STD-SEC-37.
+///
+/// Class P. That the running line is the image's own,
 /// whole, is `atomos-init`'s to hold, which stops a boot whose line departs
 /// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
 /// of `atomos-testkit` that boot a UKI under Secure Boot and read the line

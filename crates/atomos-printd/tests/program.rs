@@ -102,10 +102,12 @@ fn the_program_refuses_an_argument_a_missing_socket_and_a_missing_state_director
     );
 }
 
-/// Verifies: M12.72 (the service started by its socket, ready, answering
+/// Verifies: M12.72.
+///
+/// The service started by its socket, ready, answering
 /// IPP on it; a connection the kernel cannot hand it for want of
 /// descriptors -- lowered from outside by `prlimit(2)` -- waited out, said,
-/// and answered after; ended once the socket is shut down). Technique:
+/// and answered after; ended once the socket is shut down. Technique:
 /// state transition of the program's run, and fault injection. Oracle:
 /// systemd's notification, the IPP answers, the lines said, its status.
 #[test]

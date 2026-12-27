@@ -474,7 +474,9 @@ mod tests {
         keyring.pins().remove(0)
     }
 
-    /// Verifies: REQ-SIGN-33. Requirement: the build facility takes a list
+    /// Verifies: REQ-SIGN-33.
+    ///
+    /// The build facility takes a list
     /// of checksums only where the key atomos carries and pins signed it as
     /// it is, and it names the release (recipeeffective-fix3's owed test,
     /// beside the function). Technique: fault injection, each part of the
@@ -533,7 +535,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: a release signed decompressed is refused where it does
+    /// A release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no
     /// further than that, so that a small file cannot fill the memory.
     /// Technique: boundary value analysis at the bound, and error guessing

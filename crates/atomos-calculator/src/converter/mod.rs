@@ -891,7 +891,7 @@ mod tests {
 
     #[test]
     fn a_failure_is_announced_once_as_it_is_first_said() {
-        // Requirement: a converter's failure reaches a screen reader, as the
+        // A converter's failure reaches a screen reader, as the
         // display's do (archreview-r31 R31-10; the fix round's self-review).
         // Technique: decision table of what the line showed and says.
         // Oracle: one announcement per new failure, none for an ended or a

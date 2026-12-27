@@ -478,7 +478,9 @@ pub(crate) const RULE: Rule = Rule {
 mod tests {
     use crate::Tree;
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: specification
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 51. Technique: specification
     /// (one name in two crates). Oracle: the testkit's extension, which
     /// every property test keeps its cases by.
     #[test]
@@ -486,7 +488,9 @@ mod tests {
         assert_eq!(super::EXTENSION, atomos_testkit::properties::EXTENSION);
     }
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: partition (each way a
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 51. Technique: partition (each way a
     /// block departs). Oracle: specification -- the rule's finding names
     /// the block's line and what configures it.
     #[test]

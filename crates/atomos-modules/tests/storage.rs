@@ -169,7 +169,7 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     );
 }
 
-/// Requirement: a desktop machine with a pool that runs the scan service
+/// A desktop machine with a pool that runs the scan service
 /// (`atomos_config::schema::desktop::scans`) keeps the scanners' keys a
 /// person confirmed in a dataset of its own on it, mounted at the scan
 /// service's state directory, with room of its own, its root the service's
@@ -293,7 +293,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     );
 }
 
-/// Requirement: the places of a person's home the session sees are made
+/// The places of a person's home the session sees are made
 /// the person's and `0700` where they are not there, and a place the
 /// person changed is kept as it is (the coordinator's ruling (b) of 2026-12-23). Technique: the
 /// image's rule, its home and account the test's own, applied by the
@@ -621,7 +621,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the ARC's unit holds root's rights only as far as writing
+    // The ARC's unit holds root's rights only as far as writing
     // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
     // Technique: an oracle, systemd's own measure of the unit as the build
     // writes it. Oracle: `systemd-analyze security --offline`.

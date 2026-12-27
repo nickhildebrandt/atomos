@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 /// column is the third from its end. It is counted from the end, after an
 /// escaped bar (`\|`) inside a cell is taken out: an unescaped bar in the
 /// item's code span would shift every column counted from its start.
-pub(super) fn roadmap(text: &str) -> BTreeMap<String, String> {
+pub(crate) fn roadmap(text: &str) -> BTreeMap<String, String> {
     let mut rows = BTreeMap::new();
     for line in text.lines() {
         let line = line.replace("\\|", "");
@@ -36,7 +36,7 @@ pub(super) fn roadmap(text: &str) -> BTreeMap<String, String> {
 
 /// Whether `text` is a roadmap row's id: `M`, the milestone, a point and
 /// the item, in digits.
-pub(super) fn is_row(text: &str) -> bool {
+pub(crate) fn is_row(text: &str) -> bool {
     text.strip_prefix('M')
         .and_then(|rest| rest.split_once('.'))
         .is_some_and(|(milestone, item)| digits(milestone) && digits(item))
@@ -93,6 +93,7 @@ mod tests {
     /// Partition and boundary over the roadmap's lines: a row read from its
     /// end past escaped and unescaped bars, a row without its columns, and
     /// lines that are no row; the oracle is the roadmap's own table form.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_roadmap_row_says_its_share_counted_from_its_end() {
@@ -123,6 +124,7 @@ mod tests {
 
     /// Partition of ids into the two forms and everything else, each with
     /// its boundaries; the oracle is the form written in CONTRIBUTING §10.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn ids_are_their_forms_alone() {
@@ -142,6 +144,7 @@ mod tests {
     /// a dash or the bold's end -- a settled one whose first word begins
     /// `Open`, a row of another table, and the first of an id written
     /// twice; the oracle is the questions' own table form.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_question_is_settled_unless_its_row_says_open() {

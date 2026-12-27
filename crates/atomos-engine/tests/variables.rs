@@ -518,6 +518,7 @@ description: \"v${small}\"
     );
 }
 
+/// Verifies: C-RESOLUTION-4.
 #[test]
 fn the_values_resolved_are_the_ones_the_machine_s_file_is_read_with() {
     // Decision 0282 T2 (a value inside text, and a list as the whole of a
@@ -632,6 +633,7 @@ impl atomos_modulekit::module::Module for Says {
     }
 }
 
+/// Verifies: C-RESOLUTION-2.
 #[test]
 fn a_changed_variable_changes_the_key_of_every_step_it_feeds() {
     // §13/§14b; technique: state (one value, another, the same again);

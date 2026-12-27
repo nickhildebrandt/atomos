@@ -159,7 +159,7 @@ pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.c
 mod tests {
     use super::{BASE, Layer, WORKLOAD};
 
-    /// Requirement: decision 0152 §1 -- six layers, each a slice; every
+    /// Decision 0152 §1 -- six layers, each a slice; every
     /// base layer above the clock a child of `base.slice`, as systemd
     /// reads a dash in a slice's name. Technique: exhaustive over
     /// [`Layer::ALL`]. Oracle: systemd.slice(5)'s naming of a child slice.

@@ -64,7 +64,7 @@ mod tests {
 
     use super::{element, sequence, unsigned};
 
-    /// Requirement: each value is written as X.690 says. Technique:
+    /// Each value is written as X.690 says. Technique:
     /// boundary values of the length's forms and of an integer's first
     /// bit. Oracle: specification (X.690 §8.3, §10.1).
     #[test]
@@ -91,7 +91,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: an integer is written in its one shortest form,
+        /// An integer is written in its one shortest form,
         /// whatever leading zeros it is handed with. Technique: property
         /// over its bytes and a run of zeros before them. Oracle: the
         /// value read back from the contents as an unsigned number, and

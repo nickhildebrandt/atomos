@@ -1199,7 +1199,7 @@ mod tests {
 
     #[test]
     fn every_wire_of_the_image_s_is_on_a_switch_whose_links_its_disturbances_degrade() {
-        // Requirement: M3.175 -- every wired segment the image is on runs through
+        // M3.175 -- every wired segment the image is on runs through
         // a switch of the test's: a wire of its own a switch of two ports, a
         // shared one the segment's, a provider's one patched into the
         // provider's end with the prober beyond it. Technique: scenario over

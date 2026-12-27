@@ -372,9 +372,9 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_network_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row's declaration (Q-634, M5.132): a machine asks
     // the resolver of its project's router on the network the two share,
@@ -417,9 +417,9 @@ fn the_wires_claim_names_the_resolver_of_the_project_s_machine_that_runs_a_netwo
     assert_eq!(declared(&machines[1]).1, Vec::<std::net::Ipv4Addr>::new());
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zones_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The way of asking names the wires' claim declares is the machine's
     // own (`Config::resolution`): a server that provides no network but

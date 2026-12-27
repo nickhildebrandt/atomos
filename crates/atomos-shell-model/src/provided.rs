@@ -626,7 +626,7 @@ pub(crate) fn cut(text: &str, bytes: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: the longest result identifier the shell keeps is the
+    /// The longest result identifier the shell keeps is the
     /// longest the person's search service writes, so that no file it
     /// finds is dropped by the shell for its path's length (decision 0205
     /// point 8; review of M22.48, finding 7). Technique: equivalence of

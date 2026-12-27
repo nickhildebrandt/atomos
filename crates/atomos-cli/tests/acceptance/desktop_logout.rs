@@ -986,7 +986,7 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
 
 #[test]
 fn the_camera_s_warnings_are_judged_once_a_login_by_the_sessions_they_fall_in() {
-    // Requirement: the Camera says the missing portal once a login (M22.44),
+    // The Camera says the missing portal once a login (M22.44),
     // a login being a start of the person's graphical session. Technique:
     // decision table over written records of two sessions, the first ended
     // at 50 us. Oracle: the verdict, and the session it names.

@@ -371,7 +371,7 @@ mod tests {
 
     #[test]
     fn a_decimal_is_written_with_every_digit_and_a_point_and_never_an_exponent() {
-        // Requirement: decision 0282 T2, a value put in as the digits a
+        // Decision 0282 T2, a value put in as the digits a
         // command printed. Technique: boundary (a small and a large decimal,
         // whose shortest forms have exponents; a whole one; one that is no
         // number); oracle: the digits written by hand.

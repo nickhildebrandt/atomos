@@ -519,7 +519,9 @@ mod tests {
     use crate::model::Tier;
     use crate::run::Outcome;
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213. Technique: equivalence
     /// partitioning -- more rules than the line names, two of one cost.
     /// Oracle: the line's definition -- the sum of every rule's time, and
     /// the costliest eight, the dearer first, a tie by id.
@@ -1170,6 +1172,7 @@ mod tests {
 
     /// Error guessing: what Git cannot give -- no repository, an index
     /// garbled, a base whose tree is gone -- each said, never a pass.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_that_cannot_be_read_says_why() {
@@ -1243,6 +1246,7 @@ mod tests {
     /// a parent it does not hold; a replacement grafting HEAD onto nothing
     /// does not make it the first. The oracle is the base's rule of
     /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
+    ///
     /// Verifies: C-LISTS-2, C-MAKESHIFT-1
     #[test]
     fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
@@ -1358,8 +1362,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
-    /// finding 2). Technique: fault injection -- a base worked out otherwise
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4; the review of oneparse,
+    /// finding 2. Technique: fault injection -- a base worked out otherwise
     /// than Git's history now says, as when develop moves during a run.
     /// Oracle: the rules of a file's reach, the rules over the change and
     /// stage 1's bound read against the one base the run worked out, asked
@@ -1395,7 +1401,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4. Technique: equivalence
     /// partitioning by tier, over one change against a base that breaks a
     /// rule of a file's reach in a file the change leaves alone. Oracle:
     /// CONTRIBUTING §10 -- stage 1 reads of such a rule's files only those
@@ -1455,8 +1463,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
-    /// finding 6). Technique: equivalence partitioning of what a change
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4; the review of oneparse,
+    /// finding 6. Technique: equivalence partitioning of what a change
     /// touched, for the unsafe set, whose one rule of a file's reach judges
     /// Rust by `ci/gtk-macros.tsv`: a Rust file it judges, its list, a page
     /// it does not read; and a rule whose list is also a file it judges.
@@ -1550,6 +1560,7 @@ mod tests {
     /// last days, the list grown on a branch stacked on develop and found
     /// against develop, and a base named that is no commit; the oracle is
     /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
+    ///
     /// Verifies: C-LISTS-1, C-LISTS-2
     #[test]
     fn a_change_is_judged_against_its_base() {
@@ -1659,7 +1670,7 @@ mod tests {
         );
     }
 
-    // Requirement: stage 1's bound only ever lowers against the change's
+    // Stage 1's bound only ever lowers against the change's
     // base (the coordinator's ruling of 2026-12-23 on review finding 1;
     // decision 0279 sections 4 and 5). Technique: state transition of a
     // branch off develop -- the bound new, held, lowered, raised, written

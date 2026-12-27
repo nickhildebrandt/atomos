@@ -89,6 +89,7 @@ fn examples() -> Vec<Example> {
     found
 }
 
+/// Verifies: S-DOC-2.
 #[test]
 fn every_example_in_a_module_page_is_what_it_says_it_is() {
     let mut wrong = Vec::new();

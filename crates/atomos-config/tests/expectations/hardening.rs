@@ -48,6 +48,7 @@ fn every_image_claims_the_standing_hardening() {
     );
 }
 
+/// Verifies: C-HARDENING-28.
 #[test]
 fn the_blocklist_is_asked_of_the_kernel_and_squashfs_stays_loadable() {
     let expectations = claims("");
@@ -806,6 +807,7 @@ fn pids_against(units: &[(&str, &str, &str, &str, &str)]) -> (bool, String) {
     )
 }
 
+/// Verifies: C-ACCOUNTS-6.
 #[test]
 fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_its_own() {
     let claim = root_in_its_own_pids();
@@ -989,7 +991,9 @@ fn processes_saying(
     ]
 }
 
-/// Verifies: STD-SEC-38 (the server half). Technique: partition -- a
+/// Verifies: STD-SEC-38.
+///
+/// The server half. Technique: partition -- a
 /// process under an enforcing profile, one unconfined of a unit the
 /// debt row knows, one in complain mode of a unit nobody knows, one with
 /// no `AppArmor` label at all. Oracle: the kernel's label format
@@ -1056,7 +1060,9 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     );
 }
 
-/// Verifies: STD-SEC-38 (any denial fails the test). Technique:
+/// Verifies: STD-SEC-38.
+///
+/// Any denial fails the test. Technique:
 /// partition -- a journal without a refusal, one with, one the test
 /// daemon could not read whole.
 /// Oracle: the kernel's audit record of a refusal, `apparmor="DENIED"`.
@@ -1128,7 +1134,7 @@ fn every_machine_holds_the_graphics_cards_to_no_person() {
 /// the answer each `hardening:credentials_refused/` claim asks for.
 const SAID_OF_A_UNIT_CLOSED: &str = "ImportCredential=\nLoadState=loaded\n";
 
-/// Requirement: decision 0337 -- a claim that a unit imports no credential
+/// Decision 0337 -- a claim that a unit imports no credential
 /// holds of a unit systemd loaded alone. Technique: equivalence classes of
 /// systemd's answers, as systemd 257.13 gives them (read on Debian 13 for
 /// `getty@tty1.service`, `systemd-journald.service` and a name no unit has).
@@ -1160,7 +1166,7 @@ fn a_unit_imports_nothing_only_where_systemd_loaded_it_and_imports_nothing() {
     }
 }
 
-/// Requirement: decision 0337 -- its lists, read at one systemd version, are
+/// Decision 0337 -- its lists, read at one systemd version, are
 /// read again at the next (standards as hard checks): each claim asks a
 /// name, and a unit that comes with a newer systemd and imports credentials,
 /// or a mitigation that systemd 261 makes needless, would hold green.
@@ -1303,7 +1309,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
     }
 }
 
-/// Requirement: decision 0337 and the makeshift register -- a unit the
+/// Decision 0337 and the makeshift register -- a unit the
 /// hardening masks on every image and whose file still ships as a makeshift
 /// is recorded as masked, so that the register does not describe a root
 /// shell any device or command line can start. Technique: cross-check of

@@ -130,6 +130,7 @@ fn a_file_that_is_not_text_survives_being_copied() {
     assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
 }
 
+/// Verifies: C-REPRODUCIBILITY-3.
 #[test]
 fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // The umask of whoever checked the project out made these modes; an

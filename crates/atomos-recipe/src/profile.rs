@@ -435,7 +435,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: a departure carries its measurement (brief: "a
+    /// A departure carries its measurement (brief: "a
     /// departure without one is unrepresentable"). Technique: construction
     /// -- the reader is the only way to a value. Oracle: the type's
     /// required field.
@@ -462,7 +462,7 @@ mod tests {
         }
     }
 
-    /// Requirement: no recipe names a processor (the owner, 04:01: the
+    /// No recipe names a processor (the owner, 04:01: the
     /// baseline is one value). Technique: equivalence partitioning.
     /// Oracle: the four ways GCC, Clang and rustc choose one.
     #[test]
@@ -485,7 +485,7 @@ mod tests {
         assert!(Setting::try_from(String::new()).is_err());
     }
 
-    /// Requirement: a change removes only the profile's own settings, once,
+    /// A change removes only the profile's own settings, once,
     /// and adds only what the recipe lacks, of its language. Technique:
     /// decision table. Oracle: the profile's settings.
     #[test]
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(fit(rust, Language::Rust), Ok(()));
     }
 
-    /// Requirement: a recipe's compile line is the profile less what its
+    /// A recipe's compile line is the profile less what its
     /// departures and constraints remove, then what its departures add
     /// (brief). Technique: one example of each change, beside the property
     /// test, which the coverage stage does not run. Oracle: the profile.
@@ -567,7 +567,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the C profile sends each flag where it acts.
+    /// The C profile sends each flag where it acts.
     /// Technique: specification table. Oracle: GCC's driver: `-Wl,` and
     /// `-pie` are the link's.
     #[test]
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(profile.canonical(), "-O2\n-pie\nlto=fat");
     }
 
-    /// Requirement: the Rust half is the workspace's own release profile
+    /// The Rust half is the workspace's own release profile
     /// (brief: "Cargo recipes ... use the workspace's release profile").
     /// Technique: a fact of the repository read back. Oracle: the root
     /// `Cargo.toml`'s `[profile.release]` table.

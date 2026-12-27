@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_rollback_restores_what_pops_and_a_clear_removed_beneath_the_savepoint() {
-        // Requirement: a refused command leaves undo and redo as they were
+        // A refused command leaves undo and redo as they were
         // (the editor's bound). Technique: partition of the changes by where
         // they reach -- above the savepoint, through it by pops, through it
         // by a clear. Oracle: the stack's items at the savepoint.
@@ -346,7 +346,7 @@ mod tests {
 
     #[test]
     fn a_commit_keeps_the_changes_and_a_rollback_without_a_savepoint_changes_nothing() {
-        // Requirement: an admitted command keeps what it changed in the
+        // An admitted command keeps what it changed in the
         // history. Technique: boundary values -- a commit, then a rollback
         // with no savepoint set. Oracle: the items after the changes.
         let mut stack = Stack::default();
@@ -364,7 +364,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: a rollback takes a stack back to its savepoint
+        /// A rollback takes a stack back to its savepoint
         /// whatever was changed since, and changes made under a savepoint
         /// answer as they would without one. Technique: differential
         /// property over stacks and sequences of pushes, pops and clears.

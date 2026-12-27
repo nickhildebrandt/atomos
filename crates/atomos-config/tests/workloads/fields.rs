@@ -119,6 +119,8 @@ fn the_standard_written_is_refused_at_its_line() {
 /// §4.3 -- where data lives with one machine, a database's limit where its
 /// cluster holds one, and a workload's copies where it mounts a volume
 /// follow from other lines, and written they are refused.
+///
+/// Verifies: DAS-1401.
 #[test]
 fn a_consequence_written_is_refused() {
     let source = project_of_machines(1, "volumes:\n  - name: data\n    machines: [alpha]\n");
@@ -235,6 +237,8 @@ fn a_count_of_zero_is_refused_and_one_is_taken() {
 /// Oracle: DAS-1401 -- exactly one of `command` and `at_start: true`,
 /// written beside `database` and nowhere else; `at_start: false` does
 /// nothing and is refused.
+///
+/// Verifies: DAS-1401.
 #[test]
 fn migrations_are_one_source_beside_a_database() {
     let base = shop_on(1);
@@ -327,6 +331,8 @@ fn a_cluster_holds_one_database_at_least() {
 /// Oracle: DAS-1401 -- exactly one source; the refusal names the two
 /// written. (None written, `{}`, is refused before, as every field written
 /// with nothing is: rules.md, defaults and absence.)
+///
+/// Verifies: DAS-1401.
 #[test]
 fn migrations_of_two_sources_name_both() {
     let source = shop_on(1).replace(

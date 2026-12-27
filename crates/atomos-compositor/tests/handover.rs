@@ -1028,7 +1028,7 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
     assert!(covered, "taken all the same, black");
 }
 
-/// Requirement: a session that awaits a client of its own -- a desktop's,
+/// A session that awaits a client of its own -- a desktop's,
 /// its shell -- holds an application's window for its top bar, and one
 /// that awaits none -- a kiosk's -- holds none. Technique: partition, the
 /// two values of `awaits_a_client`. Oracle: the bar's deadline,

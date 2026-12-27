@@ -49,6 +49,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_conformance::registry::legacy;
 use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
@@ -92,6 +93,10 @@ pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
 /// start to its landing -- so that a machine's runs of a day hold some
 /// hundreds of megabytes of them at most, not fifty runs' worth.
 pub const RECORDS_KEPT_FOR: Duration = Duration::from_hours(7 * 24);
+
+/// The shell's script, which runs the stages not yet ported, from the
+/// repository's root.
+const LEGACY_SCRIPT: &str = "ci/legacy.sh";
 
 /// How a job came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -301,6 +306,8 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
     let mut events = File::create(setting.directory.join("events.jsonl"))?;
     // The cases kept as the run starts, against which it names its own.
     let kept_before = kept_cases::found(setting.root);
+    // The checks of the shell's stages, read once, before any job starts.
+    let checks = shell_checks(setting.root)?;
     let route = setting.output.route(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -355,7 +362,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
                     break;
                 };
                 let deadline = (setting.deadline)(job);
-                let started = start(job, slot, setting)?;
+                let started = start(job, slot, setting, &checks)?;
                 allotment.take(&job.need);
                 route.begin(steps[index]);
                 event(&mut events, job, "started", None, Some(&deadline))?;
@@ -526,20 +533,77 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
     }
 }
 
+/// The checks of the shell's stages that the table in `root` lists
+/// ([`legacy::TABLE`]), read once as a run starts: none where `root` holds
+/// no shell's script, which has no stage to hand a check to.
+///
+/// # Errors
+///
+/// A repository with the shell's script and no table, whose stages would
+/// run none of their checks and pass (CONTRIBUTING §10: nothing disables
+/// itself silently); what the file system answered where the table could
+/// not be read; and every line of it that does not read, with why: no
+/// stage of the shell starts without what it is to run.
+fn shell_checks(root: &Path) -> Result<Vec<legacy::Check>, std::io::Error> {
+    let text = match std::fs::read_to_string(root.join(legacy::TABLE)) {
+        Ok(text) => text,
+        Err(error)
+            if error.kind() == std::io::ErrorKind::NotFound
+                && !root.join(LEGACY_SCRIPT).exists() =>
+        {
+            return Ok(Vec::new());
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(std::io::Error::new(
+                error.kind(),
+                format!(
+                    "{LEGACY_SCRIPT} is there and {} is not: its stages would run none of their \
+                     checks; give the repository its table back, or take the script with it",
+                    legacy::TABLE
+                ),
+            ));
+        }
+        Err(error) => return Err(error),
+    };
+    legacy::read(&text).map_err(|wrong| {
+        let said: Vec<String> = wrong
+            .iter()
+            .map(|(line, why)| format!("{}:{line}: {why}", legacy::TABLE))
+            .collect();
+        std::io::Error::other(said.join("; "))
+    })
+}
+
+/// What the driver hands the stage `stage` of the shell's script in
+/// [`crate::inputs::CHECKS`]: the checks `checks` lists for it, by their
+/// names, in the table's order, a space between two -- what the stage
+/// runs, and nothing beside it (decision 0279, sections 1 and 5).
+#[must_use]
+pub fn handed_checks(checks: &[legacy::Check], stage: Stage) -> String {
+    legacy::of(checks, stage.word()).join(" ")
+}
+
 /// A job started: its program, in a group of its own -- the driver's own
 /// work its own program's job (`cargo xtask job <id>`), told where to say
-/// what it skipped, as a stage of the shell script is.
-fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::io::Error> {
+/// what it skipped, as a stage of the shell script is, which is handed
+/// besides the checks of `checks` that are its own.
+fn start(
+    job: &Job,
+    slot: &Slot,
+    setting: &Setting<'_>,
+    checks: &[legacy::Check],
+) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
     let program = match &job.work {
         Work::Legacy { arguments } => Program::new("bash")
-            .arg(setting.root.join("ci/legacy.sh"))
+            .arg(setting.root.join(LEGACY_SCRIPT))
             .arg(job.stage.word())
             .args(arguments)
             .env(crate::inputs::SKIPS, &slot.skips)
             // The cores the allotment granted it, which a stage whose
             // checks run side by side runs them on (decision 0144).
-            .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
+            .env(crate::inputs::JOB_CORES, job.need.cores.to_string())
+            .env(crate::inputs::CHECKS, handed_checks(checks, job.stage)),
         Work::Cargo { arguments } => Program::cargo().args(arguments),
         // rustfmt, as cargo runs it over the workspace.
         Work::Format => Program::cargo().args(["fmt", "--all", "--", "--check"]),
@@ -1086,7 +1150,7 @@ mod tests {
         }
     }
 
-    // Requirement: a failed job of the driver's own is named in the summary
+    // A failed job of the driver's own is named in the summary
     // by what it said of why, as a thread of the driver's was (decision
     // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
     // job's work (the driver's own, the shell script's), by its outcome,
@@ -1155,7 +1219,7 @@ mod tests {
         );
     }
 
-    // Requirement: each job's processor time is kept beside its wall time
+    // Each job's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
     // program spent, read as the job is reaped. Technique: state transition
     // (running, ended and accounted). Oracle: getrusage(2)'s definition --
@@ -1220,7 +1284,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0154, a finding names what failed and how;
+    // Decision 0154, a finding names what failed and how;
     // the CI's, the job, its deadline, how long it ran and its log.
     // Technique: partition over the outcomes. Oracle: the outcome's words.
     #[test]
@@ -1259,7 +1323,7 @@ mod tests {
         }
     }
 
-    // Requirement: every public type says itself for a debugger
+    // Every public type says itself for a debugger
     // (`missing_debug_implementations`); a rule of deadlines, a closure,
     // has nothing to say. Technique: partition. Oracle: the fields shown.
     #[test]
@@ -1383,7 +1447,7 @@ mod tests {
         assert!(pruned(&runs.join("1-1"), 2, 0).is_err());
     }
 
-    // Requirement: roadmap M0.268, review finding 8 -- the records' place
+    // Roadmap M0.268, review finding 8 -- the records' place
     // and their timeline's name said once: the driver names the directory,
     // the test harness writes into what it is told, the effect stage hands
     // the judge what it is told, and the judge reads the file the harness
@@ -1470,5 +1534,137 @@ mod tests {
             Err(std::io::ErrorKind::PermissionDenied)
         );
         assert!(runs.join("1797900000-1").is_dir(), "the newest is kept");
+    }
+
+    /// The table of the shell's checks, read once as a run starts: none
+    /// where the repository has no shell's script, its checks where it
+    /// reads -- each stage handed its own, in the table's order -- and
+    /// refused, naming each line, where it does not read or cannot be read,
+    /// and where the script is there without it.
+    ///
+    /// Verifies: REQ-CI-470. Technique: partition, fault injection. Oracle: specification.
+    #[test]
+    fn the_table_of_the_shell_s_checks_is_read_once_or_its_fault_said() {
+        use atomos_conformance::registry::legacy::TABLE;
+
+        use crate::model::Stage;
+
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        // No shell's script: no stage, and none of its checks to hand.
+        assert_eq!(
+            super::shell_checks(root)
+                .map(|checks| checks.len())
+                .map_err(|error| error.kind()),
+            Ok(0)
+        );
+        // The shell's script without its table: refused, never a stage run
+        // with no check.
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/legacy.sh"), "#!/bin/bash\n").expect("written");
+        let refused = super::shell_checks(root).expect_err("refused").to_string();
+        assert!(
+            refused.starts_with(&format!("ci/legacy.sh is there and {TABLE} is not")),
+            "{refused}"
+        );
+        // A directory where the table is: no table, and no absence either.
+        std::fs::create_dir_all(root.join(TABLE)).expect("made");
+        assert!(super::shell_checks(root).is_err());
+        std::fs::remove_dir(root.join(TABLE)).expect("removed");
+        let table = "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n\
+                     check_readme\tcontract\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.88\twhy\n\
+                     check_breaker_list\tcontract\tC-README-1\tT\tuntil: 2027-01-31\trow: M0.89\twhy\n\
+                     ci/flakes.py\tflakes\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.87\twhy\n";
+        std::fs::write(root.join(TABLE), table).expect("written");
+        let checks = super::shell_checks(root).expect("read");
+        assert_eq!(
+            super::handed_checks(&checks, Stage::Contract),
+            "check_readme check_breaker_list"
+        );
+        assert_eq!(super::handed_checks(&checks, Stage::Flakes), "ci/flakes.py");
+        assert_eq!(super::handed_checks(&checks, Stage::Deps), "");
+        std::fs::write(root.join(TABLE), table.replace("\tT\t", "\tQ\t")).expect("written");
+        let refused = super::shell_checks(root).expect_err("refused").to_string();
+        assert!(
+            refused.starts_with(&format!("{TABLE}:4: names the class `Q`")),
+            "{refused}"
+        );
+    }
+
+    /// Every stage of the shell's script the driver plans is handed exactly
+    /// the checks the repository's table lists for it, in the table's
+    /// order: each row by the one stage it names, a stage the driver plans
+    /// a job of the shell for; each function a function of the script, and
+    /// each program a file of `ci/`.
+    ///
+    /// Verifies: REQ-CI-6093, REQ-CI-470, REQ-CI-344. Technique: exhaustive. Oracle: specification.
+    #[test]
+    fn each_stage_of_the_shell_is_handed_exactly_its_rows_of_the_table() {
+        use crate::model::Stage;
+        use crate::plan::{Asked, GIB, plan};
+
+        let ci = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci"));
+        let table =
+            std::fs::read_to_string(ci.join("rules/legacy-checks.tsv")).expect("the table read");
+        let checks = super::legacy::read(&table).expect("the table reads");
+        let script = std::fs::read_to_string(ci.join("legacy.sh")).expect("the script read");
+        let machine = crate::machine::Machine {
+            cores: 8,
+            memory: 16 * GIB,
+            key: "builder".to_owned(),
+        };
+        let mut handed = 0;
+        for stage in Stage::ALL {
+            let asked = Asked {
+                stages: vec![stage],
+                ..Asked::default()
+            };
+            let shell = plan(&asked, &machine, crate::inputs::Inputs::default())
+                .jobs
+                .iter()
+                .any(|job| matches!(job.work, Work::Legacy { .. }));
+            let said = super::handed_checks(&checks, stage);
+            let names: Vec<&str> = said.split_whitespace().collect();
+            assert!(
+                shell || names.is_empty(),
+                "{stage} runs no job of the shell, and the table lists {said} for it"
+            );
+            let lines: Vec<usize> = names
+                .iter()
+                .filter_map(|name| {
+                    checks
+                        .iter()
+                        .find(|check| check.check == *name && check.stage == stage.word())
+                        .map(|check| check.line)
+                })
+                .collect();
+            assert_eq!(lines.len(), names.len(), "{stage}: {said}");
+            assert!(
+                lines.is_sorted(),
+                "{stage} is handed {said} out of the table's order"
+            );
+            handed += names.len();
+        }
+        assert_eq!(
+            handed,
+            checks.len(),
+            "a row of the table names a stage the driver plans no job of the shell for"
+        );
+        for check in &checks {
+            match check.check.strip_prefix("ci/") {
+                Some(program) => assert!(
+                    ci.join(program).is_file(),
+                    "{} is no program of ci/",
+                    check.check
+                ),
+                None => assert!(
+                    script
+                        .lines()
+                        .any(|line| line == format!("{}() {{", check.check)),
+                    "{} is no function of ci/legacy.sh",
+                    check.check
+                ),
+            }
+        }
     }
 }

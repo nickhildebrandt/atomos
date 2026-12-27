@@ -140,7 +140,7 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 
-/// Requirement: decision 0078, amended 2026-12-23 -- the version a machine
+/// Decision 0078, amended 2026-12-23 -- the version a machine
 /// runs is the one its image says in `/usr/lib/os-release`, on the root
 /// dm-verity verifies, and never a name anything else gives it: not
 /// `/etc/os-release`, not the name of a UKI on the ESP. Technique: the
@@ -354,7 +354,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
     assert!(why.contains("does not hold two slots"), "{why}");
 }
 
-/// Requirement: decision 0078 (check 5, amended 2026-12-23) -- the root
+/// Decision 0078 (check 5, amended 2026-12-23) -- the root
 /// hash the running system was verified against is the one the identifier
 /// of the verified root's device names, as the kernel shows it; one that
 /// names none is said with where it was read and why.

@@ -390,7 +390,7 @@ impl Authentication {
 mod tests {
     use super::Source;
 
-    /// Requirement: a source is authenticated in exactly one way, and an
+    /// A source is authenticated in exactly one way, and an
     /// unsigned one says why (decision 0282, S3; brief: "a checksum of our own
     /// ... named as such") and cites where its release is announced, its
     /// moment's one source (the review of block baseindex, finding 3); a

@@ -683,6 +683,8 @@ fn views_of_many() {
 
 /// The page of each place without items: its icon, its title and what to
 /// do; a folder that cannot be read, and one read again.
+///
+/// Verifies: R23.6.
 fn emptiness() {
     let root = scratch("empty-");
     let window = window_in(root.path());
@@ -1275,6 +1277,8 @@ fn past_the_delay() {
 /// A read past a second shows what it found so far, or the loading page
 /// where it found nothing yet: "Loading" for a folder, "Searching" for a
 /// search. A window closed while it waits ends the wait.
+///
+/// Verifies: R23.6.
 fn loading() {
     let project = AtHome::project();
     let root = project.path().to_path_buf();

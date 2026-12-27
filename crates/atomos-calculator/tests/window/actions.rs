@@ -176,7 +176,7 @@ pub(crate) fn copy_and_paste() {
         (equation.display().as_str(), equation.status().as_str()),
         ("34", "Expression is too long")
     );
-    // Requirement: a paste that finds no text is said, never swallowed
+    // A paste that finds no text is said, never swallowed
     // (archreview-r31 R31-10). Technique: fault injection, a clipboard
     // emptied. Oracle: the display unchanged and the program's message.
     clipboard

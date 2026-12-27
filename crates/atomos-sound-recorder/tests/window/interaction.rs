@@ -323,6 +323,8 @@ fn recorder_keys() {
 /// Preferences shows the format, the quality and the channels the settings
 /// hold; a choice is written at once and is the next recording's, a change
 /// from elsewhere shows, and the quality is not offered for FLAC.
+///
+/// Verifies: R11.1.
 fn preferences_chosen() {
     let settings = fresh_settings();
     let root = scratch("preferences-");

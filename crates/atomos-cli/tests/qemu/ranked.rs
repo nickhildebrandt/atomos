@@ -78,7 +78,7 @@ struct Pair<'a> {
 
 #[test]
 fn of_two_ukis_the_later_moment_built_by_the_earlier_release_is_the_one_systemd_boot_starts() {
-    // Requirement: decision 0078 as amended 2026-12-23 -- systemd-boot
+    // Decision 0078 as amended 2026-12-23 -- systemd-boot
     // ranks the UKIs by the `.osrel`'s `IMAGE_VERSION`, the moment; an
     // image of a later moment built by an earlier release starts first.
     // Technique: equivalence partition, the release and the moment ranked
@@ -131,7 +131,7 @@ fn a_uki_named_later_whose_osrel_says_an_earlier_moment_is_not_the_one_systemd_b
 
 #[test]
 fn of_two_ukis_of_one_moment_the_later_name_starts_though_it_counts_its_boots() {
-    // Requirement: decision 0067 as amended 2026-12-24 -- of two entries of
+    // Decision 0067 as amended 2026-12-24 -- of two entries of
     // one version systemd-boot 257 starts the later ID first, whether it
     // counts its boots or not (`boot_entry_compare`: the ID before the
     // count). Technique: equivalence partition, the counted one the later
@@ -179,7 +179,7 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
 
 #[test]
 fn of_one_version_and_name_counted_and_uncounted_the_uncounted_starts_in_either_order() {
-    // Requirement: decision 0067 as amended 2026-12-24 -- of one name as
+    // Decision 0067 as amended 2026-12-24 -- of one name as
     // atomos writes it, its moment's `T` and `Z` upper case, the entry that
     // counts no boots starts before the one that does, wherever the ESP's
     // directory lists it: systemd-boot 257 folds an entry's ID to lower
@@ -239,7 +239,7 @@ fn of_one_lower_case_name_counted_and_uncounted_the_first_the_directory_lists_st
 
 #[test]
 fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_listed_first() {
-    // Requirement: decision 0067 -- an entry with no tries left is ranked
+    // Decision 0067 -- an entry with no tries left is ranked
     // last, before anything else is compared: a version that failed its
     // three tries never starts before the one it falls back to. Technique:
     // boundary, no tries left; the spent one listed first and the later

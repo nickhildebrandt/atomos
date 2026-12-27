@@ -515,6 +515,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-catalogue",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-engine",

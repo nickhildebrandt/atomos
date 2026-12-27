@@ -159,13 +159,15 @@ fn assigned(unit: &str) -> Layer {
         .map_or(Layer::Workload, |(_, _, layer)| *layer)
 }
 
-/// Requirement: decision 0152 §2 -- every service atomos writes, and every
+/// Decision 0152 §2 -- every service atomos writes, and every
 /// package's daemon it confines or runs as shipped, says `Slice=` the slice
 /// of the layer the decision assigns it, once; one nobody placed is in the
 /// workload. Technique: exhaustive over every golden case's services, each
 /// read back as systemd reads a unit and its drop-ins. Oracle: [`ASSIGNED`],
 /// the decision's table, and systemd.resource-control(5) -- `Slice=` under
 /// `[Service]` places it.
+///
+/// Verifies: C-HARDENING-18.
 #[test]
 fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
     let mut placed = std::collections::BTreeMap::<String, Layer>::new();

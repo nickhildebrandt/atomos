@@ -470,8 +470,10 @@ mod tests {
         }
     }
 
-    /// Verifies: M12.72 (the service's end told to systemd or said, with
-    /// the status systemd restarts it by). Technique: equivalence
+    /// Verifies: M12.72.
+    ///
+    /// The service's end told to systemd or said, with
+    /// the status systemd restarts it by. Technique: equivalence
     /// partitioning of the ends. Oracle: `sd_notify(3)`'s `STOPPING=1`, and
     /// the lines said.
     #[test]
@@ -504,8 +506,10 @@ mod tests {
         );
     }
 
-    /// Verifies: M12.72 (connections bounded for the service and for each
-    /// user, a connection that ends making room). Technique: boundary
+    /// Verifies: M12.72.
+    ///
+    /// Connections bounded for the service and for each
+    /// user, a connection that ends making room. Technique: boundary
     /// value analysis. Oracle: the bounds.
     #[test]
     fn connections_are_admitted_up_to_the_service_s_and_each_user_s_bound() {

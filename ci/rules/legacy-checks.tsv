@@ -1,0 +1,50 @@
+# The checks of ci/legacy.sh: each `check_*` function a stage of the script
+# runs, and each program of ci/ a stage runs itself as a check (a program a
+# check function runs is that function's, named in its why), with the stage
+# that runs it, the rules it holds and its class (decision 0279, sections 1
+# and 2: P positive, C construction, T test registry, B budget, S security
+# invariant; R rule scan and H historical, admitted only as debt). The
+# driver reads it through atomos_conformance::registry::legacy and hands
+# each stage of the script exactly its rows, in their order, in
+# ATOMOS_CI_CHECKS; a stage runs a check only where it is handed, so that no
+# check of the shell enters a gate without its row.
+# Exceptions: every check of the shell is a debt until the shell driver goes
+# (decision 0200's CI-8, roadmap M0.89; decision 0279 section 5) -- its last
+# day and the row of its Rust port, or of the construction that replaces
+# it. The list only shrinks: a row leaves with its check.
+# kind: exceptions
+# columns:	check	stage	rules	class	why
+check_property_cases	contract	C-TESTCODE-14	R	until: 2027-01-31	row: M0.188	a property test's own case count found by a scan of its configuration, until the test kit's `cases(n, why)` makes the count a construction
+check_test_durations	contract	C-WAITS-2	R	until: 2027-01-31	row: M0.188	a test's literal duration found by a scan, until the test kit's `Timeout` of processor time makes every bound a category
+check_executables_written_apart	contract	C-TESTCODE-15	R	until: 2027-01-31	row: M0.188	a file a test starts written in its own process found by a scan, until `executable::write` is the only way and `set_mode` is refused in tests
+check_released_ports	contract	C-TESTCODE-16	R	until: 2027-01-31	row: M0.188	a port found free and given up found by ci/released-ports.py's scan, until the test kit's `Port` is the only way to a port
+check_bounded_programs	contract	C-WAITS-3	R	until: 2027-01-31	row: M0.188	a program of the workspace waited for without a bound found by ci/bounded-programs.py's scan, until the unbounded waits are refused in tests
+check_machine_tests	contract	C-COVERAGE-1	T	until: 2027-01-31	row: M0.87	every test ci/coverage-machines.tsv names is a test of its harness, until the coverage and its judge are the driver's
+check_one_hypervisor_command_line	contract	C-HYPERVISOR-1	R	until: 2027-01-31	row: M0.265	one QEMU command line held by a scan, until `atomos_qemu`'s machine is its one construction
+check_one_power_writer	contract	C-ARCHITECTURE-1	R	until: 2027-01-31	row: M0.264	atomos-power the one writer of the power settings held by a scan, until only its units can write them
+check_no_configuration_from_code	contract	C-MODULES-5	R	until: 2027-01-31	row: M0.266	modules calling modules through Rust, never through configuration text, held by a scan, until the modules are handed no type that reads it
+check_modules_resolve_nothing	contract	C-RESOLUTION-1	R	until: 2027-01-31	row: M0.263	everything resolved once, at the start, held by a scan of the modules, until they are handed what is resolved and nothing that resolves
+check_modules_leave_the_record	contract	C-ORDER-4	R	until: 2027-01-31	row: M0.266	the record a step is compared with taken by the engine alone held by a scan, until the modules' refusals are types
+check_epoch_unshipped	contract	C-CRATES-6	R	until: 2027-01-31	row: M0.155	atomos-epoch linked into no program a release ships held on the resolved graph, until a ban of the release's graph replaces the scan
+check_test_programs	contract	C-TEST-75, C-TEST-76	P	until: 2027-01-31	row: M0.87	the test programs' runner held to its planted cases, until its runner is ported into the driver
+check_test_steps	contract	C-TEST-75, C-TEST-76	P	until: 2027-01-31	row: M0.87	a step's test programs recorded and run side by side as their runner says, until the runner is ported into the driver
+check_side_by_side	contract	C-TEST-76	P	until: 2027-01-31	row: M0.87	a stage's checks run side by side, each said whole and counted, until the script's machinery goes with the runner's port
+check_readme	contract	C-README-1, C-README-2	P	until: 2027-01-31	row: M0.88	the README held to the tree by ci/readme.py and its commands to the command line's grammar, until the release stages are the driver's
+check_breaker_list	contract	C-RULES-9	T	until: 2027-01-31	row: M0.89	every check of the shell asks its breakers or awaits them on its list, until the script is gone
+check_skips_allowed	contract	C-PIPELINE-18, C-PIPELINE-19	P	until: 2027-01-31	row: M0.89	a skip a failure unless ci/skips-allowed.tsv allows it, held to fixed cases, until the script is gone
+check_host_tools	contract	C-MACHINE-2, C-PIPELINE-20	P	until: 2027-01-31	row: M0.89	every cargo tool a stage runs installed and pinned by ci/host-setup.sh, until the script is gone
+ci/flakes.py	contract	C-WAITS-4, C-TEST-78, C-TEST-79	P	until: 2027-01-31	row: M0.87	the flakes stage's reading of ci/flakes.py shown to fail by its breakers in every gate, until the flakes stage is ported with the runner
+ci/fuzz-seeds.py	contract	C-FUZZ-5	B	until: 2027-01-31	row: M0.88	the fuzz stage's reading of ci/fuzz-seeds.py shown to fail by its breakers in every gate, until the fuzz stage is the driver's
+check_adopted	deps	C-ADOPTED-2	P	until: 2027-01-31	row: M0.83	adopted code's record, the driver's own judgement asked by the script, until the deps stage asks it itself
+check_adopted_advisories	deps	C-ADOPTED-2	S	until: 2027-01-31	row: M0.83	no advisory stands against a version of upstream an adopting crate follows, the driver's judgement asked by the script, until the deps stage asks it itself
+check_documented_examples	docbuild	C-DOCS-9	P	until: 2027-01-31	row: M0.87	every documented example read by the atomos just built, until the docbuild stage is the driver's
+check_documented_transcripts	docbuild	C-DOCS-10	P	until: 2027-01-31	row: M0.87	every transcript of the documentation run again, until the docbuild stage is the driver's
+check_revision_statement	docbuild	C-CRATES-5	P	until: 2027-01-31	row: M0.87	ci/revision.py held to its cases, until the docbuild stage is the driver's
+check_version_identity	docbuild	C-CRATES-5	P	until: 2027-01-31	row: M0.87	every program built names the revision the run stated, which Git holds, until the docbuild stage is the driver's
+check_manual	docbuild	C-MANUAL-1, C-MANUAL-2, C-MANUAL-3, C-MANUAL-4, C-MANUAL-6, C-MANUAL-7, C-MANUAL-8, C-MANUAL-9, C-MANUAL-10, C-MANUAL-11, C-SITE-2, C-SITE-8, C-SITE-9	P	until: 2027-01-31	row: M0.87	the manual built twice to the same bytes, its pages, links, examples and generated pages held, until the docbuild stage is the driver's
+check_manual_in_a_browser	docbuild	C-MANUAL-8	P	until: 2027-01-31	row: M0.87	what atomos adds to the manual's theme seen in a browser by ci/manual-layout.py, until the docbuild stage is the driver's
+check_property_names	coverage	C-COVERAGE-1	T	until: 2027-01-31	row: M0.87	every property test skipped by a name no other test holds while coverage is measured, until the coverage and its judge are the driver's
+check_sockets_out_of_reach	coverage	C-SOCKETS-3	P	until: 2027-01-31	row: M0.87	the coverage build's directory deeper than a socket's address holds, until the coverage and its judge are the driver's
+ci/coverage.py	coverage	C-COVERAGE-1	P	until: 2027-01-31	row: M0.87	every line of every crate's own source covered but what the coverage lists except, until the coverage and its judge are the driver's
+ci/flakes.py	flakes	C-WAITS-4, C-TEST-78, C-TEST-79	P	until: 2027-01-31	row: M0.87	a test that passes only under some conditions or in some order found in rounds, until the flakes stage is ported with the runner
+ci/fuzz-seeds.py	fuzz	C-FUZZ-5	B	until: 2027-01-31	row: M0.88	every seed of a corpus within its budget of the processor, and every fuzzing run judged, until the fuzz stage is the driver's

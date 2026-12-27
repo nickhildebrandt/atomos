@@ -314,6 +314,8 @@ pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
+///
+/// Verifies: R11.1.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();

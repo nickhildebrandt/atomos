@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The rules' ids as the books and the code cite them (C-RULES-1): every id
-//! of a rule that is cited names a rule, and a book that numbers its rules
-//! numbers each, each id once.
+//! of a rule that is cited names a rule a book defines, and every book
+//! defines each of its ids once, in its own form.
 //!
 //! A rule of CONTRIBUTING (`C-<TOPIC>-<n>`) or of the configuration's
 //! rulebook (`S-<TOPIC>-<n>`) is named by its id (decision 0279, section 1).
-//! The ids that exist are those of the registry -- the rules this crate
-//! holds and the rules a book states that it does not ([`registry::IDS`])
-//! -- and those a book that numbers its rules defines: the configuration's
-//! rulebook, `docs/schema/rules.md`, writes a rule as a bullet whose bold
-//! lead opens with its id, `- **S-WORD-1 (N1). One word ...**`.
+//! The ids that exist are those the books of the registry define, each in
+//! its book's form, read by the books' one reader
+//! ([`crate::registry::books`]), and those withdrawn from them
+//! ([`crate::registry::tables::WITHDRAWN`]), which stay named. A
+//! definition the reader does not take -- an id defined twice, one out of
+//! the grammar, a rule of the configuration's rulebook without its id -- is
+//! a finding of this rule where it is written.
 //!
 //! The rule reads, as cited, every such id written in CONTRIBUTING, in a
 //! page of `docs/` -- the decisions' records aside, which keep the words
@@ -19,34 +21,32 @@
 //! comments, its strings and the messages its findings say. A test is a
 //! file under a `tests/` directory, or what follows a file's
 //! `#[cfg(test)] mod tests`, its last item (§5d rule 29); a test names the
-//! made-up ids its own cases need, as this rule's own file does. An id is
-//! a whole word: `C-UDA-1.0`, a
-//! licence's name, is none.
+//! made-up ids its own cases need, as this rule's own file and the
+//! registry's contract's do. An id is
+//! a whole word: `C-UDA-1.0`, a licence's name, is none.
 //!
-//! An id cited that no rule has is a finding where it is written. A book
-//! that numbers its rules and holds a rule without an id, or one id at two
-//! rules, is a finding at that rule: so two lanes that choose one id for
-//! two rules meet here, or in the registry when their lists are joined, and
-//! no number is claimed beforehand.
+//! An id cited that no book defines is a finding where it is written: so
+//! two lanes that choose one id for two rules meet here, where their books
+//! are joined, and no number is claimed beforehand.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
+use crate::registry::{books, tables};
 use crate::syntax::{has_extension, is_rust};
-use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, registry};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RULES-1";
 
-/// The books that number their rules by the bold lead of each rule's
-/// bullet: the configuration's rulebook.
-const NUMBERED: &[&str] = &["docs/schema/rules.md"];
-
 /// The decisions' records, which keep the words they were accepted with.
 const RECORDS: &str = "docs/decisions/";
 
-/// This rule's own file, whose cases name made-up ids as the data the rule
-/// looks for, and which is passed.
-const OWN: &str = "crates/atomos-conformance/src/rule_ids.rs";
+/// This rule's own file and the registry's contract's, whose cases name
+/// made-up ids as the data the rules look for, and which are passed.
+const OWN: &[&str] = &[
+    "crates/atomos-conformance/src/registry/contract.rs",
+    "crates/atomos-conformance/src/rule_ids.rs",
+];
 
 /// The line that opens a file's test module, its last item.
 const TESTS: &str = "#[cfg(test)]";
@@ -119,7 +119,7 @@ fn cites(path: &str) -> bool {
         || ((path.starts_with("crates/") || path.starts_with("fuzz/targets/"))
             && is_rust(path)
             && !path.contains("/tests/")
-            && path != OWN)
+            && !OWN.contains(&path))
 }
 
 /// The lines of `text` that are cited: a Rust file's up to its test module.
@@ -137,73 +137,6 @@ fn cited_lines<'t>(path: &str, text: &'t str) -> impl Iterator<Item = (usize, &'
     lines.into_iter().take(end).enumerate()
 }
 
-/// What a line of a numbered book is.
-#[derive(Debug, PartialEq, Eq)]
-enum Line<'t> {
-    /// A rule, a bullet whose bold lead begins the line, opening with its
-    /// id.
-    Numbered(&'t str),
-    /// A rule whose bold lead opens with no id.
-    Unnumbered,
-    /// No rule.
-    Other,
-}
-
-/// What `line` of a numbered book is: a rule is a bullet whose bold lead
-/// begins the line, its id the lead's first word.
-fn rule_of(line: &str) -> Line<'_> {
-    let Some(lead) = line.strip_prefix("- **") else {
-        return Line::Other;
-    };
-    match ids(lead).first() {
-        Some((0, id)) => Line::Numbered(id),
-        _ => Line::Unnumbered,
-    }
-}
-
-/// The ids a numbered book defines, each with the line it is first
-/// defined at, and the findings of the book: a rule without an id where the
-/// book numbers its rules, and an id defined twice.
-fn defined(path: &str, text: &str) -> (BTreeMap<String, usize>, Vec<Finding>) {
-    let mut ids: BTreeMap<String, usize> = BTreeMap::new();
-    let mut unnumbered = Vec::new();
-    let mut findings = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        match rule_of(line) {
-            Line::Numbered(id) => {
-                if let Some(first) = ids.get(id) {
-                    findings.push(finding(
-                        path,
-                        index + 1,
-                        3,
-                        format!(
-                            "{id} is the id of the rule at line {first} too: give this rule the \
-                             next free id of its topic"
-                        ),
-                    ));
-                } else {
-                    ids.insert(id.to_owned(), index + 1);
-                }
-            }
-            Line::Unnumbered => unnumbered.push(index + 1),
-            Line::Other => {}
-        }
-    }
-    if !ids.is_empty() {
-        findings.extend(unnumbered.into_iter().map(|line| {
-            finding(
-                path,
-                line,
-                1,
-                "is a rule of a book that numbers its rules, and opens with no id: begin its \
-                 bold lead with the next free id of its topic"
-                    .to_owned(),
-            )
-        }));
-    }
-    (ids, findings)
-}
-
 /// A finding of the rule.
 fn finding(path: &str, line: usize, column: usize, message: String) -> Finding {
     Finding {
@@ -215,32 +148,28 @@ fn finding(path: &str, line: usize, column: usize, message: String) -> Finding {
     }
 }
 
-/// Every id cited that names no rule, and every numbered book's rule
-/// without its one id.
+/// Every id cited that names no rule, and every definition of a book the
+/// books' reader does not take.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let mut known: BTreeMap<String, usize> = BTreeMap::new();
-    let mut findings = Vec::new();
-    for book in NUMBERED {
-        if let Some(bytes) = tree.file(book) {
-            let (ids, found) = defined(book, &String::from_utf8_lossy(bytes));
-            known.extend(ids);
-            findings.extend(found);
-        }
-    }
+    let defined = books::defined(tree);
+    let withdrawn: BTreeSet<String> = tables::withdrawn(tree)
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    let mut findings = defined.findings(ID);
     for (path, bytes) in tree.under(PLACES).filter(|(path, _)| cites(path)) {
         let text = String::from_utf8_lossy(bytes);
         for (index, line) in cited_lines(path, &text) {
             for (offset, id) in ids(line) {
-                if !registry::registered(id) && !known.contains_key(id) {
+                if !defined.ids.contains_key(id) && !withdrawn.contains(id) {
                     findings.push(finding(
                         path,
                         index + 1,
                         offset + 1,
                         format!(
-                            "{id} is no rule's id: no rule of atomos-conformance has it, no \
-                             book the registry names states it and no book that numbers its \
-                             rules defines it -- name the rule by its id, or give the rule its \
-                             id where its book and the registry write it"
+                            "{id} is no rule's id: no book of the registry defines it and none \
+                             withdrew it -- name the rule by its id, or give the rule its id \
+                             beside it in its book"
                         ),
                     ));
                 }
@@ -254,9 +183,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "every id of CONTRIBUTING's or the configuration rulebook's form that is cited names \
-            a rule of the registry or of a book that numbers its rules, and such a book numbers \
-            each of its rules, each id once",
-    verifies: &["REQ-CI-608"],
+            a rule a book of the registry defines or withdrew, and every book defines each of its \
+            ids once, in its own form",
+    verifies: &["REQ-CI-608", "C-RULES-5"],
     // Positive (decision 0279): every cited id is a rule's, every rule of a
     // numbered book carries one.
     class: Class::Positive,
@@ -268,7 +197,7 @@ pub(crate) const RULE: Rule = Rule {
     breakers: Cases::of(&[
         Breaker {
             name: "an id no rule has, in the rulebook",
-            files: &[("CONTRIBUTING.md", "A rule (C-NOWHERE-1).\n")],
+            files: &[("CONTRIBUTING.md", "A rule, as C-NOWHERE-1 says.\n")],
             links: &[],
             expects: Cases::of(&[Expected {
                 path: "CONTRIBUTING.md",
@@ -335,7 +264,7 @@ pub(crate) const RULE: Rule = Rule {
             expects: Cases::of(&[Expected {
                 path: "docs/schema/rules.md",
                 line: 2,
-                says: "S-WORD-1 is the id of the rule at line 1 too",
+                says: "defines S-WORD-1, which docs/schema/rules.md:1 defines already",
             }]),
         },
     ]),
@@ -345,7 +274,9 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "CONTRIBUTING.md",
-                    "Held by C-UNSAFE-1, C-LISTS-2 and C-COMPOSITION-8; S-WORD-1 says it.\n",
+                    "Rules (C-UNSAFE-1, C-LISTS-1, C-LISTS-2, C-COMPOSITION-8, C-FORM-3, \
+                     C-RULES-1).\nHeld by C-UNSAFE-1, C-LISTS-2 and C-COMPOSITION-8; S-WORD-1 \
+                     says it, and so does C-GONE-1.\n",
                 ),
                 (
                     "docs/schema/rules.md",
@@ -353,6 +284,10 @@ pub(crate) const RULE: Rule = Rule {
                      - **an indented bullet** is no rule.\n",
                 ),
                 ("ci/a.tsv", "a.rs\tC-LISTS-1\n"),
+                (
+                    "ci/rules/withdrawn.tsv",
+                    "# kind: data\n# columns:\tid\twhy\nC-GONE-1\tone rule with C-RULES-1\n",
+                ),
                 (
                     "crates/a/src/lib.rs",
                     "//! Held by C-FORM-3.\n\nconst A: &str = \"(R6.5, C-RULES-1)\";\n\n\
@@ -386,7 +321,7 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{Line, cited_lines, cites, defined, ids, rule_of};
+    use super::{cited_lines, cites, ids};
 
     /// Verifies: REQ-CI-608. Technique: equivalence partitioning over the
     /// id's form and its neighbours. Oracle: specification (decision 0279,
@@ -456,55 +391,5 @@ mod tests {
             [0, 1, 2]
         );
         assert_eq!(cited_lines("docs/a.md", text).count(), 7);
-    }
-
-    /// Verifies: REQ-CI-608. Technique: equivalence partitioning over a
-    /// numbered book's lines. Oracle: specification (a rule is a bullet
-    /// whose bold lead begins the line, its id the lead's first word).
-    #[test]
-    fn a_numbered_book_s_rule_opens_its_bold_lead_with_its_id() {
-        assert_eq!(
-            rule_of("- **S-WORD-1 (N1). One.**"),
-            Line::Numbered("S-WORD-1")
-        );
-        assert_eq!(rule_of("- **S-NAME-1.**"), Line::Numbered("S-NAME-1"));
-        assert_eq!(rule_of("- **A rule** (S-WORD-1)."), Line::Unnumbered);
-        assert_eq!(rule_of("- **S-15. A rule.**"), Line::Unnumbered);
-        assert_eq!(rule_of("  - **S-WORD-1. Indented.**"), Line::Other);
-        assert_eq!(rule_of("- A plain bullet, S-WORD-1."), Line::Other);
-        assert_eq!(rule_of("**S-WORD-1.** A paragraph."), Line::Other);
-        let (ids, findings) = defined(
-            "docs/schema/rules.md",
-            "- **S-A-1. A.**\n- **S-A-2. B.**\n- **S-A-1. C.**\n- **D.**\n",
-        );
-        assert_eq!(
-            ids.into_iter().collect::<Vec<_>>(),
-            [("S-A-1".to_owned(), 1), ("S-A-2".to_owned(), 2)]
-        );
-        assert_eq!(
-            findings
-                .iter()
-                .map(|finding| (finding.line, finding.column, finding.message.as_str()))
-                .collect::<Vec<_>>(),
-            [
-                (
-                    3,
-                    3,
-                    "S-A-1 is the id of the rule at line 1 too: give this rule the next free id \
-                     of its topic"
-                ),
-                (
-                    4,
-                    1,
-                    "is a rule of a book that numbers its rules, and opens with no id: begin its \
-                     bold lead with the next free id of its topic"
-                ),
-            ]
-        );
-        // A book that numbers none: no rule of it is held to an id.
-        assert_eq!(
-            defined("docs/schema/rules.md", "- **A.**\n- **B.**\n").1,
-            []
-        );
     }
 }

@@ -253,6 +253,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R12.2.
     #[test]
     fn a_zone_read_three_ways() {
         let clock = clock();
@@ -275,6 +276,7 @@ mod tests {
         assert!(monitored(Err(refused), &clock()).is_none());
     }
 
+    /// Verifies: R21.1, R22.4.
     #[test]
     fn a_changed_zone_file_has_the_zone_read_again() {
         // A context of the test's own: the tests run side by side, and the

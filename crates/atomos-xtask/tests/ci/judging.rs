@@ -110,7 +110,7 @@ fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8], commit: Option
     Said::from(run.stdin(input).output().expect("ran"))
 }
 
-// Requirement: roadmap M0.268 -- a test the judge calls slow is said with
+// Roadmap M0.268 -- a test the judge calls slow is said with
 // the phase of it that grew, by the test's record in the run's evidence,
 // and each test's phases are kept for the runs after it.
 // Technique: example of a phase made slower (the build, its level 50 s,
@@ -166,7 +166,7 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
     );
 }
 
-// Requirement: roadmap M0.268, §6a -- nothing silent: a record that cannot
+// Roadmap M0.268, §6a -- nothing silent: a record that cannot
 // be read is said beside its test, which is judged by its time alone; a
 // judge that cannot read the history of phases, or keep the phases, fails
 // and says which. Technique: fault injection and partition of command

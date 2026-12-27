@@ -212,7 +212,7 @@ fn closed_with_fresh_preferences(window: &Window) {
     settled();
 }
 
-/// Requirement: a document below [`LARGE`] characters is highlighted as
+/// A document below [`LARGE`] characters is highlighted as
 /// any (M12.22). Technique: boundary value analysis, the value just below
 /// the threshold. Oracle: the policy of [`LARGE`] (measurement 0202).
 fn below_large() {
@@ -228,7 +228,7 @@ fn below_large() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a document of [`LARGE`] characters opens in the large-file
+/// A document of [`LARGE`] characters opens in the large-file
 /// mode and says so in a banner (M12.22). Technique: boundary value
 /// analysis, the threshold itself. Oracle: the policy of [`LARGE`]
 /// (measurement 0202).
@@ -245,7 +245,7 @@ fn at_large() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a document above [`LARGE`] characters opens in the
+/// A document above [`LARGE`] characters opens in the
 /// large-file mode (M12.22). Technique: boundary value analysis, the value
 /// just above the threshold. Oracle: the policy of [`LARGE`] (measurement
 /// 0202).
@@ -258,7 +258,7 @@ fn above_large() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a document whose longest line has [`LONG_LINE`]
+/// A document whose longest line has [`LONG_LINE`]
 /// characters or fewer is highlighted (M12.22). Technique: boundary value
 /// analysis, the values just below and at the threshold. Oracle: the
 /// policy of [`LONG_LINE`] (measurement 0202).
@@ -273,7 +273,7 @@ fn long_line_kept() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a document with a line of more than [`LONG_LINE`]
+/// A document with a line of more than [`LONG_LINE`]
 /// characters opens in the large-file mode, whichever line it is (M12.22).
 /// Technique: boundary value analysis, the value just above the
 /// threshold. Oracle: the policy of [`LONG_LINE`] (measurement 0202).
@@ -286,7 +286,7 @@ fn long_line_over() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: the banner's button leaves the large-file mode, the person
+/// The banner's button leaves the large-file mode, the person
 /// accepting its cost: the syntax and brackets highlighted, the map as the
 /// preferences say, the banner gone (M12.22). Technique: state
 /// transition, from the mode out by the one way a person has. Oracle: the
@@ -305,7 +305,7 @@ fn anyway() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a language a person chooses on a document in the
+/// A language a person chooses on a document in the
 /// large-file mode is set and leaves the mode: the person asks for the
 /// language and its cost, as the banner's button asks (M12.22).
 /// Technique: state transition, the second way out of the mode. Oracle:
@@ -333,7 +333,7 @@ fn chosen() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: the language a person chose before, which the session
+/// The language a person chose before, which the session
 /// restores, is set aside by the large-file mode and not lost: the session
 /// still remembers it, and it is set again as the mode is left (M12.22).
 /// Technique: state transition through the mode and out, the remembered
@@ -379,7 +379,7 @@ fn remembered() {
     closed_with_fresh_preferences(&window);
 }
 
-/// Requirement: a document read again from a file that became small leaves
+/// A document read again from a file that became small leaves
 /// the large-file mode, and one that became large enters it (M12.22).
 /// Technique: state transition, both ways through a read. Oracle: the
 /// policy of [`LONG_LINE`], weighed at every read (measurement 0202).
@@ -413,7 +413,7 @@ fn read_again_from_its_file(page: &Page) {
     until("the read again", || done.get());
 }
 
-/// Requirement: standard input is weighed as a file is: a line of more
+/// Standard input is weighed as a file is: a line of more
 /// than [`LONG_LINE`] characters read from a stream opens in the
 /// large-file mode (M12.22). Technique: equivalence partitioning, the
 /// stream's partition of the ways text is read, at a value above the
@@ -462,7 +462,7 @@ fn revealed(widget: &impl IsA<gtk::Widget>) -> bool {
         .is_some_and(|revealer| revealer.reveals_child())
 }
 
-/// Requirement: a file of more than [`LARGEST`] bytes is refused before it
+/// A file of more than [`LARGEST`] bytes is refused before it
 /// is read, with an error naming its size and the largest, which the
 /// page's info bar says; one of [`LARGEST`] bytes or fewer is not refused
 /// (M12.22). Technique: boundary value analysis -- just above through a

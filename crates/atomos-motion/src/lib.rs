@@ -133,6 +133,7 @@ mod tests {
     // Oracles: ease-out cubic's closed form, and CSS's `ease` solved to
     // double precision apart from this crate. The kit's motion test holds
     // both to libadwaita's own easings.
+    /// Verifies: R20.7.
     #[test]
     fn the_curves_are_ease_and_ease_out_cubic() {
         assert!(near(Curve::Move.at(0.5), 0.875));

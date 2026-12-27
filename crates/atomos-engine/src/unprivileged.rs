@@ -60,7 +60,7 @@ pub(crate) const fn laid(mode: u32, directory: bool) -> u32 {
 mod tests {
     use super::laid;
 
-    /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SEC-3, C-DEBIAN-4. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_is_laid_without_its_set_id_bits_and_a_directory_keeps_its_group_s() {
         assert_eq!(laid(0o4755, false), 0o755, "set-user-ID");

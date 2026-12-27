@@ -2268,6 +2268,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: C-LISTING-1.
         #[test]
         fn a_directory_is_walked_the_same_in_every_order_listed(
             (listed, shuffled) in proptest::collection::btree_map(

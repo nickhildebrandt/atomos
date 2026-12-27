@@ -130,6 +130,11 @@ fn each_compile_fail_block_fails_the_job_once_its_type_is_send() {
     write(root, "Cargo.lock", LOCK);
     write(root, "stand-ins/Cargo.toml", CRATE);
     write(root, "ci/legacy.sh", "#!/bin/bash\nexit 0\n");
+    write(
+        root,
+        atomos_conformance::registry::legacy::TABLE,
+        "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n",
+    );
     write(root, "stand-ins/src/lib.rs", &library(None));
     let (outcomes, log) = docbuild(root, "kept");
     assert_eq!(outcomes, ["passed", "passed"], "{log}");

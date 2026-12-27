@@ -130,6 +130,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     );
 }
 
+/// Verifies: S-CLASS-8.
 #[test]
 fn a_way_out_written_on_the_derived_one_states_it_and_on_another_is_refused() {
     // `lan` is the desk's one way out, derived: written, it states that

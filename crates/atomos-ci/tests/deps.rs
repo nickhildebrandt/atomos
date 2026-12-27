@@ -684,7 +684,7 @@ fn a_banned_feature_and_each_coded_diagnostic_are_named_once() {
     );
 }
 
-/// Verifies: REQ-CI-15. Technique: equivalence partitions, no current
+/// Verifies: REQ-CI-15, C-PIPELINE-6. Technique: equivalence partitions, no current
 /// snapshot. Oracle: specification -- the audit's finding with the command
 /// that refreshes it, no audit started, cargo-deny asked without
 /// advisories.
@@ -718,7 +718,7 @@ fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
     );
 }
 
-/// Verifies: REQ-DEP-2, REQ-DEP-3. Technique: equivalence partitions, a
+/// Verifies: REQ-DEP-2, REQ-DEP-3, C-LICENCE-7. Technique: equivalence partitions, a
 /// class per cause -- a [patch] table in a manifest (Cargo's configuration
 /// is its own test's), a path outside crates/, a licence none of atomos's, a GPL
 /// member unattributed and ungranted, its text missing. Oracle:

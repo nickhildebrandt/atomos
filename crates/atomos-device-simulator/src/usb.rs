@@ -444,7 +444,7 @@ mod tests {
         )
     }
 
-    // Requirement: the simulator's transfers end as a host controller ends
+    // The simulator's transfers end as a host controller ends
     // them (USB 2.0 5.8.3: a bulk transfer ends at a full buffer or a short
     // packet; a packet larger than the room left is babble). Technique:
     // boundary -- room under, at and over a packet and a transfer, a
@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(transfer(&waiting(&[]), PACKET), Transfer::Waiting(0));
     }
 
-    // Requirement: usbfs loses what a transfer received when its time runs
+    // Usbfs loses what a transfer received when its time runs
     // out (`proc_bulk`), so an answer that ends in a full packet, asked
     // past, is lost. Technique: boundary, an answer of exactly two packets
     // asked by two and by four. Oracle: specification, as the kernel.
@@ -531,7 +531,7 @@ mod tests {
         );
     }
 
-    // Requirement: a transfer at no whole number of packets overflows where
+    // A transfer at no whole number of packets overflows where
     // a full packet comes into less room, losing it, as usbfs answers it;
     // a whole packet takes its share. Technique: boundary, a packet and a
     // hundred bytes. Oracle: specification, usbfs's `EOVERFLOW`.
@@ -563,7 +563,7 @@ mod tests {
         );
     }
 
-    // Requirement: SC-7 -- a device unplugged refuses every transfer and
+    // SC-7 -- a device unplugged refuses every transfer and
     // reset with ENODEV; one reset on its port lets go of every
     // interface's bytes. Technique: state transition, reset then unplug.
     // Oracle: specification, usbfs's answers.

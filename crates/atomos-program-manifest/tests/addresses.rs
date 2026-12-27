@@ -9,7 +9,7 @@ use std::str::FromStr as _;
 
 use atomos_program_manifest::{Group, Prefix};
 
-/// Requirement: a prefix as long as its address is that address alone,
+/// A prefix as long as its address is that address alone,
 /// and a network holds no address of the other family. Technique:
 /// boundary -- the longest prefix of each family, and the address
 /// beside it -- and partition by family. Oracle: specification, RFC
@@ -36,7 +36,7 @@ fn a_prefix_holds_its_own_bits_alone_and_no_address_of_the_other_family() {
     assert!(!one("::", 1).contains(IpAddr::from_str("0.0.0.1").expect("an address")));
 }
 
-/// Requirement: no prefix is made that systemd or nftables would read
+/// No prefix is made that systemd or nftables would read
 /// as another network, or as every address. Technique: boundary -- a
 /// length of nought, one past each family's bits, and the last bit past
 /// a prefix set. Oracle: specification, RFC 4632 section 3.1 and RFC
@@ -61,7 +61,7 @@ fn a_prefix_that_would_be_read_otherwise_is_never_made() {
     }
 }
 
-/// Requirement: no group is made of an address that is no multicast
+/// No group is made of an address that is no multicast
 /// one. Technique: boundary -- the last address before and the first
 /// after each family's multicast range. Oracle: specification, RFC 5771
 /// section 3 and RFC 4291 section 2.7.

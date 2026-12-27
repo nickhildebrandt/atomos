@@ -639,7 +639,7 @@ mod tests {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
-    /// Requirement: a file gathered beneath a chosen folder is read as the
+    /// A file gathered beneath a chosen folder is read as the
     /// walk reached it, never by its path name: a folder on its way replaced
     /// by a symbolic link since it was gathered is refused as changed and
     /// nothing beneath the link is opened -- here the very folder, moved,
@@ -689,7 +689,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a file that fails as it is read -- opened as gathered,
+    /// A file that fails as it is read -- opened as gathered,
     /// still the very file -- is said as a source that cannot be read, with
     /// the system's reason (technique: error guessing; oracle: proc(5), whose
     /// `/proc/self/mem` is a regular file of no size that answers `EIO` at
@@ -822,7 +822,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-4; the port's item 24
+    /// Verifies: REQ-FILE-4.
+    ///
+    /// The port's item 24
     /// (`docs/desktop/ports/file-roller.md`). Technique: state transition
     /// -- a new archive's replacement made, its holder ended without
     /// committing it, the next start's sweep; a write that fails where a

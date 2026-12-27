@@ -382,7 +382,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
 
 #[test]
 fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
-    // Requirement: the table says a crate's finding as a crate's, carried
+    // The table says a crate's finding as a crate's, carried
     // by its programs, an advisory of no vulnerability as maintenance, and
     // a crate no feed covers leaves no verdict (M4.117, decision 0287). Technique: the fixtures' image, and a bill of one crate of
     // another registry. Oracle: the fixtures' records of crates.io.

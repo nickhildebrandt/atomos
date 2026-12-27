@@ -81,7 +81,7 @@ mod tests {
 
     use super::{Row, read};
 
-    /// Requirement: the answer is read as each crate and its features, in
+    /// The answer is read as each crate and its features, in
     /// cargo's order, the root first. Technique: example-based. Oracle:
     /// cargo tree's `{p}` -- name, `v` and version, then a path or
     /// `(proc-macro)` -- and `{f}`, features comma-separated, ` (*)` after
@@ -108,7 +108,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a line that is no crate and its features is refused by
+    /// A line that is no crate and its features is refused by
     /// its place. Technique: error guessing, one form a case. Oracle: the
     /// line said, counting from one.
     #[test]
@@ -129,7 +129,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: any text is read or refused, and the line cargo
+        /// Any text is read or refused, and the line cargo
         /// prints for a crate reads back as that crate. Technique:
         /// property. Oracle: no panic, and the row's parts are the line's.
         #[test]

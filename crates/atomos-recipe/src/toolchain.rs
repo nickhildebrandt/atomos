@@ -643,7 +643,7 @@ mod tests {
         LINE.replacen(old, new, 1)
     }
 
-    /// Requirement: a pass is a recipe of the line, of a kind the passes
+    /// A pass is a recipe of the line, of a kind the passes
     /// build, with switches its build spells and a reason it is needed; and
     /// some pass builds what the line ships (brief gnupart, items 1 and 2). Technique: decision table, one
     /// breaker per refusal. Oracle: the refusal named, with the pass's
@@ -754,7 +754,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what the environment is asked is of a recipe a pass
+    /// What the environment is asked is of a recipe a pass
     /// builds and a package it is laid with or of Debian's required set it
     /// names (brief gnupart, item 4; review of gnupart, finding 10).
     /// Technique: decision table, one breaker per refusal. Oracle: the

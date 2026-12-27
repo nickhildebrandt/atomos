@@ -168,7 +168,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a timestamp's text is one form, read back. Technique:
+    /// A timestamp's text is one form, read back. Technique:
     /// example from the format. Oracle: the module's grammar.
     #[test]
     fn a_timestamp_is_written_in_its_form_and_read_back() {
@@ -183,7 +183,7 @@ mod tests {
         assert!(!timestamp.index.names("another index\n\n"));
     }
 
-    /// Requirement: a timestamp is read in its one form alone. Technique:
+    /// A timestamp is read in its one form alone. Technique:
     /// error guessing, one fault per text. Oracle: the refusal names what
     /// the line should be.
     #[test]

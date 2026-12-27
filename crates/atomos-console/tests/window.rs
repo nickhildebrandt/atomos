@@ -274,6 +274,8 @@ fn closed() {
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
+///
+/// Verifies: R11.1.
 fn drawn_and_named(window: &Window, topic: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
@@ -1272,6 +1274,8 @@ fn compiled_resource() {
 
 /// The committed compiled schema is what GLib's compiler makes of the
 /// schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
@@ -1862,6 +1866,8 @@ fn command_line() {
 
 /// The program prints its version, refuses `--command` without its
 /// value, with upstream's message, and says a missing schema.
+///
+/// Verifies: R13.3.
 fn program() {
     let program = env!("CARGO_BIN_EXE_atomos-console");
     let empty = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");

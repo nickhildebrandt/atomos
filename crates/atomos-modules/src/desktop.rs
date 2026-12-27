@@ -1859,7 +1859,7 @@ mod tests {
         );
     }
 
-    /// Requirement: each of the shell's components is a system unit of its
+    /// Each of the shell's components is a system unit of its
     /// own, run as the person in the person's session slice, started with
     /// the session once the compositor serves and stopped with it, started
     /// again after growing waits whenever it ends by itself (D-20261222-2030,
@@ -2047,7 +2047,7 @@ mod tests {
             .expect("text")
         }
 
-        /// Requirement: the scan service is laid with an account of its
+        /// The scan service is laid with an account of its
         /// own, no login and no home; its unit started by its socket alone,
         /// as a notifying service handed the socket, under its memory and
         /// thread bounds, reaching the local networks and the multicast DNS

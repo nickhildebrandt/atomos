@@ -191,7 +191,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
                 and every member is a row",
-    verifies: &["REQ-CI-38"],
+    verifies: &["REQ-CI-38", "C-CRATES-7"],
     // Positive (decision 0279): the table matched to the manifests, both
     // ways.
     class: Class::Positive,

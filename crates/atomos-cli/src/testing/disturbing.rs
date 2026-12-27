@@ -1235,7 +1235,7 @@ mod tests {
 
     #[test]
     fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_else_is() {
-        // Requirement: decision 0152, amended 2026-12-25 -- a round on the
+        // Decision 0152, amended 2026-12-25 -- a round on the
         // daemon's line makes no attack, and an attack held at the start is
         // not lost by it. Technique: partition over the kind (an attack, a
         // claim of another kind) and the reason it is said elsewhere (the
@@ -1497,7 +1497,7 @@ mod tests {
 
     #[test]
     fn a_machine_on_a_wire_has_its_segments_delayed_and_lossy() {
-        // Requirement: M3.175, delay and loss wherever the machine is on a
+        // M3.175, delay and loss wherever the machine is on a
         // segment. Technique: decision table over the world; oracle: the
         // brief's "every segment the machine is on", its WLANs' air apart
         // (M3.187).
@@ -1609,7 +1609,7 @@ mod tests {
 
     #[test]
     fn a_degraded_link_fails_what_did_not_hold_meanwhile_and_says_what_cannot() {
-        // Requirement: M3.175, every claim asked while the link is degraded;
+        // M3.175, every claim asked while the link is degraded;
         // one whose nature the link rules out said, never failed. Technique:
         // decision table over held / held meanwhile / beyond the link;
         // oracle: the brief's rule.
@@ -1647,7 +1647,7 @@ mod tests {
 
     #[test]
     fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_cannot() {
-        // Requirement: M3.175, what did not hold meanwhile fails, what
+        // M3.175, what did not hold meanwhile fails, what
         // cannot is said apart, what the links did is said. Technique:
         // example-based test of a failed and a passed summary; oracle: the
         // summary docs/cli.md shows.
@@ -1778,7 +1778,7 @@ mod tests {
 
     #[test]
     fn what_held_first_is_every_claim_of_both_and_the_tests_left_to_the_prober() {
-        // Requirement: a disturbance's rounds hold the machine to what held
+        // A disturbance's rounds hold the machine to what held
         // in its first, of both machines, and the operator's tests the
         // prober asks are asked of it in every round. Technique:
         // example-based over a first round of both daemons; oracle: the
@@ -1821,7 +1821,7 @@ mod tests {
     #[test]
     fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_degraded_and_again()
      {
-        // Requirement: M3.175 and its cost (M3.197) -- while a link is
+        // M3.175 and its cost (M3.197) -- while a link is
         // degraded, every claim of both machines is asked, the prober's
         // round and the operator's tests it asks beside the image's round,
         // and again once it is clear; a claim that held and does not hold
@@ -1916,7 +1916,7 @@ mod tests {
 
     #[test]
     fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_the_same() {
-        // Requirement: M3.175 -- a round that does not end fails the
+        // M3.175 -- a round that does not end fails the
         // disturbance, said with the round it was, and the link is clear
         // again all the same. Technique: error guessing with silent scripted
         // daemons; oracle: the wait's own words.

@@ -1023,11 +1023,15 @@ mod tests {
         assert_eq!(none_apart, Vec::new());
     }
 
-    /// Verifies: REQ-FIREWALL-5 (what the exemption from the feeds costs,
-    /// said in the one finding of SSH reached from the internet), beside the
+    /// Verifies: REQ-FIREWALL-5.
+    ///
+    /// What the exemption from the feeds costs,
+    /// said in the one finding of SSH reached from the internet, beside the
     /// warning's own cases. Technique: equivalence partitioning, what the
     /// internet reaches and from which network. Oracle: specification
     /// (Q-336, Q-338, decision 0309).
+    ///
+    /// Verifies: S-REACH-2.
     #[test]
     fn what_the_internet_reaches_is_said_where_it_has_no_business_there() {
         let blocks = "domain: example.org\nnetworks:\n  - name: uplink\n    internet: exposed\n  \

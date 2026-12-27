@@ -99,7 +99,7 @@ mod tests {
         )
     }
 
-    /// Requirement: an `ar` archive's members are read by their names --
+    /// An `ar` archive's members are read by their names --
     /// GNU's closing slash taken off, a static library's tables kept by
     /// theirs -- each padded to an even offset, and an archive that is
     /// none, a size that does not read and a member past the end are

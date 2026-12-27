@@ -769,7 +769,7 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
                 seven days after it entered, not later than today, its signature is in its normal \
                 form and the ledger keeps its entry; against the base, the ledger only grows and \
                 no cause it holds enters again",
-    verifies: &[],
+    verifies: &["C-QUARANTINE-3"],
     class: Class::Positive,
     places: &[LIST, LEDGER],
     check: proven,

@@ -363,6 +363,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-PIPELINE-3.
     #[test]
     fn a_machine_is_measured_by_its_kernel_s_files() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

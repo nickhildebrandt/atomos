@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn an_answer_is_its_result_and_its_findings_in_the_catalogue_s_shape() {
-        // Requirement: every `--json` answer is one envelope, its findings
+        // Every `--json` answer is one envelope, its findings
         // in the catalogue's one shape (roadmap M3.19, decision 0154).
         // Technique: partition of a finding's optional members -- both
         // there, both absent. Oracle: the envelope's specification, member
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn an_answer_of_no_findings_says_an_empty_list() {
-        // Requirement: a list is `[]` where it is empty, never absent (the
+        // A list is `[]` where it is empty, never absent (the
         // API standard). Technique: boundary, no finding. Oracle: the
         // standard.
         let text = written(&1, &[]).expect("written");
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_result_that_cannot_be_written_is_an_error_not_an_empty_answer() {
-        // Requirement: a serialisation failure is said and fails the
+        // A serialisation failure is said and fails the
         // command (CONTRIBUTING §6a). Technique: error guessing, a result
         // whose serialisation fails. Oracle: the error serde reports.
         let refused = written(&Unwritable, &[]).expect_err("no answer");

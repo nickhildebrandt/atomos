@@ -876,7 +876,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-587. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CI-587, C-TEST-69. Technique: partition. Oracle: specification.
     #[test]
     fn a_target_in_no_stage_fails_the_check_saying_what_to_do() {
         // The invalid classes: a gate no rule names, by the manifest and by

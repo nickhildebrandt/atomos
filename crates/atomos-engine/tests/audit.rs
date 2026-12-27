@@ -276,7 +276,7 @@ fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
     audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
 }
 
-/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SEC-3, C-DEBIAN-4. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_that_raises_a_privilege_is_refused_whatever_raises_it() {
     for (entry, raises) in [
@@ -503,6 +503,7 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
 
 // --- what a module may not write ---------------------------------------
 
+/// Verifies: C-DEBIAN-1.
 #[test]
 fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // §12a, the one rule in this project that is not negotiable: a unit a
@@ -723,6 +724,7 @@ const LOGROTATE: &str = "Package: logrotate\n\
     Status: install ok installed\n\
     Depends: cron | anacron | cron-daemon | systemd-sysv, libacl1, libc6 (>= 2.38)";
 
+/// Verifies: C-JOURNAL-2.
 #[test]
 fn a_log_daemon_is_refused_naming_what_brought_it() {
     // What an operator would change is the package they asked for, so that is
@@ -757,6 +759,7 @@ fn a_log_daemon_is_refused_naming_what_brought_it() {
     assert!(said.ends_with("Take sympa out of `packages`"), "{said}");
 }
 
+/// Verifies: C-JOURNAL-2.
 #[test]
 fn log_rotation_is_refused_and_named_when_nothing_asked_for_it() {
     let Err(refused) = audit::fit_to_ship(&installed(&[LOGROTATE])) else {
@@ -1263,6 +1266,7 @@ fn what_is_left_behind(files: &[(&str, &str)]) -> Option<(String, String)> {
 const WRITTEN: &str = "/etc/systemd/system";
 const SHIPPED: &str = "/usr/lib/systemd/system";
 
+/// Verifies: C-ACCOUNTS-4.
 #[test]
 fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
     let site = format!("{WRITTEN}/site.service");
@@ -1474,7 +1478,9 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
     assert!(audit::who_the_services_run_as(&elsewhere).is_ok());
 }
 
-/// Verifies: STD-SEC-77. Requirement: a unit that loads a credential from
+/// Verifies: STD-SEC-77.
+///
+/// A unit that loads a credential from
 /// a keyring starts after the keyring's unit, so the credential is
 /// there when it is asked for (decision 0033). Technique: partition --
 /// by the giver (the keyring, the early unlock, a file), by the setting
@@ -1655,6 +1661,7 @@ fn a_unit_that_keeps_the_baseline_sees_its_own_processes_alone_or_says_why() {
     );
 }
 
+/// Verifies: C-ACCOUNTS-6.
 #[test]
 fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() {
     // kill(-1) from root reaches every process of root's: the keyring, and

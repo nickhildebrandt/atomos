@@ -62,7 +62,7 @@ fn image_with_the_modules(parts: &Parts, at: &Path, modules: Vec<(String, Vec<u8
 
 #[test]
 fn a_module_only_a_soft_dependency_asks_for_may_fail_and_the_system_starts() {
-    // Requirement: M15.71 -- PID 1 loads as modprobe does: what only a soft
+    // M15.71 -- PID 1 loads as modprobe does: what only a soft
     // dependency places may refuse the machine, said at Notice, and the
     // module asked for loads anyway (kmod's `required`; the review of
     // 2026-12-23, finding 3). Technique: fault injection, a module no
@@ -92,7 +92,7 @@ fn a_module_only_a_soft_dependency_asks_for_may_fail_and_the_system_starts() {
 
 #[test]
 fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
-    // Requirement: M15.71 -- the reverse of the claim above: a module on a
+    // M15.71 -- the reverse of the claim above: a module on a
     // driver's own line of modules.dep is required, and one that does not
     // load stops the boot, saying which. Technique: fault injection, the
     // same module as dm-mod's need; oracle: the init's last words.

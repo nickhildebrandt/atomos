@@ -752,7 +752,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a test's bus judges each connection in its own process,
+    /// A test's bus judges each connection in its own process,
     /// and compiles its policy again as it was made (roadmap M22.37).
     /// Technique: state transition -- connected, judged, a reload asked
     /// and answered. Oracle: the D-Bus spec's `Hello`, dbus-daemon(1)'s
@@ -793,7 +793,7 @@ mod tests {
         assert!(!driven.broker.is_connected(PeerId::new(99)));
     }
 
-    /// Requirement: at most [`AWAITING`] connections wait for their verdict
+    /// At most [`AWAITING`] connections wait for their verdict
     /// at once; the next waits in the listening socket's queue until one
     /// is judged (roadmap M22.37); each is taken not blocking. Technique:
     /// boundary -- `AWAITING`, and one past it. Oracle: the constant, and

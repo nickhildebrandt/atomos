@@ -339,7 +339,7 @@ mod tests {
         assert_eq!(of(&older), [Capability::Aes].into());
     }
 
-    /// Requirement: M17.3 -- the parts list names each processor as it
+    /// M17.3 -- the parts list names each processor as it
     /// names itself. Technique: equivalence partitioning over the three
     /// ways a signature is read (base family 6, 15, and any other) and a
     /// brand string's range present or not. Oracle: Intel's SDM volume 2A,

@@ -487,7 +487,7 @@ mod tests {
     /// build VM, never under a tenth.
     const SPENDS: &str = "i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done";
 
-    // Requirement: a job's processor time is what its processes spent of
+    // A job's processor time is what its processes spent of
     // the processor, never the clock's (CONTRIBUTING §5d rule 45, decision
     // 0279 section 4). Technique: partition -- work, a wait, work done by a
     // descendant the child waited for -- and the boundary of a child that is

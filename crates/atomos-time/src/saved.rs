@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_synchronised_round_waits_no_longer_than_until_the_next_save() {
-        // Requirement: the time saved every minute while synchronised
+        // The time saved every minute while synchronised
         // (decision 0207), however long a steady clock's round may wait.
         // Technique: boundary values on a model clock. Oracle: the wait.
         let directory = tempfile::tempdir().expect("a directory");

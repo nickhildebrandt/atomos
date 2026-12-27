@@ -460,6 +460,175 @@ pub const DOC_TESTS_RULE: Held = Held {
     class: Class::TestRegistry,
 };
 
+/// The rules the commit messages' job holds.
+const MESSAGES_RULES: &[Held] = &[
+    Held {
+        id: "C-COMMIT-2",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-COMMIT-5",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-COMMIT-9",
+        class: Class::Positive,
+    },
+];
+
+/// The rule the secrets' scan holds.
+const SECRETS_RULES: &[Held] = &[Held {
+    id: "C-SECRET-3",
+    class: Class::Security,
+}];
+
+/// The rules the resolved graph's job holds: the toolchain, the linking,
+/// the replacements, the adopted code and the licences, each read over
+/// what Cargo resolved.
+const GRAPH_RULES: &[Held] = &[
+    Held {
+        id: "C-TOOLCHAIN-3",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LINKING-2",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-REPLACEMENT-3",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-ADOPTED-1",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LICENCE-3",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LICENCE-5",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LICENCE-6",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LICENCE-7",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-LICENCE-8",
+        class: Class::Positive,
+    },
+];
+
+/// The rule the shipped programs' job holds.
+const SHIPPED_RULES: &[Held] = &[Held {
+    id: "C-OUTPUT-7",
+    class: Class::Construction,
+}];
+
+/// The rule cargo-deny holds by `deny.toml`'s one list of licences, which
+/// takes no reason to name it in.
+const DENY_RULES: &[Held] = &[Held {
+    id: "C-LICENCE-4",
+    class: Class::Positive,
+}];
+
+/// The rule the advisories' audit holds.
+const AUDIT_RULES: &[Held] = &[Held {
+    id: "C-DEPS-6",
+    class: Class::Security,
+}];
+
+/// The rules cargo-machete holds.
+const MACHETE_RULES: &[Held] = &[
+    Held {
+        id: "C-DEPS-5",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-HYGIENE-1",
+        class: Class::Positive,
+    },
+];
+
+/// The rule the resolved features' job holds.
+const FEATURES_RULES: &[Held] = &[Held {
+    id: "C-CACHE-2",
+    class: Class::Positive,
+}];
+
+/// The rule the generated binding's job holds.
+const BINDING_RULES: &[Held] = &[Held {
+    id: "C-GENERATED-3",
+    class: Class::Positive,
+}];
+
+/// The rule Vale's job holds over the manual.
+const STYLE_RULES: &[Held] = &[Held {
+    id: "C-MANUAL-5",
+    class: Class::Positive,
+}];
+
+/// The rules the audit of cryptography holds.
+const CRYPTOGRAPHY_RULES: &[Held] = &[
+    Held {
+        id: "C-CRYPTO-3",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-CRYPTO-9",
+        class: Class::Positive,
+    },
+];
+
+/// The rules the toolchain's job holds.
+const TOOLCHAIN_RULES: &[Held] = &[
+    Held {
+        id: "C-TOOLCHAIN-1",
+        class: Class::Positive,
+    },
+    Held {
+        id: "C-PIPELINE-6",
+        class: Class::Positive,
+    },
+];
+
+/// The rule the suites' job holds.
+const SUITES_RULES: &[Held] = &[Held {
+    id: "C-TEST-69",
+    class: Class::TestRegistry,
+}];
+
+/// The rules the job `name` of `stage` holds beside its findings', each
+/// with its class (decision 0279, section 1): what the registry reads as
+/// the job's, in its own definition. A job of the script holds the rules of
+/// the checks its stage is handed (`ci/rules/legacy-checks.tsv`), a rules
+/// job the rules it runs; they name none here.
+fn holds_of(stage: Stage, name: &str) -> &'static [Held] {
+    match (stage, name) {
+        (Stage::Commit, "messages") => MESSAGES_RULES,
+        (Stage::Secrets, "scan") => SECRETS_RULES,
+        (Stage::Deps, "graph") => GRAPH_RULES,
+        (Stage::Deps, "shipped") => SHIPPED_RULES,
+        (Stage::Deps, "deny") => DENY_RULES,
+        (Stage::Deps, "audit") => AUDIT_RULES,
+        (Stage::Deps, "machete") => MACHETE_RULES,
+        (Stage::Deps, "features") => FEATURES_RULES,
+        (Stage::Deps, "binding") => BINDING_RULES,
+        (Stage::Docs, "style") => STYLE_RULES,
+        (Stage::Docbuild, "doctests") => &[DOC_TESTS_RULE],
+        (Stage::Replay, "corpus") => &crate::replay::RULES,
+        (Stage::Contract, "cryptography") => CRYPTOGRAPHY_RULES,
+        (Stage::Contract, "toolchain") => TOOLCHAIN_RULES,
+        (Stage::Contract, "suites") => SUITES_RULES,
+        _ => &[],
+    }
+}
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -477,7 +646,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
-        holds: &[],
+        holds: holds_of(stage, name),
     };
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -523,21 +692,18 @@ fn jobs_of(
                 Work::Legacy { arguments },
                 need_of(stage, tier, machine),
             ),
-            Job {
-                holds: &[DOC_TESTS_RULE],
-                ..job(
-                    "doctests",
-                    Work::Cargo {
-                        arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
-                    },
-                    Need {
-                        cores: 1,
-                        memory: 8 * GIB,
-                        tests: true,
-                        build: Some(TARGET),
-                    },
-                )
-            },
+            job(
+                "doctests",
+                Work::Cargo {
+                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
+                },
+                Need {
+                    cores: 1,
+                    memory: 8 * GIB,
+                    tests: true,
+                    build: Some(TARGET),
+                },
+            ),
         ],
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
@@ -545,10 +711,7 @@ fn jobs_of(
         // 41 s the 965 inputs of 201 targets (2026-12-22), beside stage 2's
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
-        Stage::Replay => vec![Job {
-            holds: &crate::replay::RULES,
-            ..job("corpus", Work::Replay, need_of(stage, tier, machine))
-        }],
+        Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
@@ -768,8 +931,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, Class, DOC_TESTS_RULE, GIB, Held, Job, OWN, Set, TARGET, Work, deps, gaps_written,
-        gibibytes, jobs_of, listed, need_of, plan,
+        Asked, DOC_TESTS_RULE, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes,
+        jobs_of, listed, need_of, plan,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1004,22 +1167,16 @@ mod tests {
         }
     }
 
-    /// Each rule a job of `jobs` holds that the registry does not define,
-    /// by its job's name and its id, in the jobs' order.
-    fn unregistered(jobs: &[Job]) -> Vec<(&'static str, &'static str)> {
-        jobs.iter()
-            .flat_map(|job| job.holds.iter().map(move |rule| (job.name, rule.id)))
-            .filter(|(_, id)| !atomos_conformance::registered(id))
-            .collect()
-    }
-
-    /// Verifies: C-DOCTEST-1, C-FUZZ-1, C-FUZZ-2. Technique: exhaustive over
-    /// every job of the three tiers, and a breaker. Oracle: specification
-    /// (decision 0279, section 1): a rule a job holds is named by an id of
-    /// the registry, the doc tests' of the test registry's class; a job
-    /// holding an id the registry does not define is found.
+    /// Verifies: C-RULES-2.
+    ///
+    /// Technique: exhaustive over every job of the three tiers. Oracle:
+    /// specification (decision 0279, section 1): a check declares the rules
+    /// it holds in its own definition, and the jobs of the driver hold these
+    /// and no other, the doc tests' of the test registry's class. That each
+    /// id a job holds is one a book defines is the registry contract's,
+    /// which reads every `Held` of the tree.
     #[test]
-    fn every_rule_a_job_holds_is_one_of_the_registry() {
+    fn the_jobs_declare_the_rules_they_hold() {
         let mut jobs = Vec::new();
         for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
             let asked = Asked {
@@ -1034,22 +1191,39 @@ mod tests {
             .collect();
         held.sort_unstable();
         held.dedup();
-        assert_eq!(held, ["C-DOCTEST-1", "C-FUZZ-1", "C-FUZZ-2"]);
-        let unknown = unregistered(&jobs);
-        assert!(unknown.is_empty(), "{unknown:?}");
-        let breaker = Job {
-            holds: &[
-                DOC_TESTS_RULE,
-                Held {
-                    id: "C-FUZZ-3",
-                    class: Class::Positive,
-                },
-            ],
-            ..jobs[0].clone()
-        };
         assert_eq!(
-            unregistered(std::slice::from_ref(&breaker)),
-            [(breaker.name, "C-FUZZ-3")]
+            held,
+            [
+                "C-ADOPTED-1",
+                "C-CACHE-2",
+                "C-COMMIT-2",
+                "C-COMMIT-5",
+                "C-COMMIT-9",
+                "C-CRYPTO-3",
+                "C-CRYPTO-9",
+                "C-DEPS-5",
+                "C-DEPS-6",
+                "C-DOCTEST-1",
+                "C-FUZZ-1",
+                "C-FUZZ-2",
+                "C-GENERATED-3",
+                "C-HYGIENE-1",
+                "C-LICENCE-3",
+                "C-LICENCE-4",
+                "C-LICENCE-5",
+                "C-LICENCE-6",
+                "C-LICENCE-7",
+                "C-LICENCE-8",
+                "C-LINKING-2",
+                "C-MANUAL-5",
+                "C-OUTPUT-7",
+                "C-PIPELINE-6",
+                "C-REPLACEMENT-3",
+                "C-SECRET-3",
+                "C-TEST-69",
+                "C-TOOLCHAIN-1",
+                "C-TOOLCHAIN-3",
+            ]
         );
         assert_eq!(DOC_TESTS_RULE.class.letter(), 'T');
     }
@@ -1360,7 +1534,7 @@ mod tests {
         }
     }
 
-    // Requirement: the driver's own program finds the work of a job of the
+    // The driver's own program finds the work of a job of the
     // driver's own by the id the plan names it with, and nothing else (every
     // job a program; decision 0200). Technique: equivalence partitions
     // (a job of its own, one handed arguments, one of the shell script, an

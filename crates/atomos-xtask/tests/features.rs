@@ -195,6 +195,7 @@ fn xtask(directory: &Path, arguments: &[&str], environment: &[(&str, &str)]) -> 
     Said::from(run.output().expect("the driver ran"))
 }
 
+/// Verifies: C-CACHE-2.
 #[test]
 fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() {
     // Technique: scenario on a model workspace, the review's (finding 2);

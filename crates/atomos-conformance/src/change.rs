@@ -121,6 +121,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::makeshift::RULE,
     crate::quarantine::PROOF,
     crate::quarantine::SECURITY,
+    crate::registry::contract::GROWTH,
 ];
 
 /// Every place in `change` that breaks a rule of `rules`, in the order of
@@ -156,6 +157,7 @@ mod tests {
     /// its reason, only with its own id, and none beside them -- and passes
     /// each of its passers; its cases write only what it reads. That its id
     /// is no other rule's the crate holds when it compiles (`registry`).
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn every_change_rule_finds_its_breakers_as_they_expect_and_passes_its_passers() {
@@ -249,6 +251,7 @@ mod tests {
 
     /// State transition: a file the base has is no finding, one it has not
     /// is, once, in order; a case whose day is none is no change.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn the_findings_of_a_change_come_in_order_once_each() {
@@ -288,6 +291,7 @@ mod tests {
 
     /// Example over the registry: the places the driver reads are sorted
     /// and each once, `ci/` among them; the oracle is the rules' own places.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn the_places_of_every_change_rule_are_read_once() {

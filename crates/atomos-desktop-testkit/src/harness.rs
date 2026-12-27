@@ -790,6 +790,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R15.2.
     #[test]
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {
         let environment = [
@@ -891,6 +892,7 @@ mod tests {
         assert_eq!(kept(environment.into_iter()).count(), 0);
     }
 
+    /// Verifies: R15.2.
     #[test]
     fn each_test_is_a_trial_ignored_as_it_says() {
         fn nothing() {}

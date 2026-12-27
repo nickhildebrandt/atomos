@@ -188,7 +188,7 @@ fn upstream_s_safe_path_rows_hold() {
     assert_eq!(count, 10);
 }
 
-/// Requirement: the folders an archive's names make are bounded as its
+/// The folders an archive's names make are bounded as its
 /// entries are -- at the limit listed, one past it refused with its own
 /// cause (technique: boundary values; oracle: [`Limits::entries`]).
 #[test]
@@ -211,7 +211,7 @@ fn the_folders_names_make_are_bounded_by_the_limit_of_entries() {
     }
 }
 
-/// Requirement: an entry at the deepest a name may lie is listed, each of
+/// An entry at the deepest a name may lie is listed, each of
 /// its folders placed once and holding its size (technique: boundary
 /// values; oracle: [`Limits::depth`] and the folders' definition).
 #[test]
@@ -246,7 +246,7 @@ fn an_entry_at_the_deepest_depth_is_placed_and_summed() {
     assert_eq!(listing.total_size(), 9);
 }
 
-/// Requirement: a cancelled control ends the listing and the finding of a
+/// A cancelled control ends the listing and the finding of a
 /// selection at their first check, and nothing half-built is handed back:
 /// the error is all there is (technique: state transition; oracle:
 /// [`Control::cancel`]'s documentation).

@@ -586,7 +586,7 @@ mod tests {
 
     #[test]
     fn every_command_is_read_as_it_was_written() {
-        // Requirement: one closed set on the codec (roadmap M22.37).
+        // One closed set on the codec (roadmap M22.37).
         // Technique: round trip. Oracle: the command written.
         let Command::Start {
             guid,
@@ -666,7 +666,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: the broker's reports are read as written, descriptor
+    /// The broker's reports are read as written, descriptor
     /// and all (roadmap M22.37). Technique: partition, each member.
     /// Oracle: the writer's own message.
     #[test]
@@ -706,7 +706,7 @@ mod tests {
 
     #[test]
     fn a_message_of_no_part_of_the_set_is_refused_by_its_reader() {
-        // Requirement: anything but the set is refused (one closed set).
+        // Anything but the set is refused (one closed set).
         // Technique: partition over what a message may be. Oracle: the
         // set's table in the module's documentation.
         for foreign in [
@@ -782,7 +782,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a command of the set whose arguments are of another
+    /// A command of the set whose arguments are of another
     /// shape is refused, part by part (one closed set). Technique:
     /// partition, each part of `POLICY` and of a unit made wrong once.
     /// Oracle: the signatures in the module's documentation.
@@ -877,7 +877,7 @@ mod tests {
         }
     }
 
-    /// Requirement: every refusal says its cause (§5d rule 22). Technique:
+    /// Every refusal says its cause (§5d rule 22). Technique:
     /// partition, one of each variant. Oracle: the text.
     #[test]
     fn every_refusal_says_why() {
@@ -900,7 +900,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a policy carries the options' policy whole, and leaves
+    /// A policy carries the options' policy whole, and leaves
     /// the instance alone. Technique: round trip. Oracle: the options.
     #[test]
     fn a_policy_is_the_options_it_was_taken_from_and_held_to() {

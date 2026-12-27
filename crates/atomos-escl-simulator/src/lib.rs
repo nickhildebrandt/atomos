@@ -1349,7 +1349,7 @@ mod tests {
 
     #[test]
     fn a_moved_scanner_keeps_its_key_and_its_jobs_and_answers_at_its_new_address_alone() {
-        // Requirement: a scanner moved is the device that took another
+        // A scanner moved is the device that took another
         // lease -- its key, its jobs and what it heard kept, and its old
         // address no more its own (decision 0224, roadmap M22.96).
         // Technique: state transition -- served at one address, moved to
@@ -1424,7 +1424,7 @@ mod tests {
 
     #[test]
     fn an_address_of_no_card_of_the_machine_s_is_no_place_for_a_scanner() {
-        // Requirement: a scanner that cannot listen where it is told is
+        // A scanner that cannot listen where it is told is
         // not stood up, and one that cannot move stays where it was,
         // answering there (decision 0224). Technique: fault injection --
         // an address no card holds, to start at and to move to. Oracle:
@@ -1459,7 +1459,7 @@ mod tests {
 
     #[test]
     fn a_name_no_certificate_can_hold_stands_up_no_scanner() {
-        // Requirement: a scanner over TLS is stood up, or given another
+        // A scanner over TLS is stood up, or given another
         // key, only under a certificate for its name, and otherwise says
         // why (decision 0224). Technique: boundary -- a name one
         // character past what a certificate's common name holds. Oracle:
@@ -1480,7 +1480,7 @@ mod tests {
 
     #[test]
     fn a_log_waits_for_the_requests_beyond_those_read_and_ends_with_the_scanner() {
-        // Requirement: whoever logs what a scanner hears is told each
+        // Whoever logs what a scanner hears is told each
         // request as it is heard, waiting for the scanner's word alone,
         // and its wait ends with the scanner (the test daemon's log of
         // each scanner, roadmap M22.96). Technique: state transition --
@@ -1525,7 +1525,7 @@ mod tests {
 
     #[test]
     fn a_cancel_held_is_answered_once_the_test_lets_it_go() {
-        // Requirement: a scanner slow to say it stopped a job is
+        // A scanner slow to say it stopped a job is
         // simulated -- the cancel heard, counted and done at once, its
         // answer held for the test's word (decision 0224, amended
         // 2026-12-23: another scan is Busy meanwhile). Technique: state
@@ -1574,7 +1574,7 @@ mod tests {
 
     #[test]
     fn a_scanner_waits_as_long_as_a_test_waits_for_an_answer() {
-        // Requirement: nothing a test still waits for is ended under it by
+        // Nothing a test still waits for is ended under it by
         // the scanner's own bound (the simulator's patience). Technique:
         // partition, the one value. Oracle: atomos-testkit's
         // `Timeout::Answer`, the harness's category of a test's wait.
@@ -1586,7 +1586,7 @@ mod tests {
 
     #[test]
     fn over_ipp_over_usb_its_escl_is_the_device_s_own_server() {
-        // Requirement: a scanner on IPP over USB is named as IPP over USB
+        // A scanner on IPP over USB is named as IPP over USB
         // names the device's own server, and is at no address (roadmap
         // M22.95). Technique: partition -- the carrier with no address.
         // Oracle: IPP over USB's `localhost`, with no port.

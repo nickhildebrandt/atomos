@@ -1525,6 +1525,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use proptest::strategy::Strategy as _;
 
+    /// Verifies: C-DEBIAN-3.
     #[test]
     fn dpkg_s_filters_leave_out_what_they_exclude_and_nothing_else() {
         for (path, out) in [

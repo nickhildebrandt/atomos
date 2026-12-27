@@ -562,7 +562,7 @@ fn short() -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-// Requirement: a unit's credential goes to that unit's process alone,
+// A unit's credential goes to that unit's process alone,
 // named by the kernel, never by a number another process may hold by then
 // (Q-128, rulebook R22.35, decision 0216 amended 2026-12-22). Technique:
 // breaker -- the process that asked as systemd for ssh.service hands its
@@ -612,7 +612,7 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
     );
 }
 
-// Requirement: what a unit hands over is kept for that unit alone, named
+// What a unit hands over is kept for that unit alone, named
 // by the kernel (Q-016, Q-128, R22.35). Technique: breaker -- the process
 // that connected hands its connection over and ends, its number placed in
 // the unit the table lets keep; oracle: the keyring refuses and says the
@@ -1286,7 +1286,7 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     answered.join().expect("answered");
 }
 
-// Requirement: the early key goes to the unit that loads it alone, named by
+// The early key goes to the unit that loads it alone, named by
 // the kernel (Q-399, R22.35). Technique: breaker -- the process that asked
 // as systemd for that unit hands its connection over and ends, its number
 // placed in the unit; oracle: the connection is given nothing, and the key

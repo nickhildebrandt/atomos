@@ -65,6 +65,7 @@ fn the_consent_is_true_or_false_and_nothing_else() {
     );
 }
 
+/// Verifies: C-MINIMAL-5.
 #[test]
 fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() {
     let config = on("proprietary: true\n", "target: installation\n");
@@ -104,6 +105,7 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
     );
 }
 
+/// Verifies: C-MINIMAL-5.
 #[test]
 fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consents_to() {
     let config = on("proprietary: true\n", "target: vm\n");

@@ -634,6 +634,8 @@ fn documentation_wrapped() {
 
 /// The program, as a person starts it: `--version` and `--help` answer
 /// without a display; without its schema it says so and fails.
+///
+/// Verifies: R13.3.
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-files");
     let run = |arguments: &[&str], schemas: Option<&Path>| {
@@ -669,6 +671,8 @@ fn command_line() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let directory = scratch("schemas-");
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")

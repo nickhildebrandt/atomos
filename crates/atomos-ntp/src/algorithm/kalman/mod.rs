@@ -801,7 +801,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_source_judged_by_an_unset_clock_counts_only_for_a_time_inside_its_window() {
-        // Requirement: decision 0207 -- a certificate judged while the clock
+        // Decision 0207 -- a certificate judged while the clock
         // is not set was judged at a moment that may not be the time: valid
         // at the image's date, it may have ended since, its retired key in
         // other hands. Its source counts only for a time it gives inside
@@ -1109,7 +1109,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_clock_not_set_is_stepped_by_the_whole_of_any_offset_past_its_uncertainty() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // Decision 0207, amended 2026-12-24 -- the clock is
         // first reported synchronised only once it is right to within the
         // estimate's uncertainty: an offset under a second is stepped too,
         // whole, before the clock is set. Technique: boundary values about

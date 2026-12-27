@@ -300,7 +300,7 @@ mod tests {
         assert!(!at.groups.exists());
     }
 
-    // Requirement: a test stands a process in a group as the kernel says it
+    // A test stands a process in a group as the kernel says it
     // (cgroups(7), "/proc/pid/cgroup"). Technique: one write and one
     // rewrite; oracle: the file the kernel's format names.
     #[test]
@@ -339,7 +339,7 @@ mod tests {
         hand_over_where_asked(HANDING);
     }
 
-    // Requirement: a test holds a connection whose connecting process ended
+    // A test holds a connection whose connecting process ended
     // and was waited for (the pid reuse case, R22.35). Technique: one run
     // handing over, named and unnamed; oracle: the kernel's credentials of
     // the connection (SO_PEERCRED) name the run's number, and the abstract

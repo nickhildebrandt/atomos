@@ -263,7 +263,7 @@ pub fn files() -> [Vec<String>; 3] {
 mod tests {
     use super::{RECIPES, Refused, named};
 
-    /// Requirement: a recipe is named as its file is, or the line is
+    /// A recipe is named as its file is, or the line is
     /// refused. Technique: error guessing -- a recipe read under another
     /// file's name. Oracle: the refusal names both.
     #[test]
@@ -280,7 +280,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the line is read whole through the one reader, and a
+    /// The line is read whole through the one reader, and a
     /// recipe it refuses stops it, named by its file and the field (QA's
     /// ask; the recipes' test of the line reads the repository's recipes
     /// so in every run of the crate's tests). Technique: error guessing -- the

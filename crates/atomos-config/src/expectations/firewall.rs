@@ -943,9 +943,11 @@ fn answering(config: &Config) -> Vec<Expectation> {
 /// when it fails to load: NetworkManager requires the firewall's unit and
 /// starts after it, as systemd reads the two (measurement 0043).
 ///
-/// Verifies: STD-SEC-77 (the firewall's half: nothing on the machine is
+/// Verifies: STD-SEC-77.
+///
+/// The firewall's half: nothing on the machine is
 /// reached before its ruleset is loaded -- every service waits for the
-/// network, not each for the ruleset), class P.
+/// network, not each for the ruleset, class P.
 fn before_the_network() -> Expectation {
     Expectation {
         // The firewall module's ordering of the network after the ruleset,

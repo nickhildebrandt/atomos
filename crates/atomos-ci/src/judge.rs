@@ -579,6 +579,7 @@ mod tests {
         assert_eq!(verdict.words, "1 runs before, too few to judge by");
     }
 
+    /// Verifies: C-TEST-72.
     #[test]
     fn a_run_is_held_to_its_level_failed_only_far_and_a_minute_over_it() {
         let runs: Vec<(f64, &str)> = [100.0, 101.0, 99.0, 100.0, 102.0, 98.0]
@@ -664,7 +665,7 @@ mod tests {
 
     #[test]
     fn a_test_judged_slower_is_said_with_the_phase_that_grew_the_most() {
-        // Requirement: roadmap M0.268, the judge names beside a test it
+        // Roadmap M0.268, the judge names beside a test it
         // calls slow the phase that grew. Technique: metamorphic -- one run
         // of a test whose phases held their levels, the next with one phase
         // made slower: that phase is named, whichever phase is longest.
@@ -918,7 +919,7 @@ mod tests {
         );
     }
 
-    // Requirement: a stage's time is judged on what its jobs spent of the
+    // A stage's time is judged on what its jobs spent of the
     // processor, never on the clock, which a loaded machine stretches
     // (CONTRIBUTING §5d rule 45; decision 0279 section 4, the cpu gate on
     // the judge's moving level). Technique: metamorphic -- the same runs'
@@ -927,6 +928,7 @@ mod tests {
     // by load changes no verdict on the processor. And partition: a row of
     // the clock's alone is no run of the processor's. Oracle: the judge's
     // rule, as the module states it.
+    /// Verifies: C-PIPELINE-9.
     #[test]
     fn a_time_is_judged_on_the_processor_and_a_loaded_clock_changes_nothing() {
         let measured = |when: u64, wall: f64, processor: f64| super::Row {

@@ -596,7 +596,9 @@ mod tests {
 
     use super::{joined, stored};
 
-    /// Verifies: REQ-FILE-1, REQ-FILE-3 for the stopwatches' file.
+    /// Verifies: REQ-FILE-1, REQ-FILE-3.
+    ///
+    /// For the stopwatches' file.
     /// Technique: equivalence partitioning -- the file made, replaced, its
     /// directory's place taken by a file, a file without a path. Oracle:
     /// specification -- made with its directory and replaced whole, the

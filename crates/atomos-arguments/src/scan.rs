@@ -557,7 +557,7 @@ mod tests {
         Item::Operand(OsString::from(word))
     }
 
-    /// Verifies: REQ-ARG-1. Technique: partition. Oracle: specification
+    /// Verifies: REQ-ARG-1, C-COMMAND-5. Technique: partition. Oracle: specification
     /// (getopt(3): letters, clusters and their arguments).
     #[test]
     fn letters_cluster_and_take_their_arguments_as_getopt_reads_them() {

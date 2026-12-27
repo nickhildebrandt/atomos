@@ -1108,6 +1108,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
 mod tests {
     use super::{CATALOGUE, Category, Kind, entry};
 
+    /// Verifies: S-ACK-1.
     #[test]
     fn every_identifier_is_one_entry_s_and_written_as_a_page_is_named() {
         for (index, one) in CATALOGUE.iter().enumerate() {
@@ -1291,6 +1292,7 @@ mod tests {
         );
     }
 
+    /// Verifies: S-ACK-1, S-ACK-2.
     #[test]
     fn information_is_said_as_a_note_and_nothing_else_is() {
         use super::{NOT_KEPT, PACKAGE_UNIT_DISABLED, Warning};

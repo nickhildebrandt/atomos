@@ -307,7 +307,7 @@ mod tests {
         Index::new(word("base"), version, 2_000_000_000, recipes).expect("an index")
     }
 
-    /// Requirement: an index holds a recipe at least, and its text is one
+    /// An index holds a recipe at least, and its text is one
     /// form. Technique: example from the format, read back. Oracle: the
     /// module's grammar.
     #[test]
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(Index::new(word("base"), 1, 1, BTreeMap::new()), None);
     }
 
-    /// Requirement: an index is read in its one form alone. Technique:
+    /// An index is read in its one form alone. Technique:
     /// error guessing, one fault per text. Oracle: the refusal names what
     /// the line should be.
     #[test]
@@ -393,14 +393,14 @@ mod tests {
         );
     }
 
-    /// Requirement: the index's date is the newest release it holds.
+    /// The index's date is the newest release it holds.
     /// Technique: example. Oracle: the definition of [`Index::date`].
     #[test]
     fn the_date_is_the_newest_release_held() {
         assert_eq!(index(1, &[("a", "1", 9), ("b", "1", 4)]).date(), 9);
     }
 
-    /// Requirement: Q-372's warning on the base line -- a pinned index is
+    /// Q-372's warning on the base line -- a pinned index is
     /// behind the same line's newer one, naming each recipe that differs.
     /// Technique: state-based, over the four kinds of change. Oracle: set
     /// difference of the two indexes' versions.

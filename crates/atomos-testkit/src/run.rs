@@ -1325,7 +1325,7 @@ mod tests {
 
     #[test]
     fn no_state_is_a_directory_nothing_can_be_made_in() {
-        // Requirement: a program the testkit starts without a state
+        // A program the testkit starts without a state
         // directory of its test's is refused every write of state, by root
         // too (roadmap M0.144). Technique: the boundary of the path's
         // first component, a character device. Oracle: the kernel's
@@ -1370,7 +1370,7 @@ mod tests {
 
     #[test]
     fn a_program_the_testkit_starts_keeps_no_state_of_its_test_s_environment() {
-        // Requirement: no program a test starts reads or writes the state
+        // No program a test starts reads or writes the state
         // of the person or the gate running the tests; a test names the
         // state directory its program keeps state in, and a test the
         // testkit started passes the one it was given on (CONTRIBUTING §7,
@@ -1475,7 +1475,7 @@ mod tests {
     #[ignore = "an oracle: needs the pinned sh and sleep, and unshare, and the mechanism stage runs it"]
     fn a_program_of_the_pinned_environment_is_given_its_buses_and_a_kept_one_ends_with_its_keeper()
     {
-        // Verifies: decision 0077 -- the environment's program started as
+        // Decision 0077 -- the environment's program started as
         // every program a test starts, and a daemon a test keeps ended when
         // its keeper drops it, through the two user namespaces it runs in.
         // Technique: equivalence with the machine's own start (the buses),
@@ -1512,7 +1512,7 @@ mod tests {
 
     #[test]
     fn a_program_the_environment_cannot_hold_is_refused_never_started_from_the_machine() {
-        // Verifies: decision 0077 -- what the environment does not hold is
+        // Decision 0077 -- what the environment does not hold is
         // never asked of the machine in its place, by any of the ways a
         // test starts one; laid out or not where the tests run, the start
         // is refused, saying how the environment is had. Technique: error

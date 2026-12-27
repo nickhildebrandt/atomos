@@ -717,7 +717,7 @@ fn from_the_cache(work: &Path) {
 const RELEASE_FILE: &str = "dists/trixie/InRelease";
 
 fn fresh_from_the_cache(work: &Path) {
-    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // Q-307 -- `--fresh` runs every step again and nothing
     // more; verified downloads come from the one cache. Technique: state
     // transition, an empty cache, then warm, then a fresh build on it.
     // Oracle: the owner's answer -- every step ran, no download was
@@ -777,7 +777,7 @@ fn fresh_from_the_cache(work: &Path) {
 }
 
 fn damaged_in_the_cache(work: &Path) {
-    // Requirement: Q-307 -- each download checked against its signed
+    // Q-307 -- each download checked against its signed
     // checksum on every read, a broken one thrown away and fetched again.
     // Technique: fault injection -- a byte changed in the kept package the
     // step installs, in each kept index and in the rescue shell's kept

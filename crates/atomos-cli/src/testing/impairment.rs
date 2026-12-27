@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn the_profiles_are_their_sources_bounds() {
-        // Requirement: M3.175, each profile a published bound. Technique:
+        // M3.175, each profile a published bound. Technique:
         // known-answer test; oracle: ITU-T Y.1541 Table 1 class 0 and 3GPP
         // TS 23.203 Table 6.1.7 QCI 1.
         // Y.1541 class 0: a mean of 100 ms, a variation of 50 ms.
@@ -571,7 +571,7 @@ mod tests {
 
     #[test]
     fn a_line_s_course_goes_on_a_spread_later_and_a_lossy_line_passes_the_rest_at_once() {
-        // Requirement: M3.175 -- the delay a course drawn afresh every
+        // M3.175 -- the delay a course drawn afresh every
         // spread, never falling faster than time passes, and a lossy link
         // passing each frame it does not lose as it comes. Technique:
         // example-based test at fixed moments (the property tests take the
@@ -620,7 +620,7 @@ mod tests {
 
     #[test]
     fn conditions_count_what_a_degraded_link_did_and_nothing_while_clear() {
-        // Requirement: the summary says what the links did while degraded,
+        // The summary says what the links did while degraded,
         // counted afresh for each disturbance. Technique: state transition
         // test (clear, delayed, cleared, lossy); oracle: the frames handed.
         let conditions = Conditions::default();
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn what_a_degraded_link_did_is_said_with_its_counts() {
-        // Requirement: the summary's row of each degraded link. Technique:
+        // The summary's row of each degraded link. Technique:
         // example-based test, with a link nothing crossed as the boundary;
         // oracle: the counts given.
         let counted = Counted {
@@ -693,7 +693,7 @@ mod tests {
 
     #[test]
     fn an_operator_s_test_whose_bound_the_link_rules_out_is_beyond_it() {
-        // Requirement: M3.175 -- a claim that cannot hold on a degraded link
+        // M3.175 -- a claim that cannot hold on a degraded link
         // by its nature is said, never failed, derived from its kind and the
         // profile. Technique: decision table over the kinds, their bounds
         // around the profiles' and an operator's test against atomos's own;

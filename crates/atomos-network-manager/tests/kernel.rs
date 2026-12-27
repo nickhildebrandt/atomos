@@ -1188,7 +1188,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
 
 #[test]
 fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
-    // Requirement: what a profile learnt outlives a restart, and a restart
+    // What a profile learnt outlives a restart, and a restart
     // changes nothing (research section 4.12) -- in the kernel and in the
     // profiles' directory. State transition: started, restarted from what
     // the first kept; the oracle is the directory's bytes and the kernel's

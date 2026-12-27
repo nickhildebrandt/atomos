@@ -695,7 +695,7 @@ mod tests {
         atomos_testkit::peers::hand_over_where_asked(HANDING);
     }
 
-    // Requirement: a connection is counted and answered for the user that
+    // A connection is counted and answered for the user that
     // made it, as the kernel named it when it connected (decision 0206,
     // decision 0216 amended 2026-12-22), never by whichever process holds
     // its number now. Technique: a connection whose process ended and was

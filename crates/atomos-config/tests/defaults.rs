@@ -156,6 +156,7 @@ fn file_of(path: &Path) -> &'static str {
     }
 }
 
+/// Verifies: S-CLASS-7.
 #[test]
 fn no_example_writes_a_default() {
     let defaults = defaults();
@@ -351,6 +352,7 @@ fn of_the_project(out: &mut Defaults) {
     );
 }
 
+/// Verifies: S-CLASS-7.
 #[test]
 fn the_table_s_defaults_are_the_schema_s() {
     let table = defaults();

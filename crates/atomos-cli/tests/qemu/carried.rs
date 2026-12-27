@@ -51,7 +51,7 @@ fn kept_in(directory: &Path) -> BTreeSet<PathBuf> {
     kept
 }
 
-/// Verifies: REQ-BUILD-1, REQ-BUILD-3. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-BUILD-1, REQ-BUILD-3, C-BUILD-1. Technique: scenario. Oracle: specification.
 #[test]
 fn two_machines_of_one_project_carry_one_build_of_everything_they_share() {
     // A site's backup hub and a file server it pulls: two machines of one

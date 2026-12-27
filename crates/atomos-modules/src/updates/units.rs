@@ -841,7 +841,7 @@ mod tests {
         assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
     }
 
-    /// Requirement: §12b -- a process of root's that reaches systemd's
+    /// §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
     /// root's may open a socket only where it answers or asks over one; none
     /// of the updater's does inside its sandbox (systemd starts the machine
@@ -889,7 +889,7 @@ mod tests {
 
     /// Each slot's writer of a push, against the other's.
     ///
-    /// Requirement: decision 0098 -- a push into a slot is written by a writer
+    /// Decision 0098 -- a push into a slot is written by a writer
     /// of that slot's own, started for a connection its socket accepts, the
     /// receiver's account's alone and one at a time; it reads the push and
     /// answers over it, reaches its own slot's two partitions and nothing else,
@@ -984,7 +984,7 @@ mod tests {
 
     /// The receiver.
     ///
-    /// Requirement: decision 0098 and the review of 2026-12-16, L4 -- a
+    /// Decision 0098 and the review of 2026-12-16, L4 -- a
     /// connection on the receiver's port starts an instance of its own, as an
     /// account with no capability, in a network namespace with no interface but
     /// the loopback, a PID namespace of its own, of /run its sockets alone,
@@ -1049,7 +1049,7 @@ mod tests {
 
     /// The reboot and the reporter.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the machine is started again
+    /// Decisions 0067 and 0098 -- the machine is started again
     /// after a write, or a fallback, alone: by a unit that runs nothing and
     /// is started on the reason the unit that decided left, which a writer
     /// that refused and a version not on trial leave none of; the reporter
@@ -1125,7 +1125,7 @@ mod tests {
 
     /// The slots' udev rules.
     ///
-    /// Requirement: decision 0067 -- the slots' partitions are linked by where
+    /// Decision 0067 -- the slots' partitions are linked by where
     /// they lie, udev asking the program of the partitions of a root's and a
     /// root verity's type alone, under the names the writer is allowed by.
     /// Technique: specification-based check of the two rules that decide.
@@ -1152,7 +1152,7 @@ mod tests {
 
     /// Every wait for the clock.
     ///
-    /// Requirement: decisions 0078, 0098 and 0207, and the finding of
+    /// Decisions 0078, 0098 and 0207, and the finding of
     /// 2026-12-23 (`ingress:privilege_unheld`: the raise's wait held every
     /// capability, run with `+`) -- whether the clock is set is asked by
     /// the time service's own command, `atomos-time wait`, typed, inside the
@@ -1212,7 +1212,7 @@ mod tests {
 
     /// What the writer waits for, and how it is held.
     ///
-    /// Requirement: decisions 0078 and 0098 -- the writer starts after the
+    /// Decisions 0078 and 0098 -- the writer starts after the
     /// minimum is read and raised, whose units wait for the clock at a boot,
     /// wanting the hardware and the velocity brake's clock without requiring
     /// them, never held back by a unit failed since the version was marked
@@ -1261,7 +1261,7 @@ mod tests {
 
     /// The fallback and its deadline.
     ///
-    /// Requirement: decision 0067 -- a version on trial whose boot did not
+    /// Decision 0067 -- a version on trial whose boot did not
     /// complete within the trial window is started again, and nothing else is;
     /// the window counted from when the vault is open, the boot not held back
     /// for it; what decides runs confined; a unit that would stop the machine
@@ -1351,7 +1351,7 @@ mod tests {
     /// The names `atomos-init`, `atomos-trial-generator`, the
     /// configuration's claims and the units share.
     ///
-    /// Requirement: decisions 0067 and 0098 -- `atomos-trial-generator`
+    /// Decisions 0067 and 0098 -- `atomos-trial-generator`
     /// lays the drop-ins where the build carries them, over the units where
     /// the build writes them; each socket starts the template the
     /// configuration names beside it. Technique: equality of each name to the
@@ -1418,7 +1418,7 @@ mod tests {
 
     /// The units that ask the clock, read by systemd.
     ///
-    /// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise and
+    /// Decisions 0078 and 0098 -- the minimum's read, its raise and
     /// the velocity brake's clock are loaded whole, whether something can set the
     /// clock or not: a line systemd cannot read once left the raise a unit it
     /// would not load, and so no raise at all. Technique: equivalence
@@ -1455,7 +1455,7 @@ mod tests {
     /// The units that decide whether the machine starts again, and the one
     /// that does, read by systemd.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the reboot, which runs no
+    /// Decisions 0067 and 0098 -- the reboot, which runs no
     /// command, the fallback and a writer, which leave its reason, are loaded
     /// whole: a oneshot with no command but `SuccessAction=` is one systemd
     /// takes. Technique: every unit of the restart, and a mutant -- a
@@ -1489,7 +1489,7 @@ mod tests {
 
     /// The drop-in laid over emergency and rescue mode, read by systemd.
     ///
-    /// Requirement: decision 0067 -- a version on trial in emergency or rescue
+    /// Decision 0067 -- a version on trial in emergency or rescue
     /// mode starts the machine again within the trial window; laid as
     /// `atomos-trial-generator` lays it over the units Debian's systemd
     /// ships, every word of it read. Technique: the drop-in laid over both units, and a mutant
@@ -1542,7 +1542,7 @@ mod tests {
 
     /// The minimum's read, a check of the boot's assessment.
     ///
-    /// Requirement: decision 0078 -- the read of the minimum is a check
+    /// Decision 0078 -- the read of the minimum is a check
     /// `boot-complete.target` requires and is ordered after, whose failure for
     /// good starts the fallback at once; the raise, after the target, is none;
     /// and a machine nobody signs versions for has no units of the updater's,
@@ -1600,7 +1600,7 @@ mod tests {
 
     /// The velocity brake's clocks.
     ///
-    /// Requirement: decision 0097 -- the writer reaches no TPM, so the boot and
+    /// Decision 0097 -- the writer reaches no TPM, so the boot and
     /// the TPM's clock are read by a oneshot the writer wants, started again
     /// before each pass, into a directory shown the writer read-only; its
     /// second command, which may fail alone, keeps the ledger's anchor as the
@@ -1693,7 +1693,7 @@ mod tests {
 
     /// The record of the last version marked good.
     ///
-    /// Requirement: decision 0094 -- left by the program, written into the TPM
+    /// Decision 0094 -- left by the program, written into the TPM
     /// before the counter is raised, and nothing kept in `/var`, which is
     /// memory; five minutes each for the record, the clock and the counter.
     /// Technique: the raise's commands compared, in order, with the ones
@@ -1727,7 +1727,7 @@ mod tests {
 
     /// The minimum's two units.
     ///
-    /// Requirement: decision 0078 -- the counter read through tpm2-tools before
+    /// Decision 0078 -- the counter read through tpm2-tools before
     /// `boot-complete.target`, after the TPM's device, a minute of tries under
     /// a deadline, the clock waited for two minutes inside the sandbox between
     /// the read and the program, a wait that may end unset without failing the
@@ -1817,7 +1817,7 @@ mod tests {
 
     /// What the writer and the reporter judge by.
     ///
-    /// Requirement: decision 0078 (as amended 2026-12-23) -- the writer
+    /// Decision 0078 (as amended 2026-12-23) -- the writer
     /// judges by what the minimum's units read, after them, shown it
     /// read-only, and never reaches the TPM; the report says the same, after
     /// the read. Of `/run` each is shown exactly what it reads there: the
@@ -1863,7 +1863,7 @@ mod tests {
 
     /// A machine updated by stick alone.
     ///
-    /// Requirement: decision 0098 -- `updates.reachable_from: []` keeps the
+    /// Decision 0098 -- `updates.reachable_from: []` keeps the
     /// minimum read and raised, the fallback, its deadline and the reboot it
     /// starts, and the hardware's record, and writes no socket, writer, clock
     /// or report. Technique: boundary value -- the empty list -- against the
@@ -1892,7 +1892,7 @@ mod tests {
 
     /// The counter the claims read.
     ///
-    /// Requirement: decision 0078 -- the claims of the configuration, which
+    /// Decision 0078 -- the claims of the configuration, which
     /// cannot reach `atomos-image`, read the TPM's index and epoch the units
     /// keep, and the files the minimum's read leaves where it leaves them.
     /// Technique: equality of each claimed constant to the counter's. Oracle:
@@ -1916,7 +1916,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decisions 0098 and 0207 -- the claims of the configuration,
+    /// Decisions 0098 and 0207 -- the claims of the configuration,
     /// which cannot reach `atomos-time`, tell a clock not set from a reading
     /// refused by the status its wait ends with. Technique: equality of the
     /// claimed status to the program's. Oracle: `atomos_time::waiting`, the
@@ -1931,7 +1931,7 @@ mod tests {
 
     /// The hardware's record.
     ///
-    /// Requirement: decision 0099 and the review of 2026-12-17, H4 -- the
+    /// Decision 0099 and the review of 2026-12-17, H4 -- the
     /// hardware is read by a unit of its own, in the machine's network
     /// namespace with no IP and the whole baseline kept, `ProcSubset=pid` among
     /// it, on every machine, pushed to or not, never held back by systemd's
@@ -1984,7 +1984,7 @@ mod tests {
 
     /// A machine whose clock nothing can set.
     ///
-    /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
+    /// Decisions 0078 and 0098 -- nothing the machine reaches can
     /// set its clock: the minimum's read and the raise ask the kernel once,
     /// where a machine whose clock something can set waits; every other file
     /// is the same, its patience the one difference. Technique: differential
@@ -2059,7 +2059,7 @@ mod tests {
                 .all(|(word, named)| named.starts_with('<') || word == named)
     }
 
-    /// Requirement: decisions 0067, 0078, 0097, 0098 and 0099 -- every way
+    /// Decisions 0067, 0078, 0097, 0098 and 0099 -- every way
     /// `atomos-update` is started is a mode it has, and every mode it has is
     /// started by a unit or a rule the step writes, or is a person's: no
     /// mode is left that nothing starts, and no unit starts one the program
@@ -2138,7 +2138,7 @@ mod tests {
 
     /// Every unit the updater's units pull in.
     ///
-    /// Requirement: decision 0098 -- a unit required that the image does not
+    /// Decision 0098 -- a unit required that the image does not
     /// carry fails every start of the unit that requires it, as
     /// `systemd-time-wait-sync` did, which ships in the timesyncd no atomos
     /// image carries; ordering alone needs none. Technique: closure

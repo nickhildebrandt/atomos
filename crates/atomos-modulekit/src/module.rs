@@ -483,7 +483,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a module's name is kebab-case, as YAML writes it
+    /// A module's name is kebab-case, as YAML writes it
     /// (the trait's `id`). Technique: partition and
     /// boundary -- the empty name, one letter, a digit or a hyphen first, a
     /// hyphen last or doubled, a capital, an underscore. Oracle: the
@@ -515,7 +515,7 @@ mod tests {
         let _ = ModuleId::new("Not_Kebab");
     }
 
-    /// Requirement: an identity says its name, and only its name, wherever
+    /// An identity says its name, and only its name, wherever
     /// it is shown. Technique: example, one identity through both formats.
     /// Oracle: the name it was made from.
     #[test]
@@ -527,7 +527,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: kebab-case as the grammar says it. Technique:
+        /// Kebab-case as the grammar says it. Technique:
         /// property over generated words. Oracle: the regular grammar,
         /// built independently from words and hyphens.
         #[test]

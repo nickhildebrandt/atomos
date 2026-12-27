@@ -1,0 +1,606 @@
+# The rules no check holds yet, each with why review holds it (decision
+# 0279, section 1: "only what no check can say is written in the registry:
+# a standard's rules, a rule's review reason"). A row names one rule, or a
+# run of one book's rules, `<first>..<last>`, in the book's order. A rule a
+# check holds in part keeps a row whose reason opens `in part: `, what
+# review holds beside the check. The registry's contract (C-RULES-2) fails
+# a rule no check holds and no row explains, a row of a rule a check holds
+# that is no review in part, and a review in part of a rule no check holds;
+# C-RULES-3 fails a change that holds more rules by review than its base
+# does, so the list only shrinks. `until <row>` names the roadmap row that
+# builds the check.
+# kind: data
+# columns:	rule	why
+C-RULES-4	a contributor's conduct towards a rule is the prose of a review; no oracle
+C-TOOLCHAIN-2	no rule reads the members' edition
+C-TOOLCHAIN-4	a commit's scope is the prose of a review
+C-MACHINE-1	no check reads the tree for host names or machine sizes
+C-MACHINE-3	a gate host's setup (ci/host-setup.sh) makes it; no check reads a gate host
+C-BINDING-1	until M0.224
+C-LINKING-4	until M24.18
+C-SANDBOX-1	until M15.105; today the compile_fail doc tests of atomos_modulekit::sandbox::Grant hold it, which the trace does not read
+C-DEPS-3	judgement of a dependency's maintenance and use; no oracle
+C-DEPS-4	judgement of design; no oracle
+C-CRYPTO-4	judgement of design; no oracle
+C-CRYPTO-6	judgement of design; no oracle
+C-CRYPTO-8	until M4.14
+C-CRYPTO-10	judgement of design; no oracle
+C-CRATES-4	judgement of design; no oracle
+C-VAULT-1	each service's access to the vault is read by review; no check holds it
+C-OPTIMISATION-1	a setting's measurement is the prose of a review
+C-BUILD-2	until M15.111
+C-MODULES-3	judgement of design; no oracle
+C-ARCHITECTURE-2	judgement of design; no oracle
+C-ARCHITECTURE-3	judgement of design; no oracle
+C-ARCHITECTURE-4	judgement of design; no oracle
+C-ARCHITECTURE-5	until M15.49
+C-MODULES-7	judgement of design; no oracle
+C-HYGIENE-2	judgement of design; no oracle
+C-CODE-45	judgement of design; no oracle
+C-CRATES-8	no check on this base refuses a src/bin/ or a crate README (the enforcement paragraph names one that is not found); main by its tree is M3.85
+C-RUSTDOC-3	until M0.224
+C-DATA-2	until M0.224
+C-TESTCODE-10	judgement of a test's design; no oracle
+C-TESTCODE-11	which fixture is generated is beyond a reading of the tree
+C-TESTCODE-13	the gate's own namespace fails a test that reaches past the machine; the target's form is review's
+C-BUDGET-1	whether a bound in a test is a budget is beyond a reading of the source
+C-BUDGET-2	judgement of a test's design; no oracle
+C-TESTCODE-18	until M0.224
+C-ADOPTED-3	held by every check of this document and by review (decision 0279 section 7)
+C-ADOPTED-4	judgement of design; no oracle
+C-ADOPTED-5	judgement of design; no oracle
+C-ADOPTED-6	until M3.88
+C-ADOPTED-7	until 06-waylandspec (wlcs) and 01-wlbackend (libwayland's tests); no roadmap row named
+C-ADOPTED-8	until M3.88
+C-ERROR-10	the prose of a review: what a message must name is beyond a reading of the source
+C-ERROR-11	validation tests assert the rendered place where they exist; that every layer keeps it is review's
+C-ERROR-12	judgement of design; no oracle
+C-ERROR-13	whether a message quotes surrounding text is beyond a reading of the source
+C-ERROR-14	whether a message depends on the profile is beyond a reading of the source
+C-SILENCE-1	the contract stage fails a skip under --strict; the rest is the habit of review
+C-SILENCE-2	a construction (atomos_config::decisions, the one function both commands print from); a derivation made elsewhere is beyond a reading
+C-WARNINGS-2	the four kinds are atomos-catalogue's enumeration; the test holds their labels, the absence of a tier is the type's
+C-OUTPUT-5	the prose of a review: a step's wording is beyond a reading of the source
+C-COMMAND-4	a CLI rule without a check binds review through the standard's checklist
+C-TEST-45	the landing is QA's (qa-land.sh), outside the repository's checks
+C-TEST-46	whether a test's oracle is independent of the code is review's (7a rule 16)
+C-TEST-47	which module exposes what is beyond a reading of the source; the effect stage runs the L3 and L4 tests
+C-ORACLE-1	whether a file is in another's grammar, and asked, is beyond a reading of the source
+C-ORACLE-2	the skips' list and the mechanism stage's layout hold it in part; review holds the rest
+C-ORACLE-3	whether an oracle's daemon is started confined is beyond a reading of the source
+C-INSTALLER-1	the installer's acceptance test drives the confirmations; that every binding has one is review's
+C-TEST-48	whether a module's switches are combined pairwise is beyond a reading of the source
+C-TEST-49	until M0.131 (a technique a requirement demands, held by the trace)
+C-TEST-50	the catalogue's completeness is review's
+C-TEST-51	the prose of a review: which scenarios exist is beyond a reading of the source
+C-TEST-52	until M22.348, M22.349, M22.350 and M22.351 (and 01-pdfcorpus, 02-mediacorpus); a reader without its corpus is a debt row
+C-TEST-53	until M0.118 (the tests that still claim the real world through a user network)
+C-SIMULATOR-1	judgement of design; no oracle
+C-SIMULATOR-2	judgement of design; no oracle
+C-SIMULATOR-3	judgement of design; no oracle
+C-FUZZ-4	C-NAMES-2 holds that a read_* target calls a read; every read named by a target or a row waits for M3.89
+C-FUZZ-6	no check refuses another fuzzing tool
+C-PARSER-1	whether a reader recurses is beyond a reading of the source
+C-FUZZ-7	which crate keeps such state is beyond a reading of the source
+C-FUZZ-8	until 00-gptbound for the partition table and the ESP; until M0.224 for every target (M0.226 the PNG targets)
+C-SIMULATION-1	which logic is distributed is beyond a reading of the source
+C-FUZZ-9	judgement of design; no oracle
+C-COVERAGE-2	judgement of design; no oracle
+C-MUTATION-1	until M0.133 (the mutation thresholds); the router's runs are no gate
+C-TEST-55	whether a test reaches a bus of the machine's in its own process is review's (M0.103)
+C-TEST-56	until M0.248 (the older stand-ins moved)
+C-TEST-58	judgement of design; no oracle
+C-TEST-59	judgement of design; no oracle
+C-TEST-61	which places are kept is beyond a reading of the source
+C-TEST-64	until M0.137 and M0.142 (the judge of times)
+C-TEST-65	the prose of a review: which artefacts a build makes is beyond a reading of the source
+C-TEST-66	until M0.131 (a requirement in force that no test verifies)
+C-TEST-67	judgement of design; no oracle
+C-TEST-68	judgement of design; no oracle
+C-EXPECTATIONS-1	whether each expectation has its negative is beyond a reading of the source
+C-EXPECTATIONS-3	the reproducibility stage holds the bytes; that the set is embedded is review's
+C-EXPECTATIONS-4	judgement of design; no oracle
+C-EXPECTATIONS-5	judgement of design; no oracle
+C-EXPECTATIONS-6	whether every disagreement is found is beyond a reading of the source
+C-TRACE-1	until M0.131 (the traceability check)
+C-SPEC-4	until M0.129 (the rulebook records each rule's source, status, quality and level)
+C-SPEC-5	the order of writing within a block is beyond a reading of the tree
+C-TRACE-3	until M0.131 (a technique a row demands that no test uses)
+C-TRACE-4	until M0.131
+C-TRACE-5	which implementation follows an established format is beyond a reading of the source
+C-TRACE-6	until M0.131 for the name; an oracle's independence is review's (rule 16)
+C-TRACE-7	the prose of a review: a class against an instance is judgement
+C-TRACE-9	until M0.132 (coverage by level) and M0.133 (the mutation thresholds)
+C-TRACE-10	until M0.131 (the decision-table technique of a critical requirement)
+C-QUALITY-1	until M0.131 (a requirement's quality key and techniques)
+C-QUALITY-2	the prose of a review: a threat model's completeness is judgement
+C-ESCAPES-1	which defect escaped is beyond a reading of the tree
+C-TRACE-11	the review itself; no machine holds it
+C-CONSTRUCTION-1	until M0.155 (the conversion); review holds new absence checks
+C-PEERS-1	until M0.487
+C-DOCS-8	judgement of design; no oracle
+C-DOCS-13	no check names it
+C-DOCS-14	the prose of a review: what a change should have documented is judgement
+C-SITE-3	judgement of design; no oracle
+C-COMMIT-3	the prose of a review: a commit's thought is judgement
+C-COMMIT-4	the prose of a review
+C-COMMIT-6	the commit-msg hook runs stage 1 before a commit exists; no gate judges a landed commit's stage 1 after the fact
+C-COMMIT-7	QA's landing (qa-land.sh) and the mirror, outside the repository's checks
+C-COMMIT-8	QA's process; fold check holds the stack when QA runs it
+C-HISTORY-1	provenance of a file is beyond a reading of the tree
+C-HISTORY-2	judgement of design; no oracle
+C-PIPELINE-1	a fact of the history since the first commit; only removing the pipeline could break it, and review sees that
+C-PIPELINE-2	the stages are listed by the plan's test; that each runs the table's tool is read in review
+C-RULES-6	the prose of a review: a new function of ci/legacy.sh is read at intake
+C-TEST-70	a test's level is a judgement of what it proves; no oracle
+C-TEST-71	until M0.224
+C-TEST-73	the prose of a review
+C-PIPELINE-12	which machine runs a command is the pipeline's operation outside the tree; no oracle
+C-PIPELINE-14	judgement of a block's hand-over; no oracle
+C-PIPELINE-15	the prose of a review
+C-PIPELINE-17	how the gates are called is the coordinator's pipeline, outside the tree
+C-RULES-8	each check's own breakers hold its places; no rule reads every check for it
+C-PRIORITY-1	judgement of design; no oracle
+C-PRIORITY-2	judgement of design; the bench stage measures builds but judges no trade-off
+C-CURATION-3	held by review against the rulebook's R1.8 (decision 0279 section 7)
+C-INFRASTRUCTURE-1	judgement of design; what the configuration cannot say is held by the schema (C-CURATION)
+C-INFRASTRUCTURE-2	no test of a disabling rule being reported; the firewall schema has only routes today
+C-DEVIATION-1	until M17.43
+C-DEVIATION-2	until M4.143
+C-DEVIATION-3	until M17.43
+C-HARDENING-4	judgement of design; no oracle
+C-HARDENING-6	the argument's quality is review's; the unit module's exceptions are a closed type
+C-HARDENING-12	until M0.486
+C-HARDENING-13	the claims of what listens where cover socket-started units only
+C-HARDENING-19	each service's need is judged per service; the grants are positive by the unit module's construction
+C-HARDENING-24	until M4.143
+C-DEBIAN-2	the base line's recipes are not built yet (roadmap M24); their intake will hold it
+C-MINIMAL-1	a removal is the owner's decision item by item; no oracle names what was decided
+C-MINIMAL-6	until M24.13
+C-ORIGIN-1	packages come only from the lock list; a vendor installer or download is judged in review
+C-ORIGIN-2	the base line's intake is not built yet (roadmap M24)
+C-DEBIAN-7	effective at stage B5 of roadmap M24; no base line is built yet
+C-DISPLAY-1	the prose of a review
+C-JOURNAL-3	a level's sense is judgement; no oracle
+C-JOURNAL-4	the prose of a review
+C-JOURNAL-6	until M4.123
+C-METRICS-2	the prose of a review
+C-TAILORING-1	judgement of each service's configuration; no oracle
+C-CERTIFICATES-1	the prose of a review; the keyring's issuing is tested, not that nothing else serves a certificate
+C-DATABASE-2	until M0.69
+C-DATABASE-3	the design review is a person's reading
+C-LOCK-2	until M24.9
+C-REPRODUCIBILITY-2	judgement; the twin build hands its keys on and compares the rest
+C-REPRODUCIBILITY-5	the prose of a review
+C-CACHE-4	freshness is the lock list's raise; no test asks a cache's freshness per build
+C-PERFORMANCE-1	judgement; a change's measurement is read in review
+C-PERFORMANCE-2	no test or bench scenario compares writing a disk with dd
+C-PERFORMANCE-3	bounds are proven claim by claim; no oracle holds that nothing grows
+C-PERFORMANCE-4	judgement of design; no oracle
+C-FORMAT-1	the prose of a review
+C-FORMAT-2	from 1.0; decision 0082 suspends it before
+C-FORMAT-3	the prose of a review
+C-FORMAT-4	the prose of a review
+C-RUNTIME-4	judgement; a measurement is read in review
+C-SANDBOX-5	judgement of each kernel interface used; no oracle
+C-TARGETS-1	the machine type is a decision; no oracle
+C-TARGETS-2	judgement of each target's optimisation
+C-TARGETS-4	review carries it where no type reaches, the records and the manual; MachineName holds the name's half
+C-TARGETS-5	host_name() and as_reference() hand out the text; no compile_fail test holds the rest
+C-RESOLUTION-3	judgement of each unit's start; no oracle
+C-APPLICABILITY-1	judgement; no oracle
+C-APPLICABILITY-2	judgement; no oracle
+C-QUESTIONS-1	judgement; no oracle
+C-QUESTIONS-2	judgement; no oracle
+C-COMPOSITION-2	until M15.67, the composition record's checks
+C-COMPOSITION-3	until M15.67, the composition record's checks
+C-COMPOSITION-4	until M15.67, the composition record's checks
+C-COMPOSITION-5	until M15.67, the composition record's checks
+C-COMPOSITION-6	until M15.67, the composition record's checks
+C-REGISTER-1	each register is built so by its own block (05-keykinds, 01-tpmnv); that an enum or table is the register, its page generated and its property test both ways, is a review of the block's design, the warnings' catalogue the model
+C-OUTPUT-3	no test holds that a running step is one line with its activity indicator on it: atomos-output's tests hold the plan's header and the steps' count, not the live line; review of a change to the progress display
+C-TEST-77	ci/affected.py chooses the crates the script's test stages run, machinery of a stage and no check of the legacy table; until the driver ports the test stages (M0.89)
+C-LINTS-3	the script's stage_clippy runs the second pass, a stage of the script and no check of the legacy table; until the driver ports the stage (M0.89)
+C-RELEASE-1	ci/package-check.sh checks the package the release step makes, in stage 3 and outside the gates' checks; review of each release
+C-LANGUAGE-1	in part: the rule holds the letters and the encoding; that the words are English is the prose of a review
+C-MACHINE-2	in part: the check reads only the cargo programs the shell stages run; packages and programs a test or measurement needs are not held to a row
+C-LINKING-1	in part: each program carries a linked.rs test of its own (28 today); a program without one is held by nothing
+C-LINKING-3	in part: the loader each linked.rs test asserts is the GNU one; a program without such a test is held by nothing
+C-MAKESHIFT-1	in part: the rule holds the list against its base; the absence itself is held by the unit builder's and the build audit's refusals, which name no id
+C-DEPS-1	in part: the rule holds that the paragraph exists; its four parts are the prose of a review
+C-DEPS-5	in part: an ignore's comment is read by review; no crate holds an ignore today
+C-CRYPTO-3	in part: the job reads the Rust graphs; a program of the image beyond them (Chromium's BoringSSL, named) is held by review
+C-CRYPTO-5	in part: the test holds the code to the decided profile; whether a strength is the strongest that works is the owner's decision
+C-CRYPTO-7	in part: the servers' groups are held by their claims on a running machine, which name no id
+C-CRYPTO-9	in part: an algorithm named in a string or a configuration line, or assembled at run time, is unseen by the job (the standard's item 21)
+C-CRATES-1	in part: that no count of crates is written by hand is read by review (M0.111 removed the last)
+C-BUILD-1	in part: that no build instrumented for coverage, fuzzing, mutation or sanitizers is laid into a shipped image is read by review
+C-MODULES-4	in part: the rule holds the unit writer alone; a second implementation of other shared work is read by review
+C-MODULES-6	in part: the rule holds the hardening; the other shared modules' standards are read by review
+C-HYGIENE-1	in part: unused dependencies alone are held; the rest is named in the round's plan and read by review
+C-CRATES-7	in part: the direction table holds who may link each harness crate; that the dev-only ones stay under [dev-dependencies] is held for the two test kits, the rest by review
+C-REFUSALS-2	in part: until M22.74 for the Wayland scanner; until M0.2 for every other reader
+C-TESTCODE-7	in part: the coverage stage's deep build directory (legacy check_sockets_out_of_reach) holds the socket half; the GIO trash directories by review
+C-TESTCODE-8	in part: whether a QEMU test makes its directory another way is beyond a reading of the source
+C-TESTCODE-9	in part: that no code but Mode::asked reads ATOMOS_BLESS is held by review
+C-TESTCODE-12	in part: which test needs something outside the machine is beyond a reading of the source
+C-WAITS-3	in part: a path handed to a function and started there, and a Bound's use, are beyond the reading
+C-TESTCODE-16	in part: that a server is started by listening::started is review's
+C-LISTING-1	in part: whether the order of a listing reaches a result, and whether every such decision has its property test, is beyond a reading of the source; the prop_shuffle tests are listed in notes.md
+C-LOCKS-1	in part: what a test asserts after a close is review's
+C-TESTCODE-17	in part: whether a test's reading of /proc finds a process by what it carries is beyond a reading of the source
+C-WAITS-4	in part: what a test depends on is beyond a reading of the source; the flakes stage varies it, review holds the rest
+C-REPLACEMENT-3	in part: the graph holds tempfile out of shipped programs (REQ-DEP-11); that a program's directory is TemporaryDirectory is review's
+C-ADOPTED-2	in part: held to every rule by every check of this document; the markers' form waits for check_attribution (M3.88)
+C-REFUSALS-3	in part: the Wayland scanner's reader is the first; every other such reader until M22.74 and M0.2
+C-PANIC-2	in part: whether a failure is a programming error is judgement; C-FORM-5 holds only an unreachable! without its message
+C-SILENCE-3	in part: accounts and groups are held by atomos_engine::derived; files until M15.67; the rest by review
+C-WARNINGS-3	in part: that each new finding is raised held is review's
+C-OUTPUT-4	in part: that a failed step stops the run is review's
+C-OUTPUT-7	in part: ci/deny-shipped.toml holds clap's colour out; no emoji and colour as the only carrier by review
+C-COMMAND-5	in part: until M3.85 (every program on atomos-arguments)
+C-ORACLE-4	in part: a name held in a constant first, and a walk of the machine's tree, are review's
+C-ACCURACY-2	in part: the rule reads one tree; never added back needs the merge base
+C-TEST-54	in part: the driver's closed buses refuse most ways; a set-user-ID program and a root tool are review's until M0.74
+C-TEST-62	in part: the contract test holds each module's fault injections; every I/O path is review's until M0.131
+C-TEST-63	in part: C-MODULES-2 holds every module's golden cases; other generated artefacts by review
+C-RULES-5	in part: the registry's contract waits for M0.2
+C-TRACE-8	in part: C-TESTCODE-1 holds a name of three words; the rest by review
+C-QUARANTINE-3	in part: the driver's five repetitions classify; that a cause is mended is review's
+C-DOCS-11	in part: that a page shows no value true of one commit only is review's
+C-DOCS-12	in part: the test holds a mention; an example of each parameter is review's
+C-README-1	in part: its content and voice are review's
+C-MANUAL-2	in part: that a feature's pages are written when its row is done is review's
+C-MANUAL-9	in part: the Foundations' sections are checked; that every feature explains its principles is review's
+C-SITE-1	in part: the headers' one table is held; the output's files are the build's own check (legacy check_manual)
+C-SITE-2	in part: the docbuild stage builds it dated and without --draft; the rest by the build's tests and review
+C-SITE-5	in part: the pictures' making is the pictures module's tests; no mock-up is review's
+C-SITE-8	in part: the build refuses a page against the policy and a request to a third party; no cookie is review's
+C-SITE-9	in part: keyboard operation and motion are review's
+C-COMMIT-5	in part: the commit job reads messages; a pull request and the source are review's
+C-RUSTDOC-1	in part: the README half has no check (the enforcement names one not found); the SPDX line is C-LICENCE-2's
+C-HELPERS-3	in part: the rule holds hexadecimal and the mount table; other helpers written twice are review's
+C-MODULES-1	in part: the contract test crates/atomos-modules/tests/contract.rs::every_module_has_its_row_and_every_test_a_row_names_is_there holds the rows
+C-PIPELINE-5	in part: the order and tiers are tested; what each row holds is held by the ids the row names
+C-PIPELINE-6	in part: the toolchain snapshot's age and copies are held by the toolchain job; no test of each refusal was confirmed
+C-TEST-72	in part: the judge and the groups are tested; the admission by memory and the slowest-first order are the shell's, unheld
+C-TEST-74	in part: that no acceptance test starts another atomos was not found asserted
+C-PIPELINE-11	in part: that no check is dropped is read in review
+C-RELEASE-2	in part: that the key never reaches a rented machine is the laptop's operation
+C-RELEASE-3	in part: the list's growth is held by C-LISTS-2 on ci/skips-allowed.tsv; main's move and the release notes are the release lane's
+C-FUZZ-10	in part: the campaigns themselves run outside the tree; a stale job is said by ci/continuous-jobs.tsv
+C-TEST-79	in part: row 6 runs every unlisted test in a namespace of its own; that a listed test is mended is the list's debt
+C-PIPELINE-21	in part: each message's content is its check's; the driver names the job and how to run it again
+C-LICENCE-3	in part: the graph job holds each member to Apache-2.0 or GPL-3.0-or-later; which crate ports GNOME is judgement
+C-LICENCE-5	in part: the graph job holds the licences admitted; whether a crate derives from GNOME is judgement
+C-LICENCE-8	in part: the file's presence is held; its contents, the about dialog and the product name are read in review
+C-CURATION-1	in part: every field is claimed or listed; that every combination is tested is review's
+C-CURATION-2	in part: a named block of fixed fields called advanced would pass the walk
+C-HOME-1	in part: pools have no reference by name to test, and a vault entry is checked for its form only
+C-HOME-4	in part: the fallback read from its one place (the kiosk's locale and keyboard) has no test
+C-HARDENING-3	in part: the rule approximates the property by the names a switch is spelled with
+C-HARDENING-5	in part: the baseline is held to its page; that no mode loosens a set is judged in review
+C-HARDENING-7	in part: plaintext logins (telnet, FTP) are not refused, and TLS below 1.3 is held per place only
+C-HARDENING-10	in part: no test that an exposed service gets the internal CA's certificate by default or that plaintext is redirected
+C-HARDENING-18	in part: upward edges are not checked yet (decision 0152's DM-e)
+C-HARDENING-20	in part: held for images; the release's other artefacts are not asserted
+C-HARDENING-21	in part: the release's list is signed; images an operator builds are signed with the operator's keys
+C-HARDENING-26	in part: that PrivateDevices= stays out of the baseline is held only as C-HARDENING-1 holds the table to its page
+C-DEBIAN-1	in part: only /usr/lib/systemd/system is exercised; a package's other files are held by the clobbering check
+C-DEBIAN-3	in part: that no other code removes a shipped file is unheld; the filters' reasons are a golden file read in review
+C-DEBIAN-5	in part: that the tooling step is the only code taking a package's file out is unheld
+C-ACCOUNTS-3	in part: that every service directory is a StateDirectory= is not asserted
+C-MINIMAL-2	in part: that no other module is removed or rebuilt is unheld
+C-DEBIAN-6	in part: named in one place is not held: atomos-scan's matching.rs names trixie again
+C-JOURNAL-5	in part: journal:read_whole asks the booted machine; the page's table per program is not held to the programs
+C-JOURNAL-8	in part: matching by identity rather than prose, and audit records outside the limit, are unheld
+C-METRICS-1	in part: no metrics file or text exposition is refused by any check
+C-TAILORING-2	in part: the page's section, sources, measurement and date are held; their quality is review's
+C-LOCK-1	in part: the daily raise is the updater's and unheld here
+C-LOCK-3	in part: that a module never fetches a file itself is unheld
+C-MATERIAL-1	in part: not finished until both are on disk is not asserted as such
+C-MATERIAL-3	in part: that a build hands no runtime secret over is unheld
+C-SIGNATURE-1	in part: no switch to skip, and a key that came with the thing refused, are unheld
+C-LOCK-4	in part: no apt in the image is held; no apt in the build is the package module's design
+C-FORMAT-5	in part: held format by format; no check covers every format or a JSON version member
+C-RUNTIME-2	in part: the one agent is held by the owner table; every wait bounded is review's
+C-RUNTIME-3	in part: a hand-written executor is held by review
+C-RUNTIME-5	in part: concurrent builds are not run against each other by a test
+C-SANDBOX-3	in part: an undeclared set-ID bit in /out is dropped, not refused, and a file capability is untested
+C-SANDBOX-4	in part: that no service or container starts in a build is unheld
+C-TARGETS-6	in part: expected failures are listed per scenario, not per target; no test boots an unconfigured installation
+C-RESOLUTION-1	in part: the scan reads atomos-modules for std::fs, net and env alone, not std::process
+C-EXCEPTIONS-1	in part: that the owner table's entries are exactly the section's is held entry by entry, not counted against it
+C-EXCEPTIONS-2	in part: C-LISTS-2 refuses a grant the change settles itself on the lists of ci/; other exceptions are read in review
+C-QUESTIONS-3	in part: numbers unique and references resolving are held; the entry's fields are read in review
+
+S-LANGUAGE-1	the book holds it by review: the paragraph is what the other rules hold together, and they are held each
+S-LANGUAGE-2	until M3.179
+S-LANGUAGE-3	the book holds it by the classes and S-SHAPE-2, each held apart, and by review where a block is designed (S-EXTEND-1)
+S-PRINCIPLE-1	the book holds it by the rules that serve it, each held apart, and by review of every block that touches the schema
+S-PRINCIPLE-2	the book holds it by the rules that serve it, each held apart, and by review of every block that touches the schema
+S-PRINCIPLE-3	the book holds it by the rules that serve it, each held apart, and by review of every block that touches the schema
+S-PRINCIPLE-4	the book holds it by the rules that serve it, each held apart, and by review of every block that touches the schema
+S-PRINCIPLE-5	the book holds it by the rules that serve it, each held apart, and by review of every block that touches the schema
+S-FILE-1	the schema's types hold it by construction, `schema::Config` having no reader from text, and no test names it (cheap: a test that a project file and a machine's file are the only types read from text)
+S-FILE-3	until M3.56
+S-WORD-1	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-WORD-2	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-WORD-4	until M3.179
+S-WORD-5	until M3.179
+S-WORD-6	until M3.179
+S-WORD-8	the schema's types hold it by each enumeration's `rename_all`, a construction no test names (cheap: a test over the schema's enumerations that every word is snake_case or its owner's spelling)
+S-BLOCK-1	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-BLOCK-2	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-BLOCK-3	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-VALUE-2	the schema's types hold it by construction, one type and one reader per kind, and no test names it; the port's two types end with M3.177
+S-SHAPE-1	until M3.179
+S-SHAPE-2	until M3.179
+S-SHAPE-3	until M3.179
+S-SHAPE-4	until M3.179
+S-SHAPE-5	until M3.179
+S-SHAPE-6	the schema's types hold it by construction, and no test names it
+S-SHAPE-7	the schema's types hold it by construction, and no test names it
+S-SHAPE-8	the schema's types hold it by construction, and no test names it; the `tls_name: none` part comes with M3.178
+S-BOOLEAN-1	withdrawn into S-BOOLEAN-6, which holds it; its bullet keeps the reason, nothing left to hold
+S-BOOLEAN-2	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-BOOLEAN-4	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-BOOLEAN-5	the book holds it by review: a word's sense or a block's design is not a program's to judge
+S-CLASS-10	until M3.56
+S-CLASS-2	the book holds it by review where a recommendation is chosen: what protects best is a judgement
+S-CLASS-3	until M3.56
+S-CLASS-5	until M3.56
+S-REF-2	until M3.179
+S-REF-3	the schema's types hold it by construction, a machine's file having no field for a noun of the project's but its name, and no test names it
+S-REF-4	the schema's types hold it by construction, and no test names it
+S-REACH-4	the schema's types hold it by construction, `reachable_from` the one field that opens, and no test names it beyond the removed `ports`
+S-DERIVE-3	the schema's types hold it by construction, holding no loop, condition or override, and no test names it
+S-ERROR-1	until M3.179
+S-FORM-1	until M3.183
+S-EXTEND-1	the book holds it by the checks of every rule above and by review for a word's meaning: a new block's design is a judgement
+R1.1..R1.5	the book names no check: the owner's direction for the desktop, held by the reviewer against the table of what the page adds
+R1.7..R1.8	the book names no check: the owner's direction for the desktop, held by the reviewer against the table of what the page adds
+R2.1..R2.2	the book names no check of its own: the workspace's dependencies and the `deprecated` lint are CONTRIBUTING's checks, naming their own ids (cheap: a manifest check that every desktop crate takes gtk4 and libadwaita from the workspace at the feature levels)
+R3.1	the book names the direction table of ci/legacy.sh and CONTRIBUTING section 5, whose checks name CONTRIBUTING's ids, not this one
+R3.2..R3.5	the book names no check: a crate's layout is held by review against the table of what the page adds (cheap: a tree check that an app is a model crate and a program crate, a widget one module)
+R4.1..R4.7	the book names no check: where a decision sits, and that a view binds declaratively, are design judgements of review
+R5.1..R5.5	the book names no check: held by review (cheap: a tree check refusing Blueprint files and GResource bundles in desktop crates)
+R5.6	no test holds that every template is built: the apps' window tests build them on their way, and coverage shows it, but none fails for a template left out; review of each app's templates
+R6.1..R6.2	the book names no check: where a GObject type is needed and how a closure holds a widget are judged in review
+R6.3	held by `#![forbid(unsafe_code)]` and the unsafe stage, whose conformance rule names CONTRIBUTING's ids, not this one (cheap: add it to that rule's verifies)
+R6.4	the book names no check: where a GObject type is needed and how a closure holds a widget are judged in review
+R7.1..R7.2	the book names no check: whether an app takes the kit's actions and dialog is judged in review
+R7.4	the book names no check: whether an app takes the kit's actions and dialog is judged in review
+R8.1	the apps' window tests hold the enumeration nicks alone; that the schema id is the app id, its path, its gettext-domain and every key's summary and description is review of each schema
+R8.2..R8.3	the book names no check: how settings are opened and written is judged in review (cheap: clippy's disallowed methods for `gio::Settings::new` and `delay`)
+R9.1	the book names no check: an app's domain and its messages' constants are judged in review
+R9.3	the book names no check: an app's domain and its messages' constants are judged in review
+R9.6	the book names no check: an app's domain and its messages' constants are judged in review
+R10.1..R10.2	the book names no check: a stylesheet's place and Adwaita's classes first are judged in review
+R10.3	no test holds that icons come from Adwaita and the app's two icons alone: four apps have a resource oracle; review of each app's resources
+R11.2	no test holds a custom widget's role, states, focus, activation by Enter and Space and focus ring; review of each custom widget
+R11.3	the book names no check: an announcement where the focus is not is judged in review
+R11.4..R11.6	the keyboard walk (`child_focus`) is missing in six apps (camera, console, document scanner, greeter, polkit agent, system monitor), the dark and high-contrast pictures in some, and text scaled 1.5 in all but the clocks; review of each app until each has them
+R12.1	the book names no check: where async code runs and what blocks the main thread are design judgements of review
+R12.4	a structural rule no test observes: no synchronous call on the main thread is judged in review
+R13.1	the book names no check: an error's one boundary is a design judgement of review
+R14.2	a statement of decision 0041 as amended by 0150 in force, with no behaviour of its own to test
+R15.1	its test (atomos-calculator-model tests/budget.rs) is written inside `proptest!`, whose functions the registry does not see (cheap: the Verifies on a plain #[test] beside it)
+R15.5	the book names no check of its own: coverage is CONTRIBUTING's stage, naming its own ids
+R16.1..R16.3	the budgets are measured against GNOME into docs/measurements/, and no gate holds them yet
+R18.1	the book names no check: what an app may reach is the confinement's decisions (Q-576 and the like), judged in review
+R18.3..R18.8	the book names no check: what an app may reach is the confinement's decisions (Q-576 and the like), judged in review
+R19.1	the book names no check: ATTRIBUTION.md's records are judged in review
+R19.2..R19.3	the book names no check: a porting record's content is judged in review
+R20.1	the book names no check that runs today: what draws how is a design judgement of review until the fluidity harness
+R20.2..R20.3	until M22.31
+R20.4..R20.5	the book names no check that runs today: what draws how is a design judgement of review until the fluidity harness
+R20.9	the book names no check that runs today: what draws how is a design judgement of review until the fluidity harness
+R20.11	until M22.103
+R20.12	the book says the checks cannot see it: whether content moves for another reason is review's judgement
+R21.4..R21.5	an acceptance criterion of the shell, held by review until its acceptance test exists
+R22.1	held by `#![forbid(unsafe_code)]` and the unsafe stage, whose conformance rule names CONTRIBUTING's ids, not this one (cheap: add it to that rule's verifies)
+R22.2	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.3	a quality rule of desktop-quality section 15 that no test names yet: review holds it (cheap: clippy's disallowed methods for `std::env::set_var` and `setlocale` in desktop crates)
+R22.5	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.8..R22.11	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.12	until M22.103
+R22.14	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.15	the apps have no system-call list yet (until M22.3); atomos-confinement's `the_list_is_the_trace_of_the_work` holds the probe's list alone
+R22.17	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.19..R22.28	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.30..R22.31	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.36	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.38	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.39	no test holds the compositor's 20 s watchdog (atomos-power's unit test cites the id for its own 120 s), so review holds it
+R22.40..R22.46	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.48..R22.51	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R22.53	until M22.31
+R22.54..R22.60	a quality rule of desktop-quality section 15 that no test names yet: review holds it
+R23.3	the kit's check for it runs in no #[test], or none exists: review holds it at the interaction review (R23.14)
+R23.8	the kit's check for it runs in no #[test], or none exists: review holds it at the interaction review (R23.14)
+R23.9	no test holds the fixed key meanings (Ctrl+N, T, F, L, F9, Alt+Return, F11, zoom, F10) and the actions' uniform names; review of each app's shortcuts
+R23.10	the kit's check for it runs in no #[test], or none exists: review holds it at the interaction review (R23.14)
+R23.13	the kit's check for it runs in no #[test], or none exists: review holds it at the interaction review (R23.14)
+R23.14	the interaction review is a review by its own words: a person's judgement of a port's interaction
+API-001	until M0.35
+API-002..API-003	the book names review alone: a word's sense or a model's fitness is not a program's to judge
+API-010..API-023	until M0.35
+API-100..API-139	until M0.35
+API-140	the book names review alone: a word's sense or a model's fitness is not a program's to judge
+API-141..API-144	until M0.35
+API-200..API-204	until M0.35
+API-205	the book names review alone: a word's sense or a model's fitness is not a program's to judge
+API-206	until M0.35
+API-207	the book names review alone: a word's sense or a model's fitness is not a program's to judge
+API-208..API-222	until M0.35
+API-300..API-309	until M0.35
+API-400..API-410	until M0.35
+API-500..API-508	until M0.35
+API-600..API-604	until M0.35
+API-610..API-615	until M0.35
+API-700..API-709	until M0.35
+API-800..API-803	until M0.35
+API-804	the book names review alone: a word's sense or a model's fitness is not a program's to judge
+API-805..API-808	until M0.35
+API-820..API-826	until M0.35
+API-900..API-904	until M0.35
+API-905	until M6.19
+API-906	until M0.35
+API-1000..API-1013	until M0.35
+API-1014	until M6.19
+API-1100	until M9.17
+API-1101	until M0.35
+API-1102..API-1103	until M9.17
+API-1104..API-1110	until M0.35
+API-1111	until M9.17
+API-1112..API-1117	until M0.35
+API-1200..API-1202	until M0.35
+API-1300..API-1303	until M0.35
+CLI-005	the book names review: whether two effects differ is a design judgement of the grammar
+CLI-011	until M6.19
+CLI-012	until M3.45
+CLI-013	the book names a run test with the first `create`, and no verb `create` exists yet
+CLI-015	the book names review: one code and one catalogue behind two reports is a design judgement (cheap: a test that `validate` and `scan` say one finding with the same identifier)
+CLI-023	the book names review; the common table's `--machine` part is the tree test's CLI-035 (cheap: a tree check that no positional or flag value is a machine's path)
+CLI-024	the book names review, and the objects' part is the tree test's CLI-020 (cheap: a tree check that every path flag is named for its kind)
+CLI-025	the book names review, and the run test of 15-clisecrets for the recovery key's file, not built (cheap: a tree check of `--<noun>`, `--<noun>-file` and `-o/--output` path flags)
+CLI-026	the book names the run test of 15-clisecrets, not built (cheap: a tree check that at most one path flag of a command takes `-`)
+CLI-027	the book names review, and a run of 26-clicontract for `--right` and `--disk`, not built
+CLI-028	the book names review: a word entering the vocabulary (CLI-004) (cheap: a tree check refusing a long name that begins with `no-`, `not-`, `disable-`, `enable-` or `is-`)
+CLI-029	the book names review: a word entering the vocabulary (CLI-004) (cheap: a tree check refusing a long name that ends in a unit)
+CLI-033	the book names review: where a command keeps what it keeps is read in its code, not in the grammar
+CLI-040	until M3.19
+CLI-041	until M3.19
+CLI-042	binds from 1.0 alone (decision 0082): before it no schema of `--json` is kept compatible, so nothing is held yet
+CLI-043	until M3.45
+CLI-044	the book names the run test of 15-clisecrets, not built
+CLI-050	until M3.42
+CLI-051	until M3.42
+CLI-052	withdrawn in the book, its row keeps the reason: nothing left to hold
+CLI-055	held by atomos-cli's `tests/says.rs`, which names no id yet: the lead wires it there
+CLI-056	until M3.45
+CLI-072	the book names review: a default worked out at run time is said in prose the grammar cannot judge (cheap: a tree check that every constant default is declared in the model)
+CLI-073	until M3.46
+CLI-074	the book names review and the contract stage's language check: British English is a reader's judgement
+CLI-075	until M3.220
+CLI-076	until M3.45
+CLI-080	withdrawn in the book, its row keeps the reason: nothing left to hold
+CLI-081	withdrawn in the book, its row keeps the reason: nothing left to hold
+CLI-090	the book names review: whether a noun is the configuration's block or the API's kind is a judgement of sense (cheap: a tree check that every flag setting a YAML field is the field's name kebab-cased)
+CLI-091	the book names review: an error's form is held by CONTRIBUTING's section 6, not by the grammar
+CLI-092	until M9.14
+DDS-002	until M0.70
+DDS-003..DDS-005	until M5.29
+DDS-001	the book names review alone: the per-service design review judges it, no program can
+DDS-010	the book names review alone: the per-service design review judges it, no program can
+DDS-011	until M0.70
+DDS-012	the book names review alone: the per-service design review judges it, no program can
+DDS-013..DDS-014	until M0.70
+DDS-015	until M5.29
+DDS-016..DDS-017	the book names review alone: the per-service design review judges it, no program can
+DDS-100..DDS-102	until M0.70
+DDS-103	the book names review alone: the per-service design review judges it, no program can
+DDS-104	until M0.70
+DDS-200..DDS-207	until M0.69
+DDS-300..DDS-301	until M0.69
+DDS-302	the book names review alone: the per-service design review judges it, no program can
+DDS-310..DDS-311	until M0.69
+DDS-312	the book names review alone: the per-service design review judges it, no program can
+DDS-313	until M5.29
+DDS-314	the book names review alone: the per-service design review judges it, no program can
+DDS-315	until M0.69
+DDS-316	until M0.70
+DDS-317	until M0.71
+DDS-318	until M0.70
+DDS-319..DDS-320	until M0.69
+DDS-321	the book names review alone: the per-service design review judges it, no program can
+DDS-322	until M0.69
+DDS-323	until M0.70
+DDS-324..DDS-325	until M0.69
+DDS-326	until M0.70
+DDS-400..DDS-409	until M0.70
+DDS-410	the book names review alone: the per-service design review judges it, no program can
+DDS-500	until M0.70
+DDS-501	until M0.71
+DDS-502	until M0.70
+DDS-503..DDS-506	until M0.71
+DDS-507..DDS-508	until M0.70
+DDS-509	until M5.29
+DDS-510	until M0.71
+DDS-511	the book names review alone: the per-service design review judges it, no program can
+DDS-600	until M0.70
+DDS-601..DDS-604	until M5.29
+DDS-610	until M0.70
+DDS-611	until M0.71
+DDS-612	until M0.70
+DDS-613	until M0.69
+DDS-614	the book names review alone: the per-service design review judges it, no program can
+DDS-620	withdrawn in the book, its row keeps the reason: nothing left to hold
+DDS-621	until M0.70
+DDS-700..DDS-703	until M0.70
+DDS-704	until M5.29
+DDS-705	until M0.69
+DDS-706	until M0.71
+DDS-707	until M0.70
+DDS-800	until M0.70
+DDS-801	until M5.29
+DDS-802	until M0.70
+DDS-803	the book names review alone: the per-service design review judges it, no program can
+DDS-804..DDS-805	until M0.70
+DDS-806	until M5.29
+DDS-900	the book names review alone: the per-service design review judges it, no program can
+DDS-901	until M0.70
+DDS-902..DDS-903	until M5.29
+DDS-904	until M0.70
+DDS-905..DDS-906	the book names review alone: the per-service design review judges it, no program can
+DDS-1000	the book names review alone: the per-service design review judges it, no program can
+DDS-1001	until M5.29
+DDS-1002	until M0.70
+DDS-1100..DDS-1106	until M0.69
+DDS-1107	until M5.29
+DDS-1200	until M0.70
+DDS-1201..DDS-1202	until M0.71
+DDS-1203	until M5.29
+DAS-001	the book names review alone: the per-service design review judges it, no program can
+DAS-002	until M0.70
+DAS-003..DAS-004	until M5.29
+DAS-010	until M0.70
+DAS-011	until M5.29
+DAS-012	until M0.70
+DAS-013..DAS-014	until M5.29
+DAS-100..DAS-102	until M0.70
+DAS-103	until M0.69
+DAS-104..DAS-106	until M0.70
+DAS-107	until M5.29
+DAS-108	until M0.70
+DAS-200..DAS-205	until M5.29
+DAS-207	until M5.29
+DAS-1400	until M5.29
+DAS-1402..DAS-1406	until M5.29
+DAS-1500..DAS-1505	until M5.29
+DAS-300..DAS-307	until M5.29
+DAS-400..DAS-404	until M5.29
+DAS-500..DAS-501	until M5.29
+DAS-502..DAS-504	the book names review alone: the per-service design review judges it, no program can
+DAS-505..DAS-507	until M5.29
+DAS-600	until M5.29
+DAS-601	until M0.71
+DAS-602..DAS-603	until M0.69
+DAS-604	until M0.71
+DAS-605	the book names review alone: the per-service design review judges it, no program can
+DAS-606	until M5.29
+DAS-607	the book names review alone: the per-service design review judges it, no program can
+DAS-700..DAS-701	until M5.29
+DAS-702	the book names review alone: the per-service design review judges it, no program can
+DAS-800..DAS-802	until M5.29
+DAS-900	until M0.69
+DAS-901	until M5.29
+DAS-902..DAS-903	until M0.69
+DAS-904..DAS-905	until M5.29
+DAS-906..DAS-907	until M0.70
+DAS-1000..DAS-1021	until M5.29
+DAS-1100	the book names review alone: the per-service design review judges it, no program can
+DAS-1101..DAS-1104	until M5.29
+DAS-1200..DAS-1204	until M5.29
+DAS-1300..DAS-1303	until M5.29

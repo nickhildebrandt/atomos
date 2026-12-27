@@ -111,7 +111,7 @@ const LOCAL_NETWORKS: [Prefix; 2] = [
 /// The multicast DNS group of IPv4, as a browse asks at it.
 const MDNS: [Group; 1] = [Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)))];
 
-// Requirement: a program held to the local networks reaches IP's families
+// A program held to the local networks reaches IP's families
 // in the machine's namespace, every address refused but its networks' and
 // its groups', each written as systemd reads it (decision 0224). Technique:
 // the one case against the internet's reach. Oracle:

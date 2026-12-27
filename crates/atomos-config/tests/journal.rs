@@ -90,6 +90,7 @@ fn needle(claim: &Expectation) -> &str {
     }
 }
 
+/// Verifies: C-JOURNAL-1, C-JOURNAL-5.
 #[test]
 fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
     // The owner's rule, asked of the running machine whatever the
@@ -459,6 +460,7 @@ fn read_by_whom_holds(script: &str, split: bool, leaks: bool) -> bool {
         .success()
 }
 
+/// Verifies: C-JOURNAL-7.
 #[test]
 fn each_person_reads_their_own_entries_and_an_administrator_all_where_the_pool_keeps_them() {
     // Q-557, the owner, 2026-12-22: systemd's standard, SplitMode=uid. Two

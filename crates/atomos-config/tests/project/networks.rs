@@ -534,6 +534,7 @@ fn a_test_a_machine_asks_names_it_by_machine_and_from_names_a_network() {
     assert_eq!((own.field.as_str(), own.location.line), ("tests.by", 7));
 }
 
+/// Verifies: S-NAME-3.
 #[test]
 fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
     let Err(Error::Contradiction(both)) = project::read(
@@ -558,6 +559,7 @@ fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
     );
 }
 
+/// Verifies: S-NAME-5.
 #[test]
 fn a_subdomain_that_is_a_machine_s_name_is_refused_across_the_project() {
     // Decision 0076: lan's clients would be named under
@@ -604,6 +606,7 @@ fn a_subdomain_that_is_a_machine_s_name_is_refused_across_the_project() {
     );
 }
 
+/// Verifies: S-NAME-5.
 #[test]
 fn a_name_another_machine_serves_or_reaches_is_refused_at_a_subdomain() {
     let office = |tests: &str, files: &str, desk: &str| {

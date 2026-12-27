@@ -154,7 +154,7 @@ mod tests {
         }
     }
 
-    /// Requirement: each bus's options are P2's and decision 0240's for its
+    /// Each bus's options are P2's and decision 0240's for its
     /// kind. Technique: decision table, by scope. Oracle: the module's
     /// table.
     #[test]
@@ -177,7 +177,7 @@ mod tests {
         assert_eq!((session.own_uid, session.own_pid), (102, 9));
     }
 
-    /// Requirement: a test image's bus is monitored by anybody, and only
+    /// A test image's bus is monitored by anybody, and only
     /// that changes (P2). Technique: partition, by scope. Oracle: P2.
     #[test]
     fn a_test_image_s_bus_is_monitored_by_anybody_and_nothing_else_changes() {
@@ -195,7 +195,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a scope is told by its one word. Technique: partition,
+    /// A scope is told by its one word. Technique: partition,
     /// the words and others. Oracle: the launcher's usage.
     #[test]
     fn a_scope_is_named_by_its_word_and_no_other() {

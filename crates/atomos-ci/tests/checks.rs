@@ -27,6 +27,7 @@ use std::path::PathBuf;
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job, Work};
+use atomos_conformance::registry::legacy;
 
 /// The checks the driver's jobs run that the shell at f5c315f82 did not,
 /// each with its stage: the rules added with the driver (decision 0200).
@@ -255,6 +256,20 @@ const DRIVEN: &[(&str, &str)] = &[("contract", "check_build_sweep")];
 /// The script whose stages the driver's jobs run.
 const LEGACY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh");
 
+/// The table of the shell's checks, whose rows of a stage the driver hands
+/// it to run.
+const TABLE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ci/rules/legacy-checks.tsv"
+);
+
+/// The rows of the table of the shell's checks, which the driver hands
+/// each stage by their names.
+fn tabled_checks() -> Vec<legacy::Check> {
+    let table = std::fs::read_to_string(TABLE).expect("the table of the shell's checks read");
+    legacy::read(&table).unwrap_or_else(|wrong| panic!("{TABLE}: {wrong:?}"))
+}
+
 /// The identifiers of a line of the shell: names a body may call.
 fn words(line: &str) -> impl Iterator<Item = &str> {
     line.split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
@@ -342,9 +357,12 @@ fn of_the_shell() -> Vec<Stage> {
         .collect()
 }
 
-/// The checks each stage reaches in `script` from its `stage_<name>`; a
-/// stage the shell has no function for, the driver's own, reaches none.
-fn checks(script: &str) -> BTreeMap<String, BTreeSet<String>> {
+/// The checks each stage reaches in `script` from its `stage_<name>` and
+/// from the functions `handed` lists for it -- the table of the shell's
+/// checks, which the driver hands the stage and the stage runs by their
+/// names (`checks_side_by_side`); a stage the shell has no function for,
+/// the driver's own, reaches none.
+fn checks(script: &str, handed: &[legacy::Check]) -> BTreeMap<String, BTreeSet<String>> {
     let defined = functions(script);
     let broken = broken(script);
     Stage::ALL
@@ -352,6 +370,12 @@ fn checks(script: &str) -> BTreeMap<String, BTreeSet<String>> {
         .map(|stage| {
             let mut seen = BTreeSet::new();
             let mut next = vec![format!("stage_{}", stage.word())];
+            next.extend(
+                legacy::of(handed, stage.word())
+                    .into_iter()
+                    .filter(|name| defined.contains_key(*name))
+                    .map(str::to_owned),
+            );
             while let Some(name) = next.pop() {
                 if !seen.insert(name.clone()) {
                     continue;
@@ -390,7 +414,7 @@ fn written(sets: &BTreeMap<String, BTreeSet<String>>) -> String {
 #[test]
 fn the_driver_s_jobs_run_every_check_the_shell_ran() {
     let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
-    let mut sets = checks(&script);
+    let mut sets = checks(&script, &tabled_checks());
     // Every stage the driver plans a job of the shell for has its
     // function, and a stage whose jobs are the driver's alone has none.
     let defined = functions(&script);
@@ -545,23 +569,45 @@ check_other() {
 check_unreached() {
     true
 }
+check_handed() {
+    check_beneath
+}
+check_beneath() {
+    true
+}
+check_handed_elsewhere() {
+    true
+}
 checks_side_by_side() {
     true
 }
 ";
-    let sets = checks(script);
+    // The table's rows of the stage reach what they call; a program of
+    // ci/ and a row of another stage reach nothing here.
+    let handed = legacy::read(
+        "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n\
+         check_handed\tcommit\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.89\twhy\n\
+         ci/handed.py\tcommit\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.89\twhy\n\
+         check_handed_elsewhere\tdeps\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.89\twhy\n",
+    )
+    .expect("a table");
+    let sets = checks(script, &handed);
     let commit: Vec<&str> = sets["commit"].iter().map(String::as_str).collect();
     assert_eq!(
         commit,
         [
+            "check_beneath",
             "check_beside",
             "check_called",
+            "check_handed",
             "check_inside",
             "check_nested",
             "check_other",
             "rounds"
         ]
     );
+    let deps: Vec<&str> = sets["deps"].iter().map(String::as_str).collect();
+    assert_eq!(deps, ["check_handed_elsewhere"]);
     // A stage with no function reaches nothing.
     assert!(sets["format"].is_empty());
     assert_eq!(written(&sets).lines().count(), Stage::ALL.len());

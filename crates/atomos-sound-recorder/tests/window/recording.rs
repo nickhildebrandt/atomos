@@ -418,6 +418,8 @@ fn closed_while_recording() {
 
 /// The recorder's page as a screen reader meets it: its tree, without the
 /// clock, which moves, and no control unnamed.
+///
+/// Verifies: R11.1.
 fn recorder_tree() {
     let root = scratch("tree-");
     let places = places(root.path());

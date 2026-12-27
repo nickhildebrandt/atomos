@@ -294,7 +294,7 @@ mod tests {
         assert!(!log.awaited(|line| line == "never said", Instant::now()));
     }
 
-    /// Requirement: a capture hears its own test's lines and no other's
+    /// A capture hears its own test's lines and no other's
     /// (CONTRIBUTING §5d rule 43). Technique: two captures open at once on
     /// two threads -- both opened before either speaks, both speaking before
     /// either reads -- each also handed to a thread of its own, and a thread
@@ -345,7 +345,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a capture opened inside another hears what is said
+    /// A capture opened inside another hears what is said
     /// while it is held, and so does the enclosing one, which hears again
     /// alone once the inner one is dropped. Technique: state transitions of
     /// one thread's log -- outer, inner, outer again, none. Oracle: the order

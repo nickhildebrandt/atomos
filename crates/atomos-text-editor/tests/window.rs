@@ -286,6 +286,8 @@ fn drawn_and_named(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topi
 
 /// The widget's accessibility tree held to the golden of `topic`, and no
 /// control unnamed.
+///
+/// Verifies: R11.1.
 fn named(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
     let tree = accessibility::tree(widget);
     accessibility::compare(&tree, &golden(topic, "tree.txt"))
@@ -782,6 +784,8 @@ fn enumerations() {
 }
 
 /// The program prints its version and ends, without a display.
+///
+/// Verifies: R13.3.
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-text-editor");
     let output = atomos_testkit::run::Run::new(program)
@@ -799,6 +803,8 @@ fn command_line() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     let scratch = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
     let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")

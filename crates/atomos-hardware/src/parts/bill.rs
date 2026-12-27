@@ -204,7 +204,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: M17.3 -- the device's hardware bill in CycloneDX, the
+    /// M17.3 -- the device's hardware bill in CycloneDX, the
     /// machine its subject and each part a component with every field the
     /// record has. Technique: worked example. Oracle: CycloneDX 1.7's
     /// published schema, and the record the bill is made from.
@@ -307,7 +307,7 @@ mod tests {
         // reach every kind many times over within the tier's time.
         #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
-        /// Requirement: M17.3 -- every machine's bill is CycloneDX, and a
+        /// M17.3 -- every machine's bill is CycloneDX, and a
         /// value that is not UTF-8 is carried in the record's form, never
         /// lost. Technique: property over generated machines. Oracle:
         /// CycloneDX 1.7's published schema; the record.

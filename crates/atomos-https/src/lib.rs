@@ -1418,7 +1418,7 @@ mod tests {
         assert_eq!(super::TcpConnector::default().liveness, None);
     }
 
-    // Requirement: a device's connection is not kept idle for the next
+    // A device's connection is not kept idle for the next
     // request, where the kernel would probe it while nothing is asked
     // (decision 0224, amended 2026-12-23). Technique: state transition --
     // two requests in a row to a device that keeps each connection open
@@ -1970,7 +1970,7 @@ mod tests {
         head.to_ascii_lowercase()
     }
 
-    /// Requirement: M24.56, the agent's name is one product, the system's
+    /// M24.56, the agent's name is one product, the system's
     /// name and the workspace's version said apart. Technique:
     /// specification check. Oracle: RFC 9110 10.1.5's `product = token
     /// ["/" product-version]`, its token RFC 9110 5.6.2's characters.
@@ -1989,7 +1989,7 @@ mod tests {
         assert!(token(name) && token(version), "{}", super::USER_AGENT);
     }
 
-    /// Requirement: M24.56, every client names the system as its
+    /// M24.56, every client names the system as its
     /// `os-release` does, and a service's terms may ask for the program.
     /// Technique: one request per way an agent is made. Oracle: the head
     /// the server received (RFC 9110 10.1.5).

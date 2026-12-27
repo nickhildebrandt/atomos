@@ -358,7 +358,7 @@ fn a_caller_whose_unit_the_image_did_not_install_is_refused() {
     }
 }
 
-// Requirement: a shell is started only for a process of the Console's unit
+// A shell is started only for a process of the Console's unit
 // (R22.35, M22.24). Technique: equivalence classes of where the caller's
 // process runs; oracle: the refusal says why, and nothing is started.
 #[test]
@@ -383,7 +383,7 @@ fn a_caller_in_no_unit_of_the_person_s_manager_is_refused() {
     world.end().expect("the service ends with its bus");
 }
 
-// Requirement: as above. Technique: a group named as an instance of a
+// As above. Technique: a group named as an instance of a
 // template of the Console's name, which the manager has no unit of (one
 // the caller made in its own subtree); oracle: refused, said, and nothing
 // started.
@@ -408,7 +408,7 @@ fn a_caller_in_a_group_the_manager_has_no_unit_of_is_refused() {
     world.end().expect("the service ends with its bus");
 }
 
-// Requirement: the caller is the unit the manager runs in its group, never
+// The caller is the unit the manager runs in its group, never
 // a group of that unit's name the caller made elsewhere in the person's
 // tree (decision 0216 amended 2026-12-22; the manager's `ControlGroup`, as
 // `GetUnitByPIDFD` asked it before). Technique: breaker -- the caller's
@@ -441,7 +441,7 @@ fn a_caller_in_a_group_of_the_console_s_name_elsewhere_is_refused() {
 /// process of its own, and on which bus.
 const CALLER: &str = "ATOMOS_CONSOLE_HOST_TEST_CALLER";
 
-// Requirement: R22.35, the pidfd alive after the check. Technique: breaker
+// R22.35, the pidfd alive after the check. Technique: breaker
 // -- the caller, a process of its own placed in the Console's unit, is
 // ended while it is identified (after its group was read, before the
 // manager described its unit); oracle: it is refused -- whatever holds its

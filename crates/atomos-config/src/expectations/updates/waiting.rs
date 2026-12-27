@@ -328,7 +328,7 @@ mod tests {
         )
     }
 
-    /// Requirement: decisions 0078 and 0098, and the finding of 2026-12-23
+    /// Decisions 0078 and 0098, and the finding of 2026-12-23
     /// -- the raise waits for the clock holding no capability, and
     /// no other unit of the updater's holds one meanwhile; a wait run with
     /// `+` fails the claim naming its process.
@@ -387,7 +387,7 @@ mod tests {
         assert!(!held);
     }
 
-    /// Requirement: the claim holds only of a wait it saw -- a clock the
+    /// The claim holds only of a wait it saw -- a clock the
     /// kernel still says is set, or a raise that does not wait, fails it and
     /// says which; the keeper started again either way.
     #[test]
@@ -413,7 +413,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M5.189, decision 0078. Technique: state-transition. Oracle:
+    /// Verifies: M5.189.
+    ///
+    /// Decision 0078. Technique: state-transition. Oracle:
     /// the waits the time service was asked and the units' states systemd
     /// was asked, in their order.
     ///
@@ -465,7 +467,7 @@ mod tests {
         assert!(crate::schema::time::waited(0).starts_with(crate::schema::time::PROGRAM));
     }
 
-    /// Requirement: decision 0078's amendment of 2026-12-23 -- where
+    /// Decision 0078's amendment of 2026-12-23 -- where
     /// something can set the clock, the claim is placed under a timeout,
     /// the keeper the machine's own, and broken by the raise's wait run
     /// with `+`;

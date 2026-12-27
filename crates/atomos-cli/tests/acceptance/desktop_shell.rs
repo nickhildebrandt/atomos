@@ -784,7 +784,7 @@ pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
 /// The words the bar says, once it was handed settings that are not hers.
 const NOT_HERS: &str = "are not the person's own, and the part runs on their defaults: ";
 
-/// Requirement: the coordinator's ruling on the bind of a part's settings
+/// The coordinator's ruling on the bind of a part's settings
 /// (block shellinimage, 2026-12-25) -- nothing she could not read herself
 /// is read by a part. systemd binds her settings' directory as root,
 /// following a link she lays where it would be; the bar judges the

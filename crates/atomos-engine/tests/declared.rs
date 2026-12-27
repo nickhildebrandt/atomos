@@ -152,6 +152,7 @@ fn a_step_inside_what_it_declares_runs() {
     assert_eq!(report.ran.len(), 1);
 }
 
+/// Verifies: C-ORDER-2.
 #[test]
 fn a_step_that_writes_more_than_it_says_is_refused_with_the_path() {
     let said = refused(Does::WritesMore, false);
@@ -162,6 +163,7 @@ fn a_step_that_writes_more_than_it_says_is_refused_with_the_path() {
     assert!(said.contains("Q-106"), "{said}");
 }
 
+/// Verifies: C-ORDER-2.
 #[test]
 fn a_step_that_reads_more_than_it_says_is_refused_with_the_path() {
     let said = refused(Does::ReadsMore, false);

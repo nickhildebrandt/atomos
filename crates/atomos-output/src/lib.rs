@@ -602,6 +602,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: C-OUTPUT-2.
     #[test]
     fn the_route_is_said_with_its_length_and_every_step_numbered_from_one() {
         let (output, kept) = Output::kept(false);
@@ -681,6 +682,7 @@ mod tests {
         assert!(lines[1].contains("failed after "), "{text}");
     }
 
+    /// Verifies: C-OUTPUT-4.
     #[test]
     fn a_step_that_fails_on_a_planned_route_says_so_in_its_place() {
         let (output, kept) = Output::kept(false);
@@ -707,7 +709,7 @@ mod tests {
         assert_eq!(said(&kept), "Check \u{b7} 1 step\n", "and planned once");
     }
 
-    /// Verifies: REQ-OUT-1. Technique: partition (a plain line, a tab, an
+    /// Verifies: REQ-OUT-1, C-OUTPUT-8. Technique: partition (a plain line, a tab, an
     /// escape sequence, a line a carriage return ends, a malformed byte, an
     /// empty line, no output, a carriage return no line feed follows). Oracle: specification (ECMA-48's controls
     /// shown in the escaped form).
@@ -747,6 +749,7 @@ mod tests {
         assert!(format!("{route:?}").contains("planned: true"));
     }
 
+    /// Verifies: C-OUTPUT-6.
     #[test]
     fn the_summary_is_framed_as_wide_as_a_line_and_its_columns_line_up() {
         let mut summary = Summary::new("Build complete");
@@ -1193,7 +1196,7 @@ mod tests {
 
     #[test]
     fn an_acknowledged_warning_is_said_with_its_reason_under_its_label() {
-        // Requirement: an acknowledged finding is said with its entry's
+        // An acknowledged finding is said with its entry's
         // label and its reason (round 16). Oracle: the label's form.
         let (output, kept) = Output::kept(false);
         output.acknowledged(&HELD, "the console\nis remote");
@@ -1377,7 +1380,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-OUT-1. Technique: scenario (what a program in the
+    /// Verifies: REQ-OUT-1, C-OUTPUT-8. Technique: scenario (what a program in the
     /// build's sandbox writes, logged as the sandbox logs it -- its line's
     /// bytes as the message -- and said with `--verbose` on a terminal in
     /// colour). Oracle: specification (ECMA-48: the only escape sequences

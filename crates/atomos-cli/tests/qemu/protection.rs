@@ -16,9 +16,9 @@ use crate::{
     changed_in_its_project, with_its_vault,
 };
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_carries() {
-    // Verifies: STD-SEC-50
     // Class: C.
     // The protection matrix (Q-494, M5.69): its cells are read off the
     // claims each built topology's machine derives, and each of those

@@ -4,8 +4,9 @@
 //! decision 0279 §5; the owner, 2026-12-22: "exceptions expire and cannot
 //! be forgotten").
 //!
-//! Every `ci/*.tsv` says in its header whether it is **data** -- each row
-//! states a fact a rule needs, with why -- or **exceptions** -- each row
+//! Every list of `ci/`, a `.tsv` file at any depth, says in its header
+//! whether it is **data** -- each row states a fact a rule needs, with why
+//! -- or **exceptions** -- each row
 //! admits a breach of a rule -- and which columns its rows have
 //! (`declaration`). A row that admits a breach is a **debt**, its last day
 //! (`until:`, at most 92 days ahead -- seven in the quarantine of flaky
@@ -58,7 +59,7 @@ const ROWS_ID: &str = "C-LISTS-1";
 const BASE_ID: &str = "C-LISTS-2";
 
 /// The roadmap, whose rows end debts.
-const ROADMAP: &str = "docs/planning/roadmap.md";
+pub(crate) const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -135,7 +136,7 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
                 breach or a list of exceptions becomes data, an exception widens, a new list \
                 stands by a grant and a crate's figure rises only by the owner's grant: a question \
                 settled on the base that names the list and that the base's list cites nowhere",
-    verifies: &[],
+    verifies: &["C-RELEASE-3", "C-EXCEPTIONS-2"],
     class: Class::Budget,
     places: &["ci/", QUESTIONS],
     check: held_against_base,
@@ -149,16 +150,14 @@ fn open(list: &str) -> bool {
     OPEN.contains(&list) || WRITTEN.iter().any(|(written, _)| *written == list)
 }
 
-/// Every list of `tree`: a `.tsv` file directly in `ci/`, with its text.
+/// Every list of `tree`: a `.tsv` file under `ci/` -- the registry's
+/// tables in `ci/rules/` among them -- with its text.
 fn lists(tree: &Tree) -> Vec<(&str, String)> {
     tree.under(&["ci/"])
         .filter(|(path, _)| {
-            path.strip_prefix("ci/").is_some_and(|name| {
-                !name.contains('/')
-                    && std::path::Path::new(name)
-                        .extension()
-                        .is_some_and(|extension| extension == "tsv")
-            })
+            std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "tsv")
         })
         .map(|(path, bytes)| (path, String::from_utf8_lossy(bytes).into_owned()))
         .collect()
@@ -1063,6 +1062,7 @@ mod tests {
         /// taken off, figures lowered -- breaks nothing; one whose rows are
         /// renamed, each debt kept, breaks nothing; one breach more,
         /// ungranted, always does.
+        ///
         /// Verifies: C-LISTS-2
         #[test]
         fn a_list_only_falls_against_its_base(
@@ -1102,6 +1102,7 @@ mod tests {
 
         /// Property: any text as a list is read, every finding of either
         /// rule in that list or `ci/`, never a panic.
+        ///
         /// Verifies: C-LISTS-1, C-LISTS-2
         #[test]
         fn any_list_is_read_without_a_panic(base in ".{0,300}", now in ".{0,300}") {
@@ -1123,6 +1124,7 @@ mod tests {
 
     /// Partition: a path of a crate counts to the crate, any other to its
     /// first part.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_figure_counts_to_its_crate() {
@@ -1135,6 +1137,7 @@ mod tests {
     /// The rules' messages say what to do, whole: the oracle is CONTRIBUTING
     /// §10's account of each failure and its remedy, read on one breaker of
     /// each rule.
+    ///
     /// Verifies: C-LISTS-1, C-LISTS-2
     #[test]
     fn a_finding_says_what_is_wrong_and_what_to_do() {
@@ -1170,6 +1173,7 @@ mod tests {
 
     /// Boundary: a debt is said from fourteen days before its last day to
     /// that day, and no other row is.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_debt_is_said_in_its_last_fourteen_days() {

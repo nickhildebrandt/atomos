@@ -1083,7 +1083,7 @@ fn a_test_s_atomos_keeps_its_key_in_the_tests_state_directory_and_never_in_the_h
 
 #[test]
 fn an_atomos_started_past_the_tests_state_keeps_nothing_and_says_where_it_was_refused() {
-    // Requirement: no atomos a test starts reads or writes the state of the
+    // No atomos a test starts reads or writes the state of the
     // person or the gate running the tests, whoever started it (roadmap
     // M0.144). Technique: a breaker -- the tests' own `atomos` started by
     // the testkit, not by `common::atomos`, so not handed `common::state`.

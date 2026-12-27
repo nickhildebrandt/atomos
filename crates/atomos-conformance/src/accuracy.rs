@@ -609,7 +609,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "every public function of a listed type that returns a number which may be rounded \
             states its accuracy, once, in the first paragraph of its documentation",
-    verifies: &[],
+    verifies: &["C-ACCURACY-2"],
     // Positive (decision 0279): it states what each function held carries,
     // a line of one of four forms, against the list of what is held.
     class: Class::Positive,

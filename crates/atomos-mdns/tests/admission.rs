@@ -27,7 +27,7 @@ fn address(text: &str) -> IpAddr {
     text.parse().expect("an address")
 }
 
-/// Requirement: this machine's own addresses are never reached through
+/// This machine's own addresses are never reached through
 /// what a browse found (M12.75). Technique: partitions -- the loopback,
 /// the machine's addresses on the local network, and documentation's
 /// addresses. Oracle: the addresses the test gave the machine's network,
@@ -46,7 +46,7 @@ fn this_machine_s_own_addresses_are_its_own_and_no_other_is() {
     assert!(!is_own(address("2001:db8::1")));
 }
 
-/// Requirement: an admitted address is local and not the machine's own
+/// An admitted address is local and not the machine's own
 /// (M12.75). Technique: partitions -- a public address, the loopback, a
 /// local address nobody holds, and the machine's own local addresses.
 /// Oracle: the rule as M12.75 states it, over the addresses the test gave

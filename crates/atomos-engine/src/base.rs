@@ -870,7 +870,7 @@ mod tests {
         recipes
     }
 
-    /// Requirement: the line's accounts are one set of fixed accounts --
+    /// The line's accounts are one set of fixed accounts --
     /// what systemd's build declares, every group's id fixed by the
     /// recipe's `<group>-gid` switch (decision 0026 as amended), the
     /// journal's group and the resolver's account by Q-125's derivation --
@@ -936,7 +936,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the base is laid from the recipes' declared outputs as
+    /// The base is laid from the recipes' declared outputs as
     /// data, the account databases from the sysusers.d(5) declarations
     /// (brief baselayer). Technique: a worked example over the line's own
     /// recipes. Oracle: the recipes' declarations, and the databases
@@ -1030,7 +1030,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: the laid tree equals the recipes' declared outputs,
+        /// The laid tree equals the recipes' declared outputs,
         /// and two lays of the same inputs are bit for bit the same, in
         /// whatever order the recipes come (brief baselayer, "two builds
         /// bit-identical", the lay's part: the whole image's is M24.19's;
@@ -1075,7 +1075,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what a build installed is held to its recipe before
+    /// What a build installed is held to its recipe before
     /// anything is laid (the plan's outputs: "what an action's result is
     /// held to"). Technique: one case per refusal. Oracle: the recipe's
     /// declaration.
@@ -1174,7 +1174,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a directory installed whole is laid with what the build
+    /// A directory installed whole is laid with what the build
     /// put in it, its files' modes kept, its directories 0755. Technique: a
     /// worked example. Oracle: outputs.rs's `Kind::Directory`.
     #[test]
@@ -1236,7 +1236,7 @@ mod tests {
         );
     }
 
-    /// Requirement: which declaration a path is laid by never depends on
+    /// Which declaration a path is laid by never depends on
     /// the order of a recipe's lines, and nothing the build gives a file
     /// beyond what is declared reaches the image (review of baselayer, 1
     /// and 10). Technique: one case per overlap and per undeclarable
@@ -1301,7 +1301,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what a recipe leaves out is installed by its build and
+    /// What a recipe leaves out is installed by its build and
     /// never laid, with all below it, below a directory installed whole
     /// too; systemd's factory `pam.d` and `nsswitch.conf` are never laid,
     /// so that `systemd-tmpfiles` has nothing to copy into an empty `/etc`
@@ -1386,7 +1386,7 @@ mod tests {
         );
     }
 
-    /// Requirement: no base lays mountfsd or nsresourced before atomos's
+    /// No base lays mountfsd or nsresourced before atomos's
     /// authority answers their actions for the session in front alone
     /// (the coordinator's ruling of 2026-12-25 on systemdrecipe's review,
     /// decision 3). Technique: error guessing -- the systemd recipe with
@@ -1431,7 +1431,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every base has root 0 and nobody 65534 -- a base
+    /// Every base has root 0 and nobody 65534 -- a base
     /// composed without systemd's recipe, whose `basic.conf` declares them,
     /// is refused rather than laid with an empty `/etc/passwd` (review of
     /// systemdrecipe, 5). Technique: error guessing -- a base of zlib-rs
@@ -1470,7 +1470,7 @@ mod tests {
         );
     }
 
-    /// Requirement: owners are the accounts the base declares, by name, and
+    /// Owners are the accounts the base declares, by name, and
     /// a recipe's own sysusers.d(5) file declares accounts beside
     /// systemd's (brief baselayer: "accounts from sysusers files"). Technique:
     /// partitioning: a declared owner, an undeclared one, a file that is
@@ -1575,7 +1575,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a path is laid by one recipe, or by the line; no lay
+    /// A path is laid by one recipe, or by the line; no lay
     /// decides between two (decision 0300 point 13: one base, never two
     /// mixed). Technique: error guessing: the same recipe twice, a recipe
     /// that installs systemd's `basic.conf`, a lay into an image that holds what
@@ -1661,7 +1661,7 @@ mod tests {
         assert!(atomos_error::said(&error).starts_with("/usr/lib/libz.so.1/inner"));
     }
 
-    /// Requirement: the base's accounts are what systemd-sysusers reads,
+    /// The base's accounts are what systemd-sysusers reads,
     /// and it reads them from /usr/lib/sysusers.d alone (review of
     /// baselayer, 2). Technique: one case per other place. Oracle:
     /// sysusers.d(5)'s list of directories.
@@ -1770,7 +1770,7 @@ mod tests {
         Ok(())
     }
 
-    /// Requirement: the image's `/etc/passwd`, `/etc/group`, `/etc/shadow`
+    /// The image's `/etc/passwd`, `/etc/group`, `/etc/shadow`
     /// and `/etc/gshadow` are what `systemd-sysusers --root` writes from
     /// the base's sysusers.d(5) files (brief baselayer). Technique:
     /// differential, systemd's files and a recipe's file with a locked
@@ -1873,7 +1873,7 @@ mod tests {
         // (three primaries, locks, fields, memberships, orders).
         #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
-        /// Requirement: the image's account databases are what
+        /// The image's account databases are what
         /// `systemd-sysusers --root` writes from the base's sysusers.d(5)
         /// files, whatever they declare (review of baselayer, 2).
         /// Technique: bounded property over generated files: own, numeric

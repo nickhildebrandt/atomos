@@ -512,7 +512,7 @@ pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
 pub(crate) const BASELINE: Rule = Rule {
     id: BASELINE_ID,
     statement: "the baseline the unit module writes into every unit is the table its page states",
-    verifies: &["REQ-CI-56"],
+    verifies: &["REQ-CI-56", "C-HARDENING-5"],
     // Positive (decision 0279): the code's table matched to the page's,
     // both ways.
     class: Class::Positive,
@@ -671,7 +671,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
     statement: "no source but the unit module and its three named exceptions writes a unit's \
                 section",
-    verifies: &["REQ-CI-56"],
+    verifies: &["REQ-CI-56", "C-MODULES-4"],
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
     // check (measurement 0182). The positive form, a typed Unit that only
@@ -823,7 +823,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
 pub(crate) const SWITCHES: Rule = Rule {
     id: SWITCHES_ID,
     statement: "no flag, field or variable of the product's code switches hardening off",
-    verifies: &["REQ-CI-56"],
+    verifies: &["REQ-CI-56", "C-MODULES-6"],
     // Security (decision 0279): that no switch loosens hardening is the
     // property itself (\u{a7}12). It is approximated by the names a switch
     // is spelled with; its positive form, every schema field classified,

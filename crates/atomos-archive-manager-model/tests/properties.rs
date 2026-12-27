@@ -142,7 +142,7 @@ proptest! {
         }
     }
 
-    /// Requirement: a folder's size is what the files under it hold, each
+    /// A folder's size is what the files under it hold, each
     /// path's last entry counted, saturating at the type's end (technique:
     /// property; oracle: the definition, summed here entry by entry).
     #[test]
@@ -181,7 +181,7 @@ proptest! {
         }
     }
 
-    /// Requirement: a selection takes every entry that is one of its paths
+    /// A selection takes every entry that is one of its paths
     /// or lies under one, earlier copies too, in the archive's order
     /// (technique: differential, over generated archives and selections;
     /// oracle: the definition in `Listing::contents`' documentation, each

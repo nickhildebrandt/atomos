@@ -14,7 +14,7 @@ const LAUNCHER: &str = env!("CARGO_BIN_EXE_atomos-bus-launch");
 
 #[test]
 fn a_launcher_started_wrongly_ends_at_once_and_says_why() {
-    // Requirement: the launcher is started by its unit for its socket, with
+    // The launcher is started by its unit for its socket, with
     // its bus's scope (roadmap M22.37). Technique: partition over the ways
     // it is started. Oracle: sysexits(3)'s EX_USAGE; sd_listen_fds(3).
     for (arguments, said) in [
@@ -42,7 +42,7 @@ fn a_launcher_started_wrongly_ends_at_once_and_says_why() {
 
 #[test]
 fn the_launcher_says_its_version_and_the_commit_it_was_built_from() {
-    // Requirement: every program names its exact version and commit
+    // Every program names its exact version and commit
     // (decision 0068). Technique: one run of the built program. Oracle: the
     // decision's line, as `atomos_version::Identity` writes it for the name.
     let output = Run::new(LAUNCHER)

@@ -968,7 +968,7 @@ pub(crate) mod tests {
 
     #[test]
     fn awk_is_the_environment_s_mawk_as_mawk_s_script_makes_it_and_nothing_else_is_made() {
-        // Verifies: decision 0077 (the alternatives a test runs by name).
+        // Decision 0077 (the alternatives a test runs by name).
         // Technique: equivalence classes -- the program there, absent, and
         // something else at the name.
         let mut tree = Rootfs::new();

@@ -144,6 +144,12 @@ impl Home {
         let repository = self.path("repository");
         for (path, text) in [
             ("ci/legacy.sh", LEGACY),
+            // The table of the shell's checks, with no row: the stages are
+            // handed none.
+            (
+                atomos_conformance::registry::legacy::TABLE,
+                "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n",
+            ),
             ("ci/revision.py", REVISION),
             (
                 "ci/tools.tsv",

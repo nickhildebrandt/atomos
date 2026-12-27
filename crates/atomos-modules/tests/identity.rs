@@ -85,7 +85,7 @@ fn sourced(image: &Rootfs, path: &str, fields: &[&str]) -> String {
     String::from_utf8(output.stdout).expect("text")
 }
 
-/// Requirement: M24.56 (the owner, 2026-12-23 04:09), the system names
+/// M24.56 (the owner, 2026-12-23 04:09), the system names
 /// itself atomos with atomos's version. Technique: the file built on
 /// Debian's, read by a shell. Oracle: os-release(5) -- `NAME`, `ID`,
 /// `VERSION_ID`, `PRETTY_NAME`, `IMAGE_ID`, `HOME_URL`, `BUG_REPORT_URL`
@@ -125,7 +125,7 @@ fn the_system_names_itself_atomos_with_atomos_s_version() {
     );
 }
 
-/// Requirement: M24.56, nothing of the packages' base names the system.
+/// M24.56, nothing of the packages' base names the system.
 /// Technique: every field Debian's file says, looked for after the build.
 /// Oracle: os-release(5)'s fields, by name.
 #[test]
@@ -143,7 +143,7 @@ fn nothing_the_distribution_said_about_itself_is_kept() {
     }
 }
 
-/// Requirement: M24.56 and os-release(5), every line once. Technique:
+/// M24.56 and os-release(5), every line once. Technique:
 /// whole file, as written. Oracle: the specification's fields in the
 /// module's order, each once, under the header every system file has.
 #[test]
@@ -184,7 +184,7 @@ fn the_statement_is_the_whole_file_each_field_once() {
     );
 }
 
-/// Requirement: M24.56, the console's login names the system as
+/// M24.56, the console's login names the system as
 /// os-release does -- by construction, `\S`, which agetty reads from it
 /// (agetty(8)); and a remote login's banner, which takes no such escape.
 /// Technique: the files as built. Oracle: agetty(8)'s escapes.
@@ -198,7 +198,7 @@ fn the_logins_name_the_system_as_os_release_does() {
     );
 }
 
-/// Requirement: M24.56, the description is the machine's name for a
+/// M24.56, the description is the machine's name for a
 /// person, not the system's. Technique: with and without one. Oracle:
 /// machine-info(5)'s `PRETTY_HOSTNAME`, read by a shell.
 #[test]
@@ -238,7 +238,7 @@ proptest::proptest! {
     // than a tier's count: 64 still reach both forms' lengths.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: M24.56, one source of the version. Technique: property
+    /// M24.56, one source of the version. Technique: property
     /// over versions of os-release(5)'s `VERSION_ID` form and names of the
     /// schema's. Oracle: the file read by a shell gives back the version and
     /// the name, and the pretty name the two together.

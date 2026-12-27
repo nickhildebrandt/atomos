@@ -797,7 +797,7 @@ fn rooted(root_hash: &[u8; 32]) -> String {
     format!("roothash={}", hex::encode(root_hash))
 }
 
-/// Requirement: decision 0078 -- an update's UKI starts the system its
+/// Decision 0078 -- an update's UKI starts the system its
 /// manifest names: the root hash of its signed command line is the
 /// manifest's; another, or none, refuses it. Technique: a breaker each way,
 /// and the image as the build makes it. Oracle: decision 0078.
@@ -827,7 +827,7 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
     }
 }
 
-/// Requirement: decision 0078, amended 2026-12-23 -- an update's UKI is
+/// Decision 0078, amended 2026-12-23 -- an update's UKI is
 /// the version its manifest is signed for, as its signed `.osrel` says it;
 /// another version, one not written as a version is, or none refuses it.
 /// Technique: a breaker each way, and the version agreeing. Oracle:
@@ -875,7 +875,7 @@ fn a_uki_is_held_to_its_manifest_by_the_version_its_image_says() {
     );
 }
 
-/// Requirement: decision 0097, amended 2026-12-23 -- an update's UKI
+/// Decision 0097, amended 2026-12-23 -- an update's UKI
 /// carries in its signed `.osrel` the digest of what its image declares of
 /// whom its machine trusts and how it brakes, and its manifest declares the
 /// same, which the velocity brake counted: an image that declares more or
@@ -949,7 +949,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     );
 }
 
-/// Requirement: decision 0097, amended 2026-12-23 -- a manifest that
+/// Decision 0097, amended 2026-12-23 -- a manifest that
 /// understates the image it brings, whose UKI carries an administrator the
 /// manifest does not declare and the velocity brake did not count, is
 /// refused before its UKI is put in place: nothing starts it, the slot is

@@ -252,7 +252,7 @@ mod tests {
 
     #[test]
     fn a_guest_under_a_second_off_is_stepped_once_and_said_synchronised_after() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // Decision 0207, amended 2026-12-24 -- the clock is
         // first marked synchronised after the step that sets it, with
         // nothing left to slew: its maximum error, which `atomos-time wait`
         // and a served root distance read, is the estimate's and not the

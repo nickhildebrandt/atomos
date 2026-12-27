@@ -260,7 +260,7 @@ fn a_document_cut_short_is_said_to_end_early() {
 
 #[test]
 fn a_document_that_does_not_parse_never_quotes_what_it_read() {
-    // Requirement: errors of a crate a secret passes through say nothing a
+    // Errors of a crate a secret passes through say nothing a
     // server sent (CONTRIBUTING rule 39). serde_json's own words quote a
     // value of the wrong type; this one is a string where a size belongs.
     let body = manifest_body().replacen("\"size\": 400", "\"size\": \"hunter2\"", 1);

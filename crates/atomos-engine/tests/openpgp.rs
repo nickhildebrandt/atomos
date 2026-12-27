@@ -461,7 +461,7 @@ fn a_pinned_primary_that_revoked_itself_signs_nothing() {
 
 // --- what a pinned primary binds (decision 0024, amended 2026-12-24) --------
 
-/// Requirement: a signing subkey of a pinned primary signs where it would
+/// A signing subkey of a pinned primary signs where it would
 /// under the primary unpinned -- its binding by the primary holding, backed
 /// by the subkey, neither of them revoked or expired -- and not otherwise.
 /// Technique: equivalence classes of a subkey's standing, each a key file of
@@ -500,7 +500,7 @@ fn certifier(file: &str) -> Keyring {
     pinned_key(file, &crafted("test-certifier.pgp").pins().remove(0))
 }
 
-/// Requirement: of a pinned primary that only certifies, the subkeys it
+/// Of a pinned primary that only certifies, the subkeys it
 /// bound to sign over SHA-256 and that signed it back sign; one bound over
 /// SHA-1, one whose back-signature is another subkey's, and one that
 /// encrypts sign nothing. Technique: equivalence classes of a binding.
@@ -564,7 +564,7 @@ fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
     }
 }
 
-/// Requirement: the release keys of OpenSSL, expat and pcre2 -- each a
+/// The release keys of OpenSSL, expat and pcre2 -- each a
 /// primary that only certifies, signing by a subkey -- pinned as their
 /// recipes pin them, sign their releases by the subkey each project
 /// publishes. Technique: the real keys and the real signatures of OpenSSL

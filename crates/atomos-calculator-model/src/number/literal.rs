@@ -352,7 +352,7 @@ mod tests {
 
     #[test]
     fn the_runs_ascend_where_each_begins_after_the_one_before_ends() {
-        // Requirement: the binary search reads the runs of ten in ascending
+        // The binary search reads the runs of ten in ascending
         // order, which the compiler checks of the table by `runs_ascend`.
         // Technique: boundary values -- no run, one, two adjacent, two
         // overlapping by one, two out of order -- and the table itself.
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn every_code_point_reads_as_the_run_of_ten_it_falls_in() {
-        // Requirement: a decimal digit of any script is read by its value
+        // A decimal digit of any script is read by its value
         // (`g_unichar_digit_value`), every other character is none.
         // Technique: exhaustive, every Unicode scalar value. Oracle: the
         // runs' table read one run at a time, the definition the binary

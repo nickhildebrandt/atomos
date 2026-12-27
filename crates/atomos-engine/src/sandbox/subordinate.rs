@@ -281,6 +281,7 @@ mod tests {
         assert_eq!(ranges.uid().arguments()[4], "400000");
     }
 
+    /// Verifies: C-SANDBOX-2.
     #[test]
     fn no_range_and_too_small_a_range_are_each_named_with_the_way_to_one() {
         let none = with(Some("other:100000:65536\n"), None).expect_err("no range");
@@ -325,6 +326,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-SANDBOX-2.
     #[test]
     fn no_new_privs_and_a_helper_not_installed_are_refused_first() {
         let nnp = judged(

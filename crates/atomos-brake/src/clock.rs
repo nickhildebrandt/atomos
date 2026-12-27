@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_step_back_before_the_clock_is_set_only_lengthens_a_window() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the step that
+        // Decision 0207, amended 2026-12-24 -- the step that
         // first sets the clock takes the whole offset, so an entry made
         // before it may carry a wall time up to a second later than the
         // clock reads after it. Technique: boundary values of the step

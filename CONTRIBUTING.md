@@ -2,51 +2,69 @@
 
 This document is the contract for every change to this repository. It is not a
 style guide and not a collection of preferences. Each paragraph below is
-binding, and each one names the check that enforces it.
+binding, and each rule in it has an id and is held by a check or, where no
+machine can judge it, by review with its reason written down.
 
 **A rule that is only prose is a rule that will be broken.** This project is
 built mostly by AI agents under human supervision; the owner reviews direction,
 not every line. That makes machine-enforceability the single most important
-property of this document. If a paragraph here has no automated check behind it,
+property of this document. If a rule here has no automated check behind it,
 writing that check is part of the work, not a follow-up.
 
-A rule that a check of `atomos-conformance` holds carries its id beside it,
-`C-<TOPIC>-<n>` -- `(C-UNSAFE-1)` -- by [decision
-0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md):
-bare, given once and never reused, the key by which its check, its
-findings and a test's `Verifies:` line name it; a rule of another book
-keeps that book's own id (the desktop's rulebook's `R6.5`). The paragraph
-numbers are for reading, and no key: they move. The other rules take
-their ids with the rule registry (roadmap M0.2).
+**Every rule has an id, and the registry holds it** ([decision
+0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
+roadmap M0.2). A rule's id stands beside it in parentheses that hold
+nothing else, `(C-DEPS-2)`; written any other way -- `rule C-DEPS-2`, in a
+code span -- an id cites the rule. The id is bare, given once and never
+reused: the key by which its check, its findings and a test's `Verifies:`
+line name it. A rule of another book keeps that book's own id (the desktop's
+rulebook's `R6.5`, the API Standard's `API-012`), and the owner's standards,
+the level above the rules, are the rows of `ci/rules/standards.tsv`
+(`STD-<AREA>-<nn>`), each with the rules that hold it. The paragraph numbers
+are for reading, and no key: they move.
 
-**One form for a new rule's id (C-RULES-1):** `<BOOK>-<TOPIC>-<n>` --
+**A rule is held by a check that names it, or by review with why**
+(C-RULES-2). A check says which rules it holds in its own definition, and
+nowhere else: a rule of `atomos-conformance` by its id and its `verifies`, a
+job of the CI's driver by its `Held`, a test by its `Verifies:` paragraph, a
+setting of `clippy.toml` or `deny.toml` by the id at the end of its reason, a
+lint of `[workspace.lints]` by the id in the comment that ends its line, a
+check of the shell's script by its row of `ci/rules/legacy-checks.tsv`. A
+rule no check can hold is a row of `ci/rules/reviews.tsv` with why review
+holds it, or `until M<m>.<n>`, the roadmap row that builds its check. The
+`lint` stage fails a rule held by neither, a check that names a rule no book
+defines, a job, setting or legacy check that names an id that is not bare,
+a recorded standard that rests on no record. A test's `Verifies:` names
+requirements and decisions beside rules; what it names that is neither is
+the traceability check's (roadmap M0.131). [docs/standards.md](docs/standards.md) is generated from the books,
+the tables and the checks: every standard with its rules, every rule with
+its checks and their classes or its review.
+
+**Ids only grow, and review only shrinks** (C-RULES-3). An id a book defined
+stays defined, or is listed in `ci/rules/withdrawn.tsv` with its successor or
+why; a withdrawn id is never given again; and a change holds no more rules by
+review than its base did -- by review alone, or by review beside a check that
+holds the rule in part (`in part: <why>` in `ci/rules/reviews.tsv`).
+
+**One form for a new rule's id** (C-RULES-1): `<BOOK>-<TOPIC>-<n>` --
 CONTRIBUTING's `C-`, the configuration rulebook's `S-` -- the next free
 ordinal of its topic, chosen by whoever writes the rule; no number is
-claimed for it beforehand. The ids are one registry,
-`atomos-conformance`'s: the rules it holds, and the rules a book states
-with an id that no check of it holds yet (decision 0264's
-`C-COMPOSITION-1` to `-10`, which `atomos-composition` holds by
-construction). An id a page, a list of `ci/`, or code and its messages
-outside the tests cite that names no rule of the registry, or of a book
-that numbers its rules, fails the `lint` stage; so does a rule of such a
-book -- the configuration rulebook, each rule's bold lead opening with its
-id -- without its id, or one id at two rules. Two lanes that choose one id
-for two rules meet there, or where their lists of rules are joined, which
-does not compile with one id twice. A book's own forms stay its own
-(`R6.5`, `API-012`). `STD-<AREA>-<nn>` are no rules' ids: they name the
-standards, the level above the rules (decision 0279, section 1), which the
-rule registry maps to their rules; and `C-COMPOSITION-<n>` is already of
-the one form.
+claimed for it beforehand. An id a page, a list of `ci/`, or code and its
+messages outside the tests cite that no book defines or withdrew fails the
+`lint` stage; so does an id two books define, or one book twice, one out of
+the grammar, and a rule of the configuration rulebook -- each rule's bold
+lead opening with its id -- without its id. Two lanes that choose one id for
+two rules meet there.
 
 If you believe a rule is wrong, change it: open an entry in
-[`docs/QUESTIONS.md`](docs/QUESTIONS.md) and get a decision from the owner.
+[`docs/QUESTIONS.md`](docs/QUESTIONS.md) and get a decision from the owner (C-RULES-4).
 Working around a rule is not an option.
 
 ---
 
 ## §1 Language
 
-Everything in this repository is **English, without exception**: identifiers,
+Everything in this repository is **English, without exception** (C-LANGUAGE-1): identifiers,
 comments, error messages, CLI output, commit messages, test names, file names,
 directory names, and the documentation under `docs/`.
 
@@ -68,14 +86,14 @@ desktop crate's `po/<language>.po` and a test's catalogue fixture under
 `tests/fixtures/translation/` -- are the only such files. Everything around
 them, the msgids included, is English.
 
-**Enforcement:** the `lint` stage's rule of §1 (atomos-conformance's
-`language`, decision 0200) rejects non-ASCII letters in every file of the
-index, with a narrow allowlist for proper names and unit symbols that must be
-spelled correctly -- their authors' names in a desktop crate's
-`ATTRIBUTION.md` among them -- the letters pi, tau and micro, which are
-symbols in a calculator's keys and units, and two path patterns for the
-catalogues above. Every text file is held to it, read as characters under
-no locale, and a text that is not UTF-8 is refused, as no check could read its letters. A
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No file of the index holds a non-ASCII letter but a narrow allowlist: proper
+names and unit symbols that must be spelled correctly -- their authors' names
+in a desktop crate's `ATTRIBUTION.md` among them --, the letters pi, tau and
+micro, which are symbols in a calculator's keys and units, and the catalogues
+above. Every text file is held to it, read as characters under no locale, and
+a text that is not UTF-8 is refused, as no check could read its letters. A
 catalogue may hold the invisible characters translations are written with
 -- joiners, the word separator of Khmer and Lao, the soft hyphen, the marks
 of bidirectional text -- and no other file any. A fuzz corpus entry that is
@@ -87,39 +105,30 @@ that is UTF-8 is held to the rule as every text is.
 Rust has no LTS. Only the most recent stable release receives fixes. Everything
 below follows from that:
 
-- **MSRV is the current stable Rust release**, pinned in `rust-toolchain.toml`.
+- **MSRV is the current stable Rust release** (C-TOOLCHAIN-1), pinned in `rust-toolchain.toml`.
   There is no separate, older MSRV to support — supporting one would mean
   running on a compiler that no longer gets security fixes.
-- **Edition 2024.**
+- **Edition 2024.** (C-TOOLCHAIN-2)
 - Before starting work, check the installed toolchain. If it is older than
   current stable, install current stable with `rustup` and record it.
-- **Never beta, never nightly.** No feature of this project may depend on an
+- **Never beta, never nightly.** (C-TOOLCHAIN-3) No feature of this project may depend on an
   unstable language feature, an unstable library feature, or an unstable
   compiler flag. If something can only be done on nightly, it is either done
   differently or not done.
-- Raising the toolchain is **its own commit with its own justification**, never
+- Raising the toolchain is **its own commit with its own justification** (C-TOOLCHAIN-4), never
   a rider on a feature change. A toolchain bump changes the behaviour of every
   lint in the repository, and it must be possible to revert it alone.
 
-**Enforcement:** the `deps` stage holds the index's `rust-toolchain.toml` to
-the one reader of the pin (`atomos-toolchain-file`), which fails a channel
-that is not a concrete stable version. The file says what the repository
-uses and nothing else: the reader reads `[toolchain]` with its `channel`,
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The pin's channel is a concrete stable version. The file says what the
+repository uses and nothing else: `[toolchain]` with its `channel`,
 `components`, `targets` and `profile`, each in the one spelling the
-repository writes, and refuses every other line -- a `path`, under which
-rustup's proxies run a directory's programs as the toolchain, a channel
-that names a custom toolchain, a key rustup learns later. It is the one
-toolchain file: no `rust-toolchain`, and none below the root, which rustup
-would take before it. The `deps` stage holds the index's pin to it before
-any job starts a program, and runs every job's cargo under the release it
-names (`RUSTUP_TOOLCHAIN`, never installed on the way), over whatever
-toolchain started the driver; the image programs' build reads the release
-with it. The `contract` stage's job of the driver's own, `contract/toolchain`
-(`atomos_ci::toolchain`), reads the same pin by the same reader and fails
-if that version is not the current stable release, as the machine's
-toolchain snapshot says it -- never asked of the network (decision 0200,
-Q3). A stable compiler refuses `#![feature(...)]` itself (E0554), so the
-pin is what keeps every unstable feature out.
+repository writes, and no other line -- no `path`, under which rustup's
+proxies run a directory's programs as the toolchain, no channel that names a
+custom toolchain, no key rustup learns later. It is the one toolchain file:
+no `rust-toolchain`, and none below the root, which rustup would take before
+it.
 
 ### The build machine
 
@@ -128,10 +137,10 @@ from the one list `ci/tools.tsv` (decision 0200): the `-dev` packages §3
 links against, the programs the oracles, the checks and the measurements
 ask, each at its pinned version, and the access a virtual machine's fast
 network needs -- root asked for through `sudo`, by `ci/host-setup.sh`, only
-for what needs it. No host name and no machine's size is written anywhere:
+for what needs it. No host name and no machine's size is written anywhere (C-MACHINE-1):
 a run measures the machine it is on. A tool a test, a check or a
 measurement comes to need gets its row in that list in the same change,
-with the stages that need it and why; every run checks the rows of the
+with the stages that need it and why (C-MACHINE-2); every run checks the rows of the
 stages it plans before its first job and stops, naming what is missing
 -- but for a program an image installs whose package would
 start a daemon on the machine, or whose version has to be the image's: that
@@ -141,7 +150,7 @@ the machine's own in a namespace of the test's (`cargo xtask oracles`,
 and never installed.
 
 A machine that runs the gates of several pieces of work at once -- a gate
-host -- runs each as a Unix user of its own, a slot:
+host -- runs each as a Unix user of its own, a slot (C-MACHINE-3):
 `sudo bash ci/host-setup.sh --slots <count>` makes `lane01` to
 `lane<count>`, so that the kernel keeps every gate's processes and files from
 every other gate's (`kill(2)` and `ptrace(2)` across users fail with `EPERM`,
@@ -264,7 +273,7 @@ GI, OS -- the prefixes of their preconditions):
   [decision 0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)):
   its safe layer trimmed to what atomos calls and to OpenSSL 3.5, and the
   bindings bindgen made from OpenSSL's headers, for a listed set of
-  symbols (`bindings.list`), by `generate/generate.sh` alone -- the `deps`
+  symbols (`bindings.list`), by `generate/generate.sh` alone (C-GENERATED-3) -- the `deps`
   stage writes them again and fails a file that differs by a byte -- both
   under `raw/`, as the ownership of
   OpenSSL's objects and the calls that hand them over cannot be split
@@ -311,7 +320,7 @@ In those six modules:
   a precondition no running test can hold yet is a row of
   `ci/unpinned-preconditions.tsv`, a list of exceptions: its crate, its id,
   the decision or question it stands on, its last day and its roadmap row,
-  which the lists' rule holds (C-LISTS-1). A SAFETY comment reaches a test through the precondition
+  which the lists' rule holds (rule C-LISTS-1). A SAFETY comment reaches a test through the precondition
   it names: a test deleted, or renamed away from its `Verifies:`, leaves its
   precondition found. The conformance rule `C-UNSAFE-2` holds all three in
   stage 1 ([decision 0286](docs/decisions/0286-source-form-named-errors-and-tested-preconditions.md)).
@@ -320,7 +329,7 @@ In those six modules:
 
 **Every public item of a binding crate names the foreign interface it
 reaches, and its documentation opens with that interface's normative
-reference** (learned from rustix, which `atomos-syscall` adopts). A
+reference** (C-BINDING-1) (learned from rustix, which `atomos-syscall` adopts). A
 binding crate is a crate of the five exceptions above,
 `atomos-syscall-process` among them, or a binding a build generates.
 
@@ -342,14 +351,14 @@ rustix gives every renamed call both. `atomos-syscall`'s items open with
 their manual page already; no binding crate of atomos carries an alias
 yet (archreview-r28 R28-8).
 
-**Enforcement:** review: until M0.224, which builds a conformance rule
-over the binding crates' public items, read by `syn` (rustdoc's JSON
-output is unstable, and §2 holds the stable toolchain; decision 0279
-§3). Its class is P: each item's external name is derived from the
-foreign call it reaches, and the alias and the reference are held to
-it. The crates that do not hold the rule yet are a debt list that only
-shrinks; `atomos-syscall`'s entry ends with M4.77's specification of the
-crate (06-syscallspec).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Review holds them until M0.224, which builds a conformance rule over the
+binding crates' public items, read by `syn` (rustdoc's JSON output is
+unstable, and §2 holds the stable toolchain; decision 0279 §3). The crates
+that do not hold the rule yet are a debt list that only shrinks;
+`atomos-syscall`'s entry ends with M4.77's specification of the crate
+(06-syscallspec).
 
 ### C libraries may be linked. External commands may not be called.
 
@@ -359,7 +368,7 @@ libzstd, and their kind — including through a `*-sys` crate, a `build.rs`, or 
 would not match, reimplementing it in Rust is not a goal worth its cost. This is
 a reasoned exception, not a grudging one.
 
-**Invoking an external command is forbidden.** No shelling out, no subprocess
+**Invoking an external command is forbidden.** (C-PROCESS-4) No shelling out, no subprocess
 call to a system binary on any build path. **Everything the tool does, it does
 inside its own binary.** A build must not depend on `mksquashfs`, or any other
 program, being present on the machine.
@@ -381,7 +390,7 @@ about is the one we link.
 The owner's rule (2026-10-18), and not one to argue with:
 
 > **Every C library is linked dynamically, against the version Debian's
-> official `-dev` package provides** — everywhere: in `atomos` on the build
+> official `-dev` package provides** (C-LINKING-1) — everywhere: in `atomos` on the build
 > machine, and in every program atomos puts into an image.
 
 One reason carries it: **Debian's security updates then reach every program
@@ -390,9 +399,9 @@ copy to keep — no library compiled from a crate's bundled sources, no static
 program carrying a C library of its own. It follows that:
 
 - **No `vendored`, `bundled` or `static` feature, and no build script that
-  compiles a C library.** A `*-sys` crate is used the way that asks
+  compiles a C library.** (C-LINKING-2) A `*-sys` crate is used the way that asks
   `pkg-config` for Debian's library.
-- **Every program is built for the GNU target**, against the Debian release
+- **Every program is built for the GNU target** (C-LINKING-3), against the Debian release
   the image is. `atomos-init` runs before the root file system is there, so
   the initramfs carries the image's own dynamic loader and C library beside
   it, from the same build.
@@ -416,7 +425,7 @@ image is**, and atomos's patch versions of that line reach every program
 the one way they reach every component. A `*-sys` crate asks `pkg-config`
 for the base line's library; every program is built against the base's SDK
 (roadmap M24.8); none carries a copy of a library the base line builds.
-**zlib and bzip2 are their Rust ports**, zlib-rs and libbz2-rs, for Rust
+**zlib and bzip2 are their Rust ports** (C-LINKING-4), zlib-rs and libbz2-rs, for Rust
 crates and, through their C ABI, for the C programs of the base: one
 implementation at one version each (M24.18). `atomos` on the person's own
 computer links that computer's libraries (Debian 13's for its package,
@@ -464,7 +473,7 @@ third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
-**What a grant of the build sandbox runs is a type, not a list.** A program
+**What a grant of the build sandbox runs is a type, not a list.** (C-SANDBOX-1) A program
 runs in the build sandbox only through `Sandbox::run`, `Sandbox::ask` or
 `Sandbox::build` (`atomos_modulekit::sandbox`), and each takes nothing of
 what to run but a `Grant` -- the commands and their variables are the
@@ -501,7 +510,7 @@ started by its absolute path to do one piece of work on input the program
 must not trust -- an archive read, an image decoded -- in a confinement it
 lays itself before it reads a byte of that work. Nothing on the machine is
 hoped for, which is what the ban is about. The clause is as narrow as the
-mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
+mechanism: one primitive starts a helper (C-CONFINEMENT-1), `atomos-syscall`'s `pidfd_spawn`
 -- the C library's pidfd_spawn(3), an explicit map of descriptors and no
 other, an environment the caller writes whole, no `PATH` -- and two modules
 call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
@@ -521,9 +530,9 @@ and a third caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
-the start of programs it allows. A helper confines itself before its work, and
+the start of programs it allows. A helper confines itself before its work (C-CONFINEMENT-2), and
 one that cannot lay a layer ends there (exit 71, `EX_OSERR`) and never works
-unconfined. What it may call is a list read against one refused set,
+unconfined. What it may call is a list read against one refused set (C-CONFINEMENT-3),
 project-wide: `atomos-confinement`'s `system_calls::REFUSED` -- the calls that
 run another program, reach another process, mount, load into the kernel or
 change a namespace, `io_uring` and `userfaultfd` among them, each with its
@@ -589,36 +598,25 @@ fine. And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
 
-**Enforcement:** a way to start a program is refused at compile time by its
-resolved path, never looked for in the source's text (decision 0259 §14):
-Clippy's `disallowed-methods` refuses `std::process::Command::new`, the C
-library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
-`posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, and `atomos-syscall`'s `execv` and
-`pidfd_spawn`, however a `use` brings them in -- under another name, in a
-group, by a glob, through `extern crate` -- or a macro writes them, or a
-function pointer takes them, in a crate's tests as in its code; cargo-deny
-refuses `nix`, whose `exec` family is safe to call. Each refusal is a row of
-the one owner table, `ci/owners.tsv` (§7a rule 17), which names the files
-granted to lift it -- the handover's `exec` in `atomos-init` and
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A way to start a program is refused by its resolved path, never looked for
+in the source's text (decision 0259 §14), in a crate's tests as in its
+code, and lifted only in a file the one owner table, `ci/owners.tsv` (§7a
+rule 17), grants -- the handover's `exec` in `atomos-init` and
 `atomos-syscall`, the helpers' launcher of `atomos-confinement`, the
 compositor's start of the greeter (§15.16), the exceptions of §15 and the test
-kit's one way, `atomos_testkit::run` -- each lifting it by an `#[expect]`
-with its reason; the `lint` stage's rule of §7a rule 17 holds every lift to a
-granted file and every grant to a lift, and what each lift names to what its
-file is granted -- Clippy lifts a lint for all an attribute stands on, so
-that a lift granted `pidfd_spawn` would let `Command::new` and
-`libc::system` through beside it, and the rule finds each such path,
-however imported -- and the rows of the C library to
-the functions they name by a test of `atomos-syscall` that lifts each by
-name. What no path can refuse is held by two rules of the `lint` stage, over
-every Rust file of `crates/` and `fuzz/`. C-PROCESS-3 (§3 transient units), a positive
+kit's one way, `atomos_testkit::run` -- each lift an `#[expect]` with its
+reason, naming no more than its file is granted. What no path can refuse is
+held by two rules, over every Rust file of `crates/` and `fuzz/`. §3
+transient units (C-PROCESS-3), a positive
 set: outside its tests, the files that name the client's
 `start_transient_unit` -- a call, a path, an import under any name, a word
 or a macro's tokens -- are exactly the host-spawn service's `shell.rs`, which
 must, and the client's `src/manager.rs`, which defines it; and the files
 that write the service manager's `StartTransientUnit`, a method's name on
 the bus -- in a string, a byte or C string, a word or a macro's tokens --
-are exactly the client's `src/manager.rs`. And C-PROCESS-2 (§3 starters): no starter's
+are exactly the client's `src/manager.rs`. And §3 starters (C-PROCESS-2): no starter's
 system-call number handed to `syscall` -- `SYS_execve`, `__NR_execve` and their kin, or
 x86-64's number written out; and no starter of the C library's declared
 again in an `extern` block, by its name or its `link_name`. The
@@ -628,12 +626,9 @@ file of `atomos-environment` a row of `ci/owners.tsv` for the exec it
 lifts (M3.202), the privileged service's file the `§3 starters` rule's
 one file beside `shell.rs` (M3.201). A test starts a program only
 through the test kit (§7).
-The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the six
-exceptions' seven crates; that each of them carries `#![deny(unsafe_code)]`;
-that exactly seven hard-coded module paths carry `#[allow(unsafe_code)]`, one
-in each; that `unsafe` appears nowhere but under those seven modules; and that
-every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
+Each of the six exceptions' seven crates carries `#![deny(unsafe_code)]`
+at its root, and exactly one module of each `#[allow(unsafe_code)]`; every
+`unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ### Nothing makeshift ships
 
@@ -672,7 +667,7 @@ runs is said as a warning, not refused.
 ## §4 Dependencies
 
 The criterion is: **maintained, widely used, proven → take it. Otherwise build
-it yourself.**
+it yourself.** (C-DEPS-3)
 
 A dependency is accepted when it is actively maintained, broadly deployed, and
 carries a compatible licence. A C component is no longer disqualifying (§3), but
@@ -681,7 +676,7 @@ source of platform surprises, so the library behind it has to be worth that. A d
 library is worse than our own code: it becomes our problem the first time it
 breaks, without any of the ownership.
 
-When you build it yourself, the bar is high. The result must be at least as good
+When you build it yourself, the bar is high (C-DEPS-4). The result must be at least as good
 as the reference, ideally better, demonstrated by:
 
 - **Differential tests** against a reference implementation.
@@ -695,19 +690,21 @@ Every new direct dependency needs a paragraph in `docs/decisions/`: what it
 does, why this one, what the alternative was, and what it would cost to drop it
 (C-DEPS-1).
 
-**Enforcement:** `cargo-machete` fails on unused dependencies. It runs on
-stable, which §2 requires — `cargo-udeps` needs nightly and is therefore not
-usable here.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No dependency is left unused (C-DEPS-5), as `cargo-machete` finds it. It runs
+on stable, which §2 requires — `cargo-udeps` needs nightly and is therefore
+not usable here.
 
 Its known sharp edge is a false positive when a crate's package name differs
 from the name it is imported under. It is run with `--with-metadata`, which
 resolves those correctly. Where that still misfires, the dependency goes into
 `[package.metadata.cargo-machete] ignored = [...]` **with a comment saying
 why** — an unexplained ignore is how a real unused dependency hides. `cargo-audit` fails
-on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
+on known vulnerabilities (C-DEPS-6). `cargo-deny` fails on incompatible licences, banned
 crates, duplicate versions of the same crate, and a dependency on any
 version at all (`wildcards = "deny"`), over the workspace's graph and the
-fuzz targets' alike. One exception is written in `deny.toml`:
+fuzz targets' alike (C-DEPS-7). One exception is written in `deny.toml`:
 `allow-wildcard-paths`, which lets a path dependency of a crate never
 published go without a version, as the fuzz targets name the workspace's
 crates by their paths. It is held to that: the `lint` stage's rule of §7a
@@ -720,11 +717,11 @@ corresponding entry under `docs/decisions/`.
 
 The owner's rule (2026-10-18), and not one to argue with:
 
-- **OpenSSL, Debian's, is the one cryptography library** (Q-204). Every hash,
+- **OpenSSL, Debian's, is the one cryptography library** (C-CRYPTO-3) (Q-204). Every hash,
   key, signature, cipher, certificate and TLS connection in atomos and in
   every program it puts into an image goes through it; no second
   implementation sits beside it, so one security update covers all of it.
-- **Always the widespread standard, never home-made**: the algorithms, formats
+- **Always the widespread standard, never home-made** (C-CRYPTO-4): the algorithms, formats
   and protocols everyone uses, through the library everyone audits. A
   structure around cryptography — a file format, DER written field by field —
   may be written here, tested against the standard tool that reads it; the
@@ -753,12 +750,12 @@ The owner's rule (2026-10-18), and not one to argue with:
   formal model of the link attestation, and it is widened by nothing
   before that model holds it. Another such layer is a decision of the
   owner's and a line here, never a precedent.
-- **As strong as possible**, where that breaks nothing that must work. The
+- **As strong as possible** (C-CRYPTO-5), where that breaks nothing that must work. The
   strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
   change only by a decision.
-- **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
+- **What OpenSSL can do, OpenSSL does** (C-CRYPTO-6) (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
-- **A key is agreed post-quantum** (the owner, 2026-12-13, [decision
+- **A key is agreed post-quantum** (C-CRYPTO-7) (the owner, 2026-12-13, [decision
   0066](docs/decisions/0066-post-quantum-key-exchange.md)): every TLS client
   atomos runs, ships or writes a command for offers the hybrid
   X25519MLKEM768 first and X25519 after it, from the one list
@@ -782,7 +779,7 @@ The owner's rule (2026-10-18), and not one to argue with:
   classical curve; decision 0066 called such a server "a decision of its
   own").
 - **Every signature atomos makes is RFC 10073's
-  `COMPSIG-MLDSA87-ECDSA-P384-SHA512`** -- ML-DSA-87 and ECDSA P-384, both
+  `COMPSIG-MLDSA87-ECDSA-P384-SHA512`** (C-CRYPTO-8) -- ML-DSA-87 and ECDSA P-384, both
   required -- and **P-384 is the one classical curve atomos chooses** (the
   owner's cryptography standard of 2026-12-13, superseding decision 0066's
   Ed25519, [decision 0074](docs/decisions/0074-the-cryptography-crate.md)).
@@ -795,7 +792,7 @@ The owner's rule (2026-10-18), and not one to argue with:
 
 ### The one cryptography crate
 
-**One crate chooses cryptography: `atomos-cryptography`** ([decision
+**One crate chooses cryptography: `atomos-cryptography`** (C-CRYPTO-9) ([decision
 0074](docs/decisions/0074-the-cryptography-crate.md)). It holds the
 standard as data (`policy`: each purpose's algorithm, parameters and
 sources, where the code stands against it, and the standing exceptions) and
@@ -822,11 +819,11 @@ handshake, which offers what the policy refuses (OpenSSL's security level
 nought), is its module `tls::audit`, compiled only with its feature
 `audit`, which the test daemon alone enables and names.
 
-**Enforcement:** the `contract` stage's job `contract/cryptography`
-(`atomos_conformance::cryptography`, run by the CI's driver) holds the rule
-on what `cargo metadata --all-features` resolved for both workspaces -- not
-on a manifest's text -- so a dependency is seen whatever section, target or feature declares it,
-however it is renamed, and through whatever crate pulls it in:
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+What either workspace resolves is held to the rule -- a dependency whatever
+section, target or feature declares it, however it is renamed, and through
+whatever crate pulls it in:
 
 1. Every package of either lock that does cryptography -- by its crates.io
    category `cryptography`, a `links` key naming a native cryptography
@@ -870,14 +867,14 @@ read from the manifests and the Rust the index holds, each with its
 breakers:
 
 - **C-CRYPTO-1** (class P, decision 0279): the packages that depend on
-  `atomos-openssl` are exactly `{atomos-cryptography}` -- one row of data,
+  `atomos-openssl` are exactly `{atomos-cryptography}` (C-CRYPTO-1) -- one row of data,
   matched as a set to every table of dependencies of every member's
   manifest and the fuzz targets', a target's included, under whatever key
   (decision 0261). A second dependent fails, and so does the policy
   without its binding; no row of `ci/cryptography-dependents.tsv` admits
   one.
 - **C-CRYPTO-2** (class S): no package but `atomos-testd` enables
-  `atomos-cryptography`'s feature `audit` -- in its dependency's features,
+  `atomos-cryptography`'s feature `audit` (C-CRYPTO-2) -- in its dependency's features,
   the workspace's entry or a feature of its own -- no feature of the
   policy's but `audit` itself turns it on, and no Rust but the policy's
   and the test daemon's names `tls::audit`: by its path, in a group at any
@@ -926,7 +923,7 @@ the base's intake takes as Chromium's normal updates.
 
 The owner's principle, confirmed on 2026-12-15 (~23:30, voice): **control
 logic is atomos's own Rust; cryptographic protocols use established
-implementations.** Autorate, the mDNS reflector and containment are atomos's
+implementations.** (C-CRYPTO-10) Autorate, the mDNS reflector and containment are atomos's
 own code; WireGuard is the kernel's, TLS is OpenSSL's (Q-363: "never
 rustls", so the owner's spoken "rustls" reads OpenSSL here), MACsec's key
 agreement (MKA) is Debian's wpa_supplicant (decided the same night, ~23:25,
@@ -943,7 +940,7 @@ named exception of this section (Q-500).
 ## §5 Workspace and dependency direction
 
 Every crate of the workspace has its row in the table below, saying its
-responsibility, and every row names a crate of the workspace: the `deps`
+responsibility, and every row names a crate of the workspace (C-CRATES-1): the `deps`
 stage's rule C-CRATES-1 (`atomos-conformance`) holds the table and the members of
 `Cargo.toml` to one list, at every commit. How many crates there are is
 written nowhere by hand; the list is the count (roadmap M0.111). A crate is
@@ -1279,7 +1276,7 @@ in the vault and of every code a later block would have worded by itself
 ([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
 amended that day).
 That is the bar: a crate is added because a responsibility is genuinely new, not
-because something was convenient to put somewhere. `atomos-dyndns` is the
+because something was convenient to put somewhere (C-CRATES-4). `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
 stays a process that answers a local socket and never makes an outbound request.
 
@@ -1512,7 +1509,7 @@ can test.
 | `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 
-Dependency direction is a rule the pipeline enforces, not an intention, on
+Dependency direction is a rule the pipeline enforces, not an intention (C-CRATES-2), on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
 renamed with `package =`, one under `[target.'cfg(...)'.dependencies]`, one
 inherited from the workspace, each by the crate it is:
@@ -2231,7 +2228,7 @@ inherited from the workspace, each by the crate it is:
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
   buttons and cables are worked over -- and two sides start one: `atomos
   test` (§15.9) and the harness. Neither writes a word of QEMU's command
-  line of its own, and nothing else in the project does: a switch or a
+  line of its own, and nothing else in the project does (C-HYPERVISOR-1): a switch or a
   provider a card is plugged into hands what the card is plugged into, as
   the description says it, and the description tells QEMU. The `contract`
   stage holds it (`check_one_hypervisor_command_line`): no source but
@@ -2572,10 +2569,10 @@ inherited from the workspace, each by the crate it is:
   the error it stops on through `atomos-error`, its other (§5d rule 39).
 - `atomos-revision` depends on nothing of this project, and is only ever a
   build dependency: it reads the statement and checks its form, and no
-  crate reads a Git repository -- the tooling computes the revision with
+  crate reads a Git repository (C-CRATES-5) -- the tooling computes the revision with
   Git itself (`ci/revision.py`), where running a program is allowed. The
   `deps` stage's rule of §5's direction holds it to `[build-dependencies]`,
-  and the `contract` stage holds `atomos-epoch` to its purpose: no program a release ships links it,
+  and the `contract` stage holds `atomos-epoch` to its purpose: no program a release ships links it (C-CRATES-6),
   through whatever crate between (`check_epoch_unshipped`).
 - `atomos-xtask` depends on `atomos-ci` alone, and `atomos-ci` on
   `atomos-conformance`, whose rules it runs over the index, on
@@ -2884,7 +2881,7 @@ inherited from the workspace, each by the crate it is:
   links Giac alone; nothing depends on it but the Calculator's helper
   process and, for its tests, the model (decision 0204). The GPL crates
   among them (§11) are depended on by GPL crates alone.
-- Each on-target service reaches the vault for **its own secret and no other**.
+- Each on-target service reaches the vault for **its own secret and no other** (C-VAULT-1).
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
   requirement placed on vault access by a process that is not the builder, and
@@ -2902,8 +2899,8 @@ dependency (§5d rule 3; finding S3 in
 
 ### Shipping
 
-**What is compiled is optimised, not how long compiling takes.** Everything
-this workspace compiles assumes **x86-64-v3** — AVX2, BMI1/2, FMA, MOVBE:
+**What is compiled is optimised, not how long compiling takes.** (C-OPTIMISATION-1) Everything
+this workspace compiles assumes **x86-64-v3** (C-PROCESSOR-1) — AVX2, BMI1/2, FMA, MOVBE:
 `atomos` itself, which runs on build machines and gets every optimisation that
 pays, and what goes into an image. A processor without AVX2 is not one atomos
 supports ([decision 0301](docs/decisions/0301-x86-64-v3-the-processor-baseline.md),
@@ -2914,7 +2911,7 @@ optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
-**atomos's own programs are one table**, `atomos-programs`, derived from
+**atomos's own programs are one table** (C-PROGRAMS-1), `atomos-programs`, derived from
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 `data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
@@ -2924,7 +2921,7 @@ workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
 program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
-program lives is its role's**, atomos's own rule: one a unit, D-Bus
+program lives is its role's** (C-PROGRAMS-2), atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a
 service, in
 `/usr/lib/atomos`; one only another program of atomos's starts is a
@@ -2945,7 +2942,7 @@ beside the `atomos` binary, found by it and never through a shell
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
 
-**One build for every image** ([decision
+**One build for every image** (C-BUILD-1) ([decision
 0318](docs/decisions/0318-one-build-for-every-image.md), the owner,
 2026-12-23). Every program, shared library file, kernel module and data
 tree atomos ships is built once for its architecture, and every image that
@@ -2964,16 +2961,13 @@ with the project's keys is that one build with the project's signature.
 Builds instrumented for coverage, fuzzing, mutation or sanitizers are
 tools of the tests and are never laid into an image that ships. What ships
 or is shown -- a release, a stage-3 run, the test laptop's preview -- is
-built from a named commit, never from a tree with uncommitted changes.
-**Enforcement:** `atomos_engine::carried::Catalogue`, made only from the
-records of a project's images in which one thing at one version is the same
-bytes from the same origin -- a program or an object wherever it is laid,
-in the system or the initramfs -- and the acceptance test that builds two
-machines of one project, each with a cache and a store of recipe results of
-its own, and holds them to it. The refusal of a build from uncommitted
-changes where it ships or is shown is planned (REQ-BUILD-5).
+built from a named commit, never from a tree with uncommitted changes (C-BUILD-2).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd). The
+refusal of a build from uncommitted changes where it ships or is shown is
+planned (REQ-BUILD-5).
 
-**A release is a Debian package** for Debian 13 (trixie), amd64
+**A release is a Debian package** (C-RELEASE-1) for Debian 13 (trixie), amd64
 ([decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)):
 `atomos_<version>_amd64.deb`, made by cargo-deb from
 `crates/atomos-cli/Cargo.toml`'s metadata through `ci/release-package.sh`,
@@ -2983,39 +2977,31 @@ a link to it; the package depends on what the command line's ELF names, and
 on nothing else. Until 1.0 Debian 13 is the one system atomos supports and
 tests; any other builds from source (`cargo build --release`), unsupported.
 
-**Enforcement:** the `deps` stage's rule C-CRATES-2, §5's direction
-(atomos-conformance's `direction`) reads the workspace's manifests from the
-index, as TOML, as the stage's other rules of the manifests read them, and
-fails on any edge a build links -- `[dependencies]` and
-`[build-dependencies]`, a target's among them, by the package each is,
-however the entry or the workspace renamed it -- that its crate's row does
-not permit, on a member that is no row and on a row that is no member. The
-`lint` stage's processor rule C-PROCESSOR-1 fails when `.cargo/config.toml`, read by its one
-reader (`atomos-cargo-configuration`) held to the baseline, does not name
-`x86-64-v3` for the target, for Rust and for C, or names anything else; a test holds the file to
-`BASELINE`, and the build of the image programs refuses a
-`.cargo/config.toml` that names another processor or adds an instruction
-set. The direction lives in one table,
-`ci/dependency-direction.tsv`, each crate's reason for its edges in its row, so adding a
-crate means updating the table — a deliberate, reviewable diff.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+`.cargo/config.toml` names `x86-64-v3` for the target, for Rust and for C,
+and nothing else: no other processor, no added instruction set. The
+direction lives in one table, `ci/dependency-direction.tsv`, each crate's
+reason for its edges in its row, every member a row and every row a member,
+so adding a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy
 
-The owner's rule (2026-10-18): **one standard for every module**, as hard as
+The owner's rule (2026-10-18): **one standard for every module** (C-MODULES-3), as hard as
 law — central, standardised interfaces for its YAML, its documentation, its
 tests and its work with other modules (the contract is in §7). Modules use
 each other rather than repeating each other, and the build's flow and plan of
 execution are optimised across all of them.
 
 Anything two modules both need — writing a systemd unit, installing packages
-with dpkg, placing a system configuration file — is **one module**, and that
+with dpkg, placing a system configuration file — is **one module** (C-MODULES-4), and that
 module is addressable from the configuration like any other. There is no second
 implementation of it anywhere, and no private helper that does the same job
 slightly differently.
 
 ### Modules call modules through Rust, never through YAML
 
-A module that needs another module's work calls it **through a Rust interface**.
+A module that needs another module's work calls it **through a Rust interface** (C-MODULES-5).
 It does not assemble a configuration fragment and hand it back to the parser.
 
 That is not a style preference. A module that generates YAML has turned a typed
@@ -3059,7 +3045,7 @@ calls the unit module **cannot**, because there is no argument for it. That is
 the difference between a convention and a mechanism, and §12 asks for the
 second.
 
-**A shared standard is therefore not a parameter.** If the unit module let a
+**A shared standard is therefore not a parameter.** (C-MODULES-6) If the unit module let a
 caller turn the hardening off, the rule would be back to being a convention with
 a flag, and the flag would eventually be set. Where a service genuinely cannot
 run under the baseline, that is a documented decision in the shared module — one
@@ -3090,19 +3076,17 @@ let fragment = format!("kind: systemd-service\nname: {name}\nexec: {path}\n");
 engine.run_yaml(&fragment)?;
 ```
 
-**Enforcement:** the `contract` stage. A module that constructs a string
-containing a schema key and hands it to a parser fails; a module that writes a
-`[Unit]` or `[Service]` section without going through the shared
-module fails (§12 already checks the directives, this checks the route).
-Roadmap M0.266 makes the first a construction: the modules read no
-configuration text because no type they are handed can.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Roadmap M0.266 makes the refusal of configuration source a construction: the
+modules read no configuration text because no type they are handed can.
 
 ### One way, no relocation
 
 The owner's architecture principle (voice, 2026-12-15 ~21:40), for all of
 atomos:
 
-- **One way, no relocation.** A function runs in one place, by one code
+- **One way, no relocation.** (C-ARCHITECTURE-1) A function runs in one place, by one code
   path. Configuration may change the source address -- a machine fetching
   its feeds directly from the publisher, or through a site relay acting as
   a plain mirror -- but never where or how the logic runs, and it never
@@ -3111,21 +3095,21 @@ atomos:
   re-signing the feeds at the Management Server was rejected on this rule,
   because the Management Server can itself sit behind an intercepting
   proxy.
-- **No patchwork**: nothing that nobody can administer or develop.
+- **No patchwork** (C-ARCHITECTURE-2): nothing that nobody can administer or develop.
 
 ### The architecture rules
 
 The owner restated them on 2026-12-15 (~00:25, voice), for existing code
 too:
 
-1. **A checked dependency model of several layers.** What is needed
+1. **A checked dependency model of several layers.** (C-ARCHITECTURE-3) What is needed
    requires what it needs -- a dashboard the Management Server, a module
    another module -- and atomos resolves and checks it, with the
    three-level rule for what is missing. Roles became modules on
    2026-12-16, and on one machine a module pulls in what it needs on its
    own; across machines nothing is placed automatically, and an error or
    a warning names the best-suited machine (Q-464).
-2. **One kind of module, and the core apart from it.** Every module is
+2. **One kind of module, and the core apart from it.** (C-ARCHITECTURE-4) Every module is
    atomos's, under the same rules, and the core build engine and its
    facilities are separated from the modules that use them -- a
    building-block principle. There are no external plugins and no
@@ -3134,7 +3118,7 @@ too:
    clear enough that anyone understands where (the manual's *Add a
    module*). *(Changed 2026-12-23: this rule said internal
    modules and external plugins were the same thing.)*
-3. **Build and cache order for the shortest build**: the order of the
+3. **Build and cache order for the shortest build** (C-ARCHITECTURE-5): the order of the
    steps, of the cache and the parallelism are chosen for the shortest
    build of each project and configuration (§13's "The order is worked
    out, never written down").
@@ -3144,7 +3128,7 @@ rows that cited them, never as a rule of their own.)*
 
 ## §5b Two levels: rich inside, curated outside
 
-Every base module has **two faces**, and they are deliberately not the same
+Every base module has **two faces** (C-MODULES-7), and they are deliberately not the same
 size.
 
 | | The internal interface | The user's block |
@@ -3199,9 +3183,9 @@ is rich in what a service *is*, not in how much of the baseline it may skip.
 So the rule reads in full: **everything the underlying thing can do, minus
 everything the project has already decided.**
 
-**Enforcement:** the `lint` stage's rules of `atomos-conformance` -- §12
-baseline, the unit module's baseline matched to its page's table, and §12 one
-unit writer -- and review. What review asks of a base module is
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+What review asks of a base module is
 the inverse of what it asks of a user-facing field: not *which combinations
 does this create*, but *which caller will have to write its own because this
 cannot express what they need*.
@@ -3209,16 +3193,17 @@ cannot express what they need*.
 ## §5c Every round leaves less behind
 
 The owner's rule (2026-10-18): **every round of work removes what is no longer
-used** — code, crates, files, pages, tests of things that are gone — and looks
+used** (C-HYGIENE-1) — code, crates, files, pages, tests of things that are gone — and looks
 for what the architecture would do better, and does it. Old code is held to
 the standards new code is held to. Something that can be struck or made
 simpler is struck or made simpler, not left for a later round that never
 comes.
 
-**Enforcement:** `cargo-machete` and the dead-code lints for what a tool can
-see; for the rest, the round's plan names what it took away.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+What no tool can see, the round's plan names as taken away.
 
-**What is removed is gone by its structure.** A component atomos takes
+**What is removed is gone by its structure.** (C-HYGIENE-2) A component atomos takes
 out goes with its module, its dependency and the configuration's reader of
 it, so that nothing is left that could take it again; a scan of the tree
 for its name proves nothing the structure does not already hold (§7a rule
@@ -3234,11 +3219,12 @@ operator, and stays.
 The owner's standing rule (Q-339, 2026-12-10): **the codebase is structured
 and uniform as a large, professional Rust project is** — the workspace and
 its crates, the modules and files within them, names, and how code is
-written and tested. One way for one thing. Where this section is silent,
+written and tested. One way for one thing (C-CODE-45). Where this section is silent,
 established Rust practice decides — the Rust API Guidelines, the Rust Style
 Guide, and what rustc, cargo and tokio do — and the rule it gives is added
-here. Every rule below names its check, which is built in the slice of
-M3.31 that brings the code to the rule; until then the rule binds review.
+here. Each rule's id stands beside it, and [the registry's
+page](docs/standards.md#the-rules-of-contributingmd) lists its checks or
+its review.
 The house style of names that read as English sentences, and of comments
 that are whole sentences, is kept everywhere and is not repeated rule by
 rule.
@@ -3287,7 +3273,7 @@ rule.
    the table, declares no place, and one that declares a place there too is
    a finding. A crate made before the move declares its
    place as any other does.
-3. **A crate is product or harness.** `atomos-testkit` is the harness and is
+3. **A crate is product or harness.** (C-CRATES-7) `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
    on `atomos-testkit` -- a harness may depend on the harness, whose
@@ -3306,30 +3292,19 @@ rule.
    a program no crate depends on and no image carries, copied by `cargo
    xtask hardware` to a machine under test for one run (decision 0263).
 
-**Enforcement:** the `deps` stage fails a version written in a member and a
-`description` that differs from §5's table; its direction table
-(`ci/dependency-direction.tsv`) names `atomos-testkit` for no crate but
-`atomos-desktop-testkit`, and `atomos-desktop-testkit` for none, so that
-it fails either harness anywhere else but under `[dev-dependencies]`; its
-manifest check fails a table of dependencies out of the order of their
-names.
-These are the deps stage's rules C-DEPS-2 and C-MANIFEST-1 (`atomos-conformance`,
-over the files the index holds); its rule C-CRATES-3 fails a member that
-declares no place of the domain table, or one that is not the table's,
-two members the move would give one name, a member in a folder that is no
-place or named other than its package, and one that both lies in its
-place's folder and declares it. The `lint` stage's rule `C-FORM-1`
-(decision 0286) reads every member manifest as Cargo does, each key with
-its place, and fails a table whose keys stand out of rule 2's order, naming
-the order it computes. Beside them, the deps stage's job
-`deps/binding` (`atomos-ci`'s `binding`) holds adopted code's one
-generated file, `atomos-openssl`'s `src/raw/ffi.rs`, to its generator
-byte for byte wherever its inputs or the `libssl-dev` installed changed
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The direction table (`ci/dependency-direction.tsv`) names `atomos-testkit`
+for no crate but `atomos-desktop-testkit`, and `atomos-desktop-testkit` for
+none. No two members are ones the move would give one name; a member in a
+folder lies in a place's and is named as its package. Adopted code's one
+generated file, `atomos-openssl`'s `src/raw/ffi.rs`, is its generator's
+output byte for byte, whatever its inputs or the `libssl-dev` installed
 (decision 0261).
 
 ### A crate
 
-4. **A program is `src/main.rs`.** There is no `src/bin/`. A `src/lib.rs`
+4. **A program is `src/main.rs`.** (C-CRATES-8) There is no `src/bin/`. A `src/lib.rs`
    beside it holds what a fuzz target, an integration test or the
    workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
    says which; for a command-line tool that is its whole run, which its
@@ -3338,7 +3313,7 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    decision 0285, on clap until M3.220; every program, M3.85).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
-   saying what it holds. **A library shows how it is used** (learned from
+   saying what it holds. **A library shows how it is used** (C-RUSTDOC-3) (learned from
    calloop, which shows one on each entry point and runs its guide's
    examples in its CI): the `//!` of every library crate -- a crate
    without a `src/main.rs` -- holds at least one example that runs as a
@@ -3358,7 +3333,7 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    (`crates/atomos-engine/data/release-paths`, which the engine's build
    script and `ci/release-flags.sh` both read). **A table of data a
    published source defines is generated from that source, never written
-   by hand** (learned from Microsoft Edit, which generates its Unicode
+   by hand** (C-DATA-2) (learned from Microsoft Edit, which generates its Unicode
    tables from the Unicode Character Database): the generator and the
    source's version are named beside the table, and a test holds every
    row to the source, not a sample.
@@ -3366,20 +3341,15 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    crate of the workspace's own, named for what it holds: `atomos-epoch`,
    whose `Epochs` every build script that works out a cache epoch asks.
 
-**Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
-fails a source file of `src/` without its `//!` (a file another `include!`s,
-where rustc refuses an inner doc, says it in a plain comment); the `contract`
-stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`
-but a property test's kept cases beside its own file (§5d rule 51); the
-`lint` stage's rule of rule 7, atomos-conformance's `data_places`, fails a
-path that reaches into another crate's `src/` or `tests/`, against
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A file another `include!`s, where rustc refuses an inner doc, says its `//!`
+in a plain comment. A property test's kept cases lie beside its own file
+under `src/` (§5d rule 51), the one file there that is not Rust. A path that
+reaches into another crate's `src/` or `tests/` is a row of
 `ci/data-places.tsv`, which only shrinks: two files that read another
-crate's source as source; and its rule §5d rule 8 fails a `fn` or a `const`
-two build scripts both define.
-Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
--- a library's, a program's, a build script and each test, bench and example
-target -- and fails one whose attributes stand out of rule 6's order, and a
-lint level a root sets but §3's.
+crate's source as source. Rule 6 holds every crate root -- a library's, a
+program's, a build script and each test, bench and example target.
 
 Rule 5's example: review: until M0.224, whose `docbuild` job lists each
 library's doc tests (`cargo test --doc -p <crate> -- --list`) and fails
@@ -3390,7 +3360,7 @@ and a test of it to compare every row with the source (class T).
 
 ### Modules and files
 
-9. **A module with submodules is `foo/mod.rs`**, in `src/` as in `tests/`,
+9. **A module with submodules is `foo/mod.rs`** (C-FILES-1), in `src/` as in `tests/`,
    where `tests/common/mod.rs` has to be it anyway.
 10. **No source file is longer than 3,000 lines.** (C-LENGTH-1) A file that must be — a
     generated table — is named in `ci/long-files.tsv` with its reason; the list
@@ -3415,20 +3385,14 @@ and a test of it to compare every row with the source (class T).
     and `steering` beside its engine at the root and its private rest
     -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
-    with an invariant.**
+    with an invariant.** (C-SURFACE-2)
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
     `pub(super)`) carries a `///`.
 
-**Enforcement:** `clippy::self_named_module_files` and
-`clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
-the `lint` stage's rule of §5d rule 10 (`atomos-conformance`) counts lines
-against the list; its rule of §5d rule 11 fails a
-`pub use`, in a module a caller can reach, of an item whose own module a
-caller can reach too, any re-export of another workspace crate's item, and a
-foreign re-export below a crate's root or without its comment; the `lint`
-stage's rule §5d rule 13 (`atomos-conformance`) fails an undocumented item
-visible beyond its module (a field is no item, and `missing_docs` holds those
-a crate exports).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A field is no item of rule 13; one a crate exports carries its `///` as
+`missing_docs` asks.
 
 ### Names
 
@@ -3436,7 +3400,7 @@ a crate exports).
     section lists the word for each concept that has had two, and the
     abbreviations allowed (`fmt`, `str`, `uid`, `gid`, `pid`, protocol and
     format names); no other abbreviation is used.
-15. **Identifiers are British English** (C-NAMES-1), as the documentation is — `-ise`,
+15. **Identifiers are British English** (rule C-NAMES-1), as the documentation is — `-ise`,
     `-our`, `-re`, `-lled` — except a name another API or a program fixes
     (`Serialize`, `Authorization`, `canonicalize`, `qemu_img`), each on
     `ci/foreign-words.tsv` with who fixes it.
@@ -3453,7 +3417,7 @@ a crate exports).
     that cannot fail -- every input has a meaning -- is no parser, and is
     named for what it answers (`dyndns2::outcome`). A fuzz target `read_*`
     feeds a `read`. **A reader of a published grammar refuses at least what
-    the grammar's reference tool refuses** (learned from libwayland's
+    the grammar's reference tool refuses** (C-REFUSALS-2) (learned from libwayland's
     `wayland-scanner`, which holds the protocol's whole DTD and its own
     semantic refusals): one test per refusal of that tool, its oracle the
     tool's verdict (§7a rule 7, `reference`), so that what atomos accepts
@@ -3469,34 +3433,21 @@ a crate exports).
     with what it holds. A CLI subcommand is one module, named for the command
     (`testing` for `atomos test`, as the glossary says why). No two sibling
     modules differ only by inflection.
-20. **The module name `tests` is reserved** (C-TESTCODE-2) for `#[cfg(test)]` code. A
+20. **The module name `tests` is reserved** (rule C-TESTCODE-2) for `#[cfg(test)]` code. A
     module that holds the operator's `tests:` block is `operator_tests`,
     under `schema/`, `coherence/` and `expectations/` alike; Jinja's `is`
     tests are `predicates`.
 21. **A test is named as the sentence it proves.** (C-TESTCODE-1) No `test_` prefix; a test
     per case file or per module reads as a sentence too.
 
-**Enforcement:** in `lint`, `atomos-conformance`'s rules of the names, read
-from the files the index holds: §5d rules 14 and 15, beside the language check
-of §1, fail an identifier with an abbreviation the glossary does not list
-(`idx`, `msg`, `buf`, `cfg`, `err`, `img`), an `-ize` or `-yze` stem or an
-American form (`color`, `center`, `dialed`, `armor`) that
-`ci/foreign-words.tsv` does not cover, and an entry there that covers nothing;
-§5d rule 18 an `as_str(self)` or `name(self)` that returns a `&'static str`,
-and a `shown`, `described` or `describe` that returns text; §5d rule 19 a
-module of `coherence/` or `expectations/` that is named for no module of
-`schema/` and is not on `ci/cross-block-modules.tsv`, and two sibling modules
-apart only by inflection; §5d rule 17 a function `parse` or `from_text`
-visible beyond its module, and a fuzz target `read_*` that calls no `read`,
-against `ci/parser-names.tsv`, a list of data whose stale rows fail and whose
-debts expire (§10); §5d rule 16 bindings a value bound as `e` or `err`,
-§5d rule 16 a `…Error` type name outside the tests, §5d rule 22 impls a
-hand-written `impl Error` against `ci/hand-written-errors.tsv`, which only
-shrinks, §5d rules 20 and 29 a module named `tests` without `#[cfg(test)]`,
-and §5d rule 21 a test name of fewer than three words; and
-`clippy::redundant_test_prefix` is at `deny`. Whether a `why` binds a
-`String` the compiler alone knows, and review holds it. Rule 17's published
-grammars: for the Wayland scanner, review: until M22.74
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+An entry of `ci/foreign-words.tsv` covers a word the code uses. A function
+`parse` or `from_text` visible beyond its module, and a fuzz target `read_*`
+that calls no `read`, is a row of `ci/parser-names.tsv`, a list of data
+whose stale rows fail and whose debts expire (§10). Rule 16's `...Error`
+suffix is refused outside the tests, and a test's name has at least three
+words. Rule 17's published grammars: for the Wayland scanner, review: until M22.74
 (07-scannerstrict); for every other reader, review: until M0.2
 (01-standardsregistry).
 
@@ -3552,29 +3503,12 @@ grammars: for the Wayland scanner, review: until M22.74
     crate of the workspace's own, named for what it holds — never `util` or
     `common`.
 
-**Enforcement:** `clippy::allow_attributes` and
-`clippy::allow_attributes_without_reason` at `deny`; stage 1's conformance
-rule `C-ERROR-1` (decision 0286) fails a `Result` of fewer or more than two
-parameters in a signature of a function, an inherent method or a trait's
-method outside the tests, and in an implementation of the workspace's own
-trait, naming the form that says its error; in `lint`,
-`atomos-conformance`'s rules §5d rule 22 strings fail a `Result<…, String>`
-or `Result<…, &str>` in non-test library code against
-`ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
-message prints what it returns as `source()`, and §5d rule 27 and §5d
-rule 28 a journal priority written as the digits `<N>` at the
-start of a string, an `eprint!` of the keyring, `atomos-dyndns` or the
-login daemon outside its `say` (rule 27), bytes written as hexadecimal by
-hand -- a format of one byte as two digits and nothing else, a table of the
-sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
-28); C-LINTS-1 (§5d rule 23) fails an `allow` or an `expect` without its reason -- an
-`expect` and one a `cfg_attr` applies too, which Clippy's lint does not hold
--- and §3's `allow(unsafe_code)` without its comment; C-FORM-5 (§5d rule 26) fails
-`#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its
-message; and C-FORM-3 and C-FORM-4 (§5d rules 24 and 25) fail a derive list out of rule 24's
-order and an import out of rule 25's groups, read from the syntax tree of
-every Rust file the index holds, and
-`cargo xtask ci --fix` mends what they find, then runs `cargo fmt`: rustfmt
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A `Result<..., String>` or `Result<..., &str>` in non-test library code is
+a row of `ci/string-errors.tsv`, which only shrinks. A derive list out of
+rule 24's order and an import out of rule 25's groups are mended by
+`cargo xtask ci --fix`, which then runs `cargo fmt`: rustfmt
 leaves a derive list as written, and its `group_imports` is unstable, which
 §2 rules out. Before it writes a file or starts rustfmt, the fix looks at
 every symbolic link of the working tree where its Rust is, whatever its
@@ -3597,7 +3531,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
 30. **A helper two test files of one crate need** (C-TESTCODE-3) is in `tests/common/`, a
     topic a file of its own there. A helper two crates' tests need is in
     `atomos-testkit`, unless the testkit depends on the crate.
-31. **A test's directory is a `tempfile::TempDir`**, made under
+31. **A test's directory is a `tempfile::TempDir`** (C-TESTCODE-7), made under
     `CARGO_TARGET_TMPDIR` in an integration test. No test writes its own drop
     guard. A socket the test binds there is bound through the directory's
     descriptor, `/proc/self/fd/N`. Where another program binds a socket by
@@ -3623,7 +3557,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     every checkout; and the mutation stage's temporary directory, which
     holds its copies of the workspace, is a short one of its own under
     `/var/tmp`, never in the build directory. A QEMU test's directory is
-    `atomos_testkit::qemu::workspace()`, under `/var/tmp`, named by the test
+    `atomos_testkit::qemu::workspace()` (C-TESTCODE-8), under `/var/tmp`, named by the test
     itself -- digits of its checkout, and of the source file that asks, its
     test program and its own name, never a name its author chose -- so that
     no two tests share one (two named alike built into one, 2026-12-22),
@@ -3638,7 +3572,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     workspace first, before it fetches its parts or does anything else
     that takes time, so that the record holds it.
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
-    `tests/golden/<id>/`** (C-HELPERS-4), blessed only by `ATOMOS_BLESS=1` -- but for a
+    `tests/golden/<id>/`** (C-TESTCODE-9), blessed only by `ATOMOS_BLESS=1` -- but for a
     golden the manual shows, which is its listing's file under
     `manual/listings/`, the only place the manual includes from (a new
     project's `AGENTS.md`, in the tutorial's project) --, which one
@@ -3646,7 +3580,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     test that compares with a golden or writes it takes, and no other code
     reads the variable. A machine a test starts is handed nothing of the
     test's environment (`atomos_testkit::run::cleared`). A golden is blessed
-    only from what the code settles in: a picture that differs as the
+    only from what the code settles in (C-TESTCODE-10): a picture that differs as the
     machine is quick or slow is a fault to find before any blessing (the
     Document Scanner's turned page was blessed in the cell of the page
     upright, as its view was never told of the turn; 2026-12-23). A blessing
@@ -3664,23 +3598,23 @@ again to write it (`atomos_syscall_process::file::openat2`,
     and counts and names the rest in `beyond-the-bound.txt` (M0.254). A
     gate brings them home with its evidence: a picture that differs only
     under a gate's load is read from them, never guessed at. A fixture's
-    generator sits beside it as `make-fixtures.*`. A file atomos writes for
+    generator sits beside it as `make-fixtures.*` (C-TESTCODE-11). A file atomos writes for
     a program of its own to read is made by the writer the product uses,
-    never written by hand: a build's record is begun with
+    never written by hand (C-HELPERS-4): a build's record is begun with
     `atomos_engine::manifest::Manifest::of` -- the one way `atomos build`
     begins it too -- and written with `.json()`, and a test of a reader on
     what no build writes changes the value so made. A field the writer adds
     then reaches every test (stage 3 at 0dd5b3f5 found a record written by
     hand that said nothing of what its image needs, and the installer
     refused it). Every YAML file outside `fuzz/` lies beneath a place of
-    the YAML differential -- `PLACES` in atomos-yaml's `tests/corpus.rs`,
+    the YAML differential (C-YAML-1) -- `PLACES` in atomos-yaml's `tests/corpus.rs`,
     each `"../../<path>"`, the one list the test reads its files through
     and its trigger (M0.27) -- so that `make-fixtures.sh`, which freezes
     every YAML file outside `fuzz/`, freezes its readings anew with no edit
     by hand (M0.183); a new YAML file elsewhere names its narrowest
-    directory there. **Enforcement:** the lint stage's repository rule
-    C-YAML-1 (`atomos-conformance`, decision 0200), over the index;
-    `tests/repository.rs` holds the working tree's crates to it alike.
+    directory there. **Enforcement:** the checks that hold these rules are
+    listed with them on [the registry's
+    page](docs/standards.md#the-rules-of-contributingmd).
 33. **A test that asks a program** (C-TESTCODE-4) is `#[ignore = "an oracle: needs
     <programs>, and the mechanism stage runs it"]`, word for word, and sits
     with its topic: there is no `*_oracle.rs`. The one other reason is a
@@ -3696,7 +3630,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     check reads libtest's attributes; a `harness = false` target's
     `with_ignored_flag`, and so `atomos_testkit::budget::trial`, it does
     not read yet (roadmap M0.309). **A test that needs something outside
-    the machine** is behind the feature named for it — `network`,
+    the machine** (C-TESTCODE-12) is behind the feature named for it — `network`,
     `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
     `required-features` for a `harness = false` target. A measurement that
     asks services outside the host is behind `real-world` besides its
@@ -3718,7 +3652,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     buffers they scan out through its `raw` module — is a module of the
     file's `mod tests` behind the same `#[cfg(feature = "…")]`, and so
     are the private helpers only it calls. **A test whose program asks
-    the world by itself** -- `atomos validate` asks every resolver a
+    the world by itself** (C-TESTCODE-13) -- `atomos validate` asks every resolver a
     configuration names whether it answers -- runs in a network of its
     own: its target is `harness = false`, and its `main` is
     `atomos_testkit::network_namespace::run`, which enters a user and a
@@ -3737,7 +3671,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     users, its set-user-ID programs, its own cards -- is listed in
     `ci/machine-bound.tsv` with why, and runs there alone where a step
     asks for it.
-34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
+34. **A property test runs its tier's case count** (C-TESTCODE-14), set by `ci/legacy.sh`
     through `ATOMOS_PROPTEST_CASES` (until a tier sets it, proptest's own
     default, 256), which the testkit's configuration reads (rule 51) --
     never through proptest's own `PROPTEST_CASES`, which proptest lays over
@@ -3745,7 +3679,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     only with `atomos_testkit::properties::with_cases` and a comment on the
     line above saying why. A float is drawn from a range by
     `atomos_testkit::floats::within`, an integer scaled onto the range,
-    never by the range itself: proptest 1.12.0's sampler of a range of
+    never by the range itself (C-TESTCODE-6): proptest 1.12.0's sampler of a range of
     floats fails its own debug assertion at random, before the test's body
     runs (the Image Viewer's model, 2026-12-23). The assertion compares a
     draw's overshoot below the lower bound with a step that is negative
@@ -3760,25 +3694,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     to remove, the day the lock takes a release that holds the fix; its
     file is the rule's one exemption.
 
-    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
-    decision 0200), C-TESTCODE-6 (§5d rule 34). It reads every Rust file of the crates and
-    the fuzz targets but the tests' fixtures and goldens and that one test's
-    file, and fails a range
-    with a float bound -- a float literal, a path through `f32` or `f64`, a
-    cast to either, a float constant of the file -- where proptest takes it
-    for a strategy: a binding of `proptest!` or `prop_compose!`, an argument
-    of `prop_oneof!` or of a call of proptest's, a strategy method's receiver
-    or flat-mapped closure, what a function that returns a strategy returns.
-    Beyond the reading, and held by review: a bound whose type only the
-    compiler knows, and a range handed to a function of the test's own that
-    makes a strategy of it.
-35. **A timeout is a category**, one of the testkit's named durations, never
+    **Enforcement:** the checks that hold these rules are listed with them
+    on [the registry's page](docs/standards.md#the-rules-of-contributingmd).
+35. **A timeout is a category** (C-WAITS-2), one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
     not slowed, and one that fails may take up to its category's value to
     say so. A program of the workspace a test runs to its end -- `atomos`,
     which derives keys, builds and signs -- is run by
-    `atomos_testkit::run`, its category counted on its own time -- the
+    `atomos_testkit::run` (C-WAITS-3), its category counted on its own time -- the
     clock less what its main thread waited for a processor -- not on the
     clock alone: a category bounds what the program does, not the
     machine's load, and the clock still ends the wait, at ten times the
@@ -3808,7 +3732,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     the tracer's listener: a band starved past the bound is said as a
     hang. Own time over every thread of a process is the follow-up
     (owntimethreads), for `Run` and `ended` alike.
-36. **A file a test starts is written by a process of its own** --
+36. **A file a test starts is written by a process of its own** (C-TESTCODE-15) --
     `atomos_testkit::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every
     program another test thread starts is a fork that carries a copy of each
@@ -3825,7 +3749,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     end ([measurement 0242](docs/measurements/0242-the-testkit-s-busy-file-flake.md)).
     Outside the tests, a process writes a file it starts before it has a
     thread that forks, and a comment says so.
-37. **A server a test starts listens on a port proven its own.** A port
+37. **A server a test starts listens on a port proven its own.** (C-TESTCODE-16) A port
     found free -- bound to port 0, read, and given up -- is free only while
     it is read: the kernel may hand it to another test's server before this
     one binds it, and a client then asks the wrong server (QA, 2026-12-14).
@@ -3875,7 +3799,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     port unreachable; code under test in the test's own process that binds by
     number and says when it cannot takes `listening::candidate`.
 38. **A socket given a timeout is read through
-    `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
+    `atomos_cryptography::tls::Uninterrupted`** (C-SOCKETS-1) -- the product's, a
     test's and the harness's alike, a stream's or a datagram socket's,
     and every one OpenSSL reads: `Uninterrupted::new(socket, within)`,
     never a timeout set by hand. A socket given a timeout is never
@@ -3903,7 +3827,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     3.2.2), as apt and curl ask a proxy -- and holds each of `ureq`'s
     timeouts to the end of what it bounds, a TLS handshake or read whose
     bytes trickle in included; no other crate makes one, and no crate
-    names a connector of `ureq`'s own. One socket is read, and one written, by one user at
+    names a connector of `ureq`'s own (C-SOCKETS-2). One socket is read, and one written, by one user at
     a time: its timeout is the socket's, and each read or write puts back
     its bound when it is done. The compiler holds it (decision 0259 §14):
     `clippy.toml`'s `disallowed-methods` refuse every setter of a socket's
@@ -3953,7 +3877,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     that a message further up happens to contain is still said.
 40. **A Unix socket in a directory whose path the code does not fix is
     reached by its name in that directory, never by the directory's
-    path.** A socket's address holds 107 bytes (`sun_path`, its last byte
+    path.** (C-SOCKETS-3) A socket's address holds 107 bytes (`sun_path`, its last byte
     the zero that ends it), and a run's directory under a user's cache, a
     test's workspace and the names a configuration chooses in them are
     longer than that together: `atomos test` could not bind a TPM's socket
@@ -3970,9 +3894,16 @@ again to write it (`atomos_syscall_process::file::openat2`,
     one wire are started in a directory both are below. A socket at a path the code fixes --
     `/run/atomos-keyring/give`, one systemd names -- is bound by that
     path; a socket a test binds for itself is rule 31's.
+
+    **Enforcement of rule 40:** the checks that hold it are listed with it
+    on [the registry's page](docs/standards.md#the-rules-of-contributingmd).
+    Every place that reaches a machine's sockets -- the TPM's, the
+    switch's, the provider's, the serial line typed at, the line to the
+    daemon, QMP -- is tested under a directory whose path alone is longer
+    than an address holds, with a name a label's 63 bytes long.
 41. **What is decided from a directory's listing is the same in every
     order the listing may come in, and a directory a later listing knows
-    by a file in it is taken away whole.** `readdir(3)` -- `read_dir` --
+    by a file in it is taken away whole.** (C-LISTING-1, C-LISTING-2) `readdir(3)` -- `read_dir` --
     leaves the order of a directory's entries unspecified, and a program
     relies on none: the same tree read on another machine lists otherwise
     ([measurement 0107](docs/measurements/0107-the-order-a-directory-lists-in.md)).
@@ -3993,7 +3924,10 @@ again to write it (`atomos_syscall_process::file::openat2`,
     is taken away by `atomos_removal::taken_away`, the one way: renamed out
     of its name first, the rename synced, and only then removed; what such
     a removal left is removed before the next decision.
-42. **A close is not the moment a file is let go.** `close(2)` takes a
+
+    **Enforcement of rule 41:** the checks that hold it are listed with it
+    on [the registry's page](docs/standards.md#the-rules-of-contributingmd).
+42. **A close is not the moment a file is let go.** (C-LOCKS-1) `close(2)` takes a
     descriptor out of the process's table before it returns; the open file
     -- a lock, a socket, a pipe's end -- is let go with its last reference,
     and others hold some: a program another thread starts carries a copy of
@@ -4015,7 +3949,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     (`atomos_testkit::hosted`, Q-536). Two tests failed so, a run in
     hundreds, in three lanes' gates on 2026-12-20.
 43. **A test knows what is its own by how it came to be, never by what
-    it carries.** A build machine runs several gates at once, each the
+    it carries.** (C-TESTCODE-17) A build machine runs several gates at once, each the
     same tests: a process found among every process of the machine by
     what it carries -- a word on its command line, a path -- is another
     run's as often as this one's. A test finds the processes it started
@@ -4049,8 +3983,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     caller's work and keeps the process's log) -- never a log of the whole
     process sifted by what a line says: two tests of `atomos-testkit` read
     each other's lines so, 290 runs in 2,000 (2026-12-24).
+
+    **Enforcement of rule 43:** the checks that hold it are listed with it
+    on [the registry's page](docs/standards.md#the-rules-of-contributingmd).
 44. **A test holds what its result depends on, and waits for events, never
-    for a while.** Its files' modes are set, not left to the umask it runs
+    for a while.** (C-WAITS-4) Its files' modes are set, not left to the umask it runs
     under; a zone it reads is named, or taken out of what it asks (a
     caller's `TZ` was read as the machine's zone); it relies on nothing a
     thread of the harness may have done before it (std's `statx` probe left
@@ -4091,7 +4028,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `until_unsettled`, and `until_telling`, whose failure says how the
     window stood -- the main loop blocked until the dispatch that tells of
     the event, never by a copy of its own that sleeps between looks on the
-    clock: fourteen apps' copies ended there while the app was kept from a
+    clock (C-WAITS-1): fourteen apps' copies ended there while the app was kept from a
     processor (2026-12-23). These waits run on, once the event has come,
     until nothing is pending; a window whose loop never idles while it
     works -- a spinner turning, a clock ticking -- is waited for by
@@ -4115,7 +4052,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `flakes` stage of stage 3 runs the tests under varied threads, zones,
     umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
-    **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
+    **A pause is refused by construction** (C-WAITS-5) (roadmap M0.170):
     clippy's `disallowed-methods` (`clippy.toml`) refuses
     `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
     so a wait is written on its event -- a channel's `recv_timeout`, a
@@ -4135,7 +4072,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     function, that one's name -- saying what it waits for and the event
     to wait on instead. A test's pause (in `tests/`, under `#[cfg(test)]`
     or `#[test]`, or in a test kit) begins its reason
-    `debt (ci/pauses.tsv): ` and is listed there (C-TEST-44, roadmap
+    `debt (ci/pauses.tsv): ` and is listed there (C-TEST-44) (roadmap
     M0.171); a program's own poll of a state the kernel or a peer says
     when it changes begins it `debt (ci/polls.tsv): ` and is listed there
     with its owner (C-CODE-44): the work that converts it is the owner's
@@ -4145,19 +4082,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     file's grant in the owner table, which names both lists as ledgers
     (§7a rule 17): the grant ends with the row.
 
-    **Enforcement** of a window test's waits: the lint stage's repository
-    rule (`atomos-conformance`, decision 0200), C-WAITS-1 (§5d rule 44
-    deadlines). It
-    reads every Rust file of a test target the desktop's harness runs -- a
-    crate's `tests/<target>.rs` that names `atomos_desktop_testkit::harness`,
-    what lies beneath its `tests/<target>/`, and the crate's `tests/common/`
-    -- and fails a deadline made on the clock: `Instant::now()`, by any path
-    that ends in it, added to or given to `checked_add`, in code or in a
-    macro's arguments where they are expressions. A measurement on the clock
-    (`elapsed()` read) is no deadline. Beyond the reading, and held by
-    review: a deadline made from an `Instant` kept first.
+    **Enforcement** of a window test's waits: the checks that hold it are
+    listed with it on [the registry's
+    page](docs/standards.md#the-rules-of-contributingmd). A window test
+    makes no deadline on the clock -- `Instant::now()` added to or given to
+    `checked_add`; a measurement on the clock (`elapsed()` read) is no
+    deadline.
 45. **A performance budget in a gate is counted in what the code
-    controls, never on the wall clock alone.** A gate shares its machine
+    controls, never on the wall clock alone.** (C-BUDGET-1) A gate shares its machine
     with other gates, and the wall clock counts every wait in their run
     queue: atomos-confinement's start, 0.11 to 0.16 ms of work, was held to
     3 ms at the 95th percentile on the clock and failed 90 of 216 runs on
@@ -4181,7 +4113,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     reach first -- a precondition "before the deadline", a pause the test
     takes to be long enough -- is a budget too, and is written away: the
     event waited for, or the deadline put beyond any delay. Each budget has
-    its breaker in the test itself: the fault laid into the measured span,
+    its breaker in the test itself (C-BUDGET-2): the fault laid into the measured span,
     work for a processor time, a timed wait for a trace -- judged as the
     budget is, so that what decides the budget decides its breaker, and
     never by a few runs: the archive reader's listing done twice, half its
@@ -4223,140 +4155,37 @@ again to write it (`atomos_syscall_process::file::openat2`,
     procedural macros. The macros adopted with minijinja that break the
     rule are debt, kept on the list below only until they are rewritten.
 
-**Enforcement of rule 46:** in `lint`, the rule of §5d rule 46 macros
-(`atomos_conformance`) reads every crate's Rust files and the fuzz targets
-for `macro_rules!`, from their tokens, and the manifests for
-`proc-macro = true`, which fails outright. Every file that defines macros is
-a row of `ci/macros.tsv`: its count, met exactly, and its reason --
-`generated:`, `repetition:` or `debt:`. A new macro is a new row someone
-reads; a macro gone lowers its row; the list only shrinks. The rule's tests
-answer the fixed cases of the script it replaced. Whether a repetition is
-one, and that no macro is a language of its own, review holds.
+**Enforcement of rule 46:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Every file that defines macros is a row of `ci/macros.tsv`: its count, met
+exactly, and its reason -- `generated:`, `repetition:` or `debt:`. A new
+macro is a new row someone reads; a macro gone lowers its row; the list only
+shrinks.
 
-**Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
-everywhere -- a unit test makes its directory with `tempfile` too, and code
-outside the tests that needs the system's temporary directory says why in an
-`expect` -- and for `File::lock`, `lock_shared`, `try_lock`,
-`try_lock_shared` and `unlock` everywhere but `atomos_syscall_process::locked::Locked`,
-which lets a lock go by name on drop (rule 42); in `lint`,
-`atomos-conformance`'s rule of §5d rules 20 and 29 fails a test function
-outside the `#[cfg(test)] mod tests` of a file in `src/` -- clippy's
-`tests_outside_test_module` cannot be used, since it fires on every test of an
-integration test, which no such module holds -- a second or misnamed test
-module, one that is not the file's last item or imports `super::*`, a file of
-tests of its own, and a module or file named `tests` outside `#[cfg(test)]`;
-its rule of §5d rule 30 a helper defined in two files of one crate's `tests/`
-that `ci/test-helpers.tsv` does not name; of §5d rule 21 a test named in fewer
-than three words; and of §5d rule 33 an `ignore` reason of neither form that
-`ci/ignore-reasons.tsv` does not name, an oracle that no group of
-`ci/oracles.tsv` -- the mechanism stage's oracle groups -- names, a
-`*_oracle.rs`, and a `cfg` that names a feature below the first item of a file
-in `tests/`; in `lint`, the rule of rule 7 a file of a crate's `tests/`
-that is no Rust
-and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
-a property test's kept cases, `*.proptest-regressions`, which rule 51
-holds beside their tests; `lint`'s rule §5d rule 32 build
-record of `atomos-conformance` a key only a build's record has -- `outputs`,
-`hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
-atomos-engine's manifest module (rule 32; a record of `requirements` alone
-is beyond it, since the doctor's answer has that key too, and review holds
-it); `check_property_cases` a case count
-set as the struct's field or without its comment; and `check_test_durations`
-a `Duration` literal in a test outside the testkit's categories,
-`atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
-a duration that is the test's subject rather than its timeout on
-`ci/test-durations.tsv` with why, a list that only shrinks;
-`check_executables_written_apart`, in test code -- the `tests/` of a crate,
-the testkit, and a file's test module -- a file one function writes and then
-gives a mode with an execute bit (a literal or a constant of the file), under
-any name a `let` bound it to; a file opened with such a mode; and a program
-copied from `/usr/bin`, `/usr/sbin`, `/bin` or `/sbin`, or the test binary or
-one of the crate's programs. Whether a file is started is beyond a reading of
-the source, so the check holds every file a test makes executable, started or
-not; a file named by a loop variable, or written and made executable in two
-functions, is beyond it, and so is code outside the tests -- review holds
-those; and `check_released_ports` a port found free and given up anywhere
-(rule 37): `ci/released-ports.py` reads a
-socket bound to port 0 whose port outlives it -- a temporary whose port the
-statement reads, a socket dropped before its port is used, or one that ends
-with a block its port leaves -- and asks itself its `FIXED` cases first.
-A server told port 0 and read for the port it got is no socket the test
-binds, and is not a finding, and neither is a fixed port in a network
-namespace of the server's own: a `FIXED` case holds the check to each. And
-`check_bounded_programs` (rule 35): `ci/bounded-programs.py` reads every
-Rust file of a crate for `Command::new` handed a program of the workspace --
-Cargo's `env!("CARGO_BIN_EXE_<name>")`, the acceptance tests'
-`released::alone()`, or a `let`, `const` or `static` of the file bound to
-either -- which `atomos_testkit::run::Run` runs instead; a program a test
-drives while it runs is a row of `ci/bounded-programs.tsv`, its file, its
-count, met exactly, and how each wait for its end is bounded, a list that
-only shrinks; it asks itself its `FIXED` cases first. A path handed to a
-function and started there under another name is beyond the reading, and
-review holds it. Rule 38
-is held by the compiler, not by this stage (its entries in `clippy.toml`,
-the `clippy` stage): a socket with no timeout is restarted after a stop, so
-what OpenSSL is handed needs no check of its own, and a TLS feature of
-`ureq`'s is refused by the `contract` stage's cryptography audit, since it brings a
-TLS crate `ci/cryptography-crates.tsv` does not list. And rule 39 is held
-by the lint stage's repository rule (`atomos-conformance`, decision 0200),
-§5d rule 39, "every error reported or made text is said whole", which
-reads every Rust file of a crate from the index as its tokens, in which a
-comment or a literal is no report, for a report -- `panic!` and its kin,
-an assertion's message (proptest's among them), `print!`, `eprint!` and
-their lines, `write!` and `writeln!` to standard error or output,
-`tracing`'s log lines and their `%` fields, a program's `say!`, `say(…)`
-and PID 1's `last_words(…)`, a tool's `output.error`, `note`, `warning`, `notice` and `outcome` -- and for
-text made of an error -- `format!`, `anyhow!`, `bail!`, `ensure!`, and a
-closure handed a `Result`'s error that answers `error.to_string()` or is
-`ToString::to_string` -- that writes an error value bare: `{error}`,
-`{error:#}`, or `{}` with `error`, `*error`, `error.to_string()` or
-`error.as_ref()` as its argument, and `{error:?}` in a report (a `format!`
-of it is a test of `Debug` itself). An error value is
-a name bound as `error` (rule 16); or one an `Err(..)` pattern binds, for
-an `if let`'s or `while let`'s body (one that begins at most 300
-characters before it) and the block around it otherwise, the parameter of
-a closure handed a `Result`'s error (`map_or_else` among them), or a `let`
-of a `Result`'s `expect_err(..)` or `unwrap_err()`, each until a later
-`let` shadows it; such a name may hold no error, and is held to `Display`
-alone. `why`, a `String` reason, is none; a file it cannot read is a
-finding. Its breakers are the incident's form as it was written --
-`crates/atomos-engine/tests/sandbox.rs`'s report of a full disk, copied
-into the rule's first breaker -- and the forms its tests hold (the cases of
-the Python check it replaced), and `tests/repository.rs` holds the working
-tree to it alike. A
-name bound otherwise -- a function's parameter, a field -- and an
-`Err(Error::Io { source, .. })` that takes a cause out are beyond it, and
-review holds them. Its twin, §6 secret causes, a security invariant, holds
-§6's rule on secrets: a `#[source]` or `#[from]` field, or one named
-`source`, of an error derived in a crate a secret passes through -- one
-that is `atomos-secret` or `atomos-vault`, names either as a dependency its
-own code is built with (`[dependencies]` or a target's, in any spelling
-Cargo takes, a renamed one included; a dev- or build-dependency is none),
-or reads `CREDENTIALS_DIRECTORY` by hand, derived from the manifests and
-never listed, and a manifest it cannot read a finding -- is an error of
-`std::io`'s or of atomos's own, each of which it reads in turn. A cause's
-type is read through the file's `use` declarations and as what a `Box`,
-`Arc`, `Rc` or `Option` holds, and a `dyn` cause is refused; a name a glob
-imports, and a `source()` written by hand, are beyond it. Rule 40 is held
-by the description itself, which tells QEMU no
-socket by its path and refuses one outside its directory
-(`Error::Socket`), and by the tests of every place that reaches a
-machine's sockets -- the TPM's, the switch's, the provider's, the serial
-line typed at, the line to the daemon, QMP -- each under a directory whose
-path alone is longer than an address holds, with a name a label's 63
-bytes long; whether a path handed to `bind` is an address or a directory's
-path is beyond a reading of the source, and review holds a new place. Rule
-41 is held by review, by the property tests of each decision a listing
-reaches, which hand it its entries in every order, and by the tests of
-each place that takes a directory away whole, which stop its removal part
-of the way; whether the order of a listing reaches a result is beyond a
-reading of the source. Rule 43 is held by review: whether a test's reading
-of `/proc` finds a process by what it carries is beyond a reading of the
-source. Rule 44 is held by the `flakes` stage, which runs the tests under
-the conditions they might depend on, and by review; what a test depends
-on is beyond a reading of the source.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A unit test makes its directory with `tempfile` too, and code outside the
+tests that needs the system's temporary directory says why in an `expect`.
+No test function stands outside the `#[cfg(test)] mod tests` of a file in
+`src/`, and no file of `src/` is a file of tests of its own. A helper defined
+in two files of one crate's `tests/` is named in `ci/test-helpers.tsv`. An
+oracle is named by a group of `ci/oracles.tsv`, the mechanism stage's oracle
+groups, and a `cfg` that names a feature stands above the first item of a
+file in `tests/`. A file of a crate's `tests/` that is no Rust is in
+`tests/fixtures/<topic>/` or `tests/golden/<id>/`, but for a property test's
+kept cases, `*.proptest-regressions`, which rule 51 holds beside their
+tests. A `Duration` literal in a test is one of the testkit's categories,
+`atomos_testkit::timeout::Timeout`, or, where the duration is the test's
+subject rather than its timeout, a row of `ci/test-durations.tsv` with why,
+a list that only shrinks. A program a test drives while it runs is a row of
+`ci/bounded-programs.tsv` -- its file, its count, met exactly, and how each
+wait for its end is bounded -- a list that only shrinks. A crate a secret
+passes through (§6) is `atomos-secret` or `atomos-vault`, one whose own code
+is built with either as a dependency, and one that reads
+`CREDENTIALS_DIRECTORY` by hand; under its errors a cause held as `dyn` is
+refused.
 
-A secret is held in `atomos_secret`'s types by construction (decision
+A secret is held in `atomos_secret`'s types by construction (C-SECRET-2) (decision
 0156): `SecretBox` and its aliases `SecretString`, `Bytes` and `Key` hold
 it on the heap, where a move moves the box and not the bytes, read only
 through `expose_secret`, wiped when it goes, their `Debug` the type and
@@ -4398,21 +4227,10 @@ with the rest of its type, which rule 48 holds.
     BPF object. A name says what a field holds: a public key's field says
     `public`.
 
-**Enforcement of rule 48:** the lint stage's repository rule
-(`atomos-conformance`, decision 0200), C-SECRET-1, "no secret printed": a
-security invariant of decision 0074, read as such -- a secret written to a
-log cannot be taken back, and no type makes a plain field unprintable. It
-reads every crate's Rust under `src/` and its build script from the index
-as the compiler reads it, outside the tests (`tests/`, `benches/`,
-`examples/`, `#[cfg(test)]`, `#[test]`), and fails a file it cannot read;
-`tests/repository.rs` holds the working tree to it alike, and its breakers
-and passers are its own test. It reads `Debug` derived by any path and
-under `cfg_attr`. Beyond the reading, and held by review: a type alias of a
-plain carrier, a hand-written `Debug` that prints a secret, a secret in a
-field whose name says nothing of it (atomos-testd's `Handed.logins`,
-private SSH keys, was one: its `Debug` is written by hand now) or whose
-type alone is named as one (`struct Password { value: String }`), a key
-held as text, and an item a macro writes from its variables.
+**Enforcement of rule 48:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+It holds every crate's Rust under `src/` and its build script, outside the
+tests (`tests/`, `benches/`, `examples/`, `#[cfg(test)]`, `#[test]`).
 
 49. **The desktop's one motion: no program moves by a duration or a curve
     of its own** (C-MOTION-1). The desktop has one duration and two curves -- one for
@@ -4427,24 +4245,15 @@ held as text, and an item a macro writes from its variables.
     an animation: a control's state moves as libadwaita's stylesheet has
     it, and a size a breakpoint chooses changes at once.
 
-**Enforcement of rule 49:** the lint stage's repository rule
-(`atomos-conformance`, decision 0200), C-MOTION-1, "the desktop's one
-motion". It reads every crate's Rust under `src/` and its build script
-from the index as the compiler reads it, outside the tests and the
-documentation comments, and fails a name of libadwaita's
-`TimedAnimation`, `SpringAnimation`, `PropertyAnimationTarget`,
-`CallbackAnimationTarget` or `Easing`, however imported or renamed and in
-a macro's tokens too, a name `ease`, `ease_...` or `EASE_...`, and a
-string that holds a `cubic-bezier`; and every stylesheet under a crate's
-`data/` but the kit's, comments aside, for a transition, an animation or
-keyframes; the rule's own source, whose cases write what it finds, it
-does not read. It fails a file it cannot read; `tests/repository.rs` holds the
-working tree to it alike, and its breakers and passers are its own test.
-Beyond the reading, and held by review: a motion computed by hand without
-a curve's name -- a value stepped on a timer, an opacity set on each tick
+**Enforcement of rule 49:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+It holds every crate's Rust under `src/` and its build script, outside the
+tests and the documentation comments, and every stylesheet under a crate's
+`data/` but the kit's; a motion computed by hand without a curve's name --
+a value stepped on a timer, an opacity set on each tick -- breaks it too
 (R20.12).
 
-50. **A test releases what it made, and its end proves it** (learned from
+50. **A test releases what it made, and its end proves it** (C-TESTCODE-18) (learned from
     OpenZFS, whose test suite reports the state a test leaked). What a
     test makes beyond its directory, which is released already (rule 31)
     -- a mount namespace, a loop device, a pool, a cgroup -- it holds as a
@@ -4454,13 +4263,14 @@ a curve's name -- a value stepped on a timer, an opacity set on each tick
     the machine's: a build machine runs other gates' tests beside it
     (rule 43).
 
-**Enforcement of rule 50:** review: until M0.224, which builds the
-handles in `atomos-testkit` with their release asserted (decision 0279's
-class C).
+**Enforcement of rule 50:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Review holds it until M0.224, which builds the handles in `atomos-testkit`
+with their release asserted (decision 0279's class C).
 
 
 52. **A file's content is replaced one way: whole, and on the disk once
-    it is said written; a name is moved one way.** A program that gives a
+    it is said written; a name is moved one way.** (C-REPLACEMENT-1, C-REPLACEMENT-2) A program that gives a
     name new content -- a state file, a key, a record, a document saved,
     a file a copy or an extraction writes -- writes it through
     `atomos_syscall_process::replacement::replace` (or `Replacement`, for
@@ -4503,7 +4313,7 @@ class C).
     drops one a crash cut short -- syncing each cost what [measurement
     0018](docs/measurements/0018-a-walk-per-write.md) found, for nothing a
     fetch again does not give back. A program's temporary directory is
-    `atomos_syscall_process::temporary::TemporaryDirectory`, its owner's
+    `atomos_syscall_process::temporary::TemporaryDirectory` (C-REPLACEMENT-3), its owner's
     alone and removed with what it holds; a test's stays a
     `tempfile::TempDir` (rule 31), and `tempfile` is in no program an
     image ships ([decision 0052](docs/decisions/0052-tempfile.md)). The
@@ -4520,27 +4330,20 @@ class C).
     laps to a place the person chooses through the portal, which may be
     no local path.
 
-**Enforcement of rule 52:** the owner table's rows (`ci/owners.tsv`,
-rule 17 of §7a) refuse, by `disallowed-methods` in `clippy.toml`,
-`std::fs::rename`, the C library's `rename`, `renameat` and `renameat2`,
-and `tempfile`'s `persist` and `persist_noclobber` in every crate: no crate
-calls them but the module's one call of `renameat2(2)`, in
-`atomos-syscall-process`'s `raw` module, under its `expect`. The `deps`
-stage's graph job holds the second half over the resolved graph
-(REQ-DEP-11): `tempfile` is a development dependency, or a dependency of
-the test kits, the CI's driver and the manual's build alone, which no
-shipped program reaches. The replacement's own tests inject a crash
-before each of its steps and hold the target to its old or its new
-content, whole; hold a batch to one `syncfs` before its first name; and
-take each fallback through a file system that refuses
-`RENAME_NOREPLACE`, on tmpfs and on the disk's, with a name taken
-between its two calls.
+**Enforcement of rule 52:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No crate calls `std::fs::rename`, the C library's `rename`, `renameat` and
+`renameat2`, or `tempfile`'s `persist` and `persist_noclobber`, but the
+module's one call of `renameat2(2)`, in `atomos-syscall-process`'s `raw`
+module, under its `expect`. `tempfile` is a development dependency, or a
+dependency of the test kits, the CI's driver and the manual's build alone,
+which no shipped program reaches (REQ-DEP-11).
 
 ### Another's code
 
-47. **Another's code is a dependency as published, or adopted** (decision
+47. **Another's code is a dependency as published, or adopted** (C-ADOPTED-1) (decision
     0149): there is no third way -- no fork, no `[patch]` table, no copy
-    kept as upstream wrote it. Code taken in is adopted: a member under
+    kept as upstream wrote it. Code taken in is adopted (C-ADOPTED-2): a member under
     `crates/`, atomos's own from then on, restructured and trimmed to what
     atomos uses, held to every rule, and owing upstream no compatibility, as
     `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
@@ -4551,7 +4354,7 @@ between its two calls.
     `ci/adopted/<crate>.sha256` the upstream files the code follows, and the
     crate's `ATTRIBUTION.md` the same files.
     **A reader of a build input written to a published grammar holds the
-    whole grammar** (archreview-r25 R25-3, the owner's rule of 2026-12-23
+    whole grammar** (C-REFUSALS-3) (archreview-r25 R25-3, the owner's rule of 2026-12-23
     that an adopted project's better standard becomes atomos's): the
     Wayland DTD, any IDL or schema a generator reads. It holds the
     grammar's order and multiplicity as well as its names, refuses at least
@@ -4563,23 +4366,23 @@ between its two calls.
     `protocol/wayland.dtd`, both inside the release tarball the protocols'
     pins already verify.
 
-    - **Taken in at the full standard** (Nick, 2026-12-23 06:59,
+    - **Taken in at the full standard** (C-ADOPTED-3) (Nick, 2026-12-23 06:59,
       D-20261223-0659): from its first commit, with no lower stage and
       nothing of it left outside the rules. What it does not meet is
       brought up to them; what cannot be is put to the owner as a list,
       never granted by a block (§15).
-    - **Its better standards are taken over, never ours lowered** (Nick,
+    - **Its better standards are taken over, never ours lowered** (C-ADOPTED-4) (Nick,
       2026-12-23 03:05, D-20261223-0305). Where a project atomos adopts or
       takes in holds a higher standard than atomos's -- in its tests, its
       documentation, its error texts, its speed or its structure -- that
       standard becomes a rule for all of atomos: written in this document
       where its subject is ruled, marked "learned from" with the project,
       and naming its check.
-    - **It is merged, never set beside** (Nick, 2026-12-23 03:09,
+    - **It is merged, never set beside** (C-ADOPTED-5) (Nick, 2026-12-23 03:09,
       D-20261223-0309; 04:38, D-20261223-0438-2). Adopted code goes into
       atomos's existing crates wherever they fit or can be extended, never
       as a second way beside them (§5a, one way).
-    - **It brings its tests** (learned from calloop). Adopted code arrives
+    - **It brings its tests** (C-ADOPTED-6) (learned from calloop). Adopted code arrives
       with every upstream test that applies to the interface atomos keeps,
       ported to atomos's harness and named as §5d names tests. The crate's
       `ATTRIBUTION.md` lists upstream's test files, each with the atomos
@@ -4587,12 +4390,12 @@ between its two calls.
       kept the interface 26 of calloop's 63 tests exercise and ported none
       of them; 25 of the 26, ported in a scratch crate, ran, and 24 passed,
       the one failure an intended difference (archreview-r27). **And the
-      cases of its kind's conformance suite** (learned from Smithay, which
+      cases of its kind's conformance suite** (C-ADOPTED-7) (learned from Smithay, which
       runs Mir's wlcs in its CI): where such a suite exists, a checklist
       generated from its case names at a pinned upstream commit records
       each case the same way. The suite is read, never run as a standing
       gate (the owner, 2026-12-18; the roadmap's dropped table, A-3).
-    - **An adopted program has a name of its own** (Nick, 2026-12-23
+    - **An adopted program has a name of its own** (C-ADOPTED-8) (Nick, 2026-12-23
       04:26, D-20261223-0426; the names, 06:59, D-20261223-0659-2): fish,
       adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom
       is resmon, the resource monitor of the terminal (04:15,
@@ -4602,51 +4405,30 @@ between its two calls.
       (06:59, D-20261223-0659-3), and only for a short time (08:24,
       D-20261223-0824).
 
-**Enforcement of rule 47:** the `deps` stage's graph job
-(`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`
-table there in any spelling TOML allows; holds every configuration Cargo
-reads beneath the root to the keys the repository uses, by the one reader
-of Cargo's configuration (`atomos-cargo-configuration`, an allow-list: a
-`paths` override, a `[source]` replacement, an `include` of another file
-and any key Cargo learns later are refused, and Cargo is not asked what it
-resolves under one); holds the toolchain's pin, which names the release
-every job of the stage runs cargo under, to the one reader of the pin
-(`atomos-toolchain-file`, §2), no job starting a program while it is
-refused or missing or another toolchain file stands in the tree; and
-fails a package of either lock built from a path that is not a member of the workspace under `crates/` -- or the fuzz
-targets' own package: Cargo makes any path dependency inside the
-workspace's directory a member, and `cargo deny` refuses an unknown
-registry or git source, but not a path. `deny.toml` bans tracing's `log`
-feature (`[[bans.features]]`), the one change a fork once made, and
-`cargo deny` holds both locks to it. Its `check_adopted` (`cargo xtask
-adopted check`, a job of the CI driver, decision 0200) judges the tree as
-recorded, offline -- it asks nothing of the network -- and fails adopted
-code whose list disagrees with itself or its `ATTRIBUTION.md`. Its
-`check_adopted_advisories` fails a vulnerability or an unsound advisory
-against a version followed, read from the run's advisory snapshot, unless a
-row of `ci/adopted-advisories.tsv` clears it and holds: the fix taken over
-in a commit of the history that changes the adopting crate, or the
-advisory's file one the crate does not follow. It also fails a snapshot that
-holds no advisory and a version followed that upstream yanked (read from the
-snapshot's index entries), and says an unmaintained advisory or a notice
-without failing it. What the snapshot cannot judge -- every version
-followed where no snapshot is current, the yanked versions of a crate whose
-index entry it does not keep -- it names crate by crate as a skip
-(`cargo xtask adopted unjudged`), never a pass. A newer upstream release fails no tree: `ci/adopted.py
-watch`, a scheduled job outside the stages, makes it a dated work item, due
-in 14 days, or in 2 where the release speaks of security or changes a safety
-comment, or where the version followed is yanked, not the file recorded, or
-recorded with files not its own (decision 0125 §6, changed 2026-12-22).
-Of what rule 47 asks of adopted code beyond that: the full
-standard, the merge and the better standards are held by every check of
-this document and by review (decision 0279 §7), and each learned rule
-names its own check. Its upstream tests and an adopted program's own
-name: review: until M3.88 (06-originmanifest), whose manifest of each
-crate reads `ATTRIBUTION.md`'s list of upstream test files, each with
-the test that ports it or its reason, and whose register of adopted code
-names each program's own name beside upstream's; a suite's checklist of
-cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
-(libwayland's tests).
+**Enforcement of rule 47:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No manifest holds a `[patch]` or `[replace]` table, in any spelling TOML
+allows. Every configuration Cargo reads beneath the root holds only the
+keys the repository uses: no `paths` override, no `[source]` replacement,
+no `include` of another file and no key Cargo learns later. No package of
+either lock is built from a path that is not a member of the workspace under
+`crates/` -- or the fuzz targets' own package. Tracing's `log` feature, the
+one change a fork once made, is banned. A vulnerability or an unsound
+advisory against a version followed is cleared only by a row of
+`ci/adopted-advisories.tsv` that holds: the fix taken over in a commit of
+the history that changes the adopting crate, or the advisory's file one the
+crate does not follow; a version followed that upstream yanked is refused,
+and an unmaintained advisory or a notice is said without failing. A newer
+upstream release fails no tree: it is a dated work item, due in 14 days,
+or in 2 where the release speaks of security or changes a safety comment,
+or where the version followed is yanked, not the file recorded, or recorded
+with files not its own (decision 0125 §6, changed 2026-12-22). Its upstream
+tests and an adopted program's own name: review: until M3.88
+(06-originmanifest), whose manifest of each crate reads `ATTRIBUTION.md`'s
+list of upstream test files, each with the test that ports it or its
+reason, and whose register of adopted code names each program's own name
+beside upstream's; a suite's checklist of cases: review: until
+06-waylandspec (wlcs) and 01-wlbackend (libwayland's tests).
 
 51. **A property test keeps its failing cases beside it** (C-TESTCODE-5). proptest keeps
     the seed of every case it found failing, shrunk, in a file it reads
@@ -4669,17 +4451,11 @@ cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
     found there is in the record rather than returning, unexplained, in
     another block's run.
 
-**Enforcement of rule 51:** the lint stage's repository rule C-TESTCODE-5
-(`atomos-conformance`, decision 0200), §5d rule 51. It reads every Rust
-file of the crates but the tests' fixtures and goldens as the compiler
-reads it, and fails each invocation of a macro named `proptest` whose first
-inner attribute is not `proptest_config` with a call of
-`atomos_testkit::properties::configuration()` or `with_cases(n)` by that
-path -- in the testkit's own code, `crate::properties` -- each
-`<file>.proptest-regressions` beside no `<file>.rs` of the index, or
-beside one that holds no block of `proptest!` -- the cases of a test
-gone or moved -- and a file it cannot read. The lint stage's
-rule C-DATA-1 admits such files under `src/` and `tests/`.
+**Enforcement of rule 51:** the checks that hold it are listed with it on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Each `<file>.proptest-regressions` lies beside a `<file>.rs` of the index
+that holds a block of `proptest!`: the cases of a test gone or moved go with
+it.
 
 ### The glossary
 
@@ -4714,11 +4490,11 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 
 ## §6 Error handling
 
-`thiserror` for library errors, `anyhow` **only** at the CLI boundary. No
+`thiserror` for library errors, `anyhow` **only** at the CLI boundary (C-ERROR-9). No
 `unwrap()` and no `expect()` outside tests, ever (C-PANIC-1). No `panic!` or
 `unreachable!` outside tests either, but where a failure is genuinely a
 programming error, and there with a message that names the violated
-assumption.
+assumption (C-PANIC-2).
 
 **An error says its cause once** (C-ERROR-6). It either names the cause in its own message
 or returns it as `source()`, never both. Which one: `source()` when the cause is
@@ -4739,7 +4515,7 @@ rule §6 secret causes).
 
 ### Error messages are a product feature
 
-Every build error names:
+Every build error names (C-ERROR-10):
 
 - **where** it happened: which module, which step in the plan;
 - **what** was expected and what was found;
@@ -4752,17 +4528,17 @@ adding prints, and guessing — all of which is paid for in tokens and wall-cloc
 time.
 
 The YAML source location must be carried through the **entire** path: parser →
-validation → planner → module. A layer that loses provenance is a defect, not a
+validation → planner → module (C-ERROR-11). A layer that loses provenance is a defect, not a
 cosmetic shortcoming. Design your types so that dropping the span is awkward.
 
-**Feedback is part of the tool, at every level** (a principle the owner set,
+**Feedback is part of the tool, at every level** (C-ERROR-12) (a principle the owner set,
 2026-10-06): sensible feedback while it works, debug information deep enough to
 find a fault without re-running it with prints added, and a clear message when
 something does not work — implemented as solidly as the build itself, so that
 atomos is usable and what it did can be followed. A message that leaves its
 reader guessing is a defect, like a wrong result.
 
-**The place, not the text.** An error quotes the value of the field it is
+**The place, not the text.** (C-ERROR-13) An error quotes the value of the field it is
 about, which the schema knows is not a secret, and names what was typed when it
 is a name — a field, a variable, a module. It does not quote the lines around a
 mistake or the values in scope: any of them can be a secret written where a
@@ -4771,7 +4547,7 @@ screenshots. The person has the file open; file, line and column are enough
 ([decision 0018](docs/decisions/0018-what-a-template-error-says.md)).
 
 **A refusal names its place: file, line and column, in every text format**
-(C-REFUSALS-1; archreview-r33 R33-12; libwayland's scanner, which names `file:line:` and
+(C-REFUSALS-1) (archreview-r33 R33-12; libwayland's scanner, which names `file:line:` and
 whose tests assert it, set the standard the YAML already met). A refusal of
 a text input names the file, the line and the column -- the column in
 characters, as an editor counts them -- computed once per format by that
@@ -4784,29 +4560,22 @@ place. `ci/text-readers.tsv` lists the readers of text formats, each
 every located one's refusal type to a struct carrying `Location`
 (`atomos-conformance`'s rule §6 places).
 
-**The same in every build.** What a message says may not depend on the build
+**The same in every build.** (C-ERROR-14) What a message says may not depend on the build
 profile: a test that proves a message the shipped binary does not print proves
 nothing.
 
-**Enforcement:** by construction, held by the compiler. A crate root sets no
-lint level but §3's (C-FORM-2, decision 0286), so the clippy stage denies
-Clippy's `expect_used` and `unwrap_used` in a pass of its own over the
-product's code alone -- `cargo clippy --workspace --lib --bins --exclude
-atomos-testkit --exclude atomos-desktop-testkit --all-features -- -D
-clippy::unwrap_used -D clippy::expect_used`, every library and program of
-the workspace but the two test kits, compiled without its tests, so that a
-test needs no allowance to stop where what it expected is not so. The
-`lint` stage's rule of §6 (`atomos-conformance`, `panics`) holds that
-nothing of the product lifts either, since an attribute in the code
-outranks the command line. `deny.toml` lets `anyhow` be a dependency
-of `atomos-cli` alone (and of the manual's toolchain, which
-`atomos-manual-build` alone reaches), so no other crate can name it.
-Validation tests assert on the rendered message, including line and column,
-so a lost span breaks the build.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A test needs no allowance to stop where what it expected is not so, and
+nothing of the product lifts `unwrap_used` or `expect_used`. `anyhow` is a
+dependency of `atomos-cli` alone (and of the manual's toolchain, which
+`atomos-manual-build` alone reaches). Validation tests assert on the
+rendered message, including line and column, so a lost span breaks the
+build.
 
 ## §6a No silent behaviour
 
-**When in doubt, fail.** Never guess, and never slip in a default where the
+**When in doubt, fail.** (C-SILENCE-1) Never guess, and never slip in a default where the
 intent is unclear — make the user say what they mean.
 
 The distinction that matters is between a recommendation and a guess:
@@ -4826,9 +4595,9 @@ is counted (§10). A module that cannot do what it was asked fails the build
 rather than doing something close. A value that arrives in a form nobody
 anticipated is an error, not a best effort.
 
-**Enforcement:** partly the `contract` stage, which fails a skip under
-`--strict`; mostly review, and mostly the habit of asking, of any new branch,
-what it does when the input is surprising.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Of any new branch, ask what it does when the input is surprising.
 
 ### A decision the build derives is a decision it says out loud
 
@@ -4840,13 +4609,15 @@ the rest of the file — but a derivation nobody sees is exactly the silent
 behaviour this paragraph forbids.
 
 So **every derived, implicit decision is printed on the command line when the
-machine is built**, by `atomos validate` and `atomos build` alike: what was
+machine is built** (C-SILENCE-2), by `atomos validate` and `atomos build` alike: what was
 decided, and what it was decided from. Nothing that shapes the machine happens
 without a line saying so.
 
-**Enforcement:** the derivations live in one function in `atomos-config`, which
-the commands print from, so a derived decision that is not in it is a decision
-that is not derived there.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The derivations live in one function in `atomos-config`, which the commands
+print from, so a derived decision that is not in it is a decision that is
+not derived there.
 
 ### Nothing is made in the shadow
 
@@ -4863,28 +4634,43 @@ the page of the module that makes it, with its reason, and what follows from
 the configuration without being written in it is said on the command line
 (above). What a Debian package makes itself stays Debian's (§12a) and is
 listed where atomos relies on it. An account, a network or a key that nobody
-declared and that no page names is a defect.
+declared and that no page names is a defect (C-SILENCE-3).
 
 What every image has without a line saying so is gathered on one page,
 [docs/build/what-every-image-has.md](docs/build/what-every-image-has.md),
 each with where it is argued.
 
-**Enforcement:** the build holds every image's **accounts and groups** to
-what its composition derives before anything is packed, both ways, and
-refuses each difference by name (`atomos_engine::derived`, roadmap M15.108,
-[decision 0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)):
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Every image's **accounts and groups** are what its composition derives,
+both ways ([decision
+0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)):
 Debian's by decision 0026's tables and the packages installed, the ones
 `users` declares, atomos's own (`atomos_config::accounts::ATOMOS`, each with
 the module that makes it) where that module ran, and the memberships
-`users.groups` declares; each name one line, and base-passwd's names the ids
-decision 0026 gives them, which no other name holds. **Units** a package's script enabled are taken back
-after every install, so that what starts is the root's, systemd's own or a
-module's (Q-398, `package_units`). **Openings** are what one list writes, and
-a running machine is scanned for any other (`firewall:answers`, §11c);
-**private keys** are refused by the audit. **Files** -- that every file of an
+`users.groups` declares; each name one line, and base-passwd's names the
+ids decision 0026 gives them, which no other name holds. **Units** a
+package's script enabled are taken back after every install, so that what
+starts is the root's, systemd's own or a module's (Q-398). **Openings** are
+what one list writes (§11c); an image holds no **private keys**. **Files** -- that every file of an
 image has one owner, a package's list, a module's write or a build product --
 is held with the composition record's checks (roadmap M15.67); until then,
 review ([round 14](docs/planning/round-14.md#w1--take-away)).
+
+**The composition model's conditions** (decision 0264's table, each refused
+by `atomos-composition`'s record under its id, `Error::rule`): every file of
+an image has one owner (C-COMPOSITION-1); a component is in an image only as
+the closure of a root's intent (C-COMPOSITION-2); every linkage an artefact
+needs resolves in the image (C-COMPOSITION-3); every edge between components
+atomos makes is declared (C-COMPOSITION-4); every typed need is provided
+(C-COMPOSITION-5); every decided invariant holds (C-COMPOSITION-6); the
+record has its grammar, its evidence and its groups (C-COMPOSITION-7); each
+object has one claimant, a resource its own object, a claimed path its file,
+and no resource stands for an account Debian makes (C-COMPOSITION-8); a
+file's writers, provenance and attributes are recorded (C-COMPOSITION-9);
+every node's text reads back as the node (C-COMPOSITION-10); and the finished
+image's accounts and groups are what the composition meets, before anything
+is packed (C-COMPOSITION-11).
 
 ### Every warning has an identifier
 
@@ -4909,9 +4695,9 @@ stands.)*
   acknowledged* (about the configuration's described state), *operational*
   (what an operation met: recorded, signed, shown, never acknowledged),
   *information* (no bearing on security, reliability or correctness: a
-  note) and *refused* (an error). There is no tier between them.
+  note) and *refused* (an error). There is no tier between them (C-WARNINGS-2).
 - **Every finding about the configuration holds the build until it is
-  acknowledged** (the owner's rule 3.1, 2026-10-25, made whole by decision
+  acknowledged** (C-WARNINGS-3) (the owner's rule 3.1, 2026-10-25, made whole by decision
   0154): `validate`, `build` and, for the hardware, the installer stop at
   it, naming the acknowledgement that lets it build. An acknowledgement
   names the identifier, the `subject` where the entry raises more than one
@@ -4922,19 +4708,34 @@ stands.)*
   are an approval between administrators, not an acknowledgement.
 - A warning without an entry, or an entry no code raises, is a defect.
 
-**Enforcement:** a `Warning` is made from a catalogue entry or not at all
-(`crates/atomos-config/src/warnings.rs`, decisions
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A `Warning` is made from a catalogue entry or not at all (decisions
 [0042](docs/decisions/0042-the-warnings-catalogue.md) and
-[0154](docs/decisions/0154-one-taxonomy-of-findings.md)); the `docs` stage fails on
-an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
-without its entry, and an entry nothing raises. A warning logged with `warn!`
-rather than raised is refused by clippy's `disallowed-macros` (`clippy.toml`),
-in tests too: the `clippy` stage, of the feature and release tiers, fails on it,
-and the commit tier does not see it. An error has its identifier as a
+[0154](docs/decisions/0154-one-taxonomy-of-findings.md)), and a page in
+[`docs/warnings/`](docs/warnings/README.md) without its entry is a defect
+too. A warning is never logged with `warn!` rather than raised, in tests
+too. An error has its identifier as a
 warning does: a refusal is an entry of the same catalogue, of the kind
 *refused*, said as `error[<id>]` at its line
 ([the findings' catalogue](docs/warnings/README.md#four-kinds),
 `atomos-catalogue`).
+
+### A register is one construction
+
+**Every register of identifiers is one construction** (C-REGISTER-1): a
+closed enum, or one typed table, whose entries are the register and nothing
+beside it; an identifier once given stays its entry's, and a withdrawn
+entry keeps its row, marked withdrawn, never given again; the page a person
+reads is generated from the construction and held by a golden test; and a
+property test holds the two directions -- every entry is reachable from the
+code that raises or uses it, and every identifier the code uses is an
+entry. The warnings' catalogue above is the model. The rule binds every
+register: the keys' register and the vault's entries (05-keykinds), the
+TPM's NV indices (01-tpmnv), the kinds of a conflict, the identifiers of a
+message and the kinds of a test; each is built so by its own block, and
+the rule registry of decision 0279 is one itself (`ci/rules/standards.tsv`,
+the books' ids, [the registry's page](docs/standards.md)).
 
 ## §6b The command line speaks one way
 
@@ -4947,38 +4748,34 @@ installing a machine — not for one of them.
 
 ### One way of showing progress, everywhere
 
-**Every command shows what it does the same way**, from one crate,
+**Every command shows what it does the same way** (C-OUTPUT-1), from one crate,
 `atomos-output`, which every tool prints through and nothing prints around:
 
-- **The route first.** A command works out every step it will take before it
+- **The route first.** (C-OUTPUT-2) A command works out every step it will take before it
   takes the first, and shows how many there are — *step 3 of 41*, with real
   numbers, and a progress bar over the whole run.
-- **One line per running step**, with the activity indicator on that line —
+- **One line per running step** (C-OUTPUT-3), with the activity indicator on that line —
   never a second line for the same step.
-- **A finished step is a line of its own with a check mark**, and the next step
+- **A finished step is a line of its own with a check mark** (C-OUTPUT-4), and the next step
   starts below it. A failed one says so in the same place, and the run stops
   there.
-- **Steps are named as what they do**, in precise, sober words — "Install
+- **Steps are named as what they do** (C-OUTPUT-5), in precise, sober words — "Install
   packages: nftables, unbound", not a phrase that plays — and fine enough that the
   list says what happens.
-- **The summary at the end is laid out**, as a table or a framed block, not a
+- **The summary at the end is laid out** (C-OUTPUT-6), as a table or a framed block, not a
   heap of lines.
-- **No emoji.** A check mark is the one symbol, and it is drawn so that it reads
+- **No emoji.** (C-OUTPUT-7) A check mark is the one symbol, and it is drawn so that it reads
   as professional output. Colour only where a terminal takes it, and never as the
   only carrier of meaning, and decided by `atomos-output` alone: clap is built
   without its `color` feature, so `--help` and a usage error are plain text
   (decision 0156).
 
-**Enforcement:** `ci/deny-shipped.toml` bans clap's `color` feature, and
-the `deps` stage's shipped job runs `cargo deny` with it over the graph of
-each program a release ships, without its development dependencies. The
-compiler refuses a print macro and `dbg!` outside the tests -- Clippy's
-`print_stdout`, `print_stderr` and `dbg_macro`, denied for the workspace --
-and a handle to standard output or standard error, by `std::io::stdout` and
-`std::io::stderr` in `clippy.toml`'s `disallowed-methods`, in every crate but
-`atomos-output` and `atomos-tui`, each of which says so in an `expect` at its
-root (decision 0259 §14: the construction in place of the `contract`
-stage's scan). The daemons that run inside an image, which answer a serial
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No print macro and no `dbg!` stands outside the tests, and no handle to
+standard output or standard error -- `std::io::stdout`, `std::io::stderr`
+-- in any crate but `atomos-output` and `atomos-tui`, each of which says so
+in an `expect` at its root. The daemons that run inside an image, which answer a serial
 line or a socket rather than a person, are the named exception, each with
 its `expect`, and so is one line: the notice the inside of the build sandbox
 gives the build that started it, which that build says as a warning, under
@@ -4995,7 +4792,7 @@ shows.
 
 ### Another's text is shown escaped, and measured by one table
 
-**What another wrote reaches the terminal only escaped** (archreview R26-9). A
+**What another wrote reaches the terminal only escaped** (C-OUTPUT-8) (archreview R26-9). A
 program's output, a file's name, a peer's answer, a logged line's message and
 fields: `atomos-output` escapes every text it is handed where it enters -- a
 title, a step, a label, an outcome, a summary's cell, relayed output as its
@@ -5013,7 +4810,7 @@ note naming `C:\temp` shows `C:\\temp`, its backslash doubled because `\t`
 would read as a tab's escape -- and a backslash is doubled only where it
 would. The specification is `docs/specification/output.md` (REQ-OUT-1 to 5).
 
-**How wide a text is comes from one table**, `atomos-terminal-text`'s
+**How wide a text is comes from one table** (C-UNICODE-1), `atomos-terminal-text`'s
 `columns` and `width`, generated from the Unicode Character Database of the
 tree's one Unicode version (decision 0205) by the rules glibc's `wcwidth(3)`
 follows, and never narrower than a terminal draws: no hand-written width
@@ -5022,44 +4819,43 @@ table, and no second Unicode version. The database's files are taken in by
 checked against their published SHA-256 first; the table is written by
 `cargo xtask ci --fix`, never by hand.
 
-**Enforcement:** the lint stage's rule of this section
-(`atomos_conformance::character_database`) fails a width table that is not,
-byte for byte, what the files beside it make, and files that do not read or
-are of two versions; `atomos-terminal-text`'s tests hold every file to its
-recorded SHA-256, and the columns to glibc's table over every Unicode scalar
-value; `atomos-output`'s property test hands the display any bytes through
-every entry and finds nothing that acts.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The width table is, byte for byte, what the database's files beside it
+make, and those files are of one version, each held to its recorded
+SHA-256.
 
 ### One switch for detail
 
-**`-v` / `--verbose`, the same on every command, and nothing between.** There
+**`-v` / `--verbose`, the same on every command, and nothing between.** (C-COMMAND-1) There
 are no levels: without it, the steps and the summary; with it, everything —
 every module's log lines and every diagnostic — between the steps, still laid
 out. Every module and every part of the software can log, and verbose is where
 it is seen.
 
-**Enforcement:** a test asks every command for `--verbose` and refuses a
-counted flag.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
 
 ### One terminal interface
 
-**Everything interactive is one crate**, `atomos-tui` — the installer, asking
+**Everything interactive is one crate** (C-COMMAND-2), `atomos-tui` — the installer, asking
 for a secret on a machine without persistence, and whatever comes later — so
 that the look, the keys and the quality cannot drift apart. `atomos-output`,
 for status that asks nothing, draws its few lines itself (Q-205); `atomos-tui`,
 for questions, rests on widely used Rust libraries.
 
-**Enforcement:** `deny.toml` bans every terminal library — `console`,
-`indicatif`, `ratatui`, `crossterm`, `termion`, `cursive`, `dialoguer`,
-`inquire` — but as a dependency of `atomos-tui` and `atomos-output`, so
-that the `deps` stage's `cargo deny check bans` refuses any other crate that
-links one, directly or through a crate of its own. Both draw their few lines
-themselves today, so every one is banned outright; the crate that takes one
-is named as its `wrappers` there in the same change.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No crate but `atomos-tui` and `atomos-output` links a terminal library —
+`console`, `indicatif`, `ratatui`, `crossterm`, `termion`, `cursive`,
+`dialoguer`, `inquire` — directly or through a crate of its own. Both draw
+their few lines themselves today, so every one is banned outright in
+`deny.toml`; the crate that takes one is named as its `wrappers` there in
+the same change.
 
 ### Every command runs without a person
 
-**Every command and every interface can be run completely non-interactively.**
+**Every command and every interface can be run completely non-interactively.** (C-COMMAND-3)
 One option, the same everywhere — `--yes` — means that nobody is there: every
 confirmation counts as given, and everything that would otherwise be asked comes
 from a parameter, a file or the vault. **Before the first step**, a command
@@ -5068,12 +4864,12 @@ naming every missing answer, and never a question halfway through. Without a
 terminal, a command behaves as under `--yes` except that it gives no
 confirmation of its own accord: it refuses.
 
-**Enforcement:** a test runs every command with `--yes` and no terminal, and
-fails one that waits for input.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
 
 ### One written standard for the command line
 
-**The `atomos` command line follows [its standard](docs/cli/standard.md)**
+**The `atomos` command line follows [its standard](docs/cli/standard.md)** (C-COMMAND-4)
 (the owner, Q-422 and Q-501): one grammar, `atomos <verb>` or `atomos <noun>
 <verb>`, under closed lists of top-level verbs, nouns and verbs; a
 positional only for the verb's object; the project as `-p/--project`; the
@@ -5086,27 +4882,25 @@ identifier, `CLI-<n>`, and its check; a rule without one binds review
 through the standard's checklist. A new command or flag is a change to
 that standard's tables where it adds a word, argued there.
 
-**Options are read one way in all of atomos, and it is GNU's** (the owner,
+**Options are read one way in all of atomos, and it is GNU's** (C-COMMAND-5) (the owner,
 2026-12-23 06:59, D-20261223-0659-4): every program's command line is read
 by `atomos-arguments` as glibc's getopt_long reads it. A program whose
 words are an expression or operands where GNU's own program reads no
 options (`find`, `test`, `expr`, `echo`, `printf`, `dd`) keeps that
 language, declared in the model for its help, completion and surface.
 
-**Enforcement:** the tree test, `atomos_cli::command_line::standard`, walks
-the grammar against every mechanical rule (decision 0285), each check
-proved on grammars that break and keep it, and fails a departure that
-`ci/cli-standard-gaps.tsv` does not list and a row of it no departure
-needs -- the list only shrinks. `docs/cli/surface.txt`, the whole surface
-written from the grammar, is a golden file, so a change to the command
-line is a reviewed diff. Every `$ atomos ...` line of the help, the
-README, `docs/` (its dated records aside) and the manual is parsed by the
-grammar
-(`tests/documented.rs`, `tests/readme.rs`).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A departure from the standard's mechanical rules is a row of
+`ci/cli-standard-gaps.tsv`, and a row is a departure -- the list only
+shrinks. `docs/cli/surface.txt`, the whole surface written from the
+grammar, is a golden file, so a change to the command line is a reviewed
+diff. Every `$ atomos ...` line of the help, the README, `docs/` (its dated
+records aside) and the manual is one the grammar reads.
 
 ## §7 Tests
 
-**No module without tests. No merge without a green pipeline. No exceptions.**
+**No module without tests. No merge without a green pipeline. No exceptions.** (C-INVENTORY-1, C-TEST-45)
 
 ### The level hierarchy
 
@@ -5117,12 +4911,12 @@ grammar
 | L3 | The setting is effective — the service actually behaves that way |
 | L4 | The whole stack does what it should, in the running VM |
 
-**Level 1 is never proof on its own.** Reading back the file a module just wrote
+**Level 1 is never proof on its own.** (C-TEST-46) Reading back the file a module just wrote
 is a tautology: it tests that the standard library can write a file. Assert that
 the system *reflects* the intent — run the live `hostname`, ask the service.
 
 For anything that exposes ports, users, or files to the outside, **L3 or L4 is
-mandatory**.
+mandatory** (C-TEST-47).
 
 Where a module deliberately stops below the level it could reach, that decision
 is documented in the module's own `Tests()` source with the reason.
@@ -5133,7 +4927,7 @@ Wherever this project writes a configuration file in **somebody else's
 grammar** — nftables' ruleset, Unbound's and Kea's configurations, a systemd unit, a
 NetworkManager keyfile — it is not enough to assert that we rendered the text we
 meant to render. That tests our own intention against itself. **The tool that
-reads the file has to say the file is valid**, and where it offers a way to ask,
+reads the file has to say the file is valid** (C-ORACLE-1), and where it offers a way to ask,
 asking is mandatory:
 
 | The file | The oracle |
@@ -5180,14 +4974,14 @@ it is asked. A misplaced brace ships otherwise, and the first thing that finds
 out is a service failing on somebody else's machine — late, and with the
 firewall not loaded.
 
-These are **test-environment oracles** (§3): they run on our machines, never on
+These are **test-environment oracles** (C-ORACLE-2) (§3): they run on our machines, never on
 a build path, and a machine without one reports a named skip rather than a
 silent pass. An oracle on Debian's pinned packages never skips: its stage
 lays them out, and fails where it cannot. What a test lays above them goes
 into the same overlay, one a directory (`atomos_testkit::oracle::laid_over_with`):
 an overlay over theirs is refused past the kernel's stacking depth, which a
 machine whose root is an overlay reaches at once. **A daemon an oracle starts
-runs in its unit's sandbox as far as a kernel's filter can say it**: the
+runs in its unit's sandbox as far as a kernel's filter can say it** (C-ORACLE-3): the
 address families its unit's `RestrictAddressFamilies=` allows, read from the
 unit the build wrote and installed as the seccomp filter systemd installs
 (`atomos_testkit::oracle::confined`) -- a family a unit leaves out otherwise
@@ -5195,9 +4989,9 @@ fails the first machine booted, as it failed Unbound's `getifaddrs` on every
 router at stage 3.
 
 **An oracle judges atomos's files, and nothing the machine running it
-configured for itself.** What it reads of that machine is decided by origin,
+configured for itself.** (C-ORACLE-4) What it reads of that machine is decided by origin,
 never by a list of names. `systemd-analyze verify` is asked through
-`atomos_testkit::systemd::verify`. That looks units up in the directories
+`atomos_testkit::systemd::verify` alone (C-HELPERS-5). That looks units up in the directories
 of the units the test hands and in the vendor directory,
 `/usr/lib/systemd/system`. It never looks in the machine's `/etc/systemd`
 or `/run/systemd`, the local configuration where its administrator, or a
@@ -5224,7 +5018,7 @@ standing in front of the machine and expensive at the next boot, where there is
 no console and nobody.
 
 So the installer does not only write. **It confirms that what it wrote works,
-live, before it says it is done**: the network it just bound comes up and
+live, before it says it is done** (C-INSTALLER-1): the network it just bound comes up and
 carries traffic, the disks it just claimed are the disks it thinks they are, and
 the name it was given is the name the machine answers to. A binding it cannot
 confirm is one it refuses rather than records.
@@ -5232,7 +5026,9 @@ confirm is one it refuses rather than records.
 It is the same rule as the paragraph above, one layer out: there, the tool that reads a file says whether the file is valid;
 here, the machine says whether the binding is real.
 
-**Enforcement:** every hardware binding the installer writes has its
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Every hardware binding the installer writes has its
 confirmation in the same step, and the installer's own acceptance test drives it
 against a machine whose sockets and disks the harness chose — including the case
 where the confirmation fails, because a refusal nobody has seen is a refusal
@@ -5240,7 +5036,7 @@ nobody can rely on.
 
 ### Generated files: checked in, marked, and regenerated by one command
 
-**C-GENERATED-1** (STD-STRUCT-15, STD-UNI-05):
+**(C-GENERATED-1)** (STD-STRUCT-15, STD-UNI-05):
 what a program writes -- code, tables, pages -- is generated once into
 readable files the repository checks in, never at build time by a macro,
 and never edited by hand:
@@ -5289,13 +5085,13 @@ where their writer marks them.
 
 ### Further obligations
 
-- **Pairwise testing** of configuration combinations instead of true
+- **Pairwise testing** (C-TEST-48) of configuration combinations instead of true
   permutations. A module with eight switches has 256 permutations and a handful
   of pairwise cases, and pairwise finds nearly every real interaction. This is a
   tool in `atomos-testkit`, not handwork per module.
-- **Exhaustive validation tests.** Bad input is mandatory, not optional:
+- **Exhaustive validation tests.** (C-TEST-49) Bad input is mandatory, not optional:
   missing fields, wrong types, contradictory settings, boundary values.
-- **Exhaustion attacks are a kind of test of their own** ([decision
+- **Exhaustion attacks are a kind of test of their own** (C-TEST-50) ([decision
   0152](docs/decisions/0152-layer-isolation.md)): every image is set upon from
   above its base -- processes forked without end, memory taken, files opened,
   the journal flooded, `/tmp` and `/dev/shm` filled, the pool filled -- and
@@ -5303,11 +5099,11 @@ where their writer marks them.
   throttled or killed ([the catalogue](docs/boot/exhaustion-attacks.md)). A
   resource the machine's layers share that the catalogue does not set upon
   yet is a row it is missing.
-- **Multi-boot tests** are in the harness from the beginning, not retrofitted.
+- **Multi-boot tests** (C-TEST-51) are in the harness from the beginning, not retrofitted.
   First boot running exactly once, data surviving a restart, an update swapping
   the UKI without losing the settings YAML, rollback triggering.
 - **A reader of captured or foreign-made input holds a corpus of real
-  inputs.** Inputs a test draws itself carry none of what a camera, a
+  inputs.** (C-TEST-52) Inputs a test draws itself carry none of what a camera, a
   scanner or another program's writer puts into the real ones -- blur,
   glare, compression, a writer's quirks -- so every reader of camera
   frames, scanned pages, documents, pictures and media holds, beside its
@@ -5342,7 +5138,7 @@ where their writer marks them.
 ### The accuracy statement
 
 **A function that returns a rounded number says how far it may lie from
-the exact one**, where its caller reads it: as MPFR states the rounding of
+the exact one** (C-ACCURACY-1), where its caller reads it: as MPFR states the rounding of
 every function it offers and proves it against a reference
 (`tests/tgeneric.c`), every such function of atomos states its contract in
 its documentation. The crates held, and their
@@ -5368,7 +5164,7 @@ a function correctly rounded on its exact path and unbounded beyond it is
 `no bound`. After one of the first three forms comes nothing, or its
 qualification and reason after a space, `.`, `,`, `;` or `:`.
 
-**A function that has had a bound keeps it.** `no bound` is the weakest
+**A function that has had a bound keeps it.** (C-ACCURACY-2) `no bound` is the weakest
 form, each with its reason, and no function falls back to it: every
 function that states it is a row of
 [`ci/accuracy-unbounded.tsv`](ci/accuracy-unbounded.tsv), a row leaves
@@ -5380,13 +5176,11 @@ that states its contracts; until then it is a debt the list records by
 name, as a comment naming the crate and that block, never an exemption by
 silence. The list names what exists.
 
-**Enforcement:** the `lint` stage, by `atomos-conformance`'s rule
-C-ACCURACY-1 (§7 accuracy statement): it fails a function held without its line, with
-two, with its line after the first paragraph or in no form of the four;
-a function of no bound that is no row of `ci/accuracy-unbounded.tsv`, and
-a row there whose function states a bound or does not exist; and a row of
-the list naming a crate without a `src/` or a type its crate does not
-define outside its tests.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A row of `ci/accuracy-unbounded.tsv` names a function that exists and
+states no bound, a crate with a `src/` and a type its crate defines outside
+its tests.
 
 ### A fully testable build, and the simulators that make it one
 
@@ -5400,7 +5194,7 @@ simulated. Unprivileged where that can be arranged — network namespaces are
 enough for much of it, and an unprivileged harness is one more thing a
 contributor does not have to be trusted with.
 
-**The world of a gate test is the test's own.** What a machine under test
+**The world of a gate test is the test's own.** (C-TEST-53) What a machine under test
 asks beyond its way out -- its resolvers, its time servers, its threat
 feeds -- is answered by the prober standing as the world (Q-144), never by
 the real one through QEMU's user network: a verdict that depends on how a
@@ -5416,22 +5210,22 @@ network the internet is behind, asks no world; the tests that still claim
 the real world through one are roadmap M0.118's to move.
 
 The things outside the image are simulated by **our own software, written in
-Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
+Rust** (C-SIMULATOR-1): PPPoE, a DNS provider, external DHCP, and the traffic that
 exercises the firewall. Simulators are test code, never shipped, and §3's rule
 about external commands does not reach them.
 
 Two rules govern them, and the second is the one that gets forgotten:
 
-- **A simulator must behave like the original.** Simple is good; convenient is
+- **A simulator must behave like the original.** (C-SIMULATOR-2) Simple is good; convenient is
   not. The moment it diverges, the test stops being about the system.
-- **A simulator must model the ugly cases**, because that is what it is for.
+- **A simulator must model the ugly cases** (C-SIMULATOR-3), because that is what it is for.
   DHCP with lease expiry. PPPoE with
   the connection dropping and a different address coming back. A simulator that
   behaves more nicely than the original produces green tests and false
   confidence, which is worse than no test at all — a missing test is a known
   gap, and a lying one is not.
 
-- **Fuzzing** at every parser boundary, with a committed corpus that grows over
+- **Fuzzing** (C-FUZZ-4) at every parser boundary, with a committed corpus that grows over
   time, on the server around the clock and in none of the three stages
   (§10). What stages 2 and 3 do with the targets is replay them, an ordinary
   regression test and no fuzzing: the `replay` stage builds every target as
@@ -5445,7 +5239,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   corpus of no target (C-FUZZ-1). A target past a bound is run on none of
   its later inputs, and the finding says how many, so that a loop every
   input drives it into costs the stage one bound rather than one an input.
-  A seed is small: each seed of a target
+  A seed is small (C-FUZZ-5): each seed of a target
   runs in the instrumented program AFL runs within 250 ms of the processor
   -- user and system time, as the kernel accounts the child, never the
   clock -- and waits no longer than that neither on a processor nor for
@@ -5469,7 +5263,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   and one of 1.9 ms, put aside past a `-t` of 40 ms, left its target
   unfuzzed). The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
-  property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
+  property tests that run inside every `cargo test` (C-FUZZ-6). `cargo-fuzz` is not used:
   libFuzzer needs Rust's sanitizer flags, which have never been stabilised, and
   §2 is not bent for it. AFL++ pulls a C toolchain into the **test environment
   only** — the instrumented targets are test binaries and never reach an image,
@@ -5483,7 +5277,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   sanitizer flags ever stabilise. It is also why fuzzing a parser is cheap
   enough to do continuously.
 - **A parser's depth is bounded, and a stack that runs out is a finding**
-  (archreview-r30, archreview-r39 R39-7). A reader of input from outside
+  (C-PARSER-1) (archreview-r30, archreview-r39 R39-7). A reader of input from outside
   counts every level it recurses -- a bracket, a block or a call nested in
   another, and each link of a chain it reads by recursion, as an `elif` or
   a chained `else` -- against one named bound of its own, and refuses past
@@ -5498,7 +5292,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   that a level the bound misses overflows within kilobytes of input, not
   past AFL's largest input of 1 MB (`render_template`: 1 MiB, the deepest
   template needs at most 448 KiB in any build, measurement 0247).
-- **A protocol a server keeps state for is driven, not only read.** Where
+- **A protocol a server keeps state for is driven, not only read.** (C-FUZZ-7) Where
   the parsing is a library's (`wayland-backend` frames every Wayland message)
   and what is atomos's is the state machine the parsed requests drive, the
   boundary is that state machine: a `drive_*` target plays a client whose
@@ -5509,7 +5303,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   named `harness` that no program enables (`atomos-wayland`, M22.5); a
   pure check inside the state machine still gets its own `read_*` or
   `check_*` target.
-- **A format that carries checksums is fuzzed past them** (learned from
+- **A format that carries checksums is fuzzed past them** (C-FUZZ-8) (learned from
   structure-aware fuzzing as Google's fuzzing guide teaches it, whose PNG
   mutator writes each chunk's CRC anew). A fuzz target of such a format -- a
   CRC32 over a header, a checksum in each record, FAT's long-name checksum
@@ -5518,14 +5312,16 @@ Two rules govern them, and the second is the one that gets forgotten:
   that the fuzzer reaches the code behind them; and it keeps one path that
   hands the input on unchanged, so that the checks themselves stay fuzzed. A
   partition table's entry whose end overflowed stood behind two CRC32s that
-  no fuzzed input passed (archreview-r28 R28-8). **Enforcement:** for the
-  partition table's and the ESP's readers, review: until 00-gptbound; for
-  every target, review: until M0.224, which records each target's format and
+  no fuzzed input passed (archreview-r28 R28-8). **Enforcement:** the
+  checks that hold these rules are listed with them on [the registry's
+  page](docs/standards.md#the-rules-of-contributingmd). For the partition
+  table's and the ESP's readers, review holds it until 00-gptbound; for
+  every target, until M0.224, which records each target's format and
   whether it carries a checksum where the targets are listed, and holds a
   target of a checksummed format to naming its recomputation (decision
   0279's class T).
 - **atomos's own distributed protocol logic is tested by deterministic
-  simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
+  simulation** (C-SIMULATION-1) (decision 0259, roadmap M0.139; FoundationDB's simulation,
   TigerBeetle's VOPR). The logic is a state machine that reads no clock and
   does no I/O -- the shape of `atomos-replication`'s `Agent` -- and its
   model check in `tests/` runs the shipped code on several members against a
@@ -5545,7 +5341,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   hold -- a foreign daemon on the kernel's clock and sockets -- is tested in
   network namespaces instead, and a simulated component keeps one such test
   of its own I/O beside its model.
-- **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
+- **Fuzzing without coverage feedback is not fuzzing.** (C-FUZZ-9) Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing
   reproduces it from the outside.
@@ -5567,7 +5363,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   The targets of PNG's chunk CRC32 (`read_png`, `decode_picture_png`,
   `read_picture_metadata`, `read_openraster_png`) do not yet (roadmap
   M0.226).
-- **Every line is covered, 100 %** (the owner's decision of 2026-12-05,
+- **Every line is covered, 100 %** (C-COVERAGE-1) (the owner's decision of 2026-12-05,
   replacing 80 % for the workspace and 100 % for the core): every line of a
   crate's own source, an item marked `#[cfg(test)]` aside, run by fixed tests --
   a line only a property test reaches is covered in one run and not the
@@ -5591,7 +5387,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
   and lists of exceptions") fails every gate once the day has passed or the
   row is built (90 % or more) while the entry stands (roadmap M0.124,
-  M0.161) -- and holds code that stands for a time only alike:
+  M0.161) -- and holds code that stands for a time only alike (C-TEMPORARY-1):
   `ci/temporary-code.tsv`, a row a path with its `until:` and `row:`
   columns (the move's program, roadmap M3.251), whose path the lint stage's
   rule C-TEMPORARY-1 holds to code the tree still has;
@@ -5656,14 +5452,16 @@ Two rules govern them, and the second is the one that gets forgotten:
   output, never edited by hand (roadmap M22.74, the Wayland protocols'
   code), held byte for byte to its generator by stage 2's `cargo xtask
   generate --check` (C-GENERATED-1, below), while the generator is measured
-  as all code is. That directory alone: the lint stage's rule C-GENERATED-2 (M22.74)
+  as all code is. That directory alone (C-GENERATED-2): the lint stage's rule C-GENERATED-2 (M22.74)
   refuses a `src/generated/` in any other crate, which coverage would
   measure. A line is covered by a test that claims something of
-  what it does, never by rewriting it out of sight: an arm folded into one
+  what it does, never by rewriting it out of sight (C-COVERAGE-2): an arm folded into one
   line with another runs untested. A state that cannot occur is made
   unrepresentable, or where it stands says why it cannot; one a raw read can
   still produce is tested.
-- **A mutant of the core that survives is a missing test** (round 14).
+- **A mutant of the core that survives is a missing test** (C-MUTATION-1) (round 14).
+  The core is the files `ci/core-paths.tsv` names: each a Rust file of the
+  crates, named once, with why it is of the core (C-INVENTORY-2).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not
   notice is code they run but do not check. Mutation testing runs in none
@@ -5698,7 +5496,7 @@ Two rules govern them, and the second is the one that gets forgotten:
 
 A test that runs on the build machine -- a unit test, an integration test, an
 oracle, the host side of an acceptance test -- never asks that machine's
-systemd, polkit or another of its system services: not to start, stop or
+systemd, polkit or another of its system services (C-TEST-54): not to start, stop or
 restart a unit, not to read one's state. A unit started there is a developer's
 machine changed. One its systemd is merely asked about makes the test's
 answer the machine's rather than the code's. And systemd asks polkit before it
@@ -5711,7 +5509,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `PATH` the test gives the script, answering as the machine would.
 - **What only a running machine can answer is asked of one**, booted in QEMU:
   an acceptance test, never a test of the build machine.
-- **Every test that speaks D-Bus speaks it on a bus of its own**, one per
+- **Every test that speaks D-Bus speaks it on a bus of its own** (C-TEST-55), one per
   test (the owner, 2026-12-22): `atomos_testkit::bus::Bus`, atomos's own
   broker -- the one the images run (roadmap M22.39), so that a test meets
   the bus atomos ships and finds its errors -- its loop a thread of the
@@ -5731,7 +5529,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   accountsservice): each stand-in on the bus the machine has its service
   on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
   alone.
-- **What stands on that bus is the testkit's**: a service the test
+- **What stands on that bus is the testkit's** (C-TEST-56): a service the test
   stands in for is one `atomos_testkit::bus::Service` -- a connection that
   owns the service's names, waiting its turn in the bus's queue where the
   last stand-in still holds one, answers each call by the test's answerer,
@@ -5750,7 +5548,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   never as a loop or a scripted bus of a crate's own; those older than
   them move onto them (roadmap M0.248 names what is left).
 - **A test starts a program one way, and gives it no bus of the
-  machine's**: `atomos_testkit::run::command` -- and `run::cleared`, for a
+  machine's** (C-TEST-57): `atomos_testkit::run::command` -- and `run::cleared`, for a
   program whose environment the test writes whole -- is the one way a
   test makes a program's command, and the testkit's own `Run`,
   `orphanless`, `Kept`, a test's own binary, QEMU and the TPM are made by
@@ -5815,7 +5613,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
 ### Unit test your operating system
 
 The owner's rule (2026-10-18), and not one to argue with: **an atomos machine
-is 100 % testable, and tested on two sides.**
+is 100 % testable, and tested on two sides.** (C-TEST-58)
 
 | Side | What it is |
 | --- | --- |
@@ -5824,33 +5622,33 @@ is 100 % testable, and tested on two sides.**
 
 What follows from it:
 
-- **As much as possible is derived**, above all from the composition — what
+- **As much as possible is derived** (C-TEST-59), above all from the composition — what
   modules do together — so that a user writes only what nothing could derive.
-- **Every claim has a negative counterpart**, shown to fail where its property
+- **Every claim has a negative counterpart** (C-TEST-60), shown to fail where its property
   is broken. A claim never seen to fail proves nothing.
-- **Every kept place gets a reboot claim** (decision 0094): a place a
+- **Every kept place gets a reboot claim** (C-TEST-61) (decision 0094): a place a
   service keeps state in that has to outlive a start is claimed, on the
   running machine, to hold after a reboot what it held before it -- its
   content, not only its mount -- and the claim is asked again after the
   reboot `atomos test` gives the machine. A mount that is right at boot is
   not yet one that kept anything.
-- **Fault injection is a category of its own**: links, disks, clocks, services
+- **Fault injection is a category of its own** (C-TEST-62): links, disks, clocks, services
   and power taken away while the machine runs, and the recovery asked.
-- **Golden files for everything a build generates**, blessed on purpose.
-- **Test time is measured** — per test, per run, with its trend — and held to
+- **Golden files for everything a build generates** (C-TEST-63), blessed on purpose.
+- **Test time is measured** (C-TEST-64) — per test, per run, with its trend — and held to
   budgets: the whole suite under an hour, the long run well under half; each
   section runnable alone; everything as parallel as the machine allows.
 - **A flaky test is fixed, never repeated until it passes**: its cause shown.
   The repetitions of §7a rule 15 classify a failure, broken or flaky, and
   never turn it green: a run in which a test failed never exits 0.
-- **Every key and artifact a build makes is tested**, with the user's own keys
+- **Every key and artifact a build makes is tested** (C-TEST-65), with the user's own keys
   and artifacts where they exist.
-- **Analysis before tests**: a module's tests follow a written analysis of what
+- **Analysis before tests** (C-TEST-66): a module's tests follow a written analysis of what
   it promises and how that can fail.
-- **The environment is emulated, all of it**: a PPPoE provider, DHCP and DNS
+- **The environment is emulated, all of it** (C-TEST-67): a PPPoE provider, DHCP and DNS
   upstream, networks, machines with several disks and cards, cables plugged
   and pulled, DynDNS, bit flips — the simulators above.
-- **A user's own test costs a few lines.**
+- **A user's own test costs a few lines.** (C-TEST-68)
 
 Whoever finds a gap widens the strategy; it applies to everything that exists,
 old code as much as new.
@@ -5859,16 +5657,16 @@ old code as much as new.
 
 Every module ships, beside its code (Q-230): its part of the schema, its golden
 cases, its oracle, its claims each with a negative counterpart and a breaker,
-its fault injections, its virtual-machine scenario and its page. The
+its fault injections, its virtual-machine scenario and its page (C-MODULES-1). The
 `contract` stage refuses a module missing any of them, and the module test kit
 makes each a few lines.
 
-**Enforcement:** the `lint` stage refuses (C-MODULES-2) a module without golden cases
-in `crates/atomos-modules/tests/golden/<id>/`, unless the golden test lists it
-among the modules that write nothing of their own, which that test holds true
-([golden cases](docs/build/modules.md#golden-cases)). Every claim's breaker is
-held by `atomos-config`'s breakers test, and the rest by
-`crates/atomos-modules/tests/contract.rs`: a row for every module naming the
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A module has its golden cases in `crates/atomos-modules/tests/golden/<id>/`
+(C-MODULES-2), unless the golden test lists it among the modules that write
+nothing of their own, which that test holds true
+([golden cases](docs/build/modules.md#golden-cases)). Every module names the
 tests that are its oracle, its virtual-machine scenario and its fault
 injections — each a test that is there — or why it has none
 ([the contract](docs/build/modules.md#the-rest-of-the-contract)).
@@ -5884,11 +5682,11 @@ declared network including the ones that must be denied.
 
 Three rules govern this and none of them is optional:
 
-- **Negative expectations are derived as systematically as positive ones.** A
+- **Negative expectations are derived as systematically as positive ones.** (C-EXPECTATIONS-1) A
   rule that is only ever tested from the side that should succeed is not tested.
   "Reachable from `private`" also means *not* reachable from `guest`, from
   `external`, and not listening anywhere outside the proxy.
-- **Completeness is enforced.** Every schema field either produces at least one
+- **Completeness is enforced.** (C-EXPECTATIONS-2) Every schema field either produces at least one
   derived expectation, or is listed in
   [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
   with a stated reason. A field in neither place fails the build
@@ -5896,26 +5694,26 @@ Three rules govern this and none of them is optional:
   derivation rots the first time the schema grows — invisibly, because nothing
   breaks when a new field is simply never checked.
 - **The expectation set is deterministic** (§13) and is **embedded in the
-  image**, so `atomos test <image>` works on an image this machine did not
+  image** (C-EXPECTATIONS-3), so `atomos test <image>` works on an image this machine did not
   build.
 
 Three things follow, and all three are standing rules rather than a description
 of section 23:
 
-**(a) The logic of the configuration yields tests.** Every configuration
+**(a) The logic of the configuration yields tests.** (C-EXPECTATIONS-4) Every configuration
 automatically gets a set of checks derived from what it declares, runnable at
 any time against any image. Derivation is expected to be **searched for
 systematically** — work through the schema block by block and field by field and
 ask what each one can be observed to have done — not settled at the handful of
 obvious cases.
 
-**(b) A user may extend that set by hand.** Assertions written directly into the
+**(b) A user may extend that set by hand.** (C-EXPECTATIONS-5) Assertions written directly into the
 configuration, attached either to a named build step or globally to the
 finished, booted system. They are written against the same trait as any other
 module and **can fail the build**. A test that cannot fail the build is
 decoration.
 
-**(c) Validation has two levels, and both run before any build work.** Syntax
+**(c) Validation has two levels, and both run before any build work.** (C-EXPECTATIONS-6) Syntax
 first — the file parses, fields exist, types match, unknown fields are rejected.
 Then **coherence**: does the file make sense as a whole? A block naming a user
 no account creates, a service reachable from a network nothing declares, a
@@ -5930,17 +5728,14 @@ caught after costs a build cycle, and caught in production costs far more.
 Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
-**Enforcement:** every line covered in CI, but for the two lists (§7).
-`atomos-config`'s tests (`tests/schema_fields.rs`) fail when a schema field —
-by its full path — has neither a derived expectation nor an argued entry in the
-unassertable list, and the `contract` stage when a module is named by no test.
-The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
-fails a target that has no committed corpus.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A schema field is named by its full path, and every module by a test.
 
 ## §7a The test strategy
 
 **Every test verifies a written requirement, by a named technique, against
-a named oracle, to the depth the requirement's risk demands** ([decision
+a named oracle, to the depth the requirement's risk demands** (C-TRACE-1) ([decision
 0259](docs/decisions/0259-the-test-strategy-requirements-traced-designed-judged.md),
 the owner's brief of 2026-12-22). §7 says what each level proves and
 which kinds of test there are, [decision
@@ -5954,7 +5749,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 
 ### The specification
 
-1. **Every requirement is a row of `docs/specification/<area>.md`**, an
+1. **Every requirement is a row of `docs/specification/<area>.md`** (C-SPEC-1), an
    area a feature or a crate's purpose, registered with its code, its ids
    and its crates and modules in `docs/specification/README.md`'s table
    of areas (`docs/requirements.md` is another thing: what a machine
@@ -6004,20 +5799,20 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
      verifies it where no test can -- a licence by the `deps` stage, a
      wording by review.
 
-   **One registry of ids.** Every id a test may name is bare -- no book
+   **One registry of ids.** (C-RULES-5) Every id a test may name is bare -- no book
    prefix -- and unique across the one registry of ids (roadmap M0.2),
    which knows each book that defines ids: the specification's pages
    (`REQ-SEC-1`), the standards (`STD-SEC-32`), the books' rules
    (`CLI-004`, `API-306`) and the desktop
    rulebook (`R22.35`). The registry refuses an id with a book's prefix,
    an id no book defines, and an id two books define. **The desktop
-   rulebook's R-ids are the desktop's requirement ids**: a rule of the
+   rulebook's R-ids are the desktop's requirement ids** (C-SPEC-4): a rule of the
    rulebook gets no second, `REQ-` id, and its tests trace to it as
    `Verifies: R22.35`; what a row of this table adds -- its source,
    status, quality key and level -- the rulebook records beside each of
    its rules, from phase 2 on (M0.129), beginning with its sections 22
    and 16.
-2. **Every decision yields its requirements** -- every decision record,
+2. **Every decision yields its requirements** (C-SPEC-2) -- every decision record,
    the oldest included, with its amendments; every settled question of
    `docs/QUESTIONS.md`; every entry of `docs/planning/decided.md`. Each
    "must" one states is a requirement citing it and its latest amendment.
@@ -6043,13 +5838,13 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    and rule 6's techniques -- read from this file. The reader
    is the book's one reader; the rule registry (roadmap M0.2) and the
    traceability check (M0.131) read the book through it.
-3. **A requirement is written before the tests that verify it**, in the
+3. **A requirement is written before the tests that verify it** (C-SPEC-5), in the
    block that brings it (§7's "analysis before tests").
 
 ### The trace
 
 4. **Every test names what it verifies, how its inputs were chosen and
-   what decides it**, in a paragraph of its own anywhere in its doc
+   what decides it** (C-TRACE-2), in a paragraph of its own anywhere in its doc
    comment -- never joined to the summary or to another paragraph, which
    rustdoc reads it into (decision 0279 section 1, amended 2026-12-25) --
    in the one trace form every part of atomos uses, `Verifies: <id>`:
@@ -6071,7 +5866,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    input is a found defect adds `Escape: ESC-<n>.` The planted cases of
    the CI's own checks verify the CONTRIBUTING rule each check holds,
    and are traced through the rule registry (roadmap M0.2), not here.
-5. **The kinds of test, and when each is required:**
+5. **The kinds of test, and when each is required:** (C-TRACE-3)
 
    | Kind | What it establishes | Required |
    | --- | --- | --- |
@@ -6087,7 +5882,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
    | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
 
-6. **The techniques** (29119-4), and the coverage items each must
+6. **The techniques** (C-TRACE-4) (29119-4), and the coverage items each must
    reach:
 
    | Technique | 29119-4 | Its coverage items |
@@ -6109,10 +5904,10 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    aims at is a class of inputs, and the test names the class. **Every
    implementation of an established format or protocol, adopted or
    atomos's own, has a `differential` test against a reference
-   implementation** -- YAML, JSON and Jinja against their upstreams, the
+   implementation** (C-TRACE-5) -- YAML, JSON and Jinja against their upstreams, the
    PDF engine against MuPDF or pdf.js, time against ntpd-rs, its
    upstream, and DNS against Unbound -- as §7's table asks of what atomos writes.
-7. **The oracles**, of which a test names the one that decides it:
+7. **The oracles** (C-TRACE-6), of which a test names the one that decides it:
 
    | Oracle | What decides |
    | --- | --- |
@@ -6128,7 +5923,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    golden of an output another program reads is paired with that
    program as `reference`, in the same test or another of the same
    requirement.
-8. **A test for a found defect is an instance of a class.** The defect
+8. **A test for a found defect is an instance of a class.** (C-TRACE-7) The defect
    is an entry of [the escape ledger](docs/escapes.md) first; the test
    names the requirement the defect violated, the technique and the
    class -- the partition, the boundary, the property -- that the
@@ -6140,7 +5935,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    ledger entry or its measurement, which a reader can follow, never by a
    bare date or commit hash, and is told once, where the rule it proves
    is written; other places point there.
-9. **A test's name states the behaviour of its class**, as §5d's names
+9. **A test's name states the behaviour of its class** (C-TRACE-8), as §5d's names
    do; an identifier -- a requirement's, a precondition's, a defect's --
    belongs in the trace line, not in the name. Its data is made by the
    product's own writers and builders (§5d rule 32), and its time by a
@@ -6151,7 +5946,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 
 ### Depth by integrity level
 
-10. **Every requirement has an integrity level**, by what its failure
+10. **Every requirement has an integrity level** (C-SPEC-3), by what its failure
     costs, ranked across every characteristic, security not first among
     them:
     - **critical**: a failure can breach the confidentiality, integrity
@@ -6178,7 +5973,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     longest path that holds a file decides its level. A check of the CI
     still in shell or Python has its breakers (§10) as its depth until
     it is ported to Rust (decision 0200).
-11. **The level sets the depth**, beyond §7's obligations, which hold
+11. **The level sets the depth** (C-TRACE-9), beyond §7's obligations, which hold
     at every level:
 
     | | critical | major | minor |
@@ -6194,7 +5989,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 
     Every line covered, every surviving mutant a task and every parser
     fuzzed stay the rule at every level (§7).
-12. **MC/DC by design.** MC/DC cannot be measured on the stable
+12. **MC/DC by design.** (C-TRACE-10) MC/DC cannot be measured on the stable
     toolchain: rustc's instrumentation for it was removed in 2025, and
     branch coverage needs nightly (§2). For each critical decision the
     test's table names, for every condition, the pair of rows that
@@ -6207,13 +6002,13 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### Every quality characteristic
 
 13. **Each characteristic of ISO/IEC 25010:2023, and what the owner added
-    to it, is tested as follows.** A row names its key, what its
+    to it, is tested as follows.** (C-QUALITY-1) A row names its key, what its
     requirements state, the techniques, the oracle, where it runs and
     what holds it; the level, not the characteristic, sets the depth. A
     feature that crosses a trust boundary writes its threat model --
     STRIDE per boundary, Shostack's four questions answered -- in its
     decision record, and each threat it does not accept is a
-    requirement of the security row.
+    requirement of the security row (C-QUALITY-2).
 
     | Key | Quality | Its requirements state | Techniques | Oracle | Where | Held by |
     | --- | --- | --- | --- | --- | --- | --- |
@@ -6237,7 +6032,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### Escapes, flaky tests and reviews
 
 14. **Every defect that escaped its stage is an entry of [the escape
-    ledger](docs/escapes.md)**, in the block that mends it: found on the
+    ledger](docs/escapes.md)** (C-ESCAPES-1), in the block that mends it: found on the
     test laptop, in stage 3 for a defect stage 2 should have found, by
     the owner, or in a released image. The entry gives the symptom, the
     root cause, its defect type and trigger after orthogonal defect
@@ -6246,7 +6041,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     of the environment, a check -- in the same block. The ledger counts
     escapes per month by class.
 15. **A flaky test -- one that passes now and then -- is mended at its
-    cause, never retried** (§7; decision 0259 §9, Q-643; built by M0.134,
+    cause, never retried** (C-QUARANTINE-3) (§7; decision 0259 §9, Q-643; built by M0.134,
     rules C-QUARANTINE-1 and C-QUARANTINE-2, §10). Once its flakiness is
     proven, and until it is mended, it may
     be in quarantine: a row of `ci/quarantine.tsv` with the test, the
@@ -6267,7 +6062,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     quarantined, counted apart from a skip, the run exiting 2
     (`cargo xtask rerun` runs a test a run's logs name again).
 16. **A review holds the requirements and the tests of a block to a
-    checklist**: every requirement necessary, unambiguous, singular and
+    checklist** (C-TRACE-11): every requirement necessary, unambiguous, singular and
     verifiable, in an EARS pattern, with its source, status and level;
     every test's requirement real and its technique's coverage items
     complete -- every partition, both sides of each boundary, every rule
@@ -6281,7 +6076,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### Construction before absence checks
 
 17. **A wrong state is made impossible by construction, and a test
-    states what a thing is** (C-OWNERS-1; the owner, 2026-12-22). A rule that
+    states what a thing is** (C-CONSTRUCTION-1) (the owner, 2026-12-22). A rule that
     forbids something -- a spelling, an interface, a dependency, a
     pattern -- is held by the structure that leaves no other way: one
     shared component every caller uses, a type that cannot represent the
@@ -6320,7 +6115,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     carrying `#[expect]` with its reason; a dependency or a feature is
     refused declaratively over the resolved graph (cargo-deny's
     `wrappers` and `[[bans.features]]`). A text scan is neither.
-    Every such refusal is a row of **one owner table**, `ci/owners.tsv`:
+    Every such refusal is a row of **one owner table** (C-OWNERS-1), `ci/owners.tsv`:
     what is refused -- a method, a type, a macro or a crate --, the files
     granted to lift it (or the crates that may wrap the crate) -- named, or
     by a ledger, `ci/<list>.tsv:<column>`, every file that column of the
@@ -6355,7 +6150,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### Real peers, recorded
 
 18. **Every protocol implementation that reads another's traffic holds a
-    recorded exchange with each peer of its interoperability matrix**
+    recorded exchange with each peer of its interoperability matrix** (C-PEERS-1)
     (learned from Suricata, whose suricata-verify suite holds 1,558
     recorded cases; archreview-r25). The conversation with the real peer
     -- Kea's, ISC dhcpd's, hostapd's, as roadmap M21.26's matrix names
@@ -6364,7 +6159,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     protocol's fuzz target as seeds. A peer the matrix gains brings its
     recording in the same block.
 
-**Enforcement:** review holds this section until its gates land, each in
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Review holds this section until its gates land, each in
 the CI's driver with its breakers: the traceability check (M0.131),
 on the registry's reader of the trace line (M0.2) and never a second
 one, fails a test without its line or naming what does not exist or is superseded,
@@ -6377,13 +6174,13 @@ code to every region from llvm-cov's export; the mutation thresholds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
 review holds rule 17 for new ones; rule 18 is held by review: until M0.2
 (01-standardsregistry), whose check finds a recording for each peer of a
-matrix (class T). The test-kinds table and the lint
-stage's rule that holds it to the tree ("§7 test kinds") stay beside them. Where the gates and this section disagree, this section is the rule and
-the gates the debt.
+matrix (class T). The test-kinds table (C-INVENTORY-3), held to the tree,
+stays beside them. Where the gates and this section disagree, this section
+is the rule and the gates the debt.
 
 ## §8 Documentation
 
-Documentation is two things, each in one place. **The brain**, under
+Documentation is two things, each in one place (C-DOCS-8). **The brain**, under
 `docs/`, is the builders': a **densely cross-linked Markdown brain**,
 walkable front to back, extremely detailed, every page reachable from
 another -- the decisions, the questions, the plans, every module in full.
@@ -6395,7 +6192,7 @@ the brain; §8a binds the manual.
 - Every module has its own human-readable page (C-DOCS-3): what it does, which fields it
   accepts, what it requires, which ports it declares, which tests it brings,
   which pitfalls exist, and a complete example.
-- **Very many examples**, and they are real. Every YAML block in a module page
+- **Very many examples** (C-DOCS-9), and they are real. Every YAML block in a module page
   is extracted by the test suite and put through the check step. An example
   that goes stale fails the build, which is the only way documentation stays
   true — prose about a field drifts silently, and an example that no longer
@@ -6405,7 +6202,7 @@ the brain; §8a binds the manual.
   network, site and domain the pages' machines are on once; a project's file
   starts with `# atomos.project.yaml`. A pitfall is fenced
   `yaml refused <field>` and has to be refused at that field.
-- **Every transcript is run** where its command reads and writes nothing
+- **Every transcript is run** (C-DOCS-10) where its command reads and writes nothing
   but files the repository holds or a page shows: a block of the brain
   that begins with `$ atomos validate`, `$ atomos settings check` or
   `$ atomos --version` is run by `atomos-cli`'s `tests/documented.rs`, from
@@ -6419,7 +6216,7 @@ the brain; §8a binds the manual.
   `docs/listings/<project>/`, a mistake's under `docs/listings/refused/`. A
   file it names by its name alone is the fenced block of a page whose first
   line names it, `# <file>`, and no other page's.
-- **A transcript is written as trycmd writes one, and read by one rule**,
+- **A transcript is written as trycmd writes one, and read by one rule** (C-DOCS-11),
   the manual's and the brain's alike: `$ ` before each command, `? failed`
   or `? <status>` after one that does not succeed, then what it prints,
   every line whole and in order, to the end. `...` on a line of its own
@@ -6438,7 +6235,7 @@ the brain; §8a binds the manual.
   changed count is a changed product, and the page changes with it. Never
   paste a value that is true of one commit only.
 - **Every module parameter appears in the documentation and has at least one
-  example.** Being mentioned in a table is not the same as being shown.
+  example.** (C-DOCS-12) Being mentioned in a table is not the same as being shown.
 - **Every module its page, and every page a module's** (C-DOCS-3,
   STD-DOC-02): the pages of `docs/modules/` are the modules of
   `atomos_modules::registry` -- the set the build composes -- each linked
@@ -6447,7 +6244,7 @@ the brain; §8a binds the manual.
   mark when its module is built. The manual's command reference is
   generated from the grammar, so every command has its page by
   construction (§8a).
-- **Every command its examples** (C-DOCS-2, STD-DOC-10): every command
+- **Every command its examples** (C-DOCS-2) (STD-DOC-10): every command
   people see, a group of commands included, has at least one example,
   declared once in `atomos_cli::examples` and derived into its `--help`,
   its manual page's EXAMPLES and its page of the manual's command
@@ -6459,7 +6256,7 @@ the brain; §8a binds the manual.
   another machine, needs what a reader's project does not hold yet or asks
   for a terminal's vouching says where it runs instead, and roadmap M0.173
   runs those.
-- **Every build ends with what its image needs** (C-DOCS-4, STD-DOC-17):
+- **Every build ends with what its image needs** (C-DOCS-4) (STD-DOC-17):
   the build's last table, *What the image needs*, is the hardware profile
   its record carries, row by row as `atomos-hardware` says it, the table
   `atomos doctor` shows too; the page's build transcript is held to the
@@ -6470,13 +6267,13 @@ the brain; §8a binds the manual.
   example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `missing_docs`, set in `[workspace.lints]` (§5d rule 6), is an error in CI.
-- **An index's id names one row**: a question's `Q-<n>`, a decision's and
+- **An index's id names one row** (C-RECORDS-2): a question's `Q-<n>`, a decision's and
   a measurement's number in its index, a roadmap row's `M<n>.<m>` -- each
   the first cell of its row, and the roadmap read up to its table of what
   was dropped or changed, which names ids again on purpose. Two rows with
   one id are two things under one name, and a fold that keeps both sides'
   rows makes them (§9).
-- **The records are level with one another** (C-RECORDS-1; the architecture review of
+- **The records are level with one another** (C-RECORDS-1) (the architecture review of
   2026-12-22): the decisions and this rulebook's numbered rules are read
   by their numbers, as the indices' ids are, so a number names one thing
   and points at something. A paragraph's numbered rule is one in its
@@ -6506,18 +6303,18 @@ the brain; §8a binds the manual.
   paths alike, reference links (`[text][label]` and `[label]: target`) too; a
   reference no line defines is a dead link, and a page that is not UTF-8 is a
   finding of its own rather than the end of the check.
-- The documentation is reachable from the CLI.
-- **Every page is reached** (C-DOCS-1, STD-DOC-12): every page under `docs/`
+- The documentation is reachable from the CLI (C-DOCS-13).
+- **Every page is reached** (C-DOCS-1) (STD-DOC-12): every page under `docs/`
   is reached by links from `docs/README.md` or the manual's
   `manual/src/SUMMARY.md`, through any page the walk passes, the manual's
   too -- a directory's link reaching its `README.md`. A page nothing reaches
   is a finding that names the page that should link it: the nearest index
   -- of the reached pages in the page's directory or the closest above it,
   the one that already links the most pages of that directory.
-- **Complete and current, always** (the owner, 2026-10-18): every change
+- **Complete and current, always** (C-DOCS-14) (the owner, 2026-10-18): every change
   updates its pages, and every round sweeps the brain for what an earlier one
   forgot.
-- **The README is the repository's front door** (the owner, 2026-12-17):
+- **The README is the repository's front door** (C-README-1) (the owner, 2026-12-17):
   what atomos is, what is built and what is planned, how to install a
   release, build atomos from source, build its Debian package and take the
   first steps, and where every other document is -- for users,
@@ -6525,7 +6322,7 @@ the brain; §8a binds the manual.
   number. It is not the manual: what the manual or the brain says is linked,
   never copied. **A change to the command line, to how atomos is built,
   packaged or installed, or to a roadmap row the status table names updates
-  the README in the same change**, and the checks hold it to that: every
+  the README in the same change** (C-README-2), and the checks hold it to that: every
   `atomos` command it shows is taken by the command line's own grammar,
   every path it names is the tree's, its status table says what the share
   done of the roadmap rows each row names makes it -- `Available` where
@@ -6534,27 +6331,11 @@ the brain; §8a binds the manual.
   the source fetched, the host set up, the programs built, the package made
   and installed -- are run as written on a new Debian 13 machine in stage 3.
 
-**Enforcement:** `cargo doc` with warnings as errors.
-Stage 1's conformance rule C-DOCS-1 walks the links of `docs/` and
-`manual/src/` from the two entries (`atomos-conformance`, `pages`), with
-its breakers. The `lint` stage holds the records by `atomos-conformance`'s
-rule C-RECORDS-1 (§8 records, `crates/atomos-conformance/src/records/`) -- an
-index's ids among them -- which fails a record or an index it reads that
-is not there rather than pass it.
-The `docs` stage verifies module-page coverage and link integrity, the
-README's links among them; `atomos-modules`' `tests/pages.rs` holds the
-module pages to the registry both ways, and `atomos-cli`'s
-`tests/examples.rs` every command's examples to the grammar, in stage 2;
-the
-`contract` stage, that every schema field appears in `docs/schema/`, and
-the README (`check_readme`): its paths, its steps, its clone, the programs
-it builds and its status table by `ci/readme.py`, which asks itself its
-`FIXED` cases first, and every `atomos` command it shows by `atomos-cli`'s
-`tests/readme.rs`, against the grammar `atomos_cli::command_line::command` parses with.
-The release tier's `readme` stage follows its marked steps on a new
-Debian 13 booted from Debian's cloud image (`ci/readme-install.sh`), the
-commit under test handed to its clone as a Git bundle, and holds the atomos
-it installs to that commit and to an example's configuration.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+`cargo doc` builds without a warning. The module pages and the module
+registry match both ways, every command's examples are taken by the
+grammar, and every schema field appears in `docs/schema/`.
 
 ## §8a The manual
 
@@ -6565,17 +6346,17 @@ text, theme and generated pages are licensed Apache-2.0, as the code is.
 How it is written -- the voice, the templates of each kind of page, the
 markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
 
-- **Every page is one kind**, from the Diataxis framework, and says so in
+- **Every page is one kind** (C-MANUAL-1), from the Diataxis framework, and says so in
   its front matter: `tutorial`, `how-to`, `reference`, `explanation`,
   `overview` or `troubleshooting`, with its `area` where it has one. A
   tutorial, a how-to and an explanation have the sections their template
   names, in that order; every page has one H1, first, and no level skipped.
-- **Every planned page exists** in `manual/src/SUMMARY.md` from the start,
+- **Every planned page exists** (C-MANUAL-2) in `manual/src/SUMMARY.md` from the start,
   as its title and one paragraph saying what it will hold, marked `status:
   planned`; the build marks it as planned for the reader. A feature is done
   when its pages are written and pass these rules, and its roadmap row says
   so.
-- **The reference is generated, never written**: a page and a manual page
+- **The reference is generated, never written** (C-MANUAL-3): a page and a manual page
   for `atomos` and each of its commands, from the grammar in
   `atomos-cli`'s library (decision 0071) -- the manual pages by one
   generator, `atomos __manual`, which the Debian package is made with; the
@@ -6583,7 +6364,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   the glossary from `manual/terminology.yaml`. Generated pages are made at
   build time and are never in the source tree; their prose is held to the
   style as `src/` is.
-- **Every example is run or read.** A block is fenced `console`, `yaml` or
+- **Every example is run or read.** (C-MANUAL-4) A block is fenced `console`, `yaml` or
   `text` -- run, read, or shown as it is -- and read by one reader of the
   manual's blocks, the CommonMark parser with mdBook's extensions, for
   every test that reads them. The configuration a page shows is one
@@ -6598,19 +6379,19 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   above it; stage 3 follows every page that has one, every transcript in
   its order, each command as the page writes it, on an atomos installed as
   the package installs it.
-- **One style, one vocabulary.** Vale holds the prose to the Google
+- **One style, one vocabulary.** (C-MANUAL-5) Vale holds the prose to the Google
   developer documentation style as `manual/.vale.ini` adapts it -- British
   English, no Oxford comma, no contractions -- and to the terminology:
   `manual/terminology.yaml` names each term once, with its definition, the
   words not to use for it, how the code writes it and the page that
   explains it, and generates Vale's vocabulary and the glossary, each term
   linked to the page that explains it (decision 0073).
-- **The manual asks nothing of anyone else.** No font, script, stylesheet,
+- **The manual asks nothing of anyone else.** (C-MANUAL-6) No font, script, stylesheet,
   image or import -- in a page or in a style sheet -- is loaded from another
   site, no analytics, nothing a reader's browser fetches beyond the
   manual's own files. A link out of the manual is counted, not followed,
   by the build.
-- **The sidebar is numbered and folded** (Q-503): parts with titles of
+- **The sidebar is numbered and folded** (C-MANUAL-7) (Q-503): parts with titles of
   their own, every chapter numbered as every book of the Rust project's
   is -- the pages the build generates too, nested as what they are
   generated from nests them -- and folded to the parts and their
@@ -6621,7 +6402,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   sidebar, and a link that reads a part's title opens the part's first
   chapter. A part that is to come is in its place, its chapters planned
   pages.
-- **mdBook's theme, with the least added** (Q-503). What atomos adds is
+- **mdBook's theme, with the least added** (C-MANUAL-8) (Q-503). What atomos adds is
   `manual/theme/atomos.css` and the diagrams' `manual/theme/diagrams.css`,
   every rule of which is within a diagram's figure. `atomos.css` sets
   mdBook's own variables, the way mdBook's theme documentation says to
@@ -6664,7 +6445,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     scripts in the dark hold as a browser computes them. The browser's
     check asks its breakers first, views broken on purpose it must
     catch.
-- **The manual explains the principles beneath every feature**
+- **The manual explains the principles beneath every feature** (C-MANUAL-9)
   ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md)):
   the standards, protocols and technology a feature rests on, its caveats
   stated openly, in an explanation page every feature adds or extends, its
@@ -6680,7 +6461,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   alone. `cargo xtask manual check` refuses a page of the Foundations that
   lacks any of them, or that speaks of atomos in a heading elsewhere
   (`manual/STYLE.md`, "Foundations").
-- **A diagram is a Graphviz source**, `manual/diagrams/<name>.dot`
+- **A diagram is a Graphviz source** (C-MANUAL-10), `manual/diagrams/<name>.dot`
   ([`manual/STYLE.md`](manual/STYLE.md#diagrams) says how to write one).
   Graphviz is the one tool for every kind, sequence diagrams too (Q-502).
   - *The source:* one page shows it, the page that explains it, with the
@@ -6724,32 +6505,21 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     on what it is set on, a line, arrow or outline below 3:1 on what is
     around it (WCAG 2.2, 1.4.11), and a node's label past its box, in any
     of the five themes or without scripts.
-- **The same sources give the same manual**, to the byte and the mode,
+- **The same sources give the same manual** (C-MANUAL-11), to the byte and the mode,
   wherever they are.
-- **A build empties only what is its own**: `--into` is read from the
+- **A build empties only what is its own** (C-MANUAL-12): `--into` is read from the
   working directory, and a destination in or above the sources, or one of
   files no build made outside a cache directory, is refused.
 
-**Enforcement:** the `docs` stage (stage 1) runs the pinned Vale on
-`manual/src` and fails on every warning. The `docbuild` stage (stage 2)
-draws the diagrams with `ci/manual-diagrams.sh`, then runs
-`cargo xtask manual check` -- every diagram drawn
-as its source is now and held to what a diagram of the manual may draw,
-every command, argument and option with its page and manual page, every
-page's front matter and shape, a directive mdBook left unresolved, two
-builds from two copies of the sources compared to the byte and the mode,
-every link and anchor of the built pages and their style sheets followed
-and a request to a third party refused, the sidebar's structure, and
-mdBook's five themes with the corrections against WCAG 2.2 AA, read from
-the style sheets the build wrote -- then `ci/manual-layout.py`, which opens
-that build in Chromium, headless and off the network, run by the CI
-scripting as Graphviz is (§3) and a failure where it is missing, and holds
-the width, the arrows and the colours to what the browser computes; then
-Vale on the pages the build generates, the diagrams' words among them, and
-the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
-the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
-stage holds every crate excepted from the licence policy fenced in to
-`atomos-manual-build`.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The pinned Vale finds no warning in `manual/src` nor in the pages the build
+generates, the diagrams' words among them. Every command, argument and
+option has its page and its manual page, and every manual page is one
+`mandoc` and `groff` read. The built pages leave no directive of mdBook
+unresolved and make no request to a third party, and mdBook's five themes
+meet WCAG 2.2 AA with their corrections. A crate excepted from the licence
+policy is fenced in to `atomos-manual-build`.
 
 ## §8b The website
 
@@ -6759,7 +6529,7 @@ manual `cargo xtask manual build` built (`--manual`, by default
 `target/manual/html`) rather than building it again. It is written in
 English alone (the owner, 2026-12-20).
 
-- **One output, ready to upload.** `ci/site.sh` renders the manual's
+- **One output, ready to upload.** (C-SITE-1) `ci/site.sh` renders the manual's
   diagrams, builds the manual and then the site into `target/site/` (`--into` names another directory). Its
   `public/` is uploaded whole into a web server's root, or a directory of
   it: the start page, the download page, the Impressum, the page of an
@@ -6784,7 +6554,7 @@ English alone (the owner, 2026-12-20).
   every visit for everything else, so that no page a browser shows names an
   asset an upload took away. Publishing is the owner's; the build uploads
   nothing.
-- **What a build is given.** `--url` is the address the site is published
+- **What a build is given.** (C-SITE-2) `--url` is the address the site is published
   at, `https://` and ending in `/`; without it the build is for a
   placeholder, `https://atomos.invalid/`. `--date` is the day the build is
   dated by, the revision's as `ci/revision.py` states it, which
@@ -6796,7 +6566,7 @@ English alone (the owner, 2026-12-20).
   no day and no Impressum. `--draft` shows a figure not measured yet as its
   gap; without it such a figure fails the build. The same sources and
   settings give the same bytes.
-- **Where each part is.** `site/site.yaml` holds what is not prose: the
+- **Where each part is.** (C-SITE-3) `site/site.yaml` holds what is not prose: the
   repository's addresses, the pages, the figures, the claims. `site/templates/` holds the
   pages, each a template of atomos's own Jinja engine (decision 0030) set
   into `layout.html`, rendered in an environment that escapes every value
@@ -6807,7 +6577,7 @@ English alone (the owner, 2026-12-20).
   holds the decisions pinned. The generator is the manual build's
   `src/site/`, beside `src/manual/`. No framework and no tool beyond the
   manual build is used.
-- **Every number is generated, never typed.** A number on a page is read
+- **Every number is generated, never typed.** (C-SITE-4) A number on a page is read
   from a measurement or counted in the repository, or it is not on the
   page. A count is made in the
   repository at every build: the crates, their lines of Rust and `#[test]`
@@ -6820,7 +6590,7 @@ English alone (the owner, 2026-12-20).
   again in the same words is the new one at the next build. A figure not
   measured yet names only who measures it (`pending`): a template shows it
   as a marked gap, and only a draft is built with one.
-- **Every terminal and every picture is made at the build.** A terminal on
+- **Every terminal and every picture is made at the build.** (C-SITE-5) A terminal on
   a page is a transcript of the manual's, cut by the build from the command
   `site.yaml` names to a line it names or its block's end, what the
   manual leaves open shown as left open, no step's time shown (one run's
@@ -6833,7 +6603,7 @@ English alone (the owner, 2026-12-20).
   written as PNG and as lossless WebP (decision 0070), the WebP offered
   first. The typefaces are subsets of Debian's packages, served from the
   site, their licences and the subsetting in `site/fonts/`.
-- **Every claim names its rows and its decisions.** The site describes
+- **Every claim names its rows and its decisions.** (C-SITE-6) The site describes
   atomos as 1.0 is planned, and marks nothing as in progress (the owner,
   2026-12-20). Each element that says what atomos does carries
   `data-claim`, and `site.yaml` names the roadmap rows that build that claim
@@ -6845,7 +6615,7 @@ English alone (the owner, 2026-12-20).
   changes, the claims the build names are read again and mended, and only
   then pinned. This mapping is a maintenance aid and never a gate: the
   owner decides when the site is published.
-- **A release is offered as its sums describe it.** `--release
+- **A release is offered as its sums describe it.** (C-SITE-7) `--release
   <directory>` puts a release on the download page, which describes the
   release as it is and never as one to come: built without one, it says
   that no release is published yet, how one comes to be there, and the
@@ -6859,7 +6629,7 @@ English alone (the owner, 2026-12-20).
   directory; it is copied beneath `releases/<version>/`. The
   release key's fingerprints are computed from `docs/release-key-*.pem` and
   held to the ones [docs/releases.md](docs/releases.md) publishes.
-- **Nothing comes from another site.** No font, script, style sheet,
+- **Nothing comes from another site.** (C-SITE-8) No font, script, style sheet,
   image or analytics is loaded from elsewhere, nothing is fetched at the
   build, and no cookie is set. A
   Content Security Policy allows the site's own files alone
@@ -6871,7 +6641,7 @@ English alone (the owner, 2026-12-20).
   script. The manual's pages get a policy of their own, which allows
   mdBook's inline scripts, style sheets, `style` attributes and handlers by
   their SHA-256 alone, computed from the pages built.
-- **Accessible, light and found.** Every text colour of the style sheet
+- **Accessible, light and found.** (C-SITE-9) Every text colour of the style sheet
   meets WCAG 2.2 AA against each ground it is set on, on screen and on
   paper, and text is set in those colours alone; an
   element HTML's content model does not allow where it is fails the build.
@@ -6889,29 +6659,25 @@ English alone (the owner, 2026-12-20).
   first view draws with are preloaded, each `font-display: swap`.
   `sitemap.xml` lists the manual's pages too, and `robots.txt` names it.
 
-**Enforcement:** the build refuses a page that breaks the policy, the
-content model, the contrast, the budget, its headings, title, description,
-canonical address, images' text or links' words, as it refuses a figure no
-longer measured or not measured yet. It then checks its own output whole:
-every link and anchor followed as the manual's are, a request to a third
-party refused, and every file of `assets/` loaded by something. The
-`docbuild` stage (stage 2) builds the site with the manual
-`cargo xtask manual check` built, dated, and with no `--draft`. The manual
-build's own tests hold each rule above, and that two builds of the same
-sources are one.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A figure no longer measured or not measured yet is refused as a page that
+breaks a rule above is; every file of `assets/` is loaded by something; the
+site is built with the manual, dated and with no `--draft`; and two builds
+of the same sources are one.
 
 ## §9 Commits and Git
 
-**Conventional Commits, machine-checked.** The reason is not taste: with agents
+**Conventional Commits, machine-checked.** (C-COMMIT-2) The reason is not taste: with agents
 as authors, a checkable format is the only way to keep the history legible.
 
-- **One commit, one thought.** No omnibus commits. If the subject needs an
+- **One commit, one thought.** (C-COMMIT-3) No omnibus commits. If the subject needs an
   "and", it is two commits.
-- The message says **why**, not only what — the what is in the diff.
+- The message says **why** (C-COMMIT-4), not only what — the what is in the diff.
 - **Never a `Co-Authored-By` naming a model or an assistant. Never a reference
   to AI authorship in a commit, a pull request, or the source. Without
-  exception.**
-- **Every commit leaves stage 1 green** (§10). Stage 1 compiles nothing of
+  exception.** (C-COMMIT-5)
+- **Every commit leaves stage 1 green** (C-COMMIT-6) (§10). Stage 1 compiles nothing of
   the product -- only the CI's own driver, which the commit-msg hook builds
   from the tree it commits and which builds while a product crate does not
   (decisions 0059 and 0200) -- so a commit on a feature branch may hold
@@ -6922,7 +6688,7 @@ as authors, a checkable format is the only way to keep the history legible.
   by bisecting a red stage-3 run, to the block and then to the commit, as
   far as that commit builds ([decision
   0059](docs/decisions/0059-the-test-strategy.md)).
-- **Three kinds of branch, one line of history** (the owner's decisions of
+- **Three kinds of branch, one line of history** (C-COMMIT-7) (the owner's decisions of
   2026-12-05 and 2026-12-08, F11). `main` is what is released: it only ever
   moves forward, to a commit of `develop` whose stage 3 passed.
   `develop` is where finished work meets: it moves forward to a finished
@@ -6962,7 +6728,7 @@ as authors, a checkable format is the only way to keep the history legible.
   answer of 2026-12-09, the rhythm of 2026-12-12 with the build VMs, the
   lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
   each.)*
-- **A batch is folded three ways** ([decision
+- **A batch is folded three ways** (C-COMMIT-8) ([decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)). QA picks each
   block's commit onto the batch's stack; a conflicted index, lock or file
   of counts is merged with `cargo xtask fold rows|locks|numbers`, which
@@ -6974,15 +6740,15 @@ as authors, a checkable format is the only way to keep the history legible.
   workspace compiled. **No commit holds a conflict's marker** (C-COMMIT-1): a line that
   begins `<<<<<<<`, `|||||||` or `>>>>>>>`, or the old row merge's
   `<<<CONFLICT`, is a conflict nobody resolved.
-- The repository starts empty. Nothing is imported from v1. v1 remains readable
+- The repository starts empty. Nothing is imported from v1 (C-HISTORY-1). v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
-- **v1 is not a compatibility target in any respect** — not the image format,
+- **v1 is not a compatibility target in any respect** (C-HISTORY-2) — not the image format,
   not the configuration schema, not the CLI, not the on-disk layout. No v1
   artefact has to be readable, importable or convertible. If a design choice is
   defensible only by resemblance to v1, it is not defensible.
 
-**A commit that takes languages out of an app's `po/LINGUAS` names them**,
+**A commit that takes languages out of an app's `po/LINGUAS` names them** (C-COMMIT-9),
 in a trailer of its message's closing trailer block, one per app, and says
 why in its body:
 
@@ -6996,44 +6762,26 @@ translate it, unless `po/untranslated.tsv` lists it (the desktop's
 rulebook, R9.5); three apps once stopped shipping any language that way,
 their commit silent about it.
 
-**Enforcement:** the `lint` stage's rule C-COMMIT-1 (`atomos-conformance`)
-fails a conflict's marker in any file of the index. The `commit` stage
-validates the Conventional Commits format,
-fails on any AI-authorship trailer or mention, and fails a commit that
-drops languages its message does not name (the driver's `commit/messages`
-job over `atomos_conformance::commits`, the shell's breakers its tests). A
-trailer that names no crate fails, and so does a change git cannot read:
-the check never passes what it did not see. In every tier the stage judges
-the block's own commits, those since the base `affected` compares with
-(§10). On a branch, those are the commits since it parted from `develop`:
-a branch's run never judges a commit `develop` already has, which was
-judged when it landed. A clean checkout of `develop` judges its last
-commit, the one the run gates.
-A block not yet committed, its change staged, has no message: the stage
-judges the staged change against `HEAD` with an empty message, so a staged
-drop fails, and the failure names the exact trailer its commit is to
-carry. A `LINGUAS` changed in the tree and not staged fails there too: the
-index is what is judged and what will be committed.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A `Languages-Dropped` trailer names an app's crate.
 `ci/run-all.sh commit <file>` judges a draft message against the staged
 change, and `ci/run-all.sh commit <range>` every commit of a range.
-The hook judges the staged change against `HEAD`, and, since it cannot
-tell an amend from a new commit, lets a message pass that is exact against
-`HEAD`'s parent instead; the stage then judges the commit against its real
-parent. `.githooks/commit-msg` runs it before the commit exists; enable
-the hooks once with `git config core.hooksPath .githooks`.
+`.githooks/commit-msg` judges a commit before it exists; enable the hooks
+once with `git config core.hooksPath .githooks`.
 
 ## §10 CI and quality tooling
 
-**CI from commit 1.** Not from the point where it starts to pay off — from the
+**CI from commit 1.** (C-PIPELINE-1) Not from the point where it starts to pay off — from the
 first commit, running against an empty tree.
 
-The pipeline runs at least:
+The pipeline runs at least (C-PIPELINE-2):
 
 | Tool | Requirement |
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
 | The order rules | Derive order and import groups (§5d rules 24, 25), which stable rustfmt does not hold; any deviation is an error, `cargo xtask ci --fix` mends it |
-| `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
+| `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions (C-LINTS-2) |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |
 | `cargo-deny` | Licences, duplicates, advisories |
@@ -7049,7 +6797,7 @@ The pipeline runs at least:
 
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
-reason is an error** (§5d rule 23). The reason says why this specific case is
+reason is an error** (§5d rule 23, C-LINTS-1). The reason says why this specific case is
 sound, not that the lint is annoying. §3's seven `allow(unsafe_code)` keep their
 justification as a comment on the same line.
 
@@ -7094,10 +6842,10 @@ beside the script's checks since CI-5c (M0.86).
 **New checks are written only in Rust** (decision 0200, from slice CI-2
 on): a rule of `atomos-conformance` over the tree the index holds, or a job
 of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
-script of `ci/`. A check of the script is changed there only to mend it,
+script of `ci/` (C-RULES-6). A check of the script is changed there only to mend it,
 until its slice ports it.
 
-**One reading of the tree, and stage 1 reads what changed** (roadmap
+**One reading of the tree, and stage 1 reads what changed** (C-RULES-7) (roadmap
 M0.213, step 4). A run of the rules lexes each Rust file once and builds
 its syntax tree from those tokens once, however many rules read it, the
 reading kept by the file's path and handed only to a rule that hands in
@@ -7123,7 +6871,7 @@ own time -- the clock's over its jobs, and their processor time together
 -- which a time measured around it, a build VM's gate counting its sync,
 is not.
 
-**How a run goes.** The driver reads the stages a run asks, in order, and
+**How a run goes.** (C-PIPELINE-3) The driver reads the stages a run asks, in order, and
 expands each into jobs; a job names what it needs of the machine -- cores,
 memory, whether it runs test programs -- and why it runs. The machine is
 measured, never assumed: its cores as the scheduler gives them to the
@@ -7153,7 +6901,7 @@ tool and its version, a program and its version, a device, a setting of
 the kernel -- and stops at once on any missing, naming each and `cargo
 xtask setup`.
 
-**A gate's verdict depends on no switch of its caller's.** A job is handed
+**A gate's verdict depends on no switch of its caller's.** (C-PIPELINE-4) A job is handed
 of the caller's variables of the project's own (`ATOMOS_*`) only the inputs
 `atomos_ci::inputs` lists, each with why a caller sets it and what it
 changes, and the plan says each the caller set but the driver's own -- an
@@ -7166,19 +6914,19 @@ its own -- `cargo xtask bless`, `cargo xtask ci coverage --write-gaps` --
 never a gate's.
 
 The stages, cheap and fast first, so a typo fails in seconds rather
-than after a QEMU boot, and the tiers that run each:
+than after a QEMU boot, and the tiers that run each (C-PIPELINE-5):
 
 | Stage | What it does | Tiers |
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
-| `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
+| `lint` | the order rules -- derive order (rule C-FORM-3), import groups (rule C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (rule C-FORM-1), a crate root's attributes (rule C-FORM-2), every `Result` in a signature naming its error (rule C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (rules C-TEST-44 and C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); every cited rule's id defined by a book, once, every rule held by a check that names it or by review with why, every id kept (rules C-RULES-1, C-RULES-2 and C-RULES-3, the registry, the preamble); and every test's trace in its one form (rule C-TRACE-2, §7a rule 4): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (rule C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (rule C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
-| `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file (C-SECRET-3) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (rule C-DOCS-6), every module's page (rule C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (rule C-WARNINGS-1), the API and database standards' tables (rules C-API-1 and C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
-| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
+| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) (C-LINTS-3) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` (C-DOCTEST-1) | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
@@ -7188,7 +6936,7 @@ than after a QEMU boot, and the tiers that run each:
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
-| `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
+| `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release (C-BENCH-1); a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
@@ -7200,7 +6948,7 @@ counts as verified wrongly: on 2026-12-23 three targets of `atomos-modules`
 gated on `network` were named by no stage, two of them red unseen, and five
 oracles of files the feature gates were run by no group, whose crate's
 general group is built without it (roadmap M0.256). So **no stage names a
-test target of its own.** Every target is in the suite its gates give it --
+test target of its own.** (C-TEST-69) Every target is in the suite its gates give it --
 its `required-features`, and the `#![cfg(feature = "...")]` at the head of
 its file, the two places §5d rule 33 lets a test target be gated -- read
 from `cargo metadata` and the file (`atomos_ci::suites`), and each suite
@@ -7239,7 +6987,7 @@ runs, built with the gate its file needs, or a measurement run by hand.
 
 *(Decided 2026-12-20: Q-625, question 3; built with roadmap M0.83.)*
 Stages 1 and 2 judge against **local snapshots**, never against the
-network. The `deps` stage runs `cargo deny` and `cargo audit --no-fetch`
+network (C-PIPELINE-6). The `deps` stage runs `cargo deny` and `cargo audit --no-fetch`
 offline, both reading the one copy of the RustSec database that `cargo
 deny fetch db` keeps under `$CARGO_HOME/advisory-dbs`; the `contract` stage's
 job `contract/toolchain` holds `rust-toolchain.toml` to the current stable release Rust's channel
@@ -7276,7 +7024,7 @@ lock there -- and names each crate whose entry the snapshot does not hold:
 its yanked versions are not judged until a refresh from a checkout that
 adopts it.
 
-Every scheduled job of the CI is a **portable job**, defined once in
+Every scheduled job of the CI is a **portable job** (C-PIPELINE-7), defined once in
 `atomos_ci::schedule` by what it runs, how often and what it needs, so that
 the systemd timers of today become a schedule of GitLab's or GitHub's later
 without a second definition. `cargo xtask schedule install` writes the
@@ -7329,16 +7077,18 @@ nothing.
 
 A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
-the point — and its *level* decides which stage runs it.
+the point — and its *level* decides which stage runs it (C-TEST-70).
 
-**A feature that gates tests runs them in a named stage** (learned from
+**A feature that gates tests runs them in a named stage** (C-TEST-71) (learned from
 Smithay, which tests with every feature on). A cargo feature under which
 tests are compiled -- `atomos-wayland`'s `harness`, `atomos-syscall`'s
 `kms` -- is switched on by a stage the CI driver's plan names: a test
 behind a feature no stage enables is a test no gate runs. On this rule's
-day those two run in none (archreview-r29 R29-9). **Enforcement:**
-review: until M0.224, whose check holds the plan to name a stage for
-each feature that gates a test (decision 0279's class T).
+day those two run in none (archreview-r29 R29-9). **Enforcement:** the
+checks that hold these rules are listed with them on [the registry's
+page](docs/standards.md#the-rules-of-contributingmd). Review holds it
+until M0.224, whose check holds the plan to name a stage for each feature
+that gates a test (decision 0279's class T).
 
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
@@ -7362,7 +7112,7 @@ held in every run's log (Q-188,
 [0076](docs/measurements/0076-acceptance-tests-five-at-a-time.md) and
 [0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
 and each is held to what it took before on the machine it runs on, in the
-tier (Q-269): no fixed limit and no line beside a test, but the driver's
+tier (Q-269) (C-TEST-72): no fixed limit and no line beside a test, but the driver's
 judge (`atomos_ci::judge`, `cargo xtask judge`) over the runs it passed there -- its level the median of its last twenty since
 its level last moved, in the logarithm of its time, its spread a robust one and
 never below the machine's own. A run more than six spreads above its level,
@@ -7421,7 +7171,7 @@ the build directory, which a sweep or `cargo clean` empties, under
 set, `ATOMOS_CI_HISTORY` where named), a line a run, by a key of the
 machine's host name (a host renamed starts afresh), in a directory of the
 CI's own, made at `0700` before any job runs, as the XDG specification
-asks, beside atomos's `$XDG_STATE_HOME/atomos/` and never in it, since two
+asks, beside atomos's `$XDG_STATE_HOME/atomos/` and never in it (C-PIPELINE-8), since two
 programs whose state asks different protection share no directory (roadmap
 M0.125); and
 under the tier that ran: the one `--tier` names, or else the cheapest that
@@ -7433,7 +7183,7 @@ kernel accounted to it as the driver reaped it (`wait4(2)`): its processes'
 and every process they waited for. A stage's processor time, its jobs'
 together, is kept beside its time on the clock, and is what the driver's
 judge holds to the stage's runs before (decision 0279 section 4, the cpu
-gate): a stage that compiles nothing fails the run where it is slow; a
+gate) (C-PIPELINE-9): a stage that compiles nothing fails the run where it is slow; a
 stage that compiles is said, for now -- provisional, until roadmap M0.213
 ends it -- since a cold build directory, not the change, decides what it
 spends; the clock's time draws the deadlines alone, which end what hangs.
@@ -7441,13 +7191,13 @@ Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
 atomos-cli/qemu -- --exact <name>`, once the programs a release ships are
 built as the stage builds them ([`docs/building.md`](docs/building.md#4-the-programs)).
 So an acceptance test keeps to its own
-directory: a wire between two machines is a Unix socket in it, never a port on
+directory (C-TEST-73): a wire between two machines is a Unix socket in it, never a port on
 the loopback that a test beside it could take first; and what tests share is
 made once, whichever comes first -- the administrator's key under a lock
 beside it (`tests/common/administrator.rs`; a `flock`, which threads of one
 process exclude each other by as processes do, but on NFS, where Linux takes
 it as a POSIX lock: `target/` is never on NFS). **The stage builds exactly
-what its tests use, from one list**:
+what its tests use, from one list** (C-TEST-74):
 the programs a release ships are the Debian package's
 (`ci/release-flags.sh`'s `release_programs`), the stage builds every one of
 them as a release does, and the tests hand every one to every command that
@@ -7465,7 +7215,7 @@ to the command line's grammar, and that no acceptance test starts any other
 changes it into (`tests/common/fixtures.rs`).
 
 **Every step that runs cargo's tests has a deadline of its own, by the
-effect stage's deadline rule.** That covers every oracle group, the L1--L2
+effect stage's deadline rule.** (C-TEST-75) That covers every oracle group, the L1--L2
 runs, the suites over the network, the documentation's tests and coverage's
 run. Each is built first, bounded only by the run. Its test programs then
 run each to three times the most it took in its last five runs in this tree
@@ -7495,7 +7245,7 @@ tree's runs of a program of the same name -- a test split, or hung, on
 another branch -- move no deadline. A history that cannot be written is
 said, and fails no step.
 
-**Every job the CI's driver starts has a deadline, by the same rule.** The
+**Every job the CI's driver starts has a deadline, by the same rule.** (C-PIPELINE-10) The
 rule is written in Rust once, `atomos_ci::deadline`; the script's steps
 and acceptance tests ask the driver for theirs (`cargo xtask deadlines`),
 `ci/test-programs.py`'s copy for each program is deleted when that runner
@@ -7514,7 +7264,7 @@ scales says by how much there; `cargo xtask deadlines --replay` checks the
 bounds against the machines' runs (roadmap M0.179).
 
 **A step's test programs run side by side, and the steps of a stage
-together** ([decision
+together** (C-TEST-76) ([decision
 0144](docs/decisions/0144-test-programs-side-by-side.md), Q-334, Q-546,
 [measurement 0133](docs/measurements/0133-where-stage-2-s-time-goes.md)).
 cargo starts a step's programs one after another, each when the one before
@@ -7537,7 +7287,7 @@ then run, and this step built again after. A program is never started with a
 binary another step's build linked there. A test starts its own crate's
 binaries by `CARGO_BIN_EXE_<name>` alone, never a binary of the test build's
 directory -- `target/debug`, coverage's `llvm-cov-target` -- by its path,
-whose replacement by a step built beside it no step would see;
+whose replacement by a step built beside it no step would see (C-BINARIES-1);
 the `lint` stage's rule of §10 own binaries (`atomos-conformance`) holds it,
 a source that names such a path for another reason listed with why in
 `ci/own-binaries.tsv`. The release build, which
@@ -7577,7 +7327,9 @@ the frame clock's tick filled it and arms of a bus watch reached only where
 were the defects of three more tests the gates of its review found
 (decision 0144). Such a test found later is mended so, never given a
 slower gate. The contract
-stage's checks, each a function that reads the tree, run side by side too:
+stage's checks, each a function that reads the tree, run side by side too
+-- the checks the driver hands the stage, each a row of
+`ci/rules/legacy-checks.tsv` naming the rules it holds, and no other:
 what each said, its output and its errors in the order said, shown in their
 order, and the skip list's breaker asked once for the stage.
 `check_test_programs` runs the runner on planted programs in the contract
@@ -7606,7 +7358,7 @@ breaker runs the planted case that holds its guard alone.
 ### Three stages
 
 Every check runs in one of exactly three stages, at the moment it is most
-effective, and none is dropped ([decision
+effective, and none is dropped (C-PIPELINE-11) ([decision
 0059](docs/decisions/0059-the-test-strategy.md), the owner's of 2026-12-12,
 replacing Q-326's tiers; its places the owner's of 2026-12-17, Q-516). A
 stage is a set of the script's stages, which the script calls a tier; each
@@ -7625,7 +7377,7 @@ into stage 1 once they run in Rust (CI-5, a slice of the CI rewrite whose
 first lane, ci1, is in flight), amending
 Q-516 and decision 0059's split. Until then they run where the table says.
 
-**Where each runs** (the owner, 2026-12-17, Q-516; amended 2026-12-18, Q-586):
+**Where each runs** (C-PIPELINE-12) (the owner, 2026-12-17, Q-516; amended 2026-12-18, Q-586):
 
 - **The development machine** writes the code and runs stages 1 and 2. It
   boots no virtual machine, ever.
@@ -7638,7 +7390,7 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   for the release lane and addressed by its name alone -- makes the releases
   and the nightly builds, where time does not matter.
 - **The test laptop** signs: the release key (today Ed25519 with ML-DSA-87,
-  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
+  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine (C-RELEASE-2), and the laptop
   signs the release's checksums after checking them against the provenance.
   Beside that it is the machine of the hardware tests -- suspend, battery,
   power, the GPU's reset, a dock, the display's fluidity -- asked by
@@ -7662,7 +7414,7 @@ modules to tests stays a proposal, not decided.
 `outstanding` names three: the update from the last release with its
 fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
 beyond the claims. `main` moves on a release run whose only skips are these
-(Q-322); the list only shrinks, a skip added to it needs the owner's consent,
+(Q-322) (C-RELEASE-3); the list only shrinks, a skip added to it needs the owner's consent,
 and every release names its gaps in its release notes.
 
 **The driver today.** `cargo xtask ci` names the three stages as its tiers
@@ -7675,7 +7427,7 @@ as they do (the owner's answer of 2026-12-20, amending Q-516). Where the
 driver and this table disagree, the table is the rule and the driver the
 debt.
 
-**What `affected` tests**, the scope of stage 2's tests. Everything since the last point that was tested:
+**What `affected` tests** (C-TEST-77), the scope of stage 2's tests. Everything since the last point that was tested:
 on a branch ahead of `develop`, since the two parted, so that a batch of
 commits run once is tested as a whole; on `develop`, the tree against `HEAD`
 where it has changes and the last commit otherwise. `ATOMOS_AFFECTED_BASE`
@@ -7696,7 +7448,7 @@ names another base. `ci/affected.py` decides which crates a change is:
 How much a block is tested rests on that file, so it asks itself fixed
 cases before every answer and fails the stage where one comes out wrong.
 
-**Stage 1's bound is the processor's, never the clock's** (the owner's
+**Stage 1's bound is the processor's, never the clock's** (C-PIPELINE-13) (the owner's
 "one minute", decision 12.2 of 2026-12-22; [decision
 0279](docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md),
 section 4; §5d rule 45): a whole run of the commit tier whose jobs spent
@@ -7733,7 +7485,7 @@ images for every commit or every block is slow enough that it stops being
 run, and a check nobody runs is a check that does not exist. §11a ranks that friction second
 for a reason.
 
-**Fuzzing and mutation: the server, around the clock.** Neither runs in
+**Fuzzing and mutation: the server, around the clock.** (C-FUZZ-10) Neither runs in
 any of the three stages, not even briefly: what the gates run of the fuzz
 targets is the `replay` stage, their build and their corpora as ordinary
 regression tests. A virtual machine of the owner's
@@ -7761,12 +7513,12 @@ run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
 are read by; a job whose last good run is old has stopped, whatever it
 found.
 
-A stage is **not** a way to postpone a failing check. A block whose stage 1
+A stage is **not** a way to postpone a failing check (C-PIPELINE-14). A block whose stage 1
 passes and whose stage 2 does not is a broken block; stage 2 is where that
 is caught, not where it is tolerated. A red stage-3 run is the next task,
 and its cause is bisected by the release agent itself.
 
-There is no hosted CI configuration, and that is deliberate rather than
+There is no hosted CI configuration (C-PIPELINE-15), and that is deliberate rather than
 pending: the pipeline needs QEMU with nested virtualisation, which hosted
 runners do not give us reliably, and the platform this will run on is being
 built separately. Converting the driver into a pipeline definition later is
@@ -7785,7 +7537,7 @@ thread count, its zone, its umask, its network, the load of that moment. A
 test that depends on any of them passes there and fails in another block's
 gate, which changed nothing it reads, and the block pays a gate round for
 it: three rounds of about 45 minutes each in the night of 2026-12-20/21. So
-stage 3 runs the `flakes` stage (roadmap M0.100): the L1--L2 test binaries
+stage 3 runs the `flakes` stage (C-TEST-78) (roadmap M0.100): the L1--L2 test binaries
 of the crates changed since the last release (`ATOMOS_FLAKES_BASE`, `main`,
 which every release moves) and of those depending on them, and the oracle
 groups of those crates but the ones that reach the internet, built once and
@@ -7823,7 +7575,7 @@ subordinate range, each ID to itself, and the test keeps CAP_SETUID and
 CAP_SETGID there -- the namespace's own capabilities, no privilege over the
 machine (measurement 0231) -- the change handed to the stage's Rust port
 (M0.87). Every other test must hold in whatever user and network namespace
-it runs in: an owner it reads is the one its namespace shows (the overflow
+it runs in (C-TEST-79): an owner it reads is the one its namespace shows (the overflow
 ID for one it does not map, user_namespaces(7)), an ID it writes is one its
 namespace maps, and an interface it needs it adds in a network namespace of
 its own; one that does not is mended, and listed with why only until it is.
@@ -7881,7 +7633,7 @@ scope.
 
 A stage that cannot run — no QEMU, no `/dev/kvm`, a tool not installed — reports
 `SKIP`, is counted, and appears by name in the summary. **A run with skips never
-reports itself as green.** The exit code says which of the three outcomes it was:
+reports itself as green.** (C-PIPELINE-16) The exit code says which of the three outcomes it was:
 
 | Exit | Meaning |
 | --- | --- |
@@ -7892,7 +7644,7 @@ reports itself as green.** The exit code says which of the three outcomes it was
 | `128 + n` | the run was ended by signal `n`, every job's process group with it |
 
 `--strict` turns every skip into a failure. **Release builds and the pipeline
-use `--strict`.** Skipping is right on a developer laptop without nested
+use `--strict`.** (C-PIPELINE-17) Skipping is right on a developer laptop without nested
 virtualisation; as a blanket behaviour it is wrong, because the skip will
 eventually happen on the machine that matters and a green summary would hide it.
 
@@ -7900,7 +7652,7 @@ This applies to every stage that can self-disable — `qemu`, `fuzz`, `coverage`
 and anything added later. A check that ran and found nothing to inspect is not a
 skip and is not counted as one.
 
-**A skip is a failure unless `ci/skips-allowed.tsv` allows it**, a row a
+**A skip is a failure unless `ci/skips-allowed.tsv` allows it** (C-PIPELINE-18), a row a
 reason with why: stage 3's outstanding checks, another's service out of
 reach, §12e's pages due again. A tool missing on a machine that gates is no
 such reason: the machine is set up wrong, and says so. An allowed skip still makes the
@@ -7909,12 +7661,12 @@ exit 2 that every run showed and nobody read: fifty checks stop at once on a
 machine without Python, and the run looked as it always did (the CI research
 of 2026-12-20, D8).
 
-**A place a check reads that is not there fails the check.** A moved
+**A place a check reads that is not there fails the check.** (C-RULES-8) A moved
 directory or page -- `crates/atomos-modules`, `fuzz/Cargo.toml`,
 `manual/book.toml` -- once ended its checks with "nothing to check yet",
 which reads as a pass.
 
-**Every check has breakers**, in the script's breaker list (`BREAKERS`): a
+**Every check has breakers** (C-RULES-9), in the script's breaker list (`BREAKERS`): a
 breaker lays a small tree that breaks the check's rule -- a Git repository
 of its own, under the system's temporary directory -- runs the check over
 it, in the environment its row names, and the check must fail there and
@@ -7949,14 +7701,14 @@ line -- and breakers for none of the shell checks. The checks that read
 characters run in a UTF-8 locale whatever the caller's, and fail where
 there is none; a tool's error is never read as "found nothing".
 
-**The allowed skips are held both ways** (`check_skips_allowed`): a row
+**The allowed skips are held both ways** (C-PIPELINE-19) (`check_skips_allowed`): a row
 that would allow a check whose tool or device is missing is refused, by
 fixed cases of each kind the script says; each skip the pipeline makes by
 design -- stage 3's outstanding checks, the variants no machine can boot
 yet -- must be allowed; and a test does not print a skip of its own (`skipped:
 `, which the stages read as one): it runs, or fails, saying what installs
 what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
-installs at a version of its own (`check_host_tools`), so that a machine
+installs at a version of its own (`check_host_tools`) (C-PIPELINE-20), so that a machine
 the script set up runs every stage.
 
 ### Lists of data and lists of exceptions (C-LISTS-1, C-LISTS-2)
@@ -8089,12 +7841,14 @@ grant for this list alone, which C-LISTS-2 honours on every row of it,
 because C-QUARANTINE-1 proves its conditions on the same row; every other
 grant is given once.
 
-**Enforcement:** the script itself. Stage output follows §6: a failure names the
-stage, the file, what was expected, and what to do about it.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Stage output follows §6: a failure names the stage, the file, what was
+expected, and what to do about it (C-PIPELINE-21).
 
 ## §11 Licence
 
-**Apache 2.0** for everything atomos writes itself. Uniform, with no
+**Apache 2.0** (C-LICENCE-3) for everything atomos writes itself. Uniform, with no
 dual-licence construction; the one part that is not -- the atomos Desktop's
 ports of GNOME, GPL-3.0-or-later because what they derive from is -- is
 fenced in below ("The atomos Desktop's licence boundary").
@@ -8105,7 +7859,7 @@ seals keys to a TPM, which is exactly what that clause is aimed at. MIT was
 ruled out because it lacks the patent grant that matters in an enterprise
 setting. Apache 2.0 solves both.
 
-What atomos depends on carries a licence from one list, kept in `deny.toml`:
+What atomos depends on carries a licence from one list, kept in `deny.toml` (C-LICENCE-4):
 Apache-2.0 (with or without the LLVM exception), MIT, BSD-2-Clause,
 BSD-3-Clause, ISC, Unicode-3.0, Zlib. Nothing copyleft. (AFL-2.1 was on the
 list for Debian's libdbus, Q-192, until libdbus left atomos on 2026-12-21:
@@ -8126,12 +7880,12 @@ exception open and said nothing was published under it until Q-407 was
 answered. The owner answered it (a) by voice on 2026-12-13, as decision
 0070's amendment records.)*
 
-Every source file — Rust, the scripts, the hooks — carries the licence header.
+Every source file — Rust, the scripts, the hooks — carries the licence header (rule C-LICENCE-2).
 Documents and data do not; the licence covers them as part of the repository.
 
 ### The atomos Desktop's licence boundary
 
-**One part of the repository is GPL-3.0-or-later** (the owner's decision of
+**One part of the repository is GPL-3.0-or-later** (C-LICENCE-5) (the owner's decision of
 2026-12-18, by voice: the GNOME desktop rewritten in Rust as a port of
 GNOME, read from its code; the licence chosen by the coordinator within the
 owner's allowance, [decision 0103](docs/decisions/0103-the-desktop-s-licence-boundary.md)).
@@ -8148,15 +7902,15 @@ deriving from GNOME -- the kit every app is built on
 message catalogues (`atomos-gettext`) -- stays Apache-2.0, so that the
 boundary is no wider than the port.
 
-- **The direction is one way.** A GPL crate may depend on atomos's Apache
+- **The direction is one way.** (C-LICENCE-6) A GPL crate may depend on atomos's Apache
   crates -- Apache-2.0 code may be combined into a GPLv3 work -- and no
   Apache crate depends on a GPL crate, by any kind of edge, directly or
   through any crate between.
-- **What a GPL crate may link beyond the list above** is the desktop's grant:
+- **What a GPL crate may link beyond the list above** (C-LICENCE-7) is the desktop's grant:
   GPL-3.0-or-later, LGPL-3.0 (`-only` and `-or-later`) and CC-BY-SA-3.0 (the
   Adwaita icons' other licence), each crate that carries one named in
   `deny.toml`'s exceptions with no more than its own licence.
-- **Every file says its licence.** A source file of a GPL crate carries
+- **Every file says its licence.** (C-LICENCE-2) A source file of a GPL crate carries
   `SPDX-License-Identifier: GPL-3.0-or-later`, every other the workspace's
   Apache-2.0, as its crate's manifest publishes it -- the `lint` stage's
   rule of §11 reads the licence from the manifest, a fuzz target taking that
@@ -8165,7 +7919,7 @@ boundary is no wider than the port.
   the Apache-2.0 text the repository is known by); a file under another
   licence than its crate's -- an AppStream file's metadata, CC0-1.0 --
   names it in the crate's attribution.
-- **Every GPL crate says where it comes from**: an `ATTRIBUTION.md` beside
+- **Every GPL crate says where it comes from** (C-LICENCE-8): an `ATTRIBUTION.md` beside
   its manifest names the upstream project, the version ported, its authors
   as upstream lists them, its licence, and what was taken -- code,
   interface definitions, assets, translations -- and what was left out.
@@ -8182,26 +7936,22 @@ boundary is no wider than the port.
   operator's to answer, and the manual says so where the desktop module is
   documented.
 
-**Enforcement:** the `deps` stage's graph job (`atomos-ci`), on what
-`cargo metadata --all-features` resolved from the locks of both workspaces: a member licensed anything but `Apache-2.0`,
-`GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
-reader); a copyleft package that `deny.toml` does not grant, or grants more
-than its licence; an exception of the grant that names nothing; an
-Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
-without its `ATTRIBUTION.md`. The deps stage's rule C-LICENCE-1 holds the fence
-around the manual's toolchain in `deny.toml`. The `contract` stage's header
-check holds every source file to its crate's licence.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A member of either workspace is licensed `Apache-2.0`, `GPL-3.0-or-later`
+or both (the fuzz targets, one of which feeds a GPL reader), and an
+exception of the grant in `deny.toml` names a package the graph holds.
 
 ## §11a What ranks above what
 
 Two orderings govern every trade-off in this project, and stating them plainly
 is what stops each one being re-argued per pull request.
 
-**First, and never traded away: correctness, stability, integrity, security.**
+**First, and never traded away: correctness, stability, integrity, security.** (C-PRIORITY-1)
 No optimisation, no convenience and no deadline justifies weakening any of them.
 When one of them is on the table, the discussion is over.
 
-**Second, and genuinely important: the time it takes to generate an image.**
+**Second, and genuinely important: the time it takes to generate an image.** (C-PRIORITY-2)
 Build time is not a nice-to-have to look at eventually. It is a standing
 engineering goal ranking immediately behind the four above and **ahead of
 everything else**. Design decisions are expected to account for it, performance
@@ -8223,7 +7973,7 @@ sake.
 
 For everything atomos runs itself — the resolver, the DHCP server, the time
 service, the proxy, the firewall — **the configuration exposes only the options
-we have tested, and only the combinations we have tested.**
+we have tested, and only the combinations we have tested.** (C-CURATION-1)
 
 This is stronger than refusing unsafe settings, and the difference is the
 point:
@@ -8234,7 +7984,7 @@ point:
 | **Not exposing it** | There is no field. The configuration cannot express it, so nothing has to catch it |
 
 **Anything internal that is not deliberately exposed is not merely
-unconfigurable — it is unreachable.** No escape hatch, no passthrough block, no
+unconfigurable — it is unreachable.** (C-CURATION-2) No escape hatch, no passthrough block, no
 "advanced" section. A configuration that could express a state we do not test
 is a configuration whose guarantees stop at the tested edge without saying so.
 
@@ -8243,7 +7993,7 @@ answer is to add it deliberately, with its tests and its documentation, not to
 provide a way around the schema. Where that answer is "no", it is a design
 conversation (§12), not a flag.
 
-**The atomos Desktop's surface is bounded by GNOME's** (Nick, 2026-12-23
+**The atomos Desktop's surface is bounded by GNOME's** (C-CURATION-3) (Nick, 2026-12-23
 02:51, D-20261223-0251-3; his measure at 03:09: no more customisability
 than GNOME has). One tried and tested desktop with few settings: a
 setting exists where people really differ -- their language, their
@@ -8257,17 +8007,18 @@ it does so by a decision, never by a setting: the dock holds every app
 (07:42). The desktop's rulebook applies the bound to each change
 ([its R1.8](docs/desktop/rules.md)).
 
-**Enforcement:** structural. A field that does not exist needs no check, which
-is the whole argument. What review has to ask of every new option is the
-inverse question: *which combinations does this create, and are all of them
-tested?* The desktop's bound is held by review (decision 0279 §7): each
-new setting is a key of an app's schema or a row of Settings, which a
-review reads against the bound as the rulebook's R1.8 asks.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A field that does not exist needs no check, which is the whole argument.
+What review has to ask of every new option is the inverse question: *which
+combinations does this create, and are all of them tested?* Each new
+setting of the desktop is a key of an app's schema or a row of Settings,
+which a review reads against the bound as the rulebook's R1.8 asks.
 
 ## §11c The home zone: one place per thing
 
 Every thing has exactly **one** place where it is created, declared, and its
-behaviour described. That place is its **home zone**. Everywhere else in the
+behaviour described (C-HOME-1). That place is its **home zone**. Everywhere else in the
 configuration, the thing is *referenced* by name and nothing more.
 
 A network is created under the project's `networks`, with its address range and
@@ -8284,7 +8035,7 @@ how it behaves.
 | A secret | The vault | `vault:<entry>` |
 | A variable | `variables` | `${name}`, in a value of the project's file and of its machines' files |
 
-**A variable is the clearest case of the rule.** It is declared once, as an
+**A variable is the clearest case of the rule.** (C-HOME-2) It is declared once, as an
 entry of the `variables` list of the project's file or of a machine's file
 -- not in the module that happens to want one first -- and from there it may
 be used in any value of another block's field, in a value a third module
@@ -8296,16 +8047,16 @@ template (decision 0275) is Jinja's and is to get the values another way;
 people's own file templates are not built yet. A module that owned the
 concept would be a module every other module had to know about.
 
-**What is written and what is assembled are types apart.** A person writes a
+**What is written and what is assembled are types apart.** (C-HOME-3) A person writes a
 project file and a machine's file; each is read into a type of its own
 (`project::Project`, `project::MachineFile`), and what atomos assembles from
 them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
 nothing reads it from text and no second dialect of the language can grow. A
 test writes the two files, or a machine's file read as the one machine of a
 project that declares nothing else (`project::alone`); never a third shape.
-**Enforcement:** the types; and the schema's walk in `atomos-config`'s tests
-(`tests/common/schema.rs`, through serde) starts at the two written types, and
-`tests/schema_fields.rs` fails a struct read from text that neither reaches.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Every struct read from text is reached from the two written types.
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say
@@ -8324,14 +8075,16 @@ It also gives contradictions somewhere to be found. Two definitions of one thing
 are two entries in one block, which is a check over a list; two definitions
 spread across two blocks is a check over a cross-product that nobody writes.
 
-**Enforcement:** the schema, and the coherence level. A reference to something
-no home zone declares is refused, naming what was declared. A block outside a
-home zone carrying a field that belongs to creation is a schema error, because
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A reference to something no home zone declares is refused, naming what was
+declared. A block outside a home zone carrying a field that belongs to
+creation is a schema error, because
 the field is not there to write.
 
 ### A block may require what another declares
 
-**A module may presuppose settings that another block declares**, and that is a
+**A module may presuppose settings that another block declares** (C-HOME-4), and that is a
 rule for every module, not a habit of one. What it presupposes falls into two
 kinds, and the module's page names both:
 
@@ -8351,7 +8104,7 @@ a contradiction waiting to happen (above).
 
 ### A VLAN id is a property of the network, not of the wiring
 
-**Every internal network declares one.** Not guessed, not derived, not invented
+**Every internal network declares one.** (C-NETWORK-1) Not guessed, not derived, not invented
 by the installer: the check step refuses an internal network without a VLAN id.
 Two machines on the same network have to agree about that number — it is what
 the switch between them is configured with — and the configuration file is
@@ -8370,7 +8123,7 @@ networks is deliberate: an internal network's id is *ours* to decide and
 therefore always written down; an external one's is somebody else's, and
 sometimes there is nothing to write.
 
-**One native network per port, and any number of tagged ones on top.** Every
+**One native network per port, and any number of tagged ones on top.** (C-NETWORK-2) Every
 physical port carries exactly one untagged network — that is required, not
 optional — and further networks may be tagged onto the same port. That is what
 lets a multi-port machine put the uplink on one socket and trunk the internal
@@ -8383,7 +8136,7 @@ carries no address of its own.
 ## §11d atomos's own services always work
 
 The services atomos runs to do its job — the resolver, the DHCP server, the time
-service, the keyring — are **infrastructure, not content**. They are a documented black box: the configuration says what the
+service, the keyring — are **infrastructure, not content** (C-INFRASTRUCTURE-1). They are a documented black box: the configuration says what the
 operator wants, and atomos is responsible for the machinery that delivers it
 working.
 
@@ -8404,7 +8157,7 @@ away, because a configuration that says one thing and does another is worse than
 one that is wrong (§6a).
 
 But it cannot pass in silence. **The check step, or at the latest the test step,
-must report it**, naming the internal service, the rule that breaks it, and what
+must report it** (C-INFRASTRUCTURE-2), naming the internal service, the rule that breaks it, and what
 stops working. An operator who meant it proceeds; one who did not finds out
 before the machine does.
 
@@ -8412,16 +8165,17 @@ The difference from §11b is the direction. §11b is about what the configuratio
 *cannot say*. This is about what it *can* say and what must then be reported
 rather than absorbed.
 
-**Enforcement:** the check step derives the reachability of atomos's own
-services from the network roles and the firewall matrix, in both directions, and
-the derived expectations assert them at L3. An internal service that the
-configuration has made unreachable therefore fails a claim rather than
-disappearing quietly.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The reachability of atomos's own services is derived from the network roles
+and the firewall matrix, in both directions, and asserted at L3, so an
+internal service that the configuration has made unreachable fails a claim
+rather than disappearing quietly.
 
 ## §11e Departures from the plan are reported, never repaired
 
 **atomos always detects and warns when a machine's actual state departs
-from its planned one, and never repairs a departure by itself** (Nick,
+from its planned one, and never repairs a departure by itself** (C-DEVIATION-1) (Nick,
 2026-12-23 04:23, D-20261223-0423-2: "simply doing things by itself is
 too dangerous", translated from his German). Such a departure is a
 *deviation*, the word every name and record uses (the glossary; his
@@ -8435,7 +8189,7 @@ D-20261223-0422): a machine that differs from its project unseen is a
 machine nobody manages any more. This is §11d's rule seen from the
 machine's side: what was not planned is said, never absorbed.
 
-**What runs by itself is what was planned and decided to.** Each such act
+**What runs by itself is what was planned and decided to.** (C-DEVIATION-2) Each such act
 is the owner's decision, says what it did, and is part of the plan, not a
 repair of a departure from it. The list is closed; a further case is his
 to decide, and is added here:
@@ -8463,19 +8217,20 @@ journal (`atomos-init`, `machine_id.rs`, under [decision
 to the owner (archreview-r28 R28-5) and goes with the boot set's one
 writer of the ESP (bootheal, 63-espwriter).
 
-**One function finds deviations, for one machine as for a fleet** (Nick,
+**One function finds deviations, for one machine as for a fleet** (C-DEVIATION-3) (Nick,
 2026-12-23 04:23, D-20261223-0423-3). The machine compares its plan with
 what is, itself. A single machine shows its deviations through the
 atomos tools (`atomos status`), a fleet in its dashboard (Grafana), both
 read from that one source.
 
-**Enforcement:** review: until 02-statusmodel, whose status model gives
-a deviation one type, `Deviation`, that every detector emits and every
-view only renders, compared with the planned side 05-statusproject reads
-from the project; and, for the list above, review: until
-01-programmanifest, whose description of a program names the act it may
-do unattended, so that a program acting unattended without one cannot be
-built (decision 0279's class C).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Review holds them until 02-statusmodel, whose status model gives a
+deviation one type, `Deviation`, that every detector emits and every view
+only renders, compared with the planned side 05-statusproject reads from
+the project; and, for the list above, until 01-programmanifest, whose
+description of a program names the act it may do unattended, so that a
+program acting unattended without one cannot be built.
 
 ## §12 The hardening maxim
 
@@ -8483,21 +8238,21 @@ This is the most important substantive paragraph:
 
 > **As secure as is sensibly possible everywhere — kernel, operating system,
 > services, network — but never so far that legitimate function or development
-> work breaks.**
+> work breaks.** (C-HARDENING-4)
 
 It follows that:
 
-- **Hardening is not switchable.** There is no flag, no environment variable,
+- **Hardening is not switchable.** (C-HARDENING-3) There is no flag, no environment variable,
   and no YAML field that loosens it. The few opt-outs the owner decided — NTS
   and DNSSEC — are single named fields, never a mode, and every build that
   uses one warns (below).
-- **Hardening is the default, not an option.** Opening something up must be
+- **Hardening is the default, not an option.** (C-HARDENING-5) Opening something up must be
   explicit and named. The default is closed.
 - Where hardening breaks a legitimate function, the trade-off is **documented
   and argued**, not silently loosened. The argument goes into the documentation
   as a paragraph, with its reasoning.
 - Every deliberate relaxation is a **named exception under §15**, never a quiet
-  omission.
+  omission (C-HARDENING-6).
 
 ### Everything is closed, and single things are opened
 
@@ -8530,15 +8285,15 @@ knowingly, and every build that does says so (§6a).
 | A service the configuration declares running as root | |
 | An unsigned package | |
 
-What is insecure or unsupported and on neither list is forbidden. **NTS is
+What is insecure or unsupported and on neither list is forbidden (C-HARDENING-7). **NTS is
 always on** for the machine's own clock, and has no field (Q-243); **DNSSEC is
-on by default**, and only its explicit field turns it off.
+on by default**, and only its explicit field turns it off (C-HARDENING-8).
 
 ### What is exposed is encrypted
 
 The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
 
-- **What the internet reaches is judged by risk** (Q-336, Q-338, amending
+- **What the internet reaches is judged by risk** (C-HARDENING-9) (Q-336, Q-338, amending
   the rule of 2026-10-18 that only SSH, HTTPS and WireGuard went unwarned):
   the internet is a network like any other, and only exposure that has no
   business there -- DHCP, DNS, NTP, databases, administration interfaces --
@@ -8547,27 +8302,26 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   says (`exposure`), the risk analysis weighs, and the scan from outside
   holds the running machine to -- each of it a scanner can see answer
   (`Opening::answers_a_scanner`, which says why the rest cannot be).
-- **Whatever the configuration exposes is encrypted by default**, with a
+- **Whatever the configuration exposes is encrypted by default** (C-HARDENING-10), with a
   certificate of the internal CA where nothing else is chosen, and plaintext is
   redirected to the encrypted port where that can be done. Exempt by protocol:
   DHCP, DNS (with DNSSEC), NTP (with NTS).
 - **atomos's own SSH, WireGuard and NTS are known to be
   encrypted**; the configuration declares no service of the operator's own
   (F12).
-- **Security is tested from outside as well as inside**: every port from every
+- **Security is tested from outside as well as inside** (C-HARDENING-11): every port from every
   network, the protocols on them, and the traffic of a test run looked
-  through, on the user's side as on ours. **Enforcement (STD-SEC-52,
-  STD-SEC-59; class P):** `firewall:answers/<network>`, from the prober's
-  namespace on each network -- on one the internet reaches into, the scan
-  from outside -- finds open exactly the openings listed there that a
-  scanner can see answer, every TCP port and the UDP ports a scanner can
-  tell answering asked (SSDP's and NAT-PMP's among them, so that no
-  port-mapping service answers unlisted), made from `internet_reachable`
-  for every configuration (class C), which the ruleset the image loads
-  accepts on a network the internet reaches into, and nothing else (class
-  P, atomos-modules' firewall test);
-  and `traffic:encrypted` classifies every flow of the machine's own in the
-  run's capture of its cards: each is an encrypted or authenticated protocol
+  through, on the user's side as on ours. **Enforcement:** the checks that
+  hold these rules are listed with them on [the registry's
+  page](docs/standards.md#the-rules-of-contributingmd). On each network --
+  on one the internet reaches into, from outside -- exactly the openings
+  listed there that a scanner can see answer are open, every TCP port and
+  the UDP ports a scanner can tell answering asked (SSDP's and NAT-PMP's
+  among them, so that no port-mapping service answers unlisted), made from
+  `internet_reachable` for every configuration, which the ruleset the image
+  loads accepts on a network the internet reaches into, and nothing else.
+  Every flow of the machine's own in the run's capture of its cards
+  is an encrypted or authenticated protocol
   (TLS, SSH, WireGuard, NTP with NTS), or a row of the table of a link's own
   protocols that cannot be encrypted
   (`atomos_config::expectations::traffic::Clear::LINK`, each row with its
@@ -8579,14 +8333,14 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   of the project's own that the configuration names, until the project's router
   offers DNS over TLS (Q-634, M5.132)), or a service the operator declares --
   anything else fails the claim, a question in the clear to a declared
-  upstream among it (STD-SEC-59, Q-634). The classification names the
+  upstream among it (Q-634). The classification names the
   row of everything it lets pass, and the run keeps its verdicts beside the
   capture.
 
 ### What a server reads before it knows who speaks
 
 **A server parses what arrives before authentication in a process of its
-own, without rights and without the credential** (learned from OpenSSH:
+own, without rights and without the credential** (C-HARDENING-12) (learned from OpenSSH:
 its pre-authentication process has run without rights since privilege
 separation, and its version 10.0 moved user authentication into a
 program of its own, `sshd-auth`). Every server atomos writes that
@@ -8596,21 +8350,23 @@ the system, so that a defect in its parser reaches nothing a stranger
 could not reach by sending bytes. Only an authenticated peer reaches
 the process that holds the key.
 
-**Enforcement:** review: until M0.2 (01-standardsregistry), whose check
-reads the unit graph and finds, for each authenticating server atomos
-writes, the parser's unit with an empty set of capabilities and without
-the credential. Its class is S (decision 0279 §2): the absence of rights
-where unauthenticated bytes are read is the security property itself.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Review holds it until M0.2 (01-standardsregistry), whose check reads the
+unit graph and finds, for each authenticating server atomos writes, the
+parser's unit with an empty set of capabilities and without the credential.
 
 ### Service to service over a socket
 
 The owner's rule (2026-10-18): **one service speaks to another on the same
-machine over a Unix socket** wherever the software can — a database above
+machine over a Unix socket** (C-HARDENING-13) wherever the software can — a database above
 all. 127.0.0.1 only where a socket cannot be had; no TCP listener nobody
 needs.
 
-**Enforcement:** the claims of what listens where; the warnings for the rest
-are built with the catalogue ([round 14](docs/planning/round-14.md#w4--the-systems-defaults)).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The warnings for what no claim holds are built with the catalogue
+([round 14](docs/planning/round-14.md#w4--the-systems-defaults)).
 
 ### The build notices when foreign software takes one of our files
 
@@ -8622,7 +8378,7 @@ module, because they all look at the tree before the next `dpkg` run.
 
 So the build watches for it. When the package module reads the tree back out of
 the sandbox, it compares what it received against what earlier steps wrote, and
-a build in which a package replaced one of our files **fails** — naming the
+a build in which a package replaced one of our files **fails** (C-HARDENING-14) — naming the
 file, the module that wrote it, and the package run that took it.
 
 Some replacements are expected, and they are declared **in the module that
@@ -8636,7 +8392,7 @@ other writer no longer has to be one of ours to be noticed.
 ### A file atomos manages is touched only where the configuration says so
 
 Whoever touches a file atomos writes — changes it, writes over it, takes it away
-— stops the build: another module (§11c), a package (above), a copied file.
+— stops the build (C-HARDENING-15): another module (§11c), a package (above), a copied file.
 That is the default, and there is no switch for it on the command line. The one
 way past it is written in the configuration, where the file is named, so that
 it is visible to everybody who reads the file: `replaces_atomos: true` on a copy
@@ -8645,19 +8401,19 @@ another block of the configuration describes is that block's to say, and the
 places the hardening lives have no exception at all — a copy there is refused
 outright, naming the field that says what is wanted instead.
 
-**Enforcement:** the run loop's one-writer check, which lets through only a
-step that declares the path it takes over; the package module's check above;
-the `files` module's own refusal, which names the field; and the check step,
-which refuses a copy into a hardening place, in a tree as well, and a
-`replaces_atomos` over a file another block's claims describe.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A step takes over a path only by declaring it. A copy into a hardening
+place is refused in a tree as well, and so is a `replaces_atomos` over a
+file another block's claims describe.
 
 ### Everything has a rate limit, and nobody has to switch it on
 
-**Every service is rate limited** — the resolver, the DHCP server, the clock,
+**Every service is rate limited** (C-HARDENING-16) — the resolver, the DHCP server, the clock,
 every internal service, every service a user declares, and every catalogue
 template. The purpose is to absorb a million requests and a distributed flood,
 and the property that matters is this one: **a single client must never be able
-to trigger a limit for everybody else.** A global ceiling that one machine can
+to trigger a limit for everybody else.** (C-HARDENING-17) A global ceiling that one machine can
 exhaust is a denial of service with extra steps, so a limit is counted per
 source wherever the mechanism allows it. Where a service reads frames before
 the firewall can -- a packet socket, as Kea's DHCP does -- its per-source limit
@@ -8687,28 +8443,18 @@ manual's table of them ([rate limits and
 floods](manual/src/concepts/rate-limits-and-floods.md)) is generated from the
 same table the firewall writes its rules from.
 
-**Enforcement (STD-SEC-53; class C, and T for the oracles):** the opening's
-type, which cannot be made without its limit; the firewall, which writes
-nothing but the limit the opening carries; the manual's table, held to
-`openings::table` by a golden test; and a flood oracle for every partition
-of the kinds of opening -- connections, datagrams, requests counted by
-hardware address, WireGuard handshakes begun -- (`atomos-modules --test
-limits`, the mechanism stage): the image's own ruleset loaded where the
-router is, in network namespaces of the test's own, one source flooding an
-opening of each partition past its ceiling is dropped while a second source
-is still answered -- and beside a flood of handshakes a second source's own
-completes through WireGuard and its tunnel's data passes uncounted -- every
-kind of opening (`openings::kinds`, held exhaustive over `Of` by the
-compiler) falls in one of the partitions, and every `firewall:limit` claim
-holds on nft's own listing of the loaded ruleset and fails once its breaker
-has run.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The firewall writes nothing but the limit the opening carries. Beside a
+flood of WireGuard handshakes a second source's own completes, and its
+tunnel's data passes uncounted.
 
 ### The base never starves for what runs above it
 
 Every machine's services stand in layers -- the clock, storage, the
 network, the keys, the agent that looks after it, and the workload above
 them -- and **what a lower layer provides never depends on, nor starves for,
-what runs above it**, on every machine alike: no rule for a router, a server
+what runs above it** (C-HARDENING-18), on every machine alike: no rule for a router, a server
 or a desktop ([decision 0152](docs/decisions/0152-layer-isolation.md),
 [layers](docs/modules/layers.md)). Each unit atomos writes is placed in its
 layer's slice by the typed layer the unit builder takes where the unit is
@@ -8722,24 +8468,19 @@ every start -- what a measurement showed to help, and nothing it did not.
 A lower layer ordered after, or requiring, a higher one is a defect: the
 network waits for nothing a person has to type.
 
-**Enforcement:** the type: the unit builder writes `Slice=` from a
-`Layer` and from nothing else; and
-`every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
-every service of every golden case to the slice of the layer the decision
-assigns it, by an oracle written from the decision; the claims `layers:floor`,
-`layers:workload_bounded` and `layers:lower_layers_serve` hold every running
-image to it, and the catalogue of exhaustion attacks sets upon it. Upward
-edges are not checked yet: the units' graph checked at build time, and a
-claim `layers:no_upward_edge` with it, are still to come (DM-e, decision
-0152). Until then, the two left -- a router pair member's Kea ordered after
-the keyring, chrony's NTS requiring it -- are named in decision 0152 with
-the rows that take them away (M7.34, R-110), and the keyring's own claim
-`vault:network_never_waits` holds it before none of the network's units.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Upward edges are not checked yet: the units' graph checked at build time,
+and a claim `layers:no_upward_edge` with it, are still to come (DM-e,
+decision 0152). Until then, the two left -- a router pair member's Kea
+ordered after the keyring, chrony's NTS requiring it -- are named in
+decision 0152 with the rows that take them away (M7.34, R-110), and the
+keyring is ordered before none of the network's units.
 
 ### Not every service needs the same hardening
 
 The baseline is what every service gets. Above it, **what a service is allowed
-is what that service demonstrably needs** — and finding that is the work, not a
+is what that service demonstrably needs** (C-HARDENING-19) — and finding that is the work, not a
 formality: the target is the most restrictive configuration under which the
 application runs *without* being impaired. A service that is granted more than
 it needs has been given the difference for nothing, and one that is granted
@@ -8756,9 +8497,9 @@ The background: cybersecurity is now hard law, not advice. The orientation is
 technical derivation is binding here:
 
 - hardening not switchable,
-- **SBOM mandatory** for every artefact,
-- **signed artefacts**,
-- **Secure Boot and TPM in the first release**, not a later one — and
+- **SBOM mandatory** (C-HARDENING-20) for every artefact,
+- **signed artefacts** (C-HARDENING-21),
+- **Secure Boot and TPM in the first release** (C-HARDENING-22), not a later one — and
   dm-verity under it (Q-403, [decision
   0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md)): the
   root filesystem lies in its slot, and the root hash of its hash tree is on
@@ -8770,8 +8511,8 @@ technical derivation is binding here:
 
 ### Every daemon atomos enables is hardened, by a drop-in
 
-The baseline is written into the units atomos writes. **A daemon a package
-ships and atomos enables gets a hardening drop-in of its own** — the standard
+The baseline is written into the units atomos writes (C-HARDENING-1). **A daemon a package
+ships and atomos enables gets a hardening drop-in of its own** (C-HARDENING-23) — the standard
 strategy for every part of the system, not a case-by-case favour. Each is a
 curated set: what that daemon can live with, every relaxation named and argued
 like §15.6's exceptions, an exposure ceiling for the unit held by a test against
@@ -8790,27 +8531,28 @@ it has finished before anything could reach it. §12a is kept: the package's uni
 stays untouched, and the drop-in changes not what the daemon does but what it
 may do once it is compromised.
 
-**A wall atomos writes is one the built component enforces:** nothing
+**A wall atomos writes is one the built component enforces:** (C-HARDENING-24) nothing
 atomos writes is silently ignored (§6a; archreview-r29 R29-6). Each
 directive of a unit, a drop-in or a program's description is one the
 component atomos builds was compiled to carry out -- systemd's
 `RestrictFileSystems=`, `RestrictNetworkInterfaces=` and
 `SocketBindAllow=` need its BPF framework, and a systemd built without
-it accepts them and enforces nothing. **Enforcement:** review: until
+it accepts them and enforces nothing. **Enforcement:** the checks that
+hold these rules are listed with them on [the registry's
+page](docs/standards.md#the-rules-of-contributingmd). Review holds it until
 01-programmanifest, whose compiler holds each directive to the list of
-features the component's build records, and refuses one the build lacks
-(decision 0279's class P).
+features the component's build records, and refuses one the build lacks.
 
 ### Two directives, decided
 
-`MemoryDenyWriteExecute=yes` **is in the baseline.** It stops a process making a
+`MemoryDenyWriteExecute=yes` **is in the baseline.** (C-HARDENING-25) It stops a process making a
 page both writable and executable, which is also what every just-in-time
 compiler does — so what cannot live without one, a web browser, is a **named
 exception under [§15.6](#15-exceptions)**. The exception is the case, not a
 field: a caller cannot ask for the directive to be dropped, it can only be a
 case this project has looked at.
 
-`PrivateDevices=yes` **is not in the baseline.** Taking every device away and
+`PrivateDevices=yes` **is not in the baseline.** (C-HARDENING-26) Taking every device away and
 handing some back is the shape this paragraph argues against: a blanket the
 caller then fights. Device access is a **positive grant** in the internal
 interface, like a capability — a service says it needs `/dev/net/tun`, that
@@ -8818,11 +8560,11 @@ appears in its unit, and a reviewer sees which services reach hardware at all.
 Every unit's device policy is `closed`: one that was granted nothing reaches
 the standard pseudo devices and nothing else.
 
-**Enforcement:** the external security scan of §22 of the master prompt runs as
-part of `atomos build --test`, and a failed scan fails the build. Schema
-validation rejects the attempt to expose DNS, DHCP, or NTP externally.
-The `contract` stage fails when a generated unit template loses a directive from
-the hardening baseline.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The external security scan of §22 of the master prompt runs as part of
+`atomos build --test`, and a failed scan fails the build. Schema validation
+rejects the attempt to expose DNS, DHCP, or NTP externally.
 
 ### Module loading stays open — a guarantee given up, on purpose
 
@@ -8840,12 +8582,12 @@ does nothing is not an acceptable failure mode.
 What replaces it is two things, and both are enforced by the kernel rather than
 by us:
 
-- **Only signed modules load.** Every image boots with `lockdown=integrity` and
+- **Only signed modules load.** (C-HARDENING-27) Every image boots with `lockdown=integrity` and
   `module.sig_enforce=1`. Debian signs every module it builds, so the standard
   kernel loads everything it ships; a module built on the machine — a DKMS
   build such as NVIDIA's proprietary driver — loads only if it is signed with a
   key the kernel trusts. This is the main protection.
-- **A blocklist of what no atomos machine needs.** Signed is not the same as
+- **A blocklist of what no atomos machine needs.** (C-HARDENING-28) Signed is not the same as
   wanted. Network protocols no atomos machine speaks and no hardware needs
   (`dccp`, `sctp`, `rds`, `tipc` and their relatives — but not CAN, ATM,
   802.15.4, NFC, Phonet, L2TP or `qrtr`, each of which is also how a real device
@@ -8861,23 +8603,24 @@ own. The kernel refuses a listed name with `EPERM` however a load is asked for �
 by `modprobe`, by udev, by its own `request_module`, or by `insmod` from any
 path — and no shell line runs for it.
 
-**What is blocked is not shipped** (the owner, 2026-12-20): dpkg leaves each
+**What is blocked is not shipped** (C-HARDENING-29) (the owner, 2026-12-20): dpkg leaves each
 blocked module's file out of the kernel's package as it unpacks it, by a
 `path-exclude` of the package module's, and the kernel's own `postinst` lists
 what stayed with `depmod`. The kernel's refusal stays, as defence in depth.
 
-**Enforcement:** the running machine is asked — the lockdown file reads
-`integrity`, the kernel says it enforces signatures and lists every blocked
-module in `module_blacklist`, no blocked category has a file in the module tree
-and `modprobe` read with no configuration finds none, every module's needs
-are met, and `modprobe squashfs` does not run `/bin/false`. The kernel step
-refuses an image in which a blocked module's file arrived, in which one is
-built into the kernel, or in which a module that stayed needs one that did not.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+On the running machine the lockdown file reads `integrity`, the kernel
+enforces signatures and lists every blocked module in `module_blacklist`,
+no blocked category has a file in the module tree, every module's needs are
+met, and `modprobe squashfs` does not run `/bin/false`. An image is refused
+in which a blocked module's file arrived, in which one is built into the
+kernel, or in which a module that stayed needs one that did not.
 
 ## §12a Debian's packages stay Debian's
 
 **This paragraph is not negotiable.** We do not change the behaviour of software
-that comes from Debian. If a package ships a systemd unit, that unit stays
+that comes from Debian (C-DEBIAN-1). If a package ships a systemd unit, that unit stays
 exactly as it was shipped. The one thing this project touches is
 **configuration** — and there it is free to the point of rewriting a file
 completely, because a minimal, closed configuration is what §12 is for.
@@ -8897,7 +8640,7 @@ what atomos adds are units, drop-ins and files of its own.
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06 -- official
 releases only, no patches; old and insecure features left out.)* The
 paragraph holds for every component atomos builds from another project's
-release, as it held for Debian's packages: **no patch of ours**, and the
+release, as it held for Debian's packages: **no patch of ours** (C-DEBIAN-2), and the
 units and files the project installs stay untouched. A feature left out by
 the project's own build switch (`-Dfoo=disabled`, `--without-foo`), each
 with its reason in the recipe, is **not built**: that is no removal from
@@ -8915,7 +8658,7 @@ needs.
 
 ### Neutralise, never delete
 
-**Nothing a package ships is removed from the image** -- but the package
+**Nothing a package ships is removed from the image** (C-DEBIAN-3) -- but the package
 tooling, whole (below). Where such a file would
 do something this machine must not, it is **turned off** by a configuration of
 ours beside it — an additive file, a drop-in, a `.wants` link that is not there.
@@ -8942,7 +8685,7 @@ services (decision 0325). Every package's translations are kept (the
 owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or
-set-group-ID bit, or file capabilities.** No file of an image raises a
+set-group-ID bit, or file capabilities.** (C-DEBIAN-4) No file of an image raises a
 privilege; every file a package ships is laid without them -- the file
 itself stays, its contents untouched -- and the finished image is refused
 where one is left
@@ -8967,7 +8710,7 @@ what was decided, next to the thing it decides about.
 ### The package tooling is not part of a finished image
 
 The owner's decision (Q-402, 2026-12-13): **a finished image carries no
-package tooling.** apt, dpkg and its database, debconf, ucf, adduser and the
+package tooling.** (C-DEBIAN-5) apt, dpkg and its database, debconf, ucf, adduser and the
 Perl they bring install and configure packages; atomos does that once, at
 build time, in the build sandbox, and a machine is replaced whole rather
 than upgraded in place (Q-319). On the machine they are weight in every
@@ -8988,19 +8731,18 @@ What read dpkg's database on a running machine reads the build's own list,
 ([decision 0064](docs/decisions/0064-the-package-free-image.md),
 [the package tooling](docs/build/packages.md#6-the-package-tooling-taken-out)).
 
-**Enforcement:** the build refuses when a module writes anywhere under
-`/usr/lib/systemd/system` or `/lib/systemd/system` — the directories a package's
-units live in. It is the same record the anti-clobber check uses (§12), read the
-other way round: there it asks which module a package overwrote, here it asks
-which packaged unit a module wrote. The tooling step is the only code that takes
-a package's file out (`atomos_engine::tooling`), and the claim
-`packages:tooling_absent` holds every image to carrying no tool of the tooling
-its list does not name.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No module writes anywhere under `/usr/lib/systemd/system` or
+`/lib/systemd/system` — the directories a package's units live in. The
+tooling step is the only code that takes a package's file out
+(`atomos_engine::tooling`), and no image carries a tool of the tooling its
+list does not name.
 
 ## §12b A service user is a service user
 
 A service never runs as a person's account, and never as `root` unless there is
-no other way. What it runs as is a **service user**, and a service user is one
+no other way. What it runs as is a **service user** (C-ACCOUNTS-1), and a service user is one
 thing everywhere in this project, made the way Debian makes one:
 
 - a system account, with an id from the system range;
@@ -9013,7 +8755,7 @@ thing everywhere in this project, made the way Debian makes one:
   express in the first place.
 
 **An account logged in at by keys alone takes its one program as its
-shell**, and that is the one case of a shell: the git-shell pattern
+shell** (C-ACCOUNTS-2), and that is the one case of a shell: the git-shell pattern
 (`Account::restricted_to`, `Shell::Restricted`). OpenSSH runs a key's forced
 command through the account's shell, so the shell is the last word on what a
 login may run; a program that answers a fixed set of requests and refuses
@@ -9033,7 +8775,7 @@ services: the keyring, the dynamic DNS client and whatever comes next each reach
 for exactly one secret and one socket (Q-019), and an account bounded the same
 way every time is what makes that sentence checkable.
 
-**A directory a service keeps is systemd's to make** (`StateDirectory=` and
+**A directory a service keeps is systemd's to make** (C-ACCOUNTS-3) (`StateDirectory=` and
 its kin), with the unit's owner and mode, as it starts the unit. Where the
 place has to be its owner's before -- or without -- a start of its service,
 a place of the state model (decision 0094) whose service may not start on
@@ -9051,7 +8793,7 @@ test `only_the_storage_module_writes_a_tmpfiles_rule`).
 
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing
-behind**: its uid is handed to the next service systemd starts, so whatever
+behind** (C-ACCOUNTS-4): its uid is handed to the next service systemd starts, so whatever
 it left would be that one's. It writes the directories systemd makes for
 it, and it makes no pool and no dataset — ZFS gives a filesystem's root to
 whoever makes it. One that reaches ZFS, or may write a path beside its own
@@ -9060,7 +8802,7 @@ unit (`X-AtomosLeavesNothing=`, the unit module's `leaves_nothing`): a
 declaration a reviewer reads, never a reading of its scripts. A service that
 must own what it leaves runs as a service account of its own, made through
 the `account` module — the backup's restore as `atomos-restore`. **Root is
-only ever without a network**: where there is no other way, a service runs as
+only ever without a network** (C-ACCOUNTS-5): where there is no other way, a service runs as
 root, and that is a **case**, never a name — a closed list in the unit
 module, each argued there and said in the unit it writes: what makes a
 pool or a dataset, what removes the journal's files once the security
@@ -9080,7 +8822,7 @@ local one and says why -- the keyring, its early half and the password agent,
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
-that unit's credentials up. **Root signals nobody**: each process of a unit
+that unit's credentials up. **Root signals nobody** (C-ACCOUNTS-6): each process of a unit
 of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),
 since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
@@ -9092,52 +8834,47 @@ asks them in `/proc/<pid>`, and the serial line's password agent -- each a
 case of the unit module's that writes the declaration itself (the rule of
 2026-12-14, roadmap M19.5).
 
-**Enforcement:** the `account` module is the only place an account comes into
-existence (§5a), and a service account made through it has no shell, no home and
-a group of its own by construction. A test asserts each of the six, because a
-pattern nobody checks is a habit. The unit module refuses `root` or `0` as a
-named user; root with the network or netlink, or with a local socket its
-case gives no reason for; a user of the moment that
-reaches ZFS or may write a path beside its own directories without its
-declaration; and, as a second guard whatever it declares, one whose commands
-— or a script of atomos's own the same step wrote — run `zpool create` or
-`split`, or `zfs create`, `clone` or `receive`. It is the one writer of a
-unit: the system-file module refuses every path in a directory systemd
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The `account` module is the only place an account comes into existence
+(§5a), and a service account made through it has no shell, no home and a
+group of its own by construction. No unit names `root` or `0` as its user;
+no root has the network or netlink, or a local socket its case gives no
+reason for; and no user of the moment reaches ZFS or may write a path
+beside its own directories without its declaration, nor, whatever it
+declares, runs -- by its commands or a script of atomos's own the same step
+wrote -- `zpool create` or `split`, or `zfs create`, `clone` or `receive`.
+The unit module is the one writer of a
+unit (C-HARDENING-2): the system-file module refuses every path in a directory systemd
 reads units from, and writes there only for a value the unit module alone
 can make, so that no module and not the engine holds unit text of its own
-(links there as well); every golden case's image is held, unit by unit and
-link by link, to a record only the unit module adds to. The module kit's
-own tree writers are not closed to those directories at compile time: a
-unit written through them is caught by that oracle, in the golden cases
-alone. Units it never writes — the packages', the units
-the engine adds to an image built for a test, and every drop-in over
-either — are asked by
-the build's audit of the finished image, which reads each service unit as
-systemd loads it, with every drop-in in order, and refuses: a unit with
+(links there as well). The module kit's own tree writers are not closed to
+those directories at compile time. Units it never writes — the packages',
+the units the engine adds to an image built for a test, and every drop-in
+over either — are held, as systemd loads each service unit with every
+drop-in in order, to the same: no unit with
 `DynamicUser=yes` that may write a path beside its own state, cache, log and
 runtime directories (`ReadWritePaths=`, `BindPaths=`) or open `/dev/zfs`
-(`DeviceAllow=` of it or of `char-misc`) and declares nothing; a unit of
+(`DeviceAllow=` of it or of `char-misc`) and declares nothing; no unit of
 root's given a credential by the keyring that may open a socket of the
-family `AF_UNIX`, as systemd reads `RestrictAddressFamilies=`; and a unit of
+family `AF_UNIX`, as systemd reads `RestrictAddressFamilies=`; no unit of
 root's written for the machine in the machine's PID namespace that says
-nothing of why; and a unit written for the machine that keeps the baseline
+nothing of why; and no unit written for the machine that keeps the baseline
 (`NoNewPrivileges=yes`) and sees more of `/proc` than its own processes
 without saying so (`X-AtomosWholeProc=`), which the unit module writes
 beside a granted exception of §15 that lifts `ProcSubset=` and nowhere else
 (decision 0099). The unit module writes `PrivatePIDs=yes` for every case of
 root that does not declare the machine's process numbers, and refuses root
-of a kind that keeps running but for those that do; the claim
-`hardening:root_in_its_own_pids` asks systemd the same on the running
-machine. A
+of a kind that keeps running but for those that do. A
 configuration may not declare an account under a name atomos makes for
-itself. The claim `storage:owned` holds every dataset atomos makes, on the
-running machine, to the owner and mode its module gives it: each is made
-so from the start, and nothing re-owns a root afterwards.
+itself (C-ACCOUNTS-7). Every dataset atomos makes holds, on the running
+machine, the owner and mode its module gives it: each is made so from the
+start, and nothing re-owns a root afterwards.
 
 ## §12c The minimal standard, and only additions
 
 **Nothing is removed from what Debian gives us but what is decided item by
-item** ([Q-519](docs/QUESTIONS.md#settled); the owner's newer ruling,
+item** (C-MINIMAL-1) ([Q-519](docs/QUESTIONS.md#settled); the owner's newer ruling,
 [Q-598](docs/QUESTIONS.md#settled), cancels any sweep of Debian's packages:
 a single item is only proposed to the owner, never removed by anyone else),
 each named in one place and said in the image's list: the package tooling, which §12a takes out of every
@@ -9160,7 +8897,7 @@ surprise waiting for somebody debugging at three in the morning.
 
 Three consequences, and each of them is checkable:
 
-- **The kernel is Debian's, untouched.** The standard kernel and the
+- **The kernel is Debian's, untouched.** (C-MINIMAL-2) The standard kernel and the
   standard modules — all of them but the ones every image blocks (§12), which
   are not shipped (the owner, 2026-12-20; Q-064 and Q-519). No custom build,
   no module surgery beyond that one list, no `depmod` of our own: dpkg leaves
@@ -9170,10 +8907,10 @@ Three consequences, and each of them is checkable:
   memory, and only signed ones can load at all (§12) — so leaving out any
   other module buys a few tens of megabytes on disk and a new class of boot
   failure.
-- **All four repository components are read, for every target**: `main`,
+- **All four repository components are read, for every target** (C-MINIMAL-3): `main`,
   `contrib`, `non-free` and `non-free-firmware`. What reaches an image from
   `non-free` and `non-free-firmware` is the project's one consent for
-  everything proprietary (Q-521, amending Q-068; [decision
+  everything proprietary (C-MINIMAL-4) (Q-521, amending Q-068; [decision
   0118](docs/decisions/0118-one-consent-for-everything-proprietary.md)):
   `proprietary: true` or `false` in its file, a choice without a default
   that `atomos init` asks for. The build refuses an image of a project
@@ -9184,7 +8921,7 @@ Three consequences, and each of them is checkable:
   provenance it can tell; before the first step, and again of the finished
   image.
 - **Under that consent, every real machine carries the processor's
-  microcode**, for both vendors, loaded early from the UKI — nearly every
+  microcode** (C-MINIMAL-5), for both vendors, loaded early from the UKI — nearly every
   update is a published flaw of the processor — and the general firmware
   (`firmware-linux-nonfree`, `firmware-misc-nonfree`); each hardware
   category its own firmware, and each graphics category the video drivers
@@ -9202,7 +8939,7 @@ line's minimal standard, everything else added. A feature left out by the
 component's own build switch, with its reason in the recipe, is not built
 and is no hidden subtraction (§12a, as amended). The three consequences
 read so:
-- **The kernel is atomos's**, built from kernel.org's longterm release,
+- **The kernel is atomos's** (C-MINIMAL-6), built from kernel.org's longterm release,
   unpatched -- always the newest longterm series compatible with ZFS, now
   7.3 -- with a configuration of atomos's own; the blocked modules (§12,
   Q-064) are not built, the kernel's own build runs `depmod`, and every
@@ -9223,7 +8960,7 @@ read so:
 
 This is a hard rule, not a preference.
 
-**Everything central comes from the official Debian archive** — drivers, kernel
+**Everything central comes from the official Debian archive** (C-ORIGIN-1) — drivers, kernel
 modules, firmware and software in general — including `non-free` and
 `non-free-firmware`. No third-party repository, no vendor installer, nothing
 fetched from the open internet for any of it. What a package is, the archive's
@@ -9245,7 +8982,7 @@ good alternative — **as long as it comes from official Debian**. Where it come
 from decides; whether its source is open does not.
 
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:37.)*
-**Everything central comes from its project's official release**: the
+**Everything central comes from its project's official release** (C-ORIGIN-2): the
 source pinned by SHA-256 and believed through the project's signature where
 it signs, built by atomos with no patch of its own; in the plan's reading
 (0300, point 1; the owner's open question Q1), a project's own published
@@ -9262,7 +8999,7 @@ from Debian keep the archive as written above.
 
 ### One atomos, one Debian
 
-**One atomos version builds on exactly one Debian version** (round 15's 3.5,
+**One atomos version builds on exactly one Debian version** (C-DEBIAN-6) (round 15's 3.5,
 [decision 0044](docs/decisions/0044-one-debian-trixie.md)): trixie, Debian 13,
 by its name in one place (`atomos_config::debian`), and an image that says
 it is another refused, naming both. Its root is laid by atomos's own
@@ -9279,7 +9016,7 @@ handing it over to LTS, and LTS ending -- every build says so: a pin with no
 end said would be a trap nobody sees close.
 
 *(Superseded 2026-12-23, effective at stage B5 of roadmap M24, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the
-owner, voice, 02:06.)* **One atomos version builds exactly one base line**:
+owner, voice, 02:06.)* **One atomos version builds exactly one base line** (C-DEBIAN-7):
 the set of components, each at one upstream version, that its recipes pin,
 taken by the line's intake ([decision
 0300](docs/decisions/0300-the-exit-from-debian.md), point 9). A component's
@@ -9291,7 +9028,7 @@ as the host of the command line's package.
 
 ### The display server is not ours to decide
 
-Nothing this project installs **binds a machine to the X server**. Graphics
+Nothing this project installs **binds a machine to the X server** (C-DISPLAY-1). Graphics
 support is the video path — the kernel driver, its firmware, Mesa, Vulkan and
 video acceleration — and it serves X and Wayland alike. Which display server a
 machine runs is the operator's decision, made by whatever module provides one;
@@ -9304,22 +9041,24 @@ itself puts something on a screen — the desktop and the kiosk — it does it o
 Wayland, with the atomos Desktop's own compositor. Nothing forbids an
 operator to install X; atomos simply never does it on their behalf.
 
-**Enforcement:** the `mechanism` stage fails when the sources file a build
-writes does not carry all four components, and the package module is the only place a package is
-installed (§5a) — so "only additions" and "only from Debian" are properties of
-one module rather than habits spread over twenty.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The sources file a build writes carries all four components, and the
+package module is the only place a package is installed (§5a) — so "only
+additions" and "only from Debian" are properties of one module rather than
+habits spread over twenty.
 
 ## §12d Everything logs to the journal
 
 The owner's rule (2026-10-17), and not one to argue with:
 
-> **Everything an atomos machine runs logs to journald** — atomos's own
+> **Everything an atomos machine runs logs to journald** (C-JOURNAL-1) — atomos's own
 > services, every service a module enables, the kernel, everything. No log file
 > of anybody's own, scattered over the disk.
 
 It follows that:
 
-- **No syslog daemon and no `logrotate`, in any image.** Neither is in Debian's
+- **No syslog daemon and no `logrotate`, in any image.** (C-JOURNAL-2) Neither is in Debian's
   minimal system, so nothing is taken away (§12c); one that a package brings
   stops the build, naming the package that asked for it.
 - **What keeps a file of its own is turned to the journal**: by its own setting
@@ -9328,29 +9067,29 @@ It follows that:
   package to the journal through its status logger. `wtmp`, `btmp` and
   `lastlog` leave the image; **`wtmp.db` is the one named exception** (Q-145),
   written down on the journal module's page.
-- **Logging is never off, and the levels are sensible**: what a service says
+- **Logging is never off, and the levels are sensible** (C-JOURNAL-3): what a service says
   at its default level is what somebody needs the morning after; nothing
   debugs by default.
 - **Every configuration atomos writes leaves logging on**, at a level somebody
   can read the morning after. None turns it off, and none makes debugging
   output a default.
-- **Where the journal is kept and for how long is decided once**, by the
+- **Where the journal is kept and for how long is decided once** (C-JOURNAL-4), by the
   [`journal`](docs/modules/journal.md) module: on the first pool, or in memory
   at most 64 MiB, for as long as the project's `retention:` keeps its class,
   security evidence (decision 0160).
-- **Who logs where is written down**, program by program, on the journal
+- **Who logs where is written down** (C-JOURNAL-5), program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.
-- **The journal is not tamper-evident yet, and that is said** (Q-439 as
+- **The journal is not tamper-evident yet, and that is said** (C-JOURNAL-6) (Q-439 as
   amended 2026-12-22): journald seals nothing (`Seal=no`) until atomos seals
   the journal itself (roadmap M4.123), every command says so of a machine
   that keeps its journal on a pool (`unbuilt-journal-sealing`), and no module
   adds a sealing of its own in the meantime.
-- **Each person reads the entries of their own programs** (Q-557):
+- **Each person reads the entries of their own programs** (C-JOURNAL-7) (Q-557):
   `SplitMode=uid`, systemd's standard, said in the journal module; the rest
   of the journal is for administrators, through the group `adm`.
 
-**An entry is structured, identified and limited** ([decision
+**An entry is structured, identified and limited** (C-JOURNAL-8) ([decision
 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).
 Every program inside an image says its entries through `atomos-journal`:
 journald's native protocol where its standard error is journald's stream,
@@ -9368,7 +9107,7 @@ confines itself; the keyring, whose units hand its standard error to the
 console as well; and a program that ends when its work is done, whose unit
 journald could not learn from a datagram sent as it ends.
 
-**What a program measures is no log line** (Q-461): a state the monitoring
+**What a program measures is no log line** (C-METRICS-1) (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
 is answered by the program that knows it as a provider of
 `io.systemd.Metrics` over Varlink, the one way a program's metrics are read
@@ -9385,19 +9124,18 @@ while it runs keeps their record (`atomos_metrics::record`), which its
 provider answers from. A moment is said as a time, never as an age, so
 that a reading of an unchanged state says the truth; a state of several
 values as a string, or as one gauge per value, `1` for the one that holds.
-No metric names a person (decision 0324, item 7). A machine without the
+No metric names a person (decision 0324, item 7) (C-METRICS-2). A machine without the
 feature declares no provider. The journal says what happened; the
 provider says what is. The first are the brake's and the firewall's sets'.
 
-**Enforcement:** the audit of the finished tree refuses an image with an
-installed package that provides `system-log-daemon`, or `logrotate`; every
-booted test machine is asked by `journal:no_log_files` whether anything under
-`/var/log` is a file beside the journal, and by `journal:read_whole` whether
-journald read every line atomos wrote for it; the package step's real install
-checks that installing something leaves no log file; and
-`journal:read_by_whom` asks a booted machine whose journal is kept on a pool
-that a person reads their own lines and neither another person's nor the
-system's, and an administrator all of them.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No image installs a package that provides `system-log-daemon`, or
+`logrotate`; nothing under `/var/log` is a file beside the journal, and
+installing something leaves no log file; journald reads every line atomos
+wrote for it; and on a machine whose journal is kept on a pool a person
+reads their own lines and neither another person's nor the system's, and an
+administrator all of them.
 
 ## §12e Every service is cut to atomos
 
@@ -9405,14 +9143,14 @@ The owner's rule (2026-10-17), and not one to argue with:
 
 > **Every service and every application atomos ships or makes installable —
 > databases, web servers, everything — and Debian itself are configured
-> exactly for atomos**: as secure as they can be, with the least exposed; as
+> exactly for atomos** (C-TAILORING-1): as secure as they can be, with the least exposed; as
 > stable as this document asks; logging as §12d says; and as fast as the
 > software they actually run beside allows — at every level, the kernel, every
 > program, every module.
 
 Secure **and** fast: neither is bought with the other. Where they pull apart,
 the order is **security, stability, logging, performance** (2026-10-18). For
-each of them the work is four steps, and it is never finished:
+each of them the work is four steps, and it is never finished (C-TAILORING-2):
 
 1. **Research** what its own documentation, its distribution and the recognised
    guides — the vendor's own, the CIS benchmark for Debian, the BSI's — say
@@ -9430,14 +9168,15 @@ page, with the sources, what was decided for security, for stability and for
 speed, the measurement, and the date of the last check — `**Checked:**
 2026-10-17` (C-DOCS-7).
 
-**Enforcement:** the `docs` stage reads that section on the page of every
-module that confines a daemon it enables, of the journal, the kernel's settings,
-the firewall and the kiosk. A page without it fails; so does one with no
-source, no measurement or no date. A page whose last check is more than 183
-days old is reported as skipped, so a run with one is not complete. The pages
-written before this rule are listed in `ci/legacy.sh` and reported as skipped
-until they have the section — a list that only shrinks: one with the section
-that is still on it fails.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The section stands on the page of every module that confines a daemon it
+enables, of the journal, the kernel's settings, the firewall and the kiosk,
+with its source, its measurement and its date. A page whose last check is
+more than 183 days old is reported as skipped, so a run with one is not
+complete. The pages written before this rule are listed in `ci/legacy.sh`
+and reported as skipped until they have the section — a list that only
+shrinks: one with the section that is still on it fails.
 
 ## §12f Certificates come from the internal CA
 
@@ -9446,7 +9185,7 @@ everything. Caddy went with the apps (F12, 2026-12-08); in a cluster, Traefik
 and cert-manager are the ACME client once they are built
 ([decision 0047](docs/decisions/0047-k3s-and-the-cluster-stack.md)).
 
-- Until then, every certificate a machine serves is the internal CA's:
+- Until then, every certificate a machine serves is the internal CA's (C-CERTIFICATES-1):
   `atomos-keyring` issues it from the vault's root at every start and again
   before it ends -- the time server's for NTS -- and
   every machine of the project trusts the root
@@ -9471,7 +9210,7 @@ and cert-manager are the ACME client once they are built
 ## §12g A database is designed and reached by its two standards
 
 Every application's database on a PostgreSQL atomos runs, a user's included,
-keeps the rules both standards open with: one application, one ORM, one
+keeps the rules both standards open with (C-DATABASE-2): one application, one ORM, one
 database, written by its own migrations alone, maintained by the
 application itself, restorable on its own; three roles -- owner, migrator,
 runtime -- and no role that spans applications; a user's database made by
@@ -9493,7 +9232,7 @@ outside the project and a person reach a database through the pooler's
 public listener alone, by certificate, by SCRAM inside TLS only
 acknowledged, unencrypted never. Each service's schema passes the
 [design review](docs/database/review.md) before it lands and every six
-months after. The standards' rules carry identifiers (`DDS-`, `DAS-`),
+months after (C-DATABASE-3). The standards' rules carry identifiers (`DDS-`, `DAS-`),
 sources and checks (C-DATABASE-1), as the [API Standard](docs/api/standard.md)'s
 do (C-API-1); a
 departure from a SHOULD is written in the service's data dictionary, and a
@@ -9508,7 +9247,7 @@ M5.91), outside systems and people's access with M5.106.
 ## §13 Reproducibility and cache
 
 **Packages are pinned, by a lock list, and the list moves every day there is
-a security update** (Q-372, Q-390, [decision
+a security update** (C-LOCK-1) (Q-372, Q-390, [decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)). The
 list names every package a build takes -- the base's included -- with its
 version, its SHA-256 and the archive's state, and a build takes exactly that.
@@ -9523,7 +9262,7 @@ somebody remembering to.
 
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:29; Q-372,
 Q-381, Q-390 as amended.)* Once the base is atomos's own (stage B5 of
-roadmap M24), **the list pins the base line's patch version** the project
+roadmap M24), **the list pins the base line's patch version** (C-LOCK-2) the project
 builds on, and with it the digest of every artefact atomos delivers, beside
 the project's own inputs; it moves whenever a component's project
 publishes a fix: atomos's watch and advisory feed find it daily (M24.9,
@@ -9536,7 +9275,7 @@ build from a list behind a published patch version says so loudly. Every
 upstream source is kept by its SHA-256 in the download store, so a
 withdrawn tarball breaks no rebuild.
 
-**A file whose publisher signs nothing is pinned in the same list.** A
+**A file whose publisher signs nothing is pinned in the same list.** (C-LOCK-3) A
 module never fetches one itself: its step names it,
 `Step::downloading(Wanted { name, template, most })`, and takes its bytes
 from the build, `Build::downloaded(name)`. The build pins it by address,
@@ -9558,12 +9297,12 @@ what it installs beyond the list and says so, and with `--locked` (CI, and
 what is published) takes the list and nothing beyond it; `atomos lock
 update` raises it and exits 3 where nothing changed. A build from a record
 takes the record's inputs instead. So **packages are an input like any
-other**: the same list, the same packages. Everything atomos itself produces — the plan, the units, the
+other** (C-REPRODUCIBILITY-1): the same list, the same packages. Everything atomos itself produces — the plan, the units, the
 files, the squashfs, the UKI — stays byte-identical from identical inputs,
 with the one exception named next.
 
 **Cryptographic material is the exception, and it is there for a reason of
-its own.** A key two builds agree on is a key that was derived from
+its own.** (C-REPRODUCIBILITY-2) A key two builds agree on is a key that was derived from
 something both builds had, and anything both builds had is in the repository or
 in the YAML — which makes it not a secret. So a pair `generate` makes, a self-signed
 certificate and the CA that signed it, a WireGuard server key: each is fresh
@@ -9571,18 +9310,19 @@ randomness, and two builds from the same YAML differ in exactly those bytes and
 no others. Reproducibility is not a reason to reuse a key. It is the reason not
 to.
 
-**Enforcement:** the `effect` stage builds the flagship example twice as it
-ships, each time in a store of its own so that every step runs, both from
-the one machine's keys directory -- a key is an input, and what it signs (the
-UKI, the loader, the OpenZFS modules) is part of the image, as is the vault of
-the machine's own that the directory keeps and the image carries, made once
-and sealed again only where what it holds changed -- and fails when the two
-images differ in one byte or their records in anything but when they were
-built: `built`, and `version`, the minute the system was packed (Q-325).
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A key is an input, and what it signs (the UKI, the loader, the OpenZFS
+modules) is part of the image, as is the vault of the machine's own that
+the keys directory keeps and the image carries, made once and sealed again
+only where what it holds changed. Two builds of one machine from its keys
+directory give images the same to the byte, and records that differ in
+nothing but when they were built: `built`, and `version`, the minute the
+system was packed (Q-325).
 
 ### The builder's umask reaches nothing
 
-**A file taken from the project has Git's mode, never the checkout's.** Git
+**A file taken from the project has Git's mode, never the checkout's.** (C-REPRODUCIBILITY-3) Git
 records one bit of a file's mode, its owner's executable bit, and nothing of a
 directory's; every other bit on the build machine is the umask of whoever
 checked the project out -- the same `motd` is `0664` under 002 and `0644`
@@ -9592,7 +9332,7 @@ a mode declared, that mode with a search bit for each read bit, as `chmod X`
 gives one -- and the cache key reads the same bit and nothing more
 ([files](docs/modules/files.md#parameters); one module owns the rule,
 `atomos_modulekit::sources`, with `file_mode` and `directory_mode`). **Git's
-mode never widens what a source withholds**: a source outside the project --
+mode never widens what a source withholds** (C-REPRODUCIBILITY-4): a source outside the project --
 at an absolute path, or through a link leading out of it, judged where the link
 leads -- and one private on disk -- a file not everybody may read, a directory
 not everybody may enter, which no checkout under umask 002 or 022 is --
@@ -9606,7 +9346,7 @@ read off the working tree anywhere else is a defect.
 ### What the build relies on, it carries
 
 **Facts the check step or the build relies on are embedded in atomos and
-curated, never read from the machine that runs it** — Debian's fixed accounts
+curated, never read from the machine that runs it** (C-REPRODUCIBILITY-5) — Debian's fixed accounts
 and their ids, the accounts packages create, the time zones tzdata knows. Two
 build machines with two releases of `base-passwd` would otherwise make two
 different answers out of one file, and the configuration would mean whatever
@@ -9621,11 +9361,11 @@ keep: the private half of a generated SSH key, a CA certificate, a WireGuard
 server key, a client certificate. The CLI writes both — the image where it is
 told to, and that material beside the configuration it was built from, where the
 next build of the same machine finds it again — readable by its owner and nobody
-else. A build is not finished until both are on disk. Material that exists only
+else. A build is not finished until both are on disk (C-MATERIAL-1). Material that exists only
 inside the image is material the operator cannot use; material that appeared
 only in the output of a command is material they have already lost.
 
-**A second image is an update, not a second machine.** Where that place
+**A second image is an update, not a second machine.** (C-MATERIAL-2) Where that place
 already holds material from an earlier build, that material is read
 and used again rather than replaced. Otherwise an update silently rotates the
 machine's identity: every client that trusted the CA stops trusting it, every
@@ -9635,12 +9375,12 @@ continuity is for material that is.
 
 This is about what the *operator* keeps, and only that. A secret the machine
 needs at runtime — the SSH host key above all — belongs in the runtime vault,
-is generated on the target at first boot, never leaves it, and is not something
+is generated on the target at first boot, never leaves it (C-MATERIAL-3), and is not something
 a build hands to anybody.
 
 The price is that the same YAML can produce a different result on a different
 day, because the list moved. That is not hidden — it is documented and made
-manageable by **recording obligations**:
+manageable by **recording obligations** (C-REPRODUCIBILITY-6):
 
 - Every installed package lands in the build's manifest —
   `<image>.manifest.json`, beside the image — and in the SBOM,
@@ -9663,7 +9403,7 @@ A global version invalidates every cached layer on every release, which makes
 the cache nearly worthless; a per-module epoch invalidates only what actually
 changed.
 
-The epoch is **computed, never maintained**: at compile time, from the module's
+The epoch is **computed, never maintained** (C-CACHE-1): at compile time, from the module's
 own source, the modules it reaches, the crates underneath -- every crate
 their code names and every crate those link, worked out from the lock and
 the manifests: of a crate of the workspace, every file it compiles, its
@@ -9682,7 +9422,7 @@ works out an epoch, with the hash of the lock and every member's manifest
 it read -- and the `deps` stage's `cargo xtask features check` fails a
 commit whose file is not what cargo resolves, byte for byte: whoever changes
 a manifest or the lock runs the regeneration and commits the file with the
-change. A file written from another lock or manifest, a local edit not yet
+change (C-CACHE-2). A file written from another lock or manifest, a local edit not yet
 regenerated, puts the hash of the lock and the manifests themselves into
 every epoch and says so as a build warning naming the command. A change to a base module therefore invalidates every module that
 calls it, and a release never serves a cache from another release. No
@@ -9706,7 +9446,7 @@ raised by hand, and a kept test image in `atomos-test-image`, whose code
 fits it for a test (roadmap M3.259).
 
 **A recipe of the base line is keyed by what its build reads, never by an
-epoch of a module** (02-recipekeys; decision 0056 as amended by 0300, 0275
+epoch of a module** (C-CACHE-3) (02-recipekeys; decision 0056 as amended by 0300, 0275
 point 7): the key is a list of named parts -- its release, its plan, the
 line, the epoch of the code that carries a plan out, the environment and
 its description, its compilers, and of each input it declares, `link` or
@@ -9719,7 +9459,7 @@ that key (roadmap M24.4) the store still adds the engine's epoch to a kept
 recipe's result; a new recipe is keyed by `atomos_recipe::key` alone. [The
 recipes](docs/build/recipes.md#its-key) say why and how.
 
-**Every name a cache keeps something under is one framed digest**:
+**Every name a cache keeps something under is one framed digest** (C-DIGEST-1):
 `atomos_cryptography::digest::Framed`, SHA-256 over a domain saying what kind
 of name it is and each field after it, every one framed by its length, so
 that no two lists of fields feed one stream of bytes and no name of one kind
@@ -9751,22 +9491,23 @@ or serves an entry without noting it -- a `Store` opened without its usage,
 a place missing from `atomos_engine::store::PLACES` -- leaves it to be
 collected under the build that needs it.
 
-**Enforcement:** by construction: a module that writes an epoch of its own
-does not compile (the trait has no such method), and the registry's own test
-holds every module's to the generated table. The build script that computes
-the table fails the build if it cannot read a module's source.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A module writes no epoch of its own: every module's is the generated
+table's, and the build fails where the script that computes the table
+cannot read a module's source.
 
 ### The order is worked out, never written down
 
 Because a key is chained onto the one before it, every step after a changed one
 runs again — so the order steps run in is what an edit costs. It is **worked
-out from what each step reads and writes in the image**, not written down as
+out from what each step reads and writes in the image** (C-ORDER-1), not written down as
 phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-out)):
 
 - **The unit is the step.** A module whose work has a part an operator edits
   and a part that is expensive splits them into two steps — the SSH server and
   who may log in, an account and its keys — so that the cheap one can go last.
-- **Every step declares what it reads and writes.** A writer comes before what
+- **Every step declares what it reads and writes.** (C-ORDER-2) A writer comes before what
   reads it, and the writer of a directory before what writes inside it; a step
   that runs a program — which can write anywhere — comes before every step that
   writes files, so the configuration's word is the last. A module's `after`
@@ -9787,29 +9528,29 @@ phases or as a list (Q-106, [the plan](docs/build/plan.md#the-order-is-worked-ou
   not there, name one module twice where one declaration already says the
   other, or go round, is never made, and the
   circle is named by its shortest way round.
-- **Real dependencies are never overridden.** Two declarations that cannot both
+- **Real dependencies are never overridden.** (C-ORDER-3) Two declarations that cannot both
   hold stop the plan, naming the steps and why each waits; nothing is guessed.
 - **Where the edges leave a choice, the expensive goes first**: a step is as
   urgent as the most expensive step waiting for it; work every image gets
   before work a configuration's line asked for; then names. Static properties
   only, never a field — the order is a property of what the steps do.
 
-**Enforcement:** a step that ran is compared with its declaration, and one that
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A step that ran is compared with its declaration, and one that
 wrote or read outside it — or ran a program while declaring less than anywhere
 — stops the build, naming the path. A read is one of what the step was given,
 before it wrote there; a directory made on the way to a declared path, where
 there was none, is part of the declaration — one the step made itself, or one
 that was there and was changed, is not. The record it is
-compared with is the engine's to take: the `contract` stage fails when a
-module's code takes it (roadmap M0.266 makes it a construction: a view of
-the tree without the `take_*` methods). So are the notes of the packages atomos built
+compared with is the engine's to take (C-ORDER-4), never a module's code's
+(roadmap M0.266 makes it a construction: a view of the tree without the
+`take_*` methods). So are the notes of the packages atomos built
 (Q-084), which a module adds through `Rootfs::note_built` and which are
 held beside the tree, never in it: what the build's record relies on is
 never read back from a tree that the step's programs or a configuration's
-files can write. Property tests hold the order to every edge,
-to programs first and to giving the same order for the same steps however they
-are listed; the `effect` stage boots what the order builds and checks that two
-builds of the flagship example are the same bytes.
+files can write. The order gives the same order for the same steps however
+they are listed.
 
 ### Two caches across every build, and never a stale one
 
@@ -9818,17 +9559,17 @@ build on the machine**: one for container images, by digest, one for Debian's
 packages. Both exist because fetching the same bytes twice is waste, and
 neither may ever be the reason a build uses something old:
 
-- **Each is checked for freshness every time.** The mirror is asked what the
+- **Each is checked for freshness every time.** (C-CACHE-4) The mirror is asked what the
   current packages are; a container image is named by its digest, which
   does not go stale. What is newer is fetched at once, and what is cached is
   used only because it *is* the current thing. With the lock list (above),
   what is current is what the list names, and freshness is the daily check
   that raises it; the root is packages of the list, in the same cache.
-- **Each build gets its own copy.** What a build takes from a cache shared
+- **Each build gets its own copy.** (C-CACHE-5) What a build takes from a cache shared
   with other projects is cloned where the filesystem can and copied where it
   cannot, never hard-linked: through a hard link a maintainer script of one
   build could change the file another project's build installs.
-- **What is cached is verified, not trusted**: a layer by its digest, a package
+- **What is cached is verified, not trusted** (C-CACHE-6): a layer by its digest, a package
   by the hash the signed index names. A cache that hands over bytes nobody
   checked is a supply chain with a hole in it.
 
@@ -9842,7 +9583,7 @@ together is already on the build machine.
 ### A signature that can be checked is checked
 
 **Whatever atomos takes from outside with a signature on it is verified before
-it is used — always, with no switch to skip it.** The key it is checked against
+it is used — always, with no switch to skip it.** (C-SIGNATURE-1) The key it is checked against
 is one atomos carries — Debian's archive keyring, beside the package module's
 code, for Debian's archive — and never one that arrived with the thing being checked.
 A signed file past its `Valid-Until` is refused like a forged one: the signature
@@ -9852,7 +9593,7 @@ true last month is how a security update is kept away from a machine.
 ### The extractor's cache, and the lock list's idea of fresh
 
 **atomos fetches, verifies and caches the packages itself, and dpkg installs
-them** ([decision
+them** (C-LOCK-4) ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375):
 the extractor fetches every package the lock list names, in parallel, holds
 each to the SHA-256 the signed index names, keeps it in the content-addressed
@@ -9880,7 +9621,7 @@ update.
 ### A record of the archive is of the list's state
 
 **What is measured from Debian's archive names the archive state it was
-measured at, and that state is the lock list's.** The program behaviour
+measured at, and that state is the lock list's.** (C-BEHAVIOUR-1) The program behaviour
 catalogue (roadmap M3.165 point 5,
 [docs/build/program-behaviour.md](docs/build/program-behaviour.md)) records
 what Debian's programs took when they ran; its header holds the list's own
@@ -9899,9 +9640,9 @@ Looking for speed is part of the work, not a phase after it: in generation, in
 the build, in installation and in the tests, including in code that is already
 written. When every feature stands there is one large pass over all of it.
 Each gain is measured before and after — a change made for speed that nobody
-measured is a change made for a feeling.
+measured is a change made for a feeling (C-PERFORMANCE-1).
 
-**Without compromise, and all of it** (the owner, 2026-10-10). The whole
+**Without compromise, and all of it** (C-PERFORMANCE-2) (the owner, 2026-10-10). The whole
 process is optimised continuously — writing a disk above all (`atomos
 installer write`, `atomos install`), which is held to being at least as fast
 as `dd`, and every other part as well. The execution plan
@@ -9909,7 +9650,7 @@ as `dd`, and every other part as well. The execution plan
 steps, their dependencies and their shape. At **every** process somebody comes
 across, the question is whether more can be had — within every principle here.
 
-**A machine runs for ever, and as fast as it safely can** (the owner,
+**A machine runs for ever, and as fast as it safely can** (C-PERFORMANCE-3) (the owner,
 2026-10-18). Nothing an atomos machine does may fill its memory or its disks
 over time — no log, no cache, no service that grows without a bound — and
 nothing it runs may be unstable; every bound is a claim, and a long run proves
@@ -9917,7 +9658,7 @@ it. The network is as fast as it goes without weakening security. The tests
 are as parallel and as quick as the machine running them allows, and the
 built system has performance tests of its own.
 
-**Both paths, and the unhappy one especially.** Speed is looked for on the path
+**Both paths, and the unhappy one especially.** (C-PERFORMANCE-4) Speed is looked for on the path
 where everything works and on the path where something does not: a registry or a
 mirror that does not answer, a cache miss, a refused signature, a step that
 fails. A failure that takes a minute to arrive is a minute somebody waits for
@@ -9928,18 +9669,18 @@ will throw away.
 
 ## §13a Our files carry no version
 
-**No file atomos writes and reads back carries a version** — not the
+**No file atomos writes and reads back carries a version** (C-FORMAT-1) — not the
 configuration, not the settings file, not the vault, not the record of a build
 (the owner, Q-122). A version field is a promise to keep reading old forms that
 nothing enforces, and a refusal by number of a file a reader could have
 understood.
 
 **From 1.0 on, the part that reads a file keeps itself compatible with every
-earlier form of it**: the reader of the settings, the reader of the
+earlier form of it** (C-FORMAT-2): the reader of the settings, the reader of the
 configuration, the reader of the vault — each still reads what it finds, and a
 newer atomos never refuses a file an older one wrote. That is the contract in
 place of a version number, and it binds the reader, because the reader is the
-one that knows both forms. **But a reader never rewrites what it reads**: every
+one that knows both forms. **But a reader never rewrites what it reads** (C-FORMAT-3): every
 rewrite of stored state into a new form is a declared migration
 ([the migrations](docs/build/migrations.md), roadmap M16.1), which the
 executor runs as the plan says. Its progress is marked on the data as the form
@@ -9954,13 +9695,13 @@ alone (Q-506).
 
 **Before 1.0 — atomos is 0.x — a format may break.** A change to what a file
 says needs no compatibility with what it said before, and the owner says when
-the stable line begins. **Nor does anything else keep compatibility before 1.0**
+the stable line begins. **Nor does anything else keep compatibility before 1.0** (C-FORMAT-4)
 ([decision 0082](docs/decisions/0082-no-compatibility-before-1-0.md)): no
 migration, no versioning, no former spelling read or translated, and no repair
 of state an older image left -- a renamed key is gone, and one the language
 does not have is refused at its line.
 
-**A format of ours names itself, and nothing more** (Q-535): its first line
+**A format of ours names itself, and nothing more** (C-FORMAT-5) (Q-535): its first line
 or its magic is the format's name alone -- `atomos-brake-ledger`,
 `atomos-cache` -- one constant its writer writes and its reader compares. A
 text format's reader refuses any other first line at line 1 by that name; a
@@ -9973,12 +9714,12 @@ Argon2's parameters, OpenPGP's packets, an OCI manifest's media type.
 
 ## §14 Runtime model
 
-**Synchronous, with threads. No async, no tokio in the engine tree.** The engine
+**Synchronous, with threads. No async, no tokio in the engine tree.** (C-RUNTIME-1) The engine
 waits on processes, not on network I/O; an async runtime buys nothing here and
 costs readability and debuggability. A stack trace through a synchronous call
 chain is a stack trace; through an executor it is a puzzle.
 
-atomos's own HTTP is encapsulated: container images and the archive's
+atomos's own HTTP is encapsulated (C-RUNTIME-2): container images and the archive's
 signed files in `atomos-oci`, the scan's feeds in `atomos-scan` -- over the
 one client as decision 0066 sets it, each held to its digest ([decision
 0075](docs/decisions/0075-the-vulnerability-scan.md)) -- and
@@ -9996,7 +9737,7 @@ bounded ([decision 0150](docs/decisions/0150-atomos-dbus.md), amending
 desktop, no executor runs anywhere: `atomos-oci` is synchronous too, and
 cargo-deny refuses every runtime crate in every crate (`ci/owners.tsv`).
 
-**The atomos Desktop is the other side of this paragraph, and says so.** A
+**The atomos Desktop is the other side of this paragraph, and says so.** (C-RUNTIME-3) A
 GTK program *is* an event loop: GLib's main loop dispatches input, drawing,
 D-Bus and timers on one thread, and a program that blocks it freezes its
 window. So the desktop's crates -- those the owner table lets depend on
@@ -10010,11 +9751,11 @@ below glib; no desktop crate starts one of its executors) ([the desktop's rulebo
 decision 0103). The logic an app computes stays synchronous and GTK-free,
 in its model crate, where none of this applies.
 
-The build runs **linearly** to begin with. Parallelism arrives only when a
+The build runs **linearly** (C-RUNTIME-4) to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
 
 Linearly within one build. **Builds of different configurations run on one
-machine at once**, sharing the downloads — Debian's packages and container
+machine at once** (C-RUNTIME-5), sharing the downloads — Debian's packages and container
 images — and nothing else: each build's working area is its own, and what
 a build takes from the shared caches is its own copy, never a hard link, so
 nothing queues. Two builds
@@ -10026,7 +9767,7 @@ Namespaces are entered from inside the binary; `unshare(2)` is called
 directly, and the shell-out to the `unshare` *command* that the design
 originally specified is gone.
 
-**The package path's namespace maps a range of subordinate ids** ([decision
+**The package path's namespace maps a range of subordinate ids** (C-SANDBOX-2) ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375,
 roadmap M15.20 and M15.23) -- dpkg's, the facility's Debian environment and
 the image programs' cargo build until the exit's stage B5 (M24.29); a
@@ -10041,7 +9782,7 @@ range -- no program runs: a step that would run one is refused before the
 tree is written out, naming the cause and the fix, and a build there succeeds
 only from cache hits. There is no fallback.
 
-**A recipe's sandbox maps one id** (roadmap M24.6, 0055 as
+**A recipe's sandbox maps one id** (C-SANDBOX-3) (roadmap M24.6, 0055 as
 amended 2026-12-23): the build facility builds a recipe in a namespace that
 maps the person building, as root, and no other id, written by the build
 itself for a namespace it owns -- no helper, so under `no_new_privs` too.
@@ -10052,7 +9793,7 @@ back, every path root's but what the recipe declares
 file capability refuses the build. The range of subordinate ids above is
 the package path's alone, and leaves with it (M24.29).
 
-**A build composes; it runs nothing.** What runs in the sandbox is what
+**A build composes; it runs nothing.** (C-SANDBOX-4) What runs in the sandbox is what
 installing a package runs -- its maintainer scripts -- and what a step that
 builds from source runs to compile. No service is started in a build, and no
 container. So nothing in a build needs a sandbox of its own inside this one --
@@ -10061,36 +9802,34 @@ namespace may make no user namespace of its own, and their bounding set has
 no `CAP_SYS_ADMIN` for any other. A step that would need one is designed
 another way.
 
-The sandbox relies only on what Linux documents and keeps stable -- pidfds,
+The sandbox relies only on what Linux documents and keeps stable (C-SANDBOX-5) -- pidfds,
 `openat2`, `statx`, the procfs files proc(5) describes, the bounding set and
 the namespaces' sysctls -- and never on an error code or a behaviour no
 manual promises: the kernel changes those between releases, and a sandbox
 that depended on one would break with an update nobody here made.
 
-**Enforcement:** by construction over the resolved dependency graph
-(decision 0259 §14, measurement 0182): the owner table (`ci/owners.tsv`, §7a
-rule 17) has cargo-deny refuse every async runtime and executor --
-`tokio`, `async-std`, `smol`, `async-executor`, `async-io`, `pollster`,
-`futures` -- and `zbus` and `zvariant` in every crate, and `futures-executor`
-in every crate but `glib`, so that the one executor any crate can run a
-future on is GLib's main context; and it refuses GLib and every binding
-built on it -- each gives its dependents GLib as `glib`, and
-`glib::MainContext::block_on` with it -- to every crate but the desktop's
-and the bindings' own, so that no crate outside the desktop can run a
-future at all. An `async fn` with no executor does
-nothing; one that hand-writes an executor of its own is held by review, as
-no construction refuses a few lines of the standard library's `Wake`.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No crate depends on an async runtime or executor -- `tokio`, `async-std`,
+`smol`, `async-executor`, `async-io`, `pollster`, `futures` -- nor on `zbus`
+or `zvariant`, and none but `glib` on `futures-executor`, so that the one
+executor any crate can run a future on is GLib's main context; and no crate
+but the desktop's and the bindings' own depends on GLib or a binding built
+on it -- each gives its dependents GLib as `glib`, and
+`glib::MainContext::block_on` with it -- so that no crate outside the
+desktop can run a future at all. An `async fn` with no executor does
+nothing, and no crate hand-writes an executor of its own.
 
 ## §14a Every target is optimised for where it runs
 
-atomos supports **one machine type** (Q-404, Q-405, [decision
+atomos supports **one machine type** (C-TARGETS-1) (Q-404, Q-405, [decision
 0063](docs/decisions/0063-one-machine-type.md)): an x86-64 PC that boots by
 UEFI from one or more disks, its system read from a verified slot, with TPM
 2.0 and Secure Boot under the project's keys always. There is no network
 boot and no second boot path. An image reaches that machine one of two ways,
 and the way is declared: `installation` or `vm`. They are not two packagings
 of one image — **each gets the optimisations that make it run as well as
-possible where it runs**, and a target that is merely tolerated is a target
+possible where it runs** (C-TARGETS-2), and a target that is merely tolerated is a target
 somebody works around:
 
 | Target | What it is optimised for |
@@ -10102,7 +9841,7 @@ The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
 follows from it is decided in one place (§11b).
 
-**Whether anything outlives a boot is the configuration's, not the target's**
+**Whether anything outlives a boot is the configuration's, not the target's** (C-TARGETS-3)
 (Q-063, Q-114): **with a pool, a machine remembers its first boot; without one
 it repeats it, whatever it is delivered as** — and a stateless image says that
 it is one. That is derived, not configured, and — like every derived decision
@@ -10116,7 +9855,7 @@ neither can whether it stands in a rack, on a desk, in a bag, or hangs on a
 wall as a gateway (the owner, 2026-12-23 08:28, D-20261223-0828; said
 before as Q-344, Q-465, Q-594 and Q-623; recorded at
 [Q-499](docs/QUESTIONS.md#settled)). So **nothing is built on that
-distinction**: no field, setup question or flag asks for a machine's kind,
+distinction** (C-TARGETS-4): no field, setup question or flag asks for a machine's kind,
 role, purpose or place; no code guesses it from the hardware (a chassis
 type, a battery, a lid, a screen, the number of network cards, the memory);
 no default is written "on servers" or "on desktops"; no device is forced
@@ -10135,24 +9874,25 @@ What atomos knows in its place, and what every rule follows:
 - hardware that is really present, used only for rules about that hardware
   itself (a battery's charge limit, a lid).
 
-**Names of images and machines are identity only**: free text that tells
+**Names of images and machines are identity only** (C-TARGETS-5): free text that tells
 one from another, never read for what it says. A machine with a desktop
 session and services gets both sets of rules, never a choice between them.
 
-**Enforcement:** by construction where code reads the configuration: a
-machine's name is `atomos_config::name::MachineName`, which offers
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+A machine's name is `atomos_config::name::MachineName`, which offers
 equality, order, a hash, display and a path component but no view of its
 text a branch could inspect -- the host name, the one use that needs the
-text, has its own method. Review carries the rule wherever no type reaches
--- the prose of the records and the manual: a rule there stated per kind of
-machine is a defect, restated where it is found by the fact it follows.
+text, has its own method. In the prose of the records and the manual, a
+rule stated per kind of machine is a defect, restated where it is found by
+the fact it follows.
 
 ### One layout, the same sizes on every boot disk
 
 Every boot disk atomos makes -- a virtual machine's disk and the disks of an
 installed machine, each laid out by the installer, whatever writes one
 next -- is **one layout of fixed
-sizes** (Q-403, [decision
+sizes** (C-LAYOUT-1) (Q-403, [decision
 0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md)): an EFI
 System Partition of 1 GiB, two slots for the system of 8 GiB with a verity
 partition of 256 MiB each, then the pools. The sizes are a requirement of
@@ -10162,21 +9902,20 @@ anything is built, so that an update never meets a slot too small. A system
 image larger than its slot is refused when it is made, naming both sizes. A
 disk that already holds another system keeps its ESP and gives the slots
 only free space or the end of a partition of atomos's own; a foreign
-partition is never touched. The requirement stated for every boot disk is
+partition is never touched (C-LAYOUT-2). The requirement stated for every boot disk is
 **20 GB at least** ([the requirements](docs/requirements.md)): 17.5 GiB
 fixed for the system, the rest for data.
 
-**Enforcement:** the constants `atomos_image::disk::ESP`, `SYSTEM` and
-`VERITY`, used by everything that lays out a disk; a test that a full slot's
-hash tree and parity fit its verity partition, that the ESP holds two boot
-images, and that a system one block too large is refused; and
-`atomos_image::disk::beside`, whose tests hold that no foreign partition is
-ever given up.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Everything that lays out a disk takes the sizes from the constants
+`atomos_image::disk::ESP`, `SYSTEM` and `VERITY`; a full slot's hash tree
+and parity fit its verity partition, and the ESP holds two boot images.
 
 ### Only a machine that needs configuration fails for the want of it
 
 A machine whose **configuration-bearing** target is unconfigured must fail
-visibly — an installation with no pool where its data belongs is broken, and a
+visibly (C-TARGETS-6) — an installation with no pool where its data belongs is broken, and a
 broken machine that boots quietly is worse than one that says so.
 
 `vm` is **deliberately unconfigured**, and that is not the same situation:
@@ -10184,14 +9923,16 @@ there is no installer, nothing asks anybody anything, and the machine boots
 all the way through. The rule is about a machine that is missing something it
 was promised, never about one that was never promised it.
 
-**Enforcement:** the acceptance test names each failure a target is *expected*
-to have, with the reason beside it, and a failure outside that list fails it.
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+Each failure a target is *expected* to have is named, with the reason
+beside it, and a failure outside that list fails the acceptance test.
 A target that boots unconfigured has no entries, which is how "deliberately
 unconfigured" is written down in a way a check can read.
 
 ## §14b Everything is resolved once, at the start
 
-A build has a **resolution phase** before it has any steps at all. Every
+A build has a **resolution phase** (C-RESOLUTION-1) before it has any steps at all. Every
 variable is resolved there — a literal, a file read, a command run on the build
 machine (§15.7) — and then the values are substituted into the file as read:
 the file is YAML first, read by atomos's reader, and a `${name}` in a value
@@ -10205,29 +9946,30 @@ value that can be resolved differently twice in one build. Two modules reading
 the same variable would then write two different files, and nothing in the
 build would say which one the machine got.
 
-- **A changed variable invalidates everything it feeds**, not only the value
+- **A changed variable invalidates everything it feeds** (C-RESOLUTION-2), not only the value
   that mentions it. The variables are part of what the configuration *is*, so
   they are in the cache key of every step derived from it — anything else is
   the §13 defect of serving a file built from the previous value.
-- **Nothing is resolved on the target machine.** No command runs at boot to
+- **Nothing is resolved on the target machine.** (C-RESOLUTION-3) No command runs at boot to
   find something out. A machine whose configuration depended on what the
   network was doing that morning is a machine nobody can reason about, and the
   cascade of failures it produces starts somewhere nobody is looking.
 - **The file as read, with the values substituted, is what is checked,
-  planned, cached and built.** The check step, the plan, the cache key and
+  planned, cached and built.** (C-RESOLUTION-4) The check step, the plan, the cache key and
   the manifest all see the same configuration, and `atomos validate` shows
   the operator each variable's value and where it came from.
 
-**Enforcement:** the `contract` stage fails on a module that resolves anything
-— no process, no file read outside the declared inputs — and the resolution
-phase is the only place values that came from outside enter the
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+No module resolves anything — no process, no file read outside the declared
+inputs — and the resolution phase is the only place values that came from outside enter the
 configuration (§15.7). The template library is called only for file
 templates; the configuration is never rendered.
 
 ## §15 Exceptions
 
 There are exactly **thirteen** granted exceptions, and all thirteen are named
-here — under the numbers they were granted with, so that what cites one by
+here (C-EXCEPTIONS-1) — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
 granted again, the eleventh and the nineteenth are granted and not
@@ -10628,11 +10370,13 @@ A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
 grants it. Until then, the rule applies.
 
-**An exception you grant yourself is a rule violation.**
+**An exception you grant yourself is a rule violation.** (C-EXCEPTIONS-2)
 
-**Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
-(§7a rule 17), whose grants the `lint` stage holds, carry exactly these
-entries and no others -- the sixteenth's is one file,
+**Enforcement:** the checks that hold these rules are listed with them on
+[the registry's page](docs/standards.md#the-rules-of-contributingmd).
+The exceptions granted, in the `unsafe` stage and the owner table,
+`ci/owners.tsv` (§7a rule 17), are exactly these entries and no others --
+the sixteenth's is one file,
 `atomos-compositor/src/shell/greeter.rs`, and the nineteenth's two
 files come with the blocks that write them -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
@@ -10661,9 +10405,8 @@ image's shadows it; a section is a word systemd reads. What it does not
 hold: an added unit's name is not checked against the image's units, and a
 breaker's free shell text can still write any file (a unit, a udev rule
 under `/run/udev/rules.d`), or change the image's file under `/etc` in
-place, keeping the original under `/run` until the mend puts it back; the
-breaking run's oracle in stage 3, that no claim holds while broken, holds
-those. And `atomos-ci/src/process.rs` starts
+place, keeping the original under `/run` until the mend puts it back. And
+`atomos-ci/src/process.rs` starts
 the programs of the CI, by §15.15. The fifth's and the eighteenth's
 programs run through the build sandbox, whose one start of a program is
 its entry: each holds its programs by a closed type of
@@ -10674,18 +10417,18 @@ its grant, so that a program outside the type does not compile. Adding an entry 
 ## §16 Applicability
 
 These paragraphs apply to every contribution, regardless of whether a human or
-an agent writes it, and regardless of how urgent something is. They are not
+an agent writes it, and regardless of how urgent something is (C-APPLICABILITY-1). They are not
 suspended for a special case. "Just this once" is how a machine-checkable
 contract becomes prose.
 
-Anyone who believes a rule is wrong **changes it** — through an entry in
+Anyone who believes a rule is wrong **changes it** (C-APPLICABILITY-2) — through an entry in
 `docs/QUESTIONS.md` and a decision by the owner. Not by circumventing it.
 
 ---
 
 ## When this document is silent
 
-Decide yourself, in this order of precedence:
+Decide yourself, in this order of precedence (C-QUESTIONS-1):
 
 1. **The seven principles** (see `docs/planning/master-prompt.md`, section 2).
 2. **The hardening maxim** (§12).
@@ -10699,10 +10442,10 @@ Then: document the decision in `docs/decisions/`, log it as a question in
 ## Asking instead of guessing
 
 If something is missing, unclear, or contradictory: **do not guess and do not
-build on suspicion.** Add an entry to `docs/QUESTIONS.md`, carry on elsewhere,
+build on suspicion.** (C-QUESTIONS-2) Add an entry to `docs/QUESTIONS.md`, carry on elsewhere,
 and do not wait for an answer.
 
-Each entry has this shape:
+Each entry has this shape (C-QUESTIONS-3):
 
 | Field | Content |
 | --- | --- |

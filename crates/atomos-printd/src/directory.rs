@@ -239,8 +239,10 @@ mod tests {
     /// The UUID of a printer.
     const UUID: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
 
-    /// Verifies: Q-487 (the device directory's printers, each by its name,
-    /// its UUID and its key, one the default). Technique: equivalence
+    /// Verifies: Q-487.
+    ///
+    /// The device directory's printers, each by its name,
+    /// its UUID and its key, one the default. Technique: equivalence
     /// partitioning. Oracle: the entries the lines name.
     #[test]
     fn the_directory_s_printers_are_read_in_order_one_the_default() {
@@ -271,7 +273,9 @@ mod tests {
         assert_eq!(Printers::read("").expect("read").default_printer(), None);
     }
 
-    /// Verifies: Q-487 and decision 0249 (a printer the service cannot be
+    /// Verifies: Q-487.
+    ///
+    /// And decision 0249 (a printer the service cannot be
     /// sure of is none: the file refused whole at its first wrong line).
     /// Technique: error guessing, one wrong line each. Oracle: the line
     /// and the reason.
@@ -346,8 +350,10 @@ mod tests {
         );
     }
 
-    /// Verifies: Q-366 (print rights as runtime data: an account may print
-    /// to a printer only where a line says so). Technique: equivalence
+    /// Verifies: Q-366.
+    ///
+    /// Print rights as runtime data: an account may print
+    /// to a printer only where a line says so. Technique: equivalence
     /// partitioning and boundary value analysis. Oracle: the lines.
     #[test]
     fn a_right_is_an_account_s_to_one_printer_and_no_line_is_no_right() {

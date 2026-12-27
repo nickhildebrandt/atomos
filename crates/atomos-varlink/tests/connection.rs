@@ -283,7 +283,7 @@ fn more_descriptors_than_wait_at_once_end_the_connection() {
     );
 }
 
-// Requirement: a service names a connection's caller from its socket
+// A service names a connection's caller from its socket
 // (decision 0216 amended 2026-12-22). Technique: the descriptor a
 // connection lends; oracle: the kernel's credentials of the pair's other
 // end (SO_PEERCRED), this process's.

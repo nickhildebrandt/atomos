@@ -313,6 +313,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-SITE-6.
     #[test]
     fn a_claim_is_held_to_its_rows_its_decisions_and_the_pages() {
         let read = roadmap(ROADMAP);

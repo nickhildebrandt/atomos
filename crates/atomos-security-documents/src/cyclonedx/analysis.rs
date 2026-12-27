@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn every_word_reads_back_as_the_variant_it_names() {
-        // Requirement: CycloneDX's words are read as the specification
+        // CycloneDX's words are read as the specification
         // enumerates them (decision 0281, R2). Technique: every value of
         // each enumeration. Oracle: CycloneDX 1.7's schema,
         // `impactAnalysisState`, `impactAnalysisJustification` and

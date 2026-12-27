@@ -651,8 +651,10 @@ mod tests {
         ));
     }
 
-    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor` fails,
-    /// the breaking run's included). Technique: partition -- the daemon's
+    /// Verifies: STD-SEC-38.
+    ///
+    /// A VM test with any refusal of `AppArmor` fails,
+    /// the breaking run's included. Technique: partition -- the daemon's
     /// last answer held, failed, or not asked. Oracle: testd's answer lines
     /// (docs/boot/testd.md).
     #[test]

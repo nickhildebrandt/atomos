@@ -177,7 +177,7 @@ fn a_peer_in_a_unit_not_allowed_or_of_a_person_not_logged_in_is_refused() {
     }
 }
 
-// Requirement: a caller is named by the kernel alone (R22.35, decision
+// A caller is named by the kernel alone (R22.35, decision
 // 0216). Technique: error guessing, a descriptor of another kind; oracle:
 // socket(7)'s ENOTSOCK.
 #[test]
@@ -194,7 +194,7 @@ fn a_descriptor_that_is_no_socket_names_nobody() {
     );
 }
 
-// Requirement: a unit allowed that names no group is refused before any
+// A unit allowed that names no group is refused before any
 // file is read or the process is asked about (decision 0216, point 1).
 // Technique: a caller whose process is gone -- asked first, it would refuse
 // as gone; oracle: the refusal is the name's.
@@ -231,7 +231,7 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     ));
 }
 
-// Requirement: a connection speaks for the user its process ran as when it
+// A connection speaks for the user its process ran as when it
 // connected (decision 0136 point 6), named alike by the user alone and with
 // the process. Technique: both ends of a pair; oracle: getuid(2).
 #[test]
@@ -274,7 +274,7 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     assert!(child.wait().expect("waited for").success());
 }
 
-// Requirement: a process whose number is free for any other is never
+// A process whose number is free for any other is never
 // judged by that number (R22.35). Technique: the peer waited for before
 // it is named -- its number reusable --, the files saying that number is
 // in the unit allowed; oracle: the kernel names no process, and the user

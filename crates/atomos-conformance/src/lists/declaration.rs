@@ -298,6 +298,7 @@ mod tests {
     /// Partition over the header's forms, each against the grammar of
     /// CONTRIBUTING §10 (C-LISTS-1) as the oracle: a declaration read, and
     /// each way one is not.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_header_declares_its_kind_and_columns_once_each() {
@@ -388,6 +389,7 @@ mod tests {
 
     /// Example: the keys a row may carry are the declared `[key:]` columns,
     /// in order, wherever they stand; the oracle is the declaration itself.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_declaration_says_its_optional_keys() {

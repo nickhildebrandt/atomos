@@ -9,7 +9,7 @@ use atomos_programs::{FILES, FILES_THUMBNAILER, desktop};
 
 #[test]
 fn the_image_names_files_as_files_names_itself() {
-    // Requirement: the desktop carries Files under its own identifier, and
+    // The desktop carries Files under its own identifier, and
     // the thumbnailer Files starts where Files starts it. Technique: the
     // table read against the program's own names. Oracle: Files's
     // `PROGRAM` and `THUMBNAILER`.

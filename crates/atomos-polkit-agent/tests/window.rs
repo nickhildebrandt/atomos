@@ -215,6 +215,8 @@ pub(crate) fn pictured(dialog: &Dialog, topic: &str, name: &str) {
 
 /// Holds the dialog's accessibility tree to its golden `name` of `topic`,
 /// and every control in it named.
+///
+/// Verifies: R11.1.
 pub(crate) fn accessible(dialog: &Dialog, topic: &str, name: &str) {
     let window = window(dialog);
     assert_eq!(accessibility::unnamed(&window), Vec::<String>::new());

@@ -1314,7 +1314,7 @@ mod tests {
 
     #[test]
     fn an_image_s_bill_is_read_for_its_packages_their_parts_and_their_sources() {
-        // Requirement: the image's bill as atomos writes it is read whole,
+        // The image's bill as atomos writes it is read whole,
         // atomos's own properties with it (decision 0281, R2; M4.102).
         // Technique: an example of each form. Oracle: CycloneDX 1.7 and
         // atomos_engine::sbom's words.
@@ -1389,7 +1389,7 @@ mod tests {
 
     #[test]
     fn a_package_s_source_is_where_its_source_distribution_reference_says() {
-        // Requirement: the source a package atomos built is built from is
+        // The source a package atomos built is built from is
         // read from its external reference (Q-084; decision 0281, R2).
         // Technique: a partition of references -- the one named, another,
         // none. Oracle: CycloneDX 1.7's `externalReferences` types.
@@ -1414,7 +1414,7 @@ mod tests {
 
     #[test]
     fn what_a_program_is_built_from_is_read_after_it_and_what_does_not_run_passed_over() {
-        // Requirement: a component within another is read after it, within the
+        // A component within another is read after it, within the
         // outermost; one scoped `excluded` is passed over with what is within
         // it; `formulation` is read apart from what the subject holds (M4.102,
         // decision 0162, decision 0281 R2).
@@ -1508,7 +1508,7 @@ mod tests {
 
     #[test]
     fn a_document_that_is_no_cyclonedx_read_is_refused_saying_why() {
-        // Requirement: what the reader cannot read is refused, named (decision
+        // What the reader cannot read is refused, named (decision
         // 0281, R2; §6). Technique: a partition of each refusal. Oracle:
         // CycloneDX 1.7's required members and the versions read.
         let unread = attributed(b"[]", Writer::Atomos).expect_err("no object");
@@ -1608,7 +1608,7 @@ mod tests {
 
     #[test]
     fn a_required_field_missing_or_a_word_atomos_does_not_know_refuses_the_document() {
-        // Requirement: a missing field a part read requires, and a word of a
+        // A missing field a part read requires, and a word of a
         // closed enumeration atomos does not know, refuse the document, the
         // field named (decision 0281, R2). Technique: a partition of each.
         // Oracle: CycloneDX 1.7's schema -- `name` and `type` required, and
@@ -1648,7 +1648,7 @@ mod tests {
 
     #[test]
     fn every_version_of_the_specification_from_1_4_is_read() {
-        // Requirement: CycloneDX JSON 1.4 to 1.7 (decision 0281, R2).
+        // CycloneDX JSON 1.4 to 1.7 (decision 0281, R2).
         // Technique: equivalence partition per version, with the members each
         // brought: VEX's analysis (1.4), lifecycles (1.5). Oracle: each
         // version's specification, and CycloneDX 1.7's schema, which every
@@ -1695,7 +1695,7 @@ mod tests {
 
     #[test]
     fn a_vulnerability_is_read_with_its_identity_its_source_and_its_ratings() {
-        // Requirement: a vulnerability is read with its identifier, its
+        // A vulnerability is read with its identifier, its
         // source, its aliases -- recorded, joining nothing -- and its ratings
         // as written (decision 0281, R1, R2). Technique: an example of each
         // member. Oracle: CycloneDX 1.7's `vulnerabilities`.
@@ -1738,7 +1738,7 @@ mod tests {
 
     #[test]
     fn a_vex_statement_is_read_in_cisa_s_words_with_cyclonedx_s_kept() {
-        // Requirement: a VEX's analysis is read as a statement in CISA's
+        // A VEX's analysis is read as a statement in CISA's
         // words, every word of CycloneDX's kept, what it affects within the
         // document or by a BOM-Link (decision 0281, R1, R2). Technique: an
         // example of each member, and the partitions of an analysis -- full,
@@ -1822,7 +1822,7 @@ mod tests {
 
     #[test]
     fn services_and_dependencies_are_read_with_their_references() {
-        // Requirement: services and dependencies are read, every reference in
+        // Services and dependencies are read, every reference in
         // the document's namespace (decision 0281, R2). Technique: an example
         // of each member, nested. Oracle: CycloneDX 1.7's `services` and
         // `dependencies`.
@@ -1877,7 +1877,7 @@ mod tests {
 
     #[test]
     fn a_third_party_s_document_cannot_speak_in_atomos_s_name() {
-        // Requirement: in a document atomos did not write, atomos's namespace
+        // In a document atomos did not write, atomos's namespace
         // is stripped, every bom-ref is held to the document's digest with
         // `dependencies` and `affects` rewritten, an ancestor's relation is
         // derived, the declared author stays declared, and the document's own
@@ -1959,7 +1959,7 @@ mod tests {
 
     #[test]
     fn the_same_document_as_atomos_s_keeps_its_namespace_and_its_references() {
-        // Requirement: a document atomos wrote keeps its own properties and
+        // A document atomos wrote keeps its own properties and
         // references (decision 0281, R2). Technique: the hostile partition's
         // document, read as atomos's. Oracle: R2 as written.
         let own = attributed(conforming(HOSTILE).as_bytes(), Writer::Atomos).expect("a document");
@@ -1981,7 +1981,7 @@ mod tests {
 
     #[test]
     fn a_bom_link_that_does_not_read_refuses_the_document_naming_it() {
-        // Requirement: what a vulnerability affects outside the document is
+        // What a vulnerability affects outside the document is
         // named by a well-formed BOM-Link or refused (decision 0281, R2).
         // Technique: hostile partition, a malformed link. Oracle: CycloneDX
         // 1.7's `bomLinkElementType`.
@@ -2028,7 +2028,7 @@ mod tests {
 
     #[test]
     fn atomos_s_justification_in_cisa_s_words_is_refused_where_it_does_not_read() {
-        // Requirement: a document atomos wrote justifies in CISA's words only a
+        // A document atomos wrote justifies in CISA's words only a
         // statement of the state `not_affected`, by one of CISA's five --
         // never a `false_positive`, which CISA's words cannot justify
         // (decision 0281, R1). Technique: the partitions of the property and
@@ -2147,7 +2147,7 @@ mod tests {
 
     #[test]
     fn a_statement_atomos_writes_reads_back_as_written_and_a_third_party_s_as_cyclonedx_says() {
-        // Requirement: CISA -> CycloneDX -> CISA is the identity with
+        // CISA -> CycloneDX -> CISA is the identity with
         // `atomos:justification`, and every lossy cell is lossy without it
         // (decision 0281, R1). Technique: property over every statement CISA's
         // vocabulary can make (nine). Oracle: the identity, and the table.
@@ -2180,7 +2180,7 @@ mod tests {
 
     #[test]
     fn every_bound_holds_at_its_edge_and_refuses_past_it() {
-        // Requirement: a document is read within bounds of size, depth and
+        // A document is read within bounds of size, depth and
         // count (decision 0281, R2; M4.80). Technique: boundary values, each
         // bound at its edge and one past. Oracle: the bounds as stated.
         assert_eq!(
@@ -2334,7 +2334,7 @@ mod tests {
 
     #[test]
     fn every_element_of_every_list_read_is_an_entry() {
-        // Requirement: the count of entries bounds every list a document's
+        // The count of entries bounds every list a document's
         // reading holds, not its components alone (decision 0281, R2).
         // Technique: boundary values over a document of one element in each
         // list read, at its count and one below. Oracle: the twenty-six
@@ -2376,7 +2376,7 @@ mod tests {
 
     #[test]
     fn a_vulnerability_that_carries_no_cve_is_read_by_its_own_identifier() {
-        // Requirement: a document's vulnerability without a CVE identifier is
+        // A document's vulnerability without a CVE identifier is
         // read and kept by its own (initstudy addendum, 2026-12-23). Technique:
         // partition of identifiers. Oracle: CycloneDX 1.7 -- `id` is any
         // source's, `references` optional.
@@ -2402,7 +2402,7 @@ mod tests {
 
     #[test]
     fn a_document_is_known_by_the_digest_of_its_bytes() {
-        // Requirement: a document's origin names the SHA-256 of its bytes
+        // A document's origin names the SHA-256 of its bytes
         // (decision 0281, R1). Technique: an example. Oracle: SHA-256 of the
         // same bytes.
         let read = read(BILL.as_bytes()).expect("a bill");
@@ -2413,7 +2413,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_a_document_or_its_error(bytes in any::<Vec<u8>>()) {
-            // Requirement: no input makes the reader panic (CONTRIBUTING §7).
+            // No input makes the reader panic (CONTRIBUTING §7).
             // Technique: property over arbitrary bytes. Oracle: the reader
             // returns.
             if let Ok(read) = read(&bytes) {
@@ -2426,7 +2426,7 @@ mod tests {
             names in proptest::collection::vec("[a-z]{1,8}", 0..8),
             part in proptest::option::of("[a-z]{1,8}"),
         ) {
-            // Requirement: a third party's document cannot speak in atomos's
+            // A third party's document cannot speak in atomos's
             // name (decision 0281, R2). Technique: property over generated
             // bills -- a component of every name, each with the property
             // `part` where there is one. Oracle: both writers read alike but
@@ -2462,7 +2462,7 @@ mod tests {
 
     #[test]
     fn every_algorithm_of_a_hash_reads_by_the_word_cyclonedx_writes() {
-        // Requirement: a hash's algorithm is one of CycloneDX's closed
+        // A hash's algorithm is one of CycloneDX's closed
         // enumeration (decision 0281, R2). Technique: every value. Oracle:
         // CycloneDX 1.7's `hash-alg`.
         for algorithm in Algorithm::ALL {
@@ -2481,7 +2481,7 @@ mod tests {
 
     #[test]
     fn every_type_of_a_component_reads_by_the_word_cyclonedx_writes() {
-        // Requirement: a component's type is one of CycloneDX's closed
+        // A component's type is one of CycloneDX's closed
         // enumeration (decision 0281, R2). Technique: every value. Oracle:
         // CycloneDX 1.7's `component.type`.
         for kind in Kind::ALL {
@@ -2506,7 +2506,7 @@ mod tests {
 
     #[test]
     fn the_names_of_atomos_s_namespace_are_its_own() {
-        // Requirement: every property atomos writes is in its namespace, so
+        // Every property atomos writes is in its namespace, so
         // that stripping the namespace strips them all (decision 0281, R2).
         // Technique: every name. Oracle: the namespace's prefix.
         for name in [PART, CRATES, RELATION, JUSTIFICATION] {

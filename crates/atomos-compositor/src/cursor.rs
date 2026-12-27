@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn the_cursor_is_the_size_its_scale_asks_with_or_without_the_theme_s_own() {
-        // Requirement: the coordinator's design of 2026-12-24, point 1 --
+        // The coordinator's design of 2026-12-24, point 1 --
         // the theme's nearest size for 24 logical pixels at the output's
         // scale, brought to the exact size where the theme has none, the
         // hotspot with it. Technique: equivalence classes (a size the
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn every_size_is_kept_and_the_nearest_to_a_scale_taken_the_larger_of_two_as_near() {
-        // Requirement: the pointer is as large on every output, drawn pixel
+        // The pointer is as large on every output, drawn pixel
         // for pixel. Technique: boundary values between the sizes held.
         // Oracle: libXcursor's rule -- the nominal size nearest to 24 at the
         // scale, the larger of two as near.

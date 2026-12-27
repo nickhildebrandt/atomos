@@ -494,7 +494,7 @@ fn a_feed_that_cannot_be_read_or_passes_on_no_events_is_said() {
     }
 }
 
-/// Requirement: a home that is no home dataset is followed by a group of
+/// A home that is no home dataset is followed by a group of
 /// the person's own, each directory marked as it is opened to be listed,
 /// so that nothing made in a directory after its listing goes untold
 /// (decision 0205, point 6: "followed by the person's own service";

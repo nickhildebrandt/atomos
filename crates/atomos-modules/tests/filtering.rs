@@ -336,7 +336,7 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: measurement 0097 -- the thresholds the build writes for
+    /// Measurement 0097 -- the thresholds the build writes for
     /// the least table, and the claim `firewall:handshake_thresholds` asks,
     /// are the ones `atomos-connection-table` writes for the table it sizes:
     /// the twins of `atomos_config::filtering` and the program's crate one
@@ -465,7 +465,7 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_table_s_unit_under_the_sizing_ceiling() {
-    // Requirement: the table's unit holds root's rights only as far as
+    // The table's unit holds root's rights only as far as
     // writing the two files it writes needs (measurement 0097, decision
     // 0067's amendment of 2026-12-23). Technique: an oracle, systemd's own
     // measure of the unit as the build writes it. Oracle: `systemd-analyze

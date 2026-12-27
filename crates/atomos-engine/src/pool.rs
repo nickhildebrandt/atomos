@@ -510,6 +510,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&pool).expect("the pool").count(), 1);
     }
 
+    /// Verifies: C-CACHE-6.
     #[test]
     fn a_kept_file_that_is_not_its_package_is_fetched_again() {
         let temporary = directory("again");
@@ -796,6 +797,7 @@ mod tests {
         assert!(matches!(&said, Error::Io { .. }), "{said:?}");
     }
 
+    /// Verifies: C-CACHE-5, C-RUNTIME-5.
     #[test]
     fn what_is_in_the_way_goes_and_what_is_handed_over_is_the_builds_own() {
         use std::os::unix::fs::PermissionsExt as _;

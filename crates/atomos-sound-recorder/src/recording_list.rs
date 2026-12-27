@@ -948,7 +948,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
-    /// Requirement: a waveform is read from its cache only where the cache
+    /// A waveform is read from its cache only where the cache
     /// is of the recording's file, and otherwise decoded (the module's
     /// doc). Partitions of what the cache file holds, oracle the format's
     /// own reading (`peaks::read`): of this file, of the file before it
@@ -979,7 +979,7 @@ mod tests {
         assert!(matches!(cached(loaded, ORIGIN), Ok(None)));
     }
 
-    /// Requirement: a cache that is there and cannot be read or is no
+    /// A cache that is there and cannot be read or is no
     /// cache is decoded anew and said (diagnostics: no failure in
     /// silence). Partitions of the failures, each against the journal's
     /// line the specification gives: what was not read, then why.

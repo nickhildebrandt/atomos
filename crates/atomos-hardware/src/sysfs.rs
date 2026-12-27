@@ -361,7 +361,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- each identifier of a PCI function and a USB
+    /// M17.3 -- each identifier of a PCI function and a USB
     /// device is read as the kernel writes it. Technique: boundary values
     /// (the widths, the least and greatest values) and equivalence classes
     /// of what the kernel never writes. Oracle: the format strings of
@@ -384,7 +384,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- a microcode revision and an ESRT entry's class
+    /// M17.3 -- a microcode revision and an ESRT entry's class
     /// are read as the kernel writes them. Technique: boundary values and
     /// equivalence classes. Oracle: `0x%x\n` and `%pUl\n` (printk-formats).
     #[test]
@@ -408,7 +408,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- a SATA or SCSI disk's serial is read from its
+    /// M17.3 -- a SATA or SCSI disk's serial is read from its
     /// page 0x80. Technique: boundary values of the page's length.
     /// Oracle: SPC-5 7.7.18, and libata's `ata_scsiop_inq_80`.
     #[test]

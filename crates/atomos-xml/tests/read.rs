@@ -713,7 +713,7 @@ const LARGE: Bounds = Bounds {
     ..BOUNDS
 };
 
-// Requirement: a format whose files declare their type by convention is read
+// A format whose files declare their type by convention is read
 // with no entity of its own reaching the reader. Technique: partition of the
 // declarations -- none, the type taken by an external identifier (PUBLIC,
 // SYSTEM, none), another type, an internal subset, a second one, one after the

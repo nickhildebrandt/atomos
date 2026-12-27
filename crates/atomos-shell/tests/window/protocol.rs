@@ -446,7 +446,7 @@ fn an_ended_connection() {
     shell.request(&Request::SetOverview(true));
 }
 
-/// Requirement: a component the compositor grants no role -- a process
+/// A component the compositor grants no role -- a process
 /// of no component's unit, served as a public client -- ends, said, rather
 /// than showing a desktop it is never told (D-20261222-2030,
 /// D-20261222-2030). Technique: state transition, the registry's
@@ -665,7 +665,7 @@ fn a_started_component_speaks() {
     }
 }
 
-/// Requirement: the program, started as its unit starts it, connects to
+/// The program, started as its unit starts it, connects to
 /// the compositor's socket `WAYLAND_DISPLAY` names, and ends failed, said,
 /// where the compositor there grants it no role -- its unit starts it again
 /// after its waits, as after every end of its connection (D-20261222-2030).
@@ -689,7 +689,7 @@ fn a_component_process_on_a_display_that_grants_no_role_ends() {
     );
 }
 
-/// Requirement: a component whose connection to the compositor ended ends
+/// A component whose connection to the compositor ended ends
 /// failed, so that its unit (`Restart=on-failure`) starts it again
 /// (D-20261222-2030). Technique: fault injection, a socket whose other end
 /// is closed. Oracle: the process's end is a failure whatever its

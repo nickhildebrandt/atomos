@@ -140,8 +140,10 @@ pub const QEMU_PACKAGE: &str = "qemu-system-x86";
 ///   priority and the processors it runs on, which nothing here asks of
 ///   QEMU and which a QEMU taken over could turn against the host.
 ///
-/// Verifies: STD-SEC-46 (the hypervisor's half; follow-ups 2026-12-17, the
-/// W-1 discussion) -- class P, by the golden command lines
+/// Verifies: STD-SEC-46.
+///
+/// The hypervisor's half; follow-ups 2026-12-17, the
+/// W-1 discussion -- class P, by the golden command lines
 /// (`tests/golden/machine/`) and by the running QEMU's own seccomp mode,
 /// read back by `atomos-testkit`'s QEMU tests.
 pub const SANDBOX: &str = "on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny";
@@ -1903,7 +1905,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: decision 0337 -- a test hands a machine systemd's
+    /// Decision 0337 -- a test hands a machine systemd's
     /// credentials by each road a hypervisor has. Technique: example.
     /// Oracle: the arguments QEMU is told, the firmware configuration's
     /// name systemd reads (`import-creds.c`) and its value with each comma
@@ -1923,7 +1925,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: QEMU takes a firmware configuration's name of 55 bytes
+    /// QEMU takes a firmware configuration's name of 55 bytes
     /// at most, so a longer one is refused before it starts. Technique:
     /// boundary values -- the longest name, one byte more, none, and one
     /// with a `/`. Oracle: the error, and its words.

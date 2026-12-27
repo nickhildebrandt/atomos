@@ -244,7 +244,7 @@ fn a_single_copy_with_a_local_volume_raises_local_state_whoever_declares_it() {
     }
 }
 
-/// Requirement: Q-617 (roadmap M4.83) -- a finding about the project is
+/// Q-617 (roadmap M4.83) -- a finding about the project is
 /// weighed by its own impact against the tier of the project's scale, and
 /// a finding whose entry names no impact is passed on as it was raised,
 /// unweighed. Technique: equivalence partitioning -- a held finding at the

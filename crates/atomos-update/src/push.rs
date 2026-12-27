@@ -677,7 +677,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0098 -- the writer gives up on an
+    /// Decision 0098 -- the writer gives up on an
     /// administrator's command that says nothing for its idle bound, and
     /// no sooner, a stopped and continued writer reading on (CONTRIBUTING
     /// §5d rule 38). Technique: boundary of the idle bound. Oracle: the

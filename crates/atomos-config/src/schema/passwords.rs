@@ -155,6 +155,7 @@ mod tests {
         assert!(below_standard(&passwords("minimum_length: 16\n")).is_none());
     }
 
+    /// Verifies: S-CLASS-15.
     #[test]
     fn the_standard_s_fifteen_written_is_turned_away() {
         let said = validate("p", &passwords("minimum_length: 15\n"))

@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn an_entry_stamped_before_its_boot_s_step_is_dated_by_the_clock_the_step_set() {
-        // Requirement: decision 0295 -- the boot's early entries are dated
+        // Decision 0295 -- the boot's early entries are dated
         // by the clock as the time service set it. Technique: partition
         // (before the step, in the window after it, after its records,
         // a kernel line read after the step). Oracle: decision 0207's step,
@@ -923,7 +923,7 @@ mod tests {
 
     #[test]
     fn a_step_back_under_a_second_dates_what_came_before_it_back_by_it() {
-        // Requirement: decision 0207, amended 2026-12-24 -- the first step
+        // Decision 0207, amended 2026-12-24 -- the first step
         // takes the whole offset, under a second too, so a boot's clock
         // may go back by less than a second before it is set; entries
         // stamped before such a step are dated by it, as before one of
@@ -983,7 +983,7 @@ mod tests {
 
     #[test]
     fn a_boot_never_set_is_dated_by_the_first_record_that_follows_it_in_its_sequence() {
-        // Requirement: decision 0295's one rule -- an entry of a boot no
+        // Decision 0295's one rule -- an entry of a boot no
         // record says was set was written before the first record that
         // follows it in its sequence, and is dated by that: kept longer,
         // never removed early. Technique: partition (a record after it in
@@ -1123,7 +1123,7 @@ mod tests {
 
     #[test]
     fn the_year_behind_boot_keeps_its_beginning_where_its_stamps_say_it_is_old() {
-        // Requirement: the brief's scenario -- the boot's earlier lines
+        // The brief's scenario -- the boot's earlier lines
         // kept. The stamps say 253 days, more than the ninety kept; by the
         // clock as set, minutes.
         let clocks = stepped_forward(true);
@@ -1156,7 +1156,7 @@ mod tests {
 
     #[test]
     fn an_archive_is_removed_once_its_newest_entry_is_older_than_the_days_kept() {
-        // Requirement: the security evidence's promise -- gone once the days have
+        // The security evidence's promise -- gone once the days have
         // passed. Technique: boundary value analysis at exactly the days
         // kept, a microsecond past them.
         let mut clocks = Clocks::default();
@@ -1323,7 +1323,7 @@ mod tests {
 
     #[test]
     fn a_file_of_a_boot_never_set_waits_and_is_named_once_its_stamps_say_its_days_passed() {
-        // Requirement: decision 0295 and the ruling of 2026-12-23 -- kept
+        // Decision 0295 and the ruling of 2026-12-23 -- kept
         // until a record dates it, never removed by its stamps; named where
         // the stamps say its days passed, with its length, and only those.
         // Technique: partition (past by its stamps, not past, dated by a
@@ -1550,7 +1550,7 @@ mod tests {
 
     #[test]
     fn a_file_not_read_is_never_dated_by_its_name_and_a_damaged_one_only_by_a_later_record() {
-        // Requirement: the security review of 2026-12-23 -- a file that
+        // The security review of 2026-12-23 -- a file that
         // could not be read is never removed by the moment its name says, a
         // stamp of a clock that may have been wrong, for a cause that may
         // pass. Technique: partition (could not be opened; damaged with no

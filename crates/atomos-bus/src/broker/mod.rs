@@ -2728,7 +2728,7 @@ mod tests {
 
     #[test]
     fn a_hello_waits_until_who_it_is_is_settled_and_is_answered_then() {
-        // Requirement: Hello's reply waits until the connection's identity
+        // Hello's reply waits until the connection's identity
         // settles (research dbus-broker.md §4.1). Technique: state
         // transition. Oracle: the D-Bus Specification's Hello and its
         // NameAcquired, once and only then.
@@ -2763,7 +2763,7 @@ mod tests {
         assert!(bus.broker.is_connected(peer));
     }
 
-    /// Requirement: authentication is not held, only the first message
+    /// Authentication is not held, only the first message
     /// (§4.1). Technique: state transition. Oracle: the D-Bus spec's SASL.
     #[test]
     fn authentication_goes_on_while_who_it_is_is_judged() {
@@ -2787,7 +2787,7 @@ mod tests {
 
     #[test]
     fn a_connection_that_has_no_identity_is_refused_alone() {
-        // Requirement: a connection that cannot be judged is refused, and
+        // A connection that cannot be judged is refused, and
         // the bus serves the others (decision 0228, CVE-2026-16730's rule).
         // Technique: partition over the verdicts. Oracle: the endings the
         // bus names.
@@ -2812,7 +2812,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a held message is judged once read. Technique: state
+    /// A held message is judged once read. Technique: state
     /// transition. Oracle: the spec's header, a broken one ending its sender.
     #[test]
     fn a_held_connection_s_broken_message_ends_it_once_it_is_judged() {
@@ -2829,7 +2829,7 @@ mod tests {
 
     #[test]
     fn a_reload_is_answered_once_the_policy_is_handed_in_and_the_next_request_meets_it() {
-        // Requirement: ReloadConfig compiles the policy again and what the
+        // ReloadConfig compiles the policy again and what the
         // next request meets is the new one (roadmap M22.37). Technique:
         // state transition. Oracle: dbus-daemon(1), "ReloadConfig";
         // decision 0240's AccessDenied.
@@ -2874,7 +2874,7 @@ mod tests {
         assert!(bus.broker.refused().is_empty(), "said once");
     }
 
-    /// Requirement: `ReloadConfig` takes none and costs a pending reply.
+    /// `ReloadConfig` takes none and costs a pending reply.
     /// Technique: partition, boundary. Oracle: dbus-daemon(1), decision 0240.
     #[test]
     fn a_reload_with_arguments_or_over_the_budget_is_refused() {

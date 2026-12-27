@@ -520,7 +520,7 @@ mod tests {
         }
     }
 
-    // Requirement: stage 1's bound is the processor time its jobs spend
+    // Stage 1's bound is the processor time its jobs spend
     // together, its goal 60 s (the coordinator's decision 12.2 of
     // 2026-12-22; decision 0279 section 4), at the bound within it.
     // Technique: boundary values -- 59.9 s, 60.0 s, 60.1 s -- at the goal,
@@ -538,7 +538,7 @@ mod tests {
         assert!(!within(at(240_100), stepped));
     }
 
-    // Requirement: the bound is written in the repository, one line of
+    // The bound is written in the repository, one line of
     // whole seconds, the roadmap's row that steps it down and why, and
     // only ever lowers against the change's base (the coordinator's ruling of
     // 2026-12-23 on review finding 1; decision 0279 sections 4 and 5).
@@ -546,6 +546,7 @@ mod tests {
     // a fraction, no row, no reason) and boundary values of a change (one second
     // lower, the same, one higher, no base). Oracle: the ruling's "only
     // ever lowers".
+    /// Verifies: C-PIPELINE-13.
     #[test]
     fn stage_one_s_bound_is_read_from_its_file_and_only_ever_lowers() {
         assert_eq!(
@@ -596,7 +597,7 @@ mod tests {
         );
     }
 
-    // Requirement: the summary says the run's own time, its clock and its
+    // The summary says the run's own time, its clock and its
     // jobs' processor together, so that a time measured around it -- a
     // build VM's gate counts its sync -- is not read as the stage's
     // (roadmap M0.213; the oneparse block's third step). Technique:
@@ -627,7 +628,7 @@ mod tests {
         );
     }
 
-    // Requirement: the bound fails a whole run of the commit tier whose
+    // The bound fails a whole run of the commit tier whose
     // jobs spent more of the processor together than it, whatever the
     // clock took, and says the clock's time beside it (12.2: "wall clock
     // shown") -- never said alone until a day (the coordinator's ruling of
@@ -732,13 +733,14 @@ mod tests {
         );
     }
 
-    // Requirement: a stage's time is judged on its jobs' processor time
+    // A stage's time is judged on its jobs' processor time
     // against its runs before (decision 0279 section 4, the cpu gate on the
     // judge's level; CONTRIBUTING §5d rule 45). Technique: metamorphic --
     // an injected slow job's run judged twice, once on a quick clock and
     // once on a loaded one, gets the same verdict; and partition by
     // whether the stage compiles. Oracle: 0279 section 4 -- the processor's
     // time fails, the clock's judges nothing -- and the judge's rule.
+    /// Verifies: C-PIPELINE-9.
     #[test]
     fn an_injected_slow_job_is_judged_on_its_processor_time_whatever_the_clock() {
         let named = planned(&Asked {
@@ -818,7 +820,7 @@ mod tests {
         );
     }
 
-    // Requirement: a stage that compiles nothing is judged against a floor
+    // A stage that compiles nothing is judged against a floor
     // of stages alike, so that the several-fold swings of the compiling
     // stages' processor time -- a cold build cache against a warm one --
     // never hide its slowing (decision 0279 section 4). Technique:
@@ -960,7 +962,7 @@ mod tests {
         );
     }
 
-    // Requirement: a stage is kept with what it took, and its processor time
+    // A stage is kept with what it took, and its processor time
     // only where every job of it was accounted (the history's format of six
     // fields or seven). Technique: partition (jobs that never ran; a
     // history that cannot be written). Oracle: the format the history
@@ -1027,7 +1029,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0144's point 4 -- a run that hung is counted,
+    // Decision 0144's point 4 -- a run that hung is counted,
     // "the one that hung took its deadline at least" -- and a stage whose
     // job overran or failed judges no time. Technique: state transition (an
     // overrun kept, then drawn from). Oracle: the rule's text.

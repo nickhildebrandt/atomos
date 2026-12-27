@@ -411,7 +411,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 
 #[test]
 fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
+    // A claim's command is a program the machine has
     // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
     // and the hardening claims read every setting back with `sysctl -n` on
     // every machine -- so the module that makes them true installs it, not
@@ -1160,8 +1160,11 @@ fn every_example_machine() -> Vec<String> {
     machines
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
-/// no unit atomos writes is left without an exposure ceiling unnoticed --
+/// Verifies: STD-SEC-32, STD-SEC-34.
+///
+/// CONTRIBUTING §12b, §12e.
+///
+/// No unit atomos writes is left without an exposure ceiling unnoticed --
 /// the half of `hardening:exposure/every_unit_held` the build already
 /// knows, before any machine runs. Technique: every example's every
 /// machine (the whole population the project ships as a reference).
@@ -1237,7 +1240,9 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
     assert!(namespaced > 0 && opened > 0, "{namespaced} {opened}");
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
+/// Verifies: STD-SEC-77.
+///
+/// No unit that loads a credential from
 /// a keyring starts before the keyring answers. Technique: every
 /// example's every machine, as above. Oracle: the image audit's twelfth
 /// rule, `audit::every_credential_after_its_giver`, which every build

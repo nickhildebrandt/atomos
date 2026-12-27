@@ -289,7 +289,7 @@ mod tests {
 
     use super::{HELD_AFTER, Named, Order, faults, model, page, stamped, standing, told, uuid};
 
-    // Requirement: `serve-scanners` reads each scanner as
+    // `serve-scanners` reads each scanner as
     // `<address>/<prefix>`, `:held` after it for one whose pages are held,
     // an IPv4 address and a prefix of 32 at most, and nothing else (its
     // usage, roadmap M22.96). Technique: partition -- a scanner plain and
@@ -332,7 +332,7 @@ mod tests {
         }
     }
 
-    // Requirement: `serve-scanners` is told a card and at least one
+    // `serve-scanners` is told a card and at least one
     // scanner, and says its usage otherwise. Technique: partition -- a
     // card and two scanners; nothing; a card alone; a scanner that does not
     // read. Oracle: specification, the usage line.
@@ -355,7 +355,7 @@ mod tests {
         }
     }
 
-    // Requirement: the orders `serve-scanners` takes are `move <scanner>
+    // The orders `serve-scanners` takes are `move <scanner>
     // <address>/<prefix>`, `link up` and `link down`, and any other line
     // is refused, saying why. Technique: syntax -- each production, and
     // each mutated once: a scanner numbered 0 or not numbered, no prefix,
@@ -395,7 +395,7 @@ mod tests {
         }
     }
 
-    // Requirement: `ip` that did not change the card ends `serve-scanners`,
+    // `ip` that did not change the card ends `serve-scanners`,
     // saying the command and what it complained of; one that did says
     // nothing. Technique: partition -- it worked, it did not. Oracle:
     // specification, the module's "a card that could not be changed".
@@ -409,7 +409,7 @@ mod tests {
         );
     }
 
-    // Requirement: every refusal of `serve-scanners` names the step that
+    // Every refusal of `serve-scanners` names the step that
     // failed and says the error with every cause under it (§5d rule 39).
     // Technique: partition -- an error with no cause, one with a cause
     // under it. Oracle: specification, atomos_error::said's form.
@@ -430,7 +430,7 @@ mod tests {
         );
     }
 
-    // Requirement: the responder joins multicast DNS's IPv4 group,
+    // The responder joins multicast DNS's IPv4 group,
     // 224.0.0.251 (RFC 6762 section 3), and a group of another family is
     // refused rather than joined. Technique: partition -- the group as
     // atomos-mdns names it, an IPv6 one. Oracle: specification, RFC 6762.
@@ -441,7 +441,7 @@ mod tests {
         assert!(why.contains("no IPv4 group"), "{why}");
     }
 
-    // Requirement: each scanner has a UUID, a name, a host and a page of
+    // Each scanner has a UUID, a name, a host and a page of
     // its own, so that a page read is known to be its scanner's whole.
     // Technique: partition -- the first, the second and the tenth scanner.
     // Oracle: specification -- a UUID of RFC 9562's form, the scanner's
@@ -458,7 +458,7 @@ mod tests {
         assert_eq!(page(1)[..4], [1, 32, 63, 94]);
     }
 
-    // Requirement: every line says `at`, the monotonic clock's
+    // Every line says `at`, the monotonic clock's
     // microseconds, or `null` where it could not be read, so that every
     // program of the test reads one clock; what is no object has no field
     // to put it in, and is said as it is. Technique: partition -- a moment
@@ -478,7 +478,7 @@ mod tests {
         assert!(super::monotonic().is_some(), "the monotonic clock reads");
     }
 
-    // Requirement: a scanner named held holds its pages after
+    // A scanner named held holds its pages after
     // `HELD_AFTER` bytes, and every scanner scans one job at a time, as a
     // device left busy by a job nobody cancelled does (SC-8). Technique:
     // partition -- a scanner held and one not. Oracle: specification, the
@@ -506,7 +506,7 @@ mod tests {
         }
     }
 
-    // Requirement: each scanner standing is said with its address, UUID,
+    // Each scanner standing is said with its address, UUID,
     // name, key -- in the forms a person compares -- whether it is held,
     // and its page's length and SHA-256, so that the test knows each
     // scanner and its page. Technique: partition -- a scanner with a key
@@ -542,7 +542,7 @@ mod tests {
         assert_eq!(plain["keySha256"], json!(null));
     }
 
-    // Requirement: every scanner the test names is read as it was written.
+    // Every scanner the test names is read as it was written.
     // Technique: property -- any IPv4 address, any prefix of 32 at most,
     // held or not. Oracle: relation, the round trip through its writing.
     proptest! {

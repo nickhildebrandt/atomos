@@ -155,7 +155,7 @@ fn keyring_writes_its_goldens() {
     .golden("keyring", "keyring/tpm");
 }
 
-/// Requirement: archreview-r3 -- every unit in a built image is the unit
+/// Archreview-r3 -- every unit in a built image is the unit
 /// builder's, told by its own record rather than by the steps' record or a
 /// header, which any writer can give a file. Technique: error guessing -- a
 /// unit written beside the builder with its header and noted as a step's
@@ -180,7 +180,7 @@ fn a_unit_written_beside_the_builder_fails_the_units_oracle_header_and_all() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3 -- as above, for a link: systemd loads a link
+/// Archreview-r3 -- as above, for a link: systemd loads a link
 /// in a unit directory as the unit it points at, so a file kept elsewhere
 /// and linked into a target's `.wants` is a unit. Technique: error guessing
 /// -- such a link, noted as a step's write. Oracle: systemd.unit(5)'s load

@@ -235,6 +235,7 @@ fn summaries(bus: &mut Connection) -> Vec<String> {
         .collect()
 }
 
+/// Verifies: R21.2.
 #[test]
 fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let state = tempfile::tempdir().expect("a state directory");

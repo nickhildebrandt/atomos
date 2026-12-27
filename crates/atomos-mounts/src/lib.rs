@@ -354,7 +354,7 @@ mod tests {
         assert!(mounts.iter().any(|mount| mount.point == Path::new("/")));
     }
 
-    /// Requirement: the calling thread's table is its process's where the
+    /// The calling thread's table is its process's where the
     /// thread took no mount namespace of its own (one that did is the
     /// namespaced test of atomos-search's). Technique: equivalence of the
     /// two readings on a thread that shares its process's namespace.

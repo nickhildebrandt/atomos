@@ -91,7 +91,7 @@ mod tests {
         text.parse().expect("an address")
     }
 
-    /// Requirement: an instance is reached only on the local network
+    /// An instance is reached only on the local network
     /// (M12.75; decision 0224's SC-14). Technique: equivalence partitions
     /// and their boundaries -- each private, shared and link-local range,
     /// and the addresses just outside the shared one. Oracle: RFC 1918,
@@ -122,7 +122,7 @@ mod tests {
         }
     }
 
-    /// Requirement: of a device's addresses the one reached is admitted,
+    /// Of a device's addresses the one reached is admitted,
     /// IPv4 first, never an IPv6 link-local one (M12.75). Technique:
     /// partitions -- a public address, the machine's own, an IPv6
     /// link-local one and a private IPv4 one among one device's; then
@@ -161,7 +161,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: the address reached is one of the device's, taken
+        /// The address reached is one of the device's, taken
         /// by the admission, never an IPv6 link-local one, and IPv4 where
         /// any IPv4 address is taken (M12.75). Technique: property over any
         /// addresses and any admission by a mask. Oracle: the rule's

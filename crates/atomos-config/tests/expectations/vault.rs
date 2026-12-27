@@ -112,7 +112,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
     }
 }
 
-/// Requirement: decision 0152 §7 with decision 0078 -- a vault that does
+/// Decision 0152 §7 with decision 0078 -- a vault that does
 /// not open starts the updater's fallback on a machine an administrator
 /// signs versions for, whose updater keeps one, and is claimed to there.
 /// Technique: equivalence partitioning over the ways a vault opens at

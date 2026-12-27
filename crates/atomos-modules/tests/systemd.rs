@@ -705,6 +705,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 
 // --- what §12 decided, and what it named an exception for --------------
 
+/// Verifies: C-HARDENING-25.
 #[test]
 fn nothing_may_make_a_page_writable_and_then_executable() {
     // The directive that stops a service running what it was talked into
@@ -713,6 +714,7 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
+/// Verifies: C-HARDENING-26.
 #[test]
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a

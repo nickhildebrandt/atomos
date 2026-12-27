@@ -362,7 +362,7 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
     }
 }
 
-/// Requirement: decision 0152 §§2, 7 -- NetworkManager stands in the
+/// Decision 0152 §§2, 7 -- NetworkManager stands in the
 /// network's layer on a machine whose vault opens at boot, and asks the
 /// keyring for a network's secrets as its secret agent (Q-120), a layer
 /// above it. Technique: equivalence partitioning -- a machine whose vault

@@ -215,6 +215,7 @@ mod tests {
 
     use super::{cut, narrowed, shown};
 
+    /// Verifies: C-SITE-5.
     #[test]
     fn a_transcript_is_cut_from_its_command_to_the_line_it_stops_before_or_its_blocks_end() {
         let page = "Text.\n\n```\n$ atomos validate x\n ✓ [1/2] Read [..] s\n\

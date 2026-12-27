@@ -663,6 +663,8 @@ mod tests {
     /// findings the script answered: the port's differential, as a
     /// combinatorial table of member licences, copyleft edges, grants and
     /// attributions.
+    ///
+    /// Verifies: C-LICENCE-6.
     #[test]
     fn the_script_s_cases_are_answered_as_it_answered_them() {
         // The second graph empty: the script read both locks as one.

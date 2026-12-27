@@ -901,6 +901,7 @@ mod tests {
         assert_eq!(AllowList::read(""), Ok(AllowList::of([])));
     }
 
+    /// Verifies: C-CONFINEMENT-3.
     #[test]
     fn a_call_no_helper_may_make_is_refused_on_every_list_with_why() {
         assert_eq!(

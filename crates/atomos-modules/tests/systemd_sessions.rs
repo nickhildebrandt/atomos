@@ -487,7 +487,7 @@ fn of_the_person_s_session() -> ProgramManifest {
     program
 }
 
-/// Requirement: a program of a person's session runs in the person's
+/// A program of a person's session runs in the person's
 /// session slice and sees the person's runtime directory -- the bus, the
 /// settings' notification file -- and the places of the home it is given,
 /// read-only where it only reads, and nothing else of the home the baseline
@@ -541,7 +541,7 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
     );
 }
 
-/// Requirement: a program of a person's session is said one way only: as
+/// A program of a person's session is said one way only: as
 /// the person, below one runtime directory of its own, told what it sees
 /// by the writer alone. Technique: equivalence partitioning of the ways it
 /// could be written otherwise. Oracle: the refusal names the service and

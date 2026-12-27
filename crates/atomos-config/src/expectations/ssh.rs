@@ -1115,9 +1115,9 @@ fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
 mod tests {
     use super::SshDirective;
 
+    /// Verifies: STD-SEC-57
     #[test]
     fn a_directive_is_reported_as_sshd_reads_it_back() {
-        // Verifies: STD-SEC-57
         // Class: C.
         // Technique: one case for each way
         // sshd reads a directive back -- as written, its keyword in lower

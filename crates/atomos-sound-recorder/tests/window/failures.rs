@@ -299,7 +299,7 @@ fn uncached() {
     window.destroy();
 }
 
-/// Requirement: a waveform cache that is there and damaged is decoded
+/// A waveform cache that is there and damaged is decoded
 /// anew and written over whole (the list's `cached`; the journal's line
 /// for it is held to its text by the list's own tests, as the harness
 /// keeps no test's standard error). State transition, damaged to whole;

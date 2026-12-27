@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_driver_of_the_share_built_into_the_kernel_is_there_and_nothing_to_load() {
-        // Requirement: M15.71's one tree, one rule -- a module built in is
+        // M15.71's one tree, one rule -- a module built in is
         // present, as the initramfs's roots are (the review of 2026-12-23).
         // Technique: example-based, the boundary between a module file and
         // none; oracle: the drivers above with ext4 built in (`=y`).

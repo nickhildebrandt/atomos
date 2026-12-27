@@ -94,6 +94,7 @@ fn guarding(module: atomos_modulekit::module::ModuleId, path: &str) -> Written {
     written
 }
 
+/// Verifies: C-HARDENING-14.
 #[test]
 fn a_package_that_replaces_one_of_our_files_stops_the_build() {
     let Err(why) = install_over(

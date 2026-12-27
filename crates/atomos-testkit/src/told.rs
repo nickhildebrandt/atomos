@@ -72,6 +72,7 @@ mod tests {
     /// State transition of a pipe, oracle `fifo(7)`: made, written by a
     /// writer that opens it after the reader began, closed; what was written
     /// is read whole, and only once the writer closed its end.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_word_written_to_the_pipe_is_told_once_its_writer_closes() {
@@ -93,6 +94,7 @@ mod tests {
 
     /// Partition of the failures: a pipe where a file is already, and a word
     /// that cannot be read -- the path a directory -- each said.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_pipe_that_cannot_be_made_or_read_says_so() {
@@ -117,6 +119,7 @@ mod tests {
     /// writes, or ends with its end unclosed -- the reading thread's word
     /// not heard within the bound -- fails the test saying what was waited
     /// for and for how long.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     #[should_panic(expected = "the word, not within Answer")]

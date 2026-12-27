@@ -1169,7 +1169,9 @@ mod tests {
         places
     }
 
-    /// Verifies: Q-339, Q-597 (the domain table). Technique: inspection of
+    /// Verifies: Q-339, Q-597.
+    ///
+    /// The domain table. Technique: inspection of
     /// the table as data. Oracle: specification (repo-structure §3.1 and
     /// §3.2, repo-standards §3.1: names lowercase words, every reach a
     /// place of the table, a domain flat or grouped, the roles of Q-597).

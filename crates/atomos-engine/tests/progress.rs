@@ -346,7 +346,7 @@ impl Module for Running {
 
 #[test]
 fn the_programs_the_modules_run_are_put_in_at_a_stage_that_names_them() {
-    // Requirement: the stage that lays the programs of atomos's own names
+    // The stage that lays the programs of atomos's own names
     // each its modules run, after the kernel is out and before the vault
     // and the audit (roadmap M15.101). Technique: a module that runs two.
     // Oracle: the stage's name, and its place among the stages.

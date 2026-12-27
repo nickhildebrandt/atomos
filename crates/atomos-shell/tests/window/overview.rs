@@ -689,6 +689,8 @@ fn the_favourites_come_first_in_their_order() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the shell's schema.
+///
+/// Verifies: R8.4.
 fn the_shell_s_schema_is_the_compiled_fixture_s() {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

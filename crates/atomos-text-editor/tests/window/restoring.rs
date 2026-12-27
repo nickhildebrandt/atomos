@@ -2136,7 +2136,9 @@ fn typed_while_reading() {
     fresh_settings();
 }
 
-/// Requirement: R22.13, text a person types is kept as a draft a moment
+/// Verifies: R22.13.
+///
+/// Text a person types is kept as a draft a moment
 /// after the edit -- also when typed while the page is read, where the
 /// read finds nothing to put in: a draft the open popover lists that is
 /// gone, a file named that is not there yet. Then the text is held nowhere
@@ -2184,7 +2186,7 @@ fn typed_into_nothing() {
 /// What the banner over a remnant of `gone.txt` says.
 const REMNANT_SAID: &str = "\u{201c}gone.txt\u{201d} could be read only in part and is gone: this is the part that was read";
 
-/// Requirement: R22.13 beside #862, the part a read in part took in of a
+/// R22.13 beside #862, the part a read in part took in of a
 /// file that is gone when the person presses Retry is the only remnant of
 /// it: kept, modified and drafted, its draft listed as a remnant's, not
 /// saved by itself, and the person told that the file could be read only
@@ -2278,7 +2280,7 @@ fn remnant_kept() {
     fresh_settings();
 }
 
-/// Requirement: R22.13 beside #862, a remnant's draft read back at the
+/// R22.13 beside #862, a remnant's draft read back at the
 /// next start, or opened again by its file's name, is a remnant again: the
 /// banner over its text says that the file could be read only in part and
 /// is gone. Technique: state-based testing from a session file as a

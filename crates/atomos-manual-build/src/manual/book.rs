@@ -624,6 +624,7 @@ mod tests {
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
     }
 
+    /// Verifies: C-MANUAL-12.
     #[test]
     fn a_destination_in_above_or_beside_other_files_is_refused_and_its_own_is_built_again() {
         let pages = [

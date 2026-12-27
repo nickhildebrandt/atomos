@@ -1455,7 +1455,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decisions 0067 and 0078 -- the updater reads the
+    /// Decisions 0067 and 0078 -- the updater reads the
     /// boot's state as a version on trial by the one reader PID 1 and the
     /// trial's generator ask, over the UKIs the mounted ESP lists.
     /// Technique: state transition through the filesystem -- never counted,
@@ -1796,7 +1796,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-3 for a UKI put in place. Technique: equivalence
+    /// Verifies: REQ-FILE-3.
+    ///
+    /// For a UKI put in place. Technique: equivalence
     /// partitioning -- the name free and taken. Oracle: specification --
     /// a taken name is refused (`AlreadyExists`), the file there left as it
     /// was and the staged one taken away.
@@ -1825,7 +1827,9 @@ mod tests {
         assert!(!esp.staged("20261213T1200Z").exists());
     }
 
-    /// Verifies: REQ-FILE-4 on the ESP. Technique: state transition -- a
+    /// Verifies: REQ-FILE-4.
+    ///
+    /// On the ESP. Technique: state transition -- a
     /// pass cut short on FAT, which has no unnamed file, leaves its ledger
     /// under a name of its own; the next pass keeps one. Oracle:
     /// specification -- what was left is removed, a name of another form

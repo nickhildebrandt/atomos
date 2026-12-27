@@ -612,7 +612,7 @@ mod tests {
         (directory, base)
     }
 
-    /// Verifies: REQ-CI-26. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-CI-26, C-SECRET-3. Technique: state-transition. Oracle: specification.
     /// Decision 0059 and D2: a key a block committed and took out again is
     /// found in the history, though the tree holds none -- exactly one private
     /// key, as the legacy's breaker expected.
@@ -669,7 +669,7 @@ mod tests {
         assert!(lines[0].ends_with("read, no key, password or token in them, every vault sealed"));
     }
 
-    /// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CI-26, C-SECRET-3. Technique: partition. Oracle: specification.
     /// A row of the list allows one finding, never its file: a second key
     /// beside an allowed one is found.
     #[test]

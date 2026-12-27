@@ -429,7 +429,7 @@ mod tests {
         profile: "release",
     };
 
-    /// Requirement: each kind of data a program carries is laid where the
+    /// Each kind of data a program carries is laid where the
     /// freedesktop.org specifications have a session read it. Technique:
     /// equivalence classes -- each kind carried, and not carried. Oracle:
     /// the Desktop Entry, Icon Theme and D-Bus specifications' places and
@@ -461,7 +461,7 @@ mod tests {
         assert!(!CLOCKS.names_icon("de.ts13.atomos.Clock.svg"));
     }
 
-    /// Requirement: each place of a person's home the shell's parts see is
+    /// Each place of a person's home the shell's parts see is
     /// where the XDG Base Directory Specification has it, and found by its
     /// variable. Technique: one case a base, each place of the list.
     /// Oracle: the specification's defaults and variables.
@@ -492,7 +492,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the three directories of atomos's rule. Technique: one
+    /// The three directories of atomos's rule. Technique: one
     /// case a role. Oracle: the rule's text.
     #[test]
     fn each_role_says_its_directory_and_its_word() {
@@ -506,7 +506,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the Desktop root takes its session's services and its
+    /// The Desktop root takes its session's services and its
     /// apps with everything they need (decision 0264; the owner's 20:19
     /// "desktop in sensible blocks"); a program needed twice is taken once.
     /// Technique: the closure of the Clocks against its declared needs.
@@ -531,7 +531,7 @@ mod tests {
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
     }
 
-    /// Requirement: the effect stage builds for machines' tests every
+    /// The effect stage builds for machines' tests every
     /// program an image carries and those not carried that declare
     /// themselves tested on machines, and no other. Technique: decision
     /// table over the two facts. Oracle: the rule as `Program`'s

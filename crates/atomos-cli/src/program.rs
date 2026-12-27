@@ -1157,7 +1157,9 @@ mod tests {
     use super::{built, cache_root, cache_under, said_refused, shipped_program};
     use crate::command_line::arguments::a_cache_size;
 
-    /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
+    /// Verifies: REQ-SEC-11.
+    ///
+    /// Under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
     /// it go on. Equivalence partition: the guard's two answers.
     #[test]
@@ -1171,7 +1173,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a shipped program is checked before it goes into an
+    /// A shipped program is checked before it goes into an
     /// image, as `shipped_program`'s documentation says, since it would
     /// otherwise fail at boot on another machine with no shell. Equivalence
     /// partition: a file that is not a program at all -- a script -- is
@@ -1197,7 +1199,7 @@ mod tests {
 
     #[test]
     fn each_program_is_read_where_program_names_it_and_nowhere_else() {
-        // Requirement: a program of atomos's own is read where `--program`
+        // A program of atomos's own is read where `--program`
         // names it, and one it does not name beside this program. Technique:
         // a different place for every program a release puts beside this
         // one, parsed as the grammar parses them. Oracle: each program's own
@@ -1234,7 +1236,7 @@ mod tests {
 
     #[test]
     fn a_program_the_table_does_not_have_is_refused_naming_it() {
-        // Requirement: `--program` takes the programs of the one table
+        // `--program` takes the programs of the one table
         // atomos puts beside itself, by name, and refuses any other naming
         // it. Technique: equivalence classes -- a name of no program, a
         // program of the desktop (no program beside atomos), the test's
@@ -1272,7 +1274,7 @@ mod tests {
 
     #[test]
     fn a_program_named_twice_is_refused_naming_it_and_both_places() {
-        // Requirement: `--program` names each program once; which of two
+        // `--program` names each program once; which of two
         // places is meant is nobody's to guess. Technique: the same program
         // at two places, after another. Oracle: the refusal names the
         // program and both places.
@@ -1296,7 +1298,7 @@ mod tests {
 
     #[test]
     fn a_program_not_where_it_is_said_to_be_is_refused_naming_it() {
-        // Requirement: a program that is not there is refused, naming it
+        // A program that is not there is refused, naming it
         // and the option that says where it is. Technique: a path that
         // names nothing. Oracle: the refusal's words.
         let missing = std::path::PathBuf::from("/nonexistent/atomos-update");

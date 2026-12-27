@@ -102,7 +102,7 @@ fn job(agent: &ureq::Agent) -> String {
     )
 }
 
-// Requirement: decision 0305 -- eSCL over IPP over USB, the LiDE 400's
+// Decision 0305 -- eSCL over IPP over USB, the LiDE 400's
 // capabilities over its interfaces; ipp-usb's default takes the
 // `Connection` header out. Technique: specification; oracle: the
 // simulator's recorded capabilities and what it heard.
@@ -122,7 +122,7 @@ fn the_device_s_capabilities_are_asked_over_its_links_without_a_connection_field
     assert_eq!(scanner.connection_fields(), vec![""; 3]);
 }
 
-// Requirement: SC-23, ipp-usb's `http-connection` -- a device's quirk
+// SC-23, ipp-usb's `http-connection` -- a device's quirk
 // writes its value in every request. Technique: specification; the
 // simulator heard the field, which it does not without the quirk (above).
 #[test]
@@ -143,7 +143,7 @@ fn a_device_s_connection_field_is_written_in_every_request() {
     assert_eq!(scanner.connection_fields(), vec!["close"; 2]);
 }
 
-// Requirement: scan.md section 9 -- stray bytes after each answer, and
+// Scan.md section 9 -- stray bytes after each answer, and
 // packets of no bytes before the first, as devices send them, are no part
 // of any response. Technique: fault injection; oracle: the documents.
 #[test]
@@ -163,7 +163,7 @@ fn stray_bytes_and_empty_packets_between_answers_are_passed_over() {
     }
 }
 
-// Requirement: SC-8 -- a page abandoned half-read leaves its link ready:
+// SC-8 -- a page abandoned half-read leaves its link ready:
 // what is left is read and thrown away before the link carries another,
 // with no reset where the device finishes the page. Technique: state
 // transition; oracle: the next documents whole, no soft reset made.
@@ -198,7 +198,7 @@ fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request()
     assert_eq!(scanner.requests().len(), 6);
 }
 
-// Requirement: SC-8 -- a page abandoned leaves its interface ready for
+// SC-8 -- a page abandoned leaves its interface ready for
 // whoever claims it next, though the links it was abandoned on went before
 // another request (the scan service's links last one call). Technique:
 // state transition, the links dropped with a link abandoned. Oracle:
@@ -246,7 +246,7 @@ fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
     assert_eq!(scanner.requests().len(), 3);
 }
 
-// Requirement: a link ready is taken before one to be made ready, so that
+// A link ready is taken before one to be made ready, so that
 // a request does not wait on another's drain. Technique: state transition;
 // oracle: no time spent draining while a ready link was free.
 #[test]
@@ -277,7 +277,7 @@ fn a_ready_link_is_taken_before_one_still_to_be_drained() {
     assert_eq!((bus.soft_resets(0), bus.soft_resets(1)), (0, 0));
 }
 
-// Requirement: SC-8 -- a device that does not finish a page abandoned is
+// SC-8 -- a device that does not finish a page abandoned is
 // drained for DRAINED_WITHIN, then reset, and usable again within
 // MADE_READY_WITHIN, SC-8's two seconds, the drain and the reset together;
 // its link carries the next request.
@@ -317,7 +317,7 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
     assert!(took < MADE_READY_WITHIN, "SC-8: {took:?}");
 }
 
-// Requirement: SC-7 -- a device unplugged in the middle of a page is said
+// SC-7 -- a device unplugged in the middle of a page is said
 // as gone within a second, never as a time run out; and a request after
 // is refused at once. Technique: fault injection (unplug); oracle:
 // `device_gone`, and the time it took.
@@ -374,7 +374,7 @@ fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
     assert!(!device_gone(&ureq::Error::Timeout(ureq::Timeout::Global)));
 }
 
-// Requirement: one exchange a link -- a request waits for a free link as
+// One exchange a link -- a request waits for a free link as
 // long as its time to connect allows. Technique: boundary, both links
 // held.
 #[test]
@@ -424,7 +424,7 @@ fn a_request_waits_for_a_free_link_as_long_as_its_time_to_connect() {
     assert!(!device_gone(&error));
 }
 
-// Requirement: a link reaches its device's `http://localhost` alone.
+// A link reaches its device's `http://localhost` alone.
 // Technique: partition of addresses.
 #[test]
 fn an_address_of_another_host_or_of_tls_is_refused_before_a_link_is_taken() {

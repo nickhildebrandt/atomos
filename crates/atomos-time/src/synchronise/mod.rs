@@ -2000,7 +2000,7 @@ mod tests {
 
     #[test]
     fn the_record_is_there_from_the_start_with_nothing_to_keep_the_clock_by() {
-        // Requirement: `atomos-time status` answers from the moment the
+        // `atomos-time status` answers from the moment the
         // time service runs (the claim `time:kept`) -- on a machine with no
         // server it reaches and no hypervisor's clock, whose first round
         // waits `LAST_RETRY`, as anywhere: the installed machines of the

@@ -1831,7 +1831,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
                        users: [ada]\n";
 
-/// Requirement: the scan service's browse is answered through the ruleset
+/// The scan service's browse is answered through the ruleset
 /// where the machine runs the service (`atomos_config::schema::desktop::scans`)
 /// and nowhere else -- so not on a desktop machine while the Desktop root
 /// does not take it, until its reach is held to the scanners a browse found
@@ -2315,9 +2315,9 @@ fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firew
     out
 }
 
+/// Verifies: STD-SEC-52, C-HARDENING-11
 #[test]
 fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no_more() {
-    // Verifies: STD-SEC-52
     // Class: P.
     // Exactly the listed exposure: on a network the internet reaches into,
     // the ruleset the image loads accepts what the build's summary lists

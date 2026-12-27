@@ -57,6 +57,7 @@ fn together(source: &str) -> Config {
     on(TOGETHER, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
+/// Verifies: S-ACK-4.
 #[test]
 fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
     let config = together(&unfiltered(&format!(
@@ -122,6 +123,8 @@ fn isolation_said(config: &Config) -> warnings::Said {
 /// answers the finding; once the facts differ from those it names, or the
 /// day after its last day, it answers no more, the finding holds again and
 /// the stop says why -- and is no acknowledgement nothing answers.
+///
+/// Verifies: S-ACK-4.
 #[test]
 fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires() {
     let digest = isolation_said(&together(&unfiltered("")))
@@ -260,6 +263,7 @@ fn hardware_acknowledged(more: &str) -> String {
     )
 }
 
+/// Verifies: S-ACK-6.
 #[test]
 fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     let config = alone(
@@ -391,6 +395,7 @@ fn a_finding_raised_with_a_subject_its_entry_has_not_is_a_fault() {
     let _ = warnings::held(FILE, &config, &said);
 }
 
+/// Verifies: C-WARNINGS-3.
 #[test]
 fn a_held_entry_is_known_before_any_operation_and_an_operation_s_is_never_held() {
     for entry in warnings::CATALOGUE {
@@ -423,6 +428,7 @@ fn an_acknowledgement_is_refused_that_names_no_warning() {
     assert!(said.contains("acknowledge.warning"), "{said}");
 }
 
+/// Verifies: S-ACK-6.
 #[test]
 fn an_acknowledgement_of_a_warning_raised_no_more_is_refused_saying_why() {
     // The boot image's size, warned of while a machine's UKI could carry its
@@ -445,6 +451,7 @@ fn an_acknowledgement_of_a_warning_raised_no_more_is_refused_saying_why() {
     }
 }
 
+/// Verifies: S-ACK-5.
 #[test]
 fn what_the_operation_met_cannot_be_acknowledged() {
     // The owner's principle of 2026-12-20: an acknowledgement is for the
@@ -467,6 +474,7 @@ fn what_the_operation_met_cannot_be_acknowledged() {
     }
 }
 
+/// Verifies: S-ACK-5.
 #[test]
 fn information_and_an_error_cannot_be_acknowledged() {
     let said = refusal(&unfiltered(
@@ -482,6 +490,7 @@ fn information_and_an_error_cannot_be_acknowledged() {
     assert!(said.contains("it is an error"), "{said}");
 }
 
+/// Verifies: S-ACK-4.
 #[test]
 fn a_subject_is_written_where_its_entry_has_one_and_nowhere_else() {
     let said = refusal(&unfiltered(
@@ -613,6 +622,7 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     }
 }
 
+/// Verifies: S-ACK-2, S-ACK-3, S-BOOLEAN-3, S-CLASS-6.
 #[test]
 fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
     // Decision 0154: whatever the risk analysis weighs, a weakening written
@@ -727,6 +737,7 @@ fn a_stop_is_refused_at_its_first_finding_s_field_or_at_acknowledge() {
 const PUBLIC: &str = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    speaks: \
                       [https]\n    reachable_from: [wan]\n";
 
+/// Verifies: S-ACK-3, S-CLASS-6.
 #[test]
 fn a_pool_without_redundancy_is_a_finding_only_where_the_risk_analysis_requires_it() {
     // Q-337, the owner's rule of 2026-12-20: a machine nobody depends on
@@ -878,6 +889,7 @@ const PHONES: &str = "acknowledge:\n  - warning: clients-not-isolated\n    subje
                       digest: dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3\n    \
                       because: the phones of the VLAN call each other\n";
 
+/// Verifies: S-ACK-7.
 #[test]
 fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
     let config = together_router(&together_in_a_project(PHONES), "").expect("assembled");
@@ -915,6 +927,7 @@ fn the_project_acknowledges_a_warning_raised_at_its_own_lines() {
     assert!(said.iter().all(|said| said.because.is_none()), "{said:?}");
 }
 
+/// Verifies: S-ACK-7.
 #[test]
 fn the_project_does_not_acknowledge_what_a_machine_s_own_lines_raise() {
     // `dns.dnssec: false` is the router's line: the project's acknowledgement

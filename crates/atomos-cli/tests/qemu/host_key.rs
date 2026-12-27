@@ -22,6 +22,7 @@ use crate::acceptance::kept::{
 use crate::acceptance::login::a_machine_to_log_in_to;
 use crate::acceptance::vaulted::PASSPHRASE;
 
+/// Verifies: C-MATERIAL-3.
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Q-128 on a booted machine, twice: the first boot creates the pool and

@@ -137,7 +137,7 @@ mod tests {
 
     #[test]
     fn a_list_is_read_into_each_crate_with_its_scope_in_name_order() {
-        // Requirement: the bill names the crates the release says a
+        // The bill names the crates the release says a
         // program is built from, each part of what runs or not (roadmap
         // M4.102). Technique: equivalence classes, one line of each scope,
         // out of order, with the release's comment. Oracle: the crates
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn a_line_that_is_no_crate_is_refused_by_its_number() {
-        // Requirement: a list that is not one the release wrote is said,
+        // A list that is not one the release wrote is said,
         // never read in part. Technique: one breaker for each rule, on
         // the second line. Oracle: the refusal's kind and line, written
         // by hand.
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_program_s_list_is_in_the_crates_directory_beside_it_by_its_name() {
-        // Requirement: the list is found beside the program it is of, as
+        // The list is found beside the program it is of, as
         // the release puts it there. Technique: one example. Oracle: the
         // path, written by hand as `ci/release-flags.sh` writes it.
         assert_eq!(

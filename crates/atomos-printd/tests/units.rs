@@ -22,8 +22,10 @@ fn value<'a>(unit: &'a str, directive: &str) -> &'a str {
     value
 }
 
-/// Verifies: M12.72 (one local socket, every person's programs' to reach;
-/// the service judges each caller). Technique: specification based.
+/// Verifies: M12.72.
+///
+/// One local socket, every person's programs' to reach;
+/// the service judges each caller. Technique: specification based.
 /// Oracle: systemd.socket(5)'s directives, the program's own path.
 #[test]
 fn the_socket_listens_where_the_program_serves_for_every_person_s_programs() {

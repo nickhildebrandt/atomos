@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn a_text_is_refused_outright_beyond_the_bound_and_the_expression_alone() {
-        // Requirement: a text is refused before it is taken in exactly where
+        // A text is refused before it is taken in exactly where
         // its characters but digit group separators are more than the bound
         // and than the expression now, and the refusal changes nothing but
         // the status line (the editor's bound). Technique: boundary values

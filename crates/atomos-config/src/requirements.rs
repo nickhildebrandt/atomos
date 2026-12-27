@@ -1376,7 +1376,7 @@ mod tests {
 
     #[test]
     fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_every_part() {
-        // Requirement: makeshift C1-08 -- every built part counts by its
+        // Makeshift C1-08 -- every built part counts by its
         // measured memory, in the minimum derived, once. Technique:
         // partition over machines that serve networks, hand addresses out
         // and fetch feeds and that do not; oracle: measurement 0240's
@@ -1819,7 +1819,7 @@ mod tests {
 
     #[test]
     fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
-        // Requirement: makeshift C1-08 -- every part atomos builds counts by
+        // Makeshift C1-08 -- every part atomos builds counts by
         // its need, and what waits waits for a part on a live row.
         // Technique: oracle; the roadmap as it is written.
         let roadmap = std::fs::read_to_string(
@@ -2133,7 +2133,7 @@ mod tests {
 
     #[test]
     fn the_rest_of_a_machine_grows_with_its_memory_as_the_kernel_keeps_it() {
-        // Requirement: measurement 0240, amended 2026-12-25 -- the rest of
+        // Measurement 0240, amended 2026-12-25 -- the rest of
         // a machine is counted by its memory. Technique: boundary values at
         // 2 GiB, the most a machine has all below 4 GiB, and a byte above;
         // oracle: the rest the vaulted machine held on 2, 4 and 16 GiB, the
@@ -2170,7 +2170,7 @@ mod tests {
             rest in 0..=64 * GIB,
             pooled in proptest::bool::ANY,
         ) {
-            // Requirement: what the rest holds of the memory grows with the
+            // What the rest holds of the memory grows with the
             // memory required; the whole counted holds it, at every size to
             // 64 GiB, four times the most a floor states. Technique:
             // property; oracle: the definitions of the shares, summed.
