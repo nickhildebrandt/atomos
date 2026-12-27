@@ -43,17 +43,8 @@ msgstr "Tinklas"
 msgid "Control how you connect to the Internet"
 msgstr "Valdykite, kaip jungiatės prie interneto"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Įjunkite arba išjunkite Bluetooth ir junkitės prie savo įrenginių"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "dalinimasis;dalytis;bendrinti;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Ekranai"
@@ -72,8 +63,8 @@ msgstr "Garsas"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Keisti garso garsumą, įvedimą ir įvykių garsus"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Bluetooth;Ausinės;Garsas;Išvestis;Įvestis;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Ausinės;Garsas;Išvestis;Įvestis;"
 
 msgid "Power"
 msgstr "Energija"
@@ -423,36 +414,6 @@ msgstr "_Pavadinimas"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Nustatyta sistemos konfigūracijoje arba organizacijos tapatybės tarnyboje"
-
-msgid "No Bluetooth Found"
-msgstr "Nėra Bluetooth adapterių"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Įkiškite Bluetooth prietaisą"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth išjungtas"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Įjunkite prisijungimui prie įrenginių"
-
-msgid "Devices"
-msgstr "Įrenginiai"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Ieškoma įrenginių…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Atsijungta"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Nenustatytas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
