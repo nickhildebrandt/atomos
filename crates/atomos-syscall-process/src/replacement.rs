@@ -51,7 +51,7 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::Errno;
 use crate::file::{At, fstatfs, linkat, mkdirat, openat, renameat2, syncfs, unlinkat};
@@ -184,6 +184,18 @@ impl Unflushed {
     }
 }
 
+/// A directory not synced ([`directory_synced`]): a name given, taken or
+/// moved in it may not survive a power cut.
+#[derive(Debug, thiserror::Error)]
+#[error("the directory {} could not be synced", .directory.display())]
+pub struct Unsynced {
+    /// The directory, as the kernel names its descriptor.
+    pub directory: PathBuf,
+    /// What the kernel answered.
+    #[source]
+    pub source: io::Error,
+}
+
 /// A replacement not put in place by [`Replacement::commit_as`].
 #[derive(Debug)]
 pub enum Uncommitted {
@@ -292,6 +304,48 @@ const fn flags(flags: libc::c_int) -> u32 {
 /// `name` as the kernel reads it.
 fn c(name: &OsStr) -> Result<CString, io::Error> {
     Ok(CString::new(name.as_bytes())?)
+}
+
+/// The names in the open `directory` put on the disk: `fsync(2)` of the
+/// directory, through a duplicate of its descriptor, so that a name given,
+/// taken or moved in it survives a power cut. The one way atomos syncs a
+/// directory it named in (CONTRIBUTING §5d rule 52), a replacement's own
+/// sync of its directory among them.
+///
+/// # Errors
+///
+/// The descriptor cannot be duplicated, or the sync fails: an [`Unsynced`]
+/// naming the directory, inside an [`io::Error`] of the kernel's kind.
+pub fn directory_synced(directory: BorrowedFd<'_>) -> Result<(), io::Error> {
+    duplicate_synced(&KERNEL, directory, BorrowedFd::try_clone_to_owned)
+}
+
+/// The open `directory` synced by `kernel` through a duplicate of its
+/// descriptor that `duplicated` makes, an error naming the directory where
+/// either fails.
+fn duplicate_synced<'directory>(
+    kernel: &Kernel,
+    directory: BorrowedFd<'directory>,
+    duplicated: impl FnOnce(&BorrowedFd<'directory>) -> Result<OwnedFd, io::Error>,
+) -> Result<(), io::Error> {
+    let file = duplicated(&directory)
+        .map_err(|source| unsynced(kernel.descriptors, &directory, source))?;
+    synced_by(kernel, &File::from(file))
+}
+
+/// The open `directory` synced by `kernel`, an error naming it.
+fn synced_by(kernel: &Kernel, directory: &File) -> Result<(), io::Error> {
+    (kernel.synced)(directory).map_err(|source| unsynced(kernel.descriptors, directory, source))
+}
+
+/// `source`, what syncing `directory` answered, as an [`Unsynced`] of its
+/// kind: the directory named by its descriptor's link in `descriptors`, or
+/// by that descriptor's name where the link cannot be read.
+fn unsynced(descriptors: &str, directory: &impl AsFd, source: io::Error) -> io::Error {
+    let named = descriptor_path(descriptors, directory);
+    let descriptor = Path::new(OsStr::from_bytes(named.to_bytes()));
+    let directory = std::fs::read_link(descriptor).unwrap_or_else(|_| descriptor.to_path_buf());
+    io::Error::new(source.kind(), Unsynced { directory, source })
 }
 
 /// The directory `path` names a file in: the working directory for a
@@ -560,7 +614,7 @@ impl Replacement {
     fn directory_synced(mut self, observer: &mut impl Observer) -> Result<(), io::Error> {
         observer.before(Step::SyncDirectory, &mut self)?;
         if self.sync_directory {
-            (self.kernel.synced)(&self.directory)
+            synced_by(&self.kernel, &self.directory)
                 .map_err(|source| io::Error::new(source.kind(), Unflushed { source }))?;
         }
         Ok(())
@@ -1006,7 +1060,8 @@ mod tests {
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
         Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unflushed, Unowned,
-        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
+        Unsynced, directory_of, directory_synced, duplicate_synced, exchanged, moved, moved_with,
+        replace, staged_in, synced_by, without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -1201,6 +1256,46 @@ mod tests {
         )
         .expect_err("not synced");
         assert!(!Unflushed::is(&refused), "{refused:?}");
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: error guessing -- a directory whose
+    /// sync the kernel refuses, and one whose descriptor it will not
+    /// duplicate for the sync. Oracle: the error itself -- it keeps the
+    /// kernel's kind and names the directory whose names may not survive a
+    /// power cut, so that whoever reads it knows which; a directory the
+    /// kernel syncs is synced without one.
+    #[test]
+    fn a_directory_not_synced_is_named_by_its_error() {
+        let directory = scratch();
+        let opened = File::open(directory.path()).expect("the directory");
+        directory_synced(opened.as_fd()).expect("synced");
+        let refusing = Kernel {
+            synced: |_| Err(io::ErrorKind::StorageFull.into()),
+            ..KERNEL
+        };
+        let path = fs::canonicalize(directory.path()).expect("the directory's path");
+        let not_duplicated = duplicate_synced(&KERNEL, opened.as_fd(), |_| {
+            Err(io::ErrorKind::OutOfMemory.into())
+        })
+        .expect_err("no duplicate to sync");
+        for (said, kind) in [
+            (
+                synced_by(&refusing, &opened).expect_err("not synced"),
+                io::ErrorKind::StorageFull,
+            ),
+            (not_duplicated, io::ErrorKind::OutOfMemory),
+        ] {
+            assert_eq!(said.kind(), kind);
+            let unsynced = said
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<Unsynced>())
+                .expect("an Unsynced");
+            assert_eq!(unsynced.directory, path);
+            assert_eq!(
+                said.to_string(),
+                format!("the directory {} could not be synced", path.display())
+            );
+        }
     }
 
     /// Verifies: REQ-FILE-1. Technique: error guessing -- a link planted at

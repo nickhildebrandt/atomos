@@ -48,12 +48,14 @@ use std::sync::atomic::AtomicBool;
 use atomos_gettext::Message;
 use atomos_syscall::fs::AtFlags;
 use atomos_syscall_process::Errno;
+use atomos_trash::Trash;
+use atomos_trash::directory::Trashed;
 use jiff::civil::DateTime;
 
 use crate::conflict::Appendix;
 use crate::messages::Text;
 use crate::operation::{self, Bounds, Item, Operation, Placed, Progress, Subject};
-use crate::trash::{self, Trash, Trashed};
+use crate::trash;
 
 /// How many operations [`History`] keeps to undo.
 pub const DEPTH: usize = 32;
@@ -290,7 +292,7 @@ pub enum Error {
     Trash {
         /// Why; boxed, so that a stop stays small to return.
         #[source]
-        source: Box<trash::Error>,
+        source: Box<atomos_trash::Error>,
     },
 }
 
@@ -312,7 +314,7 @@ impl Error {
                 };
                 source.texts(*operation, &subject).0
             }
-            Self::Trash { source } => source.text(),
+            Self::Trash { source } => trash::text(source),
         }
     }
 }
@@ -433,10 +435,11 @@ pub fn label(record: &Record, redo: bool) -> Message {
     labels[usize::from(redo) * 2 + usize::from(record.count() > 1)]
 }
 
-/// Undoes `record` (the module's words), restoring from `trash`: the record
-/// that redoes it. A folder made is deleted with everything in it only
-/// where the person `agreed`; otherwise only where it is empty. The copies
-/// of a copy are deleted for good either way: the program asks first.
+/// Undoes `record` (the module's words), restoring each file from the
+/// trash it is in: the record that redoes it. A folder made is deleted
+/// with everything in it only where the person `agreed`; otherwise only
+/// where it is empty. The copies of a copy are deleted for good either
+/// way: the program asks first.
 ///
 /// # Errors
 ///
@@ -446,7 +449,6 @@ pub fn label(record: &Record, redo: bool) -> Message {
 /// person agreed; and with what the system said.
 pub fn undo(
     record: &Record,
-    trash: &Trash,
     agreed: bool,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
@@ -505,7 +507,8 @@ pub fn undo(
                         &entry.original,
                     )
                 })?;
-                trash
+                entry
+                    .directory
                     .restore(entry)
                     .map_err(|error| trash_stopped_by(error, restored()))?;
                 progress(&counted(total - index, total));
@@ -771,7 +774,7 @@ fn stopped_by(
 
 /// The stop by the trash's `error`, after what `done` reverses: the trash
 /// is never cancelled, so what was not reached is dropped.
-fn trash_stopped_by(error: trash::Error, done: Option<Record>) -> Stopped {
+fn trash_stopped_by(error: atomos_trash::Error, done: Option<Record>) -> Stopped {
     Stopped {
         done,
         cause: Cause::Failed(Error::Trash {
