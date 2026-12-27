@@ -529,7 +529,8 @@ flannel has said the subnet and loads at once; until k3s's first start
 the set is empty, and no pod exists to send. What a pod sends up through
 the bridge arrives on `cni0` and is held by the strict check: another
 member's subnet routes by the pods' tunnel. A pod reaches its own API
-server on 6443 from the pods' range on `cni0`, and pod to pod is
+server on 6443 from the pods' range on `cni0`, and its member's resolver
+on 53 there, where the member runs one (roadmap M5.245), and pod to pod is
 forwarded -- from the pods' range to it, in and out by the pods'
 interfaces alone: their bridge `cni0`, their own `veth` ports and the
 pods' tunnel `flannel-wg`, so that the proof before the version holds

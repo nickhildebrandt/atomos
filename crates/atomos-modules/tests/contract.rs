@@ -616,9 +616,11 @@ const ROWS: &[Row] = &[
         oracle: Tests(&["openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone"]),
         // Three servers booted beside each other, every claim held; then one
         // of them stopped where it is a minute, and every claim asked again
-        // while it is gone.
+        // while it is gone. And a member asking its resolvers over TLS,
+        // whose pods are told of its own resolver alone (roadmap M5.245).
         scenario: Tests(&[
             "a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",
+            "a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear",
         ]),
         faults: Tests(&[
             "a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone",

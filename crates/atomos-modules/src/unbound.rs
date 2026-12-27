@@ -818,6 +818,80 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     )
 }
 
+/// The fragment that answers a member of a cluster's pods (roadmap M5.245).
+pub const PODS_FILE: &str = "/etc/unbound/atomos.d/20-pods.conf";
+
+/// A member of a cluster whose pods ask this machine's resolver (roadmap
+/// M5.245; `atomos_config::schema::Config::pods_resolver`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pods {
+    /// The cluster's network, which the member speaks on.
+    pub network: String,
+    /// The member's address there, without its prefix length: what its
+    /// pods are told to ask.
+    pub address: String,
+    /// The pods' addresses, every member's: the askers answered there.
+    pub range: String,
+    /// Whether the member serves the network, whose file binds the address
+    /// already ([`serve`]).
+    pub served: bool,
+}
+
+/// Answer a member's pods: on its address on the cluster's network -- the
+/// one address of the member's a pod reaches -- to the pods' range and to
+/// the member itself there, as a pod on the member's own network asks,
+/// and to nobody else that comes to that address, as Unbound refuses
+/// whoever it is not told to answer -- but, where the member serves that
+/// network, the network's clients, whom its own file answers there. What
+/// they ask goes where the machine's own questions go: answered here, or
+/// forwarded as the `dns` block says, and to nobody when that one does not
+/// answer.
+///
+/// The interface other modules call (§5a): the cluster's, which knows its
+/// pods.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the file.
+pub fn answer_pods(build: &mut Build<'_>, pods: &Pods) -> Result<(), Error> {
+    let Pods {
+        network,
+        address,
+        range,
+        served,
+    } = pods;
+    let mut out = format!(
+        "server:\n\
+         \x20   # The cluster's pods ask this member on its address on {network} (roadmap\n\
+         \x20   # M5.245), answered as the machine itself is.\n"
+    );
+    let _ = writeln!(out, "    access-control: {range} allow");
+    if *served {
+        // The network's own file binds the address and answers the member
+        // there, with its view: a line of the member's own address here
+        // would be the longer prefix, and take the view from it.
+        let _ = writeln!(
+            out,
+            "    # Bound already, and the member answered, as {network} is served here."
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "    interface: {address}\n\
+             \x20   # And the member itself there, as a pod on its own network asks.\n\
+             \x20   access-control: {address}/32 allow"
+        );
+    }
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: PODS_FILE.to_owned(),
+            contents: out,
+            because: "the cluster's pods, which ask this member (roadmap M5.245)".to_owned(),
+        },
+    )
+}
+
 /// Where the zones that are part of the image are: the names never refused
 /// and the names let through, which the build derives.
 pub const POLICIES: &str = "/etc/unbound/policies";
