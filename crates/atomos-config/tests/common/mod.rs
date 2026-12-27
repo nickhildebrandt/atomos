@@ -77,17 +77,18 @@ pub(crate) fn listed(item: &str) -> String {
     })
 }
 
-/// The digest of `threat-feed-left-out` of a project whose `threats` block
-/// is `threats`, as written: its facts are the project's list, the feeds in
-/// the order written.
-pub(crate) fn threats_left_out(threats: &str) -> String {
+/// The digest of `threat-feed-left-out` of the project `project` whose
+/// `threats` block is `threats`, as written: its facts are the project's
+/// list, the feeds in the order written, and the project's name, as of
+/// every finding raised at a line of the project's file.
+pub(crate) fn threats_left_out(project: &str, threats: &str) -> String {
     let feeds: Vec<&str> = threats
         .lines()
         .filter_map(|line| line.trim().strip_prefix("- feed: "))
         .collect();
     atomos_config::warnings::Warning::held(
         &atomos_config::warnings::THREAT_FEED_LEFT_OUT,
-        format!("threats: {}", feeds.join(", ")),
+        format!("threats: {}; project: {project}", feeds.join(", ")),
         "",
     )
     .digest()
