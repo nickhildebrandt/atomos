@@ -702,3 +702,48 @@ where
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::sync::Arc;
+
+    use super::{DynObject, Object, ObjectRepr};
+    use crate::value::Value;
+    use crate::value::tests::hash_of;
+
+    /// A plain object, which has nothing to go through.
+    #[derive(Debug)]
+    struct Plain;
+
+    impl Object for Plain {
+        fn repr(self: &Arc<Self>) -> ObjectRepr {
+            ObjectRepr::Plain
+        }
+    }
+
+    /// An erased object shows for debugging as the object it holds.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn an_erased_object_shows_as_the_object_it_holds() {
+        let list = DynObject::new(Arc::new(vec![1, 2]));
+        assert_eq!(format!("{list:?}"), "[1, 2]");
+        let plain = DynObject::new(Arc::new(Plain));
+        assert_eq!(format!("{plain:?}"), "Plain");
+    }
+
+    /// An object hashes as its pairs, a list's index and item each, and a
+    /// plain object, which has none, as nothing at all.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn an_object_hashes_as_its_pairs_and_a_plain_one_as_nothing() {
+        let mut pairs = DefaultHasher::new();
+        Value::from(0).hash(&mut pairs);
+        Value::from("x").hash(&mut pairs);
+        assert_eq!(hash_of(&Value::from(vec!["x"])), pairs.finish());
+        let plain = Value::from_object(Plain);
+        assert_eq!(hash_of(&plain), DefaultHasher::new().finish());
+    }
+}
