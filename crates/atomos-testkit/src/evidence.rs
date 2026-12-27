@@ -48,8 +48,8 @@
 //! - `journals/<n>-<name>.gz`, where the test failed: each journal of the
 //!   test's machines as it was written, gzip -- every file in the workspace
 //!   named `journal.export` or `<machine>.journal.export`, the harness's
-//!   machines' and those `atomos test` copies with its consoles (docs/cli.md
-//!   "Its machines' consoles") -- in journald's export format
+//!   machines' and those `atomos test` copies with its consoles (the
+//!   Manual's "The machines' consoles") -- in journald's export format
 //!   (`journalctl --output=export`), the entries of every start that
 //!   reached its file systems one after the other, numbered in the order
 //!   of their paths and named by them, `/` written `-`. Each machine writes

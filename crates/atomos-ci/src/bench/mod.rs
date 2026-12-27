@@ -1405,7 +1405,7 @@ fn ran(
 }
 
 /// What names the directory `atomos test` keeps its machines' consoles in
-/// (docs/cli.md "Its machines' consoles").
+/// (the Manual's "How a machine is tested", "The machines' consoles").
 const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// What a run left beyond its own account, and how it ended once that was
@@ -1464,8 +1464,8 @@ fn afterwards(
 }
 
 /// The endings of an image's parts beside its UKI, `<machine>.efi`: the
-/// boot loader, the system image and its verity partition (docs/cli.md,
-/// `atomos build --output`).
+/// boot loader, the system image and its verity partition (the Manual's
+/// command reference, `atomos build --output`).
 const PARTS: [&str; 4] = [".efi", ".loader.efi", ".root.raw", ".root-verity.raw"];
 
 /// Every image's file in `project` -- a UKI or a part beside one --
