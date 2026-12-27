@@ -26,11 +26,11 @@
 use std::time::Duration;
 
 use atomos_statistics::Sample;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume::recorder::{Recorder, Span};
 use crate::resume::{self, Split};
 use crate::session;
@@ -99,7 +99,7 @@ pub fn chosen(offered: &str) -> Option<&str> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     resume::recording(machine, Span::Resume, |recorder| {
         measured(machine, settings, &mut Wall, &mut Kernel, recorder)
     })
@@ -126,10 +126,10 @@ pub fn measured<R: Recorder>(
     pace: &mut impl Pace,
     sleep: &mut impl Sleep,
     mut recorder: Option<&mut R>,
-) -> Record {
+) -> Conclusion {
     let cycles = settings.cycles.unwrap_or(CYCLES);
     let seconds = settings.seconds.unwrap_or(SECONDS);
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Held,
@@ -305,11 +305,11 @@ fn one(
 /// The claim's record, its measures and verdict from the cycles
 /// `measured`, the cycles asked and failed, and every fault found.
 fn judged(
-    mut record: Record,
+    mut record: Conclusion,
     measured: &[Cycle],
     (cycles, failed): (u32, u32),
     mut faults: Vec<String>,
-) -> Record {
+) -> Conclusion {
     let slept: Vec<&Slept> = measured.iter().map(|cycle| &cycle.slept).collect();
     let resumes: Vec<i64> = slept
         .iter()
@@ -383,7 +383,7 @@ fn judged(
 }
 
 /// `record` unmet, for `why`.
-fn unmet(mut record: Record, why: &str) -> Record {
+fn unmet(mut record: Conclusion, why: &str) -> Conclusion {
     record.verdict = Verdict::Unmet;
     record.evidence.push(why.to_owned());
     record
@@ -394,10 +394,11 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    use atomos_test_record::{Unit, Verdict};
+
     use super::{Kernel, MEM_SLEEP, STATE, Sleep, TIMELINE, chosen, measured};
     use crate::command::Settings;
     use crate::machine::{self, Machine};
-    use crate::record::{Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
     use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
@@ -492,7 +493,7 @@ mod tests {
         hardware_per_mille: i64,
         counted: bool,
         refused: bool,
-    ) -> crate::record::Record {
+    ) -> atomos_test_record::Conclusion {
         let going = Going {
             resume_ms,
             first_resume_ms: None,
@@ -511,7 +512,7 @@ mod tests {
         going: Going,
         sleeps: &RefCell<Vec<(i64, i64)>>,
         recorder: Option<&mut R>,
-    ) -> crate::record::Record {
+    ) -> atomos_test_record::Conclusion {
         let clock = std::cell::RefCell::new(1_000_700_000_000);
         let mut pace = Shared {
             ticking: Ticking {

@@ -4,13 +4,16 @@
 //! 0263), as the CI's driver reads it: the harness's output, whose last line
 //! that is not blank is a claim's record or refused, and the machine's boot
 //! and command line, a boot of the kernel's UUID form with the image's root
-//! hash where it has one, or refused. Whatever the input, a record read
-//! writes back as JSON that reads as itself, and an identity's boot is a
+//! hash where it has one, or refused; and the input as one line of the
+//! one record's conclusion (`atomos-test-record`), its reader beneath both.
+//! Whatever the input, a record read writes back as JSON that reads as
+//! itself, a conclusion's line reads as itself, and an identity's boot is a
 //! UUID of the input.
 //!
 //! Checksums: none.
 
 use atomos_ci::hardware::{record, remote};
+use atomos_test_record::Conclusion;
 
 /// One run: the input read as both.
 fn exercise(data: &[u8]) {
@@ -21,6 +24,13 @@ fn exercise(data: &[u8]) {
             record::read(&written).ok().as_ref(),
             Some(&read),
             "a record written reads back as itself"
+        );
+    }
+    if let Ok(conclusion) = Conclusion::read(&text) {
+        assert_eq!(
+            Conclusion::read(&conclusion.line()).ok().as_ref(),
+            Some(&conclusion),
+            "a conclusion's line reads back as itself"
         );
     }
     if let Ok(identity) = remote::read(&text) {

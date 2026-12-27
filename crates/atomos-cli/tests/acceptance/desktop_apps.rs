@@ -379,7 +379,7 @@ pub(crate) fn opened(port: u16, key: &Path, identifiers: &[&str]) {
     // The logins run on threads the test's record does not follow, so their
     // time is marked here as the programs' it is.
     let _logins = atomos_testkit::evidence::phase(
-        atomos_testkit::evidence::Phase::Program,
+        atomos_test_record::qemu::Activity::Program,
         "ssh, the apps opened by two logins at once",
     );
     std::thread::scope(|scope| {

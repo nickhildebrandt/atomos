@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::quarantine::{self, Admitted, LIST};
 use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
+use atomos_test_record::Unrepeatable;
 use serde::{Deserialize, Serialize};
 
 use super::{Judging, Verdict, honoured, judged, today};
@@ -90,8 +91,8 @@ pub struct Failed {
     /// naming no test, or with its run unfinished.
     pub test: Option<String>,
     /// Why it was not run again, where it could not be, as its keyword
-    /// ([`super::Unrepeatable`]): it fails its job as a broken test does.
-    pub unrepeated: Option<super::Unrepeatable>,
+    /// ([`Unrepeatable`]): it fails its job as a broken test does.
+    pub unrepeated: Option<Unrepeatable>,
 }
 
 impl Failed {
@@ -459,11 +460,12 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::process::ExitCode;
 
+    use atomos_test_record::{Class, Unrepeatable};
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
-    use crate::verdict::{Class, Unrepeatable, Verdict};
+    use crate::verdict::Verdict;
 
     /// A test program of the test's own: it lists `closes` as libtest
     /// does; it fails, panicking as the stage's log says `closes` did,
