@@ -363,7 +363,7 @@ type	glib::object::SendWeakRef	crates/atomos-desktop-kit/src/worker.rs	where-dep
 # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
 # and its configuration is finished by atomos-https alone; its TCP
 # connector is refused by ureq's path, atomos-https's own shares the name.
-type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/resolver.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)

@@ -1804,7 +1804,7 @@ can test.
 | `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials and held to them, the machine's hardware -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
 | `atomos-setup` | atomos Setup's install program, in every image (roadmap M8.29): the image the machine started -- its UKI and the system atomos-init verified -- installed onto the disks the settings on its ESP name, by the installer's core library, asking nobody |
 | `atomos-layers-generator` | The systemd generator that lays the base's floor of memory and the workload's bounds of memory and of tasks over the two slices at every start, worked out of the machine's memory by decision 0152's one arithmetic, which the build, the kubelet's reservation and the claims' constants share |
-| `atomos-update-interface` | The grammar an update's manifest is written in (decisions 0067 and 0098): a name of the project's, a version as a build writes one and a SHA-256 in hexadecimal, read once for the updater and the rollout alike |
+| `atomos-update-interface` | The grammar an update's manifest is written in (decisions 0067 and 0098): a version as a build writes one and a SHA-256 in hexadecimal, read once for the updater and the rollout alike |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts-interface` | What the forecast service and the Weather speak (decision 0206): de.ts13.atomos.Forecasts's description, its calls, its forecast and its refusals written and read, and the form of MET Norway's symbols |
@@ -1815,7 +1815,8 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
-| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
+| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, EDNS's OPT record, DNSSEC's records and their canonical form, a record's presentation line, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
+| `atomos-dns-exchange` | One exchange of a DNS message with one server, bounded by its caller's deadline (decision 0271, amended 2026-12-27): asked over UDP from a port of its own and again over TCP where the answer comes truncated, over TCP alone, or over a stream its caller opened, the answer matched to its query by id and question and read by atomos-dns's one codec, with no retry and no policy of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
@@ -2254,15 +2255,21 @@ inherited from the workspace, each by the crate it is:
   program (§5d rule 4) -- on `atomos-etcd`, the one reader of a cluster's
   etcd, which a server of a cluster's restart into a version is admitted by
   (roadmap M5.244), on `atomos-update-interface`, the grammar its manifest
-  is written in, and on `atomos-journal`. It runs on the target,
+  is written in, on `atomos-dns`, whose one rule of a name of the project's
+  a manifest's project, machine and administrators are held to (decision
+  0271), and on `atomos-journal`. It runs on the target,
   as the units of the `updates` module ask it (decision 0067).
   `atomos-update-interface` depends on nothing of this project, on `hex`
-  alone: a name of the project's, a version as a build writes one and a
-  SHA-256 in hexadecimal, read once for the updater and `atomos-rollout`
-  alike, so that neither links the other's library (§5d rule 4).
+  alone: a version as a build writes one and a SHA-256 in hexadecimal,
+  read once for the updater and `atomos-rollout` alike, so that neither
+  links the other's library (§5d rule 4); a name of the project's both
+  read by `atomos-dns`'s one rule (decision 0271).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  names a statement and an unread ledger, on `atomos-error`, and on
+  names a statement and an unread ledger, on `atomos-error`, on
+  `atomos-dns`, whose one rule of a name of the project's an approval's
+  project, the ledger's actors and signers and a kept entry are held to
+  (decision 0271), and on
   `atomos-metrics`, by whose family type and checked names it says its
   counts as the brake's provider answers them (decision 0324) -- and so,
   through it, on `atomos-varlink` and `atomos-json`: `atomos-cli` and
@@ -2512,7 +2519,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
-  zone's answer (decision 0271), and on `atomos-unbound-control`, over
+  zone's answer (decision 0271), on `atomos-dns-exchange`, the one bounded
+  exchange its questions to a resolver are asked in, and on
+  `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
   0313); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, on `jiff`, the one
@@ -2731,7 +2740,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose TLS its key exchange is made over, on
   `atomos-publicsuffix`, whose reader of the Public Suffix List tells a
   server's operator, on `atomos-dns`, whose one codec asks a server's
-  addresses with checking disabled (decision 0271), on `atomos-journal`
+  addresses with checking disabled (decision 0271), and
+  `atomos-dns-exchange`, the one bounded exchange they are asked in, on
+  `atomos-journal`
   and `atomos-error`, which say what it did and why it failed, on
   `atomos-syscall` and `atomos-syscall-process`, whose calls set and read
   the kernel's clock, read the hypervisor's, time a packet's arrival and
@@ -2812,8 +2823,11 @@ inherited from the workspace, each by the crate it is:
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
-  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
-  which reads it as the configuration is read. It is a
+  `atomos-error`, which says the plan's refusal whole, `atomos-yaml`,
+  which reads it as the configuration is read, and `atomos-dns`, whose one
+  rule of a name of the project's every name it binds is held to, as the
+  configuration holds the names an image gives (decision 0271) -- a leaf,
+  no crate of the configuration's (Q-054). It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project but
@@ -2874,6 +2888,15 @@ inherited from the workspace, each by the crate it is:
   framing of DNS over TCP and TLS reads and writes a stream its caller
   opened -- so that every crate that speaks DNS reads with one reader and
   inherits nothing through it.
+- `atomos-dns-exchange` depends on `atomos-dns`, whose codec writes and
+  reads every message it sends and takes, and on `atomos-cryptography`,
+  whose `Uninterrupted` bounds each socket's wait by what is left of the
+  caller's deadline (§5d rule 38), and on nothing else: one exchange with
+  one server, over UDP and TCP or a stream its caller opened, which the
+  time service, the threat feeds, the dynamic DNS client and the
+  configuration's probe of a resolver ask through -- a crate above the
+  codec, so that the codec opens no socket and keeps no clock (decision
+  0271, amended 2026-12-27).
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so
@@ -3095,11 +3118,12 @@ inherited from the workspace, each by the crate it is:
   whose `SecretBox` a typed secret is kept in, the one secret type of
   atomos's own (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
-- `atomos-publicsuffix` depends on nothing of this project. It is the
+- `atomos-publicsuffix` depends on `atomos-dns` alone, whose one rule of a
+  host name's text a name asked of it is read by (decision 0271). It is the
   Public Suffix List's one reader, for the DHCP client, which refuses a
   public suffix as a search domain, and the time service, whose operator
-  is a server's registrable domain (decision 0207): a leaf, so that
-  neither inherits the other through it.
+  is a server's registrable domain (decision 0207): a leaf both of them
+  link already, so that neither inherits the other through it.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
   and on nothing that can reach a process or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's
@@ -3733,10 +3757,12 @@ inherited from the workspace, each by the crate it is:
   screen and a GTK program find a person's places by the same rules, and
   none writes them a second time.
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
-  a plan, and on `atomos-update-interface` for the grammar of a machine's
-  name, a version and a digest, which the updater's manifest is written in
-  -- one grammar, read once (decisions 0067 and 0098), and none of the
-  updater's own dependencies with it. It reads, writes, pushes and waits
+  a plan, on `atomos-update-interface` for the grammar of a version and a
+  digest, which the updater's manifest is written in -- one grammar, read
+  once (decisions 0067 and 0098), and none of the updater's own
+  dependencies with it --, and on `atomos-dns`, whose one rule of a name
+  of the project's a machine's name is held to, as the updater holds it
+  (decision 0271). It reads, writes, pushes and waits
   for nothing: its drivers, `atomos publish` without a Management Server
   and `atomos-migrate`'s executor with one (M16.7), do, and hand it what
   they saw, so that what halts a rollout is decided in one place, the
