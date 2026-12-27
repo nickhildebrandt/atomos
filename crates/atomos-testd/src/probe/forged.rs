@@ -25,11 +25,13 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::filter::{self as socket_filter, Filter};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, eth, ipproto};
 use atomos_syscall::time::Timespec;
 use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
+use super::speaking::{SPOKEN_TRIES, Spoken, speaking_filter, spoke};
 use super::{Prober, Side, Stand, itself, run};
 use crate::answer::{Answer, value};
 
@@ -85,8 +87,9 @@ const DRAWN: usize = 10;
 const DRAWN_AT_ONCE: usize = 256;
 
 /// The sequence number a SYN of `send-syn` begins at: nothing is ever sent
-/// after it, so no other is needed.
-const SEQUENCE: u32 = 1;
+/// after it, so no other is needed. The flood's client that speaks first
+/// begins at it too: what it sends next follows from it.
+pub(super) const SEQUENCE: u32 = 1;
 
 /// How a flood is sent, and how a client connects while it lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,17 +108,27 @@ pub(crate) struct Flood {
     answered_within: Duration,
 }
 
+/// The window the SYN proxy's SYN-ACK announces on an atomos machine: one
+/// byte, which its firewall writes over the kernel's none
+/// (`atomos_config::filtering::PROXIED_WINDOW`, which the configuration is
+/// built with; held equal by a test). A listening socket announces its
+/// receive window, thousands of bytes.
+pub(super) const PROXY_WINDOW: u16 = 1;
+
 /// The SYN-ACKs a flood was answered with, as the prober's wire carried
-/// them: how many offered a window of 0 -- the SYN proxy's, which can take
-/// no data before the server's own connection exists -- and the scale the
-/// first of them announced; and how many offered a window -- a listening
-/// socket's, for a SYN below the proxy's threshold, which is tracked and
-/// answered by the socket itself. A count is a least: what a full receive
-/// buffer dropped is not in it.
+/// them: how many offered [`PROXY_WINDOW`] -- the SYN proxy's, which holds
+/// back what a client sends until the server's own connection exists --
+/// and the scale the first of them announced; how many offered a window of
+/// none -- the proxy's as the kernel sends it, which the firewall did not
+/// write; and how many offered a window of more -- a listening socket's,
+/// for a SYN below the proxy's threshold, which is tracked and answered by
+/// the socket itself. A count is a least: what a full receive buffer
+/// dropped is not in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct SynAcks {
     proxied: u64,
     scale: Option<u8>,
+    unwritten: u64,
     listened: u64,
 }
 
@@ -125,7 +138,11 @@ impl SynAcks {
         if answer.source != machine || !answer.is_syn_ack() {
             return;
         }
-        if answer.window != 0 {
+        if answer.window == 0 {
+            self.unwritten += 1;
+            return;
+        }
+        if answer.window != PROXY_WINDOW {
             self.listened += 1;
             return;
         }
@@ -137,16 +154,19 @@ impl SynAcks {
 }
 
 /// What a flood came to: how many of its client's connections were made,
-/// how many forged SYNs were sent, how long that took, and the SYN-ACKs
-/// that answered. Said by `flood-syns` as six words: the three numbers,
-/// the time in microseconds; the SYN proxy's SYN-ACKs and a listening
-/// socket's; and the scale of the proxy's first, or `-`.
+/// how many forged SYNs were sent, how long that took, the SYN-ACKs that
+/// answered, and what became of its client that speaks first. Said by
+/// `flood-syns` as eight words: the three numbers, the time in
+/// microseconds; the SYN proxy's SYN-ACKs, the unwritten ones and a
+/// listening socket's; the scale of the proxy's first, or `-`; and the
+/// speaking client's [`Spoken`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Flooded {
     connected: u32,
     sent: u64,
     took: Duration,
     answered: SynAcks,
+    spoken: Spoken,
 }
 
 impl std::fmt::Display for Flooded {
@@ -154,31 +174,42 @@ impl std::fmt::Display for Flooded {
         let SynAcks {
             proxied,
             scale,
+            unwritten,
             listened,
         } = self.answered;
         let scale = scale.map_or_else(|| "-".to_owned(), |scale| scale.to_string());
         write!(
             out,
-            "{} {} {} {proxied} {listened} {scale}",
+            "{} {} {} {proxied} {unwritten} {listened} {scale} {}",
             self.connected,
             self.sent,
-            self.took.as_micros()
+            self.took.as_micros(),
+            self.spoken
         )
     }
 }
 
 /// What `flood-syns` said, read back -- or why it is no count of
-/// connections, SYNs, microseconds and SYN-ACKs with a scale.
+/// connections, SYNs, microseconds and SYN-ACKs with a scale and what
+/// became of a client.
 fn flooded(printed: &str) -> Result<Flooded, String> {
     let unread = || {
         format!(
             "flood-syns said {:?}, which is no count of connections, SYNs, microseconds and \
-             SYN-ACKs with a scale",
+             SYN-ACKs with a scale and what became of a client",
             printed.trim()
         )
     };
-    let [connected, sent, micros, proxied, listened, scale] =
-        printed.split_whitespace().collect::<Vec<_>>()[..]
+    let [
+        connected,
+        sent,
+        micros,
+        proxied,
+        unwritten,
+        listened,
+        scale,
+        spoken,
+    ] = printed.split_whitespace().collect::<Vec<_>>()[..]
     else {
         return Err(unread());
     };
@@ -186,22 +217,28 @@ fn flooded(printed: &str) -> Result<Flooded, String> {
         "-" => Ok(None),
         number => number.parse().map(Some),
     };
+    let spoken = spoken.parse::<Spoken>();
     match (
         (connected.parse(), sent.parse(), micros.parse()),
-        (proxied.parse(), listened.parse(), scale),
+        (proxied.parse(), unwritten.parse(), listened.parse()),
+        (scale, spoken),
     ) {
-        ((Ok(connected), Ok(sent), Ok(micros)), (Ok(proxied), Ok(listened), Ok(scale))) => {
-            Ok(Flooded {
-                connected,
-                sent,
-                took: Duration::from_micros(micros),
-                answered: SynAcks {
-                    proxied,
-                    scale,
-                    listened,
-                },
-            })
-        }
+        (
+            (Ok(connected), Ok(sent), Ok(micros)),
+            (Ok(proxied), Ok(unwritten), Ok(listened)),
+            (Ok(scale), Ok(spoken)),
+        ) => Ok(Flooded {
+            connected,
+            sent,
+            took: Duration::from_micros(micros),
+            answered: SynAcks {
+                proxied,
+                scale,
+                unwritten,
+                listened,
+            },
+            spoken,
+        }),
         _ => Err(unread()),
     }
 }
@@ -271,22 +308,29 @@ fn answered(runner: Runner<'_>, argv: &[String]) -> Result<Option<Segment>, Stri
 }
 
 /// Whether the claim's flood held: answered by the SYN proxy -- a SYN-ACK
-/// of window 0 seen, which cannot take data before the server's connection
-/// exists, where a listening socket offers its receive window -- announcing
-/// the window scale `scale`, and every connection made, with forged SYNs
-/// sent.
+/// of [`PROXY_WINDOW`] seen, where a listening socket offers its receive
+/// window, and none of the kernel's window of none -- announcing the window
+/// scale `scale`, every connection made, with forged SYNs sent, and the
+/// client that speaks first, its handshake's last ACK lost, handed on.
 fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
     let mut wrong = Vec::new();
     let SynAcks {
         proxied,
         scale: announced,
+        unwritten,
         listened,
     } = flooded.answered;
+    if unwritten > 0 {
+        wrong.push(format!(
+            "{unwritten} SYN-ACKs of the kernel's window of none were seen: the firewall did not \
+             write the SYN proxy's answer to {PROXY_WINDOW}"
+        ));
+    }
     match (proxied, announced) {
-        (0, _) => wrong.push(
-            "no SYN-ACK of window 0 was seen: the SYN proxy did not answer under the flood"
-                .to_owned(),
-        ),
+        (0, _) => wrong.push(format!(
+            "no SYN-ACK of window {PROXY_WINDOW} was seen: the SYN proxy did not answer under the \
+             flood with the firewall's window"
+        )),
         (_, Some(announced)) if announced == scale => {}
         (_, Some(announced)) => wrong.push(format!(
             "the SYN proxy announces a window scale of {announced}, not {scale}"
@@ -304,13 +348,29 @@ fn synproxy_held(machine: SocketAddrV4, flooded: Flooded, scale: u8) -> Answer {
     if flooded.sent == 0 {
         wrong.push("no forged SYN could be sent".to_owned());
     }
+    let within = FLOOD.answered_within.as_secs();
+    match flooded.spoken {
+        Spoken::Handed(_) => {}
+        Spoken::Held(window) => wrong.push(format!(
+            "a client that speaks first, its handshake's last ACK lost, was answered by the SYN \
+             proxy with a window of {window} and not handed on to the server within {within} s \
+             of what it sent next: its first byte where the window holds one, a probe of the \
+             window where it holds none"
+        )),
+        Spoken::Unanswered(listened) => wrong.push(format!(
+            "a client that speaks first had no SYN-ACK of the SYN proxy's to any of its \
+             {SPOKEN_TRIES} SYNs: a listening socket answered {listened} of them, and nothing the \
+             rest"
+        )),
+    }
     if wrong.is_empty() {
-        // What `flood-syns` said, its six words.
+        // What `flood-syns` said, its eight words.
         return Answer::Ok(value(flooded.to_string()));
     }
     Answer::Failed(format!(
         "tcp/{} at {}: {}; {} forged SYNs were sent in {:.1} s, and {proxied} SYN-ACKs of the \
-         SYN proxy's and {listened} of a listening socket's were seen",
+         SYN proxy's, {unwritten} of its unwritten and {listened} of a listening socket's were \
+         seen",
         machine.port(),
         machine.ip(),
         wrong.join("; "),
@@ -410,10 +470,11 @@ impl Prober {
     /// Whether the machine, at `port` of its address on `network`, answers
     /// an honest SYN under no flood by a listening socket -- below the SYN
     /// proxy's threshold the SYN is tracked, and the socket answers it with
-    /// its receive window, where the proxy offers none -- announcing the
-    /// window scale `scale`, the proxy's: the proxy does not rewrite the
-    /// server's scale, so a connection it hands over would read its windows
-    /// wrong. Asked by `runner`, from port `from`.
+    /// its receive window, where the proxy offers [`PROXY_WINDOW`], or none
+    /// where the firewall did not write it -- announcing the window scale
+    /// `scale`, the proxy's: the proxy does not rewrite the server's scale,
+    /// so a connection it hands over would read its windows wrong. Asked by
+    /// `runner`, from port `from`.
     pub(super) fn window_scaled(
         &self,
         network: &str,
@@ -447,8 +508,13 @@ impl Prober {
         };
         let wrong = if !answer.is_syn_ack() {
             format!("an honest SYN was answered with {answer}, not a SYN-ACK")
-        } else if answer.window == 0 {
+        } else if answer.window == PROXY_WINDOW {
             "the SYN proxy answered a SYN under no flood: the port has no threshold".to_owned()
+        } else if answer.window == 0 {
+            format!(
+                "the SYN proxy answered a SYN under no flood, and with the kernel's window of \
+                 none, not the firewall's {PROXY_WINDOW}: the port has no threshold"
+            )
         } else {
             match answer.scale {
                 Some(announced) if announced == scale => {
@@ -848,11 +914,15 @@ fn first_for(
 /// `flood-syns <own> <address> <port>`: forged SYNs sent to the address and
 /// port on the socket `sending` gives -- [`raw_sender`]'s -- for as long as
 /// `flood` says, while the kernel's own client connects there as it says,
-/// and what the machine answers seen on the one `receiving` gives --
-/// [`packet_receiver`]'s, opened before the first SYN is sent. Said as how
-/// many connections were made, how many SYNs were sent, in how many
-/// microseconds, how many SYN-ACKs of the SYN proxy's and of a listening
-/// socket's were seen, and the scale of the proxy's first ([`Flooded`]).
+/// and a client that speaks first, its handshake's last ACK lost, from the
+/// own address at a port of the prober's ([`spoke`]); what the machine
+/// answers seen on two sockets `receiving` gives -- [`packet_receiver`]'s,
+/// opened before the first SYN is sent: one counts the SYN-ACKs, one is the
+/// speaking client's. Said as how many connections were made, how many SYNs
+/// were sent, in how many microseconds, how many SYN-ACKs of the SYN
+/// proxy's, of its unwritten and of a listening socket's were seen, the
+/// scale of the proxy's first, and what became of the speaking client
+/// ([`Flooded`]).
 #[expect(
     clippy::print_stderr,
     clippy::print_stdout,
@@ -862,7 +932,7 @@ pub(crate) fn flood_syns(
     arguments: &[String],
     (sending, receiving): (
         impl FnOnce() -> Result<OwnedFd, std::io::Error>,
-        impl FnOnce() -> Result<OwnedFd, std::io::Error>,
+        impl Fn() -> Result<OwnedFd, std::io::Error>,
     ),
     flood: &Flood,
 ) -> ExitCode {
@@ -875,9 +945,12 @@ pub(crate) fn flood_syns(
         return ExitCode::FAILURE;
     };
     let came = sending().and_then(|sender| {
-        let receiver = receiving()?;
+        let (receiver, speaking) = (receiving()?, receiving()?);
+        let own = SocketAddrV4::new(own, source_port(SystemTime::now()));
+        let filter = Filter::new(&speaking_filter(own)).map_err(std::io::Error::other)?;
+        socket_filter::attach_and_lock(&speaking, &filter)?;
         flooded_from(
-            (sender, receiver),
+            (sender, receiver, speaking),
             (own, machine),
             atomos_syscall_process::random::Source,
             flood,
@@ -897,21 +970,35 @@ pub(crate) fn flood_syns(
 
 /// Forged SYNs sent to `machine` on `sender` for as long as `flood` says,
 /// each drawn from `randomness`, while the kernel's own client connects
-/// there as it says, beside it -- and what the machine answers counted from
-/// `receiver` meanwhile, on a thread of its own, until `flood` says after
-/// the flood: read as it comes, as a receive buffer left to fill drops
-/// what comes after.
+/// there as it says, beside it, and a fifth into the flood a client that
+/// speaks first from `own`, on `sender` too and seeing on `speaking`
+/// ([`spoke`]) -- and what the machine answers counted from `receiver`
+/// meanwhile, on a thread of its own, until `flood` says after the flood:
+/// read as it comes, as a receive buffer left to fill drops what comes
+/// after.
 fn flooded_from(
-    (sender, receiver): (OwnedFd, OwnedFd),
-    (own, machine): (Ipv4Addr, SocketAddrV4),
+    (sender, receiver, speaking): (OwnedFd, OwnedFd, OwnedFd),
+    (own, machine): (SocketAddrV4, SocketAddrV4),
     mut randomness: impl Read + Send,
     flood: &Flood,
 ) -> Result<Flooded, std::io::Error> {
     let until = Instant::now() + flood.lasting + flood.answered_within;
+    let sender = &sender;
     std::thread::scope(|scope| {
         let pace = (flood.lasting, flood.rate);
         let hearing = scope.spawn(move || syn_acks(&receiver, machine, until));
-        let flooding = scope.spawn(move || forged(&sender, (own, machine), &mut randomness, pace));
+        let flooding =
+            scope.spawn(move || forged(sender, (*own.ip(), machine), &mut randomness, pace));
+        let speaker = scope.spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the flood's pace: the speaking client begins a fifth into the flood, \
+                          once the port's threshold is long passed, the time itself what is \
+                          measured"
+            )]
+            std::thread::sleep(flood.lasting / 5);
+            spoke((sender, &speaking), (own, machine), flood.answered_within)
+        });
         let connected = connected(machine, flood);
         let (sent, took) = flooding
             .join()
@@ -919,11 +1006,15 @@ fn flooded_from(
         let answered = hearing
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        let spoken = speaker
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
         Ok(Flooded {
             connected,
             sent,
             took,
             answered,
+            spoken,
         })
     })
 }
@@ -984,7 +1075,7 @@ fn forged(
 }
 
 /// Whether `packet` was sent on `socket` to `to`.
-fn sent_once(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> bool {
+pub(super) fn sent_once(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> bool {
     sent(socket, packet, to).is_ok()
 }
 
@@ -1042,13 +1133,13 @@ mod tests {
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
     use atomos_testkit::timeout::Timeout;
 
-    use super::super::tests::standing;
+    use super::super::tests::{answer, datagrams, standing};
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
     use super::{
-        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, SynAcks, connected, endpoint,
-        first_for, flood_syns, flooded, flooded_from, forged, forgery, packet_receiver, raw_sender,
-        seen, send_syn, sent_once, source_port, synproxy_held, watch_segments, watching,
-        window_scale,
+        AFAR, ANSWERED_WITHIN, BOGON, FLOOD, Flood, Flooded, PROXY_WINDOW, Spoken, SynAcks,
+        connected, endpoint, first_for, flood_syns, flooded, flooded_from, forged, forgery,
+        packet_receiver, raw_sender, seen, send_syn, sent_once, source_port, synproxy_held,
+        watch_segments, watching, window_scale,
     };
     use crate::answer::{Answer, value};
 
@@ -1061,26 +1152,6 @@ mod tests {
 
     fn exit(code: ExitCode) -> String {
         format!("{code:?}")
-    }
-
-    /// A socket of the loopback's, as a test's stand-in for a raw one: what
-    /// it sends goes to a port, and what it receives is the datagram alone,
-    /// as a packet socket's is the packet.
-    fn datagrams() -> (UdpSocket, SocketAddrV4) {
-        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket of the loopback");
-        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
-            panic!("an IPv4 address");
-        };
-        (socket, at)
-    }
-
-    /// An answer of `flags` and `window` from `from` to `to`, as the kernel
-    /// hands it a packet socket.
-    fn answer(from: SocketAddrV4, to: SocketAddrV4, flags: u8, window: u16) -> Vec<u8> {
-        let mut packet = segment::syn(from, to, 7).to_vec();
-        packet[33] = flags;
-        packet[34..36].copy_from_slice(&window.to_be_bytes());
-        packet
     }
 
     /// `packet`, an [`answer`], with the window scale its options announce
@@ -1177,33 +1248,52 @@ mod tests {
             answered: SynAcks {
                 proxied: 812,
                 scale: Some(7),
+                unwritten: 2,
                 listened: 340,
             },
+            spoken: Spoken::Handed(Duration::from_micros(1_250)),
         };
-        assert_eq!(flooded("10 81234 5003117 812 340 7\n"), Ok(read_back));
-        assert_eq!(read_back.to_string(), "10 81234 5003117 812 340 7");
-        let unscaled = Flooded {
-            connected: 9,
-            sent: 12,
-            took: Duration::new(0, 7_000),
-            answered: SynAcks::default(),
-        };
-        assert_eq!(unscaled.to_string(), "9 12 7 0 0 -");
-        assert_eq!(flooded("9 12 7 0 0 -"), Ok(unscaled));
+        assert_eq!(
+            flooded("10 81234 5003117 812 2 340 7 1250\n"),
+            Ok(read_back)
+        );
+        assert_eq!(read_back.to_string(), "10 81234 5003117 812 2 340 7 1250");
+        // What became of the speaking client, each way.
+        for (spoken, said) in [
+            (Spoken::Held(0), "9 12 7 0 0 0 - held:0"),
+            (Spoken::Unanswered(2), "9 12 7 0 0 0 - unanswered:2"),
+        ] {
+            let unscaled = Flooded {
+                connected: 9,
+                sent: 12,
+                took: Duration::new(0, 7_000),
+                answered: SynAcks::default(),
+                spoken,
+            };
+            assert_eq!(unscaled.to_string(), said);
+            assert_eq!(flooded(said), Ok(unscaled));
+        }
         for unreadable in [
             "",
             "10 81234 5003117",
-            "ten 81234 5003117 812 340 7",
-            "10 81234 5003117 812 340 7 1",
-            "10 81234 5003117 812 340 seven",
-            "10 81234 5003117 many 340 7",
-            "10 81234 5003117 812 340 256",
+            "10 81234 5003117 812 340 7",
+            "ten 81234 5003117 812 2 340 7 1250",
+            "10 81234 5003117 812 2 340 7 1250 1",
+            "10 81234 5003117 812 2 340 seven 1250",
+            "10 81234 5003117 many 2 340 7 1250",
+            "10 81234 5003117 812 two 340 7 1250",
+            "10 81234 5003117 812 2 340 256 1250",
+            "10 81234 5003117 812 2 340 7 lost",
+            "10 81234 5003117 812 2 340 7 -",
+            "10 81234 5003117 812 2 340 7 held",
+            "10 81234 5003117 812 2 340 7 held:none",
+            "10 81234 5003117 812 2 340 7 unanswered:",
         ] {
             assert_eq!(
                 flooded(unreadable),
                 Err(format!(
                     "flood-syns said {unreadable:?}, which is no count of connections, SYNs, \
-                     microseconds and SYN-ACKs with a scale"
+                     microseconds and SYN-ACKs with a scale and what became of a client"
                 ))
             );
         }
@@ -1217,6 +1307,8 @@ mod tests {
             Ok(Some(Segment {
                 source: from,
                 destination: to,
+                sequence: 7,
+                acknowledgment: 0,
                 flags: SYN | ACK,
                 window: 0,
                 scale: Some(segment::SCALE),
@@ -1284,8 +1376,20 @@ mod tests {
         }
     }
 
+    /// The window the prober tells the SYN proxy by is the one the
+    /// firewall gives the proxy's answer: one place says it, the other
+    /// reads it.
+    ///
+    /// Verifies: REQ-FIREWALL-215. Technique: equivalence. Oracle:
+    /// specification (`atomos_config::filtering::PROXIED_WINDOW`).
     #[test]
-    fn a_syn_ack_from_the_machine_is_counted_as_the_proxy_s_or_a_listening_socket_s() {
+    fn the_proxy_s_window_is_the_one_the_firewall_writes() {
+        assert_eq!(PROXY_WINDOW, atomos_config::filtering::PROXIED_WINDOW);
+    }
+
+    #[test]
+    fn a_syn_ack_from_the_machine_is_counted_as_the_proxy_s_its_unwritten_or_a_listening_socket_s()
+    {
         let machine = SocketAddrV4::new(MACHINE, 443);
         let forged = SocketAddrV4::new(Ipv4Addr::new(45, 1, 2, 3), 0x3039);
         let read = |packet: Vec<u8>| segment::read(&packet).expect("a segment");
@@ -1293,10 +1397,14 @@ mod tests {
         for packet in [
             // The proxy's first, whose scale is kept, and another, whose
             // is not.
-            scaled(answer(machine, forged, SYN | ACK, 0), Some(7)),
-            scaled(answer(machine, forged, SYN | ACK, 0), Some(9)),
+            scaled(answer(machine, forged, SYN | ACK, PROXY_WINDOW), Some(7)),
+            scaled(answer(machine, forged, SYN | ACK, PROXY_WINDOW), Some(9)),
             // A listening socket's.
             answer(machine, forged, SYN | ACK, 64_240),
+            // The proxy's as the kernel sends it, of no window, where the
+            // firewall did not write it: counted apart, and no scale of it
+            // kept.
+            scaled(answer(machine, forged, SYN | ACK, 0), Some(9)),
             // A reset, and what the prober sent itself, is no SYN-ACK of
             // the machine's.
             answer(machine, forged, RST | ACK, 0),
@@ -1310,6 +1418,7 @@ mod tests {
             SynAcks {
                 proxied: 2,
                 scale: Some(7),
+                unwritten: 1,
                 listened: 1,
             }
         );
@@ -1317,7 +1426,10 @@ mod tests {
         let mut unscaled = SynAcks::default();
         for scale in [None, Some(7)] {
             unscaled.count(
-                &read(scaled(answer(machine, forged, SYN | ACK, 0), scale)),
+                &read(scaled(
+                    answer(machine, forged, SYN | ACK, PROXY_WINDOW),
+                    scale,
+                )),
                 machine,
             );
         }
@@ -1326,6 +1438,7 @@ mod tests {
             SynAcks {
                 proxied: 2,
                 scale: None,
+                unwritten: 0,
                 listened: 0,
             }
         );
@@ -1334,58 +1447,102 @@ mod tests {
     #[test]
     fn a_syn_proxy_answers_the_flood_with_its_scale_and_lets_every_client_in_through_it() {
         let machine = SocketAddrV4::new(MACHINE, 443);
-        let flood = |connected, sent, (proxied, scale, listened)| Flooded {
+        let handed = Spoken::Handed(Duration::from_micros(1_250));
+        let flood = |connected, sent, (proxied, scale, unwritten, listened), spoken| Flooded {
             connected,
             sent,
             took: Duration::new(5, 12_000_000),
             answered: SynAcks {
                 proxied,
                 scale,
+                unwritten,
                 listened,
             },
+            spoken,
         };
         assert_eq!(
-            synproxy_held(machine, flood(10, 81_234, (812, Some(7), 340)), 7),
-            Answer::Ok(value("10 81234 5012000 812 340 7"))
+            synproxy_held(
+                machine,
+                flood(10, 81_234, (812, Some(7), 0, 340), handed),
+                7
+            ),
+            Answer::Ok(value("10 81234 5012000 812 0 340 7 1250"))
         );
-        // No SYN-ACK of the proxy's, a client kept out, and nothing sent:
-        // each said, and how many were sent in how long, and what answered.
+        // No SYN-ACK of the proxy's, a client kept out, nothing sent, and
+        // the speaking client unanswered: each said, and how many were sent
+        // in how long, and what answered.
         assert_eq!(
-            synproxy_held(machine, flood(7, 0, (0, None, 0)), 7),
+            synproxy_held(
+                machine,
+                flood(7, 0, (0, None, 0, 0), Spoken::Unanswered(0)),
+                7
+            ),
             Answer::Failed(
-                "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
-                 answer under the flood; 7 of 10 connections were made during the flood; no \
-                 forged SYN could be sent; 0 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of \
-                 the SYN proxy's and 0 of a listening socket's were seen"
+                "tcp/443 at 198.18.0.10: no SYN-ACK of window 1 was seen: the SYN proxy did not \
+                 answer under the flood with the firewall's window; 7 of 10 connections were \
+                 made during the flood; no forged SYN could be sent; a client that speaks first \
+                 had no SYN-ACK of the SYN proxy's to any of its 3 SYNs: a listening socket \
+                 answered 0 of them, and nothing the rest; 0 forged SYNs were sent in 5.0 s, and \
+                 0 SYN-ACKs of the SYN proxy's, 0 of its unwritten and 0 of a listening socket's \
+                 were seen"
                     .to_owned()
             )
         );
         // A listening socket's alone, as where the port has no proxy.
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (0, None, 340)), 7),
+            synproxy_held(machine, flood(10, 12, (0, None, 0, 340), handed), 7),
             Answer::Failed(
-                "tcp/443 at 198.18.0.10: no SYN-ACK of window 0 was seen: the SYN proxy did not \
-                 answer under the flood; 12 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of \
-                 the SYN proxy's and 340 of a listening socket's were seen"
+                "tcp/443 at 198.18.0.10: no SYN-ACK of window 1 was seen: the SYN proxy did not \
+                 answer under the flood with the firewall's window; 12 forged SYNs were sent in \
+                 5.0 s, and 0 SYN-ACKs of the SYN proxy's, 0 of its unwritten and 340 of a \
+                 listening socket's were seen"
+                    .to_owned()
+            )
+        );
+        // The proxy's answers left as the kernel sends them, of no window:
+        // counted and said, and the client that speaks first, which can
+        // only probe such a window, held.
+        assert_eq!(
+            synproxy_held(machine, flood(10, 12, (0, None, 812, 340), Spoken::Held(0)), 7),
+            Answer::Failed(
+                "tcp/443 at 198.18.0.10: 812 SYN-ACKs of the kernel's window of none were seen: \
+                 the firewall did not write the SYN proxy's answer to 1; no SYN-ACK of window 1 \
+                 was seen: the SYN proxy did not answer under the flood with the firewall's \
+                 window; a client that speaks first, its handshake's last ACK lost, was answered \
+                 by the SYN proxy with a window of 0 and not handed on to the server within 3 s \
+                 of what it sent next: its first byte where the window holds one, a probe of the \
+                 window where it holds none; 12 forged SYNs were sent in 5.0 s, and 0 SYN-ACKs of the SYN \
+                 proxy's, 812 of its unwritten and 340 of a listening socket's were seen"
+                    .to_owned()
+            )
+        );
+        // Some written and some not: those not are said all the same.
+        assert_eq!(
+            synproxy_held(machine, flood(10, 12, (3, Some(7), 1, 0), handed), 7),
+            Answer::Failed(
+                "tcp/443 at 198.18.0.10: 1 SYN-ACKs of the kernel's window of none were seen: \
+                 the firewall did not write the SYN proxy's answer to 1; 12 forged SYNs were sent \
+                 in 5.0 s, and 3 SYN-ACKs of the SYN proxy's, 1 of its unwritten and 0 of a \
+                 listening socket's were seen"
                     .to_owned()
             )
         );
         // The proxy's scale another, or none.
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (3, Some(9), 340)), 7),
+            synproxy_held(machine, flood(10, 12, (3, Some(9), 0, 340), handed), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces a window scale of 9, not 7; 12 \
-                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's and 340 of a \
-                 listening socket's were seen"
+                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's, 0 of its \
+                 unwritten and 340 of a listening socket's were seen"
                     .to_owned()
             )
         );
         assert_eq!(
-            synproxy_held(machine, flood(10, 12, (3, None, 0)), 7),
+            synproxy_held(machine, flood(10, 12, (3, None, 0, 0), handed), 7),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces no window scale, not 7; 12 \
-                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's and 0 of a \
-                 listening socket's were seen"
+                 forged SYNs were sent in 5.0 s, and 3 SYN-ACKs of the SYN proxy's, 0 of its \
+                 unwritten and 0 of a listening socket's were seen"
                     .to_owned()
             )
         );
@@ -1394,10 +1551,10 @@ mod tests {
     #[test]
     fn a_syn_proxy_is_asked_with_a_flood_alone_from_the_network_s_namespace() {
         let prober = prober(SERVING);
-        let ran = Ran::new(|_: &str| Ok("10 81234 5003117 812 340 7\n".to_owned()));
+        let ran = Ran::new(|_: &str| Ok("10 81234 5003117 812 0 340 7 1250\n".to_owned()));
         assert_eq!(
             prober.synproxied("uplink", "tcp/443", "7", &|argv: &[&str]| ran.run(argv)),
-            Answer::Ok(value("10 81234 5003117 812 340 7"))
+            Answer::Ok(value("10 81234 5003117 812 0 340 7 1250"))
         );
         let program = super::itself().expect("the test's own program");
         assert_eq!(
@@ -1411,8 +1568,8 @@ mod tests {
             prober.synproxied("uplink", "tcp/443", "9", &|argv: &[&str]| ran.run(argv)),
             Answer::Failed(
                 "tcp/443 at 198.18.0.10: the SYN proxy announces a window scale of 7, not 9; \
-                 81234 forged SYNs were sent in 5.0 s, and 812 SYN-ACKs of the SYN proxy's and \
-                 340 of a listening socket's were seen"
+                 81234 forged SYNs were sent in 5.0 s, and 812 SYN-ACKs of the SYN proxy's, 0 of \
+                 its unwritten and 340 of a listening socket's were seen"
                     .to_owned()
             )
         );
@@ -1425,7 +1582,7 @@ mod tests {
             (
                 Ok("10 81234 5003117\n".to_owned()),
                 "flood-syns said \"10 81234 5003117\", which is no count of connections, SYNs, \
-                 microseconds and SYN-ACKs with a scale",
+                 microseconds and SYN-ACKs with a scale and what became of a client",
             ),
         ] {
             let failing = Ran::new(move |_: &str| said.clone());
@@ -1504,9 +1661,16 @@ mod tests {
                 ),
             ),
             (
-                Ok(scaled_watched(SYN | ACK, 0, Some(7))),
+                Ok(scaled_watched(SYN | ACK, PROXY_WINDOW, Some(7))),
                 format!(
                     "{at}: the SYN proxy answered a SYN under no flood: the port has no threshold"
+                ),
+            ),
+            (
+                Ok(scaled_watched(SYN | ACK, 0, Some(7))),
+                format!(
+                    "{at}: the SYN proxy answered a SYN under no flood, and with the kernel's \
+                     window of none, not the firewall's 1: the port has no threshold"
                 ),
             ),
             (
@@ -2096,6 +2260,8 @@ mod tests {
             Ok(Segment {
                 source: SocketAddrV4::new(Ipv4Addr::new(45, 1, 2, 3), 0x3039),
                 destination: at,
+                sequence: 1,
+                acknowledgment: 0,
                 flags: SYN,
                 window: segment::WINDOW,
                 scale: Some(segment::SCALE),
@@ -2132,9 +2298,9 @@ mod tests {
     }
 
     #[test]
-    fn what_answers_a_flood_is_counted_beside_it_and_a_failure_of_either_ends_it() {
+    fn what_answers_a_flood_is_counted_beside_it_and_a_failure_of_any_of_its_sockets_ends_it() {
         let (listener, machine_datagrams, listening) = machine();
-        let (randomness, own, quick) = (drawn(), OWN, QUICK);
+        let (randomness, own, quick) = (drawn(), SocketAddrV4::new(OWN, 3000), QUICK);
         let (sender, _) = datagrams();
         // What answers is counted from a socket of its own: what had come
         // for it is there to read once the flood is over.
@@ -2143,14 +2309,24 @@ mod tests {
         let forged_source = SocketAddrV4::new(Ipv4Addr::new(45, 1, 2, 3), 0x3039);
         // What is no TCP segment is passed over.
         for packet in [
-            scaled(answer(listening, forged_source, SYN | ACK, 0), Some(7)),
+            scaled(
+                answer(listening, forged_source, SYN | ACK, PROXY_WINDOW),
+                Some(7),
+            ),
             b"no packet".to_vec(),
             answer(listening, forged_source, SYN | ACK, 64_240),
         ] {
             answering.send_to(&packet, heard_at).expect("sent");
         }
+        // The speaking client sees on a socket of its own, where nothing
+        // answers it within the quick flood's bound of none.
+        let (speaking, _) = datagrams();
         let flooded = flooded_from(
-            (OwnedFd::from(sender), OwnedFd::from(hearer)),
+            (
+                OwnedFd::from(sender),
+                OwnedFd::from(hearer),
+                OwnedFd::from(speaking),
+            ),
             (own, listening),
             randomness.as_slice(),
             &quick,
@@ -2163,14 +2339,21 @@ mod tests {
             SynAcks {
                 proxied: 1,
                 scale: Some(7),
+                unwritten: 0,
                 listened: 1,
             }
         );
+        assert_eq!(flooded.spoken, Spoken::Unanswered(0));
         // Randomness that runs out ends it too, after its client's tries.
         let (another, _) = datagrams();
         let (unheard, _) = datagrams();
+        let (unspoken, _) = datagrams();
         let short = flooded_from(
-            (OwnedFd::from(another), OwnedFd::from(unheard)),
+            (
+                OwnedFd::from(another),
+                OwnedFd::from(unheard),
+                OwnedFd::from(unspoken),
+            ),
             (own, listening),
             [0_u8; 3].as_slice(),
             &quick,
@@ -2188,14 +2371,39 @@ mod tests {
         refused.connect(refusing_at).expect("connected");
         refused.send(b"refused").expect("sent");
         let (yet_another, _) = datagrams();
+        let (silent, _) = datagrams();
         let failed = flooded_from(
-            (OwnedFd::from(yet_another), OwnedFd::from(refused)),
+            (
+                OwnedFd::from(yet_another),
+                OwnedFd::from(refused),
+                OwnedFd::from(silent),
+            ),
             (own, listening),
             randomness.as_slice(),
             &quick,
         );
         assert_eq!(
             failed.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
+        // And so does one the speaking client sees on, the others whole.
+        let (unspeaking, _) = datagrams();
+        unspeaking.connect(refusing_at).expect("connected");
+        unspeaking.send(b"refused").expect("sent");
+        let (flooding, _) = datagrams();
+        let (hearing, _) = datagrams();
+        let unspoken = flooded_from(
+            (
+                OwnedFd::from(flooding),
+                OwnedFd::from(hearing),
+                OwnedFd::from(unspeaking),
+            ),
+            (own, listening),
+            randomness.as_slice(),
+            &quick,
+        );
+        assert_eq!(
+            unspoken.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::ConnectionRefused)
         );
         drop((listener, machine_datagrams, refusing, third));
