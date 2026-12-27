@@ -2,11 +2,11 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab` and `generate`, which `cargo xtask` hands to this program, built in the product's own debug
+//! `pdf-lab`, `icons` and `generate`, which `cargo xtask` hands to this program, built in the product's own debug
 //! profile beside the crates it links, so that the CI's driver links none
 //! of them.
 //!
-//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eight tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -15,7 +15,8 @@
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
 //! newest releases (roadmap M22.74); the PDF engine's corpus, surveyed
 //! from its pinned sources and fetched by its digests (decision 0254
-//! section 8, roadmap M22.193); and every file of the repository
+//! section 8, roadmap M22.193); the icon theme the icon pack is drawn
+//! from, taken in from its release (decision 0393); and every file of the repository
 //! generated from the tree, written again or compared with what its
 //! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
@@ -31,6 +32,7 @@
 
 mod desktop;
 mod generated;
+mod icons;
 mod manual;
 mod oracles;
 mod pdf_lab;
@@ -99,6 +101,13 @@ enum Task {
         #[command(subcommand)]
         what: PdfLabTask,
     },
+    /// The icon theme the icon pack is drawn from, taken into
+    /// `crates/atomos-icon-pack/theme` (decision 0393).
+    Icons {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: IconsTask,
+    },
     /// Every file of the repository generated from the tree, as
     /// `ci/generated.tsv` names it, written again where it differs from
     /// what its generator writes.
@@ -108,8 +117,8 @@ enum Task {
         #[arg(long)]
         check: bool,
         /// The generators to run, by their names: `requirements`,
-        /// `vocabulary`, `wayland`, `every-construct`, `s3`. Every one where
-        /// none is named.
+        /// `vocabulary`, `wayland`, `every-construct`, `s3`, `icons`. Every
+        /// one where none is named.
         names: Vec<String>,
         /// A generator `cargo xtask generate` runs itself, whose rows of
         /// the registry are its own: named by the driver as it hands over.
@@ -126,6 +135,36 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+impl IconsTask {
+    /// The task, in the workspace at `root`.
+    fn run(
+        &self,
+        root: &Path,
+        download: oracles::Download<'_>,
+        output: &Output,
+    ) -> Result<(), Error> {
+        let Self::Update { version, sha256 } = self;
+        Ok(icons::update(root, (version, sha256), download, output)?)
+    }
+}
+
+/// What can be done with the icon theme, besides drawing the pack from it
+/// again (`cargo xtask generate icons`).
+#[derive(Debug, Subcommand)]
+enum IconsTask {
+    /// Take the release `version` of the Adwaita icon theme into the
+    /// tree: its tarball fetched from download.gnome.org and held to the
+    /// SHA-256 GNOME publishes beside it, its icons and its licence written
+    /// as the tarball holds them, its links and every file's SHA-256
+    /// recorded; then `cargo xtask generate icons` draws the pack from it.
+    Update {
+        /// The release, as GNOME numbers it: `48.1`.
+        version: String,
+        /// Its tarball's SHA-256, as the release's `.sha256sum` says it.
+        sha256: String,
+    },
 }
 
 /// What can be done with the PDF engine's corpus.
@@ -264,6 +303,9 @@ enum Error {
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
+    /// The icon theme's.
+    #[error(transparent)]
+    Icons(#[from] icons::Error),
 }
 
 /// What can be done with the manual.
@@ -481,6 +523,7 @@ fn run(
             pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
                 .map_err(Error::from)
         }
+        Task::Icons { what } => what.run(&plain(&source.join("..")), download, output),
         Task::Generate {
             check,
             names,
@@ -565,9 +608,10 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
+        Error, IconsTask, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run,
+        target_of,
     };
-    use crate::{desktop, manual, oracles, site, wayland};
+    use crate::{desktop, icons, manual, oracles, site, wayland};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
@@ -919,6 +963,39 @@ mod tests {
             ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
+    }
+
+    #[test]
+    fn the_icon_theme_is_taken_into_the_workspace_above_the_manual() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let source = workspace.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let task = Task::Icons {
+            what: IconsTask::Update {
+                version: "48.1".to_owned(),
+                sha256: "0".repeat(64),
+            },
+        };
+        let refused = run(
+            &task,
+            (source.as_path(), target.path()),
+            &Output::new(false),
+            (
+                &oracles::tests::registry(false),
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
+        )
+        .expect_err("nothing is served");
+        assert!(
+            matches!(
+                &refused,
+                Error::Icons(icons::Error::Unfetched { url, .. })
+                    if url == "https://download.gnome.org/sources/adwaita-icon-theme/48/adwaita-icon-theme-48.1.tar.xz"
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     #[test]

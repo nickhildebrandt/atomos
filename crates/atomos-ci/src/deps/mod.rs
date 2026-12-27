@@ -502,16 +502,23 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .map(|(name, metadata)| (*name, metadata))
         .collect();
     let held = licences::held(&workspaces, &policy, &attributed);
-    let desktop = licences::desktop_members(&workspaces);
+    let desktop = licences::members_under(&workspaces, &[licences::DESKTOP, licences::THEMED]);
+    let themed = licences::members_under(&workspaces, &[licences::THEMED]);
     // Each licence a member or a program is under has its text in
-    // LICENSES/: the ports' GPL-3.0-or-later, and each a program is
-    // conveyed under.
+    // LICENSES/: the ports' GPL-3.0-or-later, the Adwaita theme's
+    // LGPL-3.0-only, and each a program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     if !desktop.is_empty() {
         texts
             .entry(licences::DESKTOP)
             .or_default()
             .extend(desktop.iter().map(String::as_str));
+    }
+    if !themed.is_empty() {
+        texts
+            .entry(licences::ADWAITA)
+            .or_default()
+            .extend(themed.iter().map(String::as_str));
     }
     for computed in held.linking.iter().filter(|computed| computed.is_changed()) {
         texts

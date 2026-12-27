@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the PDF engine's corpus surveyed and fetched: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, and the icon pack written from the icon theme it takes in: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -32,7 +32,8 @@ atomos-archive = { workspace = true }
 # publishes it, a page's PNG's pixels and a screen's reference picture,
 # decoded by the one bounded decoder (roadmap M4.80).
 atomos-archive-decoder = { workspace = true }
-# A Wayland release's tarball, its XML read out of it (roadmap M22.74).
+# A Wayland release's tarball, its XML read out of it (roadmap M22.74), and
+# the Adwaita icon theme's, its icons taken out of it (decision 0393).
 atomos-archive-read = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
@@ -58,6 +59,9 @@ atomos-error = { workspace = true }
 # The desktop's message catalogues, read and written as MO files, and
 # merged into each app's desktop entry, as msgfmt would (decision 0105).
 atomos-gettext = { workspace = true }
+# The icon pack, written from the icon theme and the applications' icons
+# (decision 0393).
+atomos-icon-pack = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
@@ -90,6 +94,8 @@ atomos-syscall-process = { workspace = true }
 # The Wayland protocols' code generated from their pinned XML, and the pins
 # read and written (roadmap M22.74).
 atomos-wayland-scanner = { workspace = true }
+# A symbolic icon's SVG read by the one XML reader (decision 0393).
+atomos-xml = { workspace = true }
 # A page's front matter and the terminology, YAML as every file of the
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
@@ -112,6 +118,9 @@ image-webp = { workspace = true }
 # expiry counted in, as the one time home of atomos reckons them (decision
 # 0107).
 jiff = { workspace = true }
+# A symbolic icon's path data and shapes made the outlines the pack holds,
+# its arcs cubic curves (decision 0393).
+kurbo = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.
@@ -124,6 +133,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A release of the icon theme as GNOME publishes it, an xz-compressed
+# tarball, written by the tests.
+atomos-archive-encoder = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }

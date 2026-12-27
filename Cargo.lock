@@ -215,9 +215,12 @@ dependencies = [
 name = "atomos-archive-encoder"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-testkit",
  "bzip2",
  "flate2",
  "liblzma",
+ "proptest",
  "zstd",
 ]
 
@@ -1890,6 +1893,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-icon-pack"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
@@ -2176,6 +2190,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-cli",
  "atomos-config",
@@ -2184,6 +2199,7 @@ dependencies = [
  "atomos-engine",
  "atomos-error",
  "atomos-gettext",
+ "atomos-icon-pack",
  "atomos-jinja",
  "atomos-modulekit",
  "atomos-modules",
@@ -2198,6 +2214,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-wayland-scanner",
+ "atomos-xml",
  "atomos-yaml",
  "brotli",
  "clap",
@@ -2206,6 +2223,7 @@ dependencies = [
  "html5ever",
  "image-webp",
  "jiff",
+ "kurbo",
  "mdbook-driver",
  "mdbook-markdown",
  "mdbook-preprocessor",
