@@ -15,9 +15,6 @@ pub struct Window {
     /// The top bar's clock.
     #[template_child]
     pub(super) clock: TemplateChild<gtk::Label>,
-    /// The top bar's accessibility menu.
-    #[template_child]
-    pub(super) accessibility: TemplateChild<gtk::MenuButton>,
     /// The top bar's power menu.
     #[template_child]
     pub(super) power: TemplateChild<gtk::MenuButton>,

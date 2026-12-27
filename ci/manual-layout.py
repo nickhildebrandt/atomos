@@ -15,26 +15,21 @@ nothing of mdBook's own:
   takes the whole column where it does not, and nothing overlaps an arrow
   with the search open, at five widths of a window, with the sidebar shut
   and open;
-- the colours: in each of mdBook's five themes, a link of the text and the
-  sidebar's entry for the open page are at 4.5:1 or more on what they are
-  read on, as the browser computes them -- which fails when a variable the
-  theme corrects stops applying;
-- the diagrams: on every page that shows one, in each theme, every label
-  of a drawing is at 4.5:1 or more on what it is set on -- its node's
-  fill, over each cluster's tint it lies within, over the page -- every
-  line, arrow and outline at 3:1 or more on what is around it (WCAG 2.2,
-  1.4.11), every label of a node within its box, and each drawing shown no
-  wider than Graphviz drew it;
-- the colours of a reader who prefers dark and runs no scripts, mdBook's
-  sixth set: the links of the pages, scripts off, the browser told the
-  reader prefers dark;
-- and that each was measured at all: a link in every theme, a label of a
-  diagram, the arrows where mdBook shows them, a result of the search.
+- the diagrams: on every page that shows one, in each of mdBook's five
+  themes and in its sixth set of colours, a reader's who prefers dark and
+  runs no scripts, every label of a node within its box, and each drawing
+  shown no wider than Graphviz drew it;
+- and that each was measured at all: a label of a diagram, the arrows
+  where mdBook shows them, a result of the search.
+
+No colour is measured against what it is read on: nothing for blind, deaf
+or otherwise disabled people is tested (the owner, 2026-12-26,
+D-20261226-1638).
 
 Before it answers it asks itself its breakers (BREAKERS): views of the
 built manual broken on purpose -- the search gone, its results hidden, a
-label set on a cluster's tint it fails on, a page reading a file beside
-it -- and each must be caught, or the check fails and answers nothing.
+label running past its box, a page reading a file beside it -- and each
+must be caught, or the check fails and answers nothing.
 A check that cannot fail holds nothing (CONTRIBUTING §10).
 
 --screenshots writes a chapter at 1440 and 390 pixels in each theme, for a
@@ -74,11 +69,6 @@ NO_SCRIPT = "the dark without scripts"
 
 # The room the text leaves the arrows on each side, from atomos.css.
 ROOM = 120
-
-TEXT = 4.5
-
-# A line, an arrow, an outline: a graphical object (WCAG 2.2, 1.4.11).
-LINE = 3
 
 # How long the browser has to answer one message, and the search to show
 # its results: a build machine under nice 19 is slow, never this slow.
@@ -232,40 +222,8 @@ class Browser:
         shutil.rmtree(self.profile, ignore_errors=True)
 
 
-# The script each check runs in the page: WCAG's ratio of two computed
-# colours, the colour a node's label is set on, and the geometry.
+# The script each check runs in the page: the geometry.
 HELPERS = r"""
-const rgb = (text) => {
-  const found = text.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
-  if (found) return [+found[1], +found[2], +found[3], found[4] === undefined ? 1 : +found[4]];
-  const srgb = text.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?/);
-  if (srgb) return [srgb[1] * 255, srgb[2] * 255, srgb[3] * 255, srgb[4] === undefined ? 1 : +srgb[4]];
-  return null;
-};
-const luminance = (c) => {
-  const [r, g, b] = c.slice(0, 3).map((v) => {
-    v /= 255;
-    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const ratio = (a, b) => {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-};
-const over = (top, under) => top[3] >= 1 ? top :
-  [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat([1]);
-const background = (element) => {
-  const stack = [];
-  for (let at = element; at; at = at.parentElement) {
-    const c = rgb(getComputedStyle(at).backgroundColor);
-    if (c && c[3] > 0) stack.push(c);
-    if (c && c[3] >= 1) break;
-  }
-  let colour = [255, 255, 255, 1];
-  for (const c of stack.reverse()) colour = over(c, colour);
-  return colour;
-};
 const rect = (element) => {
   if (!element) return null;
   const r = element.getBoundingClientRect();
@@ -324,96 +282,30 @@ LAYOUT = (
 """.replace("ROOM", str(ROOM)).replace("SEARCH_WITHIN", str(SEARCH_WITHIN))
 )
 
-COLOURS = (
-    HELPERS
-    + r"""
-((scripted) => {
+# Every label of a node within its box, and each drawing shown no wider
+# than Graphviz drew it.
+DIAGRAMS = r"""
+(() => {
   const found = [];
-  const links = [...document.querySelectorAll('.content main a[href]:not(.header)')]
-    .filter((link) => !link.closest('figure, pre'));
-  for (const link of links) {
-    const r = ratio(rgb(getComputedStyle(link).color), background(link));
-    if (r < TEXT) found.push(`the link "${link.textContent.trim()}" is at ${r.toFixed(2)}:1`);
-  }
-  // Without scripts the sidebar is a frame of its own, toc.html.
-  if (scripted) {
-    const active = document.querySelector('#mdbook-sidebar .chapter a.active');
-    if (active) {
-      const r = ratio(rgb(getComputedStyle(active).color), background(active));
-      if (r < TEXT) found.push(`the sidebar's entry for the open page is at ${r.toFixed(2)}:1`);
-    } else found.push('no entry of the sidebar marked as the open page');
-  }
-  // What a label or a line is set on: the page, and each cluster's tint
-  // its middle lies within, from the outermost in -- an edge inside a
-  // cluster is drawn outside the cluster's group, on its tint all the
-  // same; a label of a node, on the node's fill besides. A cluster's own
-  // outline is set on what is around the cluster.
-  const filled = (shape) => {
-    const fill = shape && rgb(getComputedStyle(shape).fill);
-    return fill && fill[3] > 0 ? fill : null;
-  };
-  const within = (box, at) => box.left <= at[0] && at[0] <= box.right && box.top <= at[1] && at[1] <= box.bottom;
-  const middle = (box) => [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
   let labels = 0;
   for (const figure of document.querySelectorAll('figure.diagram')) {
     const svg = figure.querySelector('svg');
-    const page = background(figure);
-    const tints = [...svg.querySelectorAll('g.cluster')]
-      .map((cluster) => cluster.querySelector('path, polygon'))
-      .filter(filled)
-      .map((shape) => ({ shape, fill: filled(shape), box: shape.getBoundingClientRect() }))
-      .sort((one, two) => two.box.width * two.box.height - one.box.width * one.box.height);
-    const beneath = (box, except) => {
-      let colour = page;
-      for (const tint of tints)
-        if (tint.shape !== except && within(tint.box, middle(box))) colour = over(tint.fill, colour);
-      return colour;
-    };
     for (const text of svg.querySelectorAll('text')) {
       const at = text.getBoundingClientRect();
-      let under = beneath(at, null);
       const node = text.closest('g.node');
       const outline = node && node.querySelector('path, polygon, ellipse');
-      const fill = filled(outline);
-      if (fill) under = over(fill, under);
-      const colour = rgb(getComputedStyle(text).fill);
-      const r = colour ? ratio(over(colour, under), under) : 0;
-      if (r < TEXT) found.push(`${figure.id}: its label "${text.textContent}" is at ${r.toFixed(2)}:1`);
       const box = outline && outline.getBoundingClientRect();
       if (box && (at.left < box.left - 1 || at.right > box.right + 1))
         found.push(`${figure.id}: its label "${text.textContent}" runs past its box, ${(Math.max(box.left - at.left, at.right - box.right)).toFixed(1)} px`);
       labels += 1;
     }
-    // Each kind of line at its faintest, once a drawing.
-    const faintest = new Map();
-    const shapes = svg.querySelectorAll(
-      'g.node > path, g.node > polygon, g.node > ellipse, g.cluster > path, g.cluster > polygon, g.edge > path, g.edge > polygon');
-    for (const shape of shapes) {
-      if (!shape.getClientRects().length) continue;
-      const stroke = rgb(getComputedStyle(shape).stroke);
-      if (!stroke || stroke[3] === 0) continue;
-      const around = beneath(shape.getBoundingClientRect(), shape);
-      const r = ratio(over(stroke, around), around);
-      const group = shape.parentElement;
-      const kind = group.classList.contains('lifeline') ? 'a lifeline' :
-        group.classList.contains('edge') ? (shape.tagName === 'path' ? 'an edge' : 'an arrow') :
-        group.classList.contains('cluster') ? "a cluster's outline" : "a node's outline";
-      if (r < LINE && !(faintest.get(kind) <= r)) faintest.set(kind, r);
-    }
-    for (const [kind, r] of faintest)
-      found.push(`${figure.id}: ${kind} is at ${r.toFixed(2)}:1 on what is around it, and a line is 3:1 at least`);
     const drawn = parseFloat(svg.getAttribute('width')) * 4 / 3;
     const shown = svg.getBoundingClientRect().width;
     if (shown > drawn + 1) found.push(`${figure.id} is shown ${shown.toFixed(0)} px wide, wider than the ${drawn.toFixed(0)} px it is drawn`);
   }
-  return { found, links: links.length, labels };
-})(SCRIPTED)
-""".replace("TEXT", str(TEXT)).replace("LINE", str(LINE))
-)
-
-
-def colours(scripted):
-    return COLOURS.replace("SCRIPTED", "true" if scripted else "false")
+  return { found, labels };
+})()
+"""
 
 
 MEASURE = r"""
@@ -451,31 +343,19 @@ MEASURE = r"""
 # - the search's button gone: the text can no longer be measured with the
 #   search open, and the check once passed then without a word;
 # - the search's results hidden: nothing to hold clear of the arrows;
-# - a label of an edge set on a cluster's tint it fails on, though it
-#   passes on the page: the check once measured it on the page;
-# - an edge too faint on that tint, and a label running past its node's
-#   box: lines and boxes were once not measured at all;
-# - the links of a reader who prefers dark and runs no scripts at mdBook's
-#   own colour: that set of colours was once not measured;
+# - a label running past its node's box: boxes were once not measured at
+#   all;
 # - a page reading a file beside it: the browser lets a page read none.
 BREAKER_FIGURE = """
 const figure = document.createElement('figure');
 figure.className = 'diagram';
 figure.id = 'diagram-breaker';
 figure.innerHTML = '<svg width="150pt" height="75pt" viewBox="0 0 200 100">' +
-  '<g class="graph"><g class="cluster"><polygon style="fill: rgb(200, 200, 200)" ' +
-  'points="0,0 200,0 200,100 0,100"/></g>' +
-  '<g class="edge"><path style="fill: none; stroke: rgb(215, 215, 215)" d="M 60 85 L 190 85"/>' +
-  '<text x="100" y="50" style="fill: rgb(118, 118, 118)">on the tint</text></g>' +
-  '<g class="node"><polygon style="fill: rgb(255, 255, 255); stroke: rgb(0, 0, 0)" ' +
+  '<g class="graph"><g class="node"><polygon style="fill: rgb(255, 255, 255); stroke: rgb(0, 0, 0)" ' +
   'points="10,10 40,10 40,30 10,30"/><text x="12" y="25" style="fill: rgb(0, 0, 0)">' +
   'far too long a label</text></g></g></svg>';
 document.querySelector('.content main').append(figure);
 """
-FAINT_LINKS = (
-    "document.head.insertAdjacentHTML('beforeend', '<style>@media (prefers-color-scheme: dark) "
-    "{ html:not(.js) { --links: #2b79a2 !important; } }</style>')"
-)
 READ_A_FILE = r"""
 new Promise((done) => {
   const request = new XMLHttpRequest();
@@ -504,14 +384,8 @@ BREAKERS = (
      "document.head.insertAdjacentHTML('beforeend', "
      "'<style>#mdbook-searchresults-outer { display: none !important; }</style>')", LAYOUT,
      lambda said: "the search results: hidden with the search open" in said),
-    ("a label on a cluster's tint", True, BREAKER_FIGURE, colours(True),
-     found_with('diagram-breaker: its label "on the tint"')),
-    ("an edge too faint on a cluster's tint", True, BREAKER_FIGURE, colours(True),
-     found_with("diagram-breaker: an edge is at")),
-    ("a label past its node's box", True, BREAKER_FIGURE, colours(True),
+    ("a label past its node's box", True, BREAKER_FIGURE, DIAGRAMS,
      found_with('diagram-breaker: its label "far too long a label" runs past its box')),
-    ("mdBook's links without scripts, in the dark", False, FAINT_LINKS, colours(False),
-     found_with("the link ")),
     ("a page reading a file beside it", True, "", READ_A_FILE, lambda said: said == "refused"),
 )
 
@@ -567,7 +441,6 @@ def main():
 
     faults = []
     checked = 0
-    linked = {}
     labels = {}
     browser = None
     try:
@@ -586,35 +459,28 @@ def main():
                     for fault in browser.evaluate(LAYOUT):
                         faults.append(f"{page} at {width} px, sidebar {'open' if shown else 'shut'}: {fault}")
                     checked += 1
-        # The colours: on the two pages, on every page that shows a
-        # diagram, whose every label and line is held in every theme, and on
-        # every page with a plain quotation, whose background no corrected
-        # pair holds (contrast.rs); then each again without scripts, for a
-        # reader who prefers dark.
+        # The diagrams: on every page that shows one, in every theme, then
+        # again without scripts, for a reader who prefers dark.
         texts = {
             str(path.relative_to(built)): path.read_text(errors="replace")
             for path in built.rglob("*.html")
             if path.name != "print.html"
         }
         diagrammed = sorted(page for page, text in texts.items() if 'class="diagram"' in text)
-        quoting = sorted(page for page, text in texts.items() if "<blockquote>" in text)
         if not diagrammed:
             faults.append('no page shows a diagram, `class="diagram"`, to measure')
         views = [(theme, True) for theme in THEMES] + [(NO_SCRIPT, False)]
-        for page in dict.fromkeys([*PAGES, *diagrammed, *quoting]):
+        for page in diagrammed:
             for theme, scripted in views:
                 browser.open((built / page).as_uri(), 1440, scripted=scripted, dark=not scripted)
                 if scripted:
                     pick(browser, theme)
-                coloured = browser.evaluate(colours(scripted))
-                for fault in coloured["found"]:
+                drawn = browser.evaluate(DIAGRAMS)
+                for fault in drawn["found"]:
                     faults.append(f"{page} in {theme}: {fault}")
-                linked[theme] = linked.get(theme, 0) + coloured["links"]
-                labels[theme] = labels.get(theme, 0) + coloured["labels"]
+                labels[theme] = labels.get(theme, 0) + drawn["labels"]
                 checked += 1
         for theme, _ in views:
-            if not linked.get(theme):
-                faults.append(f"no page has a link to measure in {theme}")
             if diagrammed and not labels.get(theme):
                 faults.append(f"no label of a diagram was measured in {theme}")
         if shots is not None:
@@ -650,7 +516,7 @@ def main():
         for fault in faults:
             print(f"  {fault}", file=sys.stderr)
         sys.exit(1)
-    print(f"manual-layout: {checked} views held: the width, the arrows, the themes' colours, the diagrams")
+    print(f"manual-layout: {checked} views held: the width, the arrows, the diagrams")
 
 
 if __name__ == "__main__":

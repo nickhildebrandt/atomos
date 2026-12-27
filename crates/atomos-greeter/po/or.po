@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "ଲଗଇନ ୱିଣ୍ଡୋ"
 
-msgid "Accessibility"
-msgstr "ଅଭିଗମ୍ୟତା"
-
-msgid "Large Text"
-msgstr "ବୃହତ ପାଠ୍ୟ"
-
-msgid "High Contrast"
-msgstr "ଅଧିକ ସ୍ପଷ୍ଟତା"
-
 msgid "Power Off"
 msgstr ""
 

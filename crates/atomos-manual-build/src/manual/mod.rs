@@ -14,13 +14,13 @@
 mod book;
 mod commands;
 mod configuration;
-pub(crate) mod contrast;
 mod diagrams;
 pub(crate) mod links;
 mod notices;
 mod pages;
 mod structure;
 pub(crate) mod terminology;
+pub(crate) mod theme;
 
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
@@ -169,9 +169,9 @@ pub(crate) fn check(
         "Check that {} names every file built that is not atomos's",
         notices::PAGE
     ));
-    let coloured = route.add(
-        "Check mdBook's five themes with the manual's corrections against WCAG 2.2 AA, and that \
-         the theme overrides only what it names",
+    let themed = route.add(
+        "Check that the manual's corrections of mdBook's themes apply, and that the theme \
+         overrides only what it names",
     );
     route.plan();
 
@@ -211,13 +211,11 @@ pub(crate) fn check(
             &read(&source.join(notices::PAGE))?,
         ))
     })?;
-    route.run(coloured, || {
-        let stylesheet = read(&source.join(contrast::STYLESHEET))?;
-        let mut found = contrast::faults(&contrast::stock(&files), &stylesheet);
-        found.extend(contrast::overrides(&stylesheet));
-        found.extend(contrast::confined(&read(
-            &source.join(contrast::DIAGRAMS.0),
-        )?));
+    route.run(themed, || {
+        let stylesheet = read(&source.join(theme::STYLESHEET))?;
+        let mut found = theme::faults(&theme::stock(&files), &stylesheet);
+        found.extend(theme::overrides(&stylesheet));
+        found.extend(theme::confined(&read(&source.join(theme::DIAGRAMS.0))?));
         faults(found)
     })?;
 
