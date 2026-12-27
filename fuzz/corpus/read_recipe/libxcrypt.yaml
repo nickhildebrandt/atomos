@@ -46,6 +46,7 @@
 # libcrypt.pc link only through install-data-hook (Makefile.am:140-150):
 # the pages are declared development, never shipped (D-20261223-0309).
 name: libxcrypt
+project: libxcrypt
 version: 4.5.2
 tag: v4.5.2
 released: 2025-11-10T17:32:31Z

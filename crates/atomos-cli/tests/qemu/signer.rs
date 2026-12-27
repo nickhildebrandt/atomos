@@ -275,14 +275,14 @@ fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
             .write(path, &read_out_of_the_system(at, path), mode)
             .unwrap_or_else(|why| panic!("{path}: {}", atomos_error::said(&why)));
     }
-    let step = atomos_modules::apt::installing(
+    let step = atomos_modules::systemd::using_the_tpm(atomos_modules::apt::installing(
         Step::new(
             atomos_modules::signer::ID,
             "Install the signer",
             atomos_modules::limits::INSTALLS,
         ),
         atomos_modules::signer::LINKS.iter().copied(),
-    );
+    ));
     atomos_modules::signer::install(&mut image, &step, &admissions())
         .unwrap_or_else(|why| panic!("the signer written: {}", atomos_error::said(&why)));
     let mut laid: Vec<Laid> = image
