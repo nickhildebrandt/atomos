@@ -17,6 +17,9 @@
 //! ignore it." An empty variable is taken as one absent from the
 //! environment, as the specification takes it, so that a place is never
 //! found relative to the directory a program happens to run in.
+//! [`Directories::atomos`] is atomos's own directory beneath a base
+//! directory, `atomos`, named there alone: beneath the cache, the store
+//! the command line and the workspace's tasks share.
 //!
 //! `HOME` is the home where it names an absolute path, and only then: no
 //! account database is asked in its place. systemd sets it for every unit

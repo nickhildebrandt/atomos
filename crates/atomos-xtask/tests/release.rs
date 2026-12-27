@@ -385,6 +385,97 @@ fn two_builds_of_the_same_bytes_agree_wherever_they_ran() {
 }
 
 #[test]
+fn a_rebuild_lays_its_checkout_s_sysroot_first_and_fails_where_it_cannot() {
+    // Requirement: the release lane lays the sysroot by itself
+    // (zfssysroot, item 3). Technique: a commit that pins a component,
+    // rebuilt with a cargo of the test's own that says what it was asked,
+    // where, into which target directory, and answers as told. Oracle:
+    // what it was asked, the release left or not, and what is said.
+    let fixture = Project::new("same");
+    fs::create_dir_all(fixture.root().join("crates/atomos-sysroot/data")).expect("made");
+    fs::write(
+        fixture
+            .root()
+            .join("crates/atomos-sysroot/data/openzfs.pin"),
+        "",
+    )
+    .expect("written");
+    fixture.git(&["add", "--all"]);
+    fixture.git(&["commit", "--quiet", "--message", "a sysroot"]);
+    let commit = fixture.git(&["rev-parse", "HEAD"]);
+    let (cargo, asked) = (fixture.path("cargo"), fixture.path("asked"));
+    atomos_testkit::executable::write(
+        &cargo,
+        "#!/bin/sh\necho \"$* in=$PWD target=$CARGO_TARGET_DIR sysroot=${ATOMOS_SYSROOT:-none}\" >> \"$FIXTURE_ASKED\"\nexit \"$FIXTURE_ANSWER\"\n",
+        0o755,
+    );
+    let rebuilt = |builds: &Path, answer: &str| {
+        let words = [
+            OsStr::new("build"),
+            OsStr::new("--environment"),
+            OsStr::new("changed"),
+            OsStr::new("main"),
+            builds.as_os_str(),
+        ];
+        fixture.release(
+            &words,
+            &[
+                ("CARGO", cargo.as_os_str()),
+                ("FIXTURE_ASKED", asked.as_os_str()),
+                ("FIXTURE_ANSWER", OsStr::new(answer)),
+                // The caller's own sysroot, which the rebuild's checkout
+                // never takes: its cargo names its own.
+                ("ATOMOS_SYSROOT", OsStr::new("/caller/target/sysroot")),
+            ],
+        )
+    };
+
+    let builds = fixture.path("laid");
+    let said = rebuilt(&builds, "0");
+    assert_eq!(said.status, Some(0), "{}", said.errors);
+    let work = builds.join(format!("{commit}.work"));
+    assert_eq!(
+        fs::read_to_string(&asked).expect("asked"),
+        format!(
+            "run --quiet --package atomos-manual-build -- sysroot lay in={} target={} sysroot=none\n",
+            work.join("elsewhere/atomos-rebuilt").display(),
+            work.join("elsewhere/target-rebuilt").display()
+        )
+    );
+    assert!(builds.join(&commit).join("SHA256SUMS").is_file());
+
+    let builds = fixture.path("unlaid");
+    let said = rebuilt(&builds, "3");
+    assert_eq!(said.status, Some(1));
+    assert!(
+        said.errors
+            .contains("cargo xtask sysroot lay failed with status 3; its log is "),
+        "{}",
+        said.errors
+    );
+    assert!(!builds.join(&commit).exists());
+
+    // The release lane's own build compiles nothing, and lays nothing.
+    fs::write(&asked, "").expect("emptied");
+    let said = fixture.release(
+        &[
+            OsStr::new("build"),
+            OsStr::new("--tested-by"),
+            OsStr::new(RUN),
+            OsStr::new("main"),
+            fixture.path("reference").as_os_str(),
+        ],
+        &[
+            ("CARGO", cargo.as_os_str()),
+            ("FIXTURE_ASKED", asked.as_os_str()),
+            ("FIXTURE_ANSWER", OsStr::new("3")),
+        ],
+    );
+    assert_eq!(said.status, Some(0), "{}", said.errors);
+    assert_eq!(fs::read_to_string(&asked).expect("asked"), "");
+}
+
+#[test]
 fn a_build_that_fails_or_leaves_no_artefact_s_name_leaves_no_release() {
     for (mode, expected) in [
         (
