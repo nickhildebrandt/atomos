@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's NV indices in the TPM ([`atomos_tpm_model::NvIndex`], decision
+//! 0094's table as one type), each held to its Name before anything is
+//! asked of it: the handle, the attributes it is defined with and its write
+//! policy. What the TPM holds at an index's handle is atomos's index only
+//! where its Name is the one atomos defines; anything else there --
+//! defined by another program, of other attributes, under another policy --
+//! is said for what it is and never read, written, counted or taken away
+//! (decision 0094; D-20261223-0423-2: detect and warn, never repair).
+//!
+//! **Defined once, by atomos Setup** ([`define`]): under the owner
+//! hierarchy, by the authorization Setup holds as it installs the machine.
+//! Nothing at run time defines an index: one that is missing is said
+//! ([`Held::Absent`]), and its reader decides what that means.
+//!
+//! **Each act in a session whose HMAC binds the Name**
+//! (`atomos_cryptography::tpm`): an index taken away and defined anew
+//! between its reading and the act is refused by the TPM itself.
+
+use atomos_cryptography::tpm::{self as binding, NvWriter, Step, Tpm};
+use atomos_tpm_model::attribute::WRITTEN;
+use atomos_tpm_model::{Counter, NvIndex, Record, SIZE};
+
+use crate::Error;
+use crate::parent::StorageParent;
+
+/// What the TPM holds at an index of atomos's, held to its Name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// No index at its handle.
+    Absent,
+    /// The index, defined and never written: a counter never counted, a
+    /// record never filled.
+    Unwritten,
+    /// The index, written: its eight bytes as a count, most significant
+    /// first.
+    Written(u64),
+    /// An index of its attributes and size under another write policy:
+    /// atomos's, defined under another Secure Boot state, or another's of
+    /// its shape -- which nothing tells apart, and nothing written there is
+    /// trusted. Only an index written under a policy is ever this.
+    Unbound,
+}
+
+impl Held {
+    /// The count, where the index is written; none otherwise.
+    #[must_use]
+    pub fn written(self) -> Option<u64> {
+        match self {
+            Self::Written(count) => Some(count),
+            Self::Absent | Self::Unwritten | Self::Unbound => None,
+        }
+    }
+}
+
+/// What the TPM holds at `index`, defined with the write policy `policy`
+/// -- empty for an index written by its own authorization value -- read in
+/// sessions salted by `parent`.
+///
+/// # Errors
+///
+/// [`Error::Foreign`] where an index there is named otherwise and is not
+/// of `index`'s shape under another policy ([`Held::Unbound`]) -- another
+/// program's; [`Error::Tpm`] where the TPM refused.
+pub fn held(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    index: NvIndex,
+    policy: &[u8],
+) -> Result<Held, Error> {
+    let Some(found) = tpm.nv_found(index.handle())? else {
+        return Ok(Held::Absent);
+    };
+    let written = index.name(policy, true);
+    if found.name == written {
+        let bytes = tpm.nv_read(parent.handle(), index.handle(), &written, SIZE)?;
+        return Ok(Held::Written(counted(index, &bytes)?));
+    }
+    if found.name == index.name(policy, false) {
+        return Ok(Held::Unwritten);
+    }
+    if index.policed() && shaped(index, &found.public) {
+        return Ok(Held::Unbound);
+    }
+    Err(Error::Foreign {
+        index,
+        found: found.name,
+    })
+}
+
+/// The count `bytes`, all `index` holds as the TPM read it, says: its
+/// eight bytes, the most significant first, as TPM 2.0 holds a counter's
+/// (Part 2, `TPM_NT_COUNTER`).
+///
+/// # Errors
+///
+/// [`Error::Tpm`] for an answer of another length, which no TPM gives.
+fn counted(index: NvIndex, bytes: &[u8]) -> Result<u64, Error> {
+    let count: [u8; SIZE as usize] = bytes.try_into().map_err(|_| {
+        Error::Tpm(binding::Error::Refused {
+            command: "TPM2_NV_Read",
+            answer: format!("{} bytes of {index}, which holds {SIZE}", bytes.len()),
+        })
+    })?;
+    Ok(u64::from_be_bytes(count))
+}
+
+/// Whether `public` -- `TPMS_NV_PUBLIC` as the TPM answered it -- is of
+/// `index`'s handle, name algorithm, attributes and size, whatever its
+/// policy and whether it was written.
+fn shaped(index: NvIndex, public: &[u8]) -> bool {
+    let unpoliced = index.public(&[], false).marshalled();
+    let Some(policy) = public
+        .get(10..12)
+        .map(|length| usize::from(u16::from_be_bytes([length[0], length[1]])))
+    else {
+        return false;
+    };
+    let attributes = public
+        .get(6..10)
+        .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) & !WRITTEN);
+    public.len() == 14 + policy
+        && public[..6] == unpoliced[..6]
+        && attributes == Some(index.attributes())
+        && public[12 + policy..] == unpoliced[12..]
+}
+
+/// The counter `counter` counted once, as [`held`] finds it: written, or
+/// never counted -- the TPM then starts it above every count any counter of
+/// it ever had.
+///
+/// # Errors
+///
+/// [`Error::Missing`] where the TPM holds none at its handle;
+/// [`Error::Foreign`] where the index there is named otherwise;
+/// [`Error::Tpm`] where the TPM refused.
+pub fn increment(tpm: &mut Tpm, parent: &StorageParent, counter: Counter) -> Result<(), Error> {
+    let index = counter.index();
+    let name = present(tpm, index, &[])?;
+    tpm.nv_increment(parent.handle(), index.handle(), &name)?;
+    Ok(())
+}
+
+/// `count` written into the record `record`, defined with the write policy
+/// `policy`, authorised as `writer` says.
+///
+/// # Errors
+///
+/// [`Error::Missing`], [`Error::Foreign`] and [`Error::Tpm`] as
+/// [`increment`].
+pub fn write(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    record: Record,
+    policy: &[u8],
+    writer: &NvWriter<'_>,
+    count: u64,
+) -> Result<(), Error> {
+    let index = record.index();
+    let name = present(tpm, index, policy)?;
+    tpm.nv_write(
+        parent.handle(),
+        index.handle(),
+        &name,
+        &count.to_be_bytes(),
+        writer,
+    )?;
+    Ok(())
+}
+
+/// `index` defined, with the write policy `policy`, under the owner
+/// hierarchy by the authorization `tpm` was given
+/// (`atomos_cryptography::tpm::Tpm::owner`): atomos Setup's act as it
+/// installs the machine, and nothing else's. An index of atomos's already there, of
+/// this Name written or not, is left as it is; one named otherwise is
+/// refused, never taken away.
+///
+/// # Errors
+///
+/// [`Error::Foreign`] where an index at its handle is named otherwise;
+/// [`Error::Tpm`] where the TPM refused -- the owner's authorization not
+/// the one given, its NV memory full.
+pub fn define(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    index: NvIndex,
+    policy: &[u8],
+) -> Result<(), Error> {
+    if let Some(found) = tpm.nv_found(index.handle())? {
+        return if found.name == index.name(policy, true) || found.name == index.name(policy, false)
+        {
+            Ok(())
+        } else {
+            Err(Error::Foreign {
+                index,
+                found: found.name,
+            })
+        };
+    }
+    tpm.nv_define(parent.handle(), &index.public(policy, false).marshalled())?;
+    Ok(())
+}
+
+/// The Name of `index`, defined with `policy`, as the TPM holds it now:
+/// written or never written.
+fn present(tpm: &mut Tpm, index: NvIndex, policy: &[u8]) -> Result<Vec<u8>, Error> {
+    let found = tpm.nv_found(index.handle())?.ok_or(Error::Missing(index))?;
+    if found.name == index.name(policy, true) || found.name == index.name(policy, false) {
+        Ok(found.name)
+    } else {
+        Err(Error::Foreign {
+            index,
+            found: found.name,
+        })
+    }
+}
+
+/// The write policy of the record of the last version proven
+/// ([`NvIndex::Proven`], decision 0094): `PolicyPCR` over PCR 7 holding
+/// `pcr_7`, atomos's Secure Boot state, so that only a start of atomos's
+/// writes it. Not yet the `PolicyOR` with atomos Setup's own branch,
+/// `PolicySecret` by the owner hierarchy (decision 0094 as amended
+/// 2026-12-26): that branch comes with the owner authorization Setup sets
+/// and escrows (roadmap M4.64) -- with the owner's authorization empty, as
+/// it is until then, any system the firmware starts would satisfy it and
+/// write the record lower.
+#[must_use]
+pub fn proven_policy(pcr_7: &[u8; 32]) -> [u8; 32] {
+    crate::policy::policy_pcr(&[0; 32], &[7], &[*pcr_7])
+}
+
+/// The steps the record of the last version proven is written by
+/// ([`proven_policy`]): PCR 7 as it is, which holds where it is the value
+/// the policy was worked out of.
+#[must_use]
+pub fn proven_by_the_machine() -> Vec<Step> {
+    vec![Step::Pcrs(vec![7])]
+}
+
+/// The counter `counter` counted up to `target`, as [`held`] reads it
+/// before each count -- so that a count whose answer was lost is read, not
+/// counted again, and the counter never passes `target` but where its first
+/// count, above every count the TPM ever had, starts past it. The count it
+/// holds at the end. A TPM that answers it cannot for now
+/// ([`binding::Error::Busy`]: it limits its rate of NV writes) ends it: the
+/// caller's next run counts on from where it stopped, as nothing here waits
+/// out a while (CONTRIBUTING §5d rule 44).
+///
+/// # Errors
+///
+/// [`Error::Missing`] where the TPM holds no index at its handle,
+/// [`Error::Foreign`] where the index there is named otherwise, and
+/// [`Error::Tpm`] where the TPM refused, or was busy.
+pub fn raised(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    counter: Counter,
+    target: u64,
+) -> Result<u64, Error> {
+    loop {
+        match held(tpm, parent, counter.index(), &[])? {
+            Held::Absent => return Err(Error::Missing(counter.index())),
+            Held::Written(count) if count >= target => return Ok(count),
+            // A counter is written under no policy, and so never unbound:
+            // the increment holds it to its Name and says what it is.
+            Held::Written(_) | Held::Unwritten | Held::Unbound => {
+                increment(tpm, parent, counter)?;
+            }
+        }
+    }
+}
+
+/// What atomos Setup left in the TPM as it installed the machine
+/// ([`provision`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Provisioned {
+    /// The minimum version's count.
+    pub minimum: u64,
+    /// The count of the day of the last version proven.
+    pub proven: u64,
+}
+
+/// atomos Setup's one act on the TPM's NV indices as it installs the
+/// machine, under the owner hierarchy by the authorization `tpm` was given:
+/// every index of [`NvIndex::ALL`] defined -- one of atomos's already
+/// there left as it is, one named otherwise refused --, the minimum counted
+/// up to `installed`, the count of the installed version's day, so that the
+/// machine is anchored from its installation, and the record of the last
+/// version proven written with it under the policy of PCR 7 holding
+/// `pcr_7` ([`proven_policy`]) -- which the TPM lets it write only where
+/// PCR 7 holds that now: a start of the machine's own, as the test's
+/// stand-in for Setup is. A record that holds a later day is left as it
+/// is. The ledger
+/// anchor and the record of its begin are defined and left unwritten: the
+/// velocity brake begins the anchor once its ledger asks for it (decision
+/// 0097), by its own authorization. Nothing at run time defines an index.
+///
+/// # Errors
+///
+/// What [`define`], [`raised`] and [`write()`] refuse.
+pub fn provision(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    installed: u64,
+    pcr_7: &[u8; 32],
+) -> Result<Provisioned, Error> {
+    let policy = proven_policy(pcr_7);
+    for index in NvIndex::ALL {
+        let policy: &[u8] = if index.policed() { &policy } else { &[] };
+        define(tpm, parent, index, policy)?;
+    }
+    let minimum = raised(tpm, parent, Counter::Minimum, installed)?;
+    let proven = match held(tpm, parent, NvIndex::Proven, &policy)? {
+        Held::Written(count) if count >= installed => count,
+        _ => {
+            write(
+                tpm,
+                parent,
+                Record::Proven,
+                &policy,
+                &NvWriter::Policy(&proven_by_the_machine()),
+                installed,
+            )?;
+            installed
+        }
+    };
+    Ok(Provisioned { minimum, proven })
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_cryptography::tpm as binding;
+    use atomos_tpm_model::NvIndex;
+
+    use super::{counted, shaped};
+    use crate::Error;
+
+    /// Verifies: REQ-TPM-22. Technique: boundary -- an answer one byte
+    /// short, one byte long and none. Oracle: specification (TPM 2.0 Part
+    /// 2, `TPM_NT_COUNTER`): a counter holds eight bytes, and an answer of another
+    /// length is said refused, never read as a count.
+    #[test]
+    fn a_read_of_another_length_is_no_count() {
+        assert_eq!(
+            counted(NvIndex::Minimum, &[0, 0, 0, 0, 0, 0, 1, 2]).ok(),
+            Some(258)
+        );
+        for bytes in [&[][..], &[0; 7], &[0; 9]] {
+            match counted(NvIndex::Minimum, bytes) {
+                Err(Error::Tpm(binding::Error::Refused { command, answer })) => {
+                    assert_eq!(command, "TPM2_NV_Read");
+                    assert_eq!(
+                        answer,
+                        format!(
+                            "{} bytes of {}, which holds 8",
+                            bytes.len(),
+                            NvIndex::Minimum
+                        )
+                    );
+                }
+                other => panic!("{} bytes: {other:?}", bytes.len()),
+            }
+        }
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: boundary -- the public area cut at
+    /// every length, and one whose policy runs past its end. Oracle:
+    /// specification (TPM 2.0 Part 2, §13.5 `TPMS_NV_PUBLIC`): only a whole
+    /// public area of the index's handle, algorithm, attributes and size is
+    /// of its shape, whatever its policy.
+    #[test]
+    fn a_public_area_cut_short_is_of_no_index_s_shape() {
+        let index = NvIndex::Proven;
+        let whole = index.public(&[0x5a; 32], true).marshalled();
+        assert!(shaped(index, &whole));
+        for end in 0..whole.len() {
+            assert!(!shaped(index, &whole[..end]), "cut at {end}");
+        }
+        let mut overlong = whole.clone();
+        overlong[10..12].copy_from_slice(&[0xff, 0xff]);
+        assert!(!shaped(index, &overlong));
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: partition -- one field of the
+    /// public area changed at a time: the handle, the name algorithm, an
+    /// attribute other than `TPMA_NV_WRITTEN`, the size; and the policy,
+    /// written or not. Oracle: specification (TPM 2.0 Part 2, §13.5
+    /// `TPMS_NV_PUBLIC`): an index of another handle, algorithm, attribute
+    /// or size is of no shape of the index's, whatever its policy and
+    /// whether it was written.
+    #[test]
+    fn only_the_policy_and_the_written_bit_may_differ_in_the_index_s_shape() {
+        let index = NvIndex::Proven;
+        assert!(shaped(index, &index.public(&[], true).marshalled()));
+        assert!(shaped(index, &index.public(&[7; 48], false).marshalled()));
+        let whole = index.public(&[0x5a; 32], false).marshalled();
+        let size = whole.len() - 2;
+        for (at, field) in [
+            (0, "handle"),
+            (5, "name algorithm"),
+            (9, "attribute"),
+            (size + 1, "size"),
+        ] {
+            let mut other = whole.clone();
+            other[at] ^= 0x01;
+            assert!(!shaped(index, &other), "another {field}");
+        }
+    }
+}
