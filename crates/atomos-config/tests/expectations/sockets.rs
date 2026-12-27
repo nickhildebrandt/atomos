@@ -241,7 +241,7 @@ fn each_sockets_claim_says_the_declaration_it_comes_from() {
             .line()
     };
     let listeners = &claim(&claims, "sockets:listeners_declared").origin;
-    assert_eq!(listeners.line, Some(line("vpn")), "{listeners:?}");
+    assert_eq!(listeners.line(), Some(line("vpn")), "{listeners:?}");
     assert_ne!(line("vpn"), line("uplink"), "two lines apart");
-    assert!(listeners.field.starts_with("networks."), "{listeners:?}");
+    assert!(listeners.field().starts_with("networks."), "{listeners:?}");
 }
