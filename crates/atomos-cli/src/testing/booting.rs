@@ -23,7 +23,6 @@ use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
 use super::qemu::Running;
 use super::record::Listening;
-use super::report::Given;
 use super::telling::{
     Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
     operators_step,
@@ -872,7 +871,7 @@ fn machines<'a>(
 fn failed(said: &str, speaker: Speaker) -> bool {
     said.lines()
         .filter_map(|line| report::answered(line, speaker))
-        .any(|claim| matches!(claim.given, Given::Failed(_) | Given::Unjudged(_)))
+        .any(|claim| !claim.answer.verdict.passes())
 }
 
 /// Whether the run disturbs the machine: where `disturbing` asks it to,
