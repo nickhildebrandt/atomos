@@ -483,8 +483,8 @@ fn linked(root: &Path) -> Result<Tree, Error> {
     Ok(tree)
 }
 
-/// The entries the owner table generates (§7a rule 17), with the format
-/// table's (C-FORMATS-1), written into `clippy.toml` and `deny.toml` of the
+/// The entries the owner table generates (§7a rule 17), with the technology
+/// table's (C-TECHNOLOGIES-1), written into `clippy.toml` and `deny.toml` of the
 /// working tree at `root`, where they are not the tables': the paths
 /// written, and what stops one. Each file is read and written beneath
 /// `directory`, the tree's root opened, through no symbolic link, as the
@@ -506,13 +506,14 @@ fn owned(root: &Path, directory: &std::fs::File) -> Result<(Vec<String>, Vec<Fin
     let Some(table) = read(owners::TABLE)? else {
         return Ok((Vec::new(), Vec::new()));
     };
-    // The format table's libraries are refused in deny.toml beside the
-    // owner table's crates (C-FORMATS-1); a tree without it adds none. A row
-    // of it out of its form would drop its library's refusal: nothing is
-    // written while one is.
-    let (formats, unread) = atomos_conformance::formats::refusals(
-        &read(atomos_conformance::formats::TABLE)?.unwrap_or_default(),
-        &read(atomos_conformance::formats::DEPENDENTS)?.unwrap_or_default(),
+    // The technology table's libraries and replaced packages are refused in
+    // deny.toml beside the owner table's crates (C-TECHNOLOGIES-1); a tree
+    // without it adds none. A row of it out of its form would drop its
+    // packages' refusals: nothing is written while one is.
+    let (technologies, unread) = atomos_conformance::technologies::refusals(
+        &read(atomos_conformance::technologies::TABLE)?.unwrap_or_default(),
+        &read(atomos_conformance::technologies::DEPENDENTS)?.unwrap_or_default(),
+        read("Cargo.lock")?.as_deref(),
     );
     if !unread.is_empty() {
         return Ok((Vec::new(), unread));
@@ -528,7 +529,7 @@ fn owned(root: &Path, directory: &std::fs::File) -> Result<(Vec<String>, Vec<Fin
         .iter()
         .map(|(path, text)| (*path, text.as_str()))
         .collect();
-    let fixed = owners::fixed(&table, &formats, &borrowed);
+    let fixed = owners::fixed(&table, &technologies, &borrowed);
     let mut written = Vec::new();
     for (path, text) in fixed.written {
         beneath(directory, path, OpenHow::WRITE_BENEATH)
