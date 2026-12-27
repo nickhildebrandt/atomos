@@ -617,9 +617,9 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
     ] {
         assert_eq!(bytes_at(path), bytes, "{path}");
     }
+    let said = String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}"))).into_owned();
     assert!(
-        String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}")))
-            .contains("ExecStart=/usr/lib/atomos/atomos-testd /usr/lib/atomos/expectations\n"),
+        said.contains("ExecStart=/usr/lib/atomos/atomos-testd /usr/lib/atomos/expectations\n"),
         "the daemon's unit starts it on its claims"
     );
     // A oneshot counts its end by SIGTERM a failure unless told
@@ -627,7 +627,6 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
     // daemon -- a reboot a test asks for -- is told as no failure, and so
     // never taken for the daemon's death; and its unit ends with it, so
     // that systemd says its end on the console whatever ended it.
-    let said = String::from_utf8_lossy(bytes_at(&format!("atomos/test{unit}"))).into_owned();
     assert!(
         said.contains("\nType=oneshot\n")
             && said.contains("\nSuccessExitStatus=SIGTERM\n")
