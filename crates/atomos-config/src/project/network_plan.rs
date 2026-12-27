@@ -226,14 +226,9 @@ pub(super) fn subdomains_hide_no_name(
             // A line the project gave the machine is the project file's,
             // under the field written there.
             let (file, field) = config
-                .from_the_project
-                .iter()
-                .find(|owned| owned.at == hidden.at && hidden.field.starts_with(owned.field))
-                .map_or((path.as_str(), hidden.field.to_owned()), |owned| {
-                    (
-                        project_path,
-                        format!("{}{}", owned.written, &hidden.field[owned.field.len()..]),
-                    )
+                .written_in_the_project(hidden.field, hidden.at)
+                .map_or((path.as_str(), hidden.field.to_owned()), |written| {
+                    (project_path, written)
                 });
             return Err(crate::coherence::a_subdomain_hides(
                 project_path,
