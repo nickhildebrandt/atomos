@@ -1045,11 +1045,18 @@ pub enum Retention {
 /// test, `fitted` -- the test fitting's, `atomos_test_image::kept_as`, which
 /// reaches this crate's delivery too -- and the two inputs' SHA-256 and
 /// whether it stands in for atomos Setup (`setup`, decision 0258: another
-/// image) -- so that a change to that code is a test image made again,
-/// never one of the old code served. An image whose tests place files is
-/// never kept (roadmap M3.151), so no file names one.
+/// image), and the record of what its copies were copied from that it
+/// carries, where it carries one (`sources`, roadmap M3.227: a copy held to
+/// another source is another image) -- so that a change to that code is a
+/// test image made again, never one of the old code served. An image whose
+/// tests place files is never kept (roadmap M3.151), so no file names one.
 #[must_use]
-pub fn test_image_name(fitted: &[u8; 32], shipped: &[u8], testd: &[u8], setup: bool) -> String {
+pub fn test_image_name(
+    fitted: &[u8; 32],
+    (shipped, testd): (&[u8], &[u8]),
+    setup: bool,
+    sources: Option<&str>,
+) -> String {
     let name = named(
         "atomos test image",
         &[
@@ -1057,6 +1064,8 @@ pub fn test_image_name(fitted: &[u8; 32], shipped: &[u8], testd: &[u8], setup: b
             &content(shipped),
             &content(testd),
             &[u8::from(setup)],
+            &[u8::from(sources.is_some())],
+            &content(sources.unwrap_or_default().as_bytes()),
         ],
     );
     format!("{name}{TESTS_ENDING}")
@@ -1398,7 +1407,7 @@ mod tests {
     fn the_fuzz_target_s_seeds_are_sealed_by_the_store_s_own_seal() {
         let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fuzz/corpus/open_store_entry");
-        let name = test_image_name(&[7; 32], b"shipped", b"testd", false);
+        let name = test_image_name(&[7; 32], (b"shipped", b"testd"), false, None);
         let length = u8::try_from(name.len()).expect("a name one byte counts");
         let body = b"MZ, a test image fitted for the test daemon";
         let image = sealed_test_image(&name, body);
