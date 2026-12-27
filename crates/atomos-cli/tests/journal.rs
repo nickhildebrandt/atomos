@@ -17,6 +17,10 @@ mod common;
 use common::{Workspace, administrator_key, exited_as, says_whole};
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_machine_s_journal_is_said_not_tamper_evident_with_no_verdict() {
     let at = Workspace::new("journal-verify");
     std::fs::write(

@@ -17,7 +17,7 @@ kind = "own"
 [dev-dependencies]
 # glibc's own width table, the WIDTH section of its UTF-8 character map,
 # read from the file Debian's `locales` package installs, which is gzip,
-# by the one decoder (C-FORMATS-1).
+# by the one decoder (C-TECHNOLOGIES-1).
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

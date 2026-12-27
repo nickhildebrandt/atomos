@@ -226,6 +226,10 @@ const WATCHED: &str = "ATOMOS-WATCHED ";
 /// arguments -- each refused; the first three were let through by the
 /// profile shipped before 2026-12-24.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn on_ubuntu_the_user_namespace_is_atomos_s_sandbox_s_and_no_code_s_a_person_brings_into_it() {
     let (_at, said) = started_on_ubuntu(services());
     eprintln!("{said}");
@@ -283,6 +287,10 @@ fn on_ubuntu_the_user_namespace_is_atomos_s_sandbox_s_and_no_code_s_a_person_bri
 /// tree of what the configuration names. What the tracer has besides is the
 /// choice of the mounts' arguments (docs/build/sandbox-security.md, R5).
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn on_ubuntu_a_person_s_configuration_alone_has_the_sandbox_make_its_namespace_and_mount_in_it() {
     let (_at, said) = started_on_ubuntu(configured());
     eprintln!("{said}");

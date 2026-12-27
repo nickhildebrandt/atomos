@@ -111,6 +111,10 @@ fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
 /// starting the entry `chosen` -- by its `LoaderEntryOneShot` variable, as
 /// `systemctl reboot --boot-loader-entry` chooses one -- or its default:
 /// what it said, and the end of its event log.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> (String, Vec<u8>) {
     std::fs::create_dir_all(at).expect("a directory for the start");
     let firmware = match chosen {

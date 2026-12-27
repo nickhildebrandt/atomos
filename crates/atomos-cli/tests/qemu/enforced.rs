@@ -191,6 +191,10 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
 /// it, the one loader run and what it took said, the kernel's records of
 /// the parser's loads naming every enforced profile once and nothing else,
 /// the parser root's, and no refusal of `AppArmor`'s in the boot's journal.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn held_under_its_profile(port: u16, root: &std::path::Path, enforced: &[&str]) {
     let loader = loader();
     let listed = as_root(
@@ -377,6 +381,10 @@ fn uncompiled() -> Vec<u8> {
 /// same run of the parser, is listed by the kernel in enforce mode, its
 /// unit run under it and its claims held.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_profile_that_does_not_compile_is_refused_its_service_and_the_others_run_under_theirs() {
     let at = workspace();
     let spoiled =
@@ -558,6 +566,10 @@ fn a_version_on_trial_whose_profile_does_not_load_falls_back() {
 /// console said, and what it said from the pushed version's first start to
 /// its last try's end. Where the profile `refuses` its service, its
 /// refusals are what the test provokes and wants.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn fallen_back(laid: Vec<u8>, refuses: bool) -> (String, String) {
     let at = workspace();
     let spoiled = [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, laid).expect("a place")];
@@ -807,6 +819,10 @@ fn loading_of((port, root): (u16, &std::path::Path), enforced: &[&str]) -> Loadi
 /// [measurement 0558]: ../../../../docs/measurements/0558-one-loader-for-every-enforced-apparmor-profile.md
 #[test]
 #[ignore = "a measurement: run it with --ignored when what loading the enforced profiles costs a start is asked again, and for every name that joins ENFORCED (D-20261230-1133)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs() {
     let at = workspace();
     let own = crate::acceptance::pooled::pooled_built(&at);
@@ -1024,6 +1040,10 @@ fn overlap_unenforced() -> Vec<Laid> {
 /// the machine's start were reached, in microseconds of the boot.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the observer of overlaps' enforced profile is asked to show what it costs a start (D-20261230-1133)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair() {
     let at = workspace();
     let (project, own) = berlin_built(&at);
@@ -1146,6 +1166,10 @@ fn confined_test(enforced: &[String]) -> String {
 /// enforced profiles' loader, was run by those two alone; and every claim
 /// holds, the parser's among them.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
     let at = workspace();
     let project = with_its_vault(

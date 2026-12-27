@@ -234,6 +234,10 @@ fn the_unit_s_memory_ceiling_is_read_in_bytes() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit_s_memory_ceiling()
 {
     if let Some(directory) = std::env::var_os(CHILD) {

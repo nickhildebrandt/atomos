@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one JPEG decoder (decisions 0247 and 0254, C-FORMATS-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks"
+description = "The one JPEG decoder (decisions 0247 and 0254, C-TECHNOLOGIES-1): a JPEG's header read and its samples decoded by `zune-jpeg` for a screen or as its components, transformed or as stored, whole or at the smallest scale of the inverse DCT that holds a size, its damage refused or concealed, every byte reserved from a budget before the decode allocates it and its work spent once a row of blocks"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -37,7 +37,7 @@ atomos-budget = { workspace = true }
 thiserror = { workspace = true }
 # The decoder glycin and hayro use, in safe Rust but for its SIMD paths
 # (decisions 0235, 0247 and 0254), a library of this crate alone
-# (ci/formats.tsv).
+# (ci/technologies.tsv).
 zune-jpeg = { workspace = true }
 
 [dev-dependencies]

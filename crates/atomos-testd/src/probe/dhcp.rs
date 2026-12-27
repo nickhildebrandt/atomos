@@ -2827,6 +2827,10 @@ exec sleep 600
     /// saying [`ASSIGNED`] once they are set, and what went wrong where one
     /// is not, ending with its status either way.
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_lab_s_child_sets_the_settings_of_the_namespace_it_runs_in_when_it_is_one() {
         if let Some(handed) = std::env::var_os(ASSIGNING) {
             let assignments: Vec<String> = handed
