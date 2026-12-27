@@ -898,6 +898,17 @@ pub static CONTRIBUTORS: &[Contributor] = &[
         contributes: system,
     },
     Contributor {
+        name: "a session on the screen",
+        basis: "Graphics atomos 1.0 draws on -- a card other than NVIDIA's, or the \
+                firmware's framebuffer, drawn in software, where the machine has no card at \
+                all -- on a machine with a desktop or a kiosk on a graphical display: atomos \
+                1.0 supports no NVIDIA graphics (decision 0407), so a machine with at least one \
+                graphics card, every one of them NVIDIA's, is refused before anything is \
+                written, its cards named",
+        waits: Waits::Nothing,
+        contributes: screen,
+    },
+    Contributor {
         name: "storage",
         basis: "Disks, derived exactly, one rule for every target: each disk holds the \
                 partition table, the ESP and both slots, and the least of each pool's member \
@@ -1522,6 +1533,20 @@ fn journal_vault_and_updater(config: &Config, _: u64) -> Contribution {
     ])
 }
 
+/// What a session on the machine's own screen needs: a graphics card
+/// atomos 1.0 draws on (decision 0407), where the image carries the
+/// atomos Desktop's compositor ([`crate::schema::desktop::carried`]).
+fn screen(config: &Config, _: u64) -> Contribution {
+    let drawn = crate::schema::desktop::carried(config).is_some();
+    Contribution {
+        minimum: Level {
+            capabilities: drawn.then_some(Capability::Graphics).into_iter().collect(),
+            ..Level::default()
+        },
+        ..Contribution::default()
+    }
+}
+
 /// What a part not built yet contributes: nothing.
 fn nothing(_: &Config, _: u64) -> Contribution {
     Contribution::default()
@@ -1607,6 +1632,50 @@ mod tests {
         assert_eq!(bare.recommended, bare.minimum);
         assert_eq!(bare.minimum.disks, [BOOT_DISK]);
         assert_eq!(bare.minimum.ports, 0);
+    }
+
+    /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
+    /// A machine with a session on its own screen, a desktop or a kiosk on
+    /// a graphical display, needs a graphics card atomos 1.0 draws on
+    /// (decision 0407); a kiosk on the console and a machine with no screen
+    /// of its own do not: the three ways a screen is carried and none.
+    #[test]
+    fn a_session_on_the_screen_needs_a_graphics_card_drawn_on_at_the_minimum() {
+        let kiosk = |display: &str| {
+            config(&format!(
+                "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+                 [/usr/bin/app]\n  display: {display}\n"
+            ))
+        };
+        let desktop = config(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n",
+        );
+        let graphical = kiosk("graphical");
+        let text = kiosk("text");
+        let none = config("");
+        for (drawn, needs) in [
+            (&desktop, true),
+            (&graphical, true),
+            (&text, false),
+            (&none, false),
+        ] {
+            let required = derived(drawn, &image());
+            assert_eq!(
+                required
+                    .minimum
+                    .capabilities
+                    .contains(&Capability::Graphics),
+                needs
+            );
+            assert_eq!(
+                required
+                    .recommended
+                    .capabilities
+                    .contains(&Capability::Graphics),
+                needs
+            );
+        }
     }
 
     /// A gateway's project of two networks it hands addresses out on and
@@ -2328,6 +2397,7 @@ mod tests {
                 bound: atomos_hardware::requirements::Bound::Recommended,
                 needed: "more".to_owned(),
                 found: "less".to_owned(),
+                told: None,
             });
             // One identifier, which the installer's hold names too.
             assert_eq!(warning.id(), dimension.finding());
