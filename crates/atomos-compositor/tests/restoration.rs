@@ -57,18 +57,18 @@ fn world_with_a_seat() -> World {
 /// A window of `app_id`, tagged `tag` and named in `session` as `name`
 /// where they are given -- each before its first commit, as a client does
 /// -- committed, and its first configure waited for.
-fn opened(
+fn window_opened(
     world: &mut World,
     app_id: &str,
     tag: Option<&str>,
     named: Option<(&XdgSessionV1, &str, bool)>,
 ) -> Window {
-    opened_asking(world, app_id, tag, named, |_| {})
+    window_opened_asking(world, app_id, tag, named, |_| {})
 }
 
-/// [`opened`], its client asking `ask` of its toplevel before the first
+/// [`window_opened`], its client asking `ask` of its toplevel before the first
 /// commit.
-fn opened_asking(
+fn window_opened_asking(
     world: &mut World,
     app_id: &str,
     tag: Option<&str>,
@@ -189,7 +189,7 @@ fn kept_of(world: &mut World, app_id: &str) -> Option<(i32, i32, i32, i32)> {
 #[test]
 fn a_window_moved_and_resized_opens_again_where_and_as_large_as_it_was() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     assert_eq!(
         size_and_states_told(&world),
         ((0, 0), vec![]),
@@ -202,7 +202,7 @@ fn a_window_moved_and_resized_opens_again_where_and_as_large_as_it_was() {
     // The application makes itself larger.
     world.show(&window.surface, 120, 90, RED);
     closed_by_its_client(&mut world, window);
-    let again = opened(&mut world, "org.example.Notes", None, None);
+    let again = window_opened(&mut world, "org.example.Notes", None, None);
     // Its first configure says its size, so that it is drawn at it.
     assert_eq!(size_and_states_told(&world), ((120, 90), vec![]));
     drawn_as_asked(&mut world, &again, (100, 80));
@@ -212,7 +212,7 @@ fn a_window_moved_and_resized_opens_again_where_and_as_large_as_it_was() {
 #[test]
 fn a_window_dragged_is_kept_where_the_drag_ends_never_on_its_way() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     assert_eq!(
         kept_of(&mut world, "org.example.Notes"),
@@ -249,7 +249,7 @@ fn a_window_resized_by_the_pointer_is_kept_once_the_resize_ends() {
     let mut world = World::new(60_000);
     let (seat, _keyboard, _pointer) = world.seat();
     world.told.take_heard();
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     // Its client asks for a resize from its bottom right corner, the
     // pointer pressed on it.
@@ -287,14 +287,14 @@ fn a_window_resized_by_the_pointer_is_kept_once_the_resize_ends() {
 #[test]
 fn a_maximised_window_opens_maximised_and_floats_again_where_it_floated() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Mail", None, None);
+    let window = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let id = held(&world, &window).toplevel.wl_surface().id();
     assert!(world.session.desktop_mut().set_mode(&id, Mode::Maximised));
     world.until(|told| told.configure.is_some(), "the configure");
     drawn_as_asked(&mut world, &window, (100, 80));
     closed_by_its_client(&mut world, window);
-    let again = opened(&mut world, "org.example.Mail", None, None);
+    let again = window_opened(&mut world, "org.example.Mail", None, None);
     assert_eq!(size_and_states_told(&world), ((320, 240), vec![MAXIMIZED]));
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(place(&world, &again), Some(Point::new(0, 0)));
@@ -364,7 +364,7 @@ fn every_app_of_the_desktop_opens_again_at_its_size_and_maximised_as_it_closed()
 #[test]
 fn a_tiled_window_opens_tiled_and_a_full_screen_one_full_screen() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Mail", None, None);
+    let window = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let id = held(&world, &window).toplevel.wl_surface().id();
     assert!(
@@ -376,7 +376,7 @@ fn a_tiled_window_opens_tiled_and_a_full_screen_one_full_screen() {
     world.until(|told| told.configure.is_some(), "the configure");
     drawn_as_asked(&mut world, &window, (100, 80));
     closed_by_its_client(&mut world, window);
-    let again = opened(&mut world, "org.example.Mail", None, None);
+    let again = window_opened(&mut world, "org.example.Mail", None, None);
     assert_eq!(size_and_states_told(&world).0, (160, 240));
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(held(&world, &again).mode, Mode::Tiled(Side::Right));
@@ -386,7 +386,7 @@ fn a_tiled_window_opens_tiled_and_a_full_screen_one_full_screen() {
     world.until(|told| told.configure.is_some(), "the configure");
     drawn_as_asked(&mut world, &again, (100, 80));
     closed_by_its_client(&mut world, again);
-    let full = opened(&mut world, "org.example.Mail", None, None);
+    let full = window_opened(&mut world, "org.example.Mail", None, None);
     assert_eq!(size_and_states_told(&world).0, (320, 240));
     drawn_as_asked(&mut world, &full, (100, 80));
     assert!(held(&world, &full).fullscreen);
@@ -396,7 +396,7 @@ fn a_tiled_window_opens_tiled_and_a_full_screen_one_full_screen() {
 #[test]
 fn a_layout_the_window_cannot_take_now_floats_and_its_client_s_own_word_comes_first() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Mail", None, None);
+    let window = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let id = held(&world, &window).toplevel.wl_surface().id();
     assert!(
@@ -411,7 +411,7 @@ fn a_layout_the_window_cannot_take_now_floats_and_its_client_s_own_word_comes_fi
     // Its client now gives it a largest size short of the work area: it
     // can be neither maximised nor tiled, and opens floating where it
     // floated before.
-    let fixed = opened_asking(&mut world, "org.example.Mail", None, None, |toplevel| {
+    let fixed = window_opened_asking(&mut world, "org.example.Mail", None, None, |toplevel| {
         toplevel.set_max_size(100, 80);
     });
     assert_eq!(size_and_states_told(&world), ((100, 80), vec![]));
@@ -421,7 +421,7 @@ fn a_layout_the_window_cannot_take_now_floats_and_its_client_s_own_word_comes_fi
     closed_by_its_client(&mut world, fixed);
     // Asked by its client to be full screen before it first shows, it is,
     // whatever was kept.
-    let full = opened_asking(&mut world, "org.example.Mail", None, None, |toplevel| {
+    let full = window_opened_asking(&mut world, "org.example.Mail", None, None, |toplevel| {
         toplevel.set_fullscreen(None);
     });
     assert_eq!(size_and_states_told(&world), ((320, 240), vec![FULLSCREEN]));
@@ -432,9 +432,9 @@ fn a_layout_the_window_cannot_take_now_floats_and_its_client_s_own_word_comes_fi
 #[test]
 fn windows_of_one_application_each_open_where_their_own_was() {
     let mut world = world_with_a_seat();
-    let first = opened(&mut world, "org.example.Files", None, None);
+    let first = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &first, (100, 80));
-    let second = opened(&mut world, "org.example.Files", None, None);
+    let second = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &second, (100, 80));
     // Cascaded past the first, as a new window is.
     assert_eq!(place(&world, &second), Some(Point::new(160, 130)));
@@ -442,16 +442,16 @@ fn windows_of_one_application_each_open_where_their_own_was() {
     assert_eq!(place(&world, &first), Some(Point::new(20, 20)));
     closed_by_its_client(&mut world, second);
     closed_by_its_client(&mut world, first);
-    let first = opened(&mut world, "org.example.Files", None, None);
+    let first = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &first, (100, 80));
-    let second = opened(&mut world, "org.example.Files", None, None);
+    let second = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &second, (100, 80));
     assert_eq!(place(&world, &first), Some(Point::new(20, 20)));
     assert_eq!(place(&world, &second), Some(Point::new(160, 130)));
     // With the first closed, a window opened beside the second takes the
     // first's place, never the second's.
     closed_by_its_client(&mut world, first);
-    let third = opened(&mut world, "org.example.Files", None, None);
+    let third = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &third, (100, 80));
     assert_eq!(place(&world, &third), Some(Point::new(20, 20)));
 }
@@ -461,7 +461,7 @@ fn a_window_opened_while_every_slot_of_its_application_is_held_is_kept_nowhere()
     let mut world = world_with_a_seat();
     let mut shown = Vec::new();
     for _ in 0..restoration::MOST_SLOTS {
-        let window = opened(&mut world, "org.example.Files", None, None);
+        let window = window_opened(&mut world, "org.example.Files", None, None);
         drawn_as_asked(&mut world, &window, (100, 80));
         shown.push(window);
     }
@@ -470,7 +470,7 @@ fn a_window_opened_while_every_slot_of_its_application_is_held_is_kept_nowhere()
         held(&world, &shown[restoration::MOST_SLOTS - 1]).slot,
         Some((files, restoration::MOST_SLOTS - 1))
     );
-    let beyond = opened(&mut world, "org.example.Files", None, None);
+    let beyond = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &beyond, (100, 80));
     let _kept = world.session.desktop_mut().kept_layouts();
     assert_eq!(held(&world, &beyond).slot, None);
@@ -480,11 +480,11 @@ fn a_window_opened_while_every_slot_of_its_application_is_held_is_kept_nowhere()
 #[test]
 fn a_window_s_tag_names_it_apart_from_its_application_s_others() {
     let mut world = world_with_a_seat();
-    let main = opened(&mut world, "org.example.Mail", Some("main window"), None);
+    let main = window_opened(&mut world, "org.example.Mail", Some("main window"), None);
     drawn_as_asked(&mut world, &main, (100, 80));
     dragged(&mut world, &main, (-100.0, -70.0));
     closed_by_its_client(&mut world, main);
-    let composer = opened(&mut world, "org.example.Mail", Some("composer"), None);
+    let composer = window_opened(&mut world, "org.example.Mail", Some("composer"), None);
     drawn_as_asked(&mut world, &composer, (100, 80));
     assert_eq!(
         place(&world, &composer),
@@ -492,7 +492,7 @@ fn a_window_s_tag_names_it_apart_from_its_application_s_others() {
         "a new window"
     );
     closed_by_its_client(&mut world, composer);
-    let main = opened(&mut world, "org.example.Mail", Some("main window"), None);
+    let main = window_opened(&mut world, "org.example.Mail", Some("main window"), None);
     drawn_as_asked(&mut world, &main, (100, 80));
     assert_eq!(place(&world, &main), Some(Point::new(10, 10)));
 }
@@ -500,7 +500,7 @@ fn a_window_s_tag_names_it_apart_from_its_application_s_others() {
 #[test]
 fn a_dialog_is_placed_over_its_parent_and_never_kept() {
     let mut world = world_with_a_seat();
-    let parent = opened(&mut world, "org.example.Notes", None, None);
+    let parent = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &parent, (200, 160));
     let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
     let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
@@ -524,7 +524,7 @@ fn a_dialog_is_placed_over_its_parent_and_never_kept() {
     assert_eq!(place(&world, &dialog), Some(Point::new(110, 73)));
     // A window given a parent once it is shown is a dialog from then on,
     // and kept no more.
-    let late = opened(&mut world, "org.example.Notes", None, None);
+    let late = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &late, (100, 80));
     assert!(held(&world, &late).slot.is_some());
     late.toplevel.set_parent(Some(&parent.toplevel));
@@ -536,7 +536,7 @@ fn a_dialog_is_placed_over_its_parent_and_never_kept() {
 #[test]
 fn after_a_restart_a_smaller_display_holds_the_window_wholly() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     dragged(&mut world, &window, (90.0, 70.0));
     assert_eq!(place(&world, &window), Some(Point::new(200, 150)));
@@ -544,7 +544,7 @@ fn after_a_restart_a_smaller_display_holds_the_window_wholly() {
     // The compositor started again, on the same display shown smaller.
     let mut world = World::sized(200, 160, 60_000);
     world.session.desktop_mut().restore_from(record);
-    let again = opened(&mut world, "org.example.Notes", None, None);
+    let again = window_opened(&mut world, "org.example.Notes", None, None);
     assert_eq!(size_and_states_told(&world), ((100, 80), vec![]));
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(place(&world, &again), Some(Point::new(100, 80)));
@@ -555,9 +555,9 @@ fn a_window_on_another_workspace_opens_there_and_shows_it() {
     // Another window holds the first workspace, which would go otherwise
     // once the second is shown.
     let mut world = world_with_a_seat();
-    let other = opened(&mut world, "org.example.Mail", None, None);
+    let other = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &other, (100, 80));
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let id = held(&world, &window).toplevel.wl_surface().id();
     world.session.desktop_mut().carry_to_workspace(&id, 1);
@@ -565,10 +565,10 @@ fn a_window_on_another_workspace_opens_there_and_shows_it() {
     let record = kept(&mut world);
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let other = opened(&mut world, "org.example.Mail", None, None);
+    let other = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &other, (100, 80));
     assert_eq!(world.session.desktop().workspaces().active(), 0);
-    let again = opened(&mut world, "org.example.Notes", None, None);
+    let again = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(held(&world, &again).workspace, 1);
     assert_eq!(world.session.desktop().workspaces().active(), 1);
@@ -595,7 +595,7 @@ fn windows_coming_back_in_another_order_keep_their_workspaces() {
         ("org.example.Notes", 1),
         ("org.example.Files", 2),
     ] {
-        let window = opened(&mut world, app_id, None, None);
+        let window = window_opened(&mut world, app_id, None, None);
         drawn_as_asked(&mut world, &window, (100, 80));
         let id = held(&world, &window).toplevel.wl_surface().id();
         world
@@ -608,16 +608,16 @@ fn windows_coming_back_in_another_order_keep_their_workspaces() {
     let record = kept(&mut world);
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let mail = opened(&mut world, "org.example.Mail", None, None);
+    let mail = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &mail, (100, 80));
     assert_eq!(held(&world, &mail).workspace, 0);
     // The third workspace's window before the second's: no third workspace
     // is there yet, and it is shown on the last there is, beside the
     // second's.
-    let files = opened(&mut world, "org.example.Files", None, None);
+    let files = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &files, (100, 80));
     assert_eq!(held(&world, &files).workspace, 1);
-    let notes = opened(&mut world, "org.example.Notes", None, None);
+    let notes = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &notes, (100, 80));
     assert_eq!(held(&world, &notes).workspace, 1);
     // Each keeps the workspace it was put on, the next start's to give back.
@@ -651,7 +651,7 @@ fn a_session_s_window_is_given_back_its_layout_where_its_client_asks() {
         .expect("created")
         .to_owned();
     assert_eq!(id.len(), 32, "{id}");
-    let window = opened(
+    let window = window_opened(
         &mut world,
         "org.example.Editor",
         None,
@@ -671,7 +671,7 @@ fn a_session_s_window_is_given_back_its_layout_where_its_client_asks() {
     world.until(|told| !told.sessions.is_empty(), "the session restored");
     assert_eq!(world.told.sessions, ["restored"]);
     world.told.sessions.clear();
-    let again = opened(
+    let again = window_opened(
         &mut world,
         "org.example.Editor",
         None,
@@ -696,7 +696,7 @@ fn a_window_only_added_to_a_session_opens_anew_and_is_kept_from_then() {
     let manager: XdgSessionManagerV1 = world.bind("xdg_session_manager_v1", 1);
     let handle = world.handle();
     let session = manager.get_session(Reason::Launch, None, &handle, ());
-    let window = opened(
+    let window = window_opened(
         &mut world,
         "org.example.Editor",
         None,
@@ -708,7 +708,7 @@ fn a_window_only_added_to_a_session_opens_anew_and_is_kept_from_then() {
     // Added again under the name its layout is kept under: added, not
     // restored, it opens as a new window, and is told nothing.
     world.told.sessions.clear();
-    let again = opened(
+    let again = window_opened(
         &mut world,
         "org.example.Editor",
         None,
@@ -729,7 +729,7 @@ fn a_window_only_added_to_a_session_opens_anew_and_is_kept_from_then() {
 #[test]
 fn a_window_tagged_or_named_after_it_showed_is_kept_as_that_from_then() {
     let mut world = world_with_a_seat();
-    let window = opened(&mut world, "org.example.Mail", None, None);
+    let window = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let untagged = Identity::application("org.example.Mail", None).expect("an identity");
     assert_eq!(held(&world, &window).slot, Some((untagged, 0)));
@@ -788,7 +788,7 @@ fn the_layouts_are_written_to_the_state_directory_and_read_at_the_next_start() {
     let directory = tempfile::tempdir().expect("a directory");
     let mut world = world_with_a_seat();
     world.session.keep_layouts_in(directory.path());
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     dragged(&mut world, &window, (40.0, 30.0));
     world.pump();
@@ -799,7 +799,7 @@ fn the_layouts_are_written_to_the_state_directory_and_read_at_the_next_start() {
     let mut world = world_with_a_seat();
     world.session.keep_layouts_in(directory.path());
     assert_eq!(world.session.take_said(), Vec::new(), "read without a word");
-    let again = opened(&mut world, "org.example.Notes", None, None);
+    let again = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(place(&world, &again), Some(Point::new(150, 110)));
 }
@@ -809,19 +809,19 @@ fn the_window_closed_last_comes_back_first() {
     // The second window moved and worked in last: closed after the first,
     // it is where one window of the application opens again.
     let mut world = world_with_a_seat();
-    let first = opened(&mut world, "org.example.Files", None, None);
+    let first = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &first, (100, 80));
-    let second = opened(&mut world, "org.example.Files", None, None);
+    let second = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &second, (100, 80));
     dragged(&mut world, &second, (40.0, 20.0));
     assert_eq!(place(&world, &second), Some(Point::new(200, 150)));
     closed_by_its_client(&mut world, first);
     closed_by_its_client(&mut world, second);
-    let again = opened(&mut world, "org.example.Files", None, None);
+    let again = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &again, (100, 80));
     assert_eq!(place(&world, &again), Some(Point::new(200, 150)));
     // The first comes next.
-    let next = opened(&mut world, "org.example.Files", None, None);
+    let next = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &next, (100, 80));
     assert_eq!(place(&world, &next), Some(Point::new(110, 80)));
     // The first closed while the second is still open, as a crash then
@@ -830,7 +830,7 @@ fn the_window_closed_last_comes_back_first() {
     let record = kept(&mut world);
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let one = opened(&mut world, "org.example.Files", None, None);
+    let one = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &one, (100, 80));
     assert_eq!(place(&world, &one), Some(Point::new(110, 80)));
     drop(next);
@@ -841,7 +841,7 @@ fn the_window_closed_last_comes_back_first() {
 fn laid_on_workspaces(world: &mut World, apps: &[(&str, usize)], focused: usize) -> Vec<Window> {
     let mut windows = Vec::new();
     for (app_id, workspace) in apps {
-        let window = opened(world, app_id, None, None);
+        let window = window_opened(world, app_id, None, None);
         drawn_as_asked(world, &window, (100, 80));
         let id = held(world, &window).toplevel.wl_surface().id();
         world
@@ -882,7 +882,7 @@ fn what_the_person_saw_is_given_back_once_every_window_is_back_and_none_switches
     world.session.desktop_mut().restore_from(record);
     let mut back = Vec::new();
     for (app_id, _) in apps {
-        let window = opened(&mut world, app_id, None, None);
+        let window = window_opened(&mut world, app_id, None, None);
         drawn_as_asked(&mut world, &window, (100, 80));
         back.push(window);
         if back.len() < apps.len() {
@@ -903,7 +903,7 @@ fn what_the_person_saw_is_given_back_once_every_window_is_back_and_none_switches
 #[test]
 fn where_no_window_had_the_focus_the_workspace_shown_is_shown_again() {
     let mut world = world_with_a_seat();
-    let mail = opened(&mut world, "org.example.Mail", None, None);
+    let mail = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &mail, (100, 80));
     world.session.desktop_mut().show_workspace(1);
     assert_eq!(focused_app(&world), None);
@@ -911,7 +911,7 @@ fn where_no_window_had_the_focus_the_workspace_shown_is_shown_again() {
     drop(mail);
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let mail = opened(&mut world, "org.example.Mail", None, None);
+    let mail = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &mail, (100, 80));
     assert_eq!(world.session.desktop().workspaces().active(), 1);
     assert_eq!(focused_app(&world), None);
@@ -932,11 +932,11 @@ fn a_window_that_never_comes_back_ends_the_wait_at_the_person_s_first_press() {
     drop(windows);
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let mail = opened(&mut world, "org.example.Mail", None, None);
+    let mail = window_opened(&mut world, "org.example.Mail", None, None);
     drawn_as_asked(&mut world, &mail, (100, 80));
-    let notes = opened(&mut world, "org.example.Notes", None, None);
+    let notes = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &notes, (100, 80));
-    let other = opened(&mut world, "org.example.Notes", None, None);
+    let other = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &other, (100, 80));
     // One closes while the others are awaited: they are awaited still.
     closed_by_its_client(&mut world, notes);
@@ -944,7 +944,7 @@ fn a_window_that_never_comes_back_ends_the_wait_at_the_person_s_first_press() {
     // The person begins: a window coming back from then on is focused as
     // any new window is, its workspace shown.
     world.tap(KEY_A);
-    let files = opened(&mut world, "org.example.Files", None, None);
+    let files = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &files, (100, 80));
     assert_eq!(world.session.desktop().workspaces().active(), 1);
     assert_eq!(focused_app(&world).as_deref(), Some("org.example.Files"));
@@ -991,7 +991,7 @@ fn a_window_given_back_on_the_home_display_keeps_its_own_until_the_person_moves_
     assert!(record.keep(&notes, 0, docked.clone()));
     let mut world = world_with_a_seat();
     world.session.desktop_mut().restore_from(record);
-    let window = opened(&mut world, "org.example.Notes", None, None);
+    let window = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     assert_eq!(place(&world, &window), Some(Point::new(30, 20)));
     world.pump();
@@ -1015,7 +1015,7 @@ fn a_window_that_changes_at_every_frame_is_written_at_most_once_an_interval() {
     // Every record is written after this: the bound counts from here.
     let started = std::time::Instant::now();
     world.session.keep_layouts_in(directory.path());
-    let window = opened(&mut world, "org.example.Restless", None, None);
+    let window = window_opened(&mut world, "org.example.Restless", None, None);
     drawn_as_asked(&mut world, &window, (100, 80));
     let tags: XdgToplevelTagManagerV1 = world.bind("xdg_toplevel_tag_manager_v1", 1);
     let exchanges = 200;

@@ -1234,14 +1234,7 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
     let text = record("go-symbols");
     symbols::read(&text)
         .unwrap_or_else(|error| panic!("go-symbols: {}", atomos_error::said(&error)));
-    let seed = corpus.join("read_go_symbols/go-symbols");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-        std::fs::create_dir_all(corpus.join("read_go_symbols")).expect("the corpus");
-        std::fs::write(&seed, &text).expect("written");
-    }
-    let kept = std::fs::read_to_string(&seed)
-        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
-    assert!(kept == text, "{} is not its fixture", seed.display());
+    atomos_testkit::golden::held(corpus.join("read_go_symbols/go-symbols"), &text);
     // The run-checks' log of meson, which no record target reads.
     let text = record("runcheck/meson-log.txt");
     Log::Meson

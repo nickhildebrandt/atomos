@@ -441,7 +441,7 @@ fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
     assert_eq!(
         line,
         format!(
-            "<3>the thumbnailer's work ended: {}\n",
+            "<3>[helper-work-ended] the thumbnailer's work ended: {}\n",
             std::io::Error::from(std::io::ErrorKind::UnexpectedEof)
         )
     );
