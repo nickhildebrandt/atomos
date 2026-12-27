@@ -10,7 +10,7 @@
 //! Checksums: the CRC32 of each PNG chunk of a PNG picture; JPEG and TIFF
 //! carry none.
 
-use atomos_metadata::{Location, Privacy, exif, jpeg};
+use atomos_metadata::allowed::{Location, Privacy, exif, jpeg};
 
 /// One run: the bytes read as metadata; the record written again without
 /// its location, its public entries read back unchanged and fitting a
@@ -18,14 +18,14 @@ use atomos_metadata::{Location, Privacy, exif, jpeg};
 /// for a JPEG, written into the bytes as the lossless save of a turned
 /// photo, which reads back with that orientation.
 fn exercise(data: &[u8]) {
-    let Ok(record) = atomos_metadata::read(data) else {
+    let Ok(record) = atomos_metadata::allowed::read(data) else {
         return;
     };
     let public: Vec<&exif::Entry> = record
         .entries
         .iter()
         .filter(|entry| {
-            atomos_metadata::privacy(entry.directory, entry.tag) == Some(Privacy::Public)
+            atomos_metadata::allowed::privacy(entry.directory, entry.tag) == Some(Privacy::Public)
         })
         .collect();
     let written = record
@@ -60,7 +60,7 @@ fn exercise(data: &[u8]) {
                 .expect("a record read is written"),
         )
         .expect("a JPEG whose metadata was read is written");
-        let read = atomos_metadata::read(&turned).map(|record| record.orientation);
+        let read = atomos_metadata::allowed::read(&turned).map(|record| record.orientation);
         assert_eq!(read, Ok(Some(6)), "a turned JPEG says its orientation");
     }
 }
