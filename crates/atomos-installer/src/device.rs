@@ -453,6 +453,10 @@ fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std
 /// # Errors
 ///
 /// A file that cannot be made or written, said by its name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a disk image is made new, its owner's alone at 0600"
+)]
 pub fn raw_at(at: &Path, laid: &Laid<'_>) -> Result<std::fs::File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     match std::fs::remove_file(at) {
