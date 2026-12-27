@@ -41,6 +41,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
     ("ping", "iputils-ping"),
+    // PipeWire's configuration, every drop-in merged as the server merges
+    // them (`media:sound/clock/*`): Debian's `pipewire` depends on it.
+    ("pw-config", "pipewire-bin"),
     // A terminal for agetty, which shows the console's login only on one
     // (`identity:issue`, M24.56): Debian's essential `bsdutils`.
     ("script", "bsdutils"),

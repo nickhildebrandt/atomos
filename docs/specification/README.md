@@ -100,6 +100,7 @@ source that owes them named in the inventory.
 | STATUS | What a machine says of itself: the five verdicts and the categories, a reading judged, the two tiers, the summary and its exit code, the pages and the JSON of `atomos status` | `REQ-STATUS-<n>` | [status.md](status.md) | `atomos-status`; `crates/atomos-catalogue/src/status.rs` |
 | RATES | The exchange rates: the European Central Bank's reference rates, when they are fetched, how they are read, kept and answered | `REQ-RATES-<n>` | [rates.md](rates.md) | `atomos-exchange-rates` |
 | APPOBS | Every workload observed by its declaration: its folder, generated dashboard and data sources in Grafana, the people's dashboards checked as hostile input, the scrape of its own metrics, its row on the Service page | `REQ-APPOBS-<n>` | [appobs.md](appobs.md) | `atomos-grafana`; `crates/atomos-config/src/observation/`, `crates/atomos-config/src/schema/observation.rs` |
+| SOUND | The sound graph's clock: the rate PipeWire runs at, the quantum a client is given, and the silence that wakes nothing, as the media module sets them | `REQ-SOUND-<n>` | [sound.md](sound.md) | `crates/atomos-modules/src/media.rs`, `crates/atomos-config/src/media.rs` |
 
 ## The integrity level of every module
 

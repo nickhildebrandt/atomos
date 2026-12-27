@@ -136,3 +136,63 @@ pub const SOUND_SOCKETS: [&str; 2] = ["pipewire.socket", "pipewire-pulse.socket"
 /// 2.5 leaves the room a systemd update moving a weight needs, and is far
 /// under Debian's own, so a drop-in that did not apply fails.
 pub const SOUND_EXPOSURE: u32 = 25;
+
+/// PipeWire's drop-in of the media stack: the graph's clock
+/// ([`GRAPH_RATE`], [`ALLOWED_RATES`], [`DEFAULT_QUANTUM`]), merged into
+/// `pipewire.conf`'s `context.properties` by the server and by
+/// `pw-config` alike.
+pub const CLOCK_DROP_IN: &str = "/etc/pipewire/pipewire.conf.d/61-atomos-clock.conf";
+
+/// The rate of the sound graph, in hertz: every card is opened at it, and a
+/// stream at another rate is resampled by PipeWire (measurement 0447).
+pub const GRAPH_RATE: u32 = 48_000;
+
+/// The only rates a card is opened at, `default.clock.allowed-rates`: the
+/// graph's alone. A card that follows each stream's rate is stopped and set
+/// up again whenever the rate changes -- between a 44.1 kHz stream and a
+/// 48 kHz one, what it held to play dropped and its stream started anew
+/// from silence -- and some kernels' drivers and
+/// Bluetooth's links do not follow at all, which is why PipeWire leaves the
+/// list at the one rate (`pipewire.conf(5)`; measurement 0447).
+pub const ALLOWED_RATES: [u32; 1] = [GRAPH_RATE];
+
+/// The graph's quantum where no client asks for another, in frames at
+/// [`GRAPH_RATE`]: 1024, 21.3 ms, at most some 47 periods -- each a wakeup
+/// of PipeWire's data loop -- a second. A client that asks for less is
+/// given its own, down to PipeWire's floor -- 32, and 1024 on a virtual
+/// machine, where PipeWire's own configuration raises it -- for as long as
+/// it plays;
+/// one that asks for more is given up to PipeWire's ceiling of 2048
+/// (measurement 0447).
+pub const DEFAULT_QUANTUM: u32 = 1024;
+
+/// WirePlumber's drop-in of the media stack: a card's node suspended after
+/// [`SUSPENDED_AFTER`] of silence.
+pub const SILENCE_DROP_IN: &str = "/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf";
+
+/// The seconds a card's node may stay idle -- no stream playing or recording
+/// through it -- before WirePlumber suspends it, `session.suspend-timeout-seconds`:
+/// the card's stream is closed, and nothing of the sound stack wakes for
+/// silence from then on (measurement 0447). 0 would keep every card open,
+/// and PipeWire waking each quantum, for as long as the machine runs.
+pub const SUSPENDED_AFTER: u32 = 5;
+
+/// What `pw-config --name pipewire.conf merge context.properties` says of
+/// each of the graph's clock settings that [`CLOCK_DROP_IN`] sets, as the
+/// server reads its configuration with every drop-in merged: the key and
+/// its line in `pw-config`'s JSON.
+#[must_use]
+pub fn clock_as_merged() -> [(&'static str, String); 3] {
+    let rates: Vec<String> = ALLOWED_RATES.iter().map(u32::to_string).collect();
+    [
+        ("rate", format!("\"default.clock.rate\": {GRAPH_RATE}")),
+        (
+            "allowed_rates",
+            format!("\"default.clock.allowed-rates\": [ {} ]", rates.join(", ")),
+        ),
+        (
+            "quantum",
+            format!("\"default.clock.quantum\": {DEFAULT_QUANTUM}"),
+        ),
+    ]
+}

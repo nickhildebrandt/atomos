@@ -64,6 +64,7 @@ pub(crate) mod shipped;
 pub(crate) mod slots;
 pub(crate) mod slotted;
 pub(crate) mod sound_cards;
+pub(crate) mod sound_clock;
 pub(crate) mod threats;
 pub(crate) mod transfer;
 pub(crate) mod vaulted;

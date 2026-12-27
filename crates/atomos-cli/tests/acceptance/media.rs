@@ -32,7 +32,7 @@
 
 use std::time::{Duration, Instant};
 
-use atomos_config::media::{SOUND_EXPOSURE, SOUND_UNITS};
+use atomos_config::media::{DEFAULT_QUANTUM, GRAPH_RATE, SOUND_EXPOSURE, SOUND_UNITS};
 use atomos_modules::media::NEVER_PLAYED_BY;
 use atomos_testkit::timeout::Timeout;
 
@@ -43,7 +43,7 @@ use super::desktop::its_hardware;
 pub(crate) const MEASURED: &str = "MEASURED 0157";
 
 /// The rate everything is played and recorded at.
-const RATE: u32 = 48_000;
+const RATE: u32 = GRAPH_RATE;
 
 /// The tone's frequency, in hertz.
 const TONE: f64 = 1_000.0;
@@ -51,11 +51,11 @@ const TONE: f64 = 1_000.0;
 /// How long the tone lasts, in seconds, and how long the card records: the
 /// window over which the kernel's stream is read, long enough for the
 /// sink's monitor to hear the tone within it.
-const SECONDS: u32 = 3;
+pub(crate) const SECONDS: u32 = 3;
 
 /// PipeWire's default period at [`RATE`], in frames: the least a recording
 /// that reached the file holds.
-const QUANTUM: usize = 1024;
+const QUANTUM: usize = DEFAULT_QUANTUM as usize;
 
 /// Where `ada` keeps the tone and the recordings: in her home, as each of
 /// her logins has a `/tmp` of its own.
@@ -101,7 +101,7 @@ const RAN_FOR: u64 = 2;
 /// processors' times -- steal among them -- and the count of processes
 /// killed for memory. The shell's `read` takes the first line of a file of
 /// `/proc` alone, from one writing of it.
-const READERS: &str = "sample() { read -r up _ < /proc/uptime; read -r _ _ _ _ _ _ _ _ st _ < /proc/stat; \
+pub(crate) const READERS: &str = "sample() { read -r up _ < /proc/uptime; read -r _ _ _ _ _ _ _ _ st _ < /proc/stat; \
                        printf 'sample uptime=%s steal=%s' \"$up\" \"$st\"; \
                        sed -e 's/ *: */=/' -e 'H;$!d;x;s/\\n/ /g' \"$1\"; }\n\
                        reading() { echo \"== $1\"; sed 's/^/memory /' /proc/pressure/memory; \
@@ -358,7 +358,12 @@ pub(crate) fn the_card_records(desktop: &Desktop) {
 /// the failure names
 /// the stream, the reason, the readings and `account_of` -- the sound
 /// stack's own.
-fn a_stream_ran(stream: &str, node: &str, said: &str, account_of: impl FnOnce() -> String) {
+pub(crate) fn a_stream_ran(
+    stream: &str,
+    node: &str,
+    said: &str,
+    account_of: impl FnOnce() -> String,
+) {
     let (account, pressure) = match Account::of(said)
         .and_then(|account| Pressure::over(said).map(|pressure| (account, pressure)))
     {
@@ -1087,7 +1092,7 @@ pub(crate) fn no_player_autoplugs_the_refused_decoders(desktop: &Desktop) {
 /// most: the [`SECONDS`] of the window past what an answer of the machine
 /// takes -- a liveness bound, which ends a wait that would otherwise hang
 /// (`timeout`).
-fn bounded() -> u64 {
+pub(crate) fn bounded() -> u64 {
     Timeout::Answer.duration().as_secs() + u64::from(SECONDS)
 }
 
@@ -1098,7 +1103,7 @@ fn bounded() -> u64 {
 /// that a run started anew within the last interval, after the reading
 /// before the process ended, is read too: in the background, its own ID in
 /// `$sampling`.
-fn sampled(status: &str, process: &str, file: &str) -> String {
+pub(crate) fn sampled(status: &str, process: &str, file: &str) -> String {
     format!(
         "( while kill -0 ${process} 2>/dev/null; do sample {status}; sleep {SAMPLED_EVERY}; \
          done; sample {status} ) > {file} & sampling=$!"
@@ -1114,7 +1119,7 @@ const COUNTED_EVERY: u64 = 1;
 /// `file`, before the stream opens, in the background, its own ID in
 /// `$counting`; bounded by the window's liveness bound and the second it
 /// is let run past it ([`pw_top_ended`]).
-fn pw_top_reading(file: &str) -> String {
+pub(crate) fn pw_top_reading(file: &str) -> String {
     format!(
         "timeout {} pw-top -b > {file} 2>&1 & counting=$!",
         bounded() + COUNTED_EVERY + 1
@@ -1128,14 +1133,14 @@ fn pw_top_reading(file: &str) -> String {
 /// -b -n 3` read its three times within the first tenth of a second, as
 /// nodes joined the driver, and ended before the window's interruptions
 /// (measurement 0157, amendment of 2026-12-25).
-fn pw_top_ended() -> String {
+pub(crate) fn pw_top_ended() -> String {
     format!("sleep {COUNTED_EVERY}; kill -INT $counting; wait $counting || true")
 }
 
 /// A script's lines that wait, up to `tenths` tenths of a second, for the
 /// kernel's stream whose status is at `status` to run, and say how long it
 /// took.
-fn until_running(status: &str, tenths: u128) -> String {
+pub(crate) fn until_running(status: &str, tenths: u128) -> String {
     format!(
         "started=$(date +%s%N)\n\
          for _ in $(seq {tenths}); do grep -q 'state: RUNNING' {status} && break; sleep 0.1; done\n\
@@ -1146,7 +1151,7 @@ fn until_running(status: &str, tenths: u128) -> String {
 /// The sound stack's own account of a stream: what the recorder said of
 /// its stream, in `log`; the graph, as WirePlumber and PipeWire hold it;
 /// and the sound services' journal.
-fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String {
+pub(crate) fn the_sound_stack_s_account(desktop: &Desktop, log: &str) -> String {
     format!(
         "the recorder said:\n{}\nthe graph:\n{}\nthe journal:\n{}",
         desktop.as_ada(&format!("cat {log}")),
@@ -1178,15 +1183,28 @@ pub(crate) fn the_sound_services_journal(desktop: &Desktop) -> String {
 /// `seconds` of the tone, one channel of 16-bit samples at [`RATE`], at
 /// half the full scale, as a WAVE file.
 pub(crate) fn tone(seconds: u32) -> Vec<u8> {
-    let frames = RATE * seconds;
+    wave_at(&tone_samples_at(seconds, RATE), RATE)
+}
+
+/// `seconds` of the tone at `rate`, one channel of 16-bit samples at half
+/// the full scale, little-endian: a whole number of its periods in every
+/// second, so that the samples played again and again are one tone
+/// without a seam.
+pub(crate) fn tone_samples_at(seconds: u32, rate: u32) -> Vec<u8> {
+    let frames = rate * seconds;
     let mut data = Vec::with_capacity(usize::try_from(frames * 2).unwrap_or_default());
     for frame in 0..frames {
-        let phase = std::f64::consts::TAU * TONE * f64::from(frame) / f64::from(RATE);
+        let phase = std::f64::consts::TAU * TONE * f64::from(frame) / f64::from(rate);
         // Within i16 by construction: half the full scale.
         #[expect(clippy::cast_possible_truncation, reason = "half of i16's range")]
         let sample = (phase.sin() * f64::from(i16::MAX) / 2.0).round() as i16;
         data.extend_from_slice(&sample.to_le_bytes());
     }
+    data
+}
+
+/// `data`, one channel of 16-bit samples at `rate`, as a WAVE file.
+pub(crate) fn wave_at(data: &[u8], rate: u32) -> Vec<u8> {
     let length = u32::try_from(data.len()).unwrap_or(u32::MAX);
     let mut wave = Vec::with_capacity(data.len() + 44);
     wave.extend_from_slice(b"RIFF");
@@ -1195,13 +1213,13 @@ pub(crate) fn tone(seconds: u32) -> Vec<u8> {
     wave.extend_from_slice(&16_u32.to_le_bytes());
     wave.extend_from_slice(&1_u16.to_le_bytes());
     wave.extend_from_slice(&1_u16.to_le_bytes());
-    wave.extend_from_slice(&RATE.to_le_bytes());
-    wave.extend_from_slice(&(RATE * 2).to_le_bytes());
+    wave.extend_from_slice(&rate.to_le_bytes());
+    wave.extend_from_slice(&(rate * 2).to_le_bytes());
     wave.extend_from_slice(&2_u16.to_le_bytes());
     wave.extend_from_slice(&16_u16.to_le_bytes());
     wave.extend_from_slice(b"data");
     wave.extend_from_slice(&length.to_le_bytes());
-    wave.extend_from_slice(&data);
+    wave.extend_from_slice(data);
     wave
 }
 
