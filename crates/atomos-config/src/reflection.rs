@@ -58,7 +58,7 @@ pub struct Reflected {
     /// machine of no pair.
     pub routers: Vec<[u8; 4]>,
     /// Where the machine's file names it: what its reflection is opened by.
-    pub entered: atomos_yaml::Location,
+    pub entered: atomos_text_location::Location,
 }
 
 /// What `listener`'s clients may reach of `announcer`.
