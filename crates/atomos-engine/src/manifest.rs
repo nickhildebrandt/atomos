@@ -1346,10 +1346,10 @@ pub(crate) mod tests {
             accounts,
             ..a_record()
         };
-        let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
         assert_eq!(
             written["accounts"],
-            serde_json::json!({
+            atomos_json::json!({
                 "passwd": ["root", "messagebus", "Debian-exim"],
                 "group": ["root", "audio", "messagebus"],
                 "dynamic": ["atomos-forecasts", "atomos-printd", "later", "runner"],
