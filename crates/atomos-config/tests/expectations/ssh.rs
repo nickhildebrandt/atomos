@@ -683,7 +683,7 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
 #[test]
 fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
     // PID 1 hands the sealed key on only where it is sealed as atomos seals
-    // it (atomos_init::sealed_key), and leaves why it refused one where it
+    // it (atomos_init_interface::sealed_key), and leaves why it refused one where it
     // did, and that it found none where it found none: the key was there,
     // nothing opened it, and a key made at this boot was sealed -- which a
     // first boot also looks like, but for those lines. The identity

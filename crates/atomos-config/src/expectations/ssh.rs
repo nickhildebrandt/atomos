@@ -267,11 +267,11 @@ pub const SSH_HOST_KEY_DIRECTORY: &str = "/efi/EFI/atomos/ssh";
 /// the claim that asks for it.
 pub const SSH_HOST_KEY_SEALED: &str = "/efi/EFI/atomos/ssh/host.tpm";
 
-/// Where PID 1 hands [`SSH_HOST_KEY_SEALED`] on to be opened: a copy of
-/// what it read, there only where the key is sealed exactly as atomos seals
-/// it -- the ESP is not signed, and `systemd-creds` opens a credential
-/// however it says it is sealed (`atomos_init::sealed_key`). The one file
-/// the unit that opens the key opens.
+/// Where PID 1 hands [`SSH_HOST_KEY_SEALED`] on to be opened: a copy of what
+/// it read, there only where the key is sealed exactly as atomos seals it --
+/// the ESP is not signed, and `systemd-creds` opens a credential however it
+/// says it is sealed (`atomos_init_interface::sealed_key`). The one file the
+/// unit that opens the key opens.
 pub const SSH_HOST_KEY_HANDED: &str = "/run/atomos-init/ssh-host-key.tpm";
 
 /// Where PID 1 leaves why it refused [`SSH_HOST_KEY_SEALED`], one line,

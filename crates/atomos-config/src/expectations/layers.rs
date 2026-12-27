@@ -19,13 +19,15 @@
 //! lay its drop-in over.
 
 use atomos_feeds::sets::TABLE;
+use atomos_init_interface::layers::{
+    FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
+    TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
+};
 
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, MANAGER,
-    MANAGER_CPU, PID_MAX, PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE,
-    THROTTLE_PARTS, UNITS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, MANAGER, MANAGER_CPU, PID_MAX, PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -512,12 +514,12 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 /// The base's floor and the workload's bounds as the machine works them
 /// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
 /// `tasks`, as many processes as half of `high` holds and one at the least
-/// (`TasksMax=0` is no bound to systemd), the
-/// image's slices beside the base and the workload keeping `kept` percent
-/// of it as their drop-ins under `units` say, and `page` rounding a number
-/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
-/// laid over the slices. A floor or a protection said other than as a share
-/// of the memory fails: `atomos-init` laid nothing then.
+/// (`TasksMax=0` is no bound to systemd), the image's slices beside the
+/// base and the workload keeping `kept` percent of it as their drop-ins
+/// under `units` say, and `page` rounding a number of bytes down to a page
+/// as the kernel keeps it: what atomos-init laid over the slices
+/// (`atomos_init_interface::layers`). A floor or a protection said other
+/// than as a share of the memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
         "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \

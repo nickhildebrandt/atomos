@@ -28,7 +28,7 @@ use std::cell::RefCell;
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
 use atomos_init::esp::{self, Started, long_names};
-use atomos_init::sealed_key;
+use atomos_init_interface::sealed_key;
 
 /// How large the volume is taken to be: the seeds' size.
 const VOLUME: u64 = 1 << 20;
