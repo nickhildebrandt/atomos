@@ -971,6 +971,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-composition",
  "atomos-config",
  "atomos-cryptography",
  "atomos-database-terms",
