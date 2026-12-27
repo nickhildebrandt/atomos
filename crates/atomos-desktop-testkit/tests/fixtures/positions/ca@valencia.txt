@@ -1,0 +1,1266 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ca@valencia`:
+# 1261 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%-d %b a les %-H:%M
+360,800	%-d %b de %Y
+360	%A, %e de %B de %Y
+360	%R
+360	%R:%S
+360	%a %H:%M:%S
+360	%a %R
+360	%a %R∶%S
+360	%a %l:%M %p
+360,800	%a a les %-H:%M
+360	%d
+360,890	%d fitxer desmarcat com a destacat
+360,890	%d fitxers desmarcats com a destacats
+360,800	%d ppp
+360,800	%d ppp (alta resolució)
+360,800	%d ppp (esborrany)
+360,800	%d ppp (predeterminat)
+360,1050	%e %b
+360,980	%e de %B de %Y a les %R
+360,980	%e de %B del %Y a les %l:%M %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360,800	%s (PID %u)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,800	10s
+360,800	3s
+360,800	4×6
+360,720	<b>Ha fallat iniciar-ho</b> - %s
+360,720	<b>Només de lectura</b> - L'ordre ha eixit
+360,720	<b>Només de lectura</b> - L'ordre ha eixit amb el codi %i
+360	=
+360,960	ARXIU
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,870,890,960	A_juda
+360,1024	Accessibilitat
+360,890	Accions
+360	Acres
+360,980	Activeu i desactiveu el Bluetooth i connecteu els dispositius
+360	Activitats
+360,800,1050	Actualitza
+360,800	Actualitza la llista de dispositius
+360,890	Actualitza la visualització
+360,1050	Actualitzat ara mateix.
+360,1050	Actualitzat fa %d dia.
+360,1050	Actualitzat fa %d dies.
+360,1050	Actualitzat fa %d hora.
+360,1050	Actualitzat fa %d hores.
+360,1050	Actualitzat fa %d mes.
+360,1050	Actualitzat fa %d mesos.
+360,1050	Actualitzat fa %d minut.
+360,1050	Actualitzat fa %d minuts.
+360,1050	Actualitzat fa %d setmana.
+360,1050	Actualitzat fa %d setmanes.
+360	Administrador
+360,800	Adormit
+360,960	Afig els fitxers a l'arxiu especificat i ix del programa
+360,960	Afig els fitxers, demana el nom de l'arxiu i ix del programa
+360,780	Afig enregistraments
+360,960	Afig fitxers
+360,780,870	Ahir
+360,800	Ahir a les %-H:%M
+360,890	Això obrirà %d finestra separada.
+360,890	Això obrirà %d finestres separades.
+360,890	Això obrirà %d pestanya i finestra separades.
+360,890	Això obrirà %d pestanya separada.
+360,890	Això obrirà %d pestanyes i finestres separades.
+360,890	Això obrirà %d pestanyes separades.
+360,800	Ajuda
+360,870	Alarma
+360,870	Alarma nova
+360,870	Alba
+360,800	Alerta abans de _finalitzar o forçar la parada de processos
+360,890	Alguna cosa no ha funcionat correctament.
+360,1024	Alt contrast
+360,800	Alta
+360,980	Altaveu de greus
+360,800	Alçària del paper en dècimes de mm
+360,980	Amb fil
+360,960	Amplària de la columna nom
+360,800	Amplària del paper en dècimes de mm
+360	Angle
+360,800	Anomena i guarda
+360	Anys
+360	Anys llum
+360,1024	Apaga
+360,1024	Apagada
+360,720	Aplicació
+360,1050	Ara
+360,890	Arrere
+360,960	Arxiu _nou
+360,960	Arxiu nou
+360,720	Assegureu-vos de saber què fa l'ordre:\n%s
+360,870	Atura
+360	Atura temporalment
+360,720	Augmenta el text
+360	Autentica
+360,800	Automàtic
+360,890	Avant
+360,800	Baixa
+360,890	Barra d'ubicacions amb la carpeta d'usuari
+360,890	Barra d'ubicacions amb la ubicació arrel
+360	Barra superior
+360,980	Bateria
+360	Binari
+360	Bits
+360	Blanca Biosca\nJosep Puigdemont\nJoan Duran
+360,980	Bluetooth
+360,980	Bluetooth desactivat
+360	Braces
+360	Brillantor
+360,890	Buida la _paperera
+360,980	Busca
+360,980	Busca la cadena
+360	Bytes
+360,960	CARPETA
+360,800	CPU
+360,800	CPU%d
+360	C_alcula
+360,960	C_rea
+360,980	Cable desconnectat
+360	Cables
+360,870	Cada dia
+360	Cal autenticació
+360	Cal un enter per factoritzar
+360	Calcula el nombre de períodes composts necessaris durant el període d'un any ordinari, per acumular un valor futur, a un tipus d'interés periòdic.
+360	Calcula el nombre de períodes composts necessaris per incrementar una inversió de valor actual a un valor futur, a un tipus d'interés fix per període compost.
+360	Calcula el preu de revenda d'un producte, basat en el cost del producte i el percentatge brut de benefici desitjat.
+360	Calcula el resultat
+360	Calcula el valor futur d'una inversió basat en una sèrie de pagaments iguals a un tipus d'interés periòdic sobre el nombre de períodes de pagament en el termini.
+360	Calcula la provisió per a depreciació d'un actiu per a un període de temps especificat, amb el mètode de depreciació doble decreixent.
+360	Calculadora
+360,800	Camps d'informació
+360,800	Canal d'espera
+360,780	Canals disponibles
+360,800,890,980,1024	Cancel·la
+360,890	Cancel·lat
+360,720	Canvia a la pestanya 1-9
+360,720	Canvia a la pestanya 10
+360,800	Canvia als processos
+360,800	Canvia als recursos
+360,800	Canvia als sistemes de fitxers
+360,800	Canvia de càmera
+360,890,960	Canvia el nom
+360,890	Canvia el nom de la carpeta
+360,890	Canvia el nom del fitxer
+360,980	Canvieu els nivells de so, les entrades, les eixides i les alertes sonores
+360,800	Cap
+360,720	Cap de tipus de lletra establit
+360,800	Capgira les pàgines parelles cap per avall
+360,800	Capgira les pàgines senars cap per avall
+360,870	Caps de setmana
+360,800	Cara de la pàgina a escanejar
+360,960	Carpeta
+360,890	Carpeta de l'usuari
+360,890	Carpeta nova
+360,960	Carpeta predeterminada que s'utilitzarà per a les ordes «--add» i «--extract»
+360,960	Carpetes
+360	Celsius
+360	Centímetres
+360	Centímetres quadrats
+360,720,800,890	Cerca
+360,890	Cerca a la carpeta actual
+360,720	Cerca al terminal
+360,800	Cerca processos i usuaris
+360,1050	Cerqueu una ciutat
+360,1050	Cerqueu una ciutat o país
+360,1050	Ciutats configurades per a veure'n el temps
+360,720	Coincidència anterior
+360,720	Coincidència següent
+360,800	Color per defecte de la memòria a la gràfica
+360,800	Color predeterminat a la gràfica per les escriptures a disc
+360,800	Color predeterminat a la gràfica per les lectures a disc
+360,800	Color predeterminat de l'espai d'intercanvi a la gràfica
+360,800	Color predeterminat del trànsit d'eixida de la xarxa a la gràfica
+360,800	Color predeterminat del trànsit d'entrada de la xarxa a la gràfica
+360,800	Colors de les CPU
+360,800	Columna d'ordenació de la vista de discs
+360,800	Columna ordenada a la llista de processos
+360,800	Combina els costats
+360,800	Combina els costats (invers)
+360,800	Comença un document nou
+360	Complement a 2
+360,720,800	Comportament
+360,800	Compressió
+360,800	Comproveu que l'escàner està connectat i engegat
+360,800	Compte arrere
+360,800	Connecta un dispositiu de càmera
+360,980	Connectat
+360,800	Connexió de xarxa IPv4
+360,800	Connexió de xarxa IPv6
+360,720	Consola
+360,800	Context de seguretat
+360,800	Contingut
+360,1024	Contrasenya
+360,720	Controla com s'indiquen les alertes
+360,980	Controleu com vos connecteu a Internet
+360,980	Controleu com vos connecteu a les xarxes sense fil
+360	Conversió desconeguda
+360,720	Copia
+360,800	Copia al porta-retalls
+360,800	Copiat al porta-retalls
+360	Cosinus
+360	Cosinus hiperbòlic
+360,960	Crea i modifica un arxiu
+360,960	Crea la _carpeta
+360,960	Crea la carpeta de destinació sense demanar confirmació
+360,890	Crea una carpeta
+360,890	Criteri d'ordenació per defecte
+360,870	Cronòmetre
+360,720	Ctrl-clic per a obrir:\n%s
+360,800	Càmera
+360,890	Còpia
+360,890	Còpia %zu
+360	DC
+360	DDD
+360,800	DF
+360	DSD
+360,780	Darrer any
+360,780	Darrer mes
+360,780	Darrera setmana
+360,980	Data i hora
+360	Dc
+360	Decimal
+360,870	Demà
+360,800	Dependències
+360	Depreciació constant
+360	Depreciació doble decreixent
+360	Depreciació per suma dels dígits dels anys
+360	Desbordament. Torneu-ho a provar amb una mida de paraula més gran
+360,980	Desconegut
+360,890	Desfés
+360,800	Desplaçament de la MV
+360,890	Destacat
+360,800	Detall complet
+360,800	Detalls
+360,800	Determina quins processos es mostren.
+360	Dg
+360	Dies
+360,870	Dies laborables
+360,870	Dijous
+360,870	Dilluns
+360,870	Dimarts
+360,870	Dimecres
+360,800	Directori
+360,800	Directori on guardar els fitxers
+360,800	Disc
+360,800	Disponible
+360,800	Dispositiu
+360,800	Dispositiu d'escaneig
+360,980	Dispositius
+360,870	Dissabte
+360,870	Diumenge
+360,870	Divendres
+360	Divideix [/]
+360	Dj
+360	Dl
+360,800	Document escanejat
+360,890	Dreceres
+360,890	Dreceres de _teclat
+360,720,780,800,870,960,980,1050	Dreceres de teclat
+360	Ds
+360	Dt
+360	Duració
+360	Dv
+360,720	E_fectes visuals
+360,870	Edita l'alarma
+360,980	Eixida
+360,960	El Gestor d'arxius permet l'ús d'una gran varietat de fitxers d'arxiu, entre els quals:
+360,800	El Monitor del sistema és un visualitzador de processos i un monitor del sistema amb una interfície atractiva i fàcil d'utilitzar.
+360	El cosinus invers hiperbòlic no és definit per a valors inferiors a un
+360	El cosinus invers no és definit per a valors fora de [-1, 1]
+360,800	El directori on guardar els fitxers. Per defecte serà el directori de documents si no es defineix.
+360	El format en el qual es mostraran els números
+360	El logaritme de zero no és definit
+360	El mode financer permet realitzar una bona quantitat de càlculs, entre els quals: tipus d'interés periòdic, valors presents i futurs, depreciació doble decreixent i constant i molts altres més.
+360,890	El nom de fitxer és massa llarg
+360,890	El nom de la carpeta és massa llarg
+360,960	El nom nou està buit, escriviu un nom.
+360,960	El nom nou és igual que el vell, escriviu un altre nom.
+360,960	El nom «%s» no és vàlid perquè conté algun dels caràcters següents: %s, escriviu un altre nom.
+360,890	El nom «%s» no és vàlid. Utilitzeu-ne un altre.
+360,890	El nom «%s» és massa llarg. Utilitzeu-ne un altre.
+360	El nombre de dígits a mostrar després del punt decimal
+360	El sinus invers no és definit per a valors fora de [-1, 1]
+360,800	Els _meus processos
+360,890	Els elements suprimits permanentment no es poden recuperar
+360,890	Els fitxers amb un «.» a l'inici del seu nom s'amaguen
+360,800	Els gràfics dels recursos vos permeten tindre una visió general de què està passant a l'ordinador, es mostra l'ús recent de la xarxa, la memòria i els processadors.
+360,890	Els noms de carpetes no poden contindre «/»
+360,890	Els noms de fitxers no poden contindre «/»
+360	Emmagatzema el valor a una variable nova o existent
+360	Emmagatzematge digital
+360,720	Emulador de terminal
+360,890	En esta carpeta ja hi ha un «%s». Utilitzeu un altre nom.
+360,890	En esta ubicació no hi ha cap «%s». Podria ser que s'haguera acabat de moure o suprimir?
+360,800	En_registra so
+360,720	Encara hi ha algunes ordres executant-se, tancar esta finestra les finalitzarà i es poden produir resultats inesperats
+360,720	Encara hi ha algunes ordres executant-se, tancar esta pestanya les finalitzarà i es poden produir resultats inesperats
+360,720	Encara hi ha una ordre executant-se, tancar esta finestra la finalitzarà i es poden produir resultats inesperats
+360,720	Encara hi ha una ordre executant-se, tancar esta pestanya la finalitzarà i es poden produir resultats inesperats
+360,720,890	Enganxa
+360,780	Enregistradora de so
+360,800	Enregistrament de vídeo
+360,980	Entrada
+360,800	Envia el senyal de matar (parada per força)
+360,800	Envia el senyal de terminació (final del procés)
+360,800	Envia un senyal de continuació
+360,800	Envia un senyal de parada (pausa)
+360,1024	Error d'autenticació
+360	Error per desbordament inferior
+360	Error per desbordament superior
+360,800	Es rep
+360,890	Es vol suprimir permanentment %'d element seleccionat?
+360,890	Es vol suprimir permanentment %'d elements seleccionats?
+360,890	Es vol suprimir permanentment «%s»?
+360,800	Escaneig
+360,800	Escaneja contínuament des d'un escàner pla
+360,800	Escaneja diverses pàgines
+360,800	Escaneja totes les pàgines des de l'alimentador
+360,800	Escaneja una sola pàgina
+360,800	Escapça la pàgina seleccionada
+360,800	Escriptures de disc
+360,800	Escriptures totals de disc
+360,800	Escàner de documents
+360,800	Espai d'intercanvi
+360	Espera
+360,890	Esta ubicació no sembla que siga una carpeta.
+360,720	Estableix el directori de treball
+360,720	Estableix el títol inicial de la finestra
+360,870	Establiu alarmes per despertar-vos
+360,870	Establiu els temporitzadors per cuinar el vostre menjar adequadament
+360,800	Estat
+360,870	Estat del quadre
+360,980	Estat desconegut
+360,960	Este tipus d'arxiu no es pot gestionar.
+360,960	Este tipus d'arxiu no es pot modificar
+360,720	Esteu enganxant una ordre que s'executa com a administrador
+360,780	Estèreo
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360,720	Executa l'argument d'esta opció dins del terminal
+360	Exponencial
+360	Exponencial [^ o **]
+360,800	Exporta
+360	Expressió mal escrita
+360,960	Extreu
+360,960	Extreu el contingut dels arxius a la carpeta de l'arxiu i ix del programa
+360,960	Extreu els arxius a la carpeta especificada i ix del programa
+360,960	Extreu els arxius, demana el nom de la carpeta de destinació i ix del programa
+360,780	FLAC
+360,800	Fa falta el permís per a la càmera
+360	Factorial
+360	Factorial [!]
+360	Factoritza [Ctrl+F]
+360	Fahrenheit
+360,720	Falta el paràmetre de «--command»
+360,800	Fes fotos i vídeos
+360,800	Fes una fotografia
+360,800	Fes una fotografia o comença l'enregistrament
+360,780,870	Fes una pausa
+360,800	Feu fotos i vídeos a l'ordinador, a la tauleta o al telèfon.
+360,800	Feu una còpia digital de les vostres fotografies i documents
+360,800	Fi de la MV
+360,800	Finalitzar processos pot provocar pèrdua de dades, trencaments i fallades del sistema
+360,720	Finestra
+360,1024	Finestra d'entrada
+360,1050	Finestra maximitzada
+360,720,890	Finestra nova
+360	Finestres
+360,890	Finestres i pestanyes
+360,890	Fitxers
+360,800	Fitxers _oberts
+360,960	Fitxers _seleccionats
+360,890	Fitxers destacats
+360,800	Fitxers oberts
+360,890	Fitxers utilitzats recentment
+360,980	Fonts d'entrada
+360,800	Format de fitxer que s'utilitza per a guardar fitxers d'imatge
+360,800	Format de la imatge
+360	Format numèric
+360,780	Formats d'àudio admesos:
+360	Força l'eixida
+360,800	Foto des de {date}
+360	Funcions addicionals
+360,980	Fus h_orari
+360,800	G_uies de composició
+360,800	Galeria
+360,720,780,800,870,890,960,980,1050	General
+360,800	Gestió de documents
+360,960	Gestor d'arxius
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360,870	Gil Forcada
+360,800	Gira cap a l'esquerra (en sentit antihorari)
+360,800	Gira cap a la dreta (en sentit horari)
+360,800	Gira la pàgina cap a l'esquerra (en sentit antihorari)
+360,800	Gira la pàgina cap a la dreta (en sentit horari)
+360	Grams
+360	Graus
+360	Graus centesimals
+360,780	Grava
+360,780	Grava un so mitjançant el micròfon i reprodueix-lo
+360,800	Grup de control
+360,800	Guar_da
+360,960	Guarda
+360,800	Guarda el document escanejat
+360,800	Guarda la pestanya visualitzada actualment
+360,800	Ha fallat en matar a %i: %s
+360,800	Ha fallat l'escaneig
+360,980	Ha fallat la connexió
+360,800	Habilita l'actualització _suau
+360,800	Habilita l'enregistrament de so
+360,800	Habilita/inhabilita l'actualització suau
+360	Hectàrees
+360,960	Heu d'especificar un nom d'arxiu.
+360	Hexadecimal
+360	Hores
+360,800	Hui a les %-H:%M
+360,800	ID del procés
+360,800	I_x sense guardar
+360	Iardes
+360,800	Identificador
+360,800	Identificador de la darrera càmera usada
+360	Identitat
+360	Indica si en el valor mostrat s'haurien de mostrar els zeros finals després del punt decimal.
+360,980	Inhabilitat
+360,800	Inici de la MV
+360,870	Inicia
+360	Inicia amb l'equació proporcionada
+360,800	Inicia l'enregistrament
+360,800	Iniciat
+360	Insereix un codi de caràcter
+360,800	Interval d'_actualitzacions en segons
+360,800	Interval per a escanejar diverses pàgines
+360,890	Introduïu la ubicació
+360	Invers [Ctrl+I]
+360,800	Inverteix
+360,890	Inverteix el criteri d'ordenació a les finestres noves
+360,720,780,800,870,890,960,980,1050	Ix
+360,720	Ix de la _pantalla completa
+360,800	JPEG (comprimit)
+360,960	Ja existeix el fitxer a «%s». Si el reemplaceu en sobreescriureu el seu contingut.
+360,960	Ja existeix el nom de fitxer «%s». Voleu sobreescriure'l?
+360,960	Ja existeix un altre fitxer amb el mateix nom a «%s».
+360,890	Ja existeix un fitxer amb el mateix nom
+360,800	Ja existeix un fitxer amb el nom «%s». Voleu reemplaçar-lo?
+360,960	Ja existeix un fitxer anomenat «%s».\n\n%s
+360,890	Ja existeix una carpeta amb el mateix nom
+360,960	Ja existeix una carpeta anomenada «%s».\n\n%s
+360,800	Jesús Moreno\nJordi Mallach\nGil Forcada\nVictor Dargallo\nXavi Ivars
+360,800	Jordi Mas i Hernàndez, 2023\nFrancesc Busquets, 2025\nVictor Dargallo, 2026\nXavi Ivars, 2026
+360,1050	Josep Sanchez Mesegue <papapep@gmx.com>\nCarles Ferrando Garcia <carles.ferrando@gnuescultura.eu>\nMiquel-Àngel Burgos i Fradeja <miquel.angel.burgos@gmail.com>\nVictor Dargallo <victordargallo@disroot.org>\nXavi Ivars <xavi.ivars@gmail.com>
+360	Kelvin
+360	Kibibits
+360	Kibibytes
+360	Kilobits
+360	Kilobytes
+360,800	L'alimentador de documents està buit
+360,1050	L'alçària de la finestra principal.
+360,800	L'alçària del paper en dècimes de mm (o 0 per la detecció automàtica del paper).
+360,1050	L'amplària de la finestra principal.
+360,800	L'amplària del paper en dècimes de mm (o 0 per la detecció automàtica del paper).
+360,960	L'amplària per defecte de la columna del nom a la llista de fitxers.
+360	L'argument no és definit per a zero
+360	L'arrel zero d'un nombre no és definida
+360,780	L'gravadora de so gestiona automàticament el procés de guardat de manera que no vos hàgeu de preocupar de suprimir accidentalment algun gravació\t anterior.
+360,800	La cara de la pàgina a escanejar.
+360,890	La carpeta destí és dins la carpeta origen.
+360,890	La carpeta és buida
+360	La divisió per zero no és definida
+360,800	La durada del compte arrere per a fer fotos, en segons
+360	La funció «%s» no és definida
+360,870	La llista de rellotges globals que es mostren.
+360,890	La paperera és buida
+360,800	La parada (o pausa) de processos pot provocar pèrdua de dades, trencaments i fallades del sistema
+360,800	La parada forçada de processos pot provocar pèrdua de dades, trencaments i fallades del sistema
+360	La potència de zero no és definida per a un exponent negatiu
+360	La precisió interna usada en la biblioteca MPFR
+360,800	La resolució en punts per polzada quan s'escanege text.
+360,800	La resolució en punts per polzada quan s'escanegen imatges.
+360	La tangent inversa hiperbòlica no és definida per a valors fora de [-1, 1]
+360	La tangent no és definida per a angles que són múltiples de π∕2 (90°) a π (180°)
+360,800	Le_gal EUA
+360,800	Lectures de disc
+360,800	Lectures totals de disc
+360,890	Les carpetes amb un «.» a l'inici del seu nom s'amaguen
+360	Litres
+360,800	Llest per escanejar
+360,720	Llista de processos
+360,980	Llista tots els noms de quadre possibles i ix
+360,800	Lliure
+360	Lliures
+360,1050	Llocs
+360	Logaritme
+360	Logaritme natural
+360	Longitud
+360,800	Línia d'ordres
+360,720	Línie_s de desplaçament cap arrere
+360	MBB
+360,780	MP3
+360,890	M_odificat per primer colp
+360,780	Mapa els tipus de format als noms predeterminats del codificador d'àudio.
+360,780	Mapa els tipus de format als noms predeterminats del codificador d'àudio. Si no hi ha cap mapat, s'utilitzaran els paràmetres per defecte del codificador.
+360,800	Mapes de memòria
+360	Marge de benefici brut
+360,1050	Matí
+360	Mebibits
+360	Mebibytes
+360	Megabits
+360	Megabytes
+360,800	Memòria
+360,800	Memòria cau %s
+360,800	Memòria compartida
+360,800	Memòria compartida bruta
+360,800	Memòria compartida neta
+360,800	Memòria d'escriptura
+360,800	Memòria i espai d'intercanvi
+360,800	Memòria i espai d'intercanvi en IEC
+360,800	Memòria privada bruta
+360,800	Memòria privada neta
+360,800	Memòria resident
+360,800	Memòria virtual
+360,720,780,800,870,890,960,980,1050	Menú principal
+360	Mes anterior
+360	Mes següent
+360,870	Mesureu el temps emprat amb un cronòmetre precís
+360,1050	Meteorologia
+360,1050	Meteorologia;Predicció;
+360	Metres
+360	Metres cúbics
+360	Metres quadrats
+360	Microlitres
+360	Microsegons
+360	Micròfon
+360	Micròmetres
+360,890,960	Mida
+360,800	Mida de la MV
+360,890	Mida màxima de les imatges a miniaturitzar
+360,800	Mida mínima
+360	Milles
+360	Milles nàutiques
+360	Mil·lilitres
+360	Mil·lisegons
+360	Mil·límetres
+360	Mil·límetres quadrats
+360	Minuts
+360,890	Missatge d'error no gestionat: %s
+360,890	Mo_u a la paperera
+360,800	Mode Solaris per al percentatge de CPU
+360,800	Mode d'enregistrament
+360,800	Mode d'escaneig de codis QR
+360,800	Mode de captura
+360,960	Mode de la llista
+360,800	Mode imatge
+360,800	Modificació de documents
+360,890,960	Modificat
+360,800	Molt alta
+360,800	Molt baixa
+360,800	Monitor del sistema
+360,800	Monitor;Sistema;Procés;CPU;Memòria;Xarxa;Història;Ús;Rendiment;Tasca;Gestor;Activitat;
+360,780	Mono
+360,800	Mostra _dependències
+360,800	Mostra _tots els sistemes de fitxers
+360,960	Mostra el camí
+360,800	Mostra el gràfic de la CPU com a gràfic d'àrea apilat
+360,980	Mostra el número de versió
+360,870	Mostra el temps de diferents ciutats d'arreu del món
+360,960	Mostra el tipus
+360,800	Mostra el trànsit de la xarxa en bits
+360,800	Mostra els diagrames de CPU, memòria, xarxa i disc com a gràfics suaus utilitzant corbes de Bézier
+360,800	Mostra els totals de la xarxa en bits
+360,720,780,800,870,890,960,980,1050	Mostra l'ajuda
+360,960	Mostra l'hora
+360,890	Mostra la barra lateral
+360,960	Mostra la columna de l'hora a la finestra principal.
+360,960	Mostra la columna de la mida a la finestra principal.
+360,960	Mostra la columna del camí a la finestra principal.
+360,960	Mostra la columna del tipus a la finestra principal.
+360,720,780,800,870,1050	Mostra la informació de la versió i ix
+360,800	Mostra la memòria en IEC
+360,800	Mostra la memòria en l'escala logarítmica
+360,960	Mostra la mida
+360,800	Mostra la pestanya dels processos
+360,800	Mostra la pestanya dels recursos
+360,800	Mostra la pestanya dels sistemes de fitxers
+360,960	Mostra la versió
+360,800	Mostra la versió de llançament
+360	Mostra la versió de publicació
+360,890	Mostra la versió del programa.
+360,1050	Mostra les condicions actuals i la predicció meteorològica
+360,800	Mostra les dependències dels processos en forma d'arbre
+360,800	Mostra les directrius de la composició
+360,800	Mostra les dreceres
+360,720,780,800,870,890,960,980,1050	Mostra les preferències
+360,800	Mostra o oculta les línies guia de la composició
+360,720,890	Mostra totes les pestanyes
+360,800	Mostra un diàleg d'advertència en matar els processos
+360,890	Mostra/amaga els fitxers ocults
+360,890	Mostra/amaga la barra lateral
+360,800	Mostrar la memòria en IEC
+360,890	Mou a la paperera
+360,720,890	Mou la pestanya a l'esquerra
+360,720,890	Mou la pestanya a la dreta
+360,800	Mou la pàgina cap a l'esquerra
+360,800	Mou la pàgina cap a la dreta
+360	Multiplica [*]
+360,800	Més accions
+360,720	NOMDIRECTORI
+360	Nanòmetres
+360,890	Navegació
+360	Neteja la pantalla [Escapada]
+360,1050	Nit
+360,960	Nivell de compressió
+360,960	Nivell de compressió quan s'afigen fitxers a un arxiu. Els valors possibles són: «very-fast» (molt ràpid), «fast» (ràpid), «normal» (normal) o «maximum» (màxim).
+360,960	No _sobreescriguis els fitxers nous
+360,980	No disponible
+360,890	No es faran miniatures de les imatges d'una mida (en megabytes) superior a esta. La finalitat d'este paràmetre és evitar la creació de miniatures d'imatges grans que podrien trigar molt, o consumir massa memòria.
+360,890	No es poden enganxar fitxers a la Paperera
+360,890	No es poden enganxar fitxers als Destacats
+360,890	No es poden enganxar fitxers als Recents
+360,720	No es poden utilitzar alhora --command i els paràmetres posicionals
+360,960	No es pot afegir un arxiu a si mateix.
+360,890	No es pot restaurar l'element des de la paperera
+360,1024	No esteu llistat?
+360,960	No existeix la carpeta de destinació «%s».\n\nVoleu crear-la?
+360,980	No gestionat
+360,1024	No ha funcionat. Torneu-ho a provar.
+360,890	No hi ha cap aplicació instal·lada per als fitxers «%s»
+360,890	No hi ha fitxers destacats
+360,890	No hi ha fitxers utilitzats recentment
+360,800	No interruptible
+360,890	No podeu copiar una carpeta dins d'ella mateixa.
+360,890	No podeu moure una carpeta dins d'ella mateixa.
+360,890	No s'admeten les ubicacions «%s».
+360,800	No s'ha detectat cap escàner
+360,890	No s'ha pogut accedir a «%s»
+360,890	No s'ha pogut canviar el nom de l'element.
+360,960	No s'ha pogut canviar el nom de la carpeta
+360,890	No s'ha pogut canviar el nom de «%s» a «%s»: %s
+360,890	No s'ha pogut canviar el nom de «%s» perquè un procés l'està utilitzant. Si s'obri en una altra aplicació, tanqueu-la abans de canviar-ne el nom.
+360,960	No s'ha pogut canviar el nom del fitxer
+360,800	No s'ha pogut codificar la pàgina %i
+360,800	No s'ha pogut connectar a l'escàner
+360,960	No s'ha pogut crear l'arxiu
+360,960	No s'ha pogut crear la carpeta de destinació: %s.
+360,890	No s'ha pogut determinar la ubicació original de «%s»\u{20}
+360,720	No s'ha pogut enganxar el text
+360,800	No s'ha pogut enregistrar el vídeo
+360,800	No s'ha pogut fer la fotografia
+360,890	No s'ha pogut gestionar este tipus d'ubicació.
+360,800	No s'ha pogut guardar el fitxer
+360,960	No s'ha pogut guardar l'arxiu «%s»
+360,800	No s'ha pogut iniciar l'escaneig
+360	No s'ha pogut iniciar «%s»
+360,800	No s'ha pogut matar el procés
+360,890	No s'ha pogut mostrar «%s»
+360,720	No s'ha pogut obrir l'enllaç
+360,720	No s'ha pogut obrir la carpeta
+360,960	No s'ha pogut obrir «%s»
+360,960	No s'ha pogut realitzar l'operació
+360,800	No s'ha pogut reproduir el flux de la càmera
+360,890	No s'ha pogut trobar el fitxer sol·licitat. Comproveu que està ben escrit i torneu-ho a intentar.
+360,890	No s'ha pogut trobar «%s». Comproveu que està ben escrit i torneu-ho a provar.
+360,960	No s'ha realitzat l'extracció
+360,800	No s'ha trobat cap càmera
+360,890	No s'ha trobat cap resultat
+360,980	No s'ha trobat el Bluetooth
+360,960	No s'ha trobat l'arxiu
+360,960	No s'han pogut afegir els fitxers a l'arxiu
+360,960	No sobreescriguis els fitxers nous
+360,890	No teniu el permís necessari per a canviar el nom de «%s».
+360,960	No teniu els permisos necessaris.
+360,890	No teniu permís per a accedir a la ubicació sol·licitada.
+360,960	No teniu permís per crear un arxiu en esta carpeta
+360	No és un valor adequat per emmagatzemar
+360,800	Node-i
+360,800,870,890,960	Nom
+360,890	Nom de fitxer nou
+360	Nom de variable
+360,800	Nom del fitxer
+360,800	Normal
+360	Número d'Euler
+360,720	ORDRE
+360,800	Objecte
+360,890,960	Obri
+360,960	Obri _amb
+360,720	Obri a la Consola
+360,800	Obri el menú
+360,890	Obri el menú contextual
+360,890	Obri en una _finestra nova
+360,890	Obri en una _pestanya nova
+360,890	Obri en una finestra nova
+360,890	Obri en una pestanya nova
+360,800	Obri l'enllaç
+360,890	Obri la carpeta personal
+360,890	Obri la paperera
+360,890	Obri la pestanya
+360,800	Obri les preferències
+360,960	Obri, modifica i crea fitxers d'arxiu comprimit
+360	Octal
+360,800	Opcions de l'escaneig
+360,890	Opcions de la vista
+360,780	Opus
+360,890	Ordena
+360,960	Ordenació dels fitxers
+360,800	Ordre de la vista de discs
+360,800	Ordre de la vista de processos
+360,800	Ordre de les columnes de la vista de discs
+360,800	Ordre de les columnes de la vista de processos
+360,890	Organitzeu i accediu a fitxers
+360	PC
+360,800	PDF (document multipàgina)
+360,800	PNG (sense pèrdua)
+360	PP
+360,800	P_ara
+360,890	P_estanya nova
+360	Pagament periòdic
+360,720	Pantalla completa
+360,890	Paperera
+360,800	Para
+360,800	Para l'enregistrament
+360,800	Para l'escaneig en curs
+360,800	Para temporalment %d processos seleccionats?
+360,800	Parat
+360	Parsecs
+360	Part entera
+360	Part fraccionària
+360	Part imaginària
+360	Part real
+360,980	Paràmetres
+360,780	Pau Iranzo
+360	Pebibits
+360	Pebibytes
+360,1050	Per a començar, seleccioneu una ubicació.
+360	Percentatge [%]
+360,800	Permet la utilització de la càmera als paràmetres
+360	Període
+360	Període compost
+360	Període de pagament
+360,720	Pestanya %i
+360,720	Pestanya anterior
+360,720,890	Pestanya nova
+360,720	Pestanya següent
+360,720	Pestanyes
+360	Petabits
+360	Petabytes
+360	Peus
+360	Pi [Ctrl+P]
+360	Polzades
+360,870	Posta de sol
+360	Precisió interna
+360,1050	Predicció diària
+360,1050	Predicció per hores
+360,800	Preferències
+360,980	Preferències;Paràmetres;
+360,800	Prioritat
+360,800	Processos
+360,800	Processos ac_tius
+360,800,960	Propietats
+360,800	Pàgina _individual
+360	Quadrat [Ctrl+2]
+360,980	Quadre a mostrar
+360	Quadre d'aplicacions
+360,870	Quadre de rellotge actual.
+360,800	Qualitat
+360,800	Quant _al Monitor del sistema
+360,800	Quantitat del temps dels punts de dades en els gràfics de recursos
+360	Quartet
+360	Quilograms
+360	Quilometres
+360,960	Quin criteri s'ha de fer servir per ordenar els fitxers. Els valors poden ser: «name» (nom), «size» (mida), «type» (tipus), «time» (hora) o «path» (camí).
+360	Radians
+360	Rankine
+360,960	Raül Cambeiro\nJordi Mallach\nGil Forcada\nJordi Serratosa\nJordi Mas i Hernàndez
+360	Realitza càlculs aritmètics, científics o financers
+360,890	Recent
+360,800	Recursos
+360,720	Redueix el text
+360,960	Reemplaça'ls _tots
+360,890	Refés
+360,1024	Reinici
+360,870,1024	Reinicia
+360,980	Rellotge;Zona horària;Ubicació;
+360,870	Rellotges
+360,870	Rellotges de tot el món, a més d'alarmes, de cronòmetres i de temporitzadors
+360,870	Rellotges del món
+360,870	Rellotges globals configurats
+360,800	Reordena les pàgines
+360,870	Repeteix
+360,780	Reprodueix
+360,800	Reprodueix el so del disparador
+360	Resol l'equació proporcionada
+360,800	Resolució per als escaneigs d'imatges
+360,800	Resolució per l'escaneig de text
+360	Resta [-]
+360,720	Restableix la mida
+360,890	Restaura la pestanya tancada
+360,960	Resultat de la comprovació
+360,890	Retalla
+360,800	Retard en mil·lisegons entre pàgines
+360,800	S'envia
+360,960	S'estan afegint els fitxers a «%s»
+360,800	S'estan cercant escàners…
+360,890	S'estan copiant %'d fitxers a «%s»
+360,890	S'estan enviant a la paperera %'d fitxers
+360,960	S'estan extraient els fitxers de «%s»
+360,890	S'estan movent %'d fitxers a «%s»
+360,890	S'estan suprimint %'d fitxers
+360,960	S'estan suprimint els fitxers de «%s»
+360,890	S'està buidant la paperera
+360	S'està calculant
+360,960	S'està canviant el nom dels fitxers a «%s»
+360,980	S'està carregant
+360,960	S'està carregant «%s»
+360,890	S'està carregant…
+360,890	S'està cercant…
+360,960	S'està comprovant «%s»
+360,980	S'està connectant
+360,890	S'està copiant %'d fitxer a «%s»
+360,890	S'està copiant «%s» a «%s»
+360,960	S'està creant «%s»
+360,960	S'està desant «%s»
+360,980	S'està descarregant
+360,800	S'està enregistrant des de {date}
+360,890	S'està enviant a la paperera %'d fitxer
+360,890	S'està enviant a la paperera «%s»
+360,800	S'està escrivint
+360,800	S'està executant
+360,800	S'està llegint
+360,890	S'està movent %'d fitxer a «%s»
+360,890	S'està movent «%s» a «%s»
+360,960	S'està obtenint la llista de fitxers
+360,890	S'està suprimint %'d fitxer
+360,890	S'està suprimint «%s»
+360,870	S'ha acabat el compte arrere
+360,870	S'ha acabat el temps
+360,960	S'ha completat l'extracció correctament
+360,960	S'ha creat «%s» correctament
+360,800	S'ha detectat un codi
+360,890	S'ha enviat %d fitxer a la paperera
+360,800	S'ha guardat el document
+360,800	S'ha produït un error en comunicar-se amb l'escàner
+360,890	S'ha produït un error en copiar el fitxer a %s.
+360,890	S'ha produït un error en copiar.
+360,890	S'ha produït un error en crear el directori a %s.
+360,960	S'ha produït un error en extreure els fitxers.
+360,890	S'ha produït un error en moure el fitxer a %s.
+360,890	S'ha produït un error en moure els fitxers a la paperera.
+360,890	S'ha produït un error en moure.
+360,960	S'ha produït un error en suprimir els fitxers de l'arxiu.
+360,890	S'ha produït un error en suprimir.
+360,960	S'ha produït un error en verificar l'arxiu.
+360	S'ha produït un error, el nombre de períodes ha de ser positiu
+360,960	S'ha produït un error.
+360,890	S'han enviat %d fitxers a la paperera
+360,890	Se suprimiran de forma permanent tots els elements de la paperera
+360	Segons
+360,890	Segur de voler obrir tots els fitxers?
+360,890	Selecciona
+360,800	Selecciona la càmera
+360,890	Selecciona-ho _tot
+360,890	Selecciona-ho tot
+360,800	Seleccioneu un color per «%s»
+360,1050	Sensació de %.0f°
+360	Sense historial per desfer
+360	Sense historial per refer
+360,800	Senyaladors
+360	Setmana %V
+360,960	Si l'orde d'ordenació ha de ser ascendent o descendent. Els valors possibles poden ser: «ascending» (ascendent) o «descending» (descendent).
+360,890	Si la finestra de navegació s'hauria de maximitzar
+360,890	Si la finestra de navegació s'hauria de maximitzar per defecte.
+360,1050	Si la finestra està maximitzada o no.
+360,800	Si no ho guardeu, els canvis es perdran per sempre més.
+360,890	Si s'estableix a true (cert), els fitxers de les finestres noves s'ordenaran a la inversa. És a dir, si es fa una ordenació per nom, els fitxers, en comptes d'ordenar-se de la «a» a la «z», s'ordenaran de la «z» a la «a»; si es fa per mida, en comptes d'ordenar-se ascendentment s'ordenaran descendentment.
+360,800	Si s'ha d'enregistrar el so quan s'enregistra vídeo
+360,800	Si s'ha de mostrar informació sobre tots els sistemes de fitxers
+360,800	Si s'ha de mostrar informació sobre tots els sistemes de fitxers, incloent-hi els tipus com ara «autofs» i «procfs». Útil per a obtindre una llista de tots els sistemes de fitxers muntats actualment.
+360,960	Si s'ha de mostrar la barra lateral.
+360,800	Si s'ha de reproduir un so del disparador en prendre imatges
+360,800	Si s'han de fer imatges o vídeos
+360,800	Si s'han de guardar les imatges com a PNG o com a JPEG
+360,800	Si s'han de mostrar les directrius de composició quan s'utilitze la càmera
+360,800	Si és «TRUE» (cert), el monitor del sistema funcionarà en «mode Solaris», en què la utilització de la CPU de les tasques es divideix pel nombre total de CPU. Si no, funcionarà en «mode Irix».
+360,800	Si és «TRUE» (cert), el monitor del sistema mostrarà el gràfic de la CPU com un gràfic d'àrea apilat en comptes d'un gràfic de línia.
+360,800	Si és «TRUE» (cert), el monitor del sistema mostrarà el gràfic de la CPU, memòria, xarxa i disc com gràfics d'àrea suavitzats en comptes de gràfics de línia.
+360	Sinus
+360	Sinus hiperbòlic
+360,980	Sistema
+360,890	Sistema operatiu
+360,800	Sistemes de _fitxers
+360,800	Sistemes de fitxers
+360,980	So
+360,720	So del terminal
+360	Suma [+]
+360,780,870,960	Suprimeix
+360,800	Suprimeix la pàgina
+360,800	Suprimeix la pàgina seleccionada
+360,890	T_anca les altres pestanyes
+360,800,890	Tan_ca
+360,720,780,800,870,960,980,1050	Tanca la finestra
+360,890	Tanca la finestra o la pestanya
+360,720,780,800,870,890,960,980,1050	Tanca la pestanya
+360	Tangent
+360	Tangent hiperbòlica
+360,1050	Tarda
+360	Tebibits
+360	Tebibytes
+360	Temperatura
+360,870	Temporitzador
+360,800	Temporitzador de compte arrere
+360,800	Temps de CPU
+360,800	Temps en mil·lisegons entre actualitzacions de la llista de dispositius
+360,800	Temps en mil·lisegons entre actualitzacions de la vista de processos
+360,800	Temps en mil·lisegons entre actualitzacions de les gràfiques
+360	Terabits
+360	Terabytes
+360,720	Terminal
+360	Termini financer
+360,1024	Text gran
+360,800,960	Tipus
+360	Tipus d'interés periòdic
+360,960	Tipus d'ordenació
+360,800	Tipus de document a escanejar
+360,720	Tipus de lletra
+360,720	Tipus de lletra personalitzat
+360	Tones
+360,960	Torna a crear les carpetes emmagatzemades a l'arxiu
+360,800	Total
+360,800	Total enviat
+360,800	Total escrit
+360,800	Total llegit
+360,800	Total rebut
+360,980	Totalment carregada
+360,800	Totes les pàgines de l'a_limentador
+360,960	Tots els arxius
+360,960	Tots els fitxers
+360,800	Tots els pro_cessos
+360,980	Trieu com utilitzar els monitors i projectors connectats
+360,720	Troba el text
+360,720	TÍTOL
+360,720	U_tilitza el per defecte del sistema
+360,890,960	Ubicació
+360,980	Ubicació:
+360,720	Un emulador de terminal fàcil d'utilitzar per a l'escriptori del GNOME.
+360,890	Un fitxer no es pot anomenar «.» o «..»
+360,800	Un identificador que representa la darrera càmera usada
+360,1050	Un programa petit que vos permet fer un seguiment de les condicions meteorològiques actuals a la vostra ciutat o a qualsevol lloc del món.
+360,890	Una carpeta no es pot anomenar «.» o «..»
+360	Unces
+360	Unitats astronòmiques
+360,800	Usuari
+360,980	Usuaris
+360,960	Utilitza el sistema de notificacions per avisar quan s'haja completat una operació
+360,800	Utilitzat
+360,780	Utilitzeu el botó <b>Grava</b> per crear enregistraments d'àudio
+360,960	Utilitzeu un nom diferent.
+360,960	Utilitzeu «all-files» (tots els fitxers) per veure tots els fitxers de l'arxiu en una sola llista, per navegar per les carpetes de l'arxiu utilitzeu «as-folder» (com una carpeta).
+360	VA
+360	VF
+360,890	Valentín Trilles <vtrilles@yahoo.es>\nAleix Badia i Bosch <abadia@ica.es>\nJordi Mallach <jordi@sindominio.net>\nJoan Duran <jodufi@gmail.com>\nJordi Mas i Hernàndez <jmas@softcatala.org>\nVictor Dargallo <victordargallo@disroot.org>\nXavi Ivars <xavi.ivars@gmail.com>
+360	Valor absolut
+360	Valor actual
+360,800	Valor de la qualitat a utilitzar per a la compressió JPEG
+360,800	Valor de la qualitat a utilitzar per a la compressió JPEG.
+360	Valor de precisió
+360	Valor futur
+360	Variable «%s» desconeguda
+360,890	Ves a la carpeta d'usuari
+360,890	Ves a la pestanya anterior
+360,890	Ves a la pestanya següent
+360,890	Ves amunt
+360,890	Ves arrere
+360,890	Ves avant
+360,1050	Vespre
+360,890	Vista de graella
+360	Vista general
+360,800	Vistes
+360,800	Visualitza els processos actuals i supervisa l'estat del sistema
+360,960	Visualitza la barra lateral
+360,960	Visualitza tots els _fitxers
+360,960	Visualitza-ho com una _carpeta
+360,890	Visualització
+360,890	Visualització de contingut
+360,890	Visualització de llista
+360,1050	Visualització mundial
+360,890	Visualitzador de carpetes per defecte
+360,800	Visualitzeu i gestioneu els recursos del sistema
+360,980	Visualitzeu informació sobre el sistema
+360,980	Visualitzeu l'estat de la bateria i canvieu els paràmetres d'estalvi d'energia
+360,890	Voleu buidar la paperera?
+360,800	Voleu finalitzar %s?
+360,800	Voleu finalitzar el procés seleccionat?
+360,800	Voleu finalitzar els %d processos seleccionats?
+360,800	Voleu forçar la parada de %s?
+360,800	Voleu forçar la parada del procés seleccionat?
+360,800	Voleu forçar la parada dels %d processos seleccionats?
+360,800	Voleu guardar el document abans d'eixir?
+360,800	Voleu guardar el document actual?
+360,800	Voleu parar temporalment %s?
+360,800	Voleu parar temporalment el procés seleccionat?
+360,960	Voleu reemplaçar el fitxer «%s»?
+360,720	Voleu tancar la finestra?
+360,720	Voleu tancar la pestanya?
+360	Volum
+360,1050	Vos donem la benvinguda al Meteorologia!
+360,980	Wi-Fi
+360,800,980	Xarxa
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360	Zebibits
+360	Zebibytes
+360	Zero elevat a zero no és definit
+360	Zettabits
+360	Zettabytes
+360,800	Zombi
+360,890	[URI…]
+360,960	[només lectura]
+360,890	_A-Z
+360,800	_Actualitza
+360,870	_Afig
+360,800,980	_Ajuda
+360,890	_Buida la paperera
+360,720,800,870,890,960	_Cancel·la
+360,890,960	_Canvia el nom
+360,800	_Cap
+360,800	_Cares a escanejar
+360,890	_Carpeta nova
+360,800	_Carta EUA
+360,960	_Comprova la integritat
+360,800	_Continua
+360,720,890	_Copia
+360,720	_Copia l'enllaç
+360,890	_Crea
+360,800	_Descarta els canvis
+360,890	_Desfés
+360,890	_Desfés el canvi de nom
+360,890	_Desfés el duplicat
+360,890	_Desfés el moviment
+360,890	_Desfés el moviment a la paperera
+360,890	_Desfés el moviment d'%d element
+360,890	_Desfés el moviment de %d elements
+360,890	_Desfés la creació d'una carpeta
+360,890	_Desfés la còpia
+360,890	_Desfés la còpia d'%d element
+360,890	_Desfés la còpia de %d elements
+360,890	_Desfés la duplicació d'%d element
+360,890	_Desfés la duplicació de %d elements
+360,720	_Desplaçament cap arrere il·limitat
+360,1050	_Diari
+360,800	_Dibuixa el gràfic de la CPU com a gràfic d'àrea apilat
+360,800	_Dibuixa els gràfics com a gràfics suaus
+360,800	_Divideix l'ús de la CPU pel nombre de CPU
+360,720,800	_Dreceres de teclat
+360,800,870	_Dreceres del teclat
+360,720,890	_Enganxa
+360,800	_Escaneja
+360,960	_Extreu
+360,870	_Fet
+360,800	_Finalitza
+360,800	_Finalitza el procés
+360,720,890	_Finestra nova
+360,960	_Fitxers:
+360,980	_Format del temps
+360,800	_Força la parada
+360,800	_Gira l'escapçament
+360,800	_Imatge
+360	_Insereix
+360,960	_Mantingues l'estructura de directoris
+360,800	_Mapes de memòria
+360,890	_Mida
+360,800	_Mida de la pàgina
+360,890	_Modificat per darrer colp
+360,720	_Mostra als fitxers
+360,800	_Mostra el trànsit total de la xarxa en bits
+360,960	_Mostra els fitxers
+360,890	_Mostra els fitxers ocults
+360,800	_Mostra la velocitat de la xarxa en bits
+360,720	_Mostra totes les pestanyes
+360,800	_Múltiples pàgines des d'un escàner pla
+360,980	_Nom
+360,890	_Nom de la carpeta
+360,960	_Nom nou de la carpeta:
+360,960	_Nom nou del fitxer:
+360,890,960	_Obri
+360,960	_Obri l'arxiu
+360,720	_Obri l'enllaç
+360,890	_Obri-ho tot
+360,960	_Omet
+360,720	_Pantalla completa
+360,800	_Pausa
+360,1050	_Per hores
+360,800	_Personalitzat
+360,720,800,890	_Preferències
+360,800	_Processos
+360,800	_Propietats
+360,800	_Punts de dades del diagrama
+360,800	_Quant a l'Escàner de documents
+360,720	_Quant a la Consola
+360,800	_Quant a la Càmera
+360,890	_Quant al Fitxers
+360,1050	_Quant al Meteorologia
+360,800	_Recursos
+360,800,960	_Reemplaça
+360,890	_Refés
+360,890	_Refés el canvi de nom
+360,890	_Refés el duplicat
+360,890	_Refés el moviment
+360,890	_Refés el moviment a la paperera
+360,890	_Refés el moviment d'%d element
+360,890	_Refés el moviment de %d elements
+360,890	_Refés la creació d'una carpeta
+360,890	_Refés la còpia
+360,890	_Refés la còpia d'%d element
+360,890	_Refés la còpia de %d elements
+360,890	_Refés la duplicació d'%d element
+360,890	_Refés la duplicació de %d elements
+360,800	_Reordena les pàgines
+360,720	_Reprodueix so
+360,800	_Resolució de la imatge
+360,800	_Resolució de text
+360,890	_Restaura des de la paperera
+360,890	_Retalla
+360,800	_Retard en segons
+360,720	_Selecciona-ho tot
+360,800	_So del disparador
+360,890,960	_Suprimeix
+360,890	_Suprimeix definitivament
+360,720,800,960	_Tanca
+360,800	_Text
+360,890	_Tipus
+360,960	_Tots els fitxers
+360,890	_Z-A
+360,870	a
+360	acre,acres
+360	any llum,anys llum,al
+360	any,anys
+360,960	arxius gzip (.tar.gz, .tgz)
+360,960	arxius xz (.tar.xz)
+360,960	arxius zip (.zip)
+360	bit,bits,b
+360	braça,braces,braces
+360	byte,bytes,B
+360	cable,cables,cb
+360,890	carpeta;gestor;explora;disc;sistema de fitxers;
+360	centímetre,centímetres,cm,cms
+360	cm²
+360,980	comparteix;compartició;bluetooth;obex;
+360,800	conducte
+360	càlcul;aritmètic;científic;financer;
+360	dia,dies
+360,800	equip de traducció:\nJordi Mas i Hernàndez (2017-2022)\nContribuïdors del LaunchPad (2010-2016)\nMiquel-Àngel Burgos i Fradeja (2020)\nMaite Guix <maite.guix@me.com> (2021)\nXavi Ivars <xavi.ivars@gmail.com> (2026)
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360,780	fa %d any
+360,780	fa %d anys
+360,780	fa %d dia
+360,780	fa %d dies
+360,780	fa %d mes
+360,780	fa %d mesos
+360,780	fa %d setmana
+360,780	fa %d setmanes
+360,800	fitxer
+360	galó,galons,gal
+360	gibibit,gibibits,Gibit
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gram,grams,g
+360	grau centesimal,graus centesimals,graus centesimals
+360	grau,graus,graus
+360	hectàrea,hectàrees,ha
+360	hora,hores
+360	iarda,iardes,yd
+360,800	imatge;fotos;càmera;càmera web;instantània;
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb
+360	kilobyte,kilobytes,kB
+360	litre,litres,L
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	metre,metres,m
+360	microsegon,microsegons,vos,μs
+360	micròmetre,micròmetres,um
+360	milla,milles,mi
+360	mil·lilitre,mil·lilitres,mL,cm³
+360	mil·lisegon,mil·lisegons,ms
+360	mil·límetre,mil·límetres,mm
+360	minut,minuts
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanòmetre,nanòmetres,nm
+360	nmi
+360,800	no disponible
+360,720	ordre;intèrpret;cmd;línia d'ordres;executa;shell;terminal;kgx;kings cross;
+360	parsec,parsecs,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pbit
+360	petabyte,petabytes,PB
+360	peu,peus,ft
+360	pinta,pintes,pt
+360	polzada,polzades,in
+360	punt,pt,punts,pts
+360	quart,quarts,qt
+360	quartet,quartets
+360	quilograms,quilograms,kg,kgs
+360	quilòmetre,quilometres,km,kms
+360	radian,radians,rad
+360	segon,segons,s
+360,800	sòcol local
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360,870	temps;temporitzador;alarma;rellotge global;cronòmetre;zona horària;
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360,800	tipus desconegut
+360	tona,tones
+360	ua
+360	unça,unces,oz
+360	x
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip;tar;extreure;desempaquetar;
+360,890	«%s» desmarcats com a destacat
+360,890	«%s» s'ha mogut a la paperera
+360	Àrea
+360,720	Ícar N. S.\nJordi Mas i Hernàndez\nQuique Serrano\nFrancesc Busquets\nVictor Dargallo\nXavi Ivars
+360,800	Ús
+360,780	àudio;aplicació;gravació\t;
