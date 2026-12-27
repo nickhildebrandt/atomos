@@ -1843,7 +1843,8 @@ pub(crate) fn every_app_draws(
     for (index, app) in apps.enumerate() {
         let identifier = app
             .identifier
-            .unwrap_or_else(|| panic!("{} has no app ID", app.name));
+            .unwrap_or_else(|| panic!("{} has no app ID", app.name))
+            .word();
         let unit = atomos_peer::unit::app_unit(identifier);
         let started = Instant::now();
         let since = machine.said().lines().count();
