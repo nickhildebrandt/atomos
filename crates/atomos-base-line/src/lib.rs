@@ -198,7 +198,7 @@ const TAGS: [(&str, &[u8]); 3] = [
 
 /// The place of the line's data that holds the kernel configurations the
 /// recipes start from, each a distribution's taken once as data
-/// ([`crate::system::Kernel`]), by its file's name.
+/// ([`atomos_recipe::system::Kernel`]), by its file's name.
 pub const CONFIGURATIONS: &str = "configurations";
 
 /// The line's toolchain, held to its recipes ([`toolchain_recipes`]):
