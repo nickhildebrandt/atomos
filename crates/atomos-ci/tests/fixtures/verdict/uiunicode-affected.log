@@ -1,0 +1,143 @@
+     Running /w/debug/build/atomos-bus/6d0fb7c1abfc7dfb/out/ownership-6d0fb7c1abfc7dfb
+
+running 2 tests
+test a_session_bus_permits_unlisted_names_and_keeps_listed_ones_to_their_users ... ok
+test the_system_bus_refuses_every_name_its_policy_does_not_give ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running /w/debug/build/atomos-bus/b108195be886f3c8/out/program-b108195be886f3c8
+
+running 17 tests
+test the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone             ... ok
+test the_launched_broker_runs_confined                                              ... ok
+test a_sighup_and_a_reload_config_compile_the_policy_again                          ... ok
+test a_client_whose_process_ends_before_hello_is_refused_alone                      ... ok
+test the_launcher_s_end_ends_the_broker                                             ... ok
+test landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens ... ok
+test a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start       ... ok
+test a_launcher_started_wrongly_ends_and_says_why                                   ... ok
+test the_broker_drops_every_capability_it_was_started_with                          ... ok
+test the_broker_s_end_ends_the_launcher_and_is_said                                 ... ok
+<5>the bus refused :1.1 (unit atomos-example.service, user 1064): the connection :1.1 of the user 1064 may not own the name de.ts13.atomos.Kept: the bus's ownership policy does not let it
+test a_connection_whose_process_is_gone_when_accepted_is_refused_and_said           ... ok
+test a_policy_handed_again_is_what_the_next_request_meets                           ... ok
+test a_broker_whose_controller_or_socket_fails_ends_and_says_why                    ... ok
+<6>the launcher ended, and the bus with it
+test the_broker_s_list_is_the_trace_of_its_work                                     ... ok
+test a_broker_not_told_its_bus_ends_and_says_why                                    ... ok
+test every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte        ... ok
+test a_connection_judged_unidentified_or_late_is_refused_and_said                   ... FAILED
+
+failures:
+
+---- a_connection_judged_unidentified_or_late_is_refused_and_said ----
+the bus ended the connection :1.1 for "its process ended while it was judged" not said: >the bus ended the connection :1.2 (unit -, user 1064): who it is could not be settled: no verdict on who it is came in time
+s process ended while it was judged
+<5
+
+
+failures:
+    a_connection_judged_unidentified_or_late_is_refused_and_said
+
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.23s
+
+error: test failed: /w/debug/build/atomos-bus/b108195be886f3c8/out/program-b108195be886f3c8 of atomos-bus ended with status 101
+     Running /w/debug/build/atomos-bus/68b6de8f606e4e13/out/transcripts-68b6de8f606e4e13
+
+running 2 tests
+test the_files_kept_are_the_transcripts_named ... ok
+test every_client_s_transcript_is_written_back_byte_for_byte ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running /w/debug/build/atomos-ci/ed4f2d8689ce9d68/out/doctests-ed4f2d8689ce9d68
+
+running 1 test
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpHc2xby/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+   Doc-tests stand_ins
+
+running 3 tests
+ ✓ [2/2] docbuild/doctests                                                                     0.2 s
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpHc2xby/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - Renderer (line 5) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - Renderer (line 5)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: doctest failed, to rerun pass `--doc`
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpHc2xby/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... ok
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - ScanoutBuffer (line 13) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - ScanoutBuffer (line 13)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+error: doctest failed, to rerun pass `--doc`
+The stages named · 2 steps
+ ✓ [1/2] docbuild/legacy                                                                       0.0 s
+   Compiling stand-ins v0.0.0 (/tmp/.tmpHc2xby/stand-ins)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+   Doc-tests stand_ins
+
+running 3 tests
+test stand-ins/src/lib.rs - Renderer (line 5) - compile fail ... ok
+test stand-ins/src/lib.rs - ScanoutBuffer (line 13) - compile fail ... ok
+   [2/2] docbuild/doctests                                                        failed after 0.2 s
+test stand-ins/src/lib.rs - Giac (line 21) - compile fail ... FAILED
+
+failures:
+
+---- stand-ins/src/lib.rs - Giac (line 21) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    stand-ins/src/lib.rs - Giac (line 21)
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: doctest failed, to rerun pass `--doc`
+test each_compile_fail_block_fails_the_job_once_its_type_is_send ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+
