@@ -1228,6 +1228,10 @@ mod tests {
 
     /// Verifies: REQ-SYSCALL-2. Technique: partition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send datagrams through the socket filter they judge (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_filter_drops_what_it_does_not_keep_before_the_reader_wakes() {
         use crate::net::filter::{Filter, Instruction, Size};
         use crate::net::{RecvFlags, SocketAddrUnix};

@@ -52,6 +52,7 @@ pub(crate) const SIGTERM: Stop = Stop {
 /// `hold-threads <most>`: threads held, up to `most`, until the holder is
 /// stopped, as [`held_until_stopped`] holds them.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

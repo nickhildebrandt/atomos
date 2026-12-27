@@ -31,6 +31,10 @@ const ROUND: &str = "TESTD summary";
 const IDENTIFIER: &str = "atomos-crash";
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off() {
     let at = workspace();
     let (machine, port, root, said) = booted_on_its_pool(&at);

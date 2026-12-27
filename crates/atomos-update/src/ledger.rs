@@ -1321,6 +1321,10 @@ mod tests {
     /// period's tiles -- measured in clusters of 4 KiB, as `atomos_image::fat`
     /// lays the ESP's FAT out.
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_year_of_publishes_kept_for_ninety_days_stays_within_a_period_s_tiles_on_the_esp() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = directory.path();
@@ -1363,6 +1367,10 @@ mod tests {
     /// growing; one form a tile (decision 0307, amended 2026-12-25), both stay
     /// within a quarter of a MiB.
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn the_worst_a_tile_s_partial_forms_take_of_the_esp_is_measured_and_bounded() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = directory.path();
