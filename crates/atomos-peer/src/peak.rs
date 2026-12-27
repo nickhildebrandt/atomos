@@ -121,14 +121,20 @@ impl Peak {
 
     /// The peak `line` says in the form [`Peak`]'s `Display` writes, where
     /// it ends in it -- the unit the last word before ` held at most `,
-    /// whatever a console or the journal wrote before it --: `None` for a
-    /// line that says none.
+    /// whatever a console or the journal wrote before it --, or where a
+    /// record of the kernel's follows it: `None` for a line that says none.
+    ///
+    /// A record the kernel prints on a serial console goes out between two
+    /// writes of a process to it, so it can stand between a line journald
+    /// forwards and that line's end (QEMU, 2026-12-27: the trial
+    /// generator's record after `... held at most 39399424 bytes`).
     #[must_use]
     pub fn said_in(line: &str) -> Option<Self> {
         let (before, after) = line.trim_end().rsplit_once(HELD)?;
         let unit = before.rsplit(char::is_whitespace).next()?;
-        let bytes = number(after.strip_suffix(BYTES)?)?;
-        (!unit.is_empty()).then(|| Self {
+        let (digits, rest) = after.split_once(BYTES)?;
+        let bytes = number(digits)?;
+        (!unit.is_empty() && (rest.is_empty() || begins_a_kernel_record(rest))).then(|| Self {
             unit: unit.to_owned(),
             bytes,
         })
@@ -139,6 +145,20 @@ impl fmt::Display for Peak {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}{HELD}{}{BYTES}", self.unit, self.bytes)
     }
+}
+
+/// Whether `text` begins a record the kernel prints on a console: its
+/// time since the start, `[<seconds>.<microseconds>]`, the seconds padded
+/// with spaces before them (`printk`'s `print_time`).
+fn begins_a_kernel_record(text: &str) -> bool {
+    let Some((time, _)) = text.strip_prefix('[').and_then(|rest| rest.split_once(']')) else {
+        return false;
+    };
+    let Some((seconds, microseconds)) = time.trim_start_matches(' ').split_once('.') else {
+        return false;
+    };
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    digits(seconds) && digits(microseconds) && microseconds.len() == 6
 }
 
 /// The bytes a group's file, `written`, says: a [`number`] and its one
@@ -280,8 +300,8 @@ mod tests {
     /// relation.
     ///
     /// The one form a peak is said in, read back from a console's line
-    /// whatever stands before it, and each production of it mutated once
-    /// read as none.
+    /// whatever stands before it and where a record of the kernel's stands
+    /// after it, and each production of it mutated once read as none.
     #[test]
     fn a_peak_is_said_in_one_form_and_read_back_from_a_console_s_line() {
         let peak = Peak {
@@ -295,7 +315,13 @@ mod tests {
         );
         assert_eq!(Peak::said_in(&said), Some(peak.clone()));
         let console = format!("[   39.704988] atomos-update[1991]: atomos-update: {said}\r");
-        assert_eq!(Peak::said_in(&console), Some(peak));
+        assert_eq!(Peak::said_in(&console), Some(peak.clone()));
+        // A record of the kernel's printed between the line and its end.
+        let interrupted = format!(
+            "[   23.612458] atomos-update[1572]: atomos-update: {said}[   24.035416] \
+             atomos-trial-generator: the boot was counted\r"
+        );
+        assert_eq!(Peak::said_in(&interrupted), Some(peak));
         for line in [
             "",
             "atomos-update: the push of tester ended: written 20261226T0421Z",
@@ -305,6 +331,9 @@ mod tests {
             "x.service held at most 012 bytes",
             "x.service held at most -12 bytes",
             "x.service held at most 12 bytes, and more",
+            "x.service held at most 12 bytes[   24.0354] a record",
+            "x.service held at most 12 bytes[   .035416] a record",
+            "x.service held at most 12 bytes[   24.035416 a record",
             "x.service: Consumed 1.045s CPU time, 2.4M memory peak.",
         ] {
             assert_eq!(Peak::said_in(line), None, "{line:?}");
@@ -343,17 +372,22 @@ mod tests {
             unit in "[a-zA-Z0-9:_.@\\\\-]{1,64}",
             bytes in any::<u64>(),
             before in "\\PC{0,40}",
+            seconds in 0_u32..100_000,
+            microseconds in 0_u32..1_000_000,
+            record in "\\PC{0,40}",
         ) {
             let peak = Peak { unit, bytes };
             let line = format!("{before} {peak}");
-            prop_assert_eq!(Peak::said_in(&line), Some(peak));
+            prop_assert_eq!(Peak::said_in(&line), Some(peak.clone()));
+            let interrupted = format!("{line}[{seconds:>5}.{microseconds:06}] {record}");
+            prop_assert_eq!(Peak::said_in(&interrupted), Some(peak));
         }
 
         /// Verifies: REQ-UPDATE-227. Technique: property. Oracle: invariant.
         #[test]
         fn any_line_reads_or_is_refused_never_a_panic(line in "\\PC{0,200}") {
             if let Some(peak) = Peak::said_in(&line) {
-                prop_assert!(line.trim_end().ends_with(&peak.to_string()));
+                prop_assert!(line.contains(&peak.to_string()));
             }
         }
     }
