@@ -1440,7 +1440,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, LOGIND_PATH, Person,
+        BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, LOGIND_PATH, MANAGER, Person,
         REQUIREMENTS, Resize, Scene, Screen, blank_period, edge, in_120ths, introduced, laid_out,
         latest_blank, measured, name, off_phase, person, record, removed, run, said, screen,
         session_of, standing, standing_of, step_times, sweep, taken_away, unfilled,
@@ -2134,7 +2134,7 @@ mod tests {
     #[test]
     fn the_session_is_read_from_logind_s_answer_and_another_body_refused() {
         let answer = |body| {
-            Message::signal(LOGIND_PATH, "org.freedesktop.login1.Manager", "Answer")
+            Message::signal(LOGIND_PATH, MANAGER, "Answer")
                 .and_then(|answer| answer.with_body(body))
                 .expect("a message")
         };
