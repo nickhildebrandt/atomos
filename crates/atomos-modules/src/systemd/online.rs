@@ -25,18 +25,18 @@
 
 use atomos_modulekit::unit_file::{NETWORK_ONLINE, THE_BOOT_S};
 
-use super::Service;
+use super::{Ordering, Service};
 
 impl Service {
     /// The service, waited for by no target that wants it: none of
     /// systemd's default dependencies, which would order the target after
-    /// it ([`Service::early`]), but the one of them it needs to start at
+    /// it ([`Ordering::Unwaited`]), but the one of them it needs to start at
     /// all -- `basic.target`, required and started after. What a service
     /// that cannot start before the network is up is, where a target the
     /// boot waits for wants it.
     #[must_use]
     pub fn waited_for_by_no_target(mut self) -> Self {
-        self.early = true;
+        self.ordering = Ordering::Unwaited;
         self.requires.insert(0, BASIC.to_owned());
         self.after.insert(0, BASIC.to_owned());
         self
@@ -72,7 +72,7 @@ pub(super) fn holds_the_boot_on_the_network(service: &Service) -> Option<String>
              network and have it act when the network comes"
         ));
     }
-    if service.early {
+    if service.ordering.drops_the_defaults() {
         return None;
     }
     let target = service
@@ -115,7 +115,9 @@ mod tests {
             service = service.at_boot(stage, "an example");
         }
         service.after = after.iter().map(|unit| (*unit).to_owned()).collect();
-        service.early = early;
+        if early {
+            service.ordering = crate::systemd::Ordering::Unwaited;
+        }
         service
     }
 
