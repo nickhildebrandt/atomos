@@ -348,7 +348,7 @@ fn escape() {
     until_undrained("the main page", || window.page() == "main");
     assert_eq!(window.title().as_deref(), Some("Clocks"));
     // An alarm a minute from now rings, and Escape keeps its page.
-    let alarm = atomos_clocks_model::alarm::Alarm::new(atomos_clocks_model::alarm::new_id(), 9, 42);
+    let alarm = atomos_clocks_model::alarm::Alarm::new(crate::new_id(), 9, 42);
     let identifier = alarm.id.clone();
     window.alarm().add(alarm);
     advance(&clock, MINUTE);

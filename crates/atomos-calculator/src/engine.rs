@@ -32,6 +32,7 @@ use atomos_calculator_model::text::Text;
 use atomos_calculator_model::units::value::Notation;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_syscall_process::Errno;
 
 use crate::equation::{Answer, NumberMode};
 use crate::messages;
@@ -498,9 +499,32 @@ impl Editor {
         self.session.is_solving() || self.financing.is_some()
     }
 
-    /// Starts a solve: the job to run, where there is one.
+    /// Starts a solve: the job to run, where there is one, its `rand`
+    /// drawing from a stream seeded from the kernel's randomness.
     pub(crate) fn solve(&mut self) -> Option<Job> {
-        let job = self.names.solve(&mut self.session);
+        self.solve_drawing(RandomStream::from_system)
+    }
+
+    /// [`Editor::solve`] with its stream drawn by `random` where a job
+    /// starts; where the kernel answered none, said in the journal, and the
+    /// status says the calculation failed, as for a solve's failed thread
+    /// -- the equation kept, for nothing of it was evaluated.
+    fn solve_drawing(
+        &mut self,
+        random: impl FnOnce() -> Result<RandomStream, Errno>,
+    ) -> Option<Job> {
+        let job = match self.names.solve(&mut self.session, random) {
+            Ok(job) => job,
+            Err(error) => {
+                journal::failed(
+                    Priority::Error,
+                    "a solve's random numbers could not be drawn",
+                    &error,
+                );
+                self.set_failure(Text::of(messages::CALCULATION_FAILED));
+                None
+            }
+        };
         if job.is_none() {
             self.pending = None;
         }
@@ -709,10 +733,7 @@ fn session(settings: Settings) -> Session {
     serialiser.radix = atomos_desktop_kit::numbers::radix();
     serialiser.separator =
         atomos_desktop_kit::numbers::group_separator().unwrap_or(serialiser.separator);
-    Session::new(
-        editor::Editor::new(settings, serialiser),
-        RandomStream::from_system(),
-    )
+    Session::new(editor::Editor::new(settings, serialiser))
 }
 
 /// A number written, or zero where it cannot be.
@@ -740,7 +761,7 @@ mod tests {
     use atomos_calculator_model::text;
 
     use super::{
-        Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, Settings,
+        Calculation, Editor, Errno, Format, Limits, Names, Number, Panicked, Serialiser, Settings,
         messages, write_dms, write_within,
     };
 
@@ -775,6 +796,24 @@ mod tests {
         assert!(answer.is_none() && next.is_none());
         assert!(!editor.is_solving());
         assert_eq!(editor.text(), "");
+        assert_eq!(
+            editor.status().map(|status| status.message),
+            Some(messages::CALCULATION_FAILED)
+        );
+    }
+
+    #[test]
+    fn a_solve_the_kernel_s_randomness_was_refused_to_starts_nothing_and_says_so() {
+        let mut editor = Editor::new(Names::new(Settings::default()));
+        assert!(editor.solve_drawing(|| Err(Errno::NOSYS)).is_none());
+        assert!(
+            editor.status().is_none(),
+            "an empty display asks for no stream"
+        );
+        editor.set_text("1+1");
+        assert!(editor.solve_drawing(|| Err(Errno::NOSYS)).is_none());
+        assert!(!editor.is_solving());
+        assert_eq!(editor.text(), "1+1");
         assert_eq!(
             editor.status().map(|status| status.message),
             Some(messages::CALCULATION_FAILED)
