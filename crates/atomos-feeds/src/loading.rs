@@ -703,8 +703,10 @@ const RECORD: u64 = atomos_metrics::collecting::BYTES as u64;
 /// the sets' socket and handed as `input` and `output`, by
 /// `io.systemd.Metrics` ([`atomos_metrics::serving`]) -- nothing where the
 /// sets were not loaded yet; a record that does not read said to
-/// `journal`, and answered as an error. 0, or 1 where the connection
-/// carried what is no call.
+/// `journal`, and answered as an error. 0 -- also where the connection
+/// carried what is no call or ended early, its reader's doing, said at
+/// debug -- or 1 where its stream failed on the provider's own side
+/// (CONTRIBUTING §6, [`atomos_journal::per_connection`]).
 pub fn provided(
     context: &Context,
     (input, output): (&mut dyn BufRead, &mut dyn Write),
@@ -747,15 +749,16 @@ pub fn provided(
     match served {
         Ok(()) => 0,
         Err(error) => {
+            let (priority, status) = atomos_journal::per_connection::ended(&error);
             say(
                 journal,
-                Priority::Error,
+                priority,
                 format_args!(
                     "what the sets hold was not read to the end: {}",
                     atomos_error::said(&error)
                 ),
             );
-            1
+            status
         }
     }
 }
@@ -1769,8 +1772,10 @@ mod tests {
     /// Error guessing on the sets' record as their provider answers it:
     /// none kept yet, no families; one past a reading's bound, or one that
     /// is no record, said at debug and answered as `io.systemd.System`; a
-    /// connection that carries what is no call said at error, 1. `metrics`
-    /// is the program's command for it, and needs no settings.
+    /// connection that carries what is no call, its reader's doing, said at
+    /// debug, 0; a stream that fails on the provider's side said at error,
+    /// 1 (CONTRIBUTING §6). `metrics` is the program's command for it, and
+    /// needs no settings.
     #[test]
     fn a_sets_record_that_does_not_read_is_said_and_answered_as_an_error() {
         let loading = Loading::new("");
@@ -1828,7 +1833,23 @@ mod tests {
             assert_eq!(journal.lines().count(), 1, "{journal}");
         }
         let (status, _, journal) = asked(b"no call");
-        assert_eq!(status, 1);
+        assert_eq!(status, 0);
+        assert!(
+            journal.starts_with("<7>atomos-feeds: what the sets hold was not read to the end: "),
+            "{journal}"
+        );
+        // A stream the provider cannot write to: a file opened to read, the
+        // record taken away first, so that nothing else is said.
+        std::fs::remove_file(&record).expect("removed");
+        let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
+        let mut journal = Vec::new();
+        let status = super::provided(
+            &loading.context(1),
+            (&mut &calls[..], &mut unwritable),
+            &mut journal,
+        );
+        let journal = String::from_utf8(journal).expect("text");
+        assert_eq!(status, 1, "{journal}");
         assert!(
             journal.starts_with("<3>atomos-feeds: what the sets hold was not read to the end: "),
             "{journal}"
