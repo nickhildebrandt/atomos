@@ -252,7 +252,7 @@ entered by the block that adds it.
 | [0320](../decisions/0320-the-schema-registry-described-beside-the-reader-s-types.md) | - | in force | REQ-CI-58, REQ-CI-62 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | amended 2026-12-29 | in force | REQ-QUIC-1, REQ-QUIC-2, REQ-QUIC-3, REQ-QUIC-4, REQ-QUIC-5, REQ-QUIC-6, REQ-QUIC-7, REQ-QUIC-8, REQ-QUIC-9, REQ-QUIC-10, REQ-QUIC-11, REQ-QUIC-12, REQ-QUIC-13, REQ-QUIC-14, REQ-QUIC-15, REQ-QUIC-16 |
-| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-30 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8 |
+| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-30 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8, REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-24 | in force | R4.6, R14.3, R18.9, R22.14, R23.2, R23.17, R23.18, REQ-CONFIG-253 |
@@ -601,7 +601,7 @@ entered by the block that adds it.
 | Q-304 | - | superseded by Q-375 | REQ-BUILD-372 |
 | Q-305 | amended by Q-375 | in force | REQ-BUILD-373, REQ-BUILD-374, REQ-IMAGE-146, REQ-PERM-49, REQ-PERM-51 |
 | Q-306 | - | superseded by Q-375 | REQ-BUILD-375 |
-| Q-307 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-BUILD-72, REQ-BUILD-241, REQ-BUILD-242, REQ-BUILD-243, REQ-BUILD-311, REQ-BUILD-376, REQ-BUILD-377, REQ-BUILD-448, REQ-BUILD-449, REQ-ECOSYSTEM-6, REQ-SIGN-29 |
+| Q-307 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-BUILD-72, REQ-BUILD-241, REQ-BUILD-242, REQ-BUILD-243, REQ-BUILD-311, REQ-BUILD-376, REQ-BUILD-377, REQ-BUILD-448, REQ-BUILD-449, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-13, REQ-SIGN-29 |
 | Q-308 | - | in force | REQ-BUILD-371, REQ-BUILD-378, REQ-BUILD-445, REQ-BUILD-446, REQ-BUILD-447, REQ-BUILD-720, REQ-BUILD-723 |
 | Q-309 | amended 2026-12-20 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-CI-522, REQ-RELEASE-35, REQ-RELEASE-36 |
 | Q-310 | - | superseded by M24.69 | REQ-BUILD-379, REQ-BUILD-380, REQ-BUILD-381, REQ-BUILD-382, REQ-BUILD-450, REQ-PERM-43 |
@@ -2161,6 +2161,7 @@ entered by the block that adds it.
 | M17.38 | amended 2026-12-23 | in force | REQ-FLEET-229, REQ-FLEET-230, REQ-TEST-398 |
 | M17.39 | - | in force | REQ-FLEET-158, REQ-FLEET-231, REQ-FLEET-232, REQ-FLEET-233, REQ-FLEET-234 |
 | M17.40 | amended 2026-12-23 | in force | REQ-FLEET-235, REQ-FLEET-236, REQ-FLEET-237, REQ-FLEET-238, REQ-OBSERVE-102, REQ-OBSERVE-272 |
+| M15.137 | - | in force | REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
 | M17.41 | amended 2026-12-20 | in force | none: decision records and their amendments written |
 | M16.1 | amended 2026-12-23 | in force | REQ-MIGRATIONS-2, REQ-MIGRATIONS-3, REQ-MIGRATIONS-4, REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-7, REQ-MIGRATIONS-9, REQ-MIGRATIONS-13, REQ-MIGRATIONS-14, REQ-MIGRATIONS-18, REQ-MIGRATIONS-19, REQ-MIGRATIONS-38, REQ-MIGRATIONS-39, REQ-MIGRATIONS-53, REQ-MIGRATIONS-54, REQ-UPDATE-172 |
 | M16.2 | amended 2026-12-27 | in force | REQ-DATABASE-189, REQ-FLEET-148, REQ-FLEET-149, REQ-FLEET-150, REQ-MIGRATIONS-7, REQ-MIGRATIONS-55, REQ-MIGRATIONS-56, REQ-MIGRATIONS-57, REQ-MIGRATIONS-58, REQ-MIGRATIONS-59, REQ-MIGRATIONS-60, REQ-MIGRATIONS-61, REQ-MIGRATIONS-62, REQ-MIGRATIONS-63, REQ-MIGRATIONS-64, REQ-MIGRATIONS-65, REQ-MIGRATIONS-66, REQ-MIGRATIONS-67, REQ-MIGRATIONS-71, REQ-UPDATE-172, REQ-UPDATE-173 |

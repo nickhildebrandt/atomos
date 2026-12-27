@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The workspace as Cargo declares and locks it: a manifest ([`manifest`])
-//! and the lock ([`lock`]), each read for what it means and refusing what
-//! it cannot place with one error ([`Error`], by this path alone: §5d rule
-//! 11), the workspace's members found from its manifest as Cargo finds
-//! them ([`members`]), and the origin a member's manifest declares, what
-//! its code came from ([`origin`], §5d rule 47). Every one of them is read
-//! on the one reading of TOML, the `toml` crate's document, which Cargo
-//! reads its files with ([`document`]).
+//! The workspace as Cargo declares it: a manifest ([`manifest`]), read for
+//! what it means and refusing what it cannot place with one error
+//! ([`Error`], by this path alone: §5d rule 11), the workspace's members
+//! found from its manifest as Cargo finds them ([`members`]), and the
+//! origin a member's manifest declares, what its code came from
+//! ([`origin`], §5d rule 47). Every one of them is read on the one reading
+//! of TOML, the `toml` crate's document, which Cargo reads its files with
+//! ([`document`]). The lock is no reading of TOML: its one reader is
+//! `atomos-cargo`'s, strict, line by line as cargo writes it, which a
+//! shipped program reads a project's lock with too (`atomos_cargo::lock`,
+//! decision 0200 as amended 2026-12-28).
 //!
 //! A manifest is read for the package it names and the crates it links, a
 //! form TOML has but Cargo's files do not refused by its line:
@@ -23,16 +26,16 @@
 //! assert_eq!(read.linked, ["atomos-b"]);
 //!
 //! let refused = manifest::read("[patch.crates-io]\nx = { path = \"x\" }\n");
-//! assert_eq!(refused.err().and_then(|refused| refused.line()), Some(1));
+//! assert_eq!(refused.err().map(|refused| refused.line()), Some(1));
 //! ```
 //!
 //! A leaf of the development tools, apart from `atomos-cargo` so that no
 //! shipped program links a reading of TOML for code it does not run: the
 //! cache epochs' crate, `atomos-epoch`, a build dependency alone, reads the
 //! workspace with it beneath its closures on `atomos-graph`; the CI's
-//! driver reads a fold's locks, the release set and the programs' manifests
-//! with it, and the repository's rules a lock (decisions 0059 and 0200);
-//! the repository's rule of origins, the register of adopted code and the
+//! driver reads the release set and the programs' manifests with it, and
+//! the repository's rules the manifests (decisions 0059 and 0200); the
+//! repository's rule of origins, the register of adopted code and the
 //! upstream watch read every member's origin with it.
 //! It links `atomos-cargo` for the one error of a directory that cannot be
 //! read ([`atomos_cargo::Unread`]). One reader of each file, for all of
@@ -41,16 +44,15 @@
 #![forbid(unsafe_code)]
 
 pub mod document;
-pub mod lock;
 pub mod manifest;
 pub mod members;
 pub mod origin;
 
-/// Why a manifest or the lock is refused: the one error of reading them
-/// ([`manifest`], [`lock`]), each refusal by the line it is on, where it
-/// has one -- and the cause of a manifest's origin unread for its TOML
-/// ([`origin::Error::Toml`]), which the repository's rule of origins, the
-/// register of adopted code and the upstream watch are handed.
+/// Why a manifest is refused: the one error of reading it ([`manifest`]),
+/// each refusal by the line it is on -- and the cause of a manifest's
+/// origin unread for its TOML ([`origin::Error::Toml`]), which the
+/// repository's rule of origins, the register of adopted code and the
+/// upstream watch are handed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A text TOML does not read: its line, and TOML's own error as its
@@ -78,24 +80,6 @@ pub enum Error {
         /// What it is.
         form: &'static str,
     },
-    /// A lock of a form this does not read.
-    #[error("it is a lock of version {0}, and this reads versions 3 and 4, as Cargo writes them")]
-    Version(String),
-    /// A lock that does not say its form's version.
-    #[error("it says no version of its form, as Cargo writes it at its top")]
-    Unversioned,
-    /// A package of the lock whose name or version is not one.
-    #[error(
-        "{name:?} {version:?} is no crate's name and version: a name is ASCII letters, digits, \
-         '-' and '_', a version ASCII letters, digits, '.', '-' and '+', so that each names one \
-         folder and one address"
-    )]
-    Unnamed {
-        /// Its name.
-        name: String,
-        /// Its version.
-        version: String,
-    },
 }
 
 impl Error {
@@ -109,13 +93,11 @@ impl Error {
         }
     }
 
-    /// The line it is refused by, counting from one; none for a lock's
-    /// version or a package's name, which are no one line.
+    /// The line it is refused by, counting from one.
     #[must_use]
-    pub fn line(&self) -> Option<usize> {
+    pub fn line(&self) -> usize {
         match self {
-            Self::Unparsed { line, .. } | Self::Line { line, .. } => Some(*line),
-            Self::Version(_) | Self::Unversioned | Self::Unnamed { .. } => None,
+            Self::Unparsed { line, .. } | Self::Line { line, .. } => *line,
         }
     }
 }

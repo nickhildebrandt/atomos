@@ -46,7 +46,7 @@ crates/atomos-engine/src/images.rs	24
 crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	100
+crates/atomos-engine/src/sandbox/mod.rs	98
 crates/atomos-engine/src/sandbox/mounts.rs	34
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	6

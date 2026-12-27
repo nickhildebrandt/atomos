@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Why a sandbox did not do what was asked: setting it up, a program inside,
-//! the tree on the way in or out, or what a recipe's programs made.
+//! the tree on the way in or out, or what a recipe's programs made; and
+//! the one way a step that failed says the sandbox unavailable.
 
 use super::{Step, Unready};
 
@@ -156,4 +157,25 @@ pub enum Error {
         /// The floor's release.
         floor: String,
     },
+}
+
+/// The sandbox unavailable: `what` could not be done, and `error` is why,
+/// said with every cause under it (§5d rule 39).
+pub(super) fn unavailable(what: impl std::fmt::Display, error: &dyn std::error::Error) -> Error {
+    Error::Unavailable {
+        why: format!("{what}: {}", atomos_error::said(error)),
+    }
+}
+
+/// A step of the sandbox's that failed, said as [`unavailable`] says it:
+/// `map_err` with it, written once rather than as a closure at every step.
+pub(super) trait OrUnavailable<T> {
+    /// The value, or the sandbox unavailable: `what` could not be done.
+    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error>;
+}
+
+impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
+    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
+        self.map_err(|error| unavailable(what, &error))
+    }
 }
