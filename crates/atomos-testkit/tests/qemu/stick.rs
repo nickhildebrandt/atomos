@@ -72,6 +72,10 @@ fn logged_at(said: &str, text: &str) -> f64 {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk() {
     let at = workspace();
     let parts = Parts::fetched();

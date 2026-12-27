@@ -1287,6 +1287,10 @@ fn way_through(format: &str) -> (Duration, bool) {
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_processor_converts_a_1080p_frame_within_a_frame_s_period() {
     use atomos_testkit::budget::held::{self, Count};
     use atomos_testkit::budget::{Absolute, Statistic};
