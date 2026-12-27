@@ -70,7 +70,7 @@ fn a_service_whose_streams_the_journal_reads_or_a_conversation_carries_is_let_th
         "StandardOutput=journal\nStandardOutput=file:log\n".to_owned(),
         "StandardOutput=journal\nStandardOutput=file:%n.log\n".to_owned(),
         "StandardOutput=journal\nStandardOutput=file:%Q/x\n".to_owned(),
-        "StandardOutput=journal\nStandardOutput=append:/var/log/%\n".to_owned(),
+        "StandardOutput=journal\nStandardOutput=append:/var/log/%Q\n".to_owned(),
         "StandardOutput=journal\nStandardOutput=append:\n".to_owned(),
         "StandardOutput=journal\nStandardOutput=fd:\n".to_owned(),
         "StandardInput=tty\nStandardInput=fd:\nStandardInput=keyboard\nStandardOutput=tty\n"
@@ -161,6 +161,13 @@ fn a_stream_no_journal_reads_is_refused_naming_where_it_leads() {
             "StandardInput=file:/var/log/app.log\nStandardOutput=append:/var/log/app.log\n",
             output,
             file("/var/log/app.log"),
+        ),
+        // A `%` that ends the path stays one, as systemd's walk of
+        // specifiers keeps it (`specifier_printf`): a file all the same.
+        (
+            "StandardOutput=append:/var/log/%\n",
+            output,
+            file("/var/log/%"),
         ),
         ("StandardOutput=tty\n", output, Unread::Terminal),
         (
