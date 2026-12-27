@@ -39,9 +39,12 @@ pub(super) const fn unprofiled(unit: &'static str) -> Debt {
 /// The debt rows of `hardening:apparmor/every_process_profiled`, one for
 /// each unit a server image runs whose processes `AppArmor` does not
 /// confine yet: every unit seen running on the flagship (2026-12-22),
-/// every daemon under a ceiling of any configuration, the units of
-/// [`super::UNHELD`] but the desktop's and the kiosk's, systemd's that the
-/// claims' own questions start over the bus, and systemd's password agents,
+/// every daemon under a ceiling of any configuration but a person's
+/// login's -- the sound stack's units, which run while the person is
+/// logged in, as `user@<uid>.service`, which ran them before, is no row
+/// either --, the units of [`super::UNHELD`] but the desktop's and the
+/// kiosk's, systemd's that the claims' own questions start over the bus,
+/// and systemd's password agents,
 /// its `.path` units start wherever a passphrase is asked (the wall's and
 /// the console's; the serial line's is [`super::UNHELD`]'s
 /// `atomos-ask-password-serial.service`), and a daemon added to every image
