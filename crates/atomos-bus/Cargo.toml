@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); each name owned held to the policy its launcher hands it, and each connection's budget (decision 0240)"
+description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); every name owned and every message sent and received judged by the policy its launcher compiles, and each connection's budget (decision 0240)"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): the broker, which only its launcher
@@ -40,9 +40,9 @@ harness = false
 name = "program"
 
 [dependencies]
-# The bus's policy, which its launcher hands it and its broker judges a
-# name's owner by: the one library the build and the modules share with
-# it (decision 0240).
+# The bus's policy, which its launcher compiles and its broker judges
+# every message by: the one compiler the build and the modules share
+# (decision 0228).
 atomos-bus-policy = { workspace = true }
 # The broker's program confines itself before it reads a byte: limits, no
 # new privileges, Landlock with no path and its own seccomp list
