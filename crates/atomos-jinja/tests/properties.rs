@@ -103,6 +103,47 @@ proptest! {
     }
 
     #[test]
+    fn ascii_titles_as_any_other_text_does(text in "[\\x00-\\x7f]{0,40}") {
+        // A word of other text after it sends the whole through the walk
+        // by characters, which the ASCII walk by bytes must agree with.
+        let ascii = render_pairs("{{ s|title }}", &[("s", Value::from(text.as_str()))]);
+        let mixed = render_pairs("{{ (s ~ ' \u{e9}')|title }}", &[("s", Value::from(text.as_str()))]);
+        prop_assert_eq!(ascii.map(|titled| titled + " \u{c9}").ok(), mixed.ok(), "{:?}", text);
+    }
+
+    #[test]
+    fn trim_takes_away_any_of_its_characters_from_both_ends(
+        text in "[ab\\u{e9}\\u{1f600} ]{0,12}",
+        chars in "[a\\u{e9}\\u{1f600}0-9]{0,12}",
+    ) {
+        // Few characters and many, past ASCII and past the first plane: as
+        // Python's `str.strip(chars)`.
+        let expected = text.trim_matches(|c| chars.contains(c));
+        let rendered = render_pairs(
+            "{{ s|trim(c) }}",
+            &[("s", Value::from(text.as_str())), ("c", Value::from(chars.as_str()))],
+        );
+        let rendered = rendered.ok();
+        prop_assert_eq!(rendered.as_deref(), Some(expected), "{:?} {:?}", text, chars);
+    }
+
+    #[test]
+    fn text_is_url_quoted_a_byte_at_a_time(text in "\\PC{0,24}") {
+        let quoted: String = text
+            .bytes()
+            .map(|byte| {
+                if byte.is_ascii_alphanumeric() || b"_.-~/".contains(&byte) {
+                    char::from(byte).to_string()
+                } else {
+                    format!("%{byte:02X}")
+                }
+            })
+            .collect();
+        let rendered = render_pairs("{{ s|urlencode }}", &[("s", Value::from(text.as_str()))]);
+        prop_assert_eq!(rendered.ok(), Some(quoted), "{:?}", text);
+    }
+
+    #[test]
     fn no_template_makes_the_engine_panic(source in template_soup()) {
         let mut environment = Environment::new();
         environment.set_fuel(100_000);
