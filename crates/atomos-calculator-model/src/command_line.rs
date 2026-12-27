@@ -18,7 +18,7 @@
 //! application library takes the hand-over to the one instance; until
 //! then GLib reads them.
 
-use atomos_arguments::{
+use atomos_arguments::{APP_SERVICE, 
     Argument, Choice, Command, FAILURE, Flag, Invocation, Kind, Program, SUCCESS, USAGE,
 };
 
@@ -60,7 +60,7 @@ static ROOT: Command = Command {
                   in the first start's process, a new tab opened there in the view and with \
                   the equation it names. With --solve, prints the answer in this process, \
                   without a window, and ends.",
-    flags: &[&VIEW, &SOLVE, &EQUATION],
+    flags: &[&VIEW, &SOLVE, &EQUATION, &APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-calculator",

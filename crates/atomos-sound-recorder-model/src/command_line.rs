@@ -12,7 +12,7 @@
 //! library takes the hand-over to the first instance (uiapplication1);
 //! until then GLib reads the command line.
 
-use atomos_arguments::{Command, FAILURE, Program, SUCCESS, USAGE};
+use atomos_arguments::{APP_SERVICE, Command, FAILURE, Program, SUCCESS, USAGE};
 
 /// The Sound Recorder's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -29,6 +29,7 @@ static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "Records sound from a microphone, and plays, renames and deletes the \
                   recordings. A second start shows the window of the first.",
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-sound-recorder",
