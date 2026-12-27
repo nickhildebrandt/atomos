@@ -273,6 +273,15 @@ pub struct Program {
     /// `fs/exec.c`; `prctl(2)`, `PR_SET_DUMPABLE`). The compositor, which is
     /// handed the lock's record at its start (`atomos_compositor::lock_record`).
     pub undumpable: bool,
+    /// Whether it opens files beneath a directory with `openat2(2)`
+    /// (`RESOLVE_BENEATH`, through no link: decisions 0114 and 0205) -- in
+    /// its own crate or in one it links. Declared as `opens_beneath`, and
+    /// held to what its crates' code calls by atomos-conformance's
+    /// C-HARDENING-4: the unit builders read it, as systemd's
+    /// `RestrictSUIDSGID=` answers that call `ENOSYS` whole (its seccomp
+    /// rule cannot read the flags `openat2` holds in a struct,
+    /// systemd.exec(5)).
+    pub opens_beneath: bool,
 }
 
 /// The one command that builds every program as a release builds it
@@ -701,6 +710,7 @@ mod tests {
         reach: Reach::Carried,
         profile: "release",
         undumpable: false,
+        opens_beneath: false,
     };
 
     /// Requirement: each kind of data a program carries is laid where the
