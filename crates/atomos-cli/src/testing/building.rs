@@ -805,8 +805,9 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 /// ([`atomos_test_image::tested`]) and kept in the cache, sealed, under
 /// the name [`atomos_test_image::kept_as`] gives it -- of the UKI and of
 /// the whole test fitting it is made with: the daemon `testd`, the
-/// certificates it is handed, and the stand-ins for atomos Setup, each part
-/// of them; a newer daemon or stand-in is another test image -- never
+/// certificates it is handed, the record of its copies' sources it lays,
+/// and the stand-ins for atomos Setup, each part of them; a newer daemon,
+/// stand-in or record is another test image -- never
 /// beside the image or in the project (Q-184): made again only when it is
 /// not there whole. Reached in the cache from the image file `image` it was
 /// made from, for as long as that file is what it was: an image built again
@@ -2633,6 +2634,24 @@ pub(super) mod tests {
             name
         );
         assert_ne!(named(&b"another UKI"[..], alone), name);
+    }
+
+    #[test]
+    fn a_test_image_holding_its_copies_to_a_record_is_another() {
+        // An image that holds its copies to a record of their sources is
+        // another, and another record another again (roadmap M3.227).
+        let shipped = &b"the UKI that ships"[..];
+        let alone = atomos_test_image::fitting::TestFitting::alone(&b"the daemon"[..]);
+        let named = |fitting| {
+            atomos_test_image::kept_as(shipped, &fitting).expect("a fitting that is kept")
+        };
+        let copying = |record| atomos_test_image::fitting::TestFitting {
+            sources: Some(record),
+            ..alone.clone()
+        };
+        let copied = named(copying(""));
+        assert_ne!(copied, named(alone.clone()));
+        assert_ne!(named(copying("directory\t/srv\t\t-\t-\n")), copied);
     }
 
     /// A UKI as a build lays one out, of a stub at its least: each section
