@@ -59,6 +59,18 @@ pub(crate) fn note_signal(signal: i32) -> Result<(), Errno> {
     checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
 }
 
+/// `sigaction(2)` asked, not changed: the handler `signal` has, `SIG_DFL`,
+/// `SIG_IGN` or a function's address.
+pub(crate) fn disposition(signal: i32) -> Result<libc::sighandler_t, Errno> {
+    let mut action = zeroed::<libc::sigaction>();
+    // SAFETY: SC-4 -- the new action's pointer is null, which the call takes
+    // as "nothing changed"; the old one, ours, it writes, and it is read
+    // only after the call succeeded. A number that is no signal fails with
+    // EINVAL and writes nothing.
+    checked(unsafe { libc::sigaction(signal, std::ptr::null(), &raw mut action) })?;
+    Ok(action.sa_sigaction)
+}
+
 /// `waitid(2)`: the child of `kind` and `id` that ended, by its ID; `None`
 /// where `WNOHANG` found none yet.
 pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Option<i32>, Errno> {

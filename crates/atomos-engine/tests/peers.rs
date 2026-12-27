@@ -52,7 +52,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let temporary = common::directory("handed");
     let at = temporary.path();
     let written = at.join("vpn.conf");
-    std::fs::write(&written, &file).expect("written");
+    std::fs::write(&written, file.exposed()).expect("written");
     atomos_testkit::mode::set(&written, 0o600).expect("its mode");
     // What `wg-quick up` would do with it, without bringing anything up:
     // strip what is its own, give the rest to the kernel's interface, and say
@@ -77,8 +77,9 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let dump = String::from_utf8_lossy(&said.stdout);
     assert!(
         said.status.success(),
-        "WireGuard refused the file:\n{}\n{file}",
-        String::from_utf8_lossy(&said.stderr)
+        "WireGuard refused the file:\n{}\n{}",
+        String::from_utf8_lossy(&said.stderr),
+        file.exposed()
     );
     // `wg show dump`: the interface's private key, public key, port and
     // mark; then each peer's public key, preshared key, endpoint, allowed

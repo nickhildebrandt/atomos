@@ -714,7 +714,7 @@ pub(crate) fn version_built_braked(
                         "recovery".as_ref(),
                         "--project".as_ref(),
                         at.as_os_str(),
-                        "--recovery-key-file".as_ref(),
+                        "--recovery-key-output".as_ref(),
                         file.as_os_str(),
                     ],
                     &[PASSPHRASE],
