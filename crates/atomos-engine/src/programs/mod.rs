@@ -18,7 +18,7 @@
 //! | --- | --- |
 //! | **The environment**: a Debian environment ([`crate::environment`]) of the [`VARIANT`] every image's root is, with [`ENVIRONMENT`] installed into it, as every recipe's is laid ([decision 0056]) | The environment's lock list ([`crate::lock`]), [`LOCKED_AS`] its name for the image it pins -- the archive's state, every package by version and SHA-256, from snapshot.debian.org where the archive has moved on |
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
-//! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
+//! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's, read-only for the compile | Each `.crate` to the checksum `Cargo.lock` names before a byte of it is read, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
 //! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo::configuration`]) |
 //!
@@ -326,9 +326,10 @@ pub enum Error {
     /// more than the one reader of the pin reads.
     #[error("rust-toolchain.toml: {0}")]
     Named(atomos_toolchain_file::Malformed),
-    /// The workspace's `Cargo.lock` does not read.
+    /// The workspace's `Cargo.lock` does not read, or names a package
+    /// nothing pins by its hash.
     #[error("Cargo.lock: {0}")]
-    Locked(vendored::Malformed),
+    Locked(vendored::Unpinned),
     /// The workspace's `.cargo/config.toml` says what does not reach the
     /// compile.
     #[error(".cargo/config.toml: {0}")]
@@ -497,7 +498,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
     })?;
     let source = workspace.source().clone();
     stage(progress, 5, || {
-        let crates = vendored::laid(&locked, inputs.crates, (means.cache, means.download))?;
+        let crates = vendored::laid(&locked, (means.cache, means.download))?;
         laid(environment.tree_mut(), &self::crates(), crates)?;
         laid(environment.tree_mut(), SOURCE, workspace.laid())?;
         put(
@@ -543,7 +544,7 @@ fn read(
     (
         workspace::Workspace,
         String,
-        Vec<vendored::Locked>,
+        Vec<atomos_ecosystem::Pinned>,
         atomos_cargo::configuration::Settings,
     ),
     Error,
@@ -553,7 +554,8 @@ fn read(
     let workspace = workspace::of(at, inputs.revision, inputs.uncommitted)?;
     let version = atomos_toolchain_file::read(workspace.text(at, "rust-toolchain.toml")?)
         .map_err(Error::Named)?;
-    let locked = vendored::read(workspace.text(at, "Cargo.lock")?).map_err(Error::Locked)?;
+    let locked = vendored::pinned(workspace.text(at, "Cargo.lock")?, inputs.crates)
+        .map_err(Error::Locked)?;
     // Held to the baseline, which the compile builds for (decision 0301).
     let settings = atomos_cargo::configuration::read(
         workspace.text(at, ".cargo/config.toml")?,
@@ -605,24 +607,26 @@ fn compiled(
         uid_map: asked(Question::UserIds)?,
         gid_map: asked(Question::GroupIds)?,
     };
-    let (toolchain, packages) = (toolchain(version), shipped());
+    let (toolchain, crates, packages) = (toolchain(version), crates(), shipped());
     let revision = revision.map(|revision| (revision.commit.as_str(), revision.date.as_str()));
     #[expect(
         clippy::disallowed_methods,
         reason = "the image programs' recipe is the engine's to run (§15.11, §7a rule 17)"
     )]
-    let ran = recipe(&toolchain, &packages, (revision, epoch)).run(facility, environment);
+    let ran =
+        recipe((&toolchain, &crates), &packages, (revision, epoch)).run(facility, environment);
     ran.map_err(|why| sandboxed("compiling the programs", why))?;
     Ok(mapped)
 }
 
 /// The image programs' recipe ([`ImagePrograms`]), as this builder lays
-/// their environment: the toolchain at `toolchain`, the workspace, cargo's
-/// home and rustup's at the release's places, the programs `packages` put
-/// into [`OUT`], saying `revision`, `(commit, date)`, where one was stated,
-/// and dated `epoch`, the archive's state's moment, where it has one.
+/// their environment: the toolchain at `toolchain`, the crates at `crates`
+/// ([`crates`]), read-only to every program, the workspace, cargo's home
+/// and rustup's at the release's places, the programs `packages` put into
+/// [`OUT`], saying `revision`, `(commit, date)`, where one was stated, and
+/// dated `epoch`, the archive's state's moment, where it has one.
 fn recipe<'a>(
-    toolchain: &'a str,
+    (toolchain, crates): (&'a str, &'a str),
     packages: &'a [&'a str],
     (revision, epoch): (Option<(&'a str, &'a str)>, Option<u64>),
 ) -> ImagePrograms<'a> {
@@ -630,6 +634,7 @@ fn recipe<'a>(
         toolchain,
         checkout: SOURCE,
         cargo_home: CARGO_HOME,
+        crates,
         rustup_home: RUSTUP_HOME,
         out: OUT,
         packages,
@@ -897,8 +902,8 @@ mod tests {
 
     use super::{
         CARGO_HOME, Error, Inputs, Means, OUT, RUSTUP_HOME, SOURCE, STAGES, Unheld, Unpacked,
-        build, compiled, held, laid, not_as_root, reaches_root, recipe, sha256_like, shipped,
-        taken, tarball, toolchain,
+        build, compiled, crates, held, laid, not_as_root, reaches_root, recipe, sha256_like,
+        shipped, taken, tarball, toolchain,
     };
     use crate::lock::{Lock, Locking, Mode};
     use crate::store::Cache;
@@ -914,13 +919,16 @@ mod tests {
 
     impl Sandbox for Answering {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-            let (toolchain, packages) = (toolchain("1.100.1"), shipped());
-            let recipe = Recipe::ImagePrograms(recipe(&toolchain, &packages, (None, None)));
+            let (toolchain, crates, packages) = (toolchain("1.100.1"), crates(), shipped());
+            let recipe =
+                Recipe::ImagePrograms(recipe((&toolchain, &crates), &packages, (None, None)));
             assert_eq!(
                 grant.commands(),
                 recipe.commands().expect("cargo's commands").as_slice()
             );
             assert_eq!(*grant.variables(), recipe.variables());
+            // The crates read-only to every program (measurement 0399).
+            assert_eq!(grant.read_only(), [crates]);
             if self.runs {
                 Ok(())
             } else {
@@ -1042,8 +1050,12 @@ mod tests {
 
     #[test]
     fn cargo_builds_every_program_once_locked_and_offline_and_its_tree_is_taken_away() {
-        let (toolchain, packages) = (toolchain("1.100.1"), shipped());
-        let recipe = Recipe::ImagePrograms(super::recipe(&toolchain, &packages, (None, None)));
+        let (toolchain, crates, packages) = (toolchain("1.100.1"), crates(), shipped());
+        let recipe = Recipe::ImagePrograms(super::recipe(
+            (&toolchain, &crates),
+            &packages,
+            (None, None),
+        ));
         let commands = recipe.commands().expect("cargo's commands");
         let cargo = &commands[0];
         assert_eq!(
@@ -1077,10 +1089,7 @@ mod tests {
             commands[1][..6],
             ["/usr/bin/install", "-D", "-m", "0755", "-t", OUT]
         );
-        assert_eq!(
-            commands[2],
-            ["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]
-        );
+        assert_eq!(commands[2], ["/usr/bin/rm", "-rf", SOURCE, RUSTUP_HOME]);
         let variables = recipe.variables();
         assert!(
             !variables.keys().any(|name| name.starts_with("ATOMOS_")),
@@ -1091,7 +1100,7 @@ mod tests {
             date: "2026-12-21".to_owned(),
         };
         let stated = Recipe::ImagePrograms(super::recipe(
-            &toolchain,
+            (&toolchain, &crates),
             &packages,
             (Some((&revision.commit, &revision.date)), None),
         ))
@@ -1109,7 +1118,7 @@ mod tests {
         // every program in the sandbox is given it (Q-277).
         let dated = Recipe::ImagePrograms(ImagePrograms {
             epoch: Some(1_790_812_800),
-            ..super::recipe(&toolchain, &packages, (None, None))
+            ..super::recipe((&toolchain, &crates), &packages, (None, None))
         })
         .variables();
         assert_eq!(dated["SOURCE_DATE_EPOCH"], "1790812800");
@@ -1137,7 +1146,7 @@ mod tests {
             );
         }
         assert_eq!(
-            super::crates(),
+            crates(),
             "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f"
         );
     }
@@ -1562,7 +1571,7 @@ mod tests {
         );
         assert!(matches!(
             refused(at, Mode::Kept, &Ready(true)),
-            Error::Locked(super::vendored::Malformed::Version(_))
+            Error::Locked(super::vendored::Unpinned::Unread(_))
         ));
         workspace(at, &[("Cargo.lock", "version = 4\n")]);
         workspace(

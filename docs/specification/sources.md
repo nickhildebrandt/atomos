@@ -250,7 +250,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | R22.32, REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5, REQ-BUILD-609, REQ-CI-493, REQ-BUILD-695, REQ-BUILD-701 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md), [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | in force | REQ-BUS-5, REQ-BUS-6, REQ-BUS-7, REQ-BUS-80, REQ-BUS-81, REQ-BUS-82, REQ-BUS-83, REQ-BUS-84, REQ-BUS-85, REQ-BUS-86, REQ-BUS-87, REQ-BUS-88, REQ-BUS-97, REQ-BUS-102, REQ-BUS-127, REQ-BUS-129, REQ-BUS-132, REQ-CONFIG-398, REQ-CONFIG-399, REQ-CONFIG-400, REQ-CONFIG-401, REQ-CONFIG-402, REQ-CONFIG-403, REQ-CONFIG-405, REQ-IMAGE-283, REQ-KUBERNETES-7, REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-11, REQ-NAMESPACE-12, REQ-NAMESPACE-15, REQ-NET-15, REQ-NET-16, REQ-NET-17, REQ-NET-18, REQ-NET-19, REQ-NET-285, REQ-NET-286, REQ-NET-287, REQ-NET-288, REQ-NET-289, REQ-NET-290, REQ-NET-291, REQ-NET-292, REQ-NET-293, REQ-NET-294, REQ-NET-295, REQ-NET-296, REQ-NET-297, REQ-NET-298, REQ-NET-299, REQ-NET-300, REQ-NET-301, REQ-NET-302, REQ-NET-303, REQ-NET-304, REQ-NET-305, REQ-NET-306, REQ-NET-307, REQ-NET-308, REQ-NET-309, REQ-NET-310, REQ-NET-311, REQ-NET-312, REQ-NET-313, REQ-NET-314, REQ-NET-315, REQ-NET-316, REQ-NET-317, REQ-NET-318, REQ-NET-319, REQ-NET-320, REQ-NET-321, REQ-NET-322, REQ-NET-323, REQ-NET-324, REQ-NET-325, REQ-NET-326, REQ-NET-327, REQ-PERM-220, REQ-PERM-221, REQ-PERM-222, REQ-PERM-223, REQ-PERM-224, REQ-PERM-225, REQ-PERM-226, REQ-PERM-227, REQ-PERM-228, REQ-PERM-229, REQ-PERM-230, REQ-PERM-231, REQ-PERM-232, REQ-PERM-233, REQ-PERM-234, REQ-PERM-235, REQ-PERM-236, REQ-PERM-237, REQ-PERM-260, REQ-PERM-263, REQ-POWER-5, REQ-POWER-21, REQ-PRINT-1, REQ-PRINT-2, REQ-PRINT-3, REQ-PRINT-4, REQ-PRINT-5, REQ-PRINT-6, REQ-PRINT-7, REQ-PRINT-8, REQ-PRINT-9, REQ-PRINT-10, REQ-PRINT-11, REQ-PRINT-12, REQ-PRINT-13, REQ-PRINT-14, REQ-PRINT-15, REQ-PRINT-16, REQ-PRINT-17, REQ-PRINT-18, REQ-PRINT-19, REQ-PRINT-20, REQ-PRINT-21, REQ-PRINT-22, REQ-PRINT-23, REQ-PRINT-41, REQ-PRINT-79, REQ-PRINT-84, REQ-PRINT-120, R1.6, R14.2, R18.3, R18.8, R21.2, R21.4, R21.6, R22.23, R22.35, R22.39, R22.4, R22.5, R22.58, R22.60, R3.1, REQ-SEC-210, REQ-SEC-211, REQ-STORAGE-139, REQ-TEST-179, REQ-TEST-180, REQ-TEST-181, REQ-TEST-182, REQ-TEST-184, REQ-TEST-187, REQ-TEST-188, REQ-TEST-189, REQ-TEST-190, REQ-TEST-191, REQ-TEST-192, REQ-TEST-193, REQ-TEST-194, REQ-TEST-195, REQ-TIME-127, REQ-TIME-128 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
-| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8 |
+| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8, REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-24 | in force | R4.6, R14.3, R18.9, R22.14, R23.2, R23.17, R23.18, REQ-CONFIG-253 |
@@ -580,7 +580,7 @@ entered by the block that adds it.
 | Q-304 | - | superseded by Q-375 | REQ-BUILD-372 |
 | Q-305 | amended by Q-375 | in force | REQ-BUILD-373, REQ-BUILD-374, REQ-IMAGE-146, REQ-PERM-49, REQ-PERM-51 |
 | Q-306 | - | superseded by Q-375 | REQ-BUILD-375 |
-| Q-307 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-BUILD-72, REQ-BUILD-241, REQ-BUILD-242, REQ-BUILD-243, REQ-BUILD-311, REQ-BUILD-376, REQ-BUILD-377, REQ-BUILD-448, REQ-BUILD-449, REQ-ECOSYSTEM-6, REQ-SIGN-29 |
+| Q-307 | amended by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | in force in part; superseded in part by [0311](../decisions/0311-no-plugins-and-no-webassembly.md) | REQ-BUILD-72, REQ-BUILD-241, REQ-BUILD-242, REQ-BUILD-243, REQ-BUILD-311, REQ-BUILD-376, REQ-BUILD-377, REQ-BUILD-448, REQ-BUILD-449, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-13, REQ-SIGN-29 |
 | Q-308 | - | in force | REQ-BUILD-371, REQ-BUILD-378, REQ-BUILD-445, REQ-BUILD-446, REQ-BUILD-447 |
 | Q-309 | amended 2026-12-20 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-CI-522, REQ-RELEASE-35, REQ-RELEASE-36 |
 | Q-310 | - | superseded by M24.69 | REQ-BUILD-379, REQ-BUILD-380, REQ-BUILD-381, REQ-BUILD-382, REQ-BUILD-450, REQ-PERM-43 |
@@ -2033,6 +2033,47 @@ entered by the block that adds it.
 | M15.76 | amended 2026-12-22 | in force | REQ-BUILD-64, REQ-BUILD-259, REQ-BUILD-260, REQ-BUILD-261, REQ-BUILD-262, REQ-BUILD-263, REQ-BUILD-264, REQ-BUILD-265, REQ-BUILD-266, REQ-CI-691, REQ-CI-736 |
 | M15.132 | - | in force | REQ-BUILD-731, REQ-BUILD-732, REQ-CONTAINER-100, REQ-SIGN-43 |
 | M15.133 | - | in force | REQ-IMAGE-325 |
+| M15.137 | - | in force | REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
+| M17.1 | amended 2026-12-20 | in force | none: a market comparison written into the documentation |
+| M17.2 | amended 2026-12-22 | in force | owed: FLEET, IDENTITY |
+| M17.3 | amended 2026-12-20 | in force | owed: FLEET, OBSERVE |
+| M17.4 | amended 2026-12-20 | in force | owed: FLEET, IDENTITY |
+| M17.5 | amended 2026-12-20 | superseded by M17.31 | owed: FLEET |
+| M17.6 | amended 2026-12-20 | in force | owed: FLEET, OBSERVE |
+| M17.7 | amended 2026-12-20 | superseded by M17.32 | owed: FLEET |
+| M17.8 | amended 2026-12-20 | in force | owed: FLEET, CLUSTER |
+| M17.9 | amended 2026-12-16 | superseded by M7.24 | owed: OBSERVE, FLEET |
+| M17.10 | amended 2026-12-20 | in force | owed: FLEET, SCAN |
+| M17.11 | amended 2026-12-16 | superseded by M14.3 | owed: FLEET, DOCS |
+| M17.12 | amended 2026-12-20 | in force | owed: DOCS, FLEET |
+| M17.13 | - | in force | owed: FLEET, OBSERVE |
+| M17.14 | - | in force | REQ-PERM-58; owed: FLEET |
+| M17.15 | - | in force | REQ-PERM-160; owed: FLEET |
+| M17.16 | - | in force | REQ-FIREWALL-193; owed: FLEET |
+| M17.17 | amended 2026-12-20 | in force | owed: FLEET |
+| M17.18 | - | in force | owed: FLEET |
+| M17.19 | - | in force | owed: FLEET, OBSERVE |
+| M17.20 | amended 2026-12-22 | in force | owed: FLEET, NET |
+| M17.21 | - | in force | owed: FLEET |
+| M17.22 | - | in force | owed: FLEET, OBSERVE |
+| M17.23 | - | in force | owed: FLEET, OBSERVE |
+| M17.24 | - | in force | owed: FLEET |
+| M17.25 | - | in force | owed: FLEET, OBSERVE, CRYPTO |
+| M17.26 | - | in force | owed: FLEET |
+| M17.27 | - | in force | owed: FLEET, OBSERVE |
+| M17.28 | - | in force | owed: FLEET, SCAN, DEP |
+| M17.29 | - | in force | owed: FLEET, SCAN |
+| M17.30 | - | in force | REQ-COMPLIANCE-2; owed: FLEET |
+| M17.31 | - | in force | owed: FLEET, OBSERVE |
+| M17.32 | - | in force | owed: FLEET |
+| M17.33 | - | in force | REQ-LOGIN-118, REQ-LOGIN-119; owed: FLEET |
+| M17.34 | - | in force | owed: FLEET, IDENTITY |
+| M17.35 | - | in force | owed: FLEET, OBSERVE |
+| M17.36 | - | in force | owed: FLEET, OBSERVE |
+| M17.37 | - | in force | owed: FLEET |
+| M17.38 | - | in force | owed: FLEET, TEST |
+| M17.39 | - | in force | owed: FLEET |
+| M17.40 | - | in force | owed: FLEET, DESKTOP |
 | M17.1 | amended 2026-12-20 | in force | REQ-FLEET-49 |
 | M17.2 | amended 2026-12-22 | in force in part; superseded in part by Q-439, Q-484 | REQ-FLEET-47, REQ-FLEET-153, REQ-FLEET-154, REQ-IDENTITY-214, REQ-IDENTITY-215, REQ-IDENTITY-231 |
 | M17.3 | amended 2026-12-23 | in force | REQ-FLEET-40, REQ-FLEET-41, REQ-FLEET-48, REQ-FLEET-155, REQ-FLEET-156, REQ-FLEET-320, REQ-IMAGE-60, REQ-IMAGE-87, REQ-IMAGE-88, REQ-IMAGE-90, REQ-IMAGE-92, REQ-IMAGE-93, REQ-IMAGE-96, REQ-IMAGE-97, REQ-IMAGE-98, REQ-IMAGE-99, REQ-IMAGE-100, REQ-IMAGE-101, REQ-IMAGE-102, REQ-IMAGE-103, REQ-IMAGE-104, REQ-IMAGE-105, REQ-IMAGE-106, REQ-IMAGE-107, REQ-IMAGE-108, REQ-IMAGE-109, REQ-IMAGE-110, REQ-OBSERVE-200, REQ-OBSERVE-253, REQ-OBSERVE-254, REQ-OBSERVE-255, REQ-OBSERVE-256, REQ-OBSERVE-257, REQ-OBSERVE-258, REQ-OBSERVE-259 |
