@@ -813,8 +813,9 @@ mod tests {
     }
 
     /// Verifies: REQ-ZFS-1. Technique: exhaustive over the list and the
-    /// generated file. Oracle: `bindings.list`, the allowlist `generate.sh`
-    /// hands bindgen (§3: the binding is generated, never written by hand).
+    /// generated file. Oracle: `bindings.list`, the allowlist `cargo xtask
+    /// binding` hands bindgen (§3: the binding is generated, never written
+    /// by hand).
     ///
     /// Verifies: ZF-1
     #[test]
@@ -855,6 +856,37 @@ mod tests {
         // No link attribute: the build script is the one way the libraries
         // are linked.
         assert!(!generated.contains("#[link("), "a link attribute in ffi.rs");
+    }
+
+    /// Verifies: REQ-ZFS-5. Technique: a worked example, the one pin.
+    /// Oracle: `atomos-sysroot`'s own answer of its component openzfs
+    /// (`atomos_sysroot::identified`, what `cargo xtask binding` names the
+    /// headers by) and the release atomos builds, links and ships
+    /// ([`atomos_zfs_model::pin::VERSION`]) -- the binding is generated from
+    /// the sysroot's headers of that release, under the pin whose SHA-256
+    /// atomos-sysroot computes, so a pin or a release that moves fails here
+    /// until the binding is generated again.
+    #[test]
+    fn the_binding_names_the_sysroot_s_pin_of_the_release_atomos_builds() {
+        let pins = atomos_sysroot::components().expect("every pin reads");
+        let answer = atomos_sysroot::identified(std::path::Path::new("/"), &pins);
+        let words: Vec<&str> = answer
+            .lines()
+            .find_map(|line| line.strip_prefix("component openzfs "))
+            .expect("the sysroot pins openzfs")
+            .split(' ')
+            .collect();
+        let [release, digest] = words[..] else {
+            panic!("a release and a digest: {words:?}");
+        };
+        assert_eq!(release, atomos_zfs_model::pin::VERSION);
+        let generated = include_str!("raw/ffi.rs");
+        assert!(
+            generated.contains(&format!(
+                "\n// openzfs {release}, usr/include/libzfs usr/include/libspl\n// {digest}\n"
+            )),
+            "the binding's header names another release or pin than {release} {digest}"
+        );
     }
 
     /// Implemented for every type with the parameter `()`, and with `u8`
