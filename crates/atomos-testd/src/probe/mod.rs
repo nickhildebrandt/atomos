@@ -493,8 +493,9 @@ struct Prober {
     /// crossed on the echo port.
     narrowed: BTreeMap<(String, String), String>,
     /// Each network the machine was not there on when the prober stood
-    /// there and waited for it ([`arrival`]), and why: every claim asked of
-    /// it there answers so.
+    /// there and waited for it ([`arrival`]), or handed the prober no
+    /// address on ([`Prober::leased_by`]), and why: every claim asked of it
+    /// there, or from there, answers so.
     absent: BTreeMap<String, String>,
     /// What runs for as long as the prober does: the listeners, the
     /// provider, the clock, each stopped when it is dropped.
@@ -719,6 +720,12 @@ impl Prober {
         };
         if let Stand::Not(why) = from.stand {
             return Err(format!("{network}: {why}"));
+        }
+        // Where the machine is absent -- not there, or it handed the prober
+        // no address -- nothing is asked from there either: neither of the
+        // machine on that network nor through it.
+        if let Some(why) = self.absent.get(network) {
+            return Err(why.clone());
         }
         let Some(address) = self.targets.get(on).copied() else {
             return Err(format!("the machine's address on {on} is not known"));
