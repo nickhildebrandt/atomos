@@ -42,6 +42,7 @@ assets = [
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-setup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-test-setup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-time", "usr/lib/atomos/", "644"],
     ["target/release/atomos-feeds", "usr/lib/atomos/", "644"],
     ["target/release/atomos-update", "usr/lib/atomos/", "644"],

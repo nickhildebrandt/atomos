@@ -57,7 +57,7 @@ pub use lifecycle::{
 };
 pub use paths::{
     Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS,
-    Preserved, SESSION_RECORDS, Shown,
+    PCR_POLICY, Preserved, SESSION_RECORDS, Shown,
 };
 pub use resources::Limits;
 pub use session::{

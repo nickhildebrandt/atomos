@@ -102,8 +102,10 @@ impl KeyBlob {
 }
 
 /// The first marshalled `TPM2B` of `bytes`, length and all, and the bytes
-/// after it.
-fn half(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+/// after it: none where it is empty, longer than [`LARGEST_HALF`] or cut
+/// short. A kept key's framing, and the vault's seal's
+/// ([`crate::vault::Sealed`]).
+pub(crate) fn half(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (length, rest) = bytes.split_first_chunk::<2>()?;
     let length = usize::from(u16::from_be_bytes(*length));
     if length == 0 || length > LARGEST_HALF || rest.len() < length {

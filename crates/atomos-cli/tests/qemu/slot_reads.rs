@@ -49,7 +49,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{beside_its_own, judged_alone, pool_disks, pool_listed, tail};
 use crate::acceptance::building::{
     Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, flagship_in,
-    flagship_staged, installer_written, listed_on, output, shipped, signed_as_built,
+    flagship_sealed, installer_written, listed_on, output, shipped, signed_as_built,
 };
 use crate::acceptance::login::{BOUNDED_CONFIGURATION, SLEEPS};
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -137,8 +137,9 @@ impl Reference {
 
     /// Whether the test stands in for atomos Setup at its first start
     /// (decision 0258), as `atomos test` does: the gateway's vault is opened
-    /// by its TPM, its seal staged at that start, which starts it again; the
-    /// server keeps no vault, and the desktop's is sealed by its installer.
+    /// by its TPM, its seal made once at that start, which starts it again;
+    /// the server keeps no vault, and the desktop's is sealed by its
+    /// installer.
     fn sealed_at_first_start(self) -> bool {
         self == Self::Gateway
     }
@@ -146,8 +147,8 @@ impl Reference {
     /// What its first start is handed beside the claims left out, built in
     /// `at`: for a machine [`Reference::sealed_at_first_start`], the
     /// passphrase of its vault, which the stand-in seals.
-    fn staged(self, at: &Path) -> Option<machine::Credential> {
-        self.sealed_at_first_start().then(|| flagship_staged(at))
+    fn sealed(self, at: &Path) -> Option<machine::Credential> {
+        self.sealed_at_first_start().then(|| flagship_sealed(at))
     }
 
     /// The `atomos build` of `file`, in `at`, with the settings, programs
@@ -222,12 +223,17 @@ impl Reference {
             &at.join("keys"),
             &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
         );
+        // The stand-in for atomos Setup, with the program a release lays
+        // beside atomos (decision 0258 as amended 2026-12-23).
+        let setup = self
+            .sealed_at_first_start()
+            .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
         let fitted = signed_as_built(
             at,
             &atomos_test_image::tested(
                 &std::fs::read(output(at, "efi")).expect("the image"),
                 &atomos_test_image::fitting::TestFitting {
-                    setup: self.sealed_at_first_start(),
+                    setup: setup.as_deref(),
                     ..atomos_test_image::fitting::TestFitting::alone(
                         &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                     )
@@ -448,7 +454,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         processors: std::num::NonZeroU32::new(2).expect("two"),
         disks: beside_its_own(&disk, &members),
         credentials: std::iter::once(machine::Credential::File(left_out(at)))
-            .chain(told.reference.staged(at))
+            .chain(told.reference.sealed(at))
             .collect(),
         display: if desktop {
             machine::Display::Vga
