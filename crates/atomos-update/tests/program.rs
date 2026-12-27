@@ -155,6 +155,9 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
                 atomos_hardware::capability::Capability::Tpm2,
                 atomos_hardware::capability::Capability::Uefi,
                 atomos_hardware::capability::Capability::SecureBoot,
+                // No graphics card in PCI: a session would draw in
+                // software on the firmware's framebuffer (decision 0407).
+                atomos_hardware::capability::Capability::Graphics,
             ])
             .collect()
     );
