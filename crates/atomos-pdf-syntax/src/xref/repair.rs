@@ -282,6 +282,9 @@ fn chosen(id: ObjectIdentifier, at: Option<usize>) -> Diagnostic {
         code: Code::DuplicateObjectChosen,
         offset: at.and_then(|at| u64::try_from(at).ok()),
         object: Some(id),
+        glyph: None,
+        glyphs: None,
+        cause: None,
     }
 }
 

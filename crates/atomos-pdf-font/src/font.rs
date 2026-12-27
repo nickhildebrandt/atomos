@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use atomos_budget::{Budget, EntryKind, Held, Key, Stop};
 use atomos_pdf_syntax::context::Context;
-use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
+use atomos_pdf_syntax::diagnostic::{Code, Diagnostic, Diagnostics};
 use atomos_pdf_syntax::object::keys::{
     MM_TYPE1, OPEN_TYPE, SUBTYPE, TO_UNICODE, TRUE_TYPE, TYPE0, TYPE1, TYPE3,
 };
@@ -29,7 +29,7 @@ use kurbo::{BezPath, Vec2};
 use crate::cmap::{self, BfString, CMap, CMapName};
 use crate::composite::CompositeFont;
 use crate::outline::{OutlineFont, OutlineSource};
-use crate::program::{FontProgram, Program};
+use crate::program::{Error, FontProgram, Program};
 use crate::standard::StandardFont;
 use crate::substitute::{Face, Synthesis, SystemFonts};
 use crate::true_type::TrueTypeFont;
@@ -101,31 +101,48 @@ impl Fonts {
 
     /// Records `code` of the font `dict`.
     pub(crate) fn said(&self, code: Code, dict: &Dict<'_>) {
-        let diagnostic = Diagnostic::new(code);
-        self.context.record(match dict.obj_id() {
-            Some(object) => diagnostic.of(object),
-            None => diagnostic,
-        });
+        self.sink(dict.obj_id()).say(Diagnostic::new(code));
+    }
+
+    /// Records `code` of the font `dict`, `cause` beneath it.
+    pub(crate) fn said_because(&self, code: Code, dict: &Dict<'_>, cause: &'static str) {
+        self.sink(dict.obj_id())
+            .say(Diagnostic::new(code).because(cause));
+    }
+
+    /// Where what concerns `object` is said into the document's
+    /// diagnostics, now or later.
+    pub(crate) fn sink(&self, object: Option<ObjectIdentifier>) -> DiagnosticSink {
+        DiagnosticSink {
+            diagnostics: Arc::clone(self.context.diagnostics()),
+            object,
+        }
     }
 
     /// The program in `stream`, read once and kept in the document's
     /// store with the bytes its decode reserved, which the program holds
-    /// for as long as any font holds it; none where the budget stopped its
-    /// decode or `skrifa` cannot read it.
-    pub(crate) fn load(&self, stream: &Stream<'_>) -> Option<FontProgram> {
+    /// for as long as any font holds it; what its reading and its drawing
+    /// meet is said of the stream's object.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not read, for the caller to say: the budget stopped its
+    /// decode, or [`Program::read`]'s cause.
+    pub(crate) fn load(&self, stream: &Stream<'_>) -> Result<FontProgram, Error> {
         let key = stream.obj_id().map(store_key);
         if let Some(key) = &key
             && let Some(program) = self.context.store().get::<Program>(key)
         {
-            return Some(FontProgram::held(program));
+            return Ok(FontProgram::held(program));
         }
         let decoded = stream.decode(&self.context, None);
         if decoded.is_exhausted() {
-            return None;
+            return Err(Error::DecodeStopped);
         }
         let (bytes, mut reservation) = decoded.into_parts();
-        let program = Program::read(Arc::new(bytes), 0, Some(&mut reservation))?;
-        Some(FontProgram::held(
+        let sink = self.sink(stream.obj_id());
+        let program = Program::read(Arc::new(bytes), 0, Some(&mut reservation), Some(sink))?;
+        Ok(FontProgram::held(
             self.hold(key, Held::new(program, reservation)),
         ))
     }
@@ -134,9 +151,11 @@ impl Fonts {
     /// the font `dict` is drawn from: its file read once for the document
     /// and kept in its store, its bytes reserved from the document's budget
     /// for as long as any font holds the program (decision 0254 section 1).
-    /// None where the file cannot be read or holds no font any more, or
-    /// where the budget refuses its bytes even after the store's eviction
-    /// -- said, as every refusal of the budget is.
+    /// None where the file cannot be read or holds no font any more, said
+    /// of `dict` with its cause, or where the budget refuses its bytes even
+    /// after the store's eviction -- said, as every refusal of the budget
+    /// is. What the face's glyphs meet when drawn is said of no object: the
+    /// face is none of the document's.
     pub(crate) fn system_face(&self, face: &Face, dict: &Dict<'_>) -> Option<FontProgram> {
         let key = Key {
             kind: EntryKind::SystemFace,
@@ -146,18 +165,40 @@ impl Fonts {
         if let Some(program) = self.context.store().get::<Program>(&key) {
             return Some(FontProgram::held(program));
         }
-        let file = File::open(&face.path).ok()?;
-        let length = file.metadata().ok()?.len();
+        let unreadable = |cause| {
+            self.said_because(Code::FontFaceUnreadable, dict, cause);
+        };
+        // A file whose length cannot be asked once it is open is one that
+        // cannot be opened, as far as the face is concerned.
+        let opened = File::open(&face.path).and_then(|file| Ok((file.metadata()?.len(), file)));
+        let Ok((length, file)) = opened else {
+            unreadable("its file cannot be opened");
+            return None;
+        };
         let Ok(mut reservation) = self.context.budget().reserve(length) else {
             self.said(Code::BudgetExhausted, dict);
             return None;
         };
         let mut bytes = Vec::with_capacity(usize::try_from(length).ok()?);
-        file.take(length).read_to_end(&mut bytes).ok()?;
-        let program = Program::read(Arc::new(bytes), face.index, Some(&mut reservation))?;
-        Some(FontProgram::held(
-            self.hold(Some(key), Held::new(program, reservation)),
-        ))
+        if file.take(length).read_to_end(&mut bytes).is_err() {
+            unreadable("its file cannot be read");
+            return None;
+        }
+        let sink = self.sink(None);
+        match Program::read(
+            Arc::new(bytes),
+            face.index,
+            Some(&mut reservation),
+            Some(sink),
+        ) {
+            Ok(program) => Some(FontProgram::held(
+                self.hold(Some(key), Held::new(program, reservation)),
+            )),
+            Err(error) => {
+                unreadable(error.cause());
+                None
+            }
+        }
     }
 
     /// `held` kept in the document's store under `key` and handed out as
@@ -287,6 +328,27 @@ impl Fonts {
             self.said(Code::CMapUnknown, dict);
         }
         map.map(Shared::Process)
+    }
+}
+
+/// Where a font or its program says what it meets after it was read,
+/// when the document's context is no longer at hand -- a glyph broken off
+/// where it is drawn, a code a substitute has no glyph for: the document's
+/// diagnostics and the object they concern.
+#[derive(Debug, Clone)]
+pub(crate) struct DiagnosticSink {
+    diagnostics: Arc<Diagnostics>,
+    object: Option<ObjectIdentifier>,
+}
+
+impl DiagnosticSink {
+    /// Records `diagnostic`, of the sink's object where it has one: once,
+    /// as the document's diagnostics record each.
+    pub(crate) fn say(&self, diagnostic: Diagnostic) {
+        self.diagnostics.record(match self.object {
+            Some(object) => diagnostic.of(object),
+            None => diagnostic,
+        });
     }
 }
 
@@ -637,6 +699,7 @@ mod tests {
     use super::{CMapUse, CharacterCode, Fonts, GlyphId, Shared, stretch_factor};
     use crate::StandardFont;
     use crate::cmap::CMap;
+    use crate::program::Error;
     use crate::substitute::SystemFonts;
 
     /// Verifies: REQ-PDF-46. Technique: state-transition, fault-injection.
@@ -662,7 +725,7 @@ mod tests {
         let rest = budget
             .reserve(budget.available(Resource::Bytes))
             .expect("the rest of the budget");
-        assert!(fonts.load(&program).is_none());
+        assert_eq!(fonts.load(&program).err(), Some(Error::DecodeStopped));
         assert!(read(&cmap).is_none());
         drop(rest);
         let first = fonts.load(&program).expect("Courier's face");

@@ -223,6 +223,9 @@ impl<'a> Origin<'a> {
                 code,
                 offset: u64::try_from(offset).ok().filter(|_| in_file),
                 object: id,
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
         }
     }

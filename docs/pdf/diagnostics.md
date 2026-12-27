@@ -92,3 +92,10 @@ table again from the code.
 | `pdf-font-type-unknown` | ignored | a font dictionary names no font type, or a composite font no CIDFont; its text is not drawn |
 | `pdf-cmap-broken` | ignored | a CMap could not be read; the font goes on without it |
 | `pdf-cmap-unknown` | ignored | an encoding names a CMap that is neither embedded nor predefined, or a composite font none |
+| `pdf-font-glyph-relocated` | repaired | a TrueType program's loca does not give a glyph its data; the glyph was read by its own length |
+| `pdf-font-loca-format-undefined` | repaired | a TrueType program's head gives an undefined loca format; loca was read by its length |
+| `pdf-font-post-version-undefined` | repaired | a font program's post table has an undefined version; it was read as 3.0, without glyph names |
+| `pdf-font-glyph-invalid` | ignored | a glyph breaks the rules of its table; it is drawn as nothing |
+| `pdf-font-glyph-broken` | ignored | a glyph's outline broke off where it was read or drawn; what it drew before stands |
+| `pdf-font-face-unreadable` | ignored | a face of the machine's fonts could not be read; a standard face draws the font |
+| `pdf-font-code-unmapped` | ignored | a substitute's code stands for no one character its face draws; its glyph is drawn as nothing |

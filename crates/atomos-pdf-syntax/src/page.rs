@@ -291,6 +291,9 @@ impl PageIndex {
                 code: Code::PageTreeRebuilt,
                 offset: catalogue_at(xref),
                 object: Some(xref.root_id()),
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
             Self::scan(xref)
         });
@@ -366,6 +369,9 @@ impl PageIndex {
                         code: Code::NestingTooDeep,
                         offset: None,
                         object: id,
+                        glyph: None,
+                        glyphs: None,
+                        cause: None,
                     });
                     continue;
                 }

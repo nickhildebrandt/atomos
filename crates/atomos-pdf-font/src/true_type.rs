@@ -28,7 +28,7 @@ use crate::descriptor::FontFlags;
 use crate::font::{Fonts, GlyphId, Shared};
 use crate::glyph_list::{glyph_name_to_unicode, unicode_from_name};
 use crate::outline::OutlineSource;
-use crate::program::{CmapPlatform, CmapSubtable, FontProgram, ProgramKind};
+use crate::program::{CmapPlatform, CmapSubtable, Error, FontProgram, ProgramKind};
 use crate::simple::{Encoding, SimpleEncoding, Widths, non_nul_to_unicode};
 use crate::standard::{StandardFont, Substituted, select_standard_font};
 use crate::substitute::Synthesis;
@@ -137,13 +137,17 @@ impl Embedded {
             .get::<Stream<'_>>(FONT_FILE2)
             .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE3))
             .ok_or(false)?;
-        let Some(program) = fonts
+        let program = fonts
             .load(&stream)
-            .filter(|program| program.kind() == ProgramKind::Sfnt)
-        else {
-            fonts.said(Code::FontProgramBroken, dict);
-            return Err(true);
-        };
+            .and_then(|program| {
+                (program.kind() == ProgramKind::Sfnt)
+                    .then_some(program)
+                    .ok_or(Error::NoSfnt)
+            })
+            .map_err(|error| {
+                fonts.said_because(Code::FontProgramBroken, dict, error.cause());
+                true
+            })?;
         let widths = Widths::new(dict, &descriptor);
         let mut font = Self {
             program,

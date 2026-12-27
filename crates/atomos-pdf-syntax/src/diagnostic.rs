@@ -7,10 +7,11 @@
 //! reader of a damaged file does differently from what the file says is a
 //! [`Diagnostic`] (CONTRIBUTING section 6a: nothing silent). Each has a stable
 //! [`Code`] -- its identifier in the catalogue `docs/pdf/diagnostics.md`
-//! -- a [`Class`], the byte offset it concerns and the object, where there
-//! is one. Its words name no content of the document beyond an object
-//! number and an offset: diagnostics are journalled, and a document's text
-//! has no business in a journal.
+//! -- a [`Class`], the byte offset it concerns, the object and the glyph of
+//! a font program, where there is one, and the cause beneath it, where its
+//! code has more than one. Its words name no content of the document beyond
+//! an object number, a glyph number and an offset: diagnostics are
+//! journalled, and a document's text has no business in a journal.
 //!
 //! A document collects its diagnostics in one [`Diagnostics`]: the same
 //! deviation met twice (an object resolved on two pages) is recorded once,
@@ -139,11 +140,39 @@ pub enum Code {
     /// predefined, or a composite font names no encoding; the font's text
     /// is not drawn.
     CMapUnknown,
+    /// A TrueType program's `loca` table does not give a glyph the bytes
+    /// its data holds -- its offsets out of order, or a pair cutting the
+    /// glyph short --; the glyph was read by the length its own `glyf`
+    /// data gives (ISO/IEC 14496-22 section 5.3.3).
+    FontGlyphRelocated,
+    /// A TrueType program's `head` gives an `indexToLocFormat` other than
+    /// 0 or 1, which the specification defines; its `loca` table was read as
+    /// of long offsets or of short by its length (ISO/IEC 14496-22 section
+    /// 5.3.2), as pdf.js reads it.
+    FontLocaFormatUndefined,
+    /// A font program's `post` table has a version the specification does
+    /// not define; the program was read as of version 3.0, without glyph
+    /// names (ISO/IEC 14496-22 section 5.2.10).
+    FontPostVersionUndefined,
+    /// A glyph breaks the rules of its table -- contour ends that do not
+    /// increase, flags or coordinates past its data, a component past the
+    /// program's glyphs --; it is drawn as nothing.
+    FontGlyphInvalid,
+    /// A glyph's outline broke off where it was read or drawn -- `skrifa`
+    /// could not prepare it, or stopped it mid-way --; what it drew before
+    /// stands.
+    FontGlyphBroken,
+    /// A face of the machine's fonts chosen for a substitute could not be
+    /// read; a standard face draws the font.
+    FontFaceUnreadable,
+    /// A code of a font drawn from a substitute stands for no one
+    /// character the face draws; its glyph is drawn as nothing.
+    FontCodeUnmapped,
 }
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 36] = [
         Self::HeaderMissing,
         Self::StartMissing,
         Self::CrossReferenceRebuilt,
@@ -173,6 +202,13 @@ impl Code {
         Self::FontTypeUnknown,
         Self::CMapBroken,
         Self::CMapUnknown,
+        Self::FontGlyphRelocated,
+        Self::FontLocaFormatUndefined,
+        Self::FontPostVersionUndefined,
+        Self::FontGlyphInvalid,
+        Self::FontGlyphBroken,
+        Self::FontFaceUnreadable,
+        Self::FontCodeUnmapped,
     ];
 
     /// The stable identifier, as the catalogue and the journal write it.
@@ -208,6 +244,13 @@ impl Code {
             Self::FontTypeUnknown => "pdf-font-type-unknown",
             Self::CMapBroken => "pdf-cmap-broken",
             Self::CMapUnknown => "pdf-cmap-unknown",
+            Self::FontGlyphRelocated => "pdf-font-glyph-relocated",
+            Self::FontLocaFormatUndefined => "pdf-font-loca-format-undefined",
+            Self::FontPostVersionUndefined => "pdf-font-post-version-undefined",
+            Self::FontGlyphInvalid => "pdf-font-glyph-invalid",
+            Self::FontGlyphBroken => "pdf-font-glyph-broken",
+            Self::FontFaceUnreadable => "pdf-font-face-unreadable",
+            Self::FontCodeUnmapped => "pdf-font-code-unmapped",
         }
     }
 
@@ -227,7 +270,10 @@ impl Code {
             | Self::PageTreeRebuilt
             | Self::EndMarkerMissing
             | Self::FontProgramBroken
-            | Self::FontSubstituted => Class::Repaired,
+            | Self::FontSubstituted
+            | Self::FontGlyphRelocated
+            | Self::FontLocaFormatUndefined
+            | Self::FontPostVersionUndefined => Class::Repaired,
             Self::SectionCycle
             | Self::ReferenceUnresolved
             | Self::ObjectStreamCycle
@@ -237,7 +283,11 @@ impl Code {
             | Self::PredictorBroken
             | Self::FontTypeUnknown
             | Self::CMapBroken
-            | Self::CMapUnknown => Class::Ignored,
+            | Self::CMapUnknown
+            | Self::FontGlyphInvalid
+            | Self::FontGlyphBroken
+            | Self::FontFaceUnreadable
+            | Self::FontCodeUnmapped => Class::Ignored,
             Self::SectionChainTooLong | Self::NestingTooDeep | Self::BudgetExhausted => {
                 Class::Exhausted
             }
@@ -304,6 +354,27 @@ impl Code {
             Self::CMapUnknown => {
                 "an encoding names a CMap that is neither embedded nor predefined, or a composite font none"
             }
+            Self::FontGlyphRelocated => {
+                "a TrueType program's loca does not give a glyph its data; the glyph was read by its own length"
+            }
+            Self::FontLocaFormatUndefined => {
+                "a TrueType program's head gives an undefined loca format; loca was read by its length"
+            }
+            Self::FontPostVersionUndefined => {
+                "a font program's post table has an undefined version; it was read as 3.0, without glyph names"
+            }
+            Self::FontGlyphInvalid => {
+                "a glyph breaks the rules of its table; it is drawn as nothing"
+            }
+            Self::FontGlyphBroken => {
+                "a glyph's outline broke off where it was read or drawn; what it drew before stands"
+            }
+            Self::FontFaceUnreadable => {
+                "a face of the machine's fonts could not be read; a standard face draws the font"
+            }
+            Self::FontCodeUnmapped => {
+                "a substitute's code stands for no one character its face draws; its glyph is drawn as nothing"
+            }
         }
     }
 }
@@ -323,6 +394,16 @@ pub struct Diagnostic {
     pub offset: Option<u64>,
     /// The object it concerns, where there is one.
     pub object: Option<ObjectIdentifier>,
+    /// The glyph of a font program it concerns, by its number in the
+    /// program, where there is one.
+    pub glyph: Option<u32>,
+    /// How many glyphs of a font program it concerns beyond those said one
+    /// by one: a program counts the rest of a kind past the few it names,
+    /// so that one broken program fills no document's diagnostics.
+    pub glyphs: Option<u32>,
+    /// Why, beneath what the code says, where the code has more than one
+    /// cause: the reader's own words, naming nothing of the document.
+    pub cause: Option<&'static str>,
 }
 
 impl Diagnostic {
@@ -333,6 +414,9 @@ impl Diagnostic {
             code,
             offset: None,
             object: None,
+            glyph: None,
+            glyphs: None,
+            cause: None,
         }
     }
 
@@ -353,6 +437,34 @@ impl Diagnostic {
             ..self
         }
     }
+
+    /// The same, concerning the glyph `glyph` of a font program.
+    #[must_use]
+    pub const fn of_glyph(self, glyph: u32) -> Self {
+        Self {
+            glyph: Some(glyph),
+            ..self
+        }
+    }
+
+    /// The same, concerning `glyphs` glyphs of a font program beyond those
+    /// said one by one.
+    #[must_use]
+    pub const fn of_glyphs(self, glyphs: u32) -> Self {
+        Self {
+            glyphs: Some(glyphs),
+            ..self
+        }
+    }
+
+    /// The same, `cause` beneath what its code says.
+    #[must_use]
+    pub const fn because(self, cause: &'static str) -> Self {
+        Self {
+            cause: Some(cause),
+            ..self
+        }
+    }
 }
 
 impl std::fmt::Display for Diagnostic {
@@ -364,8 +476,17 @@ impl std::fmt::Display for Diagnostic {
             self.code.class().word(),
             self.code.words()
         )?;
+        if let Some(cause) = self.cause {
+            write!(f, " ({cause})")?;
+        }
         if let Some(object) = self.object {
             write!(f, ", object {} {}", object.number, object.generation)?;
+        }
+        if let Some(glyph) = self.glyph {
+            write!(f, ", glyph {glyph}")?;
+        }
+        if let Some(glyphs) = self.glyphs {
+            write!(f, ", {glyphs} more glyphs")?;
         }
         if let Some(offset) = self.offset {
             write!(f, ", at byte {offset}")?;
@@ -408,7 +529,7 @@ impl Diagnostics {
     }
 
     /// The diagnostics kept, in their order (by code, then offset, then
-    /// object): the same file gives the same list.
+    /// object, glyph and cause): the same file gives the same list.
     #[must_use]
     pub fn kept(&self) -> Vec<Diagnostic> {
         let recorded = self.recorded.lock().unwrap_or_else(PoisonError::into_inner);

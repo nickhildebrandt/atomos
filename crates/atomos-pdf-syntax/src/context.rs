@@ -109,9 +109,11 @@ impl Context {
         &self.limits
     }
 
-    /// The document's diagnostics.
+    /// The document's diagnostics, shared: a value read once and kept --
+    /// a font program -- holds them to say what it meets later, when it is
+    /// drawn and the context is no longer at hand.
     #[must_use]
-    pub fn diagnostics(&self) -> &Diagnostics {
+    pub fn diagnostics(&self) -> &Arc<Diagnostics> {
         &self.diagnostics
     }
 
@@ -138,6 +140,9 @@ impl Context {
                 code: Code::BudgetExhausted,
                 offset: None,
                 object,
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
         }
     }

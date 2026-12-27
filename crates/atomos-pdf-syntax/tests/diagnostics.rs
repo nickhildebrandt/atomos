@@ -35,6 +35,42 @@ fn a_diagnostic_says_its_code_class_object_and_offset() {
     assert_eq!(Code::BudgetExhausted.to_string(), "pdf-budget-exhausted");
 }
 
+/// Verifies: REQ-PDF-2, REQ-PDF-45. Technique: equivalence partitioning
+/// (with a cause and a glyph, each alone and both, and a count of glyphs).
+/// Oracle: specification (the diagnostic's words name its cause after what
+/// its code says, and the glyph of a font program, or how many more it
+/// concerns, after its object; none names anything of the document's
+/// content).
+#[test]
+fn a_diagnostic_says_the_cause_beneath_its_code_and_the_glyph_it_concerns() {
+    let caused = Diagnostic::new(Code::FontProgramBroken)
+        .because("head's unitsPerEm lies outside 16 to 16384");
+    assert_eq!(
+        caused.to_string(),
+        "pdf-font-program-broken (repaired): a font's embedded program could not be read; \
+         a substitute draws its glyphs (head's unitsPerEm lies outside 16 to 16384)"
+    );
+    let glyph = Diagnostic::new(Code::FontGlyphBroken)
+        .of(ObjectIdentifier::new(5, 0))
+        .of_glyph(36);
+    assert_eq!(
+        glyph.to_string(),
+        "pdf-font-glyph-broken (ignored): a glyph's outline broke off where it was read or \
+         drawn; what it drew before stands, object 5 0, glyph 36"
+    );
+    assert_eq!((glyph.glyph, glyph.cause), (Some(36), None));
+    assert_eq!((caused.glyph, caused.cause.is_some()), (None, true));
+    let counted = Diagnostic::new(Code::FontGlyphRelocated)
+        .of(ObjectIdentifier::new(5, 0))
+        .of_glyphs(4984);
+    assert_eq!(
+        counted.to_string(),
+        "pdf-font-glyph-relocated (repaired): a TrueType program's loca does not give a glyph \
+         its data; the glyph was read by its own length, object 5 0, 4984 more glyphs"
+    );
+    assert_eq!((counted.glyph, counted.glyphs), (None, Some(4984)));
+}
+
 /// A sink that takes `room` bytes and refuses the rest.
 struct Refusing {
     room: usize,
@@ -52,8 +88,11 @@ impl Write for Refusing {
 /// `std::fmt::Display` (the sink's error is passed on, never swallowed).
 #[test]
 fn a_sink_s_refusal_is_passed_on_wherever_it_comes() {
-    let diagnostic = Diagnostic::new(Code::StreamLengthWrong)
+    let diagnostic = Diagnostic::new(Code::FontGlyphRelocated)
+        .because("its loca entries descend")
         .of(ObjectIdentifier::new(12, 3))
+        .of_glyph(7)
+        .of_glyphs(2)
         .at(4096);
     let length = diagnostic.to_string().len();
     for room in 0..length {

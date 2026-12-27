@@ -2,8 +2,8 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
-| hayro-font | crates.io | 0.6.0 | 0.6.0 | Apache-2.0 OR MIT |
-| hayro-cmap | crates.io | 0.1.2 | 0.1.2 | Apache-2.0 OR MIT |
+| hayro-font | git+https://github.com/LaurenzV/hayro | abc33a272b68c018b12c9f56b918925fe97e54d4 | abc33a272b68c018b12c9f56b918925fe97e54d4 | Apache-2.0 OR MIT |
+| hayro-cmap | git+https://github.com/LaurenzV/hayro | abc33a272b68c018b12c9f56b918925fe97e54d4 | abc33a272b68c018b12c9f56b918925fe97e54d4 | Apache-2.0 OR MIT |
 
 This crate, the font layer of atomos's PDF engine, is adopted code: the
 fonts and the CMaps of **hayro** (repository
@@ -18,27 +18,27 @@ is atomos's own, and compatible with nothing upstream.
 `abc33a272b68c018b12c9f56b918925fe97e54d4`** of hayro's `main`
 (2026-12-22, "hayro-syntax: Remove the type parameter of `MaybeRef`
 (#2178)"), the commit `atomos-pdf-syntax` was taken at, so that the
-engine's crates follow one state of upstream. The watch follows releases,
-as crates.io publishes them: the manifest's origin names **`hayro-font` 0.6.0**
-(crates.io's `hayro-font-0.6.0.crate`, SHA-256
+engine's crates follow one state of upstream, and that commit is what the
+manifest's origin names as both the version taken and the version
+followed. The files kept in `ci/adopted/hayro-font.sha256` and
+`ci/adopted/hayro-cmap.sha256`, and the units in their `.units`, are those
+of the commit's `hayro-font/` and `hayro-cmap/`, each by its path from that
+crate's directory. The commit is newer than both crates' releases: upstream
+split three modules out of `hayro-font`'s crate root after 0.6.0 (the
+commit's `glyph_name`, `query` and `simple`, each followed below), and
+changed every other file of `hayro-font` this crate follows and every file
+of `hayro-cmap` but its data. No advisory database names a commit, so the
+`deps` stage judges each upstream by the release the manifest names as
+published nearest below the commit: **`hayro-font` 0.6.0** (crates.io's
+`hayro-font-0.6.0.crate`, SHA-256
 `7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08`) and
 **`hayro-cmap` 0.1.2** (`hayro-cmap-0.1.2.crate`, SHA-256
 `06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3`), the
-releases hayro-interpret 0.10.0 depends on and the newest of each in the
-registry's index as read on 2026-12-24 (an index cached on 2026-12-16), as
-both the version taken from and the version followed. The commit is newer
-than both releases: upstream split three modules out of `hayro-font`'s crate
-root after 0.6.0 (the commit's `glyph_name`, `query` and `simple`, named
-below with the release file their code stood in), and changed the release's
-`cid`, `lib`, `outline`, `program`, `standard_font`, `true_type`, `type1`
-and `type3` and every file of `hayro-cmap` but its data; the next release's
-watch flags every file named below that upstream changed since 0.6.0 and
-0.1.2 -- the commits this crate already took among them -- and each is read
-against what is here: `ci/adopted.py` fails the `deps` stage where a newer
-release changes a file named below, or where an advisory names the version
-followed. The watch reads upstream's commit subjects too (Q13): hayro writes
-`<crate>: <summary>`, and those of `hayro-font:` and `hayro-cmap:` are this
-crate's to read.
+newest of each in the registry's index as read on 2026-12-24.
+`cargo xtask adopted compare` holds the kept files to any later release or
+commit, a line each file it changed. The watch reads upstream's commit
+subjects (Q13): hayro writes `<crate>: <summary>`, and those of
+`hayro-font:` and `hayro-cmap:` after the commit are this crate's to read.
 
 ## Licence
 
@@ -289,8 +289,7 @@ hayro's.
 One line per upstream file and the module of this crate that follows it,
 the module named by its path in the crate (`cmap::binary::predefined` is
 the file `predefined.rs` in `src/cmap/binary/`). The upstream files are named as
-the release followed has them; where upstream moved code between that
-release and the commit taken, the line says so. What is atomos's own
+the commit followed has them. What is atomos's own
 throughout: the document's context in every read -- its budget asked before
 a font program's bytes are held, its one store keeping the programs read
 (decision 0254: caches bounded in one store), its diagnostics, catalogued
@@ -304,15 +303,19 @@ hayro-font:
 
 - `src/lib.rs` -> the crate root and `font`: the fonts of a document
   (`Fonts`), a font (`Font`), its glyphs (`FontGlyph`, `OutlineGlyph`),
-  `GlyphId` and `CharacterCode` (hayro's `CharCode`). The release's root
-  also held the font query, the descriptor's flags, the simple encodings
-  and the glyph-name rules, which upstream moved after 0.6.0 into the
-  commit's `query`, `simple` and `glyph_name` modules; here they are
-  `descriptor`, `simple` and `glyph_list`, each following the commit's
-  module and named against the release's `src/lib.rs`.
+  `GlyphId` and `CharacterCode` (hayro's `CharCode`).
+- `src/query.rs` -> `descriptor`: the font query and the descriptor's
+  flags; `src/simple.rs` -> `simple`: the simple encodings;
+  `src/glyph_name.rs` -> `glyph_list`: the glyph-name rules.
 - `src/outline.rs` -> `outline`.
 - `src/program/mod.rs` -> `program`; `src/program/pen.rs` ->
-  `program::pen`.
+  `program::pen`. atomos's own there: a broken program read as FreeType
+  reads it where FreeType is right, each choice said (decision 0254 §1 and
+  §8) -- a `loca` out of order rebuilt from each glyph's own length
+  (`program::glyf`), an undefined `indexToLocFormat` read by `loca`'s
+  length and an undefined `post` version as 3.0, a `unitsPerEm` outside 16
+  to 16384 refused, and a glyph that breaks the format's rules drawn as
+  nothing.
 - `src/type1.rs` -> `type1`; `src/true_type.rs` -> `true_type`, its
   `cmap` subtables tried by the other reading of the Symbolic flag before
   `.notdef` is taken (files lie about the flag).
@@ -465,11 +468,12 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 
 - `hayro-font:src/lib.rs` -> `src/lib.rs` -- the crate root
 - `hayro-font:src/lib.rs` -> `src/font.rs` -- the fonts of a document, a font and its glyphs; hayro's `CharCode` as `CharacterCode`
-- `hayro-font:src/lib.rs` -> `src/descriptor.rs` -- the font query and the descriptor's flags, following the commit's `query`, which upstream moved out of the root after 0.6.0
-- `hayro-font:src/lib.rs` -> `src/simple.rs` -- the simple encodings, following the commit's `simple`
-- `hayro-font:src/lib.rs` -> `src/glyph_list.rs` -- the glyph-name rules, following the commit's `glyph_name`
+- `hayro-font:src/query.rs` -> `src/descriptor.rs` -- the font query and the descriptor's flags
+- `hayro-font:src/simple.rs` -> `src/simple.rs` -- the simple encodings
+- `hayro-font:src/glyph_name.rs` -> `src/glyph_list.rs` -- the glyph-name rules
 - `hayro-font:src/outline.rs` -> `src/outline.rs`
 - `hayro-font:src/program/mod.rs` -> `src/program/mod.rs`
+- own -> `src/program/glyf.rs` -- a TrueType glyph's length and its breaks of the format's rules, read from its own data
 - `hayro-font:src/program/pen.rs` -> `src/program/pen.rs`
 - `hayro-font:src/type1.rs` -> `src/type1.rs`
 - `hayro-font:src/true_type.rs` -> `src/true_type.rs` -- its `cmap` subtables tried by the other reading of the Symbolic flag before `.notdef`

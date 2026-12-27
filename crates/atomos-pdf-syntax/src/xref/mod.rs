@@ -247,6 +247,9 @@ impl ObjectStream {
                 code: Code::ObjectStreamBroken,
                 offset: None,
                 object,
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
             members.clear();
         }
@@ -530,6 +533,9 @@ impl XRef {
                 code: Code::CatalogueChosen,
                 offset: self.found_at(*catalogue),
                 object: Some(*catalogue),
+                glyph: None,
+                glyphs: None,
+                cause: None,
             });
             self.root = *catalogue;
         }

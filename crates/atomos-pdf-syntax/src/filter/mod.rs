@@ -237,6 +237,9 @@ impl Place {
             code,
             offset: self.offset,
             object: self.object,
+            glyph: None,
+            glyphs: None,
+            cause: None,
         }
     }
 }

@@ -34,7 +34,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use atomos_pdf_syntax::diagnostic::Code;
+use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use atomos_pdf_syntax::object::keys::{
     BASE_FONT, CID_TO_GID_MAP, CIDSYSTEMINFO, DESCENDANT_FONTS, DW, DW2, ENCODING, FONT_DESC,
     FONT_FILE, FONT_FILE2, FONT_FILE3, FONT_NAME, IDENTITY, MISSING_WIDTH, ORDERING, REGISTRY,
@@ -46,7 +46,7 @@ use kurbo::Vec2;
 use crate::cmap::{BfString, CMap, CMapName, CharacterCollection, Cid, CidFamily, WritingMode};
 use crate::descriptor::Described;
 use crate::font::{
-    CID_TO_GID_PART, CMapUse, CharacterCode, Fonts, GlyphId, Shared, stretch_factor,
+    CID_TO_GID_PART, CMapUse, CharacterCode, DiagnosticSink, Fonts, GlyphId, Shared, stretch_factor,
 };
 use crate::glyph_list::glyph_name_to_unicode;
 use crate::program::{FontProgram, ProgramKind};
@@ -80,6 +80,9 @@ pub(crate) struct CompositeFont {
     cid_to_gid: Shared<CidToGidMap>,
     substituted: bool,
     synthesis: Synthesis,
+    /// Where a code a substitute has no glyph for is said, of the font's
+    /// dictionary.
+    sink: DiagnosticSink,
 }
 
 impl CompositeFont {
@@ -142,6 +145,7 @@ impl CompositeFont {
             cid_to_gid,
             substituted,
             synthesis,
+            sink: fonts.sink(dict.obj_id()),
         })
     }
 
@@ -190,17 +194,23 @@ impl CompositeFont {
             cid_to_gid: Shared::Process(Arc::new(CidToGidMap::Identity)),
             substituted: true,
             synthesis,
+            sink: fonts.sink(dict.obj_id()),
         })
     }
 
-    /// The glyph of `code`.
+    /// The glyph of `code`: of a substitute, the glyph of the one
+    /// character its text gives, else `.notdef`, which a substitute hides,
+    /// said -- never the glyph of the CID's number, which is another
+    /// face's.
     pub(crate) fn map_code(&self, code: CharacterCode) -> GlyphId {
         let Some(cid) = self.code_to_cid(code) else {
             return GlyphId::NOTDEF;
         };
-        if self.substituted
-            && let Some(glyph) = self.map_by_unicode(code, cid)
-        {
+        if self.substituted {
+            let Some(glyph) = self.map_by_unicode(code, cid) else {
+                self.sink.say(Diagnostic::new(Code::FontCodeUnmapped));
+                return GlyphId::NOTDEF;
+            };
             if self.wants_vertical_form(code, cid)
                 && let Some(vertical) = self.program.vertical_glyph(glyph)
             {
@@ -347,14 +357,13 @@ impl CompositeFont {
             return None;
         }
         let mut chars = text.chars();
-        let glyph = match (chars.next(), chars.next(), chars.next()) {
+        match (chars.next(), chars.next(), chars.next()) {
             (Some(c), Some(selector), None) if is_variation_selector(selector) => self
                 .program
                 .cmap_variant_glyph(c, selector)
                 .or_else(|| self.program.cmap_glyph(c)),
             _ => None,
-        };
-        Some(glyph.unwrap_or(GlyphId::NOTDEF))
+        }
     }
 
     fn char_glyph(&self, c: char) -> Option<GlyphId> {
@@ -506,8 +515,8 @@ fn load_program(dict: &Dict<'_>, descriptor: &Dict<'_>, fonts: &Fonts) -> Result
         .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE3))
         .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE))
         .ok_or(())?;
-    fonts.load(&stream).ok_or_else(|| {
-        fonts.said(Code::FontProgramBroken, dict);
+    fonts.load(&stream).map_err(|error| {
+        fonts.said_because(Code::FontProgramBroken, dict, error.cause());
     })
 }
 

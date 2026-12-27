@@ -24,8 +24,8 @@ use atomos_pdf_syntax::object::{Dict, FromBytes, ObjectIdentifier, Stream};
 use kurbo::{Affine, BezPath, Vec2};
 use proptest::prelude::*;
 
-use common::cff::type1_program;
-use common::sfnt::{Design, Loca, Post, Subtable, font_file, rectangle};
+use common::cff::{self, type1_program};
+use common::sfnt::{Design, Loca, Subtable, font_file, rectangle};
 use common::{
     Pdf, byte, codes, codes_of, descriptor, drawn, drawn_box, font_dict, fonts_of, machine, pair,
     same_box, text_of,
@@ -403,28 +403,29 @@ fn a_truetype_font_of_its_own_encoding_reads_text_by_its_program_s_glyph_names()
     assert_eq!(text_of(&font, b"A\xE9"), "A\u{E9}");
 }
 
-/// Verifies: REQ-PDF-45. Technique: fault-injection, partition. Oracle: specification
-/// (a program that cannot be read -- bytes of no font, an SFNT whose `post`
-/// version the specification does not define, a Type 1 or CFF program of no
-/// font -- is said, and the font is drawn from the standard face its name
-/// gives, fitted to its `/Widths`).
+/// Verifies: REQ-PDF-45, REQ-PDF-213. Technique: fault-injection,
+/// partition. Oracle: specification (a program that cannot be read -- bytes
+/// of no font as a TrueType, a Type 1 and a CFF program, and a CFF program
+/// a TrueType font embeds, which ISO 32000-2 section 9.9 gives no TrueType
+/// font -- is said with its cause, and the font is drawn from the standard
+/// face its name gives, fitted to its `/Widths`).
 #[test]
 fn a_program_that_cannot_be_read_is_said_and_drawn_from_a_substitute() {
-    let mut undefined_post = letters();
-    undefined_post.post = Post::Version(0x0004_0000);
     let garbage = b"no font program at all".to_vec();
-    let rows: [(&str, &str, &str, Vec<u8>); 4] = [
-        ("TrueType", "Arial", "/FontFile2", garbage.clone()),
+    let no_font = "its bytes are no SFNT, CFF or Type 1 program";
+    let rows: [(&str, &str, &str, Vec<u8>, &str); 4] = [
+        ("TrueType", "Arial", "/FontFile2", garbage.clone(), no_font),
+        ("Type1", "Helvetica", "/FontFile", garbage.clone(), no_font),
+        ("Type1", "Helvetica", "/FontFile3", garbage, no_font),
         (
             "TrueType",
             "Arial",
-            "/FontFile2",
-            font_file(&undefined_post),
+            "/FontFile3",
+            cff::Program::named("TestCFF", &["A"]).bytes(),
+            "a TrueType font's program is no SFNT",
         ),
-        ("Type1", "Helvetica", "/FontFile", garbage.clone()),
-        ("Type1", "Helvetica", "/FontFile3", garbage),
     ];
-    for (subtype, name, key, program) in rows {
+    for (subtype, name, key, program, cause) in rows {
         let document = Pdf::with_font(&format!(
             "<< /Type /Font /Subtype /{subtype} /BaseFont /{name} /Encoding /WinAnsiEncoding \
              /FirstChar 65 /LastChar 65 /Widths [700] /FontDescriptor 5 0 R >>"
@@ -445,21 +446,34 @@ fn a_program_that_cannot_be_read_is_said_and_drawn_from_a_substitute() {
             "{subtype} {key}: {stretch}"
         );
         assert_eq!(
-            codes(&document),
-            [Code::FontProgramBroken],
+            causes(&document),
+            [(Code::FontProgramBroken, Some(cause))],
             "{subtype} {key}"
         );
     }
 }
 
-/// Verifies: REQ-PDF-45. Technique: partition. Oracle: specification (ISO/IEC
-/// 14496-22 section 5.3.2: each glyph's data runs from its `loca` offset to
-/// the next; a `loca` whose offsets descend, or whose format `head` gives as
-/// none the specification defines, is still read glyph by glyph, and no
-/// program is said broken).
+/// The codes of what `document` recorded, each with its cause, in their
+/// order.
+fn causes(document: &Document) -> Vec<(Code, Option<&'static str>)> {
+    document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .map(|diagnostic| (diagnostic.code, diagnostic.cause))
+        .collect()
+}
+
+/// Verifies: REQ-PDF-45, REQ-PDF-209. Technique: partition. Oracle:
+/// specification (ISO/IEC 14496-22 sections 5.3.2 and 5.3.3: each glyph's
+/// data begins at its `loca` offset and is as long as its own data says; a
+/// `loca` whose offsets descend is still read glyph by glyph, no program is
+/// said broken, and each glyph whose own pair of offsets does not give it its
+/// bytes is said relocated -- every glyph but the last stored first).
 #[test]
-fn a_loca_table_out_of_order_or_of_an_undefined_format_still_finds_each_glyph() {
-    for loca in [Loca::Descending, Loca::UndefinedFormat, Loca::Long] {
+fn a_loca_table_out_of_order_still_finds_each_glyph_and_says_each_it_moved() {
+    for loca in [Loca::Descending, Loca::Long] {
         let mut design = letters();
         design.loca = loca;
         let document = simple_truetype(&design, 32, "/Encoding /WinAnsiEncoding");
@@ -472,7 +486,12 @@ fn a_loca_table_out_of_order_or_of_an_undefined_format_still_finds_each_glyph() 
             let drawn = drawn_box(&font, code).unwrap();
             assert!(same_box(drawn, rectangle(glyph)), "{loca:?} {c}: {drawn:?}");
         }
-        assert_eq!(codes(&document), Vec::<Code>::new(), "{loca:?}");
+        let relocated = if loca == Loca::Descending { 3 } else { 0 };
+        assert_eq!(
+            codes(&document),
+            vec![Code::FontGlyphRelocated; relocated],
+            "{loca:?}"
+        );
     }
 }
 
@@ -1235,31 +1254,47 @@ fn a_machine_face_the_budget_cannot_hold_leaves_the_font_to_its_standard_face() 
     assert!(context.store().remove(&machine_face_key(0)));
 }
 
-/// Verifies: REQ-PDF-46, REQ-PDF-42. Technique: partition, fault-injection.
-/// Oracle: specification (decision 0254 section 5: a face whose file is
-/// gone, or holds no font any more, since the index read it draws nothing;
-/// the font is drawn from its standard face, and nothing is kept).
+/// Verifies: REQ-PDF-46, REQ-PDF-42, REQ-PDF-213. Technique: partition,
+/// fault-injection. Oracle: specification (decision 0254 section 5: a face
+/// whose file is gone, cannot be read -- a directory now stands in its
+/// place --, or holds no font any more, since the index read it draws
+/// nothing; the font is drawn from its standard face, nothing is kept, and
+/// the unreadable face is said with its cause).
 #[test]
 fn a_machine_face_whose_file_is_gone_or_changed_leaves_the_font_to_its_standard_face() {
     let a = byte(b'A');
     let times = drawn_box(&standard_fonts().standard(StandardFont::TimesRoman), a).unwrap();
-    for gone in [true, false] {
+    for (change, cause) in [
+        ("gone", "its file cannot be opened"),
+        ("a directory", "its file cannot be read"),
+        ("changed", "its bytes are no SFNT, CFF or Type 1 program"),
+    ] {
         let (directory, system) = machine(&[&latin()]);
-        assert_eq!(system.faces(), 1, "gone: {gone}");
+        assert_eq!(system.faces(), 1, "{change}");
         let file = directory.path().join("0.ttf");
-        if gone {
-            std::fs::remove_file(&file).unwrap();
-        } else {
-            std::fs::write(&file, b"no font any more").unwrap();
+        match change {
+            "gone" => std::fs::remove_file(&file).unwrap(),
+            "a directory" => {
+                std::fs::remove_file(&file).unwrap();
+                std::fs::create_dir(&file).unwrap();
+                // An entry, so that the directory's length is more than
+                // none on every file system, and its bytes are asked for.
+                std::fs::write(file.join("entry"), b"").unwrap();
+            }
+            _ => std::fs::write(&file, b"no font any more").unwrap(),
         }
         let document = Pdf::with_font(GARAMOND_DIRECT).open();
         let fonts = fonts_of(&document, system);
         let font = fonts.read(&font_dict(&document, "F1")).unwrap();
-        assert!(
-            same_box(drawn_box(&font, a).unwrap(), times),
-            "gone: {gone}"
+        assert!(same_box(drawn_box(&font, a).unwrap(), times), "{change}");
+        assert_eq!(
+            causes(&document),
+            [
+                (Code::FontSubstituted, None),
+                (Code::FontFaceUnreadable, Some(cause))
+            ],
+            "{change}"
         );
-        assert_eq!(codes(&document), [Code::FontSubstituted], "gone: {gone}");
         assert!(!document.context().store().remove(&machine_face_key(0)));
     }
 }
@@ -1549,26 +1584,28 @@ fn cid_font_not_embedded(name: &str, flags: u32, cid_font: &str, entries: &str) 
     )
 }
 
-/// Verifies: REQ-PDF-40, REQ-PDF-41. Technique: partition. Oracle:
-/// specification (a CIDFont not embedded and named for a standard font, of
-/// no text that face lacks, is drawn from the face, each CID its glyph
-/// number; it is no substitution to say, and the face's `.notdef` draws
-/// nothing).
+/// Verifies: REQ-PDF-40, REQ-PDF-41, REQ-PDF-213. Technique: partition.
+/// Oracle: specification (a CIDFont not embedded and named for a standard
+/// font is drawn from the face, its glyphs those of its text's characters;
+/// a code of no text draws the face's `.notdef`, which draws nothing, said
+/// -- never the face's glyph of the CID's number: CIDs 36 and 68 are `A` and
+/// `a` in Arial's glyph order, and `OE` and `ae` in the Foxit face's
+/// charset).
 #[test]
-fn a_composite_font_named_for_a_standard_font_draws_its_face_s_glyph_by_cid() {
+fn a_composite_font_named_for_a_standard_font_draws_no_glyph_of_a_cid_s_number() {
     let document = cid_font_not_embedded("Helvetica", 32, "", "").open();
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     let helvetica = standard_fonts().standard(StandardFont::Helvetica);
     for cid in [36, 68] {
         let code = pair(cid);
-        assert_eq!(font.map_code(code), GlyphId::new(cid));
+        assert_eq!(font.map_code(code), GlyphId::NOTDEF);
         let FontGlyph::Outline(face) = helvetica.glyph(GlyphId::new(cid), byte(0)) else {
             panic!("a standard font draws an outline");
         };
         let glyph = drawn(&font, code);
         assert_ne!(face.outline(), BezPath::new(), "{cid}");
-        assert_eq!(glyph.outline(), face.outline(), "{cid}");
+        assert_eq!(glyph.outline(), BezPath::new(), "{cid}");
         assert_eq!(glyph.identity(), face.identity(), "{cid}");
         assert!(glyph.synthesis().is_none());
     }
@@ -1576,13 +1613,14 @@ fn a_composite_font_named_for_a_standard_font_draws_its_face_s_glyph_by_cid() {
         panic!("a composite font draws an outline");
     };
     assert_eq!(notdef.outline(), BezPath::new());
-    assert_eq!(codes(&document), Vec::<Code>::new());
+    assert_eq!(codes(&document), [Code::FontCodeUnmapped]);
 }
 
 /// Verifies: REQ-PDF-41, REQ-PDF-38. Technique: partition. Oracle:
 /// specification (a CIDFont not embedded is drawn from the machine's face of
 /// the script its text's first letters show; a code of one character draws
-/// that character's glyph, a code of several the glyph its CID numbers; each
+/// that character's glyph, a code of several the face's hidden `.notdef`,
+/// said -- never the glyph its CID numbers, another face's; each
 /// glyph tells its number, code, text, advance and program, the program one
 /// for the font, and the substitute's `.notdef` draws nothing).
 #[test]
@@ -1597,7 +1635,7 @@ fn a_composite_substitute_draws_a_code_by_its_character_and_one_of_several_by_it
     let fonts = fonts_of(&document, system);
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
     assert_eq!(font.map_code(pair(1)), GlyphId::new(face.glyph('A')));
-    assert_eq!(font.map_code(pair(2)), GlyphId::new(2));
+    assert_eq!(font.map_code(pair(2)), GlyphId::NOTDEF);
     assert_eq!(
         font.unicode(pair(2)),
         Some(BfString::String("zz".to_owned()))
@@ -1614,14 +1652,17 @@ fn a_composite_substitute_draws_a_code_by_its_character_and_one_of_several_by_it
         panic!("a composite font draws an outline");
     };
     assert_eq!(notdef.outline(), BezPath::new());
-    assert_eq!(codes(&document), [Code::FontSubstituted]);
+    assert_eq!(
+        codes(&document),
+        [Code::FontSubstituted, Code::FontCodeUnmapped]
+    );
 }
 
-/// Verifies: REQ-PDF-41, REQ-PDF-38. Technique: partition. Oracle:
-/// specification (Adobe-Japan1-UCS2 gives CID 8297 the two letters `XV`,
-/// neither a variation selector: a substitute of the collection has no one
-/// glyph for it and draws `.notdef`, while CID 34, `A`, draws the face's
-/// `A`).
+/// Verifies: REQ-PDF-41, REQ-PDF-38, REQ-PDF-213. Technique: partition.
+/// Oracle: specification (Adobe-Japan1-UCS2 gives CID 8297 the two letters
+/// `XV`, neither a variation selector: a substitute of the collection has no
+/// one glyph for it and draws `.notdef`, said, while CID 34, `A`, draws the
+/// face's `A`).
 #[test]
 fn a_cid_whose_collection_text_is_several_letters_draws_notdef_from_a_substitute() {
     let mut characters = Script::Japanese.samples().to_vec();
@@ -1637,7 +1678,10 @@ fn a_cid_whose_collection_text_is_several_letters_draws_notdef_from_a_substitute
         Some(BfString::String("XV".to_owned()))
     );
     assert_eq!(font.map_code(pair(0x2069)), GlyphId::NOTDEF);
-    assert_eq!(codes(&document), [Code::FontSubstituted]);
+    assert_eq!(
+        codes(&document),
+        [Code::FontSubstituted, Code::FontCodeUnmapped]
+    );
 }
 
 /// Verifies: REQ-PDF-45, REQ-PDF-41. Technique: fault-injection. Oracle:
@@ -1659,12 +1703,18 @@ fn a_cid_font_s_program_that_cannot_be_read_is_said_and_drawn_from_a_substitute(
     .open();
     let fonts = fonts_of(&document, SystemFonts::empty());
     let font = fonts.read(&font_dict(&document, "F1")).unwrap();
-    // The substitute is a standard face, a Type 1 program: the CID is
-    // its glyph's number.
-    assert_eq!(font.map_code(pair(36)), GlyphId::new(36));
+    // The substitute is a standard face, and the font has no text: the
+    // glyph of the CID's number would be another face's, so none is
+    // drawn, and that is said.
+    assert_eq!(font.map_code(pair(36)), GlyphId::NOTDEF);
+    assert_eq!(drawn_box(&font, pair(36)), None);
     assert_eq!(
         codes(&document),
-        [Code::FontProgramBroken, Code::FontSubstituted]
+        [
+            Code::FontProgramBroken,
+            Code::FontSubstituted,
+            Code::FontCodeUnmapped
+        ]
     );
 }
 
