@@ -4,7 +4,7 @@
 //! into the program as one GResource (the rulebook, R10.3; decision 0109):
 //! the keep-awake toggle's and indicator's coffee cup (roadmap M12.41), in
 //! `data/resources/shell.gresource`, which its oracle test compiles again
-//! from `data/resources/de.ts13.atomos.Shell.gresource.xml` with GLib's
+//! from `data/resources/de.ts13.atomos.DesktopShell.gresource.xml` with GLib's
 //! compiler and holds the committed file to -- and writes, under
 //! `ATOMOS_BLESS=1` (`cargo xtask bless --ignored atomos-shell lib`).
 
@@ -12,7 +12,7 @@ use std::sync::Once;
 
 /// Where its icons are, as GTK's icon theme looks a resource path through:
 /// `scalable/status/<name>.svg` under it.
-pub const ICONS: &str = atomos_namespace::reverse_domain_path!("Shell", "icons");
+pub const ICONS: &str = atomos_namespace::reverse_domain_path!("DesktopShell", "icons");
 
 /// The keep-awake toggle's and indicator's icon, a coffee cup.
 pub const KEEP_AWAKE: &str = "keep-awake-symbolic";
@@ -88,7 +88,7 @@ mod tests {
             .arg(&data)
             .arg("--target")
             .arg(&made)
-            .arg(data.join("de.ts13.atomos.Shell.gresource.xml"))
+            .arg(data.join("de.ts13.atomos.DesktopShell.gresource.xml"))
             .status()
             .unwrap_or_else(|error| {
                 panic!(

@@ -205,7 +205,7 @@ pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Pat
             key,
             &format!(
                 "busctl --user --timeout={} call de.ts13.atomos.Clocks {} \
-                 de.ts13.atomos.Shell.DateMenu1 GetItems",
+                 de.ts13.atomos.DesktopShell.DateMenu1 GetItems",
                 Timeout::Start.duration().as_secs(),
                 atomos_activation::object_path("de.ts13.atomos.Clocks")
             ),
@@ -246,7 +246,7 @@ pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Pat
         // ends at its bound and the reading below decides all the same.
         let activated = if name == "de.ts13.atomos.Clocks" {
             format!(
-                "busctl --user --timeout={} wait {name} {} de.ts13.atomos.Shell.DateMenu1 \
+                "busctl --user --timeout={} wait {name} {} de.ts13.atomos.DesktopShell.DateMenu1 \
                  ItemsChanged >/dev/null & listener=$!; {activated} && \
                  {{ wait $listener || true; }}",
                 Timeout::Start.duration().as_secs(),

@@ -29,10 +29,10 @@ use atomos_palette::Accent;
 pub const SEARCH: &str = "org.gnome.Shell.SearchProvider2";
 
 /// The live items' interface.
-pub const LIVE_ITEMS: ReverseDomainName = atomos_namespace::name!("Shell", "LiveItems1");
+pub const LIVE_ITEMS: ReverseDomainName = atomos_namespace::name!("DesktopShell", "LiveItems1");
 
 /// The date menu's entries' interface.
-pub const DATE_MENU: ReverseDomainName = atomos_namespace::name!("Shell", "DateMenu1");
+pub const DATE_MENU: ReverseDomainName = atomos_namespace::name!("DesktopShell", "DateMenu1");
 
 /// The media players' interface, MPRIS 2.2's.
 pub const MEDIA: &str = "org.mpris.MediaPlayer2";
