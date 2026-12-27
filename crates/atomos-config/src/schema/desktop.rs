@@ -285,18 +285,21 @@ impl<'de> Deserialize<'de> for Application {
     }
 }
 
-/// The name a configuration writes `program` by, where it is an
-/// application: its word of the one list
-/// ([`atomos_programs::APPLICATIONS`]) -- `text_editor` for
+/// The name a configuration writes `program` by: an application's word of
+/// the one list ([`atomos_programs::APPLICATIONS`]) -- `text_editor` for
 /// `atomos-text-editor`, as every value of the file is written (rules.md,
-/// "Words"); a program no configuration names, by its own name.
+/// "Words") --, and a program of the session, which no configuration
+/// names, by its one word ([`Program::word`]) written the same way --
+/// `system_settings` for `atomos-system-settings`.
 #[must_use]
 pub fn name(program: &Program) -> String {
     atomos_programs::APPLICATIONS
         .iter()
         .find(|application| application.program == program)
-        .map_or(program.name, |application| application.word)
-        .to_owned()
+        .map_or_else(
+            || program.word().replace('-', "_"),
+            |application| application.word.to_owned(),
+        )
 }
 
 /// What a name of no application is refused with: the nearest names, and
