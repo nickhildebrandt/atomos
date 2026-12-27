@@ -44,10 +44,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_output::Output;
+use atomos_statistics::{Level, differed};
 
 use super::record::{Row, Verdict};
 use super::{Error, Options};
-use atomos_statistics::{Level, differed};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
 /// compared at once and 95 % would call some five of them by chance.

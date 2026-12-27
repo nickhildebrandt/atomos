@@ -264,7 +264,12 @@ pub(crate) mod tests {
                 .and_then(|()| card::up(other))
                 .and_then(|()| card::transmitting(one))
                 .and_then(|()| card::transmitting(other))
-                .unwrap_or_else(|error| panic!("the wire of {one} and {other}: {error}"));
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "the wire of {one} and {other}: {}",
+                        atomos_error::said(&error)
+                    )
+                });
         }
     }
 

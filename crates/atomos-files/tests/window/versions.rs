@@ -53,7 +53,7 @@ pub(crate) fn version_tests() -> Vec<Test> {
             "earlier_versions_are_listed_by_day_restored_beside_the_file_and_put_in_its_place",
             listed,
         ),
-        Test::new("earlier_versions_are_said_in_german", versions_in_german),
+        Test::new("earlier_versions_are_shown_in_german", versions_in_german),
         Test::new(
             "replace_is_offered_only_for_a_file_s_version_the_home_trash_takes",
             replace_offered,

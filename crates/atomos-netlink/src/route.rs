@@ -35,12 +35,13 @@ use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
+use crate::attributes::Malformed;
+
 /// The multicast group the kernel announces every change of a link to
 /// (`RTMGRP_LINK`, the bit of `RTNLGRP_LINK`): a socket bound to it hears
 /// a link made, removed, brought up or down, and each state the link watch
 /// writes.
 pub const LINK_ANNOUNCEMENTS: u32 = 1;
-use crate::attributes::Malformed;
 
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

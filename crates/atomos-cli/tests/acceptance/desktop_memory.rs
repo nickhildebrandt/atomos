@@ -30,7 +30,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_config::memory::Shares;
@@ -39,8 +39,8 @@ use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, tail};
-use super::desktop::{DesktopMachine, KernelFiles, as_ada, quoted, the_session_s_apps_run};
-use super::login::{HeldLogin, logged_in, logged_in_as};
+use super::desktop::{DesktopMachine, as_ada, quoted, the_session_s_apps_run};
+use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ memory";
@@ -821,6 +821,87 @@ fn every_part_drawn(machine: &Machine) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     shown("the switcher's list gone", SWITCHER_LIST, 0.01, false);
+}
+
+/// Root's reads of a machine's kernel files before its claims are told: a
+/// file under `/proc` or `/sys`, read whole, and nothing else -- no command
+/// of the caller's run, the port and root's key kept inside -- so that the
+/// session is reached only once [`PoweredOn::session`] hands it out. For a
+/// measurement of a start itself alone, which samples the machine as it
+/// starts: today measurement 0404's
+/// ([`over_its_start`]).
+#[derive(Debug)]
+pub(crate) struct KernelFiles {
+    port: u16,
+    root: PathBuf,
+}
+
+/// What begins each file's part of [`KernelFiles::read`]'s answer: ASCII's
+/// record separator, which no file of the kernel's accounts writes, and `+`
+/// for a file there or `-` for one that is not.
+const RECORD: char = '\u{1e}';
+
+impl KernelFiles {
+    /// Root's reads over `port`, logging in by `root`: for the start of a
+    /// desktop machine alone
+    /// ([`a_desktop_started_read_as_root`](super::desktop::a_desktop_started_read_as_root)).
+    pub(super) fn new(port: u16, root: PathBuf) -> Self {
+        Self { port, root }
+    }
+
+    /// The text of each of `paths`, in their order, `None` for one that is
+    /// not there: read in one login, so that the files are read together.
+    ///
+    /// # Panics
+    ///
+    /// Where a path is none under `/proc` or `/sys` -- or holds `..`, or a
+    /// letter but ASCII's letters and digits, `/`, `.`, `_`, `-` and `:` --
+    /// or the login fails.
+    pub(crate) fn read(&self, paths: &[&str]) -> Vec<Option<String>> {
+        let script: String = paths
+            .iter()
+            .map(|path| {
+                assert!(
+                    is_a_kernel_file(path),
+                    "{path}: no file under /proc or /sys, all root reads before the claims are \
+                     told"
+                );
+                format!(
+                    "if [ -e '{path}' ]; then printf '\\036+\\n'; cat -- '{path}'; else printf \
+                     '\\036-\\n'; fi; "
+                )
+            })
+            .collect();
+        let said = String::from_utf8_lossy(&output_as(
+            "root",
+            self.port,
+            &self.root,
+            &script,
+            Timeout::Scenario,
+        ))
+        .into_owned();
+        let parts: Vec<Option<String>> = said
+            .split(RECORD)
+            .skip(1)
+            .map(|part| part.strip_prefix("+\n").map(str::to_owned))
+            .collect();
+        assert_eq!(
+            parts.len(),
+            paths.len(),
+            "the kernel's files {paths:?} read as other parts: {said}"
+        );
+        parts
+    }
+}
+
+/// Whether `path` names a file under `/proc` or `/sys` in letters a shell
+/// takes as they are within single quotes, and climbs out of neither.
+fn is_a_kernel_file(path: &str) -> bool {
+    (path.starts_with("/proc/") || path.starts_with("/sys/"))
+        && !path.contains("..")
+        && path
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || "/._-:".contains(letter))
 }
 
 /// How long [`over_its_start`] samples a machine's memory, in seconds, from
