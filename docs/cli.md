@@ -662,8 +662,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                              because its name in the project, line 21            │
-│ timezone     UTC                             because its site's `timezone`, line 9 of the        │
+│ host name    gw                              because its name in the project, line 23            │
+│ timezone     UTC                             because its site's `timezone`, line 19 of the       │
 │                                              project file                                        │
 │ resolver     none: it asks nothing beyond    because it is on no network of its own making       │
 │              itself                                                                              │
@@ -688,11 +688,11 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
 │              days                            boot; the journal is security evidence, and the     │
 │                                              project's `retention.security_evidence` says 90     │
-│                                              days, line 14 of its file                           │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 12  │
+│                                              days, line 28 of its file                           │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 26  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
-│ built        uki                             because `target: installation`, line 10: an         │
+│ built        uki                             because `target: installation`, line 6: an          │
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -724,8 +724,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 47           │
-│ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
+│ host name     gw01                            because its name in the project, line 56           │
+│ timezone      Europe/Berlin                   because its site's `timezone`, line 27 of the      │
 │                                               project file                                       │
 │ plane         the project's Management Plane  because the project's `plane`, the one place a     │
 │               runs on files                   managed project writes (Q-511, Q-621)              │
@@ -734,10 +734,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against    because it serves private, admin, and its clients  │
 │               the root's keys                 ask it                                             │
 │ upstream      asked over TLS on port 853, as  because every resolver `dns.upstream` names, from  │
-│               dns.quad9.net                   line 62, is one atomos knows, and all prove that   │
+│               dns.quad9.net                   line 56, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 55 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 61 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ api.met.no, deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com,             │
@@ -780,8 +780,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               there, which atomos's standard bounds; the journal │
 │                                               is security evidence, and the project's            │
 │                                               `retention.security_evidence` says 90 days, line   │
-│                                               41 of its file                                     │
-│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 39 │
+│                                               68 of its file                                     │
+│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 66 │
 │               microcode, loaded early; the    of its file                                        │
 │               general firmware                                                                   │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
@@ -819,7 +819,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ built         uki                             because `target: installation`, line 98: an        │
+│ built         uki                             because `target: installation`, line 13: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -882,15 +882,15 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:47          │
-│ identity:named                  level Two    from atomos.project.yaml: machines.name:47          │
-│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:47          │
-│ identity:issue                  level Two    from atomos.project.yaml: machines.name:47          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:56          │
+│ identity:named                  level Two    from atomos.project.yaml: machines.name:56          │
+│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:56          │
+│ identity:issue                  level Two    from atomos.project.yaml: machines.name:56          │
 │ identity:pretty_hostname        level One    from description:12                                 │
-│ identity:os_release             level One    from atomos.project.yaml: machines.name:47          │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:47          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:47          │
-│ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
+│ identity:os_release             level One    from atomos.project.yaml: machines.name:56          │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:56          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:56          │
+│ system:fqdn                     level Three  from atomos.project.yaml: domain:22                 │
 ...
 ```
 
@@ -955,18 +955,18 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             runs                   2 copies (line 132)                             │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 146)                      │
+│                                                  nothing runs it (line 130)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 146)                                │
+│                                                  limit (line 130)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  146)                                            │
+│                                                  130)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 134)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 118)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -976,7 +976,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 146)                           │
+│                        (examples/studio/atomos.project.yaml, line 130)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```
@@ -1002,6 +1002,52 @@ sources and the routes that hold them to its own series, the scrape where it
 serves metrics, each section of its dashboard and whether it is there, the
 people's dashboards it names, and its row on the Service page, each with the
 line it follows from ([Observing a workload](../manual/src/guides/services/observe-a-workload.md)).
+
+## `atomos format [MACHINE]...`
+
+Writes the project's files in their one canonical form (the
+configuration's rulebook, [S-FORM-1](schema/rules.md#the-canonical-form);
+decision 0282, C1), so that every file of every project reads alike, as
+`gofmt` and `terraform fmt` make theirs: each block's keys in the order the
+schema declares them, a list of single words or names in flow style
+(`[a, b]`), every other list and every block in block style, a value quoted
+only where it would not read back plain as the same text, two spaces of
+indentation. Every comment stays where it was written: a comment on the
+line above an entry, or beside it, goes with the entry wherever the order
+moves it, and so does a blank line before it; the header -- the comments
+before the first entry, a blank line below them -- stays first. A key the
+schema does not have keeps its place after those it has, for
+[`atomos validate`](#atomos-validate-config) to name; a value read as
+other than text -- a number, a date, `0o644` -- is kept as written.
+
+The files are the project's file and each machine's, or the files of the
+machines named. Each form is the configuration editor's: the file written
+anew from what the reader read of it, then read again and held to mean
+exactly what the file meant and to keep every comment at its place -- a
+form that does not is refused, and nothing is written. A file is written
+only where its form differs, and every file of a run is written together
+or none. `--dry-run` says which files would be written; `--verify` writes
+nothing and names each file not in its form with the first line that
+differs, and exits with 4 where one is not -- as the contract stage holds
+every project of this repository to the form (`contract/canonical`):
+
+```
+$ atomos format --verify -p examples/office
+Format examples/office/atomos.project.yaml · 3 steps
+ ✓ [1/3] Read examples/office/atomos.project.yaml                                            [..] s
+ ✓ [2/3] Read examples/office/gw01.atomos.yaml                                               [..] s
+ ✓ [3/3] Read examples/office/files.atomos.yaml                                              [..] s
+┌─ Format checked ─────────────────────────────────────────────────────────────────────────────────┐
+│ examples/office/atomos.project.yaml  in its form                                                 │
+│ examples/office/gw01.atomos.yaml     in its form                                                 │
+│ examples/office/files.atomos.yaml    in its form                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+What `atomos init` writes is in the form already, and so is what
+`atomos admin`, the recovery key and `atomos ssh` write into a project's
+file: each new entry at its place in the schema's order, its keys in that
+order, a list of words in flow style.
 
 ## `atomos vault <verb> [config]`
 
@@ -1396,7 +1442,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
 │                  Setup at installation, and by the machine itself again at its first start       │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw01                            because its name in the project, line 35            │
+│ host name    gw01                            because its name in the project, line 43            │
 │ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
 │                                              project file                                        │
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -1417,9 +1463,9 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    dataset of its own there; the journal is security   │
 │              most                            evidence, and the project's                         │
-│                                              `retention.security_evidence` says 90 days, line 41 │
+│                                              `retention.security_evidence` says 90 days, line 56 │
 │                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 54  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
 │ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
@@ -1437,7 +1483,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
-│ built        uki                             because `target: installation`, line 83: an         │
+│ built        uki                             because `target: installation`, line 89: an         │
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
@@ -4340,7 +4386,7 @@ $ atomos validate docs/listings/refused/codeset/gw.atomos.yaml
 Validate docs/listings/refused/codeset/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
+error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:6:9: locale: missing the codeset
                         expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
                         found:    "de_DE"
                         a codeset is required, and it must be UTF-8
@@ -4362,7 +4408,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:5:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written
@@ -4384,8 +4430,8 @@ Validate docs/listings/refused/public/web.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: warning[reached-from-the-internet] holds the build until it is acknowledged
-                                   --> docs/listings/refused/public/web.atomos.yaml, line 20, services.speaks
-                                    = the service "console" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 20): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
+                                   --> docs/listings/refused/public/web.atomos.yaml, line 24, services.speaks
+                                    = the service "console" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 24): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
                                     = severity: high -- what is at stake on the machine, against its project's scale
                                     = mend it -- docs/warnings/reached-from-the-internet.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
                                         acknowledge:
