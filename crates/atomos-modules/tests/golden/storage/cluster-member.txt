@@ -94,6 +94,7 @@ Conflicts=shutdown.target
 After=atomos-pool-import-data.service atomos-early-unlock.service
 Before=shutdown.target
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+ConditionPathExists=/run/atomos-early/give
 
 [Service]
 Type=oneshot
