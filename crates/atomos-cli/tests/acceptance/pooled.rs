@@ -1430,6 +1430,199 @@ fn the_machine_measured(port: u16, root: &Path) -> String {
     )
 }
 
+/// The pooled machine the attacks are asked again on: one processor and
+/// 16 GiB, the shape of the machines whose fork bomb's claim failed when it
+/// was asked again after its mend (the keeper of 2026-12-25 and the router
+/// of 2026-12-26).
+const ATTACKED: Shape = Shape {
+    processors: 1,
+    mebibytes: 16_384,
+};
+
+/// Where [`attacks_asked_again_measured`] hands each attack's claim, its
+/// timeout, its breaker and its mend over, in a directory of the claim's.
+const ASKED_AGAIN: &str = "/run/atomos-asked";
+
+/// One step of a round of [`attacks_asked_again_measured`], run by bash as
+/// root with the attack's id, the round, whether processes spin beside it
+/// (`1`) and the step: `first`, the claim asked as a boot asks it, four
+/// processes spinning in the workload for each processor started before it
+/// where they are asked for; `broken`, systemd's count of starts forgotten
+/// and the claim's breaker run, the claim asked, then the count forgotten
+/// again, its mend run and NetworkManager waited for until it finished
+/// starting, as the test daemon mends (`breaking::mend`); `again`, the claim
+/// asked again, and the spinning processes stopped. The daemon asks a
+/// broken claim until it fails and a mended one until it holds; each step
+/// here asks once. Every ask runs in a unit of its own in the daemon's
+/// slice, which ends only the claim's own command where it ends, so that
+/// what a claim leaves running stays beside the asks after it, as it does
+/// beside the daemon, whose claims' groups are its own; the claim's exit is
+/// said from inside the unit, so that an ask that never ran says none.
+/// While it runs, what each process of that unit waits in is read every
+/// second by bash's own words, which start no program: its name and the
+/// first three frames of its kernel stack. Said as `MEASURED asked <id>
+/// round <n> spinning <0|1> [breaks <exit>] <step> exit <the claim's, or
+/// none> took <seconds> left <processes> beside <processes earlier asks
+/// left, as it began> [mends <exit>]`, with the bounds of the tasks then --
+/// the kernel's `pid_max`, systemd's `DefaultTasksMax`, the workload's
+/// `pids.max` and the refusals its slice counted, and when systemd last
+/// loaded its units -- then the claim's last
+/// words, what the unit's processes waited in most often, the claim's notes
+/// in the journal, systemd's refusals of a start for its rate, and the
+/// kernel's lines of forks refused and processes killed for memory
+/// meanwhile.
+const ASKED_AGAIN_STEP: &str = r#"set -u
+id=$1; round=$2; spinning=$3; step=$4
+dir=/run/atomos-asked/$id; work=/sys/fs/cgroup/workload.slice
+slice=$(systemctl show -P ControlGroup atomos-test.slice)
+[ -n "$slice" ] || { echo "atomos-test.slice has no group"; exit 1; }
+unit=atomos-asked-${id#exhaustion:}-$round-$step; group=/sys/fs/cgroup$slice/$unit.service
+read -r -a timed < "$dir/timed"
+[ -p "$dir/pause" ] || mkfifo -m 600 "$dir/pause"
+bounds() { echo "pid_max $(cat /proc/sys/kernel/pid_max) default_tasks $(systemctl show -P DefaultTasksMax) workload_pids_max $(cat $work/pids.max 2>/dev/null) workload_refused $(awk '$1 == "max" { print $2 }' $work/pids.events 2>/dev/null) loaded $(systemctl show -P UnitsLoadTimestampMonotonic)"; }
+sampled() { local pause pid comm frames line n; exec {pause}<> "$dir/pause"; while [ -e "$dir/sampling" ]; do while read -r pid; do comm=; frames=; read -r comm < "/proc/$pid/comm"; n=0; while [ "$n" -lt 3 ] && read -r line; do frames+="${line#*] } "; n=$((n + 1)); done < "/proc/$pid/stack"; echo "$comm: ${frames:-on a processor}"; done < "$group/cgroup.procs"; read -t 1 -u "$pause"; done 2>/dev/null; }
+asked() { local began=$SECONDS sampler ended left beside; beside=$(cat /sys/fs/cgroup$slice/atomos-asked-*.service/cgroup.procs 2>/dev/null | wc -l); : > "$dir/sampling"; sampled > "$dir/$1.waits" & sampler=$!; systemd-run --quiet --wait --pipe --collect --slice=atomos-test.slice --unit="$unit" -p KillMode=process bash -c '"$@"; echo "atomos-asked exit $?"' asked "${timed[@]}" bash "$dir/claim" > "$dir/$1.said" 2>&1; rm -f "$dir/sampling"; wait "$sampler"; ended=$(sed -n 's/^atomos-asked exit //p' "$dir/$1.said" | tail -n 1); left=$(cat "$group/cgroup.procs" 2>/dev/null | wc -l); echo "$1 exit ${ended:-none} took $((SECONDS - began)) left $left beside $beside"; }
+since=$(date +%s)
+case $step in
+first) if [ "$spinning" = 1 ]; then for i in $(seq 1 $(( $(nproc) * 4 ))); do systemd-run --quiet --collect --slice=workload.slice --unit="atomos-spin-$i" bash -c 'while :; do :; done'; done; fi; said=$(asked first) ;;
+broken) systemctl reset-failed; sh "$dir/breaks" > "$dir/breaks.said" 2>&1; breaks=$?; said="breaks $breaks $(asked broken)"; systemctl reset-failed; sh "$dir/mends" > "$dir/mends.said" 2>&1; mends=$?; ! systemctl is-active --quiet NetworkManager.service || nm-online --wait-for-startup --quiet --timeout=60 || mends="$mends, NetworkManager unstarted"; said="$said mends $mends" ;;
+again) said=$(asked again); systemctl stop 'atomos-spin-*' > /dev/null 2>&1 ;;
+esac
+echo "MEASURED asked $id round $round spinning $spinning $said $(bounds)"
+echo "said: $(grep -v '^atomos-asked exit ' "$dir/$step.said" | tail -n 2 | cut -c1-3000)"
+echo "left: $(while read -r pid; do read -r comm < "/proc/$pid/comm"; echo "$pid $comm"; done 2>/dev/null < "$group/cgroup.procs" | paste -sd ' ')"
+echo "waited in, of $(wc -l < "$dir/$step.waits") readings:"; sort "$dir/$step.waits" | uniq -c | sort -rn | head -n 8 | cut -c1-300
+journalctl --since "@$since" -o cat -t atomos-layers | cut -c1-2000 | tail -n 12
+echo "starts refused for their rate: $(journalctl --since "@$since" -o cat _PID=1 | grep -c -E 'start-limit-hit|Start request repeated too quickly')"
+journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invoked oom-killer|Killed process' | head -n 12
+"#;
+
+/// The exhaustion attacks `attacks`, each by its id after `exhaustion:`,
+/// asked again after their mend as the breaking round breaks and mends them,
+/// each ask made once, `rounds` times each in one boot of the pooled
+/// machine built in `at` at the shape [`ATTACKED`]: in each round, the claim
+/// asked, broken and asked, mended and asked again ([`ASKED_AGAIN_STEP`]),
+/// the first half of the rounds quiet and the rest beside processes
+/// spinning in the workload. Each step printed as it says it, and the
+/// machine ([`the_machine_measured`]).
+///
+/// # Panics
+///
+/// Where the machine does not boot, root's script does not run, an attack
+/// is not claimed with a breaker of commands, or, once every round was
+/// asked, a claim did not hold asked or asked again, or held broken, or its
+/// breaker or its mend failed -- each named with its round.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: usize) {
+    use atomos_config::expectations::{Breaker, Check};
+    // Built after the project is laid, which a second laying would take its
+    // administrator from again.
+    let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
+    let own = pooled_built(at);
+    let claims = atomos_config::expectations::derive(&super::vm::assembled(&configuration));
+    let (machine, port, root, _) = pooled_booted(at, at, &own, ATTACKED, (None, &[]));
+    let (written, said) = handed_as(
+        "root",
+        port,
+        &root,
+        &format!("mkdir -p {ASKED_AGAIN} && cat > {ASKED_AGAIN}/step"),
+        ASKED_AGAIN_STEP.as_bytes(),
+    );
+    assert!(written, "the step's script was not handed over: {said}");
+    for attack in attacks {
+        let id = format!("exhaustion:{attack}");
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("the machine claims {id}"));
+        let (Check::Attack { argv, .. }, Breaker::Commands { breaks, mends }) =
+            (&claim.check, &claim.breaker)
+        else {
+            panic!("{id} is an attack broken by commands");
+        };
+        let [timeout, killed_after, seconds, shell, command, script] = argv.as_slice() else {
+            panic!("{id} runs as timeout's bash: {argv:?}");
+        };
+        assert_eq!(
+            (shell.as_str(), command.as_str()),
+            ("bash", "-c"),
+            "{id} runs as timeout's bash"
+        );
+        for (file, content) in [
+            ("claim", script.clone()),
+            ("timed", format!("{timeout} {killed_after} {seconds}\n")),
+            ("breaks", breaks.clone()),
+            ("mends", mends.clone()),
+        ] {
+            let (written, said) = handed_as(
+                "root",
+                port,
+                &root,
+                &format!("mkdir -p {ASKED_AGAIN}/{id} && cat > {ASKED_AGAIN}/{id}/{file}"),
+                content.as_bytes(),
+            );
+            assert!(written, "{id}'s {file} was not handed over: {said}");
+        }
+    }
+    let mut unheld = Vec::new();
+    for attack in attacks {
+        let id = format!("exhaustion:{attack}");
+        for round in 0..rounds {
+            let spinning = u8::from(round >= rounds / 2);
+            for step in ["first", "broken", "again"] {
+                let said = as_root(
+                    port,
+                    &root,
+                    &format!("bash {ASKED_AGAIN}/step {id} {round} {spinning} {step}"),
+                );
+                println!("{said}");
+                let measured = said
+                    .lines()
+                    .find(|line| line.starts_with("MEASURED asked "))
+                    .unwrap_or_default();
+                if !as_it_should(measured, step) {
+                    unheld.push(format!("{id} round {round}: {measured}"));
+                }
+            }
+        }
+    }
+    println!("{}", the_machine_measured(port, &root));
+    drop(machine);
+    assert!(
+        unheld.is_empty(),
+        "of {} rounds, these did not go as a breaking round's should:\n{}",
+        rounds * attacks.len(),
+        unheld.join("\n")
+    );
+}
+
+/// Whether a step of [`ASKED_AGAIN_STEP`], said as `measured`, went as the
+/// breaking round's should: the claim asked, or asked again, held; broken,
+/// its breaker and its mend ran and the claim did not hold.
+fn as_it_should(measured: &str, step: &str) -> bool {
+    let words: Vec<&str> = measured.split_whitespace().collect();
+    let after = |key: &str, at: usize| {
+        words
+            .windows(at + 1)
+            .find(|window| window[0] == key)
+            .map(|window| window[at])
+    };
+    match step {
+        "broken" => {
+            after("breaks", 1) == Some("0")
+                && after("mends", 1) == Some("0")
+                && after("broken", 1) == Some("exit")
+                && after("broken", 2)
+                    .and_then(|exit| exit.parse::<u8>().ok())
+                    .is_some_and(|exit| exit != 0)
+        }
+        _ => after(step, 1) == Some("exit") && after(step, 2) == Some("0"),
+    }
+}
+
 /// The pooled machine built in `at`, its pool filled from above, its
 /// journal flooded for a minute by a service that journald does not hold
 /// to its rate (decision 0100, as amended 2026-12-24): on a full pool the
