@@ -218,31 +218,13 @@ impl Hash for Value {
             }
             ValueRepr::Invalid(ref error) => (error.kind(), error.detail()).hash(state),
             ValueRepr::Object(ref d) => d.hash(state),
-            // A number hashes as the number it is, which equal numbers of
-            // any kind are: `1`, `1.0` and a truth among them. A whole one
-            // as an integer -- an `i128` where it fits, a `u128` past it --
-            // and a fraction as its float.
-            ValueRepr::Bool(_)
-            | ValueRepr::U64(_)
-            | ValueRepr::I64(_)
-            | ValueRepr::F64(_)
-            | ValueRepr::U128(_)
-            | ValueRepr::I128(_) => match number(self) {
-                Some(Number::I128(n)) => n.hash(state),
-                Some(Number::U128(n)) => match i128::try_from(n) {
-                    Ok(n) => n.hash(state),
-                    Err(_) => n.hash(state),
-                },
-                Some(Number::F64(x)) if x.fract() == 0.0 => {
-                    match (numeric::truncate(x), numeric::truncate_unsigned(x)) {
-                        (Some(n), _) => n.hash(state),
-                        (None, Some(n)) => n.hash(state),
-                        (None, None) => x.to_bits().hash(state),
-                    }
-                }
-                Some(Number::F64(x)) => x.to_bits().hash(state),
-                None => unreachable!("a number's kind is a number"),
-            },
+            // A number hashes as the number it is (`Number`'s hash).
+            ValueRepr::Bool(x) => Number::from(x).hash(state),
+            ValueRepr::U64(x) => Number::from(x).hash(state),
+            ValueRepr::I64(x) => Number::from(x).hash(state),
+            ValueRepr::F64(x) => Number::F64(x).hash(state),
+            ValueRepr::U128(x) => Number::U128(x.0).hash(state),
+            ValueRepr::I128(x) => Number::I128(x.0).hash(state),
         }
     }
 }
@@ -382,15 +364,57 @@ enum Number {
     F64(f64),
 }
 
+/// A truth as the number Python makes it: `True == 1`.
+impl From<bool> for Number {
+    fn from(truth: bool) -> Number {
+        Number::I128(i128::from(truth))
+    }
+}
+
+impl From<u64> for Number {
+    fn from(n: u64) -> Number {
+        Number::U128(u128::from(n))
+    }
+}
+
+impl From<i64> for Number {
+    fn from(n: i64) -> Number {
+        Number::I128(i128::from(n))
+    }
+}
+
+/// A number hashes as the number it is, which equal numbers of any kind are:
+/// `1`, `1.0` and a truth among them. A whole one as an integer -- an `i128`
+/// where it fits, a `u128` past it -- and a fraction as its float.
+impl Hash for Number {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match *self {
+            Number::I128(n) => n.hash(state),
+            Number::U128(n) => match i128::try_from(n) {
+                Ok(n) => n.hash(state),
+                Err(_) => n.hash(state),
+            },
+            Number::F64(x) if x.fract() == 0.0 => {
+                match (numeric::truncate(x), numeric::truncate_unsigned(x)) {
+                    (Some(n), _) => n.hash(state),
+                    (None, Some(n)) => n.hash(state),
+                    (None, None) => x.to_bits().hash(state),
+                }
+            }
+            Number::F64(x) => x.to_bits().hash(state),
+        }
+    }
+}
+
 /// A number, or a truth as the number Python makes it: `True == 1`.
 fn number(value: &Value) -> Option<Number> {
-    Some(match &value.0 {
-        ValueRepr::Bool(x) => Number::I128(i128::from(*x)),
-        ValueRepr::U64(x) => Number::U128(u128::from(*x)),
+    Some(match value.0 {
+        ValueRepr::Bool(x) => Number::from(x),
+        ValueRepr::U64(x) => Number::from(x),
         ValueRepr::U128(x) => Number::U128(x.0),
-        ValueRepr::I64(x) => Number::I128(i128::from(*x)),
+        ValueRepr::I64(x) => Number::from(x),
         ValueRepr::I128(x) => Number::I128(x.0),
-        ValueRepr::F64(x) => Number::F64(*x),
+        ValueRepr::F64(x) => Number::F64(x),
         _ => return None,
     })
 }
@@ -644,9 +668,8 @@ fn height(
     if depth + height > MAX_DEPTH {
         return Err(too_deep());
     }
-    if let Some((known, _)) = heights.get_mut(&object.identity()) {
-        *known = Some(height);
-    }
+    // Its height known now, kept where it was met: the walk put it there.
+    heights.insert(object.identity(), (Some(height), object.clone()));
     Ok(height)
 }
 
@@ -1429,8 +1452,137 @@ impl From<Error> for Value {
 #[cfg(test)]
 mod tests {
     use std::cmp::Ordering;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    use std::sync::Arc;
 
-    use super::Value;
+    use super::{Enumerator, Object, ObjectRepr, Value, ValueMap, assert_shallow};
+    use crate::error::{Error, ErrorKind};
+
+    /// What `value` hashes to: for the tests of this module and of the
+    /// objects under it.
+    pub(super) fn hash_of(value: &impl Hash) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        value.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn broken(detail: &'static str) -> Value {
+        Value::from(Error::new(ErrorKind::InvalidOperation, detail))
+    }
+
+    /// A value holding an error hashes, equals and orders by its error's kind
+    /// and words: two of the same words are one value, and of two others the
+    /// words decide which lies first.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn a_value_holding_an_error_is_known_by_its_kind_and_words() {
+        assert_eq!(
+            hash_of(&broken("a")),
+            hash_of(&(ErrorKind::InvalidOperation, Some("a")))
+        );
+        assert_eq!(broken("a"), broken("a"));
+        assert_ne!(broken("a"), broken("b"));
+        assert_eq!(broken("a").cmp(&broken("b")), Ordering::Less);
+        assert_eq!(broken("b").cmp(&broken("a")), Ordering::Greater);
+    }
+
+    /// A truth hashes as the integer Python makes it, and an integer held in
+    /// 128 bits as the same number held as a float: equal values hash alike,
+    /// as Python's `hash(True) == hash(1)` and `hash(-2**127) ==
+    /// hash(-2.0**127)`.
+    ///
+    /// Technique: partition. Oracle: reference (Python's `hash`).
+    #[test]
+    fn a_truth_and_a_wide_integer_hash_as_the_numbers_they_equal() {
+        assert_eq!(hash_of(&Value::from(true)), hash_of(&Value::from(1)));
+        assert_eq!(hash_of(&Value::from(true)), hash_of(&1_i128));
+        let least = Value::from(i128::MIN);
+        assert_eq!(hash_of(&least), hash_of(&Value::from(-2f64.powi(127))));
+        assert_eq!(hash_of(&least), hash_of(&i128::MIN));
+    }
+
+    /// Tables are in the order of their pairs: the first key that differs
+    /// decides, and under one key the value.
+    ///
+    /// Technique: partition. Oracle: specification (`objects_cmp`: a table by
+    /// its pairs).
+    #[test]
+    fn tables_are_in_the_order_of_their_pairs() {
+        let table = |key: &str, value: i64| {
+            Value::from(ValueMap::from([(Value::from(key), Value::from(value))]))
+        };
+        assert_eq!(table("a", 1).cmp(&table("a", 2)), Ordering::Less);
+        assert_eq!(table("a", 9).cmp(&table("b", 0)), Ordering::Less);
+        assert_eq!(table("b", 0).cmp(&table("a", 9)), Ordering::Greater);
+        assert_eq!(table("a", 1).cmp(&table("a", 1)), Ordering::Equal);
+    }
+
+    /// A sequence made afresh that does not know its length prints as an
+    /// iterator, not as a list it would have to be gone through for.
+    ///
+    /// Technique: partition. Oracle: specification (`ObjectRepr::Iterable`:
+    /// `"<iterator>"` where the length is not known).
+    #[test]
+    fn a_made_sequence_of_unknown_length_prints_as_an_iterator() {
+        let made = Value::make_iterable(|| (0_i64..3).filter(|n| n % 2 == 0));
+        assert_eq!(made.len(), None);
+        assert_eq!(made.to_string(), "<iterator>");
+    }
+
+    /// An object that holds itself is refused as nested past the bound: met
+    /// again while it is still walked, it would go on for ever.
+    ///
+    /// Technique: partition. Oracle: specification (decision 0030: depth
+    /// bounded).
+    #[test]
+    fn an_object_that_holds_itself_is_refused_as_too_deep() {
+        #[derive(Debug)]
+        struct HoldsItself;
+
+        impl Object for HoldsItself {
+            fn repr(self: &Arc<Self>) -> ObjectRepr {
+                ObjectRepr::Seq
+            }
+
+            fn enumerate(self: &Arc<Self>) -> Enumerator {
+                Enumerator::Values(vec![Value::from_dyn_object(Arc::clone(self))])
+            }
+        }
+
+        let error =
+            assert_shallow(&Value::from_object(HoldsItself), None).expect_err("it holds itself");
+        assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(
+            error.detail(),
+            Some("a value nested more than 100 deep, which no template comes near")
+        );
+    }
+
+    /// A list held in two places is as deep as the deepest place it is held
+    /// at: sixty levels at the top are within the bound of a hundred, and the
+    /// same sixty held fifty levels down are past it -- though its height was
+    /// known before the walk got there.
+    ///
+    /// Technique: partition (a list met again deeper than where it was
+    /// first walked). Oracle: specification (decision 0030: depth bounded,
+    /// `MAX_DEPTH`).
+    #[test]
+    fn a_list_held_twice_is_as_deep_as_the_deeper_place() {
+        let nest = |inner: Value, levels: usize| {
+            (0..levels).fold(inner, |inner, _| Value::from(vec![inner]))
+        };
+        let shared = nest(Value::from(vec![Value::from(0)]), 59);
+        assert_eq!(assert_shallow(&shared, None).ok(), Some(60));
+        let deep = nest(Value::from(vec![shared.clone()]), 49);
+        let both = Value::from(vec![shared, deep]);
+        let error = assert_shallow(&both, None).expect_err("past the bound");
+        assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(
+            error.detail(),
+            Some("a value nested more than 100 deep, which no template comes near")
+        );
+    }
 
     #[test]
     fn a_value_takes_twenty_four_bytes() {

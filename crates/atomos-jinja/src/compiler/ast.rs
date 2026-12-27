@@ -145,44 +145,29 @@ impl Folder {
         }
     }
 
-    /// `expr` as the constant it works out to, where it is made of constants
-    /// alone and folding it is cheap; otherwise `expr` as it is, which the
+    /// `node` as the constant it works out to, where it is made of constants
+    /// alone and folding it is cheap; otherwise `node` as it is, which the
     /// render works out -- or refuses, where it fails.
-    pub(crate) fn fold<'a>(&mut self, expr: Expr<'a>) -> Expr<'a> {
-        let value = match &expr {
-            Expr::List(list) => list.as_const(),
-            Expr::Map(map) => map.as_const(),
-            Expr::UnaryOp(unary) => constant(&unary.expr).and_then(|value| match unary.op {
-                UnaryOpKind::Not => Some(Value::from(!value.is_true())),
-                UnaryOpKind::Neg => ops::neg(value).ok(),
-                UnaryOpKind::Pos => ops::pos(value).ok(),
-            }),
-            Expr::BinOp(binop) => match (constant(&binop.left), constant(&binop.right)) {
-                (Some(left), Some(right)) => self.fold_binop(binop.op, left, right),
-                _ => None,
-            },
-            Expr::Compare(compare) => fold_compare(compare),
-            _ => None,
-        };
-        match value {
-            Some(value) => Expr::Const(Spanned::new(Const { value }, expr.span())),
-            None => expr,
+    pub(crate) fn fold<'a, N: Foldable<'a>>(&mut self, node: Spanned<N>) -> Expr<'a> {
+        match node.folded(self) {
+            Some(value) => Expr::Const(Spanned::new(Const { value }, node.span())),
+            None => N::into_expr(node),
         }
     }
 
     fn fold_binop(&mut self, op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
-        if matches!(op, BinOpKind::Add | BinOpKind::Mul | BinOpKind::Concat) {
-            // A list or a table an operator makes -- joined, repeated, or
-            // written out as text -- is the render's to bound and pay for.
-            if left.as_object().is_some() || right.as_object().is_some() {
+        // A list or a table an operator makes -- joined, repeated, or
+        // written out as text -- is the render's to bound and pay for.
+        if matches!(op, BinOpKind::Add | BinOpKind::Mul | BinOpKind::Concat)
+            && (left.as_object().is_some() || right.as_object().is_some())
+        {
+            return None;
+        }
+        if let Some(length) = text_made(op, left, right) {
+            if length > FOLDED_TEXT_MAX.min(self.text_left) {
                 return None;
             }
-            if let Some(length) = text_made(op, left, right) {
-                if length > FOLDED_TEXT_MAX.min(self.text_left) {
-                    return None;
-                }
-                self.text_left -= length;
-            }
+            self.text_left -= length;
         }
         eval_binop(op, left, right)
     }
@@ -191,6 +176,73 @@ impl Folder {
     #[cfg(test)]
     pub(crate) fn text_made(&self) -> usize {
         FOLDED_TEXT_TOTAL - self.text_left
+    }
+}
+
+/// A node the parser builds of operators, lists and tables, which it hands
+/// the folding ([`Folder::fold`]) as it builds it: the only nodes made of
+/// constants alone that work out to one.
+pub(crate) trait Foldable<'a>: Sized {
+    /// The constant the node works out to, where it is made of constants
+    /// alone and working it out is cheap.
+    fn folded(&self, folder: &mut Folder) -> Option<Value>;
+
+    /// The node as the expression it is, where it is not folded.
+    fn into_expr(node: Spanned<Self>) -> Expr<'a>;
+}
+
+impl<'a> Foldable<'a> for List<'a> {
+    fn folded(&self, _: &mut Folder) -> Option<Value> {
+        self.as_const()
+    }
+
+    fn into_expr(node: Spanned<Self>) -> Expr<'a> {
+        Expr::List(node)
+    }
+}
+
+impl<'a> Foldable<'a> for Map<'a> {
+    fn folded(&self, _: &mut Folder) -> Option<Value> {
+        self.as_const()
+    }
+
+    fn into_expr(node: Spanned<Self>) -> Expr<'a> {
+        Expr::Map(node)
+    }
+}
+
+impl<'a> Foldable<'a> for UnaryOp<'a> {
+    fn folded(&self, _: &mut Folder) -> Option<Value> {
+        let value = constant(&self.expr)?;
+        match self.op {
+            UnaryOpKind::Not => Some(Value::from(!value.is_true())),
+            UnaryOpKind::Neg => ops::neg(value).ok(),
+            UnaryOpKind::Pos => ops::pos(value).ok(),
+        }
+    }
+
+    fn into_expr(node: Spanned<Self>) -> Expr<'a> {
+        Expr::UnaryOp(node)
+    }
+}
+
+impl<'a> Foldable<'a> for BinOp<'a> {
+    fn folded(&self, folder: &mut Folder) -> Option<Value> {
+        folder.fold_binop(self.op, constant(&self.left)?, constant(&self.right)?)
+    }
+
+    fn into_expr(node: Spanned<Self>) -> Expr<'a> {
+        Expr::BinOp(node)
+    }
+}
+
+impl<'a> Foldable<'a> for Compare<'a> {
+    fn folded(&self, _: &mut Folder) -> Option<Value> {
+        fold_compare(self)
+    }
+
+    fn into_expr(node: Spanned<Self>) -> Expr<'a> {
+        Expr::Compare(node)
     }
 }
 
@@ -300,9 +352,35 @@ pub(crate) struct Template<'a> {
     pub(crate) children: Vec<Stmt<'a>>,
 }
 
+/// What an assignment sets, a loop's or a `with` block's names among them:
+/// one name or attribute, or the targets a value is unpacked into, as many
+/// as it holds -- what the parser reads there, and nothing else.
+pub(crate) enum Target<'a> {
+    One(Settable<'a>),
+    Unpacked(Spanned<Vec<Target<'a>>>),
+}
+
+/// A name an assignment sets, or an attribute of what a name holds -- a
+/// namespace's (`{% set ns.found = true %}`).
+pub(crate) enum Settable<'a> {
+    Name(Spanned<Var<'a>>),
+    Attribute(Spanned<GetAttr<'a>>),
+}
+
+impl<'a> Settable<'a> {
+    /// What the name or attribute holds, read as an expression: what a
+    /// further attribute is set on.
+    pub(crate) fn into_expr(self) -> Expr<'a> {
+        match self {
+            Settable::Name(name) => Expr::Var(name),
+            Settable::Attribute(attribute) => Expr::GetAttr(attribute),
+        }
+    }
+}
+
 /// A for loop.
 pub(crate) struct ForLoop<'a> {
-    pub(crate) target: Expr<'a>,
+    pub(crate) target: Target<'a>,
     pub(crate) iter: Expr<'a>,
     pub(crate) filter_expr: Option<Expr<'a>>,
     pub(crate) recursive: bool,
@@ -328,19 +406,19 @@ pub(crate) struct IfCond<'a> {
 
 /// A with block.
 pub(crate) struct WithBlock<'a> {
-    pub(crate) assignments: Vec<(Expr<'a>, Expr<'a>)>,
+    pub(crate) assignments: Vec<(Target<'a>, Expr<'a>)>,
     pub(crate) body: Vec<Stmt<'a>>,
 }
 
 /// A set statement.
 pub(crate) struct Set<'a> {
-    pub(crate) target: Expr<'a>,
+    pub(crate) target: Target<'a>,
     pub(crate) expr: Expr<'a>,
 }
 
 /// A set capture statement.
 pub(crate) struct SetBlock<'a> {
-    pub(crate) target: Expr<'a>,
+    pub(crate) target: Target<'a>,
     pub(crate) filter: Option<Expr<'a>>,
     pub(crate) body: Vec<Stmt<'a>>,
 }

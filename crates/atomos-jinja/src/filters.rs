@@ -707,7 +707,7 @@ mod builtins {
                 Ok(str_to_float(s.as_str()).map_or_else(fallback, Value::from))
             }
             ValueRepr::Invalid(_) => value.clone().validate(),
-            _ => Ok(as_f64(value, true).map_or_else(fallback, Value::from)),
+            _ => Ok(as_f64(value).map_or_else(fallback, Value::from)),
         }
     }
 
@@ -808,7 +808,7 @@ mod builtins {
                 });
         }
         let Some(x) =
-            as_f64(value, true).filter(|_| value.is_number() || value.kind() == ValueKind::Bool)
+            as_f64(value).filter(|_| value.is_number() || value.kind() == ValueKind::Bool)
         else {
             return Err(Error::new(
                 ErrorKind::InvalidOperation,
@@ -1680,63 +1680,56 @@ mod builtins {
     /// -> [(1, 'a', 'x'), (2, 'b', 'y')]
     /// ```
     pub(crate) fn zip(value: Value, others: Rest<Value>) -> Result<Value, Error> {
-        let all_values = Some(value).into_iter().chain(others.0).collect::<Vec<_>>();
-
-        // Validate all values are iterable and calculate minimum length
-        let mut known_len: Option<usize> = None;
-        for val in &all_values {
-            match val.try_iter() {
-                Ok(_) => {
-                    // If all values have known lengths, track the minimum
-                    if let Some(len) = val.len() {
-                        known_len = Some(match known_len {
-                            None => len,
-                            Some(current_min) => current_min.min(len),
-                        });
-                    } else {
-                        // If any value doesn't have a known length, we can't know the zip length
-                        known_len = None;
-                        break;
-                    }
-                }
-                Err(_) => {
-                    return Err(Error::new(
-                        ErrorKind::InvalidOperation,
-                        format!("zip filter argument must be iterable, got {}", val.kind()),
-                    ));
-                }
+        let others = others.0;
+        // Every value must be iterable -- each one asked, those after one
+        // whose length is unknown too.
+        for val in std::iter::once(&value).chain(&others) {
+            if val.try_iter().is_err() {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    format!("zip filter argument must be iterable, got {}", val.kind()),
+                ));
             }
         }
+        // The zip is as long as its shortest value: known where every
+        // value's length is.
+        let known_len = std::iter::once(&value)
+            .chain(&others)
+            .map(Value::len)
+            .collect::<Option<Vec<_>>>()
+            .and_then(|lengths| lengths.into_iter().min());
 
         Ok(Value::make_iterable(
             move || -> Box<dyn Iterator<Item = Value> + Send + Sync> {
-                let values = &all_values;
                 // Each time it is gone through -- or asked whether it is
                 // empty -- every one of its values is started on: a fuel each.
-                if !fuel::steps(values.len()) {
+                if !fuel::steps(1 + others.len()) {
                     return Box::new(std::iter::empty());
                 }
-                let iter = std::iter::from_fn({
-                    let mut iters = values
+                // Each was iterable when the zip was made; an object of the
+                // caller's own may have stopped being so since, and the zip
+                // then holds its error, as a chain does.
+                let (mut first, mut rest) = match (
+                    value.try_iter(),
+                    others
                         .iter()
-                        .map(|val| val.try_iter().ok())
-                        .collect::<Option<Vec<_>>>()
-                        .unwrap_or_default();
-
-                    move || {
-                        if iters.is_empty() {
-                            return None;
-                        }
-
-                        let mut tuple = Vec::with_capacity(iters.len());
-                        for iter in &mut iters {
-                            match iter.next() {
-                                Some(val) => tuple.push(val),
-                                None => return None,
-                            }
-                        }
-                        Some(Value::from(tuple))
+                        .map(Value::try_iter)
+                        .collect::<Result<Vec<_>, _>>(),
+                ) {
+                    (Ok(first), Ok(rest)) => (first, rest),
+                    (Err(error), _) | (_, Err(error)) => {
+                        return Box::new(std::iter::once(Value::from(error)));
                     }
+                };
+                // A tuple has the first value's item and one of each other's:
+                // the zip ends with the shortest.
+                let iter = std::iter::from_fn(move || {
+                    let mut tuple = Vec::with_capacity(1 + rest.len());
+                    tuple.push(first.next()?);
+                    for iter in &mut rest {
+                        tuple.push(iter.next()?);
+                    }
+                    Some(Value::from(tuple))
                 });
 
                 if let Some(len) = known_len {
@@ -2181,7 +2174,7 @@ mod builtins {
             ValueRepr::Bool(truth) => f64::from(u8::from(*truth)),
             ValueRepr::String(text, _) => ok!(as_size(text)),
             ValueRepr::SmallStr(text) => ok!(as_size(text.as_str())),
-            _ if value.kind() == ValueKind::Number => as_f64(value, true).unwrap_or(f64::NAN),
+            _ if value.kind() == ValueKind::Number => as_f64(value).unwrap_or(f64::NAN),
             _ => {
                 return Err(Error::new(
                     ErrorKind::InvalidOperation,
@@ -2488,5 +2481,114 @@ mod builtins {
             return Err(too_long());
         }
         Ok(" ".repeat(spaces))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use crate::{Enumerator, Environment, Error, ErrorKind, Object, ObjectRepr, Value};
+
+    fn render_with(
+        environment: &Environment<'_>,
+        template: &str,
+        context: Value,
+    ) -> Result<String, Error> {
+        let template = environment.template_from_named_str("filters", template)?;
+        let mut out = Vec::new();
+        template.render_to_write(context, &mut out)?;
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    }
+
+    fn refused(environment: &Environment<'_>, template: &str, context: Value) -> Error {
+        match render_with(environment, template, context) {
+            Ok(text) => panic!("{template} rendered to {text:?}"),
+            Err(error) => error,
+        }
+    }
+
+    /// A value holding an error -- which only a caller's context hands a
+    /// template, inside a list, as a name holding one is refused where it is
+    /// looked up -- fails `int` and `float` with that error, not with their
+    /// default: it is no text or number they cannot read, but a failure.
+    ///
+    /// Technique: partition. Oracle: specification.
+    #[test]
+    fn a_value_holding_an_error_fails_int_and_float_with_its_error() {
+        let broken = Value::from(Error::new(ErrorKind::InvalidOperation, "broken on purpose"));
+        let context: Value = [("list", Value::from(vec![broken]))].into_iter().collect();
+        for template in [
+            "{{ (list|first)|int }}",
+            "{{ (list|first)|int(7) }}",
+            "{{ (list|first)|float }}",
+            "{{ (list|first)|float(7.5) }}",
+        ] {
+            let error = refused(&Environment::new(), template, context.clone());
+            assert_eq!(error.kind(), ErrorKind::InvalidOperation, "{template}");
+            assert_eq!(error.detail(), Some("broken on purpose"), "{template}");
+        }
+    }
+
+    /// An object whose items are there until it is told otherwise.
+    #[derive(Debug)]
+    struct Fickle(Arc<AtomicBool>);
+
+    impl Object for Fickle {
+        fn repr(self: &Arc<Self>) -> ObjectRepr {
+            ObjectRepr::Iterable
+        }
+
+        fn enumerate(self: &Arc<Self>) -> Enumerator {
+            if self.0.load(Ordering::Relaxed) {
+                Enumerator::Values(vec![Value::from(1)])
+            } else {
+                Enumerator::NonEnumerable
+            }
+        }
+    }
+
+    /// A zip goes through its values anew each time: one that was iterable
+    /// when the zip was made and is no longer -- an object of the caller's
+    /// own can be that -- fails the zip with its error, first value or
+    /// other, as it fails a chain.
+    ///
+    /// Technique: state-transition (iterable, then not). Oracle:
+    /// specification.
+    #[test]
+    fn a_zip_whose_value_stopped_being_iterable_fails_with_its_error() {
+        for (template, zipped) in [
+            ("{% set z = o|zip([2]) %}", "[1, 2]"),
+            ("{% set z = [2]|zip(o) %}", "[2, 1]"),
+        ] {
+            let once = format!("{template}{{% for t in z %}}{{{{ t }}}}{{% endfor %}}");
+            let again = format!(
+                "{template}{{% set stopped = o|stop %}}{{% for t in z %}}{{{{ t }}}}{{% endfor %}}"
+            );
+            let iterable = Arc::new(AtomicBool::new(true));
+            let switch = Arc::clone(&iterable);
+            let mut environment = Environment::new();
+            environment.add_filter("stop", move |value| {
+                switch.store(false, Ordering::Relaxed);
+                value
+            });
+            let context: Value = [("o", Value::from_object(Fickle(iterable)))]
+                .into_iter()
+                .collect();
+            assert_eq!(
+                render_with(&environment, &once, context.clone())
+                    .map_err(|error| atomos_error::said(&error)),
+                Ok(zipped.to_owned()),
+                "{template}"
+            );
+            let error = refused(&environment, &again, context);
+            assert_eq!(error.kind(), ErrorKind::InvalidOperation, "{template}");
+            assert_eq!(
+                error.detail(),
+                Some("iterator is not iterable"),
+                "{template}"
+            );
+        }
     }
 }

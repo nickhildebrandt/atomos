@@ -87,6 +87,10 @@ pub enum ErrorKind {
     WriteFailure,
     /// The render did more work than its fuel allows.
     OutOfFuel,
+    /// A rule the engine holds its own parts to failed: one part handed
+    /// another what it never hands. A defect of the engine, never of the
+    /// template, said rather than run on.
+    Defect,
 }
 
 impl ErrorKind {
@@ -105,6 +109,7 @@ impl ErrorKind {
             ErrorKind::CannotUnpack => "cannot unpack",
             ErrorKind::WriteFailure => "failed to write output",
             ErrorKind::OutOfFuel => "engine ran out of fuel",
+            ErrorKind::Defect => "defect of the engine",
         }
     }
 }
@@ -245,6 +250,13 @@ impl From<ErrorKind> for Error {
             }),
         }
     }
+}
+
+/// The error a part of the engine answers where another broke a rule of
+/// theirs ([`ErrorKind::Defect`]), saying which: a stack popped below what
+/// was pushed, a block closed that was never opened.
+pub(crate) fn defect(rule: &'static str) -> Error {
+    Error::new(ErrorKind::Defect, rule)
 }
 
 impl From<fmt::Error> for Error {

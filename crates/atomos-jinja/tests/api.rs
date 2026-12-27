@@ -480,6 +480,7 @@ fn every_kind_says_what_it_is() {
         (ErrorKind::CannotUnpack, "cannot unpack"),
         (ErrorKind::WriteFailure, "failed to write output"),
         (ErrorKind::OutOfFuel, "engine ran out of fuel"),
+        (ErrorKind::Defect, "defect of the engine"),
     ];
     for (kind, said) in kinds {
         assert_eq!(kind.to_string(), said);
@@ -491,7 +492,7 @@ fn every_kind_says_what_it_is() {
         assert_eq!(error.range(), None);
     }
     let kinds: BTreeSet<ErrorKind> = kinds.iter().map(|(kind, _)| *kind).collect();
-    assert_eq!(kinds.len(), 13);
+    assert_eq!(kinds.len(), 14);
 }
 
 #[test]
@@ -1744,4 +1745,144 @@ fn an_error_names_its_line_past_sixty_five_thousand_lines() {
             assert_eq!(error.line(), Some(line), "{kind:?} on line {line}");
         }
     }
+}
+
+/// A table object that knows how many keys it has only by going through
+/// them.
+#[derive(Debug)]
+struct Sparse;
+
+impl Object for Sparse {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        match key.as_str()? {
+            "a" => Some(Value::from(1)),
+            "b" => Some(Value::from(2)),
+            _ => None,
+        }
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Iter(Box::new(
+            ["a", "z", "b"]
+                .into_iter()
+                .filter(|key| *key != "z")
+                .map(Value::from),
+        ))
+    }
+}
+
+/// A table that does not say how many keys it has equals a table as Python's
+/// dicts are equal: its keys counted by going through them, then each pair
+/// compared -- equal where both match, unequal where the counts or a value
+/// differ.
+///
+/// Verifies: REQ-TEMPLATE-8. Technique: partition. Oracle: specification
+/// (Python's `dict.__eq__`).
+#[test]
+fn a_table_of_unknown_length_equals_a_table_by_its_pairs() {
+    let vars = context(&[("s", Value::from_object(Sparse))]);
+    assert_eq!(
+        rendered(
+            "{{ s == {'a': 1, 'b': 2} }}|{{ s == {'a': 1} }}|{{ s == {'a': 1, 'b': 3} }}",
+            vars
+        ),
+        "True|False|False"
+    );
+}
+
+/// Items counted down, which answers its last item by name itself.
+#[derive(Debug)]
+struct Countdown;
+
+impl Object for Countdown {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Iterable
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        (key.as_str() == Some("last")).then(|| Value::from(1))
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Iter(Box::new((1..=3).rev().map(Value::from)))
+    }
+}
+
+/// An item of something to go through is first asked of the object itself,
+/// and only where it has no answer taken as the item at that place.
+///
+/// Technique: partition. Oracle: specification (`Value::get_item_opt`).
+#[test]
+fn an_iterable_answers_an_item_itself_before_it_is_gone_through() {
+    let countdown = Value::from_object(Countdown);
+    assert_eq!(
+        countdown.get_item(&Value::from("last")).ok(),
+        Some(Value::from(1))
+    );
+    assert_eq!(
+        countdown.get_item(&Value::from(0)).ok(),
+        Some(Value::from(3))
+    );
+    assert_eq!(
+        rendered("{{ c['last'] }}|{{ c[0] }}", context(&[("c", countdown)])),
+        "1|3"
+    );
+}
+
+/// A plain object that says in its own words which method it does not have.
+#[derive(Debug)]
+struct Picky;
+
+impl Object for Picky {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn call_method(
+        self: &Arc<Self>,
+        _: &State<'_, '_>,
+        method: &str,
+        _: &[Value],
+    ) -> Result<Value, Error> {
+        Err(Error::new(
+            ErrorKind::UnknownMethod,
+            format!("a picky object answers no {method}"),
+        ))
+    }
+}
+
+/// An object that refuses a method in its own words is refused in them; one
+/// that gives none is refused in the engine's.
+///
+/// Technique: partition. Oracle: specification (`Object::call_method`).
+#[test]
+fn a_method_an_object_refuses_in_its_own_words_is_refused_in_them() {
+    let own = refused(
+        "{{ p.whisper() }}",
+        context(&[("p", Value::from_object(Picky))]),
+    );
+    assert_eq!(own.kind(), ErrorKind::UnknownMethod);
+    assert_eq!(own.detail(), Some("a picky object answers no whisper"));
+    let engine_s = refused(
+        "{{ g.whisper() }}",
+        context(&[("g", Value::from_object(Greeter))]),
+    );
+    assert_eq!(engine_s.kind(), ErrorKind::UnknownMethod);
+    assert_eq!(
+        engine_s.detail(),
+        Some("plain object has no method named whisper")
+    );
+}
+
+/// An item of an undefined value is refused as undefined: there is nothing
+/// to take it from.
+///
+/// Technique: partition. Oracle: specification (`Value::get_item`'s
+/// errors).
+#[test]
+fn an_item_of_an_undefined_value_is_refused_as_undefined() {
+    let refused = Value::default()
+        .get_item(&Value::from(0))
+        .expect_err("undefined has no items");
+    assert_eq!(refused.kind(), ErrorKind::UndefinedError);
 }

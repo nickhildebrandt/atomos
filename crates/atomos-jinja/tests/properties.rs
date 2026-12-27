@@ -8,7 +8,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use atomos_jinja::{Environment, Value};
+use atomos_jinja::{Environment, ErrorKind, Value};
 use proptest::prelude::*;
 
 fn hash(value: &Value) -> u64 {
@@ -106,12 +106,17 @@ proptest! {
     fn no_template_makes_the_engine_panic(source in template_soup()) {
         let mut environment = Environment::new();
         environment.set_fuel(100_000);
-        // An answer or a refusal, whichever: never a panic, which proptest
-        // would catch and shrink, and never a wait past the fuel.
-        let _ = environment.template_from_named_str("soup", &source).and_then(|template| {
+        // An answer or a refusal the template causes, whichever: never a
+        // panic, which proptest would catch and shrink, never the engine's
+        // own defect -- one part breaking another's rule, which no template
+        // can cause -- and never a wait past the fuel.
+        let answer = environment.template_from_named_str("soup", &source).and_then(|template| {
             let mut out = Vec::new();
             template.render_to_write(Value::from(()), &mut out)
         });
+        if let Err(error) = answer {
+            prop_assert_ne!(error.kind(), ErrorKind::Defect, "{}", atomos_error::said(&error));
+        }
     }
 }
 

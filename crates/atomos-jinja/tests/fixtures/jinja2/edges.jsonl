@@ -1086,3 +1086,12 @@
 {"t": "{{ 'a' 'b' \"c\\t\" }}", "out": "abc\t"}
 {"t": "{% set x = 1, %}{{ x }}", "out": "[1]", "j2": "(1,)", "why": "tuple-is-list"}
 {"t": "{% set x = 1, 2 %}{{ x }}", "out": "[1, 2]", "j2": "(1, 2)", "why": "tuple-is-list"}
+{"t": "{{ '%x'|format(1 if false) }}", "err": "invalid operation: %x format: an integer is required, not Undefined (in case:1)"}
+{"t": "{{ ('ab'|chain([9]))|zip(5)|list }}", "err": "invalid operation: zip filter argument must be iterable, got number (in case:1)", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|zip('ab'|chain([9]), 5)|list }}", "err": "invalid operation: zip filter argument must be iterable, got number (in case:1)", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{% set ns = namespace() %}{% for x in [1, 2] %}{% set ns.l = loop %}{% endfor %}{{ ns.l.index }} {{ ns.l }} {{ ns.l.last }} {{ ns.l.revindex }} {{ ns.l.cycle(1, 2, 3) }} {{ ns.l.previtem }} {{ ns.l.index0 }} {{ ns.l.revindex0 }} {{ ns.l.first }} {{ ns.l.length }}", "out": "2 <LoopContext 2/2> True 1 2 1 1 0 False 2"}
+{"t": "{% set ns = namespace() %}{% for x in [1, 2] %}{% set ns.l = loop %}{% endfor %}{{ ns.l.nextitem }}", "err": "undefined value (in case:1)"}
+{"t": "{% for x in [1] %}a{% else %}e{% endfor %}{% for x in [] %}a{% else %}e{% endfor %}", "out": "ae"}
+{"t": "{% for x in [1] %}{{ loop.previtem is defined }}{% else %}e{% endfor %}", "out": "False"}
+{"t": "{{ ('<' * 3000000)|tojson|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000002", "why": "bounded"}
+{"t": "{{ ['x' * 9000000, 'x' * 9000000, 1]|tojson|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000011", "why": "bounded"}

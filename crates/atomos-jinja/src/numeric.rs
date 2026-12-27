@@ -67,26 +67,6 @@ pub(crate) fn truncate_unsigned(x: f64) -> Option<u128> {
     Some(exact)
 }
 
-/// `x` as an integer where it is a whole number an `i128` holds -- `2.0` is
-/// `2` -- and `None` where it has a fraction or no `i128` holds it.
-pub(crate) fn whole(x: f64) -> Option<i128> {
-    if x.fract() == 0.0 { truncate(x) } else { None }
-}
-
-/// `n` as a float where one holds it exactly, and `None` where the nearest
-/// float is another number.
-pub(crate) fn exact_float(n: i128) -> Option<f64> {
-    let x = float(n);
-    (whole(x) == Some(n)).then_some(x)
-}
-
-/// `n` as a float where one holds it exactly, and `None` where the nearest
-/// float is another number.
-pub(crate) fn exact_float_of_u128(n: u128) -> Option<f64> {
-    let x = float_of_u128(n);
-    (x.fract() == 0.0 && truncate_unsigned(x) == Some(n)).then_some(x)
-}
-
 /// Text as Python takes it into a number: as it is where it is ASCII, and
 /// otherwise a character below 127 as it is, any other space as a space and
 /// a decimal digit of any script as its ASCII digit -- `None` where another
@@ -297,8 +277,8 @@ pub(crate) fn round_int(n: i128, digits: i64) -> Option<i128> {
 #[cfg(test)]
 mod tests {
     use super::{
-        PAST_I128, PAST_U128, exact_float, exact_float_of_u128, float, float_of_u128, parse_int,
-        round_int, truncate, truncate_unsigned, whole,
+        PAST_I128, PAST_U128, float, float_of_u128, parse_int, round_int, truncate,
+        truncate_unsigned,
     };
 
     #[test]
@@ -374,29 +354,6 @@ mod tests {
         assert_eq!(truncate_unsigned(PAST_I128), Some(1 << 127));
         let last = f64::from_bits(PAST_U128.to_bits() - 1);
         assert_eq!(truncate_unsigned(last), Some(u128::MAX - (1 << 75) + 1));
-    }
-
-    #[test]
-    fn a_whole_float_is_an_integer_and_another_is_not() {
-        assert_eq!(whole(2.0), Some(2));
-        assert_eq!(whole(-2.0), Some(-2));
-        assert_eq!(whole(-0.0), Some(0));
-        assert_eq!(whole(2.5), None);
-        assert_eq!(whole(f64::NAN), None);
-        assert_eq!(whole(f64::INFINITY), None);
-        assert_eq!(whole(1e40), None);
-    }
-
-    #[test]
-    fn an_exact_float_is_one_that_holds_the_integer() {
-        assert_eq!(exact_float(1 << 53), Some(2f64.powi(53)));
-        assert_eq!(exact_float((1 << 53) + 1), None);
-        assert_eq!(exact_float(i128::MIN), Some(-PAST_I128));
-        // i128::MAX rounds up to 2^127, which is not it.
-        assert_eq!(exact_float(i128::MAX), None);
-        assert_eq!(exact_float_of_u128(1 << 127), Some(PAST_I128));
-        assert_eq!(exact_float_of_u128(u128::MAX), None);
-        assert_eq!(exact_float_of_u128(3), Some(3.0));
     }
 
     #[test]

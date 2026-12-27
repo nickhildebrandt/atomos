@@ -119,3 +119,7 @@
 {"t": "{{ dict([[range, 1]])|length }}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
 {"t": "{% for x in [1] %}{{ {loop: 1}|length }}{% endfor %}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
 {"t": "{{ {range: 1}[range] }}", "err": "invalid operation: a namespace, a loop or a function cannot be a table's key: it is in no order (in case:1)", "j2": "1", "why": "unordered-key"}
+{"t": "{{ {'a': 1} == {'a': 1, 'b': 2} }}|{{ {'a': 1, 'b': 2} != {'a': 1} }}", "out": "False|True"}
+{"t": "{{ {'a_key_longer_than_twenty_two': 1}.a_key_longer_than_twenty_two }}", "out": "1"}
+{"t": "{% set t = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'g': 7, 'h': 8, 'i': 9, 'j': 10, 'k': 11, 'l': 12, 'm': 13} %}{{ t.m }}", "out": "13"}
+{"t": "{% for g in [{'x': 1}, {'a': {'b': 'd'}}]|groupby('a.b', default='d') %}{{ g.grouper }}:{{ g.list|length }}{% endfor %}", "out": "d:2"}

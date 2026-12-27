@@ -16,14 +16,6 @@ use std::fmt;
 use crate::error::{Error, ErrorKind};
 use crate::value::{Value, ValueRepr};
 
-/// A size hint taken only as far as 1,024: an iterator's hint is what it
-/// says of itself, and room reserved for it is reserved before an item is
-/// paid for.
-#[inline]
-pub(crate) fn untrusted_size_hint(value: usize) -> usize {
-    value.min(1024)
-}
-
 /// The longest text the engine makes: as long as the longest template it
 /// compiles and the longest file atomos writes, and far past what either
 /// comes near. A value's text, a string an operator or a filter makes, and

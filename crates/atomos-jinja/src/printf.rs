@@ -328,13 +328,13 @@ impl<'s> Field<'s> {
             'X' => format!("{magnitude:X}"),
             _ => magnitude.to_string(),
         };
-        match value.0 {
-            ValueRepr::Bool(truth) => Ok((false, digits(u128::from(truth)))),
-            ValueRepr::U64(n) => Ok((false, digits(u128::from(n)))),
-            ValueRepr::U128(n) => Ok((false, digits(n.0))),
-            ValueRepr::I64(n) => Ok((n < 0, digits(u128::from(n.unsigned_abs())))),
-            ValueRepr::I128(n) => Ok((n.0 < 0, digits(n.0.unsigned_abs()))),
-            ValueRepr::F64(x) if !matches!(self.kind, 'o' | 'x' | 'X') => {
+        let integral = matches!(self.kind, 'o' | 'x' | 'X');
+        let python_type = match number(value) {
+            Number::Integer {
+                negative,
+                magnitude,
+            } => return Ok((negative, digits(magnitude))),
+            Number::Float(x) if !integral => {
                 if x.is_nan() {
                     return Err(refused("cannot convert float NaN to integer"));
                 }
@@ -343,36 +343,36 @@ impl<'s> Field<'s> {
                 }
                 // A whole float is written with every one of its digits.
                 let whole = x.trunc();
-                Ok((whole < 0.0, format!("{:.0}", whole.abs())))
+                return Ok((whole < 0.0, format!("{:.0}", whole.abs())));
             }
-            _ => {
-                let wanted = if matches!(self.kind, 'o' | 'x' | 'X') {
-                    "an integer"
-                } else {
-                    "a real number"
-                };
-                Err(refused(&format!(
-                    "%{} format: {wanted} is required, not {}",
-                    self.kind,
-                    python_type(value)
-                )))
-            }
-        }
+            Number::Float(_) => "float",
+            Number::Not(python_type) => python_type,
+        };
+        let wanted = if integral {
+            "an integer"
+        } else {
+            "a real number"
+        };
+        Err(refused(&format!(
+            "%{} format: {wanted} is required, not {python_type}",
+            self.kind
+        )))
     }
 
     /// A float field's value: a number or a truth, as Python's `float()`.
     fn float(&self, value: &Value) -> Result<f64, Error> {
-        match value.0 {
-            ValueRepr::Bool(truth) => Ok(f64::from(u8::from(truth))),
-            ValueRepr::U64(n) => Ok(numeric::float(n)),
-            ValueRepr::I64(n) => Ok(numeric::float(n)),
-            ValueRepr::I128(n) => Ok(numeric::float(n.0)),
-            ValueRepr::U128(n) => Ok(numeric::float_of_u128(n.0)),
-            ValueRepr::F64(x) => Ok(x),
-            _ => Err(refused(&format!(
-                "%{} format: a real number is required, not {}",
-                self.kind,
-                python_type(value)
+        match number(value) {
+            Number::Integer {
+                negative,
+                magnitude,
+            } => {
+                let x = numeric::float_of_u128(magnitude);
+                Ok(if negative { -x } else { x })
+            }
+            Number::Float(x) => Ok(x),
+            Number::Not(python_type) => Err(refused(&format!(
+                "%{} format: a real number is required, not {python_type}",
+                self.kind
             ))),
         }
     }
@@ -750,20 +750,41 @@ fn size(n: u128, what: &str) -> Result<usize, Error> {
         .ok_or_else(|| refused(&format!("{what} too big: past {MAX_SIZE}")))
 }
 
-/// The name Python gives the type of what `value` would be in it.
-fn python_type(value: &Value) -> &'static str {
+/// A value as a numeric field reads it: Python's `int` -- a truth among
+/// them -- or its `float`, or no number.
+enum Number {
+    /// An integer, as its sign and its magnitude.
+    Integer {
+        negative: bool,
+        magnitude: u128,
+    },
+    Float(f64),
+    /// No number: what else it is, by the name Python gives its type.
+    Not(&'static str),
+}
+
+/// `value` as the number a numeric field reads -- or, for anything else, the
+/// name Python gives the type of what it would be in it.
+fn number(value: &Value) -> Number {
+    let integer = |negative, magnitude| Number::Integer {
+        negative,
+        magnitude,
+    };
     match value.0 {
-        ValueRepr::Bool(_) => "bool",
-        ValueRepr::F64(_) => "float",
-        ValueRepr::U64(_) | ValueRepr::I64(_) | ValueRepr::U128(_) | ValueRepr::I128(_) => "int",
-        ValueRepr::None => "NoneType",
-        ValueRepr::Undefined(_) => "Undefined",
-        _ => match value.kind() {
+        ValueRepr::Bool(truth) => integer(false, u128::from(truth)),
+        ValueRepr::U64(n) => integer(false, u128::from(n)),
+        ValueRepr::U128(n) => integer(false, n.0),
+        ValueRepr::I64(n) => integer(n < 0, u128::from(n.unsigned_abs())),
+        ValueRepr::I128(n) => integer(n.0 < 0, n.0.unsigned_abs()),
+        ValueRepr::F64(x) => Number::Float(x),
+        ValueRepr::None => Number::Not("NoneType"),
+        ValueRepr::Undefined(_) => Number::Not("Undefined"),
+        _ => Number::Not(match value.kind() {
             ValueKind::String => "str",
             ValueKind::Seq => "list",
             ValueKind::Map => "dict",
             _ => "object",
-        },
+        }),
     }
 }
 

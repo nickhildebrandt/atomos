@@ -50,25 +50,42 @@ fn compare_op(op: ast::CompareOpKind) -> CompareOp {
     }
 }
 
-/// Represents an open block of code that does not yet have updated
-/// jump targets.
-enum PendingBlock {
-    Branch {
-        jump_instr: u32,
-    },
-    Loop {
-        iter_instr: u32,
-        jump_instrs: Vec<u32>,
-    },
-    ScBool {
-        jump_instrs: Vec<u32>,
-    },
+/// The instructions that jump, as the generator emits them before it knows
+/// where to.
+#[derive(Clone, Copy)]
+enum Jump {
+    Iterate,
+    Always,
+    IfFalse,
+    IfFalseOrPop,
+    IfTrueOrPop,
+}
+
+impl Jump {
+    /// The instruction that makes this jump to `target`.
+    fn to(self, target: u32) -> Instruction<'static> {
+        match self {
+            Jump::Iterate => Instruction::Iterate(target),
+            Jump::Always => Instruction::Jump(target),
+            Jump::IfFalse => Instruction::JumpIfFalse(target),
+            Jump::IfFalseOrPop => Instruction::JumpIfFalseOrPop(target),
+            Jump::IfTrueOrPop => Instruction::JumpIfTrueOrPop(target),
+        }
+    }
+}
+
+/// A jump the generator emitted before it knew its target, which
+/// [`CodeGenerator::patch_jump`] points there, once: made only where the jump
+/// is added, so a jump patched is always one, and where it was added.
+#[must_use = "a jump emitted before its target is known is patched to it"]
+struct PendingJump {
+    index: u32,
+    jump: Jump,
 }
 
 /// Provides a convenient interface to creating instructions for the VM.
 pub(crate) struct CodeGenerator<'source> {
     instructions: Instructions<'source>,
-    pending_block: Vec<PendingBlock>,
     current_line: u32,
     span_stack: Vec<Span>,
     filter_local_ids: BTreeMap<&'source str, LocalId>,
@@ -81,7 +98,6 @@ impl<'source> CodeGenerator<'source> {
     pub(crate) fn new(file: &'source str) -> CodeGenerator<'source> {
         CodeGenerator {
             instructions: Instructions::new(file),
-            pending_block: Vec::with_capacity(8),
             current_line: 0,
             span_stack: Vec::with_capacity(8),
             filter_local_ids: BTreeMap::new(),
@@ -131,8 +147,22 @@ impl<'source> CodeGenerator<'source> {
         self.instructions.next_index()
     }
 
-    /// Starts a for loop
-    pub(crate) fn start_for_loop(&mut self, with_loop_var: bool, adjacent: bool, recursive: bool) {
+    /// Adds `jump`, its target not known yet.
+    fn add_jump(&mut self, jump: Jump) -> PendingJump {
+        PendingJump {
+            index: self.add(jump.to(!0)),
+            jump,
+        }
+    }
+
+    /// Starts a for loop: the jump that ends it, which
+    /// [`end_for_loop`](Self::end_for_loop) points past it.
+    fn start_for_loop(
+        &mut self,
+        with_loop_var: bool,
+        adjacent: bool,
+        recursive: bool,
+    ) -> PendingJump {
         let mut flags = 0;
         if with_loop_var {
             flags |= LOOP_FLAG_WITH_LOOP_VAR;
@@ -144,108 +174,50 @@ impl<'source> CodeGenerator<'source> {
             flags |= LOOP_FLAG_RECURSIVE;
         }
         self.add(Instruction::PushLoop(flags));
-        let instr = self.add(Instruction::Iterate(!0));
-        self.pending_block.push(PendingBlock::Loop {
-            iter_instr: instr,
-            jump_instrs: Vec::new(),
-        });
+        self.add_jump(Jump::Iterate)
     }
 
-    /// Ends the open for loop
-    pub(crate) fn end_for_loop(&mut self, push_did_not_iterate: bool) {
-        if let Some(PendingBlock::Loop {
-            iter_instr,
-            jump_instrs,
-        }) = self.pending_block.pop()
-        {
-            self.add(Instruction::Jump(iter_instr));
-            let loop_end = self.next_instruction();
-            if push_did_not_iterate {
-                self.add(Instruction::PushDidNotIterate);
-            }
-            self.add(Instruction::PopLoopFrame);
-            for instr in jump_instrs.into_iter().chain(Some(iter_instr)) {
-                self.patch_jump(instr, loop_end);
-            }
-        } else {
-            unreachable!("a loop ends only after it began, innermost first")
+    /// Ends the for loop whose jump out `iterate` is.
+    fn end_for_loop(&mut self, iterate: PendingJump, push_did_not_iterate: bool) {
+        self.add(Instruction::Jump(iterate.index));
+        let loop_end = self.next_instruction();
+        if push_did_not_iterate {
+            self.add(Instruction::PushDidNotIterate);
         }
+        self.add(Instruction::PopLoopFrame);
+        self.patch_jump(iterate, loop_end);
     }
 
-    /// Points the jump at `instr` to `target`: a jump this generator emitted
-    /// before it knew where to, and kept the index of.
-    fn patch_jump(&mut self, instr: u32, target: u32) {
-        match self.instructions.get_mut(instr) {
-            Some(
-                Instruction::Iterate(jump)
-                | Instruction::Jump(jump)
-                | Instruction::JumpIfFalse(jump)
-                | Instruction::JumpIfFalseOrPop(jump)
-                | Instruction::JumpIfTrueOrPop(jump),
-            ) => *jump = target,
-            _ => unreachable!("an instruction patched is a jump the generator emitted"),
-        }
+    /// Points `pending` to `target`.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a pending jump is patched once: taking it ends it"
+    )]
+    fn patch_jump(&mut self, pending: PendingJump, target: u32) {
+        self.instructions
+            .replace(pending.index, pending.jump.to(target));
     }
 
-    /// Begins an if conditional
-    pub(crate) fn start_if(&mut self) {
-        let jump_instr = self.add(Instruction::JumpIfFalse(!0));
-        self.pending_block.push(PendingBlock::Branch { jump_instr });
+    /// Begins a branch taken where the value on the stack is true: the jump
+    /// past it, which [`start_else`](Self::start_else) or
+    /// [`end_if`](Self::end_if) points.
+    fn start_if(&mut self) -> PendingJump {
+        self.add_jump(Jump::IfFalse)
     }
 
-    /// Begins an else conditional
-    pub(crate) fn start_else(&mut self) {
-        let jump_instr = self.add(Instruction::Jump(!0));
-        self.end_condition(jump_instr + 1);
-        self.pending_block.push(PendingBlock::Branch { jump_instr });
+    /// Ends the branch whose `condition` jumps past it with a jump to the
+    /// end, and begins what follows it: the jump to the end.
+    fn start_else(&mut self, condition: PendingJump) -> PendingJump {
+        let exit = self.add_jump(Jump::Always);
+        let next = self.next_instruction();
+        self.patch_jump(condition, next);
+        exit
     }
 
-    /// Closes the current if block.
-    pub(crate) fn end_if(&mut self) {
-        self.end_condition(self.next_instruction());
-    }
-
-    /// Starts a short-circuited bool block.
-    pub(crate) fn start_sc_bool(&mut self) {
-        self.pending_block.push(PendingBlock::ScBool {
-            jump_instrs: Vec::new(),
-        });
-    }
-
-    /// Emits a short-circuited bool operator.
-    pub(crate) fn sc_bool(&mut self, and: bool) {
-        if let Some(&mut PendingBlock::ScBool {
-            ref mut jump_instrs,
-        }) = self.pending_block.last_mut()
-        {
-            jump_instrs.push(self.instructions.add(if and {
-                Instruction::JumpIfFalseOrPop(!0)
-            } else {
-                Instruction::JumpIfTrueOrPop(!0)
-            }));
-        } else {
-            unreachable!("a short-circuit operator is compiled inside its block")
-        }
-    }
-
-    /// Ends a short-circuited bool block.
-    pub(crate) fn end_sc_bool(&mut self) {
+    /// Points `open`, a branch's jump past it or out of it, here.
+    fn end_if(&mut self, open: PendingJump) {
         let end = self.next_instruction();
-        if let Some(PendingBlock::ScBool { jump_instrs }) = self.pending_block.pop() {
-            for instr in jump_instrs {
-                self.patch_jump(instr, end);
-            }
-        } else {
-            unreachable!("a short-circuited block ends only after it began")
-        }
-    }
-
-    fn end_condition(&mut self, new_jump_instr: u32) {
-        if let Some(PendingBlock::Branch { jump_instr }) = self.pending_block.pop() {
-            self.patch_jump(jump_instr, new_jump_instr);
-        } else {
-            unreachable!("a branch ends only after it began, innermost first")
-        }
+        self.patch_jump(open, end);
     }
 
     /// Compiles a statement.
@@ -356,22 +328,24 @@ impl<'source> CodeGenerator<'source> {
     /// in calls nested once an `elif`.
     fn compile_if_stmt(&mut self, if_cond: &ast::Spanned<ast::IfCond<'source>>) {
         self.set_line_from_span(if_cond.span());
-        for (index, (test, body)) in if_cond.branches.iter().enumerate() {
-            if index > 0 {
-                self.start_else();
+        let mut exits = Vec::with_capacity(if_cond.branches.len());
+        let mut condition = None;
+        for (test, body) in &if_cond.branches {
+            if let Some(previous) = condition {
+                exits.push(self.start_else(previous));
             }
             self.push_span(test.span());
             self.compile_expr(test);
-            self.start_if();
+            condition = Some(self.start_if());
             self.pop_span();
             self.compile_body(body);
         }
         if !if_cond.else_body.is_empty() {
-            self.start_else();
+            condition = condition.map(|open| self.start_else(open));
             self.compile_body(&if_cond.else_body);
         }
-        for _ in &if_cond.branches {
-            self.end_if();
+        for open in exits.into_iter().chain(condition) {
+            self.end_if(open);
         }
     }
 
@@ -400,76 +374,74 @@ impl<'source> CodeGenerator<'source> {
         // the special loop variable. in one loop, the condition is checked and
         // passing items accumulated into a list. in the second, that list is
         // iterated over normally
-        if let Some(ref filter_expr) = for_loop.filter_expr {
+        let iterate = if let Some(ref filter_expr) = for_loop.filter_expr {
             self.add(Instruction::LoadConst(Value::from(0usize)));
             self.push_span(filter_expr.span());
             self.compile_expr(&for_loop.iter);
-            self.start_for_loop(false, false, false);
+            let iterate = self.start_for_loop(false, false, false);
             self.add(Instruction::DupTop);
             self.compile_assignment(&for_loop.target);
             self.compile_expr(filter_expr);
-            self.start_if();
+            let condition = self.start_if();
             self.add(Instruction::Swap);
             self.add(Instruction::LoadConst(Value::from(1usize)));
             self.add(Instruction::Add);
-            self.start_else();
+            let exit = self.start_else(condition);
             self.add(Instruction::DiscardTop);
-            self.end_if();
+            self.end_if(exit);
             self.pop_span();
-            self.end_for_loop(false);
+            self.end_for_loop(iterate, false);
             self.add(Instruction::BuildList(None));
             self.start_for_loop(
                 for_loop.uses_loop,
                 for_loop.uses_adjacent,
                 for_loop.recursive,
-            );
+            )
         } else {
             self.push_span(for_loop.iter.span());
             self.compile_expr(&for_loop.iter);
-            self.start_for_loop(
+            let iterate = self.start_for_loop(
                 for_loop.uses_loop,
                 for_loop.uses_adjacent,
                 for_loop.recursive,
             );
             self.pop_span();
-        }
+            iterate
+        };
 
         self.compile_assignment(&for_loop.target);
         self.compile_body(&for_loop.body);
-        self.end_for_loop(!for_loop.else_body.is_empty());
+        self.end_for_loop(iterate, !for_loop.else_body.is_empty());
         // The `else` body is a scope of its own too, as Jinja2's: a name it
         // sets ends with it.
         if !for_loop.else_body.is_empty() {
-            self.start_if();
+            let condition = self.start_if();
             self.add(Instruction::PushScope);
             self.compile_body(&for_loop.else_body);
             self.add(Instruction::PopFrame);
-            self.end_if();
+            self.end_if(condition);
         }
     }
 
-    /// Compiles an assignment expression.
-    pub(crate) fn compile_assignment(&mut self, expr: &ast::Expr<'source>) {
-        match expr {
-            ast::Expr::Var(var) => {
+    /// Compiles an assignment: the value on the stack set to `target`.
+    pub(crate) fn compile_assignment(&mut self, target: &ast::Target<'source>) {
+        match target {
+            ast::Target::One(ast::Settable::Name(var)) => {
                 self.add(Instruction::StoreLocal(var.id));
             }
-            ast::Expr::List(list) => {
-                self.push_span(list.span());
-                self.add(Instruction::UnpackList(list.items.len()));
-                for expr in &list.items {
-                    self.compile_assignment(expr);
-                }
-                self.pop_span();
-            }
-            ast::Expr::GetAttr(attr) => {
+            ast::Target::One(ast::Settable::Attribute(attr)) => {
                 self.push_span(attr.span());
                 self.compile_expr(&attr.expr);
                 self.add(Instruction::SetAttr(attr.name));
             }
-            _ => unreachable!(
-                "the parser reads an assignment's target as a name, a dotted name or a list of them"
-            ),
+            ast::Target::Unpacked(targets) => {
+                self.push_span(targets.span());
+                self.add(Instruction::UnpackList(targets.len()));
+                for target in targets.iter() {
+                    self.compile_assignment(target);
+                }
+                self.pop_span();
+            }
         }
     }
 
@@ -612,9 +584,9 @@ impl<'source> CodeGenerator<'source> {
     fn compile_if_else(&mut self, i: &ast::Spanned<ast::IfElse<'source>>) {
         self.set_line_from_span(i.span());
         self.compile_expr(&i.test);
-        self.start_if();
+        let condition = self.start_if();
         self.compile_expr(&i.then);
-        self.start_else();
+        let exit = self.start_else(condition);
         if let Some(ref otherwise) = i.otherwise {
             self.compile_expr(otherwise);
         } else {
@@ -622,7 +594,7 @@ impl<'source> CodeGenerator<'source> {
             // where an undefined name is refused, as in Jinja2.
             self.add(Instruction::LoadConst(Value::SILENT_UNDEFINED));
         }
-        self.end_if();
+        self.end_if(exit);
     }
 
     fn compile_call(&mut self, c: &ast::Spanned<ast::Call<'source>>) {
@@ -734,27 +706,28 @@ impl<'source> CodeGenerator<'source> {
     fn compile_compare(&mut self, c: &ast::Spanned<ast::Compare<'source>>) {
         self.push_span(c.span());
         self.compile_expr(&c.expr);
-        let mut cleanup_jumps = Vec::new();
+        // A chain: the parser makes a comparison of one operator a binary
+        // operation. Each link but the last keeps its right operand for the
+        // next and jumps out where it is false, past the last, to drop it.
+        let mut cleanup_jumps = Vec::with_capacity(c.ops.len());
         for (index, op) in c.ops.iter().enumerate() {
             self.compile_expr(&op.expr);
             if index + 1 == c.ops.len() {
                 self.emit_compare(op.op);
             } else {
                 self.add(Instruction::CompareAndPreserve(compare_op(op.op)));
-                cleanup_jumps.push(self.add(Instruction::JumpIfFalseOrPop(!0)));
+                cleanup_jumps.push(self.add_jump(Jump::IfFalseOrPop));
             }
         }
-        if !cleanup_jumps.is_empty() {
-            let jump_end = self.add(Instruction::Jump(!0));
-            let cleanup_start = self.next_instruction();
-            self.add(Instruction::Swap);
-            self.add(Instruction::DiscardTop);
-            let end = self.next_instruction();
-            for instr in cleanup_jumps {
-                self.patch_jump(instr, cleanup_start);
-            }
-            self.patch_jump(jump_end, end);
+        let jump_end = self.add_jump(Jump::Always);
+        let cleanup_start = self.next_instruction();
+        self.add(Instruction::Swap);
+        self.add(Instruction::DiscardTop);
+        let end = self.next_instruction();
+        for pending in cleanup_jumps {
+            self.patch_jump(pending, cleanup_start);
         }
+        self.patch_jump(jump_end, end);
         self.pop_span();
     }
 
@@ -783,11 +756,18 @@ impl<'source> CodeGenerator<'source> {
             ast::BinOpKind::Gt => Instruction::Gt,
             ast::BinOpKind::Gte => Instruction::Gte,
             ast::BinOpKind::ScAnd | ast::BinOpKind::ScOr => {
-                self.start_sc_bool();
+                // The left operand decides alone where it is false for
+                // `and` and true for `or`, and is the value then.
                 self.compile_expr(&c.left);
-                self.sc_bool(matches!(c.op, ast::BinOpKind::ScAnd));
+                let jump = if matches!(c.op, ast::BinOpKind::ScAnd) {
+                    Jump::IfFalseOrPop
+                } else {
+                    Jump::IfTrueOrPop
+                };
+                let decided = self.add_jump(jump);
                 self.compile_expr(&c.right);
-                self.end_sc_bool();
+                let end = self.next_instruction();
+                self.patch_jump(decided, end);
                 self.pop_span();
                 return;
             }
@@ -809,10 +789,6 @@ impl<'source> CodeGenerator<'source> {
 
     /// Converts the compiler into the instructions.
     pub(crate) fn finish(self) -> Instructions<'source> {
-        debug_assert!(
-            self.pending_block.is_empty(),
-            "every block the code generator opens it closes"
-        );
         self.instructions
     }
 }

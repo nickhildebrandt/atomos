@@ -28,7 +28,9 @@ const COMMENT_END: &str = "#}";
 
 /// Tokenizes jinja templates.
 pub(crate) struct Lexer<'s> {
-    stack: Vec<LexerState>,
+    /// The tag the lexer is inside, or none in the template's text: a tag
+    /// holds no other.
+    inside: Option<BlockSentinel>,
     source: &'s str,
     filename: &'s str,
     current_line: u32,
@@ -37,12 +39,6 @@ pub(crate) struct Lexer<'s> {
     trim_leading_whitespace: bool,
     pending_start_marker: Option<(StartMarker, usize)>,
     paren_balance: isize,
-}
-
-enum LexerState {
-    Template,
-    Variable,
-    Block,
 }
 
 /// Utility enum that defines a marker.
@@ -162,12 +158,10 @@ impl<'s> Lexer<'s> {
     /// A lexer at the start of `input`, which keeps its final line
     /// break, as `keep_trailing_newline` has it in Jinja2.
     pub(crate) fn new(input: &'s str, filename: &'s str) -> Lexer<'s> {
-        let mut stack = Vec::with_capacity(8);
-        stack.push(LexerState::Template);
         Lexer {
+            inside: None,
             source: input,
             filename,
-            stack,
             current_line: 1,
             current_col: 0,
             current_offset: 0,
@@ -195,11 +189,9 @@ impl<'s> Lexer<'s> {
                 // however we need to use the stack to close out the block instead.
                 return Ok(None);
             }
-            let outcome = match self.stack.last() {
-                Some(LexerState::Template) => self.lex_root(),
-                Some(LexerState::Block) => self.lex_block_or_variable(BlockSentinel::Block),
-                Some(LexerState::Variable) => self.lex_block_or_variable(BlockSentinel::Variable),
-                None => unreachable!("the template state stays at the bottom of the lexer's stack"),
+            let outcome = match self.inside {
+                None => self.lex_root(),
+                Some(sentinel) => self.lex_block_or_variable(sentinel),
             };
             match ok!(outcome) {
                 ControlFlow::Break(rv) => return Ok(Some(rv)),
@@ -270,6 +262,16 @@ impl<'s> Lexer<'s> {
         }
     }
 
+    /// The float `digits` writes, its underscores taken out; text that is no
+    /// float -- which [`float_len`] lets none through as -- refused where the
+    /// lexer is.
+    fn float_token(&mut self, digits: &str) -> Result<Token<'s>, Error> {
+        digits
+            .parse()
+            .map(Token::Float)
+            .map_err(|_| self.syntax_error("invalid float"))
+    }
+
     #[inline]
     fn syntax_error(&mut self, message: &'static str) -> Error {
         let mut span = self.span(self.loc());
@@ -315,10 +317,7 @@ impl<'s> Lexer<'s> {
             Cow::Borrowed(text)
         };
         let token = match radix {
-            None => digits
-                .parse()
-                .map(Token::Float)
-                .map_err(|_| self.syntax_error("invalid float")),
+            None => self.float_token(&digits),
             Some(radix) => {
                 let digits = if radix == 10 {
                     &digits[..]
@@ -468,7 +467,7 @@ impl<'s> Lexer<'s> {
             StartMarker::Variable => {
                 let old_loc = self.loc();
                 self.advance(skip);
-                self.stack.push(LexerState::Variable);
+                self.inside = Some(BlockSentinel::Variable);
                 Ok(ControlFlow::Break((
                     Token::VariableStart,
                     self.span(old_loc),
@@ -486,7 +485,7 @@ impl<'s> Lexer<'s> {
                 } else {
                     let old_loc = self.loc();
                     self.advance(skip);
-                    self.stack.push(LexerState::Block);
+                    self.inside = Some(BlockSentinel::Block);
                     Ok(ControlFlow::Break((Token::BlockStart, self.span(old_loc))))
                 }
             }
@@ -543,7 +542,7 @@ impl<'s> Lexer<'s> {
         if let Some(marker) = rest.bytes().next().filter(|b| matches!(b, b'-' | b'+'))
             && rest[1..].starts_with(end)
         {
-            self.stack.pop();
+            self.inside = None;
             self.advance(end.len() + 1);
             let span = self.span(old_loc);
             if marker == b'-' {
@@ -552,7 +551,7 @@ impl<'s> Lexer<'s> {
             return Some((token, span));
         }
         if rest.starts_with(end) {
-            self.stack.pop();
+            self.inside = None;
             self.advance(end.len());
             let span = self.span(old_loc);
             return Some((token, span));
@@ -838,7 +837,7 @@ pub(crate) fn lex(input: &str) -> impl Iterator<Item = Result<(Token<'_>, Span),
 
 #[cfg(test)]
 mod tests {
-    use super::{Token, Whitespace, lex, skip_basic_tag, unescape};
+    use super::{Lexer, Token, Whitespace, float_len, lex, skip_basic_tag, unescape};
     use crate::error::ErrorKind;
 
     #[test]
@@ -929,5 +928,37 @@ mod tests {
             let error = unescape(refused).unwrap_err();
             assert_eq!(error.kind(), ErrorKind::BadEscape, "{refused}");
         }
+    }
+
+    /// A float is digits, then a point and digits, an exponent, or both:
+    /// Jinja2's `float_re`. Text that does not start with digits is none,
+    /// whatever follows -- the lexer asks only where a digit is.
+    ///
+    /// Verifies: REQ-TEMPLATE-8. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_float_starts_with_digits() {
+        assert_eq!(float_len(b"1.5"), 3);
+        assert_eq!(float_len(b"1e5"), 3);
+        assert_eq!(float_len(b"1_0.2_5e-3x"), 10);
+        assert_eq!(float_len(b"1."), 0);
+        assert_eq!(float_len(b".5"), 0);
+        assert_eq!(float_len(b"e5"), 0);
+        assert_eq!(float_len(b""), 0);
+    }
+
+    /// What `float_len` measures is read as the float it is, and text that
+    /// is none is refused as a syntax error where the lexer stands.
+    ///
+    /// Verifies: REQ-TEMPLATE-8. Technique: partition. Oracle: specification.
+    #[test]
+    fn digits_read_as_a_float_or_are_refused() {
+        let mut lexer = Lexer::new("{{ x }}", "floats");
+        assert!(
+            matches!(lexer.float_token("2.5e1"), Ok(Token::Float(read)) if read.to_bits() == 25.0_f64.to_bits())
+        );
+        let error = lexer.float_token("2.5.1").unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::SyntaxError);
+        assert_eq!(error.detail(), Some("invalid float"));
+        assert_eq!(error.line(), Some(1));
     }
 }

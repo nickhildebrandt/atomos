@@ -31,6 +31,9 @@ pub(crate) struct LoopState {
     // On the state rather than the loop object, which `loop` hands out: the
     // state is the render's alone, so the iterator needs no lock.
     iter: ValueIter,
+    /// Whether an item was taken: until then the body has not run, and
+    /// `loop` -- at its first item's index already -- is nowhere to be seen.
+    started: bool,
 }
 
 impl LoopState {
@@ -48,7 +51,7 @@ impl LoopState {
             with_loop_var,
             current_recursion_jump,
             object: Arc::new(Loop {
-                index: AtomicUsize::new(!0usize),
+                index: AtomicUsize::new(0),
                 len,
                 depth,
                 recurse_jump_target,
@@ -56,39 +59,49 @@ impl LoopState {
                 adjacent: adjacent.then(Box::default),
             }),
             iter,
+            started: false,
         }
     }
 
     /// Whether the loop has had no item: where `{% else %}` is rendered.
     pub(crate) fn did_not_iterate(&self) -> bool {
-        self.object.index.load(Ordering::Relaxed) == 0
+        !self.started
     }
 
     /// The next item, and the items around it kept where the body asks for
-    /// `loop.previtem` or `loop.nextitem`.
+    /// `loop.previtem` or `loop.nextitem`. Past the last item the loop stays
+    /// at it, as Jinja2's does: `loop` kept after the loop says so.
     pub(crate) fn next(&mut self) -> Option<Value> {
-        self.object.index.fetch_add(1, Ordering::Relaxed);
         // The items around this one, for `loop.previtem` and `loop.nextitem`
         // -- kept only where the body may ask for them, which most loops do
         // not: a look ahead, two copies and a lock each turn otherwise.
-        let Some(ref adjacent) = self.object.adjacent else {
-            return self.iter.next();
+        let item = match self.object.adjacent {
+            None => self.iter.next(),
+            Some(ref adjacent) => {
+                let mut adjacent = lock(adjacent);
+                // What the last turn looked ahead for is this turn's item.
+                let item = if adjacent.looked_ahead {
+                    adjacent.next.take()
+                } else {
+                    self.iter.next()
+                };
+                if item.is_some() {
+                    adjacent.next = self.iter.next();
+                    adjacent.looked_ahead = true;
+                    adjacent.previous = adjacent.current.take();
+                    adjacent.current.clone_from(&item);
+                }
+                item
+            }
         };
-        let mut adjacent = lock(adjacent);
-        // What the last turn looked ahead for is this turn's item.
-        let item = if adjacent.looked_ahead {
-            adjacent.next.take()
-        } else {
-            self.iter.next()
-        };
-        adjacent.next = if item.is_some() {
-            self.iter.next()
-        } else {
-            None
-        };
-        adjacent.looked_ahead = true;
-        adjacent.previous = adjacent.current.take();
-        adjacent.current.clone_from(&item);
+        // The first item is at the index the loop starts at.
+        if item.is_some() {
+            if self.started {
+                self.object.index.fetch_add(1, Ordering::Relaxed);
+            } else {
+                self.started = true;
+            }
+        }
         item
     }
 }
@@ -97,6 +110,8 @@ impl LoopState {
 /// what `loop.changed` saw last, and the items around the one it is at.
 pub(crate) struct Loop {
     pub(crate) len: usize,
+    /// The index, from nought, of the item the loop is at: of its first
+    /// before it takes one, which the body never sees.
     pub(crate) index: AtomicUsize,
     pub(crate) depth: usize,
     pub(crate) last_changed_value: Mutex<Option<Vec<Value>>>,
@@ -202,13 +217,6 @@ impl Object for Loop {
 
     fn get_value_by_str(self: &Arc<Self>, key: &str) -> Option<Value> {
         let index = self.index.load(Ordering::Relaxed) as u64;
-        // if we never iterated, then all attributes are undefined.
-        // this can happen in some rare circumstances where the engine
-        // did not manage to iterate
-        if index == !0 {
-            return Some(Value::UNDEFINED);
-        }
-
         if key == "index" {
             return Some(Value::from(index + 1));
         }
@@ -237,7 +245,68 @@ impl Object for Loop {
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         // As Jinja2 shows its loop: the index from one, and the length.
-        let index = self.index.load(Ordering::Relaxed).wrapping_add(1);
+        let index = self.index.load(Ordering::Relaxed) + 1;
         write!(f, "<LoopContext {index}/{}>", self.len)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::LoopState;
+    use crate::value::{Object, Value};
+
+    /// A loop's state says where it is in its debug form, and stays at its
+    /// last item once the items run out: what `loop` says kept past the
+    /// loop, as Jinja2's does -- not a turn further than the items went.
+    ///
+    /// Technique: state-transition (not started, at each item, past the
+    /// last). Oracle: specification.
+    #[test]
+    fn a_loop_stays_at_its_last_item_once_its_items_run_out() {
+        let items = Value::from(vec![Value::from("a"), Value::from("b")])
+            .try_iter()
+            .expect("a list goes through its items");
+        let mut state = LoopState::new(items, 2, 0, true, true, None, None);
+        let object = Arc::clone(&state.object);
+        let attribute = |name: &str| object.get_value_by_str(name).map(|value| value.to_string());
+        assert!(state.did_not_iterate());
+        assert_eq!(
+            format!("{object:?}"),
+            "Loop { len: 2, index: 0, depth: 0, .. }"
+        );
+        assert_eq!(state.next(), Some(Value::from("a")));
+        assert!(!state.did_not_iterate());
+        assert_eq!(attribute("index").as_deref(), Some("1"));
+        assert_eq!(state.next(), Some(Value::from("b")));
+        assert_eq!(state.next(), None);
+        assert_eq!(state.next(), None);
+        assert_eq!(
+            format!("{object:?}"),
+            "Loop { len: 2, index: 1, depth: 0, .. }"
+        );
+        assert_eq!(attribute("index").as_deref(), Some("2"));
+        assert_eq!(attribute("last").as_deref(), Some("True"));
+        assert_eq!(attribute("previtem").as_deref(), Some("a"));
+        assert!(
+            object
+                .get_value_by_str("nextitem")
+                .is_some_and(|next| next.is_undefined())
+        );
+        assert!(!state.did_not_iterate());
+    }
+
+    /// A loop over nothing takes no item: its `else` is rendered.
+    ///
+    /// Technique: boundary (no item). Oracle: specification.
+    #[test]
+    fn a_loop_over_nothing_did_not_iterate() {
+        let items = Value::from(Vec::<Value>::new())
+            .try_iter()
+            .expect("a list goes through its items");
+        let mut state = LoopState::new(items, 0, 0, false, false, None, None);
+        assert_eq!(state.next(), None);
+        assert!(state.did_not_iterate());
     }
 }
