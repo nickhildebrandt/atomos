@@ -19,6 +19,8 @@
 //! - [`Order::Permute`]: options and operands mix in any order (GNU's
 //!   default). [`Order::RequireOrder`]: the first operand ends the options
 //!   (an option string beginning with `+`, or `POSIXLY_CORRECT` set).
+//!   [`Order::PermuteAlways`]: options and operands mix whatever
+//!   `POSIXLY_CORRECT` says -- libtest's grammar, the one exception.
 //!
 //! The scan stops at the first word it refuses, as every GNU program stops
 //! at getopt's first `'?'`; the refusal's text is glibc's, byte for byte in
@@ -48,17 +50,24 @@ pub enum Order {
     Permute,
     /// POSIX's order: the first operand ends the options.
     RequireOrder,
+    /// GNU's permutation whatever `POSIXLY_CORRECT` says: libtest's
+    /// grammar, which reads its options among its filters always, and which
+    /// cargo's callers write so (`cargo test NAME -- --exact`). The one
+    /// exception to the variable (REQ-ARG-7), held by the test harness's
+    /// command alone.
+    PermuteAlways,
 }
 
 impl Order {
     /// The order a program asks for, as the environment leaves it:
-    /// `POSIXLY_CORRECT` set makes every scan [`Order::RequireOrder`].
+    /// `POSIXLY_CORRECT` set makes every scan [`Order::RequireOrder`] but
+    /// one of [`Order::PermuteAlways`].
     #[must_use]
     pub const fn under(self, posixly_correct: bool) -> Self {
-        if posixly_correct {
-            Self::RequireOrder
-        } else {
-            self
+        match self {
+            Self::PermuteAlways => Self::PermuteAlways,
+            Self::Permute | Self::RequireOrder if posixly_correct => Self::RequireOrder,
+            Self::Permute | Self::RequireOrder => self,
         }
     }
 }
@@ -728,9 +737,34 @@ mod tests {
                 operand("--all")
             ])
         );
-        assert_eq!(Order::Permute.under(true), Order::RequireOrder);
-        assert_eq!(Order::Permute.under(false), Order::Permute);
-        assert_eq!(Order::RequireOrder.under(false), Order::RequireOrder);
+        assert_eq!(
+            scan(TABLE, &given, Order::PermuteAlways),
+            scan(TABLE, &given, Order::Permute)
+        );
+    }
+
+    /// Verifies: REQ-ARG-7. Technique: decision-table (each order, with
+    /// `POSIXLY_CORRECT` set and unset). Oracle: specification (getopt(3):
+    /// the variable makes every scan POSIX's; libtest's grammar permutes
+    /// whatever it says).
+    #[test]
+    fn the_variable_orders_every_scan_but_one_that_permutes_always() {
+        for (order, unset, set) in [
+            (Order::Permute, Order::Permute, Order::RequireOrder),
+            (
+                Order::RequireOrder,
+                Order::RequireOrder,
+                Order::RequireOrder,
+            ),
+            (
+                Order::PermuteAlways,
+                Order::PermuteAlways,
+                Order::PermuteAlways,
+            ),
+        ] {
+            assert_eq!(order.under(false), unset, "{order:?} unset");
+            assert_eq!(order.under(true), set, "{order:?} set");
+        }
     }
 
     /// Verifies: REQ-ARG-1. Technique: state-transition. Oracle:

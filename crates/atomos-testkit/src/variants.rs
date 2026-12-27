@@ -142,21 +142,6 @@ pub fn booted(booting: Booting, asked: impl Fn(&Variant) -> bool) -> Vec<Variant
         .collect()
 }
 
-/// Whether a run's filter asks for the test `name` by name, as libtest
-/// selects a test: its whole name where the run asks for exact names
-/// (`--exact`), a part of it where it does not, and none where the run
-/// gives no filter -- what [`booted`]'s `asked` is told of a variant's test.
-#[must_use]
-pub fn asked_by(filter: Option<&str>, exact: bool, name: &str) -> bool {
-    filter.is_some_and(|filter| {
-        if exact {
-            name == filter
-        } else {
-            name.contains(filter)
-        }
-    })
-}
-
 /// Every two levels apart, each in its variant, named `apart`.
 ///
 /// # Panics
@@ -1035,7 +1020,7 @@ mod tests {
 
     use super::{
         Booting, Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Pair, Unfitted, Variant,
-        apart_by_index, asked_by, booted, level_of, pairwise, rows, unfitted,
+        apart_by_index, booted, level_of, pairwise, rows, unfitted,
     };
 
     /// The names of `variants`, in their order.
@@ -1088,42 +1073,16 @@ mod tests {
         assert_eq!(booted(Booting::Every, asked), rows());
     }
 
-    /// Verifies: Q-188. Technique: decision-table. Oracle: specification.
-    #[test]
-    fn a_filter_asks_for_a_test_by_its_whole_name_with_exact_and_by_a_part_without() {
-        let name = "the_pairwise_variant_v7_holds_every_claim_it_makes";
-        // Every rule of the table: the filter given or not, exact or not,
-        // the whole name or a part of it.
-        for (filter, exact, asked) in [
-            (Some(name), true, true),
-            (Some("v7_holds"), true, false),
-            (Some(name), false, true),
-            (Some("v7_holds"), false, true),
-            (Some("v8_holds"), false, false),
-            (Some("v8_holds"), true, false),
-            (None, true, false),
-            (None, false, false),
-        ] {
-            assert_eq!(
-                asked_by(filter, exact, name),
-                asked,
-                "{filter:?}, exact {exact}"
-            );
-        }
-    }
-
     /// Verifies: Q-188. Technique: scenario. Oracle: specification.
     #[test]
     fn a_variant_listed_one_day_and_run_by_its_exact_name_the_next_is_still_booted() {
         // Listed on the day of v3, with no filter: v3 alone.
         let test = |variant: &Variant| format!("the_{}_test", variant.name);
-        let listed = booted(Booting::OfTheDay(3), |variant| {
-            asked_by(None, false, &test(variant))
-        });
+        let listed = booted(Booting::OfTheDay(3), |_: &Variant| false);
         assert_eq!(names(&listed), ["v3"]);
         // Run after midnight, the day of v4, by the name it was listed by.
         let run = booted(Booting::OfTheDay(4), |variant| {
-            asked_by(Some("the_v3_test"), true, &test(variant))
+            test(variant) == "the_v3_test"
         });
         assert_eq!(names(&run), ["v3", "v4"]);
     }

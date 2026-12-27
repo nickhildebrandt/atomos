@@ -47,9 +47,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::qemu::workspace;
-use atomos_testkit::variants::{Booting, Variant, asked_by, booted};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_testkit::variants::{Booting, Variant, booted};
 
 use acceptance::atomos_test::{atomos_test_told, release_tier};
 use acceptance::booted::tail;
@@ -57,21 +57,15 @@ use acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
 use common::variants::{booted_again, booted_by, prepared};
 
 fn main() -> ExitCode {
-    let arguments = Arguments::from_args();
     let booting = if release_tier() {
         Booting::Every
     } else {
         Booting::OfTheDay(days_since_the_epoch())
     };
-    let asked = |variant: &Variant| {
-        asked_by(
-            arguments.filter.as_deref(),
-            arguments.exact,
-            &booted_by(variant),
-        )
-    };
-    let trials = booted(booting, asked).into_iter().map(trial).collect();
-    libtest_mimic::run(&arguments, trials).exit_code()
+    atomos_test_harness::main(Threads::Asked, |arguments| {
+        let asked = |variant: &Variant| arguments.names(&booted_by(variant));
+        booted(booting, asked).into_iter().map(trial).collect()
+    })
 }
 
 /// The days since the epoch, by the machine's clock.

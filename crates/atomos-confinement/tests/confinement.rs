@@ -22,6 +22,7 @@ use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::time::Instant;
 
 use atomos_confinement::launch::{Ending, Helper, Program};
@@ -37,11 +38,11 @@ use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::budget::held::{self, Count};
 use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "probe";
@@ -179,7 +180,7 @@ const CHECKS: [(&str, Check); 22] = [
     ),
 ];
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
@@ -207,7 +208,7 @@ fn main() {
         })
         .with_ignored_flag(true),
     );
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

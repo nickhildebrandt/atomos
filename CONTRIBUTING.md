@@ -1899,6 +1899,7 @@ can test.
 | `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes and the house style sheet |
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
+| `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3683,6 +3684,12 @@ inherited from the workspace, each by the crate it is:
   value whose file its keeper reads and replaces.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
+  `atomos-test-harness` depends on `atomos-arguments`, which reads a test
+  program's words with libtest's grammar, on `atomos-output`, through which
+  it says the run in the one colour policy, and on `atomos-version`, whose
+  line it says to `--version`, and on nothing else of this project. It is
+  harness: a development dependency, or a dependency of the harness crates
+  `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -4233,7 +4240,9 @@ rule.
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
-   too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
+   too (decision 0104). `atomos-test-harness`, the runner of the targets of
+   `harness = false` (roadmap M3.224), is harness too: a development
+   dependency, or a dependency of those two. So is `atomos-cyclonedx`, the check of a bill of
    materials against CycloneDX's own schema (decision 0119), and so is
    `atomos-report-oracles`, the check of `atomos test`'s reports against
    their formats' own specifications (decision 0277 §6).

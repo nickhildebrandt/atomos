@@ -7,7 +7,9 @@
 //! reference read.
 //!
 //! A command is its path, `hidden` after it where people do not see it,
-//! `posix-order` where its options end at its first operand, then the exit
+//! `posix-order` where its options end at its first operand,
+//! `permutes-always` where they mix with its operands whatever
+//! `POSIXLY_CORRECT` says, then the exit
 //! statuses it gives. Beneath it, indented, its operands --
 //! `NAME`, `[NAME]`, `[NAME]...`, `NAME...` and the kind -- and its flags:
 //! `-s, --long=NAME`, `[=NAME]` for an argument in its word only, the kind,
@@ -41,8 +43,10 @@ fn write_command(text: &mut String, command: &Command, path: &mut Vec<&'static s
     if !command.shown {
         text.push_str("  hidden");
     }
-    if command.order == Order::RequireOrder {
-        text.push_str("  posix-order");
+    match command.order {
+        Order::RequireOrder => text.push_str("  posix-order"),
+        Order::PermuteAlways => text.push_str("  permutes-always"),
+        Order::Permute => {}
     }
     if !command.exits.is_empty() {
         let statuses: Vec<String> = command
@@ -158,6 +162,7 @@ fn kind(kind: Kind) -> String {
 #[cfg(test)]
 mod tests {
     use crate::grammar::{Argument, Arity, Command, Exit, Flag, Kind, Operand, Program};
+    use crate::scan::Order;
     use crate::surface::surface;
 
     static VERBOSE: Flag = Flag::long("verbose", "everything").short(b'v').global();
@@ -199,6 +204,7 @@ mod tests {
             Operand::new(Argument::new("MORE", Kind::Text), Arity::Some, ""),
         ],
         exits: &[&OK, &USAGE],
+        order: Order::PermuteAlways,
         ..Command::named("add", "Add an administrator")
     };
     static HIDDEN: Command = Command {
@@ -207,6 +213,7 @@ mod tests {
     };
     static ADMIN: Command = Command {
         commands: &[&ADD],
+        order: Order::RequireOrder,
         ..Command::named("admin", "The project's administrators")
     };
     static ROOT: Command = Command {
@@ -220,8 +227,8 @@ mod tests {
         exits: &[&OK, &USAGE],
     };
 
-    /// Verifies: REQ-ARG-12. Technique: syntax (every form a line can
-    /// take, once). Oracle: approved (CLI-095's surface, read in review).
+    /// Verifies: REQ-ARG-12, REQ-ARG-7. Technique: syntax (every form a
+    /// line can take, once; each order said). Oracle: approved (CLI-095's surface, read in review).
     #[test]
     fn every_form_of_a_command_an_operand_and_a_flag_is_one_line_of_the_surface() {
         assert_eq!(
@@ -233,9 +240,9 @@ atomos
 
 atomos __manual  hidden
 
-atomos admin
+atomos admin  posix-order
 
-atomos admin add  exits 0 2
+atomos admin add  permutes-always  exits 0 2
     [CONFIG] (path)
     NAME
     [KEY]...

@@ -69,6 +69,10 @@ atomos-version = { workspace = true }
 atomos-frametrace = { workspace = true }
 # How a helper ended, and the error number a call fails with.
 atomos-syscall-process = { workspace = true }
+# The tests the `harness = false` targets list and run, with libtest's
+# options read by the one reader of command lines and libtest's output,
+# on the main thread where they need it (decision 0104).
+atomos-test-harness = { workspace = true }
 # How long a test waits for a helper, and Debian's GNU tar, gzip, xz and
 # unzip, pinned and laid over the machine's in a namespace of the oracle
 # test's own (decision 0077; §5d rule 35); and whether the run compares
@@ -78,8 +82,6 @@ atomos-testkit = { workspace = true }
 # Archives and entries compressed as their programs compress them.
 bzip2 = { workspace = true }
 flate2 = { workspace = true }
-# The tests a `harness = false` target lists and runs (decision 0104).
-libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }

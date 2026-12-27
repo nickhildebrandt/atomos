@@ -36,6 +36,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_archive::zip::{Encryption, Kind as ZipKind, Method, Stored, System};
@@ -65,9 +66,9 @@ use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "probe";
@@ -105,7 +106,7 @@ const DEAF_ENTRIES: u64 = 40_000;
 /// The list's file, which a blessed run writes.
 const LIST_FILE: &str = "data/system-calls";
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     let named = std::env::current_exe().ok().and_then(|path| {
         path.file_name()
@@ -205,7 +206,7 @@ fn main() {
             a_reader_that_cannot_be_started_again_is_said,
         ),
     ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

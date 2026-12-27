@@ -22,6 +22,7 @@ use std::process::ExitCode;
 
 use atomos_config::expectations::{RESOLVER_NOT_UNPACKED, RESOLVER_UNIT};
 use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_test_harness::{Threads, Trial};
 
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
@@ -58,6 +59,9 @@ const RECORD: &str = "/var/lib/systemd/deb-systemd-helper-enabled";
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = std::path::PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -68,7 +72,18 @@ fn main() -> ExitCode {
             }
         };
     }
-    the_router_s_image_carries_one_unit_of_unbound_s_its_own()
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test(
+            "the_router_s_image_carries_one_unit_of_unbound_s_its_own",
+            || {
+                if the_router_s_image_carries_one_unit_of_unbound_s_its_own() == ExitCode::SUCCESS {
+                    Ok(())
+                } else {
+                    Err("a claim above failed".into())
+                }
+            },
+        )]
+    })
 }
 
 /// Build [`ROUTER`], and ask the image what it carries.
@@ -111,27 +126,23 @@ fn the_router_s_image_carries_one_unit_of_unbound_s_its_own() -> ExitCode {
                 "FAILED: the build of a router that serves a network: {}",
                 atomos_error::said(&error)
             );
-            println!("test result: FAILED. 0 passed; 1 failed;");
             return ExitCode::FAILURE;
         }
     };
 
-    let (mut passed, mut failed) = (1, 0);
+    let mut failed = 0;
     println!("ok: a router that serves a network builds");
     for (claim, holds) in what_the_router_s_image_carries(&assembled) {
         if holds {
             println!("ok: {claim}");
-            passed += 1;
         } else {
             println!("FAILED: {claim}");
             failed += 1;
         }
     }
     if failed == 0 {
-        println!("test result: ok. {passed} passed; 0 failed;");
         ExitCode::SUCCESS
     } else {
-        println!("test result: FAILED. {passed} passed; {failed} failed;");
         ExitCode::FAILURE
     }
 }

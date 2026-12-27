@@ -287,3 +287,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ecosystem | yes | yes | yes | yes |
 | atomos-font | yes | yes | yes | yes |
 | atomos-diagram | yes | yes | yes | no -- it reads no bytes: a drawing is made of the caller's typed model, held whole by the check's property tests, and the one parser beneath it, a font's metrics, is atomos-font's, fuzzed there (`read_font`) |
+| atomos-test-harness | yes | yes | yes | no -- it parses nothing of its own: a test program's words are read by atomos-arguments' reader, which `read_command_line` fuzzes, and the harness takes what it read |
