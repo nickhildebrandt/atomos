@@ -689,11 +689,7 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
         );
         assert!(!out.status.success(), "{case}: {said}");
         assert!(!said.contains("XYZZY"), "{case}: a secret said:\n{said}");
-        common::golden::held(
-            &golden.join(format!("{case}.txt")),
-            case,
-            &seconds_elided(&said),
-        );
+        atomos_testkit::golden::held(golden.join(format!("{case}.txt")), seconds_elided(&said));
     }
 }
 
