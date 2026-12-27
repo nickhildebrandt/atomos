@@ -1,0 +1,36 @@
+[package]
+name = "atomos-sysroot-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The check of atomos's sysroot before anything compiles: whether the sysroot `ATOMOS_SYSROOT` names is every component's pin, said in one line, and, asked, each component's release and pin, which the generator of the bindings reads; a program of the build host on `atomos-sysroot`, never shipped"
+
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the build host, in no image.
+[package.metadata.atomos]
+domain = "tools"
+host = "tool"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# An error made text, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What the program says, as every atomos tool says it (§6b).
+atomos-output = { workspace = true }
+# The sysroot held to its pins, and each component's release and pin: a
+# library alone, which a build script links too (C-DEPS-3).
+atomos-sysroot = { workspace = true }
+
+[dev-dependencies]
+# The program started, as every program a test starts is.
+atomos-testkit = { workspace = true }
+# A sysroot of its own, empty, for the refusal.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

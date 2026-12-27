@@ -33,13 +33,14 @@
 //!   [`link`], which holds the sysroot to the pin of every component, byte
 //!   for byte ([`laid::check`]). A sysroot missing, stale or changed ends
 //!   the build with one sentence naming [`SETUP`], the command that lays it.
-//!   This crate's program, `atomos-sysroot`, says the same of the sysroot
-//!   before anything compiles ([`verified`]): what `cargo xtask sysroot
-//!   check`, `cargo xtask setup --check` and the CI's driver run, at the cost
-//!   of compiling this crate alone. Asked [`ANSWER`], it also answers, where
-//!   the sysroot is its pins, each component's release and the SHA-256 of
-//!   its pin ([`identified`]), which a binding generated from a
-//!   component's headers names (`cargo xtask binding`).
+//!   The program `atomos-sysroot-check`, a crate of its own on this one,
+//!   says the same of the sysroot before anything compiles ([`verified`]):
+//!   what `cargo xtask sysroot check`, `cargo xtask setup --check` and the
+//!   CI's driver run, at the cost of compiling the two crates alone. Asked
+//!   [`ANSWER`], it also answers, where the sysroot is its pins, each
+//!   component's release and the SHA-256 of its pin ([`identified`]), which
+//!   a binding generated from a component's headers names (`cargo xtask
+//!   binding`).
 //! - **Laid:** `cargo xtask setup` -- and with it every run of the CI's
 //!   driver and every release build, before they compile -- lays a sysroot
 //!   that is not its pins: each component that is not is built by the
@@ -68,9 +69,30 @@
 //! carried over from the sysroot, and one that is not is laid from its own
 //! kept result, under its own key.
 //!
-//! This library is what a build script, the program `atomos-sysroot` beside
-//! it, the workspace's own tasks (`atomos-manual-build`) and the fuzz target
-//! of the pin's reader link (CONTRIBUTING.md §5d, rule 4).
+//! ## Linked by a build script
+//!
+//! A crate that links a library of the sysroot says so in its build
+//! script, whose whole `main` is [`link`]; where the sysroot is not named,
+//! as here, what it says to cargo is the one sentence that ends the build:
+//!
+//! ```
+//! let said = atomos_sysroot::link(&["zfs"], |_| None);
+//! assert_eq!(
+//!     said,
+//!     [format!(
+//!         "cargo::error=the sysroot cannot be linked against: {} is not set: \
+//!          `.cargo/config.toml` names the sysroot, and cargo gives a build script its \
+//!          OUT_DIR; `{}` lays it",
+//!         atomos_sysroot::VARIABLE,
+//!         atomos_sysroot::SETUP
+//!     )]
+//! );
+//! ```
+//!
+//! This crate is a library alone, no program's, so that a build script may
+//! link it (CONTRIBUTING.md §5d, rule 4, C-DEPS-3): what build scripts, the
+//! program `atomos-sysroot-check`, the workspace's own tasks
+//! (`atomos-manual-build`) and the fuzz target of the pin's reader link.
 
 #![forbid(unsafe_code)]
 
@@ -270,8 +292,8 @@ pub fn directives(
 }
 
 /// The sysroot [`VARIABLE`] names, read with `variable`, held to every
-/// component's pin: what the program `atomos-sysroot` says before anything
-/// compiles, and what [`link`] holds a build to.
+/// component's pin: what the program `atomos-sysroot-check` says before
+/// anything compiles, and what [`link`] holds a build to.
 ///
 /// # Errors
 ///
@@ -290,18 +312,19 @@ pub fn verified(
     Ok(sysroot)
 }
 
-/// The word the program `atomos-sysroot` is given to answer, beside its
-/// check, each component's release and pin ([`identified`]).
+/// The word the program `atomos-sysroot-check` is given to answer, beside
+/// its check, each component's release and pin ([`identified`]).
 pub const ANSWER: &str = "components";
 
-/// What the program `atomos-sysroot components` answers of the sysroot at
-/// `sysroot` once it is every one of `pins` ([`verified`]), a line each:
-/// `sysroot <path>`, then, in the pins' order, `component <name> <release>
-/// <SHA-256 of its pin>`, the digest of the pin's text -- its file's bytes,
-/// which [`Pin::text`] writes again byte for byte -- in lowercase
-/// hexadecimal: what a binding generated from a component's headers names
-/// as the headers it was generated from (atomos-ci's `binding`, decision
-/// 0261), so that a pin that moves moves the binding with it.
+/// What the program `atomos-sysroot-check components` answers of the
+/// sysroot at `sysroot` once it is every one of `pins` ([`verified`]), a
+/// line each: `sysroot <path>`, then, in the pins' order, `component <name>
+/// <release> <SHA-256 of its pin>`, the digest of the pin's text -- its
+/// file's bytes, which [`Pin::text`] writes again byte for byte -- in
+/// lowercase hexadecimal: what a binding generated from a component's
+/// headers names as the headers it was generated from (atomos-ci's
+/// `binding`, decision 0261), so that a pin that moves moves the binding
+/// with it.
 #[must_use]
 pub fn identified(sysroot: &Path, pins: &[Pin]) -> String {
     let mut lines = vec![format!("sysroot {}", sysroot.display())];

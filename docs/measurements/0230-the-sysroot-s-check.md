@@ -16,6 +16,13 @@ sysroot, **19 to 25 ms** (`atomos-sysroot`) and 26 to 34 ms
 sysroot is to be laid: a gate on a fresh machine saves about 34 s of
 64 cores before its first job.
 
+**Amended 2026-12-28** (train S's fold): the check measured here as the
+program of `atomos-sysroot` is a crate of its own since, `atomos-sysroot-check`,
+on `atomos-sysroot`, which became a library alone so that a build script may
+link it (CONTRIBUTING §5d rule 4, C-DEPS-3). Its build is the crate measured
+here and the program's one file beside it, on the same crates; it was not
+measured again.
+
 ---
 
 ## Input and hardware

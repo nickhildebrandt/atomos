@@ -177,7 +177,7 @@ enum SysrootTask {
     /// component's pin already: a component laid as its pin carried over,
     /// each other taken from the facility's store or built, held to the lock
     /// list and to its pin. Whether it is, without laying, the program
-    /// `atomos-sysroot` says (`cargo xtask sysroot check`).
+    /// `atomos-sysroot-check` says (`cargo xtask sysroot check`).
     Lay,
     /// Build every component anew against Debian's archive as it is now,
     /// lay it, and write the lock list and every pin from it.
