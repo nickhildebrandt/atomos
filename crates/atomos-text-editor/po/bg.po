@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Незапазеният документ е възстановен успешно."
 
 msgid "Save _As"
-msgstr "Запазване _като"
+msgstr "З_апазване като"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -331,7 +331,7 @@ msgstr "_Нов празен файл"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_New Window"
-msgstr "Нов _прозорец"
+msgstr "Нов п_розорец"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
@@ -339,7 +339,7 @@ msgid "New _Tab"
 msgstr "Но_в подпрозорец"
 
 msgid "_Discard Changes"
-msgstr "_Отхвърляне на промените"
+msgstr "От_хвърляне на промените"
 
 msgid "_Find/Replace"
 msgstr "_Търсене и замяна"

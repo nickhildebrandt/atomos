@@ -62,7 +62,7 @@ msgid "_Open"
 msgstr "_Deschide"
 
 msgid "Cu_t"
-msgstr "_Taie"
+msgstr "Ta_ie"
 
 msgid "_Copy"
 msgstr "_Copiază"
@@ -86,7 +86,7 @@ msgstr "Marchează cu _stea"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Unstar"
-msgstr "_Elimină steaua"
+msgstr "E_limină steaua"
 
 msgid "_Earlier Versions"
 msgstr ""

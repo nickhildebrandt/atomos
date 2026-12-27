@@ -62,7 +62,7 @@ msgid "Show _Hidden Files"
 msgstr "Afichar los _fichièrs amagats"
 
 msgid "_Open"
-msgstr "_Dobrir"
+msgstr "D_obrir"
 
 msgid "Cu_t"
 msgstr "_Talhar"
@@ -85,12 +85,12 @@ msgstr "Suprimir _definitivament"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr "Marcar coma _favorit"
+msgstr "Marcar coma fa_vorit"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Unstar"
-msgstr "D_esmarcar"
+msgstr "De_smarcar"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -108,7 +108,7 @@ msgid "Select _All"
 msgstr "Seleccionar _tot"
 
 msgid "Empty _Trash"
-msgstr "Voidar l'_escobilhièr"
+msgstr "_Voidar l'escobilhièr"
 
 msgid "Files"
 msgstr "Fichièrs"

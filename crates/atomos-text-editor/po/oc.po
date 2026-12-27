@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Lo ducument non enregistrat es estat restablit."
 
 msgid "Save _As"
-msgstr "Enregistrar _jos"
+msgstr "En_registrar jos"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -337,7 +337,7 @@ msgid "New _Tab"
 msgstr "Ongle_t novèl"
 
 msgid "_Discard Changes"
-msgstr "_Abandonar las modificacions"
+msgstr "A_bandonar las modificacions"
 
 msgid "_Find/Replace"
 msgstr "_Cercar/Remplaçar"

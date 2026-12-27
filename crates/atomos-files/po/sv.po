@@ -533,7 +533,7 @@ msgstr[1] "Tar bort %'d filer"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr "_Fler åtgärder"
+msgstr "F_ler åtgärder"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.

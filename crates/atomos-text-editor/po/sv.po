@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Ett osparat dokument har återställts."
 
 msgid "Save _As"
-msgstr "Spara s_om"
+msgstr "Sp_ara som"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -122,7 +122,7 @@ msgid "_Discard"
 msgstr "_Förkasta"
 
 msgid "_Save"
-msgstr "_Spara"
+msgstr "S_para"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
@@ -333,7 +333,7 @@ msgstr "_Nytt fönster"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr "Ny _flik"
+msgstr "N_y flik"
 
 msgid "_Discard Changes"
 msgstr "_Förkasta ändringar"

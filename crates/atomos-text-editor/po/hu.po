@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "A mentetlen dokumentum helyre lett állítva."
 
 msgid "Save _As"
-msgstr "Me_ntés másként"
+msgstr "Ment_és másként"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -122,7 +122,7 @@ msgid "_Discard"
 msgstr "_Elvetés"
 
 msgid "_Save"
-msgstr "M_entés"
+msgstr "_Mentés"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
@@ -542,7 +542,7 @@ msgid "%u of %u"
 msgstr "%u / %u"
 
 msgid "A_bout Text Editor"
-msgstr "A Szövegszerkesztő _névjegye"
+msgstr "A S_zövegszerkesztő névjegye"
 
 #. translators: %u is the number of years
 msgid "About %u year ago"

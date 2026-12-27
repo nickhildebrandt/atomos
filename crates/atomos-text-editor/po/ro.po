@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Documentul nesalvat a fost recuperat."
 
 msgid "Save _As"
-msgstr "S_alvează cu nume"
+msgstr "Sa_lvează cu nume"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -343,7 +343,7 @@ msgid "_Find/Replace"
 msgstr "_Caută/Înlocuiește"
 
 msgid "P_rint"
-msgstr "_Tipărește"
+msgstr "Tip_ărește"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).

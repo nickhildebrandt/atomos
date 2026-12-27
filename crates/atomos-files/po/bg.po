@@ -61,7 +61,7 @@ msgid "Show _Hidden Files"
 msgstr "По_казване на скритите файлове"
 
 msgid "_Open"
-msgstr "_Отваряне"
+msgstr "Отв_аряне"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Cu_t"

@@ -337,13 +337,13 @@ msgid "New _Tab"
 msgstr "Нови _језичак"
 
 msgid "_Discard Changes"
-msgstr "_Одбаци измене"
+msgstr "О_дбаци измене"
 
 msgid "_Find/Replace"
-msgstr "Нађи и за_мени"
+msgstr "На_ђи и замени"
 
 msgid "P_rint"
-msgstr "Штам_пај"
+msgstr "_Штампај"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"

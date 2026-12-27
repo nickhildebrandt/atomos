@@ -330,11 +330,11 @@ msgid "_New Empty File"
 msgstr "ไฟล์เปล่าใ_หม่"
 
 msgid "_New Window"
-msgstr "หน้าต่างใ_หม่"
+msgstr "หน้_าต่างใหม่"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr "เปิดแ_ท็บใหม่"
+msgstr "_เปิดแท็บใหม่"
 
 msgid "_Discard Changes"
 msgstr "_ทิ้งการเปลี่ยนแปลง"
@@ -343,7 +343,7 @@ msgid "_Find/Replace"
 msgstr "_หา/แทนที่"
 
 msgid "P_rint"
-msgstr "_พิมพ์"
+msgstr "พิ_มพ์"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"

@@ -342,7 +342,7 @@ msgid "_Find/Replace"
 msgstr "尋找與取代(_F)"
 
 msgid "P_rint"
-msgstr "列印(_P)"
+msgstr "_列印(P)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"

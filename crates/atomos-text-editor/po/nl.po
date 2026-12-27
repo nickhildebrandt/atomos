@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Niet-opgeslagen document is hersteld."
 
 msgid "Save _As"
-msgstr "Opslaan _als"
+msgstr "_Opslaan als"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -337,7 +337,7 @@ msgid "New _Tab"
 msgstr "Nieuw _tabblad"
 
 msgid "_Discard Changes"
-msgstr "Wijzigingen _verwerpen"
+msgstr "_Wijzigingen verwerpen"
 
 msgid "_Find/Replace"
 msgstr "Zoeken/_vervangen"
@@ -408,7 +408,7 @@ msgstr "Afsluiten"
 
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "_Preferences"
-msgstr "_Voorkeuren"
+msgstr "Voo_rkeuren"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Sneltoetsen"

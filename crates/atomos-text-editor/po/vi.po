@@ -340,7 +340,7 @@ msgid "_Discard Changes"
 msgstr "Hủ_y thay đổi"
 
 msgid "_Find/Replace"
-msgstr "Tì_m/Thay thế"
+msgstr "T_ìm/Thay thế"
 
 msgid "P_rint"
 msgstr "_In"

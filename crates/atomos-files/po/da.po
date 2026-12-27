@@ -80,7 +80,7 @@ msgid "_Restore From Trash"
 msgstr "_Gendan fra papirkurv"
 
 msgid "_Delete Permanently"
-msgstr "Sl_et permanent"
+msgstr "S_let permanent"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
@@ -88,7 +88,7 @@ msgstr "_Stjernemarkér"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Unstar"
-msgstr "_Fjern stjerne"
+msgstr "F_jern stjerne"
 
 msgid "_Earlier Versions"
 msgstr ""

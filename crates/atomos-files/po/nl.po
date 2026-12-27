@@ -84,7 +84,7 @@ msgstr "_Definitief verwijderen"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr "Aan _favorieten toevoegen"
+msgstr "_Aan favorieten toevoegen"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Unstar"
@@ -100,7 +100,7 @@ msgid "New _Folder"
 msgstr "Nieuwe _map"
 
 msgid "_Paste"
-msgstr "_Plakken"
+msgstr "P_lakken"
 
 msgid "Select _All"
 msgstr "_Alles selecteren"
@@ -541,7 +541,7 @@ msgstr[1] "%'d bestanden verwijderen"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr "M_eer acties"
+msgstr "_Meer acties"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.

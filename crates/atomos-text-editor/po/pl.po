@@ -329,14 +329,14 @@ msgid "_New Empty File"
 msgstr "_Nowy pusty plik"
 
 msgid "_New Window"
-msgstr "_Nowe okno"
+msgstr "No_we okno"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
 msgstr "Nowa _karta"
 
 msgid "_Discard Changes"
-msgstr "_Odrzuć zmiany"
+msgstr "Od_rzuć zmiany"
 
 msgid "_Find/Replace"
 msgstr "Z_najdź/zastąp"

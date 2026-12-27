@@ -74,7 +74,7 @@ msgid "Rena_me"
 msgstr "Přej_menovat"
 
 msgid "Mo_ve to Trash"
-msgstr "Pře_sunout do koše"
+msgstr "P_řesunout do koše"
 
 msgid "_Restore From Trash"
 msgstr "O_bnovit z koše"

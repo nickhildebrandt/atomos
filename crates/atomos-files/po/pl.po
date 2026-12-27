@@ -73,7 +73,7 @@ msgid "Rena_me"
 msgstr "Zmień _nazwę"
 
 msgid "Mo_ve to Trash"
-msgstr "Prz_enieś do kosza"
+msgstr "Pr_zenieś do kosza"
 
 msgid "_Restore From Trash"
 msgstr "_Przywróć z kosza"

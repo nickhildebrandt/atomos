@@ -336,13 +336,13 @@ msgid "New _Tab"
 msgstr "_Жаңа бет"
 
 msgid "_Discard Changes"
-msgstr "Өзгерістерден еле_меу"
+msgstr "_Өзгерістерден елемеу"
 
 msgid "_Find/Replace"
 msgstr "_Табу/алмастыру"
 
 msgid "P_rint"
-msgstr "Бас_паға шығару"
+msgstr "_Баспаға шығару"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).

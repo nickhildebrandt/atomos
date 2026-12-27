@@ -122,7 +122,7 @@ msgid "_Discard"
 msgstr "_Verwerfen"
 
 msgid "_Save"
-msgstr "_Speichern"
+msgstr "S_peichern"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
@@ -336,7 +336,7 @@ msgid "New _Tab"
 msgstr "Neuer _Reiter"
 
 msgid "_Discard Changes"
-msgstr "Än_derungen verwerfen"
+msgstr "_Änderungen verwerfen"
 
 msgid "_Find/Replace"
 msgstr "S_uchen/Ersetzen"

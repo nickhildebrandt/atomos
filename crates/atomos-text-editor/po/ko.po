@@ -342,7 +342,7 @@ msgid "_Find/Replace"
 msgstr "찾기/바꾸기(_F)"
 
 msgid "P_rint"
-msgstr "인쇄(_P)"
+msgstr "_인쇄(P)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"

@@ -107,7 +107,7 @@ msgid "Unsaved document has been restored."
 msgstr "استعيد المستند الغير محفوظ."
 
 msgid "Save _As"
-msgstr "احفظ _باسم"
+msgstr "_احفظ باسم"
 
 # Taken from GNOME's gnome-shell-extensions catalogue (main, 1a7951ac6c1f).
 msgid "Close"

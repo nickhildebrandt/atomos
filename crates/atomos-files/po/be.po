@@ -70,7 +70,7 @@ msgid "_Copy"
 msgstr "С_капіяваць"
 
 msgid "Rena_me"
-msgstr "Перайме_наваць"
+msgstr "П_ерайменаваць"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"
@@ -383,7 +383,7 @@ msgid "New Filename"
 msgstr "Новая назва файла"
 
 msgid "_Rename"
-msgstr "Перайме_наваць"
+msgstr "П_ерайменаваць"
 
 msgid "Folder is Empty"
 msgstr "Папка пустая"

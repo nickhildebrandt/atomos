@@ -62,10 +62,10 @@ msgid "Show _Hidden Files"
 msgstr "Erakutsi fitxategi _ezkutuak"
 
 msgid "_Open"
-msgstr "_Ireki"
+msgstr "I_reki"
 
 msgid "Cu_t"
-msgstr "_Ebaki"
+msgstr "Eb_aki"
 
 msgid "_Copy"
 msgstr "_Kopiatu"

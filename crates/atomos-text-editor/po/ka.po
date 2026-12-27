@@ -107,7 +107,7 @@ msgid "Unsaved document has been restored."
 msgstr "შეუნახავი დოკუმენტი აღდგენილია."
 
 msgid "Save _As"
-msgstr "_შენახვა, როგორც"
+msgstr "შე_ნახვა, როგორც"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"

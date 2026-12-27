@@ -71,7 +71,7 @@ msgid "Rena_me"
 msgstr "En_dre navn"
 
 msgid "Mo_ve to Trash"
-msgstr "_Flytt til papirkurven"
+msgstr "F_lytt til papirkurven"
 
 msgid "_Restore From Trash"
 msgstr "_Gjenopprett"

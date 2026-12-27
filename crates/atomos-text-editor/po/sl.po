@@ -329,11 +329,11 @@ msgid "_New Empty File"
 msgstr "_Nova prazna datoteka"
 
 msgid "_New Window"
-msgstr "_Novo okno"
+msgstr "No_vo okno"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr "Nov _zavihek"
+msgstr "N_ov zavihek"
 
 msgid "_Discard Changes"
 msgstr "_Zavrzi spremembe"
@@ -342,7 +342,7 @@ msgid "_Find/Replace"
 msgstr "_Najdi in zamenjaj"
 
 msgid "P_rint"
-msgstr "_Natisni"
+msgstr "N_atisni"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"

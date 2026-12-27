@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Nekonservita dokumento estis restaŭrata."
 
 msgid "Save _As"
-msgstr "Konservi _kiel"
+msgstr "Kons_ervi kiel"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -344,7 +344,7 @@ msgid "_Find/Replace"
 msgstr "_Serĉi/Anstataŭigi"
 
 msgid "P_rint"
-msgstr "_Presi"
+msgstr "P_resi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).

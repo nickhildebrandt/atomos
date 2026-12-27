@@ -68,7 +68,7 @@ msgid "_Copy"
 msgstr "_Kopyala"
 
 msgid "Rena_me"
-msgstr "Adını Dəyiş"
+msgstr "A_dını Dəyiş"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"
@@ -79,7 +79,7 @@ msgid "_Restore From Trash"
 msgstr "Zibil _Qutusundan Bərpa Et"
 
 msgid "_Delete Permanently"
-msgstr "Daimi sil"
+msgstr "Da_imi sil"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
@@ -88,7 +88,7 @@ msgstr "_Ulduzla"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Unstar"
-msgstr "Ulduzsuz _et"
+msgstr "U_lduzsuz et"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -97,7 +97,7 @@ msgid "Restore to Current _Folder"
 msgstr ""
 
 msgid "New _Folder"
-msgstr "Yeni Qovluq"
+msgstr "Ye_ni Qovluq"
 
 msgid "_Paste"
 msgstr "_Yapışdır"

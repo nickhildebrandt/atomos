@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Neuložený dokument bol obnovený."
 
 msgid "Save _As"
-msgstr "Uložiť _ako"
+msgstr "U_ložiť ako"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -329,7 +329,7 @@ msgid "_New Empty File"
 msgstr "_Nový prázdny súbor"
 
 msgid "_New Window"
-msgstr "_Nové okno"
+msgstr "Nov_é okno"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).

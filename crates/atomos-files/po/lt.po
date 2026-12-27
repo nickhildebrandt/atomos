@@ -103,7 +103,7 @@ msgid "_Paste"
 msgstr "Į_dėti"
 
 msgid "Select _All"
-msgstr "Pažymėti _viską"
+msgstr "Paž_ymėti viską"
 
 msgid "Empty _Trash"
 msgstr "Iš_valyti šiukšlinę"

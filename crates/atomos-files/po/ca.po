@@ -66,7 +66,7 @@ msgid "Cu_t"
 msgstr "_Retalla"
 
 msgid "_Copy"
-msgstr "_Copia"
+msgstr "Cop_ia"
 
 msgid "Rena_me"
 msgstr "_Canvia el nom"
@@ -100,7 +100,7 @@ msgid "New _Folder"
 msgstr "_Carpeta nova"
 
 msgid "_Paste"
-msgstr "_Enganxa"
+msgstr "E_nganxa"
 
 msgid "Select _All"
 msgstr "Selecciona-ho _tot"

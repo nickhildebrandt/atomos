@@ -340,7 +340,7 @@ msgid "_Discard Changes"
 msgstr "_Descartar alterações"
 
 msgid "_Find/Replace"
-msgstr "Procurar/substituir"
+msgstr "P_rocurar/substituir"
 
 msgid "P_rint"
 msgstr "_Imprimir"
@@ -860,7 +860,7 @@ msgstr "Procurar documento por nome"
 
 msgctxt "shortcut window"
 msgid "Find/Replace"
-msgstr "Procurar/substituir"
+msgstr "P_rocurar/substituir"
 
 msgctxt "shortcut window"
 msgid "Go to line"

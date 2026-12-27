@@ -72,7 +72,7 @@ msgid "_Copy"
 msgstr "_კოპირება"
 
 msgid "Rena_me"
-msgstr "გადარქმევა"
+msgstr "გ_ადარქმევა"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"

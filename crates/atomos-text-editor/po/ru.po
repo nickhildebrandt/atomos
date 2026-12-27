@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Несохраненный документ был восстановлен."
 
 msgid "Save _As"
-msgstr "Сохранить _как"
+msgstr "Сох_ранить как"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -337,13 +337,13 @@ msgid "New _Tab"
 msgstr "Новая _вкладка"
 
 msgid "_Discard Changes"
-msgstr "_Отменить изменения"
+msgstr "О_тменить изменения"
 
 msgid "_Find/Replace"
 msgstr "_Найти/Заменить"
 
 msgid "P_rint"
-msgstr "_Печать"
+msgstr "П_ечать"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).

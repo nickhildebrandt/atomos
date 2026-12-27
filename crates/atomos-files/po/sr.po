@@ -103,7 +103,7 @@ msgid "_Paste"
 msgstr "_Убаци"
 
 msgid "Select _All"
-msgstr "Изабери _све"
+msgstr "_Изабери све"
 
 msgid "Empty _Trash"
 msgstr "Испразни _смеће"

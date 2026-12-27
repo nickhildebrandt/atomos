@@ -329,14 +329,14 @@ msgid "_New Empty File"
 msgstr "_پروندهٔ خالی جدید"
 
 msgid "_New Window"
-msgstr "پنجرهٔ _جدید"
+msgstr "_پنجرهٔ جدید"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
 msgstr "_‌زبانهٔ جدید"
 
 msgid "_Discard Changes"
-msgstr "_دور انداختن تغییرات"
+msgstr "د_ور انداختن تغییرات"
 
 msgid "_Find/Replace"
 msgstr "_جست‌وجو و جایگزینی"

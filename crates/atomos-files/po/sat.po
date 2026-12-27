@@ -104,7 +104,7 @@ msgid "_Paste"
 msgstr "_ᱞᱟᱴᱷᱟ"
 
 msgid "Select _All"
-msgstr "_ᱡᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+msgstr "ᱡ_ᱷᱚᱛᱚ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 
 msgid "Empty _Trash"
 msgstr "ᱠᱷᱟᱹᱞᱤ _ᱡᱚᱵᱽᱨᱟ"

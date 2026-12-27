@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "En ulagret fil har blitt gjenopprettet."
 
 msgid "Save _As"
-msgstr "Lagre _som"
+msgstr "L_agre som"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -333,7 +333,7 @@ msgstr "_Nytt vindu"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr "Ny _fane"
+msgstr "N_y fane"
 
 msgid "_Discard Changes"
 msgstr "_Forkast endringer"

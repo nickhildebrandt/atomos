@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Gorde gabeko dokumentua leheneratu da."
 
 msgid "Save _As"
-msgstr "Gorde _honela"
+msgstr "G_orde honela"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -330,7 +330,7 @@ msgstr "Fitxategi _huts berria"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_New Window"
-msgstr "Leiho _berria"
+msgstr "L_eiho berria"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"

@@ -79,7 +79,7 @@ msgid "_Restore From Trash"
 msgstr "_Restaurar desde la papelera"
 
 msgid "_Delete Permanently"
-msgstr "_Eliminar permanentemente"
+msgstr "El_iminar permanentemente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
@@ -96,10 +96,10 @@ msgid "Restore to Current _Folder"
 msgstr ""
 
 msgid "New _Folder"
-msgstr "Carpeta nueva"
+msgstr "_Carpeta nueva"
 
 msgid "_Paste"
-msgstr "_Pegar"
+msgstr "Pe_gar"
 
 msgid "Select _All"
 msgstr "Seleccionar t_odo"
@@ -123,7 +123,7 @@ msgid "Forward"
 msgstr "Adelante"
 
 msgid "New Folder"
-msgstr "Carpeta nueva"
+msgstr "_Carpeta nueva"
 
 msgid "List View"
 msgstr "Vista de lista"

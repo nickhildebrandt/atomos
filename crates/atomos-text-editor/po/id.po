@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Dokumen yang belum disimpan telah dipulihkan."
 
 msgid "Save _As"
-msgstr "Simp_an Sebagai"
+msgstr "S_impan Sebagai"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
@@ -336,10 +336,10 @@ msgid "New _Tab"
 msgstr "_Tab Baru"
 
 msgid "_Discard Changes"
-msgstr "_Buang Perubahan"
+msgstr "B_uang Perubahan"
 
 msgid "_Find/Replace"
-msgstr "_Cari/Ganti"
+msgstr "Ca_ri/Ganti"
 
 msgid "P_rint"
 msgstr "_Cetak"

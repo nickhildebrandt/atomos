@@ -63,7 +63,7 @@ msgid "_Open"
 msgstr "_Aç"
 
 msgid "Cu_t"
-msgstr "_Kes"
+msgstr "Ke_s"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Copy"
@@ -515,7 +515,7 @@ msgstr[0] "%'d dosya siliniyor"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Actio_ns"
-msgstr "Daha Fazla _Eylem"
+msgstr "_Daha Fazla Eylem"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
