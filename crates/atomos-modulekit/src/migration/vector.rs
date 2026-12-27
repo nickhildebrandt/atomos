@@ -26,15 +26,21 @@ use crate::migration::names::{Generation, Name};
 
 /// How many of a version's numbers a component's generation keeps: its
 /// state format follows its major release, its minor, or its patch level.
+///
+/// A generation says which stored form a release reads; a floor within a
+/// generation (etcd's 3.5.32) is a comparison of whole versions and belongs
+/// to the row's [`crate::migration::rules::Compatibility`], so etcd is
+/// carried at [`Self::Minor`] and its floor held there -- no second
+/// granularity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Granularity {
     /// The first number: a Debian release (`13`), a PostgreSQL major.
     Major,
-    /// The first two: a Kubernetes minor (`1.37`), an OpenZFS release whose
-    /// feature set is named by it (`openzfs-2.4`).
+    /// The first two: a Kubernetes or an etcd minor (`1.37`, `3.6`), an
+    /// OpenZFS release whose feature set is named by it (`openzfs-2.4`).
     Minor,
-    /// The first three: an etcd patch level (`3.5.32`), which a floor
-    /// names.
+    /// The first three: a component whose stored form changes with its
+    /// patch level.
     Patch,
 }
 
