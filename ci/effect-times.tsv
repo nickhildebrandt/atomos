@@ -27,7 +27,6 @@ atomos-cli/qemu	a_router_refuses_what_its_threat_feed_lists_and_keeps_the_versio
 atomos-cli/qemu	a_session_s_processes_live_in_logind_s_scope	223.5
 atomos-cli/qemu	a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not	352.9
 atomos-cli/qemu	acceptance::alarms::the_notifier_is_the_name_s_owner_as_the_capture_says_it	0.0
-atomos-cli/qemu	acceptance::bluetooth::a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairing_policy	206.5
 atomos-cli/qemu	acceptance::booted::a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is	0.1
 atomos-cli/qemu	acceptance::booted::the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host	0.1
 atomos-cli/qemu	acceptance::desktop::a_change_of_a_setting_is_serialised_as_glib_serialises_it	0.1
