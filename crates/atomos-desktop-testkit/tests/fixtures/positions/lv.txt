@@ -1,0 +1,1693 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `lv`:
+# 1688 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d %B %Y
+360	%-e_ %b, %H.%M
+360	%-e_ %b, %H.%M.%S
+360,1024	%-e_ %b, %R
+360	%-e_ %b, %R.%S
+360	%A, %e. %B, %Y.
+360,1050	%H.%M
+360	%H.%M.%S
+360	%OB
+360	%OB %Y.
+360	%R
+360	%R:%S
+360	%a %-e_ %b, %H.%M
+360	%a %-e_ %b, %H.%M.%S
+360	%a %-e_ %b, %R
+360	%a %-e_ %b, %R.%S
+360,800	%a %H.%M
+360	%a %R
+360	%a %R.%S
+360	%d
+360,980	%d %%
+360,890	%d datne pārvietota uz miskasti
+360,890	%d datnei ir atņemta zvaigzne
+360,890	%d datnes pārvietotas uz miskasti
+360,890	%d datnēm ir atņemtas zvaigznes
+360,890	%d datņu pārvietotas uz miskasti
+360,800	%d dpi
+360,800	%d dpi (augsta izšķirtspēja)
+360,800	%d dpi (melraksts)
+360,800	%d dpi (noklusējuma)
+360	%d-biti
+360	%d-bits
+360	%d-bitu
+360,800	%d. %b, %H.%M
+360,800	%d. %b, %Y.
+360,980	%e %B %Y, %H:%M
+360,980	%e %B %Y, %R
+360,1050	%e. %b
+360,870	%i. aplis
+360	%s
+360	%s (%s) - Teksta redaktors
+360,800	%s (PID %u)
+360	%s (administrators)
+360	%s (jauns)
+360,1050	%s / %s
+360,870	%s diena
+360,870	%s dienas
+360,870	%s dienu
+360,870	%s minūte
+360,870	%s minūtes
+360,870	%s minūšu
+360,870	%s stunda
+360,870	%s stundas
+360,870	%s stundas atpakaļ
+360,870	%s stundas priekšā
+360,870	%s stundu
+360,870	%s stundu atpakaļ
+360,870	%s stundu priekšā
+360,890	%s tipa datņu apstrādei nav uzinstalēta neviena lietotne
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: snauž līdz %s
+360	%u no %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360,720	--command trūkst argumenta
+360	06
+360,870	1 h
+360,870	1 min
+360,870	1 minūte
+360,870	10 minūtes
+360,800	10s
+360,870	15 min
+360,870	15 minūtes
+360	16 biti
+360,870	2 min
+360,870	20 minūtes
+360,870	3 min
+360,870	30 min
+360,870	30 minūtes
+360	32 biti
+360,800	3s
+360,870	45 min
+360,800	4×6
+360,870	5 min
+360,870	5 minūtes
+360	64 biti
+360	8 biti
+360,720	<b>Neizdevās startēt</b> — %s
+360,720	<b>Tikai lasāms</b> — Komanda beidza darbu
+360,720	<b>Tikai lasāms</b> — Komanda beidza darbu ar kodu %i
+360	=
+360,980	AM / _PM
+360,960	ARHĪVS
+360	ASV galoni
+360	ASV kvarta
+360	ASV pintes
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800	Abas
+360	Administrators
+360	Aizstāt
+360	Aizstāt _visus
+360,800	Aizture milisekundēs starp lappusēm
+360,800	Aizture sekun_dēs
+360,960	Aizvietot _neko
+360,960	Aizvietot _visus
+360,960	Aizvietot datni “%s”?
+360,890	Aizvērt _citas cilnes
+360,720,780,800,870,890,960,980,1050	Aizvērt cilni
+360,720	Aizvērt cilni?
+360	Aizvērt dokumentu
+360,960	Aizvērt logu
+360,720	Aizvērt logu?
+360	Aizvērt meklēšanu
+360,800	Aizņemtā koplietotā
+360,800	Aizņemtā privātā
+360,890	Ak vai! Kaut kas nogāja greizi.
+360,800	Ak_tīvie procesi
+360	Akrs
+360	Aktivitātes
+360,800	Aktivizēt gludeno at_svaidzinājumu
+360,800	Aktivēt/deaktivēt gludeno atjaunināšanu
+360,800	Aldis Tutins
+360,800	Ap_turēt
+360	Apakšraksta skaitļa režīms [Alt]
+360	Apaļot
+360	Apgrieztais hiperboliskais kosinus nav definēts vērtībām mazākām par viens
+360	Apgrieztais hiperboliskais tangens nav definēts ārpus intervāla [-1, 1]
+360	Apgrieztais kosinus nav definēts ārpus intervāla [-1, 1]
+360	Apgrieztais sinus nav definēts ārpus intervāla [-1, 1]
+360,980	Apklusināt
+360,980	Aplūkot informāciju par šo sistēmu
+360	Apmēram pirms %u gada
+360	Apmēram pirms %u gadiem
+360	Apmēram pirms gada
+360	Aprēķina lineāro aktīvu amortizāciju vienā periodā. Lineārā metode sadala nolietojama izmaksas vienmērīgi aktīva lietderīgās lietošanas laikā. Lietderīgās lietošanas laiks ir periodu skaits, parasti gadi, pa kuru aktīvi tiek amortizēti.
+360	Aprēķina maksājumu periodu skaitu, kas ir nepieciešami parastas rentes darbības laikā, lai uzkrātu nākotnes vērtību ar periodisku procentu likmi.
+360	Aprēķina nepieciešamo salikto periodu skaitu, lai palielinātu pašreizējās vērtībās ieguldījumu līdz nākotnes vērtībai, ar fiksēto procentu saliktajā periodā.
+360	Aprēķina nolietojuma pabalstu aktīvam noteikta laika periodā, izmantojot paātrināto norakstīšanas metodi.
+360	Aprēķina nolietojuma pabalstu aktīvam noteikta laika periodā, izmantojot “gada dienu skaita” metodi. Šī amortizācijas metode paātrina vērtības samazinājuma koeficientu, lai vairāk nolietojuma izmaksas notiktu agrākos periodos, nekā vēlākos. Lietderīgās lietošanas laiks ir vairāki periodi, parasti gadi, pa kuru aktīvi tiek amortizēti.
+360	Aprēķina nākotnes vērtību ieguldījumam, pamatojoties uz vairāku vienādu maksājumu sēriju ar periodisku procentu likmi vairākos periodos termiņā.
+360	Aprēķina periodisku procentu, kas vajadzīgs, lai palielinātu ieguldījumus nākotnes vērtībai, vairāku salikto periodu laikā.
+360	Aprēķina tagadnes vērtību ieguldījumam, pamatojoties uz vairāku vienādu diskontēto maksājumu sēriju ar periodisku procentu likmi vairākos periodos termiņā.
+360	Aprēķina tālākpārdošanas produkta cenu, pamatojoties uz ražošanas izmaksām un vēlamo bruto peļņas normu.
+360	Aprēķināt rezultātu
+360,800,870	Apturēt
+360,800	Apturēts
+360,800	Apvienot puses
+360,800	Apvienot puses (apgriezti)
+360,890	Ar zvaigzni
+360,960	Arhivēt
+360,960	Arhīva veids nav atbalstīts.
+360,960	Arhīvs nav atrasts
+360,960	Arhīvu pārvaldnieks
+360,960	Artis Trops\nEdgars Jēkabsons\nPēteris Krišjānis\nRūdolfs Mazurs
+360	Astronomiskās mērvienības
+360,720,800,870,890,960	At_celt
+360,800	At_miņas kartes
+360,780	Atbalstītie audio formāti:
+360,800,890,980,1024	Atcelt
+360	Atcelt iepriekšējās komandas atsaukšanu
+360,890	Atcelts
+360	Atgriezties uz iepriekšējo sesiju, kad ir palaista teksta redaktora lietotne
+360,800	Atja_unošanas intervāls sekundēs
+360,1050	Atjaunināja pirms %d dienas.
+360,1050	Atjaunināja pirms %d dienām.
+360,1050	Atjaunināja pirms %d minūtes.
+360,1050	Atjaunināja pirms %d minūtēm.
+360,1050	Atjaunināja pirms %d mēneša.
+360,1050	Atjaunināja pirms %d nedēļas.
+360,1050	Atjaunināja pirms %d nedēļām.
+360,1050	Atjaunināja pirms %d stundas.
+360,1050	Atjaunināja pirms %d stundām.
+360	Atjaunot iepriekš atvērto cilni
+360	Atjaunot sesiju
+360,980	Atjaunot skaņu
+360	Atklāt _dokumenta iestatījumus
+360	Atklāt datņu iestatījumus
+360	Atkāpes platums
+360	Atkāpju stils
+360	Atkāpju veidošana
+360,870	Atkārtojas
+360,870	Atkārtot
+360,960	Atkārtoti izveidot mapes, kas saglabātas arhīvā
+360,720	Atla_sīt visu
+360	Atlases
+360,890	Atlasīt _visu
+360	Atlasīt aktīvo rindu
+360	Atlasīt visu
+360	Atmest izmaiņas un pārlā_dēt
+360,800	Atmiņa
+360,800	Atmiņa un maiņvieta
+360,800	Atmiņas kartes
+360,890,960	Atpakaļ
+360	Atrast dokumentu pēc nosaukuma
+360,980	Atrašanās vieta
+360	Atrisināt doto vienādojumu
+360,720	Atritināšana_s rindas
+360,780,890	Atsaukt
+360	Atsaukt iepriekšējo komandu
+360	Atsaukt un atcelt atsaukšanu
+360,780	Atskaņot
+360,780	Atskaņot / pauzēt / turpināt
+360,720	Atskaņot _skaņu
+360,800	Atskaņot fotoslēdža skaņu
+360	Atsoļa taustiņš
+360,960	Atspiest
+360,960	Atspiest arhīvu saturu arhīvu mapē un iziet no programmas
+360,960	Atspiest arhīvus norādītajā mērķa mapē un iziet no programmas
+360,960	Atspiest arhīvus, vaicājot pēc mērķa mapes, un iziet no programmas
+360,960	Atspiest datnes
+360,960	Atspiest datnes no arhīva
+360,960	Atspiešana nav veikta
+360,960	Atspiešana pabeigta sekmīgi
+360,960	Atspiež datnes no “%s”
+360	Atstarpju skaits atkāpē vai -1, lai izmantotu tab-width.
+360	Atstarpju skaits, kas reprezentē tabulāciju.
+360,870	Atstatīt
+360,720	Atstatīt izmēru
+360	Atstatīt mērogu
+360,960,1050	Atsvaidzināt
+360,800	Atsvaidzināt ierīču sarakstu
+360,800	Attēla _izšķirtspēja
+360,890	Attēliem, lielākiem par šo izmēru (megabaitos), netiks rādīti sīktēli. Nolūks ir izvairīties no sīktēlu veidošanas lieliem attēliem - tas var prasīt daudz laika un atmiņas.
+360,780	Attēlo mediju tipus uz audio iekodētāja priekšiestatījumu nosaukuma.
+360,780	Attēlo mediju tipus uz audio iekodētāja priekšiestatījumu nosaukuma. Ja nav iestatīa attēlojuma, tiks izmantots noklusējuma iekodēšanas iestatījumi.
+360,800	Attēlu skenējumu izšķirtspēja
+360,890	Atvēr_t jaunā cilnē
+360,960	Atvērt
+360,960	Atvērt arhīvu
+360,960	Atvērt arhīvu vai izveidot jaunu.
+360	Atvērt datņu pārvaldniekā
+360,800	Atvērt iestatījumus
+360,780,870	Atvērt izvēlni
+360	Atvērt jaunu dokumentu
+360,890	Atvērt jaunā _logā
+360,720	Atvērt konsolē
+360,890	Atvērt miskasti
+360,890	Atvērt personisko mapi
+360	Atvērt sniegtās datnes jaunā logā
+360,960	Atvērt v_ienuma vietu
+360,960	Atvērt, modificēt un izveidot saspiestas arhīva datnes
+360	Atvērtie dokumenti satur nesaglabātās izmaiņas. Šīs izmaiņas tiks neatgriezeniski zaudētas.
+360,800	Atvērtās datnes
+360	Atņemšana [-]
+360,870	Atšķirība
+360,780	Audio kanāls
+360,780	Audio;Lietotne;Ierakstīšana;
+360,800	Augsta
+360,980	Augsta veiktspēja un jaudas patēriņš
+360,1024	Augsts kontrasts
+360	Augšraksta skaitļa režīms [Ctrl]
+360	Augšējā josla
+360	Autentificēt
+360,1024	Autentifikācijas kļūda
+360,1050	Automātiska atrašanās vieta
+360,800	Automātiski
+360	Automātiski veidot atkāpes jaunās rindās, kopējot iepriekšējo rindu atkāpes.
+360	Automātiski veidot atkāpi
+360,980	Automātisks _datums un laiks
+360	Automātiskā saglabāšanas noildze
+360,800	B_eigt
+360,800	B_eigt procesu
+360	Baiti
+360,980	Barošana
+360,980	Barošana;Snaust;Snaušana;Gulēt;Gulēšana;Baterija;Strāva;Gaišums;Tumšāk;Tumšs;Monitors;DPMS;Dīkstāve;Enerģija;
+360,980	Baterija
+360,980	Baterijas līmenis
+360,800	Beigt %d atlasīto procesu?
+360,800	Beigt %d atlasītos procesus?
+360,800	Beigt %s?
+360	Biežums
+360,800	Bildes formāts
+360,800	Bildes režīms
+360,800	Bildēšanas laika aizkaves ilgums sekundēs
+360	Binārais logaritms
+360	Binārs
+360	Biti
+360,980	Bluetooth
+360,980	Bluetooth ir izslēgts
+360,980	Bluetooth nav atrasts
+360	Bpn
+360	Bruto peļņas norma
+360,800	Brīvs
+360,800	Brīvā koplietotā
+360	Bārs,bārs
+360,870	C
+360,800	CPU
+360,800	CPU krāsas
+360,800	CPU laiks
+360,800	CPU%d
+360	Ce
+360	Celsiji
+360	Centimetri
+360,870	Ceturtdienas
+360,720	Cilne %i
+360,720	Cilnes
+360	Ciparu krātuve
+360	Ciparu skaits, ko rāda pēc komata
+360,960	Cita datne ar šādu nosaukumu jau ir mapē “%s”.
+360	Cita programma ir mainījusi datni.
+360	Collas
+360,720	Ctrl-klikšķis, lai atvērtu:\n%s
+360,720	DIRNOSAUKUMS
+360,980	Da_tums un laiks
+360	Dalīšana [/]
+360	Dalīšana ar nulli nav definēta
+360,870	Darba dienas
+360,960	Datne
+360,960	Datne ar nosaukumu “%s” jau eksistē.  Vai vēlaties to pārrakstīt?
+360,800	Datne ar nosaukumu “%s” jau eksistē. Vai jūs vēlaties to aizstāt?
+360,960	Datne ar nosaukumu “%s” jau ir.\n\n%s
+360	Datne ir mainījusies uz diska
+360,960	Datne jau eksistē “%s”. Aizvietojot to, tiks pārrakstīts tās saturs.
+360	Datne: %s
+360,890	Datnes
+360,890	Datnes ar zvaigznīti
+360,800	Datnes formāts, ko izmantot attēlu datņu saglabāšanai
+360,800	Datnes nosaukums
+360,890	Datnes nosaukums ir pārāk garš
+360,890	Datnes, kuru nosaukumu sākumā ir “.”, ir paslēptas
+360,800	Datu punktu laika daudzums resursu grafikos
+360,980	Datums un laiks
+360,960	Datņu atspiešanas laikā gadījās kļūda.
+360,890	Datņu nosaukumi nevar saturēt “/”
+360,800	Datņu sistēmas
+360,960	Datņu skaits
+360	Daļveida daļa
+360,720	Dažas komandas vēl aizvien darbojas; šī loga aizvēršana tās apturēs un tas var radīt negaidītas sekas
+360,720	Dažas komandas vēl aizvien darbojas; šīs cilnes aizvēršana tās apturēs un tas var radīt negaidītas sekas
+360	Dažāda veida atstarpes, ko zīmēt redaktorā.
+360	Decimāls
+360	Definētie mainīgie
+360	Definētās funkcijas
+360	Dekādes
+360,980	Detektēts klēpis — jaudīgais režīms uz laiku nav pieejams. Pārvietojiet ierīci uz stabilu virsmu, lai to atjaunotu.
+360,1024	Diemžēl tas nenostrādāja. Lūdzu, mēģiniet vēlreiz.
+360,1050	Diena
+360	Dienas
+360,800	Direktorijs
+360	Direktorijs, ko pēdējo reizi izmantoja saglabāšanas dialoglodziņš.
+360,800	Direktorijs, kurā saglabāt datnes
+360,800	Direktorijs, kurā saglabāt datnes. Pēc noklusējuma datnes tiks glabātas dokumentu direktorijā.
+360,800	Diska kopējā lasīšana
+360,800	Diska kopējā rakstīšana
+360,800	Diska lasīšana
+360,800	Diska rakstīšana
+360,800	Disks
+360,800	Disku skata kolonnu secība
+360,800	Disku skata kārtošanas kolonna
+360,800	Disku skata kārtošanas secība
+360,980	Displeji
+360	Divnieku papildkods
+360,800	Dokumenta modifikācijas
+360	Dokumenta tips
+360	Dokumenti
+360	Dokuments ir atjaunots
+360,800	Dokumentu lasītājs ir tukšs
+360,800	Dokumentu pārvaldība
+360,800	Dokumentu skenētājs
+360	Dokumentā nesaglabātās izmaiņās tika atjaunotas.
+360,890	Dotā vieta, šķiet, nav mape.
+360,800	Drošības konteksts
+360,780,870,960	Dzēst
+360	Dzēst aktīvo rindu
+360,800	Dzēst atlasīto lapu
+360,960	Dzēst datnes vai mapes no arhīva
+360,780	Dzēst ierakstu
+360	Dzēst no kursora līdz rindkopas beigām
+360	Dzēst no kursora līdz rindkopas sākumam
+360	Dzēst no kursora līdz vārda beigām
+360	Dzēst no kursora līdz vārda sākumam
+360,890	Dzēš %'d datnes
+360,890	Dzēš %'d datni
+360,890	Dzēš %'d datņu
+360,960	Dzēš datnes no “%s”
+360,890	Dzēš “%s”
+360	Dzēšana
+360	Dzīve
+360	Dzīvsudraba colla,dzīvsudraba colla,inHg
+360	Džouls,J,džouls,džouli
+360	Eilera skaitlis
+360	Eksabaiti
+360	Eksbibaiti
+360	Eksbibiti
+360,780,800	Eksportēt
+360,780	Eksportēt ierakstu
+360	Enerģija
+360,980	Enerģijas taupīšanas režīmu ieslēdza “%s”
+360	Exabiti
+360,800	FD
+360,780	FLAC
+360	Faktoriāls [!]
+360	Finanšu
+360	Finanšu režīms atbalsta dažādus aprēķinus, piemēram, periodisko procentu likmi, pašreizējo un nākotnes vērtību, paātrināto un lineāro amortizāciju, un daudzas citas.
+360	Finanšu termiņš
+360,960	Fokusēties uz atrašanās vietu
+360,980	Fons
+360,980	Fons;Tapete;Ekrāns;Darbvirsma;Stils;Tumšs;Gaišs;Izskats;
+360,720	Fonts
+360	Formāts, kādā attēlot skaitļus
+360,800	Fotogrāfija no {date}
+360	Funkcija “%s” nav definēta
+360	Fārenheits
+360	Gada ciparu summas nolietojums
+360	Gadi
+360	Gadsimti
+360,960	Gadījās kļūda, dzēšot datnes no arhīva.
+360,890	Gadījās kļūda, kopējot datni %s.
+360,890	Gadījās kļūda, pārvietojot datni uz %s.
+360,960	Gadījās kļūda, testējot arhīvu.
+360,890	Gadījās kļūda, veidojot direktoriju %s.
+360,960	Gadījās kļūda.
+360	Gaidīt
+360,800	Gaidīšanas kanāls
+360	Gaismas gadi
+360	Gaišums
+360,800	Galerija
+360,720,800,870,890,960,980,1050	Galvenā izvēlne
+360,1050	Galvenā loga augstums.
+360,1050	Galvenā loga platums.
+360	Garums
+360,800	Gatavs skenēt
+360	Gcsn
+360	Gibibaiti
+360	Gibibiti
+360	Gigabaiti
+360	Gigabiti
+360	Gigahercs
+360	Gradiāni
+360	Grami
+360	Griesti
+360	Grādi
+360	Grīda
+360,800	Guļošs
+360	Heksadecimāls
+360	Hektopaskāls,hektopaskāls,hPa
+360	Hektāri
+360	Hercs
+360	Hiperboliskais kosinuss
+360	Hiperboliskais sinuss
+360	Hiperboliskais tangenss
+360,870	Hronometrs
+360,800	ID
+360,800	ID, kas apzīmē pēdējoreiz izmantoto kameru
+360,800	IPv4 tīkla savienojums
+360,800	IPv6 tīkla savienojums
+360,980	I_zvades skaļums
+360,980	Identifikators pēdējam iestatījumu panelim, ko atvērt
+360	Identitāte
+360,800	Ie_rakstīt audio
+360,980	Ie_vades skaļums
+360,960	Iegūst datņu sarakstu
+360	Iekšējā precizitāte
+360	Iekšējā precizitāte, ko izmanto ar MPFR bibliotēku
+360,960	Ielādē “%s”
+360,890	Ielādē…
+360,720	Ielīmēt
+360	Ielīmēt tekstu no starpliktuves
+360	Iepriekšējais mēnesis
+360,720	Iepriekšējā atbilsme
+360,720	Iepriekšējā cilne
+360,780	Ieraksta %d
+360,800	Ieraksta režīms
+360,780	Ierakstiet skaņu caur mikrofonu un to atskaņojiet
+360,780	Ieraksts
+360,800	Ieraksts no {date}
+360,780	Ierakstīšana
+360,1024	Ierakstīšanās logs
+360,800	Ierīce
+360,800	Ierīce, no kuras skenēt
+360,980	Ierīces
+360,800	Ieskenēt vairākas lapas
+360,800	Ieskenēt vienu lapu
+360,800	Ieslēgt audio ierakstīšanu
+360	Ieslēgt fragmentus
+360,980	Ieslēgt un izslēgt Bluetooth un savienot savas ierīces
+360,980	Ieslēgta enerģijas taupīšana, jo baterijā ir maz jaudas. Iepriekšējais režīms tiks atjaunots, kad baterija būs uzlādēta.
+360	Ieslēgts fragmentu reģistrēšanu redaktorā ar GtkSourceView.
+360,870	Iesnaudināt
+360,870	Iestatiet modinātāju, lai pamostos
+360,870	Iestatiet taimerus, lai pareizi pagatavotu ēdienu
+360,800,980	Iestatījumi
+360,980	Iestatījumi;Uzstādījumi;Konfigurācija;Preferences;Settings;
+360,800	Iestatījumos atļaut kameras izmantošanu
+360,870	Iestatīt taimeri
+360,720	Iestatīt termināļa darba direktoriju
+360,870	Iestatīts signāls %s no šī brīža
+360	Iet
+360,780	Iet 10s atpakaļ
+360,780	Iet 10s uz priekšu
+360,780	Iet atpakaļ
+360,870	Iet uz hronometra sadaļu
+360,870	Iet uz iepriekšējo sadaļu
+360,870	Iet uz nākamo sadaļu
+360,870	Iet uz pasaules sadaļu
+360,780	Iet uz priekšu
+360	Iet uz rindu
+360,870	Iet uz signālu sadaļu
+360,870	Iet uz taimera sadaļu
+360,980	Ievade
+360,980	Ievades avoti
+360,980	Ievades ierīce
+360	Ievietot emocijzīmi dokumentā
+360	Ievietot rakstzīmes kodu
+360,1050	Ik _dienu
+360,1050	Ik _stundu
+360,1050	Ik stundas prognoze
+360,1050	Ikdienas prognoze
+360	Ilgums
+360	Imagināra vienība
+360	Imaginārā daļa
+360,980	Informācija par aparatūru un programmatūras versijas
+360,980	Informācija par programmatūru
+360,800	Informācijas lauki
+360,800	Inode
+360,800	Intervāls, kurā skenēt vairākas lappuses
+360	Ir nesaglabāti dokumenti
+360,890	Iz_mest miskastē
+360	Izcelt aktīvo rindu
+360	Izcelt atbilstošās iekavas
+360	Izcelt atbilstošās iekavas.
+360,980	Izgaist
+360,890	Izgriez_t
+360	Izgriezt atlasīto tekstu starpliktuvē
+360,720,780,800,870,890,960,980,1050	Iziet
+360,960	Izlai_st
+360,980	Izlādējas
+360,960	Izmainīts
+360	Izmaksas
+360,780	Izmantojiet pogu <b>Ierakstīt</b>, lai veiktu skaņas ierakstīšanu
+360,960	Izmantojiet “all-files”, lai skatītu visas datnes arhīvā kā vienu sarakstu. Izmantojiet “as-folder”, lai pārvietotos pa arhīvu kā pa mapi.
+360,960	Izmantot paziņojumu sistēmu, lai ziņotu par darbību pabeigšanu
+360	Izmantot sistēmas fontu
+360,800	Izmantots
+360,890	Izmet %'d datnes
+360,890	Izmet %'d datni
+360,890	Izmet %'d datņu
+360,890	Izmet “%s”
+360,890	Izmēr_s
+360,890,960	Izmērs
+360,720	Izpildīt parametru šai opcijai terminālī.
+360	Izrakstīties…
+360	Izrēķina aizņēmuma periodiskās apmaksas apjomu, kur maksājumi tiek veikti katra maksājumu perioda beigās.
+360,980	Izskats
+360,1024	Izslēgt
+360,980	Izslēgts
+360	Izslēgt…
+360,1024	Izslēgšana izvēlne
+360,890	Iztukšo miskasti
+360,890	Iztukšot _miskasti
+360,890	Iztukšot miskasti?
+360,980	Izvade
+360,980	Izvades ierīce
+360,960	Izveido “%s”
+360,800	Izveidojiet digitālas kopijas jūsu fotogrāfijām un dokumentiem
+360,960	Izveidot _mapi
+360,960	Izveidot arhīvus un mainīt to saturu
+360,960	Izveidot jaunu arhīvu
+360,960	Izveidot mērķa mapi, neprasot apstiprinājumu
+360	Izvēlieties argumentu skaitu
+360,980	Izvēlieties skaļruni
+360,800	Izvēlieties “%s” krāsu
+360,800	Izvēlēties kameru
+360,960	Izvēlēties visu
+360,870	Izņ_emt signālu
+360	Izņemt
+360,980	Izņemt fonu
+360,800	Izšķirtspēja punktos/collā, skenējot attēlus.
+360,800	Izšķirtspēja punktos/collā, skenējot tekstu.
+360	J,megadžouli,megadžouls
+360,800	JPEG (saspiests)
+360,800	Ja PATIESS, sistēmas pārraugs darbojas “Solaris režīmā”, kur uzdevuma CPU slodze tiek dalīta ar kopējo CPU skaitu. Pretējā gadījumā darbojas “Irix režīmā”.
+360	Ja ieslēgts, aktīvā rinda tiks izcelta.
+360	Ja ieslēgts, redaktora sānā tiks parādīta datnes pārskata karte.
+360	Ja ieslēgts, teksta redaktora lietotne mēģinās atklāt datņu iestatījumus no modelines, editorconfig vai valodas noklusējumiem.
+360,890	Ja iestatīts uz “true” (patiess), datnes jaunos logos tiks kārtotas pretējā secībā, t.i. tā vietā lai datnes tiktu kārtotas no “a” līdz “z”, tās tiks kārtotas no “z” un “a”.
+360,800	Ja nesaglabāsiet, izmaiņas neatgriezeniski pazudīs.
+360,800	Ja patiess, sistēmas pārraugs rādīs CPU diagrammu kā grēdota laukuma diagrammu, nevis kā līniju diagrammu.
+360,800	Ja patiess, sistēmas pārraugs rādīs CPU, atmiņas, tīkla un diska diagrammas kā gludus grafus, citādi kā līniju diagrammas.
+360	Jardi
+360,960	Jau_nais datnes nosaukums:
+360,960	Jau_nais mapes nosaukums:
+360,960	Jau_ns arhīvs
+360,720	Jau_ns logs
+360,980	Jaudas režīms
+360,980	Jaudīgais režīms ir uz laiku izslēgts pārāk augstas temperatūras dēļ
+360,980	Jaudīgais režīms uz brīdi ir izslēgts
+360,980	Jaudīgo režīmu ieslēdza “%s”
+360,800	Jaukums
+360,890	Jauna _cilne
+360,890	Jauna _mape
+360,720	Jauna cilne
+360,890	Jauna mape
+360,890	Jaunais datnes nosaukums
+360,960	Jaunais nosaukums ir tukšs. Lūdzu, ierakstiet nosaukumu.
+360,960	Jaunais nosaukums sakrīt ar veco. Lūdzu, ierakstiet citu nosaukumu.
+360,890	Jauns _logs
+360,960	Jauns arhīvs
+360	Jauns dokuments
+360,720,890	Jauns logs
+360,870	Jauns signāls
+360,870	Jauns taimeris
+360	Jobibaiti
+360	Jobibiti
+360	Jotabaiti
+360	Jottabiti
+360,960	Jums jānorāda arhīva nosaukums.
+360,960	Jums nav atļaujas izveidot arhīvu šajā mapē
+360,960	Jums nav nepieciešamo atļauju.
+360,890	Jums nav nepieciešamās atļaujas, lai pārdēvētu “%s”.
+360	Jūdzes
+360	Jūras asis
+360	Jūras jūdzes
+360,720	Jūs ielīmējāt komandu, kas tiek darbināta caur administratoru
+360,890	Jūs nevarat kopēt mapi pašā mapē.
+360,960	Jūs nevarat pievienot arhīvu sev pašam.
+360,890	Jūs nevarat pārvietot mapi pašā mapē.
+360,980	Jūsu konts
+360,720	KOMANDA
+360	Kabeļtauva
+360	Kad teksta redaktors ir palaists, tas atjaunos iepriekšējo sesiju.
+360,890	Kad tiek skatīta mape, tiek lietots šis skatītājs. Iespējamās vērtības ir “list-view” un “icon-view”.
+360,800	Kadrēt atlasīto lapu
+360	Kalkulators
+360	Kalkulators ir lietotne, kas risina matemātikas vienādojumus. Lai arī sākumā tas izskatās pēc vienkārša kalkulatora ar dažām aritmētikas operācijām, jūs varat ieslēgt paplašināto, finanšu vai programmēšanas režīmu, lai atrastu papildu iespējas.
+360,800	Kamera
+360,800	Kamera nav atrasta
+360	Kapitāls
+360,800	Karogi
+360,980	Karte;Mikrofons;Skaļums;Klusināt;Balanss;Bluetooth;Austiņas;Audio;Izvade;Ievade;
+360,870	Katru dienu
+360	Kelvini
+360,800	Kešs %s
+360	Kibibaiti
+360	Kibibiti
+360	Kilobaiti
+360	Kilobiti
+360	Kilodžouli
+360	Kilodžouls,J,kilodžouls,kilodžouli
+360	Kilograms
+360	Kilohercs
+360	Kilometrs
+360	Kilometrs,kilometri,km,kms
+360	Kilopaskāls,kilopaskāls,kPa
+360	Kol
+360,720	Komanda vēl aizvien darbojas; šī loga aizvēršana to apturēs un tas var radīt negaidītas sekas
+360,720	Komanda vēl aizvien darbojas; šīs cilnes aizvēršana to apturēs un tas var radīt negaidītas sekas
+360,800	Komandrinda
+360	Kompleksi saistīts
+360	Komplekss arguments
+360,980	Kon_figurācija
+360,1050	Konfigurēt pilsētas, kurām rādīt laikapstākļus
+360,870	Konfigurētie pasaules pulksteņi
+360,720	Konsole
+360	Konvertēšana
+360,800	Koplietotā atmiņa
+360,800	Kopā
+360,800	Kopā lasīts
+360,800	Kopā nosūtīts
+360,800	Kopā rakstīts
+360,800	Kopā saņemts
+360,890	Kopē %'d datnes uz “%s”
+360,890	Kopē %'d datni uz “%s”
+360,890	Kopē “%s” uz “%s”
+360,720,890	Kopēt
+360,890	Kopēt %zu
+360	Kopēt atlasīto tekstu starpliktuvē
+360	Kopēt un ielīmēt
+360	Kopēt visu uz starpliktuvi
+360,800	Kopēts starpliktuvē
+360,960	Kopīgs
+360	Kosinuss
+360	Kubikmetri
+360	Kurā pozīcijā būtu jāattēlo mala, izteikts rakstzīmēs.
+360	Kvadrātcentimetri
+360	Kvadrātmetri
+360	Kvadrātmilimetri
+360,800	Kvalitāte
+360,800	Kvalitātes vērtība, ko izmantot JPEG saspiešanai
+360,800	Kvalitātes vērtība, ko izmantot JPEG saspiešanai.
+360,960	Kā kārtot datnes
+360,960	Kādi kritēriji jāizmanto, lai sakārtotu datnes. Iespējamās vērtības: name, size, type, time, path.
+360	Kāpinātājs [^ vai **]
+360,890	Kārtot
+360,960	Kārtošanas veids
+360,890	Kļūda dzēšot.
+360,890	Kļūda kopējot.
+360,890	Kļūda pārvietojot.
+360	Kļūda — periodu skaitam jābūt pozitīvam
+360,890	Kļūda, izmetot datnes miskastē.
+360,800	Kļūda, sazinoties ar skeneri
+360,890	Kļūda, veidojot direktoriju “%s”.
+360,800	La_pas izmērs
+360	Labās malas pozīcija
+360,1050	Lai sāktu, izvēlieties atrašanās vietu.
+360,980	Laika _formāts
+360,800	Laika atskaite
+360,800	Laika atskaites taimeris
+360,980	Laika j_osla
+360,980	Laika joslas un pulksteņa iestatījumi
+360,1050	Laika ziņas;Prognoze;
+360,1050	Laikapstākļi
+360,870	Laiks
+360,870	Laiks beidzies!
+360,800	Laiks milisekundēs starp atjauninājumiem grafā
+360,800	Laiks milisekundēs starp atjauninājumiem ierīču sarakstā
+360,800	Laiks milisekundēs starp procesu skata atjauninājumiem
+360	Laiks sekundēs, ko gaidīt starp melnrakstu automātisku saglabāšanu.
+360,1050	Laipni lūdzam “Laikapstākļu” lietotnē!
+360	Lam
+360	Lappuse %N no %Q
+360,800	Lasa
+360	Laukums
+360,800	Launchpad Contributions:\n  Jānis Marks Gailis https://launchpad.net/~jeanmarc-gailis\n  Pēteris Krišjānis https://launchpad.net/~pecisk-gmail\n  Rihards Pfeifle https://launchpad.net/~spr1nt3r\n  Rūdolfs Mazurs https://launchpad.net/~rudolfs-mazurs
+360,800	Le_gāls
+360	Leņķis
+360,1024	Liels teksts
+360,800	Lietojums
+360,720	Lietot _sistēmas noklusējuma
+360,720	Lietotne
+360,980	Lietotāji
+360,800	Lietotājs
+360,980	Lietotājs;Vārds;Pirkstu nospiedums;Avatars;Logo;Seja;Parole;Vecāku ierobežojumi;Lietošana;Bērns;Sīkais;
+360,1024	Lietotājvārds
+360	Likme
+360	Lineārā amortizācija
+360	Litri
+360	Logaritms
+360	Logaritms no nulles nav definēts
+360	Logi
+360,870,1050	Logs maksimizēts
+360,980	Līdzsvars
+360,960	Lūdzu, lietojiet citu nosaukumu.
+360,800	Lūdzu, pārbaudiet, vai skeneris ir pievienots un ieslēgts
+360,960	MAPE
+360,780	MP3
+360	Mac OS Classic (CR)
+360,980	Mainiet savu fona attēlu vai saskarnes krāsas
+360,980	Mainiet tastatūras īsinājumtaustiņus un izvēlieties savus rakstīšanas iestatījumus, tastatūras izkārtojumus un ievades avotus
+360	Mainīgā nosaukums
+360	Mainīt secību pirms iepriekšējās cilnes
+360	Mainīt secību pēc nākamās cilnes
+360,980	Mainīt skaļumu, ievades, izvades un paziņojumu skaņas
+360	Mainīt vārda garumu
+360,890	Mainīts
+360,800	Maiņvieta
+360,890	Maksimālais attēla izmērs sīktēlu taisīšanai
+360	Maksājumu periods
+360,960	Mape
+360,960	Mape ar nosaukumu “%s” jau ir.\n\n%s
+360,890	Mape ir tukša
+360,960	Mapes
+360,890	Mapes nosaukums ir pārāk garš
+360,890	Mapes nosaukums nevar saturēt “/”
+360,890	Mapes, kuru nosaukumu sākumā ir “.”, ir paslēptas
+360	Masa
+360,1050	Maza lietotne, kas palīdz uzraudzīt pašreizējos laikapstākļus jūsu pilsētā vai jebkurā citā pasaules vietā.
+360	Mebibaiti
+360	Mebibiti
+360	Megabaiti
+360	Megabiti
+360	Megadžouli
+360	Megahercs
+360,800	Meklē skenerus…
+360,720,800,890,960,980	Meklēt
+360	Meklēt dokumentus
+360	Meklēt dokumentā
+360,1050	Meklēt pilsētu
+360,1050	Meklēt pilsētu vai valsti
+360,800	Meklēt procesus un lietotājus
+360,720	Meklēt tekstu
+360,720	Meklēt terminālī
+360	Meklēt un aizstāt
+360	Meklēt un aizstāt dokumentā
+360,980	Meklēt virkni
+360	Meklēt/aizstāt
+360,980	Meklēšanas iestatījumi
+360	Meklēšanas opcijas
+360,890	Meklē…
+360	Melnraksta izmaiņas ir atjaunotas
+360	Melnraksts
+360	Melnraksts: %s
+360	Metri
+360	Metriskās glāzes
+360	Mezgli
+360,1050	Migla
+360	Mikrofons
+360	Mikrolitri
+360	Mikrometri
+360	Mikrosekundes
+360	Mililitri
+360	Milimetri
+360	Milisekundes
+360,800	Minimālais izmērs
+360	Minūtes
+360,890	Miskaste
+360,890	Miskaste ir tukša
+360	Modulārā dalīšana
+360,780	Mono
+360,890,960	Mājas
+360	Mārciņa uz kvadrātcollu,mārciņa uz kvadrātcollu,psi
+360	Mārciņas
+360	Mēneši
+360,870	Mērīt pagājušo laiku ar precīzu hronometru
+360,890	Mērķa mape atrodas sākotnējajā mapē.
+360,960	Mērķa mape “%s” neeksistē.\n\nVai vēlaties to izveidot?
+360	Mēģiniet ar citu meklējamo vārdu
+360,1050	Nakts
+360	Nanometri
+360	Nanosekundes
+360	Naturālais logaritms
+360,800	Nav
+360	Nav atkārtošanas vēstures
+360,800	Nav atrasts neviens skeneris
+360,890	Nav atrastu rezultātu
+360,960	Nav atvērtu arhīvu
+360	Nav darbību, ko atsaukt
+360,890	Nav datņu ar zvaigznīti
+360,720	Nav iestatīts fonts
+360,980	Nav ievades ierīču
+360,980	Nav izvades ierīces
+360,890	Nav nepieciešamo atļauju piekļūšanai pieprasītajai atrašanās vietai.
+360,890	Nav neseno datņu
+360	Nav neseno dokumentu
+360,980	Nav pieejams
+360	Nav rezultātu
+360	Nav saprātīgas vērtības, ko saglabāt
+360,1024	Nav sarakstā?
+360,960	Ne_pārrakstīt jaunākas datnes
+360,890	Neapstrādātās kļūdas paziņojums: %s
+360,890	Neatgriezeniski dzēst %'d atlasīto vienumu?
+360,890	Neatgriezeniski dzēst %'d atlasītos vienumus?
+360,890	Neatgriezeniski dzēstos vienumus nevar atjaunot
+360,980	Neatskaņo skaņu
+360	Nedefinēta kļūda
+360	Nedēļa %V
+360	Nedēļas
+360,870	Nedēļas nogales
+360,890	Neizdevās atrast pieprasīto datni. Lūdzu, pārbaudiet doto virkni un mēģiniet vēlreiz.
+360,890	Neizdevās atrast “%s”. Lūdzu, pārbaudiet doto virkni un mēģiniet vēlreiz.
+360,890	Neizdevās attēlot “%s”
+360,800	Neizdevās ierakstīt video
+360,890	Neizdevās noteikt sākotnējo “%s” atrašanās vietu\u{20}
+360	Neizdevās palaist “%s”
+360,890	Neizdevās piekļūt “%s”
+360,890	Neizdevās pārdēvēt vienumu.
+360,800	Neizdevās saglabāt datni
+360	Neizdevās saglabāt dokumentu
+360,800	Neizdevās savienoties ar skeneri
+360,800	Neizdevās saņemt kameras straumi
+360,800	Neizdevās skenēt
+360,800	Neizdevās sākt skenēšanu
+360,800	Neizdevās uzņemt bildi
+360,960	Neizvēlēties neko
+360,980	Nelādējas
+360	Nepieciešama autentifikācija
+360,800	Nepāra lappuses pagriezt kājām gaisā
+360,960	Nepārrakstīt jaunākas datnes
+360,800	Nepārtraucams
+360,980	Nepārvaldīts
+360	Nesa_glabāt
+360	Nesa_glabāt visu
+360	Nesaglabāt izmaiņas dokumentā “%s”?
+360	Nesaglabātais dokuments tika atjaunots.
+360	Nesaglabātās izmaiņas tiks neatgriezeniski zaudētas.
+360,960	Nesaspiestais izmērs
+360	Nesenie dokumenti
+360,890	Nesenās
+360,890	Nesenās datnes
+360,890	Nespēj apstrādāt šādu atrašanās vietas veidu.
+360	Netraucēt
+360,800	Nevar iekodēt lapu %i
+360,890	Nevar ielīmēt miskastē
+360,890	Nevar ielīmēt nesenajos
+360,890	Nevar ielīmēt pie zvaigznītēm
+360,720	Nevar vienlaicīgi izmantot --command un pozīcijas parametrus
+360	Nevarēja atvērt datni
+360,960	Nevarēja atvērt “%s”
+360,960	Nevarēja izveidot arhīvu
+360,960	Nevarēja izveidot mērķa mapi — %s.
+360,960	Nevarēja pievienot datnes arhīvam
+360,890	Nevarēja pārdēvēt “%s”, jo to šobrīd izmanto kāds process. Ja to ir atvērusi kāda cita lietotne, pirms pārdēvēšanas aizveriet to.
+360,960	Nevarēja pārsaukt datni
+360,960	Nevarēja pārsaukt mapi
+360,960	Nevarēja saglabāt arhīvu “%s”
+360,960	Nevarēja veikt darbību
+360,980	Nezināms
+360	Nezināms mainīgais “%s”
+360	Nezināms pārveidojums
+360,980	Nezināms statuss
+360	Nodzēst vērtību [Escape]
+360,800	Noklusējuma atmiņas grafika krāsa
+360,800	Noklusējuma diska lasīšanas grafika krāsa
+360,800	Noklusējuma diska rakstīšanas grafika krāsa
+360,800	Noklusējuma ienākošās tīkla plūsmas grafika krāsa
+360,800	Noklusējuma izejošās tīkla plūsmas grafika krāsa
+360,800	Noklusējuma maiņvietas grafika krāsa
+360,960	Noklusējuma mape, kuru lietot kopā ar “--add” un “--extract” komandām
+360,890	Noklusējuma secība kārtošanai
+360,890	Noklusējuma skatītājs mapēm
+360,800	Normāla
+360	Norāda, vai attēlotajā rezultātā būtu jārāda beigu nulles pēc komata.
+360,800	Nosaka bildes formātu kā png vai jpeg
+360,800	Nosaka vai rādīt kompozīcijas vadlīnijas, kad izmanto kameru
+360,800	Nosaka, kurus procesus parādīt.
+360,800	Nosaka, vai bildējot tiks atskaņota fotoslēdža skaņa
+360,960	Nosaukuma kolonnas noklusējuma platums datņu sarakstā.
+360,960	Nosaukuma kolonnas platums
+360,800,870,890,960	Nosaukums
+360,890	Nosaukums “%s” ir pārāk garš. Lūdzu, lietojiet citu nosaukumu.
+360,890	Nosaukums “%s” jau ir izmantots šajā mapē. Lūdzu, lietojiet citu nosaukumu.
+360,960	Nosaukums “%s” nav derīgs, jo satur kādu no šīm rakstzīmēm — %s. Lūdzu, ierakstiet citu nosaukumu.
+360,890	Nosaukums “%s” nav derīgs. Lūdzu, lietojiet citu nosaukumu.
+360,800	Nosūta
+360,980	Noteikt, kā savienoties ar Wi-Fi tīkliem
+360,980	Noteikt, kā savienoties ar internetu
+360	Nulle celta nulles pakāpē nav definēta
+360	Nulles pakāpe nav definēta negatīviem kāpinātājiem
+360	Nultā sakne no skaitļa nav definēta
+360	Nākamais mēnesis
+360,720	Nākamā atbilsme
+360,720	Nākamā cilne
+360,870	O
+360,800	Objekts
+360	Oktāls
+360,890	Operētājsistēma
+360,780	Opus
+360	Ot
+360,870	Otrdienas
+360,870	P
+360,800	PDF (vairāku lapu dokuments)
+360,800	PNG (bez zudumiem)
+360,980	P_ar
+360,890	P_ar Datnēm
+360,800	P_ar Dokumentu skenētāju
+360,980	P_ar Iestatījumiem
+360,720	P_ar Konsoli
+360,800	P_ar _Kameru
+360,800	P_ar sistēmas pārraugu
+360,1050	P_ar “Laikapstākļi“
+360	Pa
+360,800	Pag_riezt kadrējumu
+360,800	Pagriezt
+360,800	Pagriezt pa kreisi (pretēji pulksteņa rādītāja virzienam)
+360,800	Pagriezt pa labi (pulksteņa rādītāja virzienā)
+360,780	Pagājušajā gadā
+360,780	Pagājušajā mēnesī
+360,780	Pagājušajā nedēļā
+360	Palaist jaunu teksta redaktora instanci (ietver --ignore-session)
+360,800	Palaists
+360	Palaižot neatjaunot sesiju
+360,800	Palaižot rādīt procesa atkarību koka kolonnu
+360	Palielināt skaitli pie kursora
+360,720	Palielināt tekstu
+360	Pamata
+360	Panelis
+360,980	Panelis, ko attēlot
+360,870	Paneļa stāvoklis
+360	Papildu funkcijas
+360,960	Paplašinājums
+360,800	Papīra garums mm desmitdaļās
+360,800	Papīra garums mm desmitdaļās (vai 0 automātiskai papīra biezuma noteikšanai).
+360,800	Papīra platums mm desmitdaļās
+360,800	Papīra platums mm desmitdaļās (vai 0 automātiskai papīra biezuma noteikšanai).
+360,980	Par
+360,870	Par pulksteņiem
+360	Parametrs nullei nav definēts
+360,1024	Parole
+360	Parseki
+360,800	Parādīt brīdinājumu pirms beigt vai _piespiedu kārtā apturēt procesus
+360,800	Parādīt brīdinājumu, pirms nogalināt procesus
+360,720,780,800,870,1050	Parādīt informāciju par versiju un iziet
+360,870	Pasaules pulksteņi
+360,1050	Pasaules skats
+360	Paskāls,paskāls,Pa
+360,800	Pastāvīgā atmiņa
+360,780,870	Pauzēt
+360,780	Pauzēt ierakstīšanu
+360,870	Pauzēt visus
+360,890	Pavisam izdzēst “%s”?
+360	Paātrinātā amortizācija
+360,870	Pašreizējais pulksteņa panelis.
+360,870	Pašreizējā laika josla
+360	Pašreizējā vērtība
+360	Pebibaiti
+360	Pebibiti
+360	Periodiskie maksājumi
+360	Periodiskā procentu likme
+360	Periods
+360	Periodu skaits
+360	Petabaiti
+360	Petabiti
+360	Peļņa
+360,890	Piedodiet, neizdevās pārdēvēt “%s” par “%s”: %s
+360,780	Pieejamie kanāli
+360,800	Pieejams
+360,1024	Pieejamība
+360,870	Piektdienas
+360,890	Piekļūt un organizēt datnes
+360	Pielietot iestatījumus, izmantojot modelines, editorconfig vai saprātīgus noklusējumus
+360	Pielāgotais fonts, ko izmantot redaktorā.
+360,720	Pielāgots _fonts
+360	Pielāgots fonts
+360	Pieskaitīšana [+]
+360,800	Pieslēdziet kameras ierīci
+360	Piespiedu apturēšana
+360,800	Piespiest apturēt %d atlasīto procesu?
+360,800	Piespiest apturēt %d atlasītos procesus?
+360,800	Piespiest apturēt %s?
+360,960	Pievieno datnes “%s”
+360,980	Pievienojiet Bluetooth spraudni
+360,960	Pievienot
+360,980	Pievienot _attēlu…
+360,960	Pievienot datnes
+360,960	Pievienot datnes arhīvam
+360,960	Pievienot datnes norādītajam arhīvam un iziet no programmas
+360,960	Pievienot datnes, vaicājot pēc arhīva nosaukuma, un iziet no programmas
+360,780	Pievienot ierakstus
+360,870	Pievienot p_asaules pulksteni
+360,870	Pievienot pasaules pulksteni
+360,870	Pievienot signā_lu
+360,870	Pievienot signālu
+360,800	Pilna informācija
+360,980	Pilnībā uzlādēts
+360,870	Pirmdienas
+360,780	Pirms %d dienas
+360,780	Pirms %d dienām
+360,780	Pirms %d gada
+360,780	Pirms %d gadiem
+360,780	Pirms %d mēneša
+360,780	Pirms %d mēnešiem
+360,1050	Pirms %d mēnešiem.
+360,780	Pirms %d nedēļas
+360,780	Pirms %d nedēļām
+360,800	Pirms iziešanas saglabāt dokumentu?
+360	Pirms stundas
+360,870	Pk
+360	Pmk
+360	Pr
+360	Precizitātes vērtība
+360,890	Pretēja kārtošanas secība jaunos logos
+360	Pretējs [Ctrl+I]
+360,800	Priekšpuse
+360,800	Prioritāte
+360	Procenti [%]
+360,800	Procesa ID
+360,800	Procesa beigšanas rezultātā var pazust dati, rasties avārijas un sistēmas kļūmes.
+360,800	Procesa piespiedu apturēšanas rezultātā var pazust dati, rasties avārijas un sistēmas kļūmes.
+360,800	Procesi
+360,720	Procesu saraksts
+360,800	Procesu skata kolonnu secība
+360,800	Procesu skata kārtošanas kolonna
+360,800	Procesu skata kārtošanas secība
+360	Programmēšanas
+360,870	Pulkstenis
+360,980	Pulkstenis;Laika josla;Lokācija;
+360,870	Pulksteņi
+360,870	Pulksteņi pasaules laikiem, kā arī modinātājs, hronometrs un taimeris
+360	Pusbaiti
+360	Pv
+360,890	Pā_rdēvēt
+360,800	Pā_rkārtot lapas
+360,960	Pā_rsaukt
+360,800	Pāra lappuses pagriezt kājām gaisā
+360,960	Pārbaudī_t integritāti
+360,890	Pārdē_vēt
+360,780	Pārdēvēt
+360,890	Pārdēvēt datni
+360,960	Pārdēvēt datni vai mapi arhīvā
+360,890	Pārdēvēt mapi
+360	Pāriet uz dokumenta beigām
+360	Pāriet uz dokumenta sākumu
+360,800	Pārkārtot lapas
+360,720	Pārliecinieties, ka zināt, ko komanda dara:\n%s
+360	Pārlūkot, lai atvērtu dokumentu
+360	Pārpilde. Mēģiniet ar lielāku vārda garumu
+360	Pārpildīšanās kļūda
+360,800	Pārraugs;Sistēma;Process;CPU;Procesors;Atmiņa;Tīkls;Vēsture;Lietojums;Veiktspēja;Uzdevums;Pārvaldnieks;Aktivitāte;
+360,960	Pārsauc datnes “%s”
+360,960	Pārsaukt
+360	Pārskats
+360	Pārslēgt ievietošanas kursora redzamību
+360,800	Pārslēgt kameru
+360	Pārslēgt konversijas vienības
+360	Pārslēgt “pārrakstīt”
+360,720	Pārslēgties uz cilni 10
+360,720	Pārslēgties uz cilni 1–9
+360,1024	Pārstartēt
+360	Pārstartēt…
+360,780,800	Pārtraukt ierakstīšanu
+360,890	Pārvieto %'d datnes uz “%s”
+360,890	Pārvieto %'d datni uz “%s”
+360,890	Pārvieto “%s” uz “%s”
+360	Pārvietot aktīvo vai atlasītās rindas uz augšu
+360	Pārvietot aktīvo vai atlasītās rindas uz leju
+360,720	Pārvietot cilni pa kreisi
+360,720	Pārvietot cilni pa labi
+360	Pārvietot dokumentu uz jaunu logu
+360	Pārvietot uz iepriekšējo cilni
+360	Pārvietot uz iepriekšējās rindkopas sākumu
+360	Pārvietot uz nākamo cilni
+360	Pārvietot uz nākamās rindkopas beigām
+360	Pārvietošanās
+360	Pēdas
+360	Pēdējais saglabāšanas direktorijs
+360,800	Pēdējoreiz lietotās kameras ID
+360,960	Pēdējoreiz modificēts
+360	Pī [Ctrl+P]
+360	Radiāni
+360,800	Raivis Dejus\nPēteris Krišjānis\nVitalijs\nRūdolfs Mazurs
+360,890	Raivis Dejus <orvils@gmail.com>\nPēteris Krišjānis <pecisk@gmail.com>\nArtis Trops <hornet@navigator.lv>\nRūdolfs Mazurs <rudolfs.mazurs@gmail.com>\nAnita Reitere <nitalynx@gmail.com>\nIngmārs Dīriņš <melhiors14@gmail.com>
+360,800	Raksta
+360	Rakstiet, lai meklētu
+360	Rakstzīme
+360	Rakstzīmes, bez atstarpēm
+360,800	Rakstāmā atmiņa
+360	Rankine
+360,870	Rediģēt signālu
+360	Rediģēt teksta datnes
+360	Rediģēšana
+360	Reizināšana [*]
+360,800	Resursi
+360,800	Resursu grafiks dod ātru pārskatu pār datora resursiem — tīkla, atmiņas un procesora noslodze.
+360	Rezultāta formāts
+360	Reālā daļa
+360	Rin
+360	Rin %u, Kol %u
+360	Rindas
+360	Rindu augstums
+360	Rindu augstums, ko izmantot izvēlētajam fontam.
+360,800	Rādīt CPU diagrammu kā grēdotu laukuma diagrammu
+360,800	Rādīt CPU, atmiņas, tīkla  un disku diagrammas kā gludus grafus, izmantojot Bezjē līknes
+360,720	Rādīt _Datņu lietotnē
+360,800	Rādīt _atkarības
+360	Rādīt _labo malu
+360	Rādīt _pārskata karti
+360,890	Rādīt _slēptās datnes
+360,800	Rādīt _tīkla kopsavilkums bitos
+360,800	Rādīt atmiņu IEC vienībās
+360,800	Rādīt atmiņu logaritmiskā skalā
+360,800	Rādīt atmiņu un maiņvietu IEC vienībās
+360,960	Rādīt ceļa kolonnu galvenajā logā.
+360,960	Rādīt ceļu
+360,800	Rādīt datņu sistēmu cilni
+360	Rādīt iestatījumus
+360,960	Rādīt izmēra kolonnu galvenajā logā.
+360,960	Rādīt izmēru
+360,800	Rādīt kompozīcijas vadlīnijas
+360	Rādīt labo malu
+360,800	Rādīt laidiena versiju
+360,960	Rādīt laika kolonnu galvenajā logā.
+360,1050	Rādīt laikapstākļu prognozi
+360,960	Rādīt laiku
+360,870	Rādīt laiku dažādās pasaules pilsētās
+360,720,780,800,870,890,960,980,1050	Rādīt palīdzību
+360,800	Rādīt procesu cilni
+360,890	Rādīt programmas versiju.
+360	Rādīt pārskata karti
+360,800	Rādīt resursu cilni
+360	Rādīt rindu numurus
+360,890	Rādīt sānu joslu
+360	Rādīt tastatūras saīsnes
+360,960	Rādīt tipa kolonnu galvenajā logā.
+360,960	Rādīt tipu
+360,800	Rādīt tīkla kopsummas bitos
+360,800	Rādīt tīkla plūsmu bitos
+360,800	Rādīt tīkla ātrumu bito_s
+360,980	Rādīt versijas numuru
+360,960	Rādīt versiju
+360,720	Rādīt vi_sas cilnes
+360,800	Rādīt vis_as datņu sistēmas
+360,720	Rādīt visas cilnes
+360,800	Rādīt īsinājumtaustiņus
+360	Rēķina
+360,870	Rīt
+360,1050	Rīts
+360,720,780,980	Rūdolfs Mazurs
+360,870	Rūdolfs Mazurs\nVika Leimane
+360,1050	Rūdolfs Mazurs <rudolfs.mazurs@gmail.com>
+360,870	S
+360	S_aglabāt kā
+360	Sadalīt reizinātājos [Ctrl+F]
+360,960	Saglabā “%s”
+360,780,960	Saglabāt
+360,960	Saglabāt ar citu nosaukumu
+360	Saglabāt izmaiņas dokumentā “%s”?
+360	Saglabāt izmaiņas?
+360,800	Saglabāt kā
+360	Saglabāt vērtības esošā vai jaunā mainīgajā
+360,800	Saglabāt šo dokumentu?
+360,800	Saglābāt tekošo cilni
+360	Sakne [Ctrl+2]
+360	Saliktais periods
+360	Samazināt skaitli pie kursora
+360,720	Samazināt tekstu
+360,980	Samazināta veiktspēja un jaudas patēriņš
+360,960	Saraksta režīms
+360,890	Saraksta skats
+360,870	Saraksts ar pasaules pulksteņiem, ko rādīt.
+360,960	Saspiestais izmērs
+360,800	Saspiešana
+360,960	Saspiešanas līmenis
+360,960	Saspiešanas līmenis, kad arhīvam pievieno datnes. Iespējamās vērtības: very-fast, fast, normal, maximum.
+360,960	Saspiešanas mērs
+360,890	Satura skats
+360,870	Saullēkts
+360,870	Saulriets
+360,980	Savienojas
+360,980	Savienojums neizdevās
+360,980	Savienots
+360,980	Saīsne;Darbvieta;Logs;Mainīt izmēru;Tuvināt;Tālināt;Mērogs;Kontrasts;Ievade;Avots;Bloķēšana;Skaļums;Īsinājumtaustiņš;Komponēt;Rakstzīme;
+360,800	Saņem
+360	Se
+360,870	Seko līdzi laikam
+360	Sekundes
+360,870	Sestdienas
+360,870	Si_gnāli
+360,870	Signāls
+360,870	Signāls %s tika palaists garām
+360,870	Signāls skan
+360,870	Signāls tika palaists garām
+360	Sinuss
+360,980	Sistēma
+360,800	Sistēmas pārraugs
+360,800	Sistēmas pārraugs ir procesu procesu un sistēmas pārraudzītājs ar viegli lietojamu saskarni.
+360	Skaitļu formāts
+360,890	Skata opcijas
+360,800	Skatiet un pārvaldiet sistēmas resursus
+360,960	Skats
+360,960	Skatīt arhīva saturu kā datņu sarakstu
+360,960	Skatīt arhīva saturu kā mapju struktūru
+360,960	Skatīt arhīva īpašības
+360,980	Skatīt baterijas statusu un mainīt enerģijas taupīšanas iestatījumus
+360,960	Skatīt kā _mapi
+360,800	Skatīt pašreizējos procesus un pārraudzīt sistēmas stāvokli
+360,960	Skatīt sānjoslu
+360	Skatīt un rediģēt testa datnes
+360,960	Skatīt visas _datnes
+360,980	Skaļuma līmeņi
+360,980	Skaļums
+360,980	Skaņa
+360,780	Skaņas ierakstītājs automātiski nodrošina saglabāšanas procesu, lai jums nevajadzētu uztraukties par nejaušu iepriekšējo ierakstu nesaglabāšanu.
+360	Skaņas ievade
+360	Skaņas izvade
+360,780	Skaņu ierakstītājs
+360,800	Skenējamā dokumenta veids
+360,800	Skenējamā lapas puse
+360,800	Skenējamās lapas puse.
+360,800	Skenēts dokuments
+360,800	Skenēšana
+360,800	Skenēšanas opcijas
+360	Slikti formēta izteiksme
+360,800	Slēpt/rādīt kompozīcijas vadlīnijas
+360,870	Snaudas ilgums
+360,870	Snauž līdz %s
+360,800	Solaris režīms CPU noslogojumam
+360	Spiediens
+360	Standarta atmosfēra,Atm,atm
+360	Standarta ievade tika pieprasīta vairākas reizes. Ignorē pieprasījumu.
+360,980	Standarta veiktspēja un jaudas patēriņš
+360	Statistika
+360,800	Statuss
+360	Statņu vienības
+360	Ster
+360,780	Stereo
+360,980	Stils
+360	Stouns
+360,800	Strādā
+360	Stundas
+360,870	Sv
+360,870	Svētdienas
+360,720	Sākotnējais loga virsraksts
+360,870	Sākt
+360	Sākt ar doto vienādojumu
+360,800	Sākt ierakstīšanu
+360,960	Sānu rūtī rādīt mapes koka skatā
+360,800	Sīkāka informācija
+360,870	T
+360	Tabulācijas platums
+360,1050	Tagad
+360,870	Taimera laiks iztecējis
+360,870	Taimeris
+360	Tangens nav definēts leņķiem, kuri ir π∕2 (90°) vai tā summa ar π (180°) reizinājumu – π∕2 + kπ, kur k ir vesels skaitlis.
+360	Tangenss
+360,980	Tastatūra
+360,780	Tastatūras saīsnes
+360	Tastatūras taustiņu sasaiste, ko izmantot teksta redaktora lietotnē.
+360,720,800,870,890,960,980,1050	Tastatūras īsinājumtaustiņi
+360	Taustiņu sasaistes
+360	Tebibaiti
+360	Tebibiti
+360	Teksta aplaušana
+360	Teksta redaktors
+360,800	Teksta skenējumu izšķirtspēja
+360	Temperatūra
+360	Terabaiti
+360	Terabiti
+360	Terahercs
+360,720	Terminālis
+360,720	Termināļa emulatori
+360,720	Termināļa zvans
+360	Termiņš
+360,960	Testa rezultāts
+360,960	Testē “%s”
+360,980	Testēt skaļruņus
+360	Tikko
+360,1050	Tikko atjaunināja.
+360	Tilpums
+360,800,960	Tips
+360	Tonnas
+360	Tr
+360,870	Trešdienas
+360	Trojas unce,Trojas unces,ozt
+360	Trojas unces
+360,800	Trūkst kameras atļaujas
+360,800	Tu_rpināt
+360,780	Turpināt ierakstīšanu
+360	Tuvināt
+360,890	Tāda datne jau pastāv
+360,890	Tāda mape jau pastāv
+360	Tālināt
+360	Tālummaiņa
+360,800,980	Tīkls
+360,980	Tīkls;Bezvadu;Wi-Fi;Wifi;IP;LAN;Platjosla;DNS;Tīklājs;
+360,980	Tīkls;IP;LAN;Starpnieks;WAN;Platjosla;Modems;Bluetooth;vpn;DNS;
+360,800	Tīrā privātā
+360	U
+360	Unces
+360	Unix/Linux (LF)
+360	Utilizācija
+360,960	Uz augšu
+360,890,960	Uz priekšu
+360,980	Uzlādējas
+360,980	Uzskaitīt iespējamo paneļu nosaukumus un iziet
+360,800	Uzvedība
+360,800	Uzņemiet bildes un video
+360,800	Uzņemiet bildes vai video ar datoru, planšeti vai telefonu.
+360,800	Uzņemt bildi
+360,800	Uzņemt bildi vai sākt ierakstu
+360,800	Uzņemšanas režīms
+360,800	VA beigas
+360,800	VA izmērs
+360,800	VA nobīde
+360,800	VA sākums
+360,720	VIRSRAKSTS
+360,980	V_eiktspēja
+360,980	Vads atvienots
+360,980	Vadu
+360,800	Vadības grupa
+360,890	Vai esat pārliecināti, ka vēlaties atvērt visas datnes?
+360,960	Vai kārtot augošā vai dilstošā secībā. Iespējamās vērtības: ascending, descending.
+360,870,1050	Vai logs ir maksimizēts.
+360	Vai malas līnija ir jāattēlo redaktora labajā pusē.
+360,890	Vai navigācijas logam pēc noklusējuma jābūt maksimizētam.
+360,890	Vai navigācijas logam pēc noklusējuma jābūt minimizētam
+360	Vai redaktoram tabulācijas vietā vajadzētu ievietot vairākas atstarpes.
+360	Vai rindas numuru vajadzētu attēlot pie katras rindas.
+360,800	Vai rādīt informāciju par visām datņu sistēmām
+360,800	Vai rādīt informāciju par visām datņu sistēmām (ieskaitot tipus “autofs” un “procfs”). Noder, lai saņemtu sarakstu ar visām piemontētam datņu sistēmām.
+360,960	Vai rādīt sānjoslu.
+360	Vai tekstu vajadzētu aplauzt.
+360,800	Vai uzņemot video ierakstīt skaņu
+360,800	Vai uzņemt bildes vai video
+360	Vai vajadzētu izmantot sistēmas noklusējuma vienplatuma fontu.
+360,800	Vairāk darbību
+360	Vajag veselu skaitli, lai dalītu reizinātājos
+360,780,870	Vakar
+360,800	Vakar %H.%M
+360,1050	Vakars
+360	Var uzgaidīt neilgu brīdi, līdz lietotne atgūstas, vai arī aizvērt to piespiedu kārtā
+360	Veikt aritmētiskus, zinātniskus vai finansiālus aprēķinus
+360	Veselā daļa
+360,800	Video ierakstīšana
+360,870	Vienkārša un eleganta pulksteņa lietotne. Tajā ir pasaules pulksteņi, modinātājs, hronometrs un taimeri.
+360	Vienkāršs teksts
+360,720	Vienkāršs, lietotājam draudzīgs termināļa emulators GNOME darbvirsmai.
+360,890	Vienumu nevar atjaunot no miskastes
+360	Viesturs Zariņš\nRūdolfs Mazurs\nLaunchpad Contributions:\n  Peteris Krisjanis https://launchpad.net/~pecisk-gmail\n  Pēteris Caune https://launchpad.net/~cuu508\n  Raivis Dejus https://launchpad.net/~orvils
+360,960	Vieta
+360,1050	Vietas
+360,800	Virtuālā atmiņa
+360,960	Visas datnes
+360,800	Visas lapas no _padeves
+360	Visas rakstzīmes
+360,960	Visi arhīvi
+360,800	Visi pro_cesi
+360,870	Vispārēji
+360,720,780,800,890,960,980,1050	Vispārīgi
+360,890	Viss miskastes saturs tiks neatgriezeniski dzēsts
+360	Vn
+360,780	Vorbis
+360	Vārdi
+360	Vēl_reiz
+360,780	Vēlamais formāts
+360	Vērtība nākotnē
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Zebibaiti
+360	Zebibiti
+360,800	Zema
+360,980	Zemfrekvences reproduktors
+360	Zetabaiti
+360	Zetabiti
+360,800	Zombijs
+360,870	Zvana ilgums
+360	Zīmes funkcija
+360,800	Zīmēt CPU _diagrammu kā grēdotu laukuma diagrammu
+360	Zīmēt atstarpes
+360,800	Zīmēt diagrammas kā gludus grafus
+360	[DATNES…]
+360,890	[URI…]
+360,960	[tikai lasāms]
+360,980	_24 stundu
+360,890	_A-Z
+360,800	_Aizstāt
+360,960	_Aizvietot
+360,720,800,890,960	_Aizvērt
+360	_Aprēķināt
+360,890	_Atatsaukt
+360,890	_Atatsaukt %d vienuma dublēšanu
+360,890	_Atatsaukt %d vienuma kopēšanu
+360,890	_Atatsaukt %d vienuma pārvietošanu
+360,890	_Atatsaukt %d vienumu dublēšanu
+360,890	_Atatsaukt %d vienumu kopēšanu
+360,890	_Atatsaukt %d vienumu pārvietošanu
+360,890	_Atatsaukt dublēšanu
+360,890	_Atatsaukt izmešanu
+360,890	_Atatsaukt jaunas mapes izveidi
+360,890	_Atatsaukt kopēšanu
+360,890	_Atatsaukt pārdēvēšanu
+360,890	_Atatsaukt pārvietošanu
+360,890	_Atjaunot no miskastes
+360	_Atjaunot sesiju
+360,800	_Atmest izmaiņas
+360,980	_Atpakaļ
+360,890,980	_Atsaukt
+360,890	_Atsaukt %d vienuma dublēšanu
+360,890	_Atsaukt %d vienuma kopēšanu
+360,890	_Atsaukt %d vienuma pārvietošanu
+360,890	_Atsaukt %d vienumu dublēšanu
+360,890	_Atsaukt %d vienumu kopēšanu
+360,890	_Atsaukt %d vienumu pārvietošanu
+360,890	_Atsaukt dublēšanu
+360,890	_Atsaukt izmešanu
+360,890	_Atsaukt jaunas mapes izveidi
+360,890	_Atsaukt kopēšanu
+360,890	_Atsaukt pārdēvēšanu
+360,890	_Atsaukt pārvietošanu
+360,960	_Atspiest
+360,800	_Atsvaidzināt
+360,800	_Attēls
+360	_Attīrīt vēsturi
+360,890,960	_Atvērt
+360,960	_Atvērt ar
+360,960	_Atvērt arhīvu
+360	_Atvērt kā administratoram
+360,720	_Atvērt saiti
+360,890	_Atvērt visus
+360,800	_Atvērtās datnes
+360	_Automātisks
+360	_Beigu nulles
+360,800	_Bez
+360	_Ciparu skaits
+360,800	_Dalīt CPU izmantojumu ar CPU skaitu
+360,960	_Datnes:
+360,980	_Datums un laiks
+360,800	_Datņu sistēmas
+360	_Drukāt
+360,890,960	_Dzēst
+360,890	_Dzēst pavisam
+360,780	_Eksportēt
+360	_Fiksēts
+360,800	_Fotoslēdža skaņa
+360,800	_Grafika datu punkti
+360,870	_Hronometrs
+360,720,890	_Ielīmēt
+360,720,800,890	_Iestatījumi
+360,980	_Ievades ierīce
+360	_Ievietot
+360	_Inženierijas
+360	_Izcelt aktīvo rindu
+360,980	_Izgaišana
+360,800	_Iziet nesaglabājot
+360,890	_Iztukšot miskasti
+360,980	_Izvades ierīce
+360,890,960	_Izveidot
+360,960	_Izvēlētās datnes
+360,800	_Kompozīcijas palīglīnijas
+360,980	_Konfigurācija
+360,720,890	_Kopēt
+360,980	_Lietotāji
+360,980	_Līdzsvarota
+360,980	_Līdzsvars
+360	_Malas pozīcija
+360,800	_Mani procesi
+360,890	_Mapes nosaukums
+360	_Meklēt/aizstāt
+360,890	_Modificēts:
+360,720	_Neierobežota ritināšana
+360,980	_Noklusējuma
+360,980	_Nosaukums
+360,870	_Pabeigts
+360,800,870,890,960,980	_Palīdzība
+360	_Par teksta redaktoru
+360,870	_Pasaule
+360,960	_Paturēt direktoriju struktūru
+360,800	_Pielāgots
+360,800	_Piespiedu apturēšana
+360,870	_Pievienot
+360,890	_Pirmoreiz modificēts
+360,800	_Procesi
+360,890	_Pārvietot uz jaunu logu
+360,800	_Resursi
+360,960	_Rādīt datnes
+360,800	_Saglabāt
+360,960	_Saglabāt kā
+360,800	_Skenēt
+360,800	_Skenēt puses
+360,870	_Sākt
+360,870	_Taimeris
+360,720,780,800,870,890,960,980	_Tastatūras īsinājumtaustiņi
+360,980	_Taupīga
+360,800	_Teksta izšķirtspēja
+360,800	_Teksts
+360,980	_Testēt
+360,890	_Tips
+360,980	_Tumšs
+360,800	_Vairākas lappuses no plakanvirsmas
+360,800	_Viena lapa
+360,960	_Visas datnes
+360,720	_Vizuāli efekti
+360,800	_Vēstules forma
+360,890	_Z-A
+360,980	_Zemfrekvences reproduktors
+360	_Zinātniskais
+360	akrs,akri
+360	aprēķins;aritmētika;zinātnisks;finansiāls;
+360,800	attēls;bilde;foto;kamera;tīmekļa kamera;momentuzņēmums;
+360	au
+360	baits,baiti,B
+360	bits,biti,b
+360	btu,BTU
+360,800	caurule
+360	centimetrs,centimetri,cm,cms
+360	cm²
+360	colla,collas,in
+360,800	datne
+360	dekāde,dekādes
+360	diena,dienas
+360	eksabaits,eksabaiti,EB
+360	eksbibaits,eksbibaiti,EiB
+360	eksbibits,eksbibiti,Eib
+360	elektronvolts,elektronvolti,ev
+360	ergs,erg
+360	exabits,exabiti,Eb
+360	ft²
+360	gads,gadi
+360	gadsimts,gadsimti
+360	gaismas gads,gaismas gadi,ly
+360	galons,galoni,gal
+360	gibibaits,gibibaiti,GiB
+360	gibibits,gibibiti,Gib
+360	gigabaits,gigabaiti,GB
+360	gigabits,gigabiti,Gb
+360	gigahercs,GHZ
+360	glāze,glāzes,cp
+360	gradiāns,gradiāni,grad
+360	grams,grami,g
+360	grāds,grādi,deg
+360,960	gzip arhīvus (.tar.gz, .tgz)
+360	hektārs,hektāri,ha
+360	hercs,Hz
+360,980	ierīce;sistēma;informācija;resursdatora nosaukums;atmiņa;procesors;versija;programmatūra;operētāj;os;modelis;valoda;reģions;valsts;formāts;skatļi;mērvienības;pulkstenis;laika josla;lokācija;attāls;darbvirsma;rdp;vnc;ssh;
+360	izteikts
+360	jards,jardi,yd
+360	jobibaits,jobibaiti,YiB
+360	jobibits,jobibiti,Yib
+360	jotabaits,jotabaiti,YB
+360	jotabits,jotabiti,Yb
+360	jūdze,jūdzes,mi
+360	jūdzes stundā,mi/h,mi/st.
+360	jūras ass,jūras asis, ftm
+360	k,K,Kelvini,kelvini
+360	kabeļtauva,kabeļtauvas,cb
+360	kalorijas,kalorija,cal
+360	kibibaits,kibibbaiti,KiB
+360	kibibits,kibibiti,Kib
+360	kilobaits,kilobaiti,kB,KB
+360	kilobits,kilobiti,kb,Kb
+360	kilograms,kilogrami,kg,kgs
+360	kilohercs,kHz
+360	kilometri stundā, km/st., km/h
+360,720	komanda;uzvedne;cmd;komandrinda;palaist;čaula;terminālis;kgx;kings cross;
+360,980	koplietot;koplietošana;šārēt;šārēšana;bluetooth;obex;
+360	kt,kn,nd,mezgls,mezgli
+360	kvarta,kvarti,qt
+360	kwh,kWh,kilovatstunda
+360,870	laiks;taimeris;modinātājs;pasaules pulkstenis;hronometrs;laika zona;signāls;
+360	litrs,litri,L
+360,800	lokāla ligzda
+360	mebibaits,mebibaiti,MiB
+360	mebibits,mebibiti,Mib
+360	megabaits,megabaiti,MB
+360	megabits,megabiti,Mb
+360	megahercs,MHz
+360	metri sekundē,m/sek.
+360	metrs,metri,m
+360	mikrometrs,mikrometri,um
+360	mikrosekunde,mikrosekundes,us,μs
+360	mililitrs,mililitri,mL,cm³
+360	milimetrs,milimetri,mm
+360	milisekunde,milisekundes,ms
+360	minūte,minūtes
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mārciņa,mārciņās,lb,lbs
+360	mēnesis,mēneši
+360	nanometrs,nanometri,nm
+360	nanosekunde,nanosekundes,ns
+360,800	nav pieejams
+360	nedēļa,nedēļas
+360,800	nezināmais tips
+360	nmi
+360	parseks,parseki,pc
+360	pebibaits,pebibaiti,PiB
+360	pebibits,pebibiti,Pib
+360	petabaits,petabaiti,PB
+360	petabits,petabiti,Pb
+360	pints,pintes,pt
+360	punkts,pt,punkti,pts
+360	pusbaits,pusbaiti
+360	pēda,pēdas,ft
+360	pēdas sekundē,ft/sek.
+360	pēdas-mārciņa,pēdas-mārciņas,ft-lb,ft-lbs
+360	radiāns,radiāni,rad
+360	rakstīt;notepad;
+360	sekunde,sekundes,s
+360,800	skenēt;skeneris;plakanvirsma;adf;
+360	stouns,st,stouni
+360	stunda,stundas
+360	tebibaits,tebibaiti,TiB
+360	tebibits,tebibiti,Tib
+360	terabaits,terabaiti.TB
+360	terabits,terabiti,Tb
+360	terahercs,THz
+360	tonna,tonnas
+360	unce,unces,oz
+360	uz
+360	x
+360,960	xz arhīvus (.tar.xz)
+360	zebibaits,zebibaiti,ZiB
+360	zebibits,zebibiti,Zib
+360	zetabaits,zetabaiti,ZB
+360	zetabits,zetabiti,Zb
+360,960	zip arhīvus (.zip)
+360,960	zip;tar;izvilkt;atpakot;atspiest;
+360,870	Ātrais starts
+360	Ātrums
+360,800,960	Ī_pašības
+360,960	Īpašības
+360,800	Ļoti augsta
+360,800	Ļoti zema
+360,890	Šajā vietā nav “%s”. Varbūt tas tika nesen pārvietots vai izdzēsts?
+360,890	Šis atvērs %d atsevišķas cilnes un logus.
+360,890	Šis atvērs %d atsevišķas cilnes.
+360,890	Šis atvērs %d atsevišķu cilni un logu.
+360,890	Šis atvērs %d atsevišķu cilni.
+360,890	Šis atvērs %d atsevišķu ciļņu un logu.
+360,890	Šis atvērs %d atsevišķu logu.
+360,890	Šis atvērs %d atsevišķus logus.
+360,800	Šodien %H.%M
+360,960	Šāda veida arhīvu nevar mainīt
+360,1050	Šķiet kā %.0f°
+360,890	“%s” atrašanās vietas nav atbalstītas.
+360,890	“%s” ir atņemta zvaigzne
+360,780	“%s” izdzēsts
+360,960	“%s” izveidots veiksmīgi
+360	“%s” nereaģē
+360,890	“%s” pārvietots uz miskasti
+360,980	“Iestatījumi” ir galvenā sistēmas konfigurēšanas saskarne.
