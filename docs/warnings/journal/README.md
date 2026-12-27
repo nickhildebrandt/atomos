@@ -263,7 +263,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-device-ended-the-service`](#usb-device-ended-the-service) | `atomos-hotplug` | A USB device ended the USB service, and is refused |
 | [`usb-service-words-refused`](#usb-service-words-refused) | `atomos-hotplug` | The USB service was started with words it does not take |
 | [`usb-announcements-unheard`](#usb-announcements-unheard) | `atomos-hotplug` | The kernel's announcements of its devices cannot be heard |
-| [`usb-module-tables-unformed`](#usb-module-tables-unformed) | `atomos-hotplug` | The kernel's tables of its modules are not of their form |
+| [`usb-module-tables-unread`](#usb-module-tables-unread) | `atomos-hotplug` | The kernel's tables of its modules are not read |
+| [`usb-kernel-release-unread`](#usb-kernel-release-unread) | `atomos-hotplug` | The USB service cannot read the running kernel's release |
 | [`usb-runtime-directory-unusable`](#usb-runtime-directory-unusable) | `atomos-hotplug` | The USB service cannot use its runtime directory |
 | [`usb-memory-not-kept`](#usb-memory-not-kept) | `atomos-hotplug` | The USB service could not keep what it remembers of the lock |
 | [`usb-mark-not-written`](#usb-mark-not-written) | `atomos-hotplug` | A USB device is held, as its mark could not be written |
@@ -686,6 +687,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`weather-place-not-kept`](#weather-place-not-kept) | `atomos-weather` | A place could not be added to the Weather's places |
 | [`weather-forecast-not-received`](#weather-forecast-not-received) | `atomos-weather` | The Weather was given no forecast |
 | [`weather-location-unknown`](#weather-location-unknown) | `atomos-weather` | The Weather was told no current location |
+| [`weather-forecast-unplaced`](#weather-forecast-unplaced) | `atomos-weather` | The Weather shows no forecast where it has no time zone |
 | [`app-toolkit-not-started`](#app-toolkit-not-started) | every app of the atomos Desktop | A program of the desktop could not start GTK and ended |
 | [`app-translations-not-bound`](#app-translations-not-bound) | every app of the atomos Desktop | An app's translations could not be bound, so it speaks English |
 | [`app-conventions-not-read`](#app-conventions-not-read) | every app of the atomos Desktop | An app writes numbers and dates as the C locale does |
@@ -3787,17 +3789,29 @@ The service hears that a USB device came by the kernel's announcements (a netlin
 
 Read the error the entry names: a kernel without netlink's uevents, or a unit that keeps the service from them, cannot run it.
 
-## usb-module-tables-unformed
+## usb-module-tables-unread
 
-**The kernel's tables of its modules are not of their form.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
+**The kernel's tables of its modules are not read.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
 
 ### What it says
 
-The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and they are not of the form the kernel writes. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
+The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and one of them could not be read -- a table the kernel does not have is read as empty, any other failure is said -- or is not of the form the kernel writes, as the entry says. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
 
 ### What to do
 
-Install the kernel's modules again, or update the machine, so that its tables are whole.
+Read the error the entry names. Install the kernel's modules again, or update the machine, so that its tables are whole and readable.
+
+## usb-kernel-release-unread
+
+**The USB service cannot read the running kernel's release.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a20a8f572a4b49549b772aef42694076`
+
+### What it says
+
+The service finds the kernel's modules and their tables in the directory named by the running kernel's release (/proc/sys/kernel/osrelease), which could not be read or is empty, as the entry says. It never guesses the directory, so it ended: no driver is loaded for a device plugged in until it runs. systemd starts it again, and opens every gate where it cannot.
+
+### What to do
+
+The release is the running kernel's own word, which nothing on the machine can mend: report the entry to atomos, with what the error names.
 
 ## usb-runtime-directory-unusable
 
@@ -8868,6 +8882,18 @@ The Weather shows the weather where the machine is when its person turned the cu
 ### What to do
 
 Where the person wants the current location, see that the Weather is granted it and read the entries of atomos-location, which say why the machine was not located; otherwise add the place by its name.
+
+## weather-forecast-unplaced
+
+**The Weather shows no forecast where it has no time zone.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6310f2672f4b4e9b934dcdd2e72da897`
+
+### What it says
+
+The Weather places a forecast's hours and days in the time zone of its place, or, for the current location with no city near, in the machine's own. The entry names the place, and why it has none: the place's zone is not in the system's tz database, or the machine's zone could not be read. No other zone stands in, as the hours would be wrong; the forecast is not shown.
+
+### What to do
+
+A place's zone missing from the tz database is a defect of the machine's: update it, or install the tzdata package again. Where the machine's zone could not be read, see what /etc/localtime points at.
 
 ## app-toolkit-not-started
 
