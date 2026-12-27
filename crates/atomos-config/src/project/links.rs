@@ -297,8 +297,11 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
 /// # Errors
 ///
 /// [`Error::Invalid`] at the link's line in the project file where an
-/// end is on no exposed network, provides no network, answers on the link's
-/// port for an access already, or where neither end is reached anywhere.
+/// end is on no exposed network or provides no network, or where neither
+/// end is reached anywhere. An end that answers on the link's port for an
+/// access already is refused before, in that machine's own file: the
+/// access's claim on the port and the link's meet in its judgement
+/// (`coherence::claims`).
 pub(super) fn linked(
     project: &Project,
     project_path: &str,
@@ -415,26 +418,6 @@ fn half(
             "a link joins the networks two machines run: make it the provider of its site's",
         ));
     };
-    if let Some(access) = machine
-        .wireguard
-        .iter()
-        .find(|access| access.port_or_default() == port)
-    {
-        return Err(refused(
-            project_path,
-            link.port.as_ref().map_or_else(|| at(&link.name), at),
-            "links.port",
-            (
-                "a link on a port an access of its end answers on",
-                "a port of the link's own",
-            ),
-            format!(
-                "{port}, which {} answers the access to {} on",
-                entry.name.value, access.network.value
-            ),
-            "write `port:` on the link: one port answers one tunnel",
-        ));
-    }
     let address = first.host();
     Ok(LinkEnd {
         name: link.name.value.clone(),
