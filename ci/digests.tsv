@@ -92,3 +92,5 @@ crates/atomos-vault/src/administrator/signature.rs	standard	OpenSSH's SSHSIG (PR
 crates/atomos-vault/src/authority.rs	shared	the hash of the servers' authority a k3s join token names (K10<hash>::), which k3s computes of the same certificate's bytes
 crates/atomos-wayland-scanner/src/pins.rs	content	a protocol's XML file, its bytes, as its pin names them
 crates/atomos-acme/src/key.rs	standard	RFC 7638's thumbprint of a JWK's required members in its order, and the digest of a key authorization RFC 8555 section 8.4, RFC 8737 section 3 and device-attest-01 fix
+crates/atomos-cli/src/testing/sources.rs	content	a copied source file's own bytes, recorded for the test daemon to hold the copy on the machine to (roadmap M3.227), in place of the bytes, which may be a secret
+crates/atomos-testd/src/sources.rs	content	a copied file's own bytes on the machine, read through without following a link, held to the digest atomos test recorded of its source (roadmap M3.227)

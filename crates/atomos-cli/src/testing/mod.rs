@@ -33,6 +33,7 @@ pub(crate) mod record;
 mod report;
 mod requests;
 mod running;
+mod sources;
 mod stand_in;
 mod summary;
 mod switch;
@@ -329,6 +330,10 @@ const BREAKING: Duration = Duration::from_mins(30);
 /// What an image carries that a test asks with.
 struct Carried {
     image: read::Image,
+    /// The record of what its copies were copied from, read from the
+    /// project where the test was handed it (roadmap M3.227): none for an
+    /// image tested on its own, or one that copies nothing.
+    sources: Option<String>,
     /// The system for its slot, where the image is a UKI whose command line
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
@@ -525,6 +530,21 @@ impl Carried {
                 ] => Some(name.to_owned()),
                 _ => None,
             })
+    }
+
+    /// The daemon `program` a test image of the machine is made with, the
+    /// files its tests place, `fixtures`, the record of what its copies
+    /// were copied from (roadmap M3.227), and the services a coverage run
+    /// measures, `measured`.
+    fn daemon<'a>(
+        &'a self,
+        program: &'a [u8],
+        fixtures: &'a [fixtures::Laid],
+        measured: &'a [String],
+    ) -> fixtures::Daemon<'a> {
+        fixtures::Daemon::of(program, fixtures)
+            .copied_from(self.sources.as_deref())
+            .measuring(measured)
     }
 }
 
@@ -1170,6 +1190,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     };
     Ok(Carried {
         image,
+        sources: None,
         system,
         memory,
         nvme,
@@ -1240,6 +1261,7 @@ mod tests {
         wires: Vec<super::plan::Wire>,
     ) -> super::Carried {
         super::Carried {
+            sources: None,
             image: atomos_image::read::Image {
                 format: atomos_image::read::Format::Uki,
                 uki: Vec::new(),
@@ -2054,6 +2076,25 @@ mod tests {
             coverage: false,
             measured: None,
         }
+    }
+
+    /// Verifies: REQ-TEST-861. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_s_daemon_is_handed_the_record_of_its_copies_where_it_carries_one() {
+        let alone = wired("", "", Vec::new());
+        assert_eq!(
+            alone.daemon(b"the daemon", &[], &[]).fitting().sources,
+            None
+        );
+        let copying = super::Carried {
+            sources: Some("directory\t/srv\t\t-\t-\n".to_owned()),
+            ..alone
+        };
+        let services = ["greeter".to_owned()];
+        let fitting = copying.daemon(b"the daemon", &[], &services).fitting();
+        assert_eq!(fitting.daemon, b"the daemon");
+        assert_eq!(fitting.sources, Some("directory\t/srv\t\t-\t-\n"));
+        assert_eq!(fitting.measured, ["greeter"]);
     }
 
     #[test]

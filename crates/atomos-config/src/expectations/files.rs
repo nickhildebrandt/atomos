@@ -15,10 +15,11 @@
 //!
 //! The content claim is the one that makes `from` observable at all — without
 //! it, a copy that silently took the wrong source would leave no trace anyone
-//! could check. It is also the only check in the project that needs something
-//! outside the image, and that is stated in the check rather than hidden: run
-//! against an image on a machine without the build tree, it reports as not
-//! run rather than as passed.
+//! could check. It needs something outside the image, and that is stated in
+//! the check rather than hidden: `atomos test`, testing the project, hands the
+//! machine's daemon each source's digest and mode, read as the build read
+//! them (roadmap M3.227); an image tested without its project reports it as
+//! not asked rather than as passed.
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::schema::FileCopy;

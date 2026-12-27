@@ -1244,6 +1244,7 @@ entered by the block that adds it.
 | M3.133 | - | in force | REQ-CI-485, REQ-CI-572 |
 | M3.134 | - | in force | owed: MODULE |
 | M3.151 | - | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
+| M3.227 | - | in force | REQ-TEST-861, REQ-TEST-862 |
 | M3.228 | - | in force | REQ-CI-624 |
 | M3.253 | - | in force | REQ-ENGINE-5, REQ-ENGINE-7 |
 | M3.302 | - | in force | owed: TEST, CONTAINER |

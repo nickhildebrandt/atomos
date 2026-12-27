@@ -70,6 +70,13 @@
 //! test, and `atomos test --leave-out`, expand by the same rule into the
 //! ids the daemon is handed ([`selection`]).
 //!
+//! ## What each copy was copied from
+//!
+//! The record of each file a machine copies -- its source's SHA-256 and the
+//! mode its source gives it, a link's target, a tree's every entry -- that
+//! `atomos test` lays in the test's layer for the daemon to hold the copies'
+//! claims to, never a source's bytes ([`sources`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -89,6 +96,7 @@ pub mod early;
 pub mod handed;
 pub mod patience;
 pub mod selection;
+pub mod sources;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -438,6 +446,12 @@ pub const WORLD: &str = "/usr/lib/atomos/world";
 /// `/usr/lib/atomos/fixtures/srv/import/readings.csv` -- with the mode it is
 /// placed with. Laid in the test's layer alone, never in what ships.
 pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
+
+/// Where a test's layer carries the record of what each file the machine
+/// copies was copied from (roadmap M3.227, [`sources`]), for the daemon to
+/// hold the copies' claims to: laid by `atomos test` where it tests the
+/// project, root's alone, and never in what ships.
+pub const SOURCES: &str = "/usr/lib/atomos/sources";
 
 #[cfg(test)]
 mod tests {
