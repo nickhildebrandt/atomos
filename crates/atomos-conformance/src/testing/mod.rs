@@ -7,7 +7,9 @@
 //! `tests/` need written once, in its `tests/common/` (rule 30,
 //! [`HELPERS`]); and a test ignored for one of two reasons, an oracle named
 //! by a group of the mechanism stage, and a feature that gates a whole file
-//! or none of it (rule 33, [`GATES`]).
+//! or none of it (rule 33, [`GATES`]); and every absolute budget judged
+//! through the one judgement and run by the `budgets` stage (rule 45,
+//! [`BUDGETS`]).
 //!
 //! Each reads the crates' Rust as the compiler's lexer reads it: its
 //! tokens, its comments gone and a literal one token, so that a test, a
@@ -26,6 +28,7 @@
 //! fn`: the contract stage's `check_no_async` searches the text, string
 //! literals and all, and would take a case for the crate's own `async`.
 
+mod budgets;
 mod gates;
 mod helpers;
 mod modules;
@@ -56,6 +59,11 @@ pub(crate) const HELPERS: Rule = helpers::RULE;
 /// §5d rule 33: a test is ignored as an oracle the mechanism stage runs or
 /// as a measurement, and a feature gates a whole file of `tests/`.
 pub(crate) const GATES: Rule = gates::RULE;
+
+/// §5d rule 45: every absolute budget is judged through
+/// `atomos_testkit::budget::Absolute` and is a row of
+/// `ci/absolute-budgets.tsv`, which the `budgets` stage runs.
+pub(crate) const BUDGETS: Rule = budgets::RULE;
 
 /// Every Rust file of the crates that `wanted` takes, as its tokens; and
 /// the findings of `rule` for what it cannot read: a file the lexer
