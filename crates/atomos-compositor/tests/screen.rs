@@ -1116,7 +1116,7 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     let said = said_but_the_diagnosis(&mut world);
     assert_eq!(said[1..], detail_switched_off(), "{said:?}");
     let records =
-        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+        atomos_compositor_interface::frame_record::read(&said[0].2).expect("FL-15's records");
     let [on_time, late] = records.as_slice() else {
         panic!("{records:?}")
     };
