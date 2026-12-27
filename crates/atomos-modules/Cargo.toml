@@ -309,6 +309,12 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
+# The IPv6 oracle's neighbour: a packet socket on its end of the wire,
+# which sends the frames a neighbour, a router or a forger would.
+atomos-syscall = { workspace = true }
+# The IPv6 oracle's wires by their numbers, as the neighbour's packet
+# socket names the end it sends from.
+atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
