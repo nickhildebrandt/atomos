@@ -9,6 +9,8 @@ and Q-586: the test laptop runs the hardware tests by itself) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
 budget, its runs on a machine and image combined by `cargo xtask hardware`
+· **Amended by:** [0407](0407-no-nvidia-graphics-in-atomos-1-0.md)
+(2026-12-27: the claim `undriven-graphics`)
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -169,6 +171,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `sound` | a card with playback and capture | M22.33 |
 | `wifi` | `wpa_supplicant` asked over the system bus (`fi.w1.wpa_supplicant1`, the interface's `CurrentAuthMode`), as the project's Wi-Fi claims ask it: associated by SAE alone | the cryptography standard of 2026-12-13, M22.33 |
 | `app-memory` | the session's renderer first, by `renderer`: a machine with no GPU, or one whose render engine the `gpu` claim's reader does not know, leaves it unmet, a session in software on one with a GPU or a renderer not proven makes it invalid; then each kit app alone and without a document, none of the person's running, started by its unit in her manager on its private socket, cold after the page cache dropped and warm; once its own process ran work on the GPU's render engine and its unit settled, the proportional set size of the unit's processes held to the harness's budgets by rule 45's sign test of the median, a start during a memory stall taken again; an app drawn in software fails | R22.9, R16.3, R22.7, R20.1, M0.142, ESC-2, measurement 0396 |
+| `undriven-graphics` | every PCI function of every NVIDIA card, which no driver takes (decision 0407): no driver bound to its graphics function, every function's runtime power management suspended, and the card in D3cold where its port has ACPI power resources, with its port's power state and the port's ACPI real power state said; a machine with no NVIDIA card but the one the firmware booted on leaves it unmet; its breaker the kernel's default `on` left in `power/control` | 0407, M22.666 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
 | `rollback-trial`, `rollback`, and `reboot --rollback` (controller) | a version that cannot start, put on trial through the machine's own boot counting, falls back by itself to the version it runs (below) | Q-320, M9.19, decision 0102, M22.33 |
 
@@ -1115,3 +1118,37 @@ waiting on one source before the other; both are bounded by the same 10 s,
 and a session where neither says the device taken within it is the error
 that says so: no compositor said it took the node within the bound, the
 claim unmet.
+## Amended 2026-12-27: an NVIDIA card no driver takes sleeps
+
+atomos 1.0 drives no NVIDIA card ([decision
+0407](0407-no-nvidia-graphics-in-atomos-1-0.md), D-20261227-1051): the
+kernel refuses nouveau and nova, and a udev rule of every machine sets the
+card's graphics function's `power/control` to `auto`, so that the kernel's
+runtime power management lets the function no driver is bound to sleep and
+the port above it go to D3cold, where the firmware gives the port the ACPI
+power resources `_PR0` and `_PR3`.
+
+- **`undriven-graphics` asks it of the machine** (roadmap M22.666): every
+  PCI function of every NVIDIA card, read by atomos-hardware's one reader
+  of the graphics cards -- the driver bound, `power/control`,
+  `power/runtime_status` -- and the card's `power_state` with its port's
+  and the port's ACPI `real_power_state`. It holds when no driver is
+  bound to a graphics function, every function is suspended and every card
+  whose port has ACPI power resources reads D3cold -- a port without them,
+  a desktop tower's slot, cannot cut its card's power, which the claim says
+  and does not ask; a machine with no NVIDIA card but the one the firmware
+  booted on (`boot_vga`, which keeps the console's framebuffer and which
+  the rule leaves on) leaves it unmet. Measured:
+  `awake-functions` (the headline), `functions` and `cards-cut`.
+- **Its breaker is the rule undone:** the kernel's own default `on` in
+  `power/control`, which keeps every function active; the claim fails
+  naming each function and the card's state.
+- **No machine of the lab has an NVIDIA card yet.** QEMU gives no device a
+  vendor of 0x10de but a host's own card passed through, so the claim is
+  proven on sysfs trees laid out as the kernel writes them until a laptop
+  with one is at hand. What QEMU can show is claimed there: the rule's
+  file on every image a test boots
+  (`hardening:graphics_device/nvidia_left_to_sleep`), and udev reading it
+  without a fault while leaving the machine's own card as the kernel has
+  it in the desktop machine's QEMU test (`udevadm verify`, `udevadm
+  test`).
