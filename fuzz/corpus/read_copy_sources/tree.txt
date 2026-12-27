@@ -1,0 +1,4 @@
+directory	/srv/www		-	-
+file	/srv/www	index.html	0101010101010101010101010101010101010101010101010101010101010101	755
+link	/srv/www	latest	index.html	-
+absent	/srv/www	.git	-	-
