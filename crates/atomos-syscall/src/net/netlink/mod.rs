@@ -295,6 +295,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests ask the kernel's route family over netlink (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_route_socket_is_asked_for_its_links_and_peeked_at_before_it_is_read() {
         let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
         assert!(
