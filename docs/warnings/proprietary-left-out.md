@@ -21,7 +21,7 @@ without, as the machine's configuration has it:
 - **the general firmware**, on a real machine: a network card or storage
   controller that needs a blob to start stays dark;
 - **the firmware of each hardware category** the machine names: most
-  wireless cards, the acceleration of current AMD, Intel and NVIDIA
+  wireless cards, the acceleration of current AMD and Intel
   graphics — an Intel GPU without its GuC is declared wedged — and Intel's
   audio processors do not start without it;
 - **hardware video decoding through VA-API**, where the machine names a
@@ -90,8 +90,7 @@ may have a reason to accept none of it — a licence policy that admits free
 software alone, a patent position — and that is a decision for the project,
 said once and acknowledged.
 
-What `false` does not change: NVIDIA cards are driven by nouveau either way
-(Q-072); Mesa's Vulkan drivers, which a graphics category installs, are
+What `false` does not change: Mesa's Vulkan drivers, which a graphics category installs, are
 built by Debian with Vulkan Video's H.264 and H.265 decoding in them, and
 Mesa's shared library carries the same decoders — a residue only a build of
 Mesa of atomos's own would remove (roadmap M3.77); and the free decoders of
