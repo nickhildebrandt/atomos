@@ -16,7 +16,7 @@ crates/atomos-wayland-protocols/
   protocols/pins.yaml          what is generated, from which release, each file's SHA-256
   protocols/*.xml              upstream's XML, byte for byte as the release ships it --
                                wayland's, wayland-protocols' and wlroots';
-                               and atomos's own, atomos-shell-v1.xml, written here
+                               and atomos's own, atomos-desktop-shell-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
   src/generated/               the code: never edited by hand
 
@@ -34,11 +34,11 @@ ci/generated.tsv               its row: the code, the generator and the XML it i
   cargo xtask generate --check (stage 2): generated again == checked in
 ```
 
-A protocol of atomos's own -- `atomos_shell_v1`, between the compositor
-and its shell's components -- is pinned the same way but names no
+A protocol of atomos's own -- `atomos_desktop_shell_v1`, between the compositor
+and its desktop shell's components -- is pinned the same way but names no
 release: its XML is written in `protocols/` and held to its SHA-256 like
 upstream's, and its code, both sides, is generated and checked with the
-rest (module `atomos_shell`). Nothing of atomos generates protocol code
+rest (module `desktop_shell`). Nothing of atomos generates protocol code
 at build time, its own protocol included.
 
 ### The version generated

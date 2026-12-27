@@ -389,8 +389,8 @@ impl Drawing {
                 Priority::Warning,
                 format!(
                     "atomos-drawing.service found the machine drawing with {unit}, so the \
-                     shell's parts started for it, but the compositor draws {own}: the next \
-                     session starts both as the compositor found it"
+                     desktop shell's parts started for it, but the compositor draws {own}: the \
+                     next session starts both as the compositor found it"
                 ),
             )
         })

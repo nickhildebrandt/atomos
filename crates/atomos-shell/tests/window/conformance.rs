@@ -64,7 +64,7 @@ fn the_shell_s_departures() {
     let no_entry = format!(
         "the app has no desktop entry {}: {}",
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("data/de.ts13.atomos.Shell.desktop.in")
+            .join("data/de.ts13.atomos.DesktopShell.desktop.in")
             .display(),
         atomos_error::said(&std::io::Error::from_raw_os_error(2))
     );

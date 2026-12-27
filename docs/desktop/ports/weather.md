@@ -159,11 +159,11 @@ details, the source line).
 - **`org.gnome.Shell.WeatherIntegration`**: upstream's shell ran
   libgweather itself, told the app's places by it, and forced
   `AutomaticLocation` to true (gw#384, gw#425). Replaced by the app's own
-  date-menu entry (`de.ts13.atomos.Shell.DateMenu1`, decision 0262,
+  date-menu entry (`de.ts13.atomos.DesktopShell.DateMenu1`, decision 0262,
   `src/date_menu.rs`): the place the app shows -- its `shown` setting,
   else the current location while the window knows it, else the first
   place kept -- described by the forecast held (`Held`, never a request),
-  a click showing it; the shell reads no setting of the Weather's.
+  a click showing it; the desktop shell reads no setting of the Weather's.
 - **OpenWeatherMap** (upstream's unused fallback, without a key).
 
 ## 9. Improvement list
@@ -247,7 +247,7 @@ Held to R23 and to upstream main's layout:
   kit's common keys.
 - **Breakpoints**: two-column (720sp) reflows the details' two columns
   into one; narrow (600sp) moves the switcher to the bottom bar as well.
-- **Search**: the places popover is the app's search; the shell's search
+- **Search**: the places popover is the app's search; the desktop shell's search
   reaches the app through its provider.
 - **Long work**: a fetch shows in the page it is for (a spinner on Refresh
   while it runs, bounded by the call's deadline); none outlasts a second

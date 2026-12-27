@@ -8,7 +8,7 @@
 //! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
 //! variable is not set, or is set to a relative path, which the XDG Base
 //! Directory Specification says to ignore). The shell's interface answers
-//! the connection that owns `de.ts13.atomos.Shell` alone: the daemon asks
+//! the connection that owns `de.ts13.atomos.DesktopShell` alone: the daemon asks
 //! the bus who does at its start and follows the bus's word of each change
 //! after. Who sent a notification it asks the bus and reads from `/proc`
 //! (`atomos_notifications::caller`).
