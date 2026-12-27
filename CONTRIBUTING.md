@@ -3497,9 +3497,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-debian`, the one reader of dpkg's status, which its preflight
   reads the host's tools from (decision 0273), on `atomos-dns`, DNS's
   one reader of a host name's text, by which it reads the name a machine's
-  key is made of (decision 0271), and on `atomos-elf`, the one reader of
+  key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
-  statically names a loader (roadmap M15.133); its `hardware` task starts
+  statically names a loader (roadmap M15.133), and on `atomos-test-world`,
+  the one definition of the test daemons' answer line, and
+  `atomos-archive-decoder`, the one decoder of a compressed stream, by
+  which its `records` read the claims' times out of a QEMU test's consoles
+  kept gzip (roadmap M0.518); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263) -- a second definition of a protocol, which
@@ -3512,8 +3516,10 @@ inherited from the workspace, each by the crate it is:
   product, so that the driver compiles in seconds after a change of it and
   builds while a product crate does not, as the commit-msg hook needs
   (decisions 0059 and 0200); the test kit links `atomos-secret-patterns`,
-  its records' redaction, and product crates depend on `atomos-dns` and
-  `atomos-elf`, whose own edit alone can keep the driver from
+  its records' redaction, and product crates depend on `atomos-dns`,
+  `atomos-elf`, `atomos-test-world` and `atomos-archive-decoder` -- leaves
+  on nothing of the product, the last on Debian's compression libraries
+  alone -- whose own edit alone can keep the driver from
   building (decision 0200, amended 2026-12-24), and nothing but
   `atomos-xtask` depends on `atomos-ci`. The program runs in the
   repository, or copied into a test guest to record a trace there, never on
