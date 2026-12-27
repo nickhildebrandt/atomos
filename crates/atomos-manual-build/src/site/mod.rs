@@ -122,10 +122,10 @@ pub(crate) enum Error {
         /// What is wrong with it.
         why: String,
     },
-    /// A picture `png` would not write (M14.51): pixels fewer or more
-    /// than its size says, or a size of no pixel.
+    /// A picture `atomos-png` would not write (M14.51): pixels fewer or
+    /// more than its size says, or a size of no pixel.
     #[error("a picture of the site not written as a PNG file")]
-    Picture(#[from] png::EncodingError),
+    Picture(#[from] atomos_png::picture::Error),
     /// A picture `image-webp` would not write as lossless WebP: a side of
     /// no pixel or of more than 16,384, which WebP's 14 bits cannot say.
     #[error("a picture of the site not written as a WebP file")]
@@ -1451,11 +1451,13 @@ pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_png::picture::{self, Pixels};
+
     use super::{
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
-    use crate::site::{pictures, release, stylesheet};
+    use crate::site::{release, stylesheet};
 
     /// `contents` written at `path` beneath `root`, its directories made.
     fn put(root: &Path, path: &str, contents: &str) {
@@ -1477,7 +1479,7 @@ pub(crate) mod tests {
         );
         std::fs::write(
             root.join("docs/window.png"),
-            pictures::encoded(&pictures::Pixels {
+            picture::encoded(&Pixels {
                 width: 4,
                 height: 2,
                 rgba: [20, 40, 80, 255].repeat(8),
@@ -2425,10 +2427,7 @@ pub(crate) mod tests {
             panic!("refused");
         };
         assert_eq!(path, root.join("docs/window.png"));
-        assert!(
-            why.starts_with("it is no PNG file this build reads: "),
-            "{why}"
-        );
+        assert_eq!(why, "it is no PNG: it does not begin with PNG's signature");
     }
 
     #[test]
@@ -2446,7 +2445,7 @@ pub(crate) mod tests {
         }
         std::fs::write(
             root.join("docs/window.png"),
-            pictures::encoded(&pictures::Pixels {
+            picture::encoded(&Pixels {
                 width: 500,
                 height: 500,
                 rgba: noise,
