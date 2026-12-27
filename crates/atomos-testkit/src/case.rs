@@ -65,13 +65,16 @@ impl Case {
 }
 
 /// Tells the run that times this test that it ran `case`, where the run
-/// names a file in [`VARIABLE`]; outside such a run, nothing.
+/// names a file in [`VARIABLE`]; and the test's record, in or outside a run,
+/// which is kept under the test's name and the case's
+/// ([`crate::evidence`]).
 ///
 /// # Panics
 ///
 /// Where the file the run names cannot be written: a time kept under the
 /// test's name alone would be judged against its other cases'.
 pub fn ran(case: &Case) {
+    crate::evidence::cased(case.name());
     let _ = told_at(std::env::var_os(VARIABLE), case);
 }
 
