@@ -83,7 +83,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree, token_stream};
 
 use crate::manifests::{BUILT_WITH, package_name, packages, toml_of};
-use crate::syntax::{is_rust, lexed};
+use crate::syntax::{holds, is_rust, lexed};
 use crate::test_code::CRATES;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -1753,9 +1753,7 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
             files
                 .iter()
                 .any(|&(file, bytes)| {
-                    bytes
-                        .windows(CREDENTIALS.len())
-                        .any(|window| window == CREDENTIALS.as_bytes())
+                    holds(bytes, CREDENTIALS.as_bytes())
                         && lexed(file, bytes, SECRET_ID).is_ok_and(|(text, tokens)| {
                             Source::of(text, tokens).reads_credentials()
                         })
