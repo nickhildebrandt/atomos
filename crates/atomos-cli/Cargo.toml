@@ -344,7 +344,7 @@ atomos-activation = { workspace = true }
 atomos-archive = { workspace = true }
 # The made-up month of DB-IP's countries the threat feeds' test pins, packed
 # with gzip as DB-IP packs its own, by the one encoder every gzip the
-# workspace writes is written by (C-FORMATS-1).
+# workspace writes is written by (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
