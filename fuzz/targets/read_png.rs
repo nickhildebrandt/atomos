@@ -4,12 +4,26 @@
 //! -- a photo, a layer of a project file -- which anyone may have written
 //! (§7: every parser boundary). The reading ends in chunks or a refusal,
 //! never in a panic; chunks read are the bytes read, and each framed again
-//! is the chunk it was.
+//! is the chunk it was. And the same bytes read as a picture by
+//! `atomos_png::picture::read`, within a bound of 64 pixels a side: a
+//! picture of its header's size or a refusal, never a panic.
 //!
 //! Checksums: the CRC32 of each chunk's type and data.
 
-/// One run: the bytes read, and a framing read to its end held to them.
+/// The widest and tallest picture a run reads: a picture's whole budget is
+/// its header's, so a small one keeps every run quick.
+const LARGEST: u32 = 64;
+
+/// One run: the bytes read as a picture, held to its size, and as a
+/// framing read to its end, held to them.
 fn exercise(data: &[u8]) {
+    if let Ok(picture) = atomos_png::picture::read(data, LARGEST) {
+        assert_eq!(
+            picture.rgba.len() as u64,
+            u64::from(picture.width) * u64::from(picture.height) * 4,
+            "a picture read is four bytes a pixel of its size"
+        );
+    }
     let Ok(mut chunks) = atomos_png::read(data) else {
         return;
     };
