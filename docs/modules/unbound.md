@@ -193,6 +193,16 @@ reach the machine's claims say, asking each resolver themselves over TLS,
 `dns:reaches/<address>`; a running machine says it nowhere yet (roadmap
 M7.89).
 
+**A second wall behind the configuration.** Whatever a hole of the next
+such kind would send, the [firewall](firewall.md#hardening) keeps it in:
+what Unbound's account sends to port 53 by a way out reaches only the
+servers its configuration names for it in the clear -- the project's
+resolvers, and `dns.upstream` where `dns.tls_name: none` says so -- and
+anything else is dropped, counted in `clear.unbound` and logged
+`atomos-in-the-clear unbound.service:` (REQ-FIREWALL-217). The claim
+`firewall:resolver_walled` opens such a hole on the booted machine and
+holds that nothing passes.
+
 A client refused by the name it asked is told so by that flag alone, and one
 refused for an address in the answer by nothing at all: Unbound 1.26
 attaches no Extended DNS Error (RFC 8914) to an answer a response policy
