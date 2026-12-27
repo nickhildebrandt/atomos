@@ -1127,7 +1127,7 @@ mod tests {
                 .expect("looked at")
                 < began + Duration::from_secs(2)
             {}
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
         });
         assert_eq!(overran, None);
         assert!(began.elapsed() >= Duration::from_secs(2));
@@ -1235,7 +1235,7 @@ mod tests {
                 progress.began(0);
                 let had = fetcher.have(&slow).map(|_| ());
                 let given_up = fetcher.have(&still).map(|_| ());
-                progress.ended(0, Ended::Ran);
+                progress.ended(0, Ended::Done);
                 (had, given_up)
             });
         assert_eq!(overran, None, "past its limit");
