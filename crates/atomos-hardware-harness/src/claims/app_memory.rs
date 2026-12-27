@@ -948,14 +948,13 @@ mod tests {
     use std::time::Duration;
 
     use atomos_frametrace::statistics::Decided;
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{
         App, BUDGETS, Budget, COLUMNS, Cache, DRAWN_WITHIN, Ended, Gpu, Malformed, R22_9, Series,
         Start, apps_slice, asked, budgets, gpu_of, judged, kit, measured, person, refused, run,
     };
-    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
-
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::manager::{self, Error, Units};

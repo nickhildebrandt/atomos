@@ -319,12 +319,12 @@ mod tests {
             "{xml}"
         );
         // What lets no run pass and neither held nor failed: an error.
-        for error in [
+        for element in [
             "<error message=\"invalid: the trace lost events\" type=\"invalid\">",
             "<error message=\"unjudged: not made: an attack&apos;s units outlived their kill\" \
              type=\"unjudged\">",
         ] {
-            assert!(xml.contains(error), "{error}\n{xml}");
+            assert!(xml.contains(element), "{element}\n{xml}");
         }
         for skipped in [
             "<skipped message=\"not breakable: nothing\"/>",

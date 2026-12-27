@@ -217,11 +217,12 @@ fn judged(displays: &[(String, String)]) -> Conclusion {
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::Verdict;
+
     use super::{DISPLAY_INFO, MOTIONS, Plane, displays, measured, planes, run};
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing};
     use crate::machine::Machine;
-    use atomos_test_record::Verdict;
 
     /// A part of `i915_display_info` as Linux 6.12 wrote it on the test
     /// laptop (measurement 0391): pipe A's CRTC with its primary plane, its

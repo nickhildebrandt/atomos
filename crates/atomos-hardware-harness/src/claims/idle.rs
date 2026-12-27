@@ -550,11 +550,11 @@ fn accounted(
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Unit, Verdict};
+
     use super::{
         BLANKING, DRI, LOOK, LOOK_DURING, Panel, SETTLING, backlight, crtcs_active, lit, measured,
     };
-    use atomos_test_record::{Conclusion, Unit, Verdict};
-
     use crate::command::Settings;
     use crate::injection;
     use crate::machine::Machine;

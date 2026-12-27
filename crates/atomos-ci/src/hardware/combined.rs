@@ -83,10 +83,9 @@ pub fn rows(text: &str) -> Result<Vec<Row>, usize> {
 #[cfg(test)]
 mod tests {
     use atomos_statistics::Standing;
-
-    use super::{EVIDENCE_AGAINST_ABOVE, EVIDENCE_AGAINST_WITHIN, combined, evidence, rows};
     use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
+    use super::{EVIDENCE_AGAINST_ABOVE, EVIDENCE_AGAINST_WITHIN, combined, evidence, rows};
     use crate::hardware::record::Row;
 
     /// A row of `claim` on `image`, of `verdict`, keeping the evidence
