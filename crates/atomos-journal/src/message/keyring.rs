@@ -152,31 +152,21 @@ messages! {
         finding: None,
     };
 
-    /// A passphrase a person typed did not open the early key.
-    KEYRING_EARLY_PASSPHRASE_REFUSED = Message {
-        id: 0xa166_7e16_6605_4fa2_abf0_1bb5_21bd_16a6,
-        name: "keyring-early-passphrase-refused",
-        subject: "A passphrase typed does not open the early key",
-        explanation: "A person was asked for the passphrase that opens the machine's \
-                      early key, and the one typed does not open it; it is asked for \
-                      again. Each try costs the derivation's time. Many of these in a \
-                      row, at a machine nobody should be at, are somebody guessing.",
-        remedy: "Type the vault's passphrase. Where nobody typed one, find who is at \
-                 the machine.",
-        finding: None,
-    };
 
-    /// The passphrase that opened the early key does not open the vault.
-    KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT = Message {
-        id: 0x557b_86ca_dcb5_4169_9358_6221_b9b4_cc5c,
-        name: "keyring-early-passphrase-opens-no-vault",
-        subject: "The passphrase the early key opened with does not open the vault",
-        explanation: "The early unit handed the keyring the passphrase a person typed \
-                      for the early key, so that nobody types it twice, and it does not \
-                      open the vault: the early key was sealed with a passphrase the \
-                      vault no longer has. The vault's passphrase is asked for again.",
-        remedy: "Type the vault's passphrase. Seal the early key again with it, by \
-                 building the machine's image anew, so that one passphrase opens both.",
+    /// The unlock key the early unit was given does not open the vault.
+    KEYRING_HANDED_KEY_OPENS_NO_VAULT = Message {
+        id: 0x05f0_963c_1e2b_472b_97fa_3447_0150_0c39,
+        name: "keyring-handed-key-opens-no-vault",
+        subject: "The unlock key the early unit was given does not open the vault",
+        explanation: "The early unit derived the vault's unlock key from the passphrase \
+                      a person typed, or from the hypervisor's credential, and handed it \
+                      to the keyring so that the start derives it once; it does not open \
+                      the vault the keyring opens. The keyring opens it by its own way \
+                      instead, as the entry says: the passphrase is asked for again, or \
+                      the credential read.",
+        remedy: "Nothing where the vault opened after it. Where it recurs, the early \
+                 unit opened another vault than the keyring's: read the entries of \
+                 atomos-early-unlock.service before this one.",
         finding: None,
     };
 
