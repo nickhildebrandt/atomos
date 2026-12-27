@@ -281,6 +281,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-backup-pull-files.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-snapshot-data.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-thin.service` | the machine's | backup | by its timer |  |
+| `atomos-clipboard-history.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-connection-table.service` | the machine's | firewall | at every boot, `sysinit.target` | the connection table is sized for this machine's memory before the kernel's settings and the ruleset load |
 | `atomos-consoles.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-desktop-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
@@ -294,6 +295,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-feeds-load.service` | the machine's | threats | by its path unit |  |
 | `atomos-feeds-sets.service` | the machine's | threats | with `nftables.service`; by its path unit | the firewall's ruleset declares the feeds' sets empty, to be filled as it loads |
 | `atomos-feeds.service` | the machine's | threats | at every boot, `timers.target`; by its timer | the feeds fetched since the last start are taken as soon as the clock is known |
+| `atomos-greeter-session-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-greeter-session.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-greeter.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-ingress-assessment.service` | the machine's | ingress | at every boot, `multi-user.target` | a network the program does not protect is said at every start, which a version on trial waits for |
 | `atomos-ingress-clients.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress.service` | the machine's | ingress | at every boot, `multi-user.target` | the XDP program stands in front of the network stack from the start |
@@ -319,7 +323,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-pool-reserve-system.service` | the machine's | storage | at every boot, `local-fs.target` | each kept dataset's room is set once its pool is imported |
 | `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |
 | `atomos-pool-room-system.service` | the machine's | storage | by its timer |  |
-| `atomos-power.service` | the machine's | desktop | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
+| `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
 | `atomos-reflect@ssdp.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
@@ -391,7 +395,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `app-de.ts13.atomos.TextEditor.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.TextEditor` |  |
 | `atomos-clocks-alarms.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Clocks.Alarms` | The session's infrastructure, where the broker that wakes the machine looks for it (decision 0138). |
 | `atomos-console-host.service` | a person's | desktop | by its name on the session bus, `de.ts13.atomos.ConsoleHost` |  |
-| `atomos-search.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Search` | The session's infrastructure: the person's index of names, and the shell's provider of file names (decision 0205, roadmap M22.48). |
+| `atomos-search.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `de.ts13.atomos.Search` | The session's infrastructure: the person's index of names, and the desktop shell's provider of file names (decision 0205, roadmap M22.48). |
 | `atomos-secret-service.service` | a person's | desktop | with every session, `graphical-session.target`; by its name on the session bus, `org.freedesktop.secrets` | The session's infrastructure, beside the Secret portal's front end it answers (decision 0242). |
 
 ## Prerequisites
