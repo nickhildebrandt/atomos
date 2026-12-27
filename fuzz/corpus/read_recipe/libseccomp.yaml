@@ -27,6 +27,7 @@
 # difference"). The bpf-valgrind tests need valgrind on the build host
 # (else they are skipped): a check-time host tool, like gperf.
 name: libseccomp
+project: libseccomp
 version: 2.6.2
 tag: v2.6.2
 released: 2026-11-20T20:25:33Z
