@@ -238,7 +238,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             at: None,
             part: &TPM_STAGING,
             about: "vault: unlock: tpm",
-            instead: "atomos Setup alone seals the vault's passphrase to the machine's TPM as it \
+            instead: "atomos Setup alone seals the vault's unlock key to the machine's TPM as it \
                       installs it (decision 0258), and does not seal yet (M8.30) -- until then \
                       `atomos install`, an installer medium and Setup itself refuse the machine, \
                       which installed would find no seal and stop at every start, and \
