@@ -45,10 +45,10 @@ use atomos_quantity_notation::{ByteRate, Notation, Precision, Rounding, Share, S
 use atomos_syscall::fs::OFlags;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::random::Seeded;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "restore-rate";
@@ -273,8 +273,8 @@ pub fn removed(path: &Path, file: &File) -> Option<String> {
 }
 
 /// The claim's record of `verdict`, `measures` and `evidence`.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -285,7 +285,7 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let place = machine.path(PLACE);
     match atomos_syscall::fs::statvfs(place.as_path()) {
         Ok(space) => measured(
@@ -308,7 +308,7 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// The file at `path` measured, on a file system of `total` bytes of which
 /// `available` are free.
 #[must_use]
-pub fn measured(path: &Path, total: u64, available: u64, settings: &Settings) -> Record {
+pub fn measured(path: &Path, total: u64, available: u64, settings: &Settings) -> Conclusion {
     // What is free rounded down: never more room than there is.
     let mut evidence = vec![format!(
         "{PLACE}: {} free of {}; {} is kept free",
@@ -345,7 +345,7 @@ pub fn measured(path: &Path, total: u64, available: u64, settings: &Settings) ->
 /// cache measured nothing of the medium, and any other fault fails the
 /// claim.
 #[must_use]
-pub fn judged(outcome: Result<Timed, Fault>, mut evidence: Vec<String>) -> Record {
+pub fn judged(outcome: Result<Timed, Fault>, mut evidence: Vec<String>) -> Conclusion {
     match outcome {
         Ok(timed) if timed.bytes == 0 => {
             evidence.push(
@@ -394,13 +394,14 @@ pub fn judged(outcome: Result<Timed, Fault>, mut evidence: Vec<String>) -> Recor
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Measure, Unit, Verdict};
+
     use super::{
         ALIGNMENT, CHUNK, FILE, Fault, PLACE, Timed, drawn, judged, made, measured, numbered,
         per_gibibyte, rate, removed, room, run, timed, unremoved, whole,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Measure, Unit, Verdict};
 
     /// A mebibyte, in bytes.
     const MIB: u64 = CHUNK as u64;

@@ -15,11 +15,12 @@
 
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Pointing};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "pointer-motions";
@@ -36,7 +37,7 @@ pub const GAP: Duration = Duration::from_micros(16_667);
 
 /// The claim asked of `machine` with `settings`.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     played(
         settings.samples.unwrap_or(MOTIONS),
         &mut Hardware::new(machine, machine.uinput(), Wall),
@@ -46,7 +47,7 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// `motions` of the virtual pointer played through `drive`: recorded where
 /// each was sent; unmet where the pointer could not be made, the run
 /// invalid where it was made and a motion was not sent.
-pub fn played(motions: u32, drive: &mut impl Pointing) -> Record {
+pub fn played(motions: u32, drive: &mut impl Pointing) -> Conclusion {
     let (verdict, measures, evidence) = match injection::pointer_moved(drive, motions, GAP) {
         Err((verdict, why)) => (verdict, Vec::new(), vec![why]),
         Ok(()) => (
@@ -62,7 +63,7 @@ pub fn played(motions: u32, drive: &mut impl Pointing) -> Record {
             )],
         ),
     };
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -75,11 +76,12 @@ pub fn played(motions: u32, drive: &mut impl Pointing) -> Record {
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::Verdict;
+
     use super::{GAP, MOTIONS, played, run};
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A mouse that keeps the steps and waits asked of it, and is not made
     /// or refuses a step as it is told.

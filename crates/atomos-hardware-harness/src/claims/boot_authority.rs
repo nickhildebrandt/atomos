@@ -57,11 +57,11 @@ use atomos_attestation::event_log::{self, Event, KERNEL_LOG, Kind};
 use atomos_cryptography::digest::{Standard, content, standard};
 use atomos_cryptography::tpm_policy::SHA256;
 use atomos_image::signature_list::{self, IMAGE_SECURITY_DATABASE};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "boot-authority";
@@ -171,11 +171,11 @@ struct Authorities {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let mut evidence = Vec::new();
     let (verdict, measures) =
         judgement(machine, &mut evidence).unwrap_or_else(|verdict| (verdict, Vec::new()));
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -464,12 +464,12 @@ mod tests {
     use atomos_image::signature_list::{
         self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, Signature, X509,
     };
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{PCR_7, run};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Measure, Record, Unit, Verdict};
 
     /// Where efivarfs keeps `EFI_GLOBAL_VARIABLE`'s variable `name`.
     fn global(name: &str) -> String {
@@ -669,12 +669,12 @@ mod tests {
 
     /// The claim's record of a boot of `events`, its PCR 7 the TPM's, with
     /// Secure Boot `secure_boot`.
-    fn judged(events: &[Logged], secure_boot: bool) -> Record {
+    fn judged(events: &[Logged], secure_boot: bool) -> Conclusion {
         judged_after(|machine| lay_out(machine, &log(events), pcr_7(events), secure_boot))
     }
 
     /// The claim's record of a machine `laid` lays out.
-    fn judged_after(laid: impl FnOnce(&Machine)) -> Record {
+    fn judged_after(laid: impl FnOnce(&Machine)) -> Conclusion {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
         laid(&machine);
@@ -682,7 +682,7 @@ mod tests {
     }
 
     /// The record's measures, each a count.
-    fn counts(record: &Record) -> Vec<(&str, i64)> {
+    fn counts(record: &Conclusion) -> Vec<(&str, i64)> {
         record
             .measures
             .iter()
@@ -820,7 +820,7 @@ mod tests {
     }
 
     /// That `record` is invalid, measures nothing and says `why` last.
-    fn invalid(record: &Record, why: &str) {
+    fn invalid(record: &Conclusion, why: &str) {
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert_eq!(record.evidence.last().map(String::as_str), Some(why));
         assert_eq!(record.measures, Vec::<Measure>::new(), "{record:?}");
@@ -975,7 +975,7 @@ mod tests {
         entries: &[Entry],
         (vendor, name): (Guid, &str),
         entry: &[u8],
-    ) -> Record {
+    ) -> Conclusion {
         let events = firmware(entries, &[]);
         let mut logged = read(&log(&events)).expect("a log");
         logged
@@ -1161,7 +1161,7 @@ mod tests {
     /// The claim's record of a boot of `events` with Secure Boot on, each
     /// event's SHA-256 digest the one `digest` gives it and PCR 7 what a TPM
     /// that extended those digests holds.
-    fn judged_measuring(events: &[Logged], digest: impl Fn(&Logged) -> [u8; 32]) -> Record {
+    fn judged_measuring(events: &[Logged], digest: impl Fn(&Logged) -> [u8; 32]) -> Conclusion {
         let mut log = Log::new(specification(&[(SHA256, 32)])).expect("one bank");
         let mut pcr = [0; 32];
         for logged in events {
@@ -1185,7 +1185,7 @@ mod tests {
 
     /// That `record` failed, measures nothing and says last that PCR 7's
     /// events are not believed, `why`.
-    fn unbelieved(record: &Record, why: &str) {
+    fn unbelieved(record: &Conclusion, why: &str) {
         assert_eq!(record.verdict, Verdict::Failed, "{record:?}");
         assert_eq!(
             record.evidence.last().map(String::as_str),
@@ -1319,7 +1319,7 @@ mod tests {
     /// The claim's record of the start that logged `log`, its PCR 7 what
     /// `log` replays to -- a TPM's that extended its digests --, under
     /// Secure Boot.
-    fn judged_replayed(log: &Log) -> Record {
+    fn judged_replayed(log: &Log) -> Conclusion {
         let pcr = log.replay().expect("a log of the SHA-256 bank").value(7);
         let pcr = pcr.expect("PCR 7 is the firmware's");
         judged_after(|machine| lay_out(machine, &log.bytes(), pcr, true))

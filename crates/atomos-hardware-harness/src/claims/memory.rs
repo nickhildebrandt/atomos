@@ -40,11 +40,11 @@
 use std::time::Duration;
 
 use atomos_quantity_notation::{Memory, Notation};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The claim's word.
@@ -425,7 +425,7 @@ fn the_machine_s_own(machine: &Machine) -> Option<Vec<Measure>> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     measured(machine, settings, &mut Wall)
 }
 
@@ -433,9 +433,9 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// compositor found, the rest of [`SECONDS`] -- or the run's own seconds --
 /// since its start waited out, and every process read and accounted, the
 /// harness's own control group apart.
-pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) -> Record {
+pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) -> Conclusion {
     let seconds = u64::from(settings.seconds.unwrap_or(SECONDS));
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Recorded,
@@ -535,6 +535,8 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::Verdict;
+
     use super::{
         Error, HUGE_PAGES, LARGEST, Part, Process, Rollup, SECONDS, UNNAMED, account, app,
         measured, measuring, part, read, said,
@@ -542,7 +544,6 @@ mod tests {
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::Verdict;
     use crate::session::COMPOSITOR;
 
     /// A rollup as the kernel writes one, of `pss` KiB, its parts in the

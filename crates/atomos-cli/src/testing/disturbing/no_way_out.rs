@@ -75,9 +75,13 @@ fn asked_aside(
     })?;
     said.push_str(&line);
     said.push('\n');
-    let came = match report::answered(&line, Speaker::Machine).map(|claim| claim.given) {
-        Some(report::Given::Held) => (true, "held".to_owned()),
-        Some(report::Given::Failed(why)) => (false, format!("failed, {why}")),
+    let came = match report::answered(&line, Speaker::Machine).map(|claim| claim.answer) {
+        Some(answer) if answer.verdict == atomos_test_record::Verdict::Held => {
+            (true, "held".to_owned())
+        }
+        Some(answer) if answer.verdict == atomos_test_record::Verdict::Failed => {
+            (false, format!("failed, {}", answer.reason))
+        }
         _ => (false, format!("not judged: {line}")),
     };
     Ok(came)
