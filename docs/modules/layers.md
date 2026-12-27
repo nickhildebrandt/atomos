@@ -63,8 +63,9 @@ counted short.
 share of the memory the machine has, worked out on it at each start -- a
 fixed share by systemd from the percentage the [memory](memory.md) module
 says for `user.slice`, the logins and, with a desktop session,
-`system.slice`; a share with a least and a most by `atomos-init`, for the
-base's floor and the workload's bounds below. A session's processes -- a
+`system.slice`; a share with a least and a most by
+`atomos-layers-generator`, for the base's floor and the workload's bounds
+below. A session's processes -- a
 kiosk's, a desktop session's -- run in their session's scope under
 `user.slice`, held by the memory module's shares, whatever slice the unit
 that started them stands in.
@@ -108,7 +109,7 @@ shares of the memory they keep, and what the rest holds above 2 GiB, less
 what the kernel keeps before `MemTotal`
 (`atomos_config::requirements::own`). The build writes it into the image,
 `/usr/lib/atomos/layers/own-memory`, a line for each number, and
-`atomos-init` reckons it within the machine's `MemTotal`
+`atomos-layers-generator` reckons it within the machine's `MemTotal`
 (`atomos_init_interface::layers::Own::within`), as the claim, the kubelet's
 reservation and the requirements do. Every image is held to a least
 memory on which this leaves its workload a bound, at it and above it. On
@@ -116,12 +117,23 @@ the flagship router, 1.25 GiB, the machine holds 679 MB of its own and
 the workload's bound is 402 MB; with a seat session the slices' 38 % is
 the greater, and its bounds are what they were.
 
-The memory is the machine's: `atomos-init` works the five numbers out of
-`MemTotal` at every start, in one function, and lays them over the two
-slices for that boot, saying them once in the journal,
-`/run/systemd/system/base.slice.d/50-atomos-memory.conf` and
-`workload.slice.d/50-atomos-memory.conf`
-([atomos-init](../boot/atomos-init.md)).
+The memory is the machine's: `atomos-layers-generator`, a systemd generator
+this module places on every image (`/etc/systemd/system-generators`), works
+the five numbers out of `MemTotal` -- as `sysinfo(2)` counts it, the one
+reader the ARC's most and the connection table are sized by -- at every
+start and every reload, before systemd loads a unit, and with what the
+machine holds of its own, in one function, and lays them over the two slices for that boot in the directory systemd hands
+its generators, `/run/systemd/generator/base.slice.d/50-atomos-memory.conf`
+and `workload.slice.d/50-atomos-memory.conf`, saying them once in the
+kernel's log. Where it cannot -- the memory not said, a text the image
+carries missing or not filled, a share no share -- it says why at the
+kernel's error level, which the console shows, and exits 1, which systemd
+says too: the slices start without their bounds, and the claims below
+fail. The same function, `atomos_init_interface::layers::of`, is the
+build's reckoning of a workload's need and the kubelet's reservation on a
+cluster's member: one arithmetic, nothing of it in PID 1
+([atomos-init](../boot/atomos-init.md)), and none of them links the
+generator for it.
 
 The workload's tasks on machines of each size, with no slice beside the
 base and the workload keeping memory and nothing of the machine's own
@@ -226,8 +238,8 @@ Not a daemon: the slices are what the rest is bounded by.
 
 | Claim | Level | What is asked | Breaker |
 | --- | --- | --- | --- |
-| `layers:floor` | L2 | `base.slice`'s `memory.min` is the floor worked out of `MemTotal`, to the page, and its `cpu.weight` 1000 | A runtime drop-in read after `atomos-init`'s, `MemoryMin=0` |
-| `layers:workload_bounded` | L2 | `workload.slice`'s `memory.high`, `memory.max` and `memory.swap.max` are the ones worked out -- what the image's other slices keep read from their drop-ins under `/etc/systemd/system` as `atomos-init` reads them -- `pids.max` the tasks half of its throttle holds, and its `cpu.weight` 100 -- with a stand-in running there, as systemd makes a slice's group only while something does | A runtime drop-in read after `atomos-init`'s, `MemoryHigh=infinity` |
+| `layers:floor` | L2 | `base.slice`'s `memory.min` is the floor worked out of `MemTotal`, to the page, and its `cpu.weight` 1000 | A runtime drop-in read after the generator's, `MemoryMin=0` |
+| `layers:workload_bounded` | L2 | `workload.slice`'s `memory.high`, `memory.max` and `memory.swap.max` are the ones worked out -- what the image's other slices keep read from their drop-ins under `/etc/systemd/system` as the generator reads them -- `pids.max` the tasks half of its throttle holds, and its `cpu.weight` 100 -- with a stand-in running there, as systemd makes a slice's group only while something does | A runtime drop-in read after the generator's, `MemoryHigh=infinity` |
 | `layers:tasks_from_the_start` | L2 | The kernel was started with `sysctl.kernel.pid_max=4194304`, the value systemd's own `/usr/lib/sysctl.d/50-pid-max.conf` sets, and its lines of this boot hold none of its refusals of the word (`process_sysctl_arg`'s), and the kernel holds that value now: what lasts the whole boot, as the kernel sets the word before the first program and systemd works out every unit's share anew from it. No unit's bound is its witness, as another claim may start a unit again; it does not prove that an early unit really had the bound, which the test daemon's reading as it starts does, held by the QEMU test `plane_floor` (roadmap M4.231) | The kernel's line bound over by a copy whose `sysctl.kernel.pid_max=` says 32768 |
 | `layers:workload_unpressed` | L2 | With the stand-in started, `workload.slice`'s `memory.events` `oom` and `oom_kill` are neither more than the last attack left them at as its cleanup ended it, or than nothing before the first (a slice stopped and made again counts anew): the workload was killed for its memory nowhere outside an attack; its `high` and `max` more are said with their figures and not judged (decision 0152 §5 as amended 2026-12-27) | A unit of the workload bounded at a page (`MemoryMax=4096`), whose start the kernel refuses for its memory, `oom` one more; taken away, it records the counts, as an attack's cleanup does |
 | `layers:killed_in_order` | L3 | Read off the processes running: every process of a service of the base weighs -999 or less to the kernel's killer, every process in the workload's slice -- a cluster's pods and agent too -- more; and, a stand-in of the workload's running at 1000 -- the most, so that the pick takes nothing the machine runs, a best-effort pod at 1000 and larger aside (roadmap M4.253) -- the kernel's own pick of what to kill for the whole machine's memory (`sysrq`'s `f`) takes the stand-in itself, as the kernel's `Killed process` line names it, counted in the workload's `oom_kill` and nothing in the base's (decision 0152 §5 as amended 2026-12-27). It proves the pick among the processes there, not that a real shortage's memory comes free in time nor that a second pick follows the same order | A process of the base's made the heaviest there is (`oom_score_adj` 1000), which the claim finds before it asks the kernel; mended by its own weight, recorded by the breaker, given back |
@@ -236,9 +248,9 @@ Not a daemon: the slices are what the rest is bounded by.
 and the [catalogue of exhaustion attacks](../boot/exhaustion-attacks.md),
 a kind of test of its own, `exhaustion:*`, made about every image.
 
-`systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them`
+`systemd_reads_the_layers_slices_and_the_bounds_the_generator_lays_over_them`
 is the oracle: systemd, in test mode, reads the two slices the module writes
-with the bounds `atomos-init` lays over them for machines of 1, 4 and 64 GiB,
+with the bounds the generator lays over them for machines of 1, 4 and 64 GiB,
 and a service placed in `base-network.slice`.
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case -- a unit atomos writes, a package's
@@ -247,8 +259,12 @@ daemon it confines, and a package's unit only placed, sshd and nftables in a
 decision assigns it, by an oracle written from the decision, and every
 layer to a service some case places in it; the keyring's and the updater's
 own tests hold theirs; and
-`the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices`
-runs the claims' arithmetic beside `atomos-init`'s, to the byte.
+`the_claims_work_out_on_any_machine_what_the_generator_lays_over_the_slices`
+runs the claims' arithmetic beside the generator's, to the byte;
+`the_generator_lays_these_drop_ins_at_each_boundary_of_the_memory` holds
+what it lays from the texts every image carries, at each of the rule's
+boundaries of memory, to a golden file (`tests/golden/layers/laid-at-each-boundary.txt`); and the
+generator's own tests hold each failure to its error and its exit.
 
 ## Pitfalls
 

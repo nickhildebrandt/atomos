@@ -653,29 +653,27 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     // Oracle: the kernel's `threads-max`, decision 0152's rule
     // (`atomos_init_interface::layers::of`), the costs measured.
     use atomos_config::memory::Shares;
-    use atomos_init_interface::layers::of;
+    let router = (16_u64 << 30) - (1 << 30);
+    let kept = Shares::WITHOUT_SEAT_SESSION.kept();
     // Both machines' own hold less than their floor, their room and what
     // their slices keep (at 1 GiB with a seat, 565 MB against 746 MB): each
     // laid as a machine that holds nothing of its own beyond those.
-    let router = of(
-        (16_u64 << 30) - (1 << 30),
-        Shares::WITHOUT_SEAT_SESSION.kept(),
-        0,
-    );
-    let throttle = router.high;
+    let laid = atomos_init_interface::layers::of(router, kept, 0);
+    let throttle = laid.high;
     assert!(
-        router.tasks * THREAD_COST < throttle,
+        laid.tasks * THREAD_COST < throttle,
         "{} tasks of {THREAD_COST} bytes past the router's throttle of {throttle}",
-        router.tasks
+        laid.tasks
     );
     assert!(
         SERVICE_FILES * OPEN_FILE_COST < throttle,
         "{SERVICE_FILES} files past the router's throttle of {throttle}"
     );
-    let kiosk = of(972_488_704, Shares::WITH_SEAT_SESSION.kept(), 0);
-    let throttle = kiosk.high;
-    assert!(kiosk.tasks * THREAD_COST < throttle);
-    assert!(SERVICE_FILES * OPEN_FILE_COST > throttle);
+    let kiosk = 972_488_704;
+    let kept = Shares::WITH_SEAT_SESSION.kept();
+    let laid = atomos_init_interface::layers::of(kiosk, kept, 0);
+    assert!(laid.tasks * THREAD_COST < laid.high);
+    assert!(SERVICE_FILES * OPEN_FILE_COST > laid.high);
 }
 
 #[test]
