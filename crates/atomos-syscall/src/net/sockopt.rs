@@ -1157,7 +1157,7 @@ mod tests {
         let status = crate::raw::process::forked(|| {
             let socket =
                 crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::set_socket_bindtodevice(&socket, Some("lo")) == Ok(())
                 && bound_index(&socket) == 1
                 && super::set_socket_bindtodevice(&socket, Some("lo")) == Err(Errno::PERM)

@@ -19,7 +19,7 @@
 //! joined by a pipe; the module says what they answered.
 
 use std::fs::{File, OpenOptions};
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -40,9 +40,7 @@ const MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/zfs-answers/model
 /// `atomos-zfs-answers-` and 16 random hexadecimal digits.
 fn fresh(parent: &str) -> String {
     let mut bytes = [0_u8; 8];
-    File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .expect("8 random bytes");
+    atomos_syscall_process::random::fill(&mut bytes).expect("8 random bytes");
     let digits = u64::from_be_bytes(bytes);
     format!("{parent}/atomos-zfs-answers-{digits:016x}")
 }
@@ -159,12 +157,11 @@ impl Drop for Cleared<'_> {
 }
 
 /// 32 random bytes written at `key`, only its owner's, a key that was not
-/// there before.
+/// there before: drawn by OpenSSL's private generator, as decision 0074
+/// draws every secret.
 fn keyed(key: &Path) {
     let mut bytes = [0_u8; 32];
-    File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .expect("32 random bytes");
+    atomos_cryptography::random::private(&mut bytes).expect("32 private random bytes");
     OpenOptions::new()
         .write(true)
         .create_new(true)
