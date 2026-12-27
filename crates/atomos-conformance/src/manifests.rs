@@ -2591,7 +2591,7 @@ mod tests {
         (
             "C-CRYPTO-3",
             "a resolution not in its form",
-            "is not in its form: line 2 is a file without its inputs line",
+            "is not in its form: line 2, \"\", is a file without its inputs line",
         ),
         (
             "C-ORIGIN-1",
