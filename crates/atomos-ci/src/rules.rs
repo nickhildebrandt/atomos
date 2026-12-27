@@ -18,6 +18,7 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_conformance::syntax::Ending;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
 
 use crate::model::Tier;
@@ -35,7 +36,10 @@ use crate::run::Outcome;
 /// the one Git's history says: no environment is read here, so that a test
 /// of the job in a repository of its own is given none of a run's
 /// (REQ-CI-586). In a run of the commit `tier` that base is also what the
-/// rules that judge file by file read the touched files against.
+/// rules that judge file by file read the touched files against. It is the
+/// body of the job's own process, which ends with it: what the rules read
+/// is left to that process to give back whole
+/// (`atomos_conformance::syntax::Ending::WithTheProcess`).
 #[must_use]
 pub fn run(
     root: &Path,
@@ -117,7 +121,15 @@ fn judged_against(
     let scope = touched
         .as_ref()
         .map_or(Scope::Whole, |(_, touched)| Scope::Touched(touched));
-    let checked = atomos_conformance::check_costed(&rules, &tree, scope);
+    // The rules' job is a process of its own (`cargo xtask job
+    // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they
+    // do: what they read -- every file's tokens and syntax tree -- is left
+    // to it to give back whole, never freed a piece at a time, which cost
+    // the lint set 4 s of the processor (measurement 0220, "The reading's
+    // cost"). A program that goes on after the rules frees it instead
+    // (`Ending::Freed`); this module's tests, which run it in their own
+    // process, leave their small trees' reading to it as well.
+    let checked = atomos_conformance::check_costed(&rules, &tree, scope, Ending::WithTheProcess);
     let mut findings: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
     let introduced = change.as_ref().map_or_else(Vec::new, |(_, history)| {
         let judged = atomos_conformance::check_history(CHANGE_RULES, history);
