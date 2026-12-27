@@ -17,16 +17,13 @@ use std::collections::BTreeMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::PathBuf;
 
-use atomos_modulekit::rootfs::{Content, Entry, LastComponent, MAXSYMLINKS, Rootfs, Unresolvable};
+use atomos_modulekit::rootfs::{
+    Content, Entry, LastComponent, MAXSYMLINKS, Resolved, Rootfs, Unresolvable,
+};
 use atomos_syscall::fs::{self, CWD, Mode, OFlags, ResolveFlags};
 use atomos_syscall_process::Errno;
 use proptest::prelude::*;
 use proptest::sample::{Index, select};
-
-/// How often a walk refused with `EAGAIN` is asked again ([`Laid::open`]):
-/// a rename on the machine between two tries is rare, a thousand in a row
-/// is no race but a fault.
-const TRIES: usize = 1000;
 
 /// A tree, laid in a directory of its own as the image lays it.
 struct Laid {
@@ -90,12 +87,25 @@ impl Laid {
             LastComponent::Follow => OFlags::empty(),
             LastComponent::Keep => OFlags::NOFOLLOW,
         };
-        let open = |resolve| self.open(path, OFlags::PATH | kept, Mode::empty(), resolve);
+        // Each asked once: a walk the kernel does not answer is judged
+        // without it ([`agree`]).
+        let open = |resolve| {
+            fs::openat2(
+                &self.descriptor,
+                path,
+                OFlags::PATH | kept,
+                Mode::empty(),
+                resolve,
+            )
+        };
         match open(ResolveFlags::IN_ROOT) {
-            Ok(found) => Walked::At {
-                key: self.key_of(&found),
-                inode: fs::fstat(&found).expect("its status").st_ino,
-                without_links: open(ResolveFlags::IN_ROOT | ResolveFlags::NO_SYMLINKS).is_ok(),
+            Ok(found) => match open(ResolveFlags::IN_ROOT | ResolveFlags::NO_SYMLINKS) {
+                Err(Errno::AGAIN) => Walked::Unanswered,
+                without => Walked::At {
+                    key: self.key_of(&found),
+                    inode: fs::fstat(&found).expect("its status").st_ino,
+                    without_links: without.is_ok(),
+                },
             },
             // Nothing at the last component, or nothing on the way: a
             // write tells them apart, as it makes the one and not the other.
@@ -104,7 +114,8 @@ impl Laid {
                     LastComponent::Follow => OFlags::empty(),
                     LastComponent::Keep => OFlags::EXCL,
                 };
-                match self.open(
+                match fs::openat2(
+                    &self.descriptor,
                     path,
                     OFlags::CREATE | OFlags::WRONLY | exclusive,
                     Mode::RUSR | Mode::WUSR,
@@ -118,33 +129,15 @@ impl Laid {
                     // A name ending in a slash names a directory, which
                     // O_CREAT does not make: it is not there either.
                     Err(Errno::NOENT | Errno::ISDIR) => Walked::Missing,
+                    Err(Errno::AGAIN) => Walked::Unanswered,
                     Err(other) => Walked::Refused(other),
                 }
             }
+            Err(Errno::AGAIN) => Walked::Unanswered,
             Err(Errno::LOOP) => Walked::Loop,
             Err(Errno::NOTDIR) => Walked::NotDirectory,
             Err(other) => Walked::Refused(other),
         }
-    }
-
-    /// `path` opened below the root by `openat2(2)`, asked again while it
-    /// answers `EAGAIN`: with `RESOLVE_IN_ROOT`, a `..` walked while
-    /// anything on the machine renames or mounts is refused so, and
-    /// openat2(2) says to retry -- other tests rename beside this one.
-    fn open(
-        &self,
-        path: &str,
-        flags: OFlags,
-        mode: Mode,
-        resolve: ResolveFlags,
-    ) -> Result<OwnedFd, Errno> {
-        for _ in 0..TRIES {
-            match fs::openat2(&self.descriptor, path, flags, mode, resolve) {
-                Err(Errno::AGAIN) => {}
-                answered => return answered,
-            }
-        }
-        panic!("{path:?}: EAGAIN {TRIES} times in a row");
     }
 
     /// The inode of the entry at `key`.
@@ -173,6 +166,11 @@ enum Walked {
     Missing,
     /// `ENOTDIR`.
     NotDirectory,
+    /// `EAGAIN`, no answer: with `RESOLVE_IN_ROOT`, openat2(2) refuses a
+    /// walk through `..` while anything on the machine renames or mounts,
+    /// as it cannot tell that the walk stayed below the root -- every time,
+    /// while mounts change fast enough (measurement 0453).
+    Unanswered,
     /// Any other refusal, which no resolution answers.
     Refused(Errno),
 }
@@ -180,6 +178,21 @@ enum Walked {
 /// Whether the tree's resolution of `path` and the kernel's walk of the
 /// same tree laid agree: the same key, the same file behind a second name,
 /// links followed where the kernel needs them, and the same refusal.
+///
+/// Where the kernel refuses with `ELOOP`, the case is judged by
+/// `path_resolution(7)`'s bound instead, with the links counted by the test
+/// itself over the entries it laid ([`counted`]), independent of the
+/// tree's walk: past forty, the tree refuses as a loop; at forty or fewer,
+/// it ends where the test's own walk ends. The kernel's `ELOOP` is no
+/// verdict there, as the kernel refuses forty links on XFS, twenty-one on
+/// tmpfs, while a mount changes anywhere on the machine (measurement
+/// 0453), and no namespace of the test's own keeps that away; nor is its
+/// `EAGAIN`, which is no answer at all ([`Walked::Unanswered`]), and is
+/// judged the same way. The kernel is asked once, as for every other
+/// answer, and stays the reference wherever it answers otherwise: there
+/// the test's own walk ends where the kernel's does too, so that the count
+/// that judges a refusal is itself held to the kernel in every case it can
+/// be.
 fn agree(
     tree: &Rootfs,
     entries: &BTreeMap<String, Entry>,
@@ -189,7 +202,183 @@ fn agree(
 ) -> Result<(), String> {
     let ours = tree.resolve(path, last);
     let kernel = laid.walk(path, last);
-    let agreed = match (&ours, &kernel) {
+    let own = counted(entries, path, last);
+    let agreed = if matches!(
+        kernel,
+        Walked::Loop | Walked::Refused(Errno::LOOP) | Walked::Unanswered
+    ) {
+        ends_where(&ours, &own, entries)
+    } else {
+        agrees(&ours, &kernel, entries, laid) && walks_alike(&own, &kernel)
+    };
+    if agreed {
+        Ok(())
+    } else {
+        Err(format!(
+            "{path:?} {last:?}: the tree answers {ours:?}, the kernel {kernel:?}, the test's own walk {own:?}, in {entries:?}"
+        ))
+    }
+}
+
+/// Whether the test's own walk `own` ends where the kernel's walk `kernel`
+/// ends, wherever the kernel answers, and other than with `ELOOP`.
+fn walks_alike(own: &Counted, kernel: &Walked) -> bool {
+    match (own, kernel) {
+        (Counted::At(own), Walked::At { key, .. }) | (Counted::Made(own), Walked::Made(key)) => {
+            own == key
+        }
+        (Counted::Missing, Walked::Missing) | (Counted::NotDirectory, Walked::NotDirectory) => true,
+        _ => false,
+    }
+}
+
+/// Whether the tree's resolution `ours` ends where the test's own walk
+/// `counted` of `entries` ends.
+fn ends_where(
+    ours: &Result<Resolved, Unresolvable>,
+    counted: &Counted,
+    entries: &BTreeMap<String, Entry>,
+) -> bool {
+    match (ours, counted) {
+        (Ok(resolved), Counted::At(key)) => resolved.key == *key,
+        (Ok(resolved), Counted::Made(key)) => {
+            resolved.key == *key && !entries.contains_key(key) && resolved.file.is_none()
+        }
+        (Err(Unresolvable::Loop { links, .. }), Counted::Loop) => links.len() == MAXSYMLINKS + 1,
+        (Err(Unresolvable::Missing { .. }), Counted::Missing)
+        | (Err(Unresolvable::NotDirectory { .. }), Counted::NotDirectory) => true,
+        _ => false,
+    }
+}
+
+/// Where a walk of the laid tree ends, as the test counts it itself
+/// ([`counted`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Counted {
+    /// Something is at this key.
+    At(String),
+    /// Nothing is at this key, the last component, and a write makes it.
+    Made(String),
+    /// More than [`MAXSYMLINKS`] links followed.
+    Loop,
+    /// A component on the way is not there.
+    Missing,
+    /// A component on the way is no directory.
+    NotDirectory,
+}
+
+/// Where `path` ends in the tree of `entries`, walked by the test itself as
+/// `path_resolution(7)` walks it with `RESOLVE_IN_ROOT`, and as
+/// [`Laid::walk`] asks the kernel: from the root, a link's absolute target
+/// and `..` at the root both kept at the root; a link followed wherever a
+/// directory is needed, as the last component where `last` follows or a
+/// slash ends the path, and every link followed counted, the walk refused
+/// past [`MAXSYMLINKS`]; a last component not there made where a write
+/// makes it, unless a slash ends the path.
+fn counted(entries: &BTreeMap<String, Entry>, path: &str, last: LastComponent) -> Counted {
+    let mut walk = OwnWalk {
+        entries,
+        followed: 0,
+    };
+    match walk.walk("", path, last == LastComponent::Follow) {
+        Ok(Ended::Existing(key)) => Counted::At(key),
+        Ok(Ended::Absent(key)) => Counted::Made(key),
+        Err(stopped) => stopped,
+    }
+}
+
+/// The test's own walk of a tree's entries ([`counted`]).
+struct OwnWalk<'a> {
+    /// What the tree holds, by key.
+    entries: &'a BTreeMap<String, Entry>,
+    /// The links followed so far.
+    followed: usize,
+}
+
+/// Where a part of a walk ended.
+enum Ended {
+    /// At this key, which is there.
+    Existing(String),
+    /// At this key, a last component that is not there.
+    Absent(String),
+}
+
+impl OwnWalk<'_> {
+    /// `path` walked from the directory at key `at` -- the root where it is
+    /// absolute -- its last component followed where it is a link and
+    /// `follow` says so, or a slash ends it.
+    fn walk(&mut self, at: &str, path: &str, follow: bool) -> Result<Ended, Counted> {
+        let trailing = path.ends_with('/');
+        let components: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+        let mut current = if path.starts_with('/') {
+            String::new()
+        } else {
+            at.to_owned()
+        };
+        for (index, component) in components.iter().enumerate() {
+            let last = index + 1 == components.len() && !trailing;
+            match *component {
+                "." => continue,
+                ".." => {
+                    current = current
+                        .rsplit_once('/')
+                        .map_or_else(String::new, |(parent, _)| parent.to_owned());
+                    continue;
+                }
+                _ => {}
+            }
+            let key = if current.is_empty() {
+                (*component).to_owned()
+            } else {
+                format!("{current}/{component}")
+            };
+            match self.entries.get(&key).map(|entry| &entry.content) {
+                None if last => return Ok(Ended::Absent(key)),
+                None => return Err(Counted::Missing),
+                Some(Content::Directory) => current = key,
+                Some(Content::File(_) | Content::HardLink(_)) if last => {
+                    return Ok(Ended::Existing(key));
+                }
+                Some(Content::File(_) | Content::HardLink(_)) => return Err(Counted::NotDirectory),
+                Some(Content::Symlink(_)) if last && !follow => return Ok(Ended::Existing(key)),
+                Some(Content::Symlink(target)) => {
+                    self.followed += 1;
+                    if self.followed > MAXSYMLINKS {
+                        return Err(Counted::Loop);
+                    }
+                    let ended = self.walk(&current, target, true)?;
+                    if last {
+                        return Ok(ended);
+                    }
+                    match ended {
+                        Ended::Existing(reached)
+                            if reached.is_empty()
+                                || matches!(
+                                    self.entries.get(&reached).map(|entry| &entry.content),
+                                    Some(Content::Directory)
+                                ) =>
+                        {
+                            current = reached;
+                        }
+                        Ended::Existing(_) => return Err(Counted::NotDirectory),
+                        Ended::Absent(_) => return Err(Counted::Missing),
+                    }
+                }
+            }
+        }
+        Ok(Ended::Existing(current))
+    }
+}
+
+/// Whether the tree's resolution `ours` and the kernel's walk `kernel` of
+/// `entries` laid in `laid` are the same answer, as [`agree`] says.
+fn agrees(
+    ours: &Result<Resolved, Unresolvable>,
+    kernel: &Walked,
+    entries: &BTreeMap<String, Entry>,
+    laid: &Laid,
+) -> bool {
+    match (ours, kernel) {
         (
             Ok(resolved),
             Walked::At {
@@ -213,13 +402,6 @@ fn agree(
         (Err(Unresolvable::Missing { .. }), Walked::Missing)
         | (Err(Unresolvable::NotDirectory { .. }), Walked::NotDirectory) => true,
         _ => false,
-    };
-    if agreed {
-        Ok(())
-    } else {
-        Err(format!(
-            "{path:?} {last:?}: the tree answers {ours:?}, the kernel {kernel:?}, in {entries:?}"
-        ))
     }
 }
 
@@ -465,6 +647,36 @@ fn forty_links_are_followed_and_the_forty_first_is_refused_as_the_kernel_refuses
         for path in ["/l1", "/l1/x", "/l1/."] {
             for last in [LastComponent::Follow, LastComponent::Keep] {
                 agree(&tree, &entries, &laid, path, last).unwrap_or_else(|why| panic!("{why}"));
+            }
+        }
+        // The tree held to the bound on its own, every path and either last
+        // component, so that no refusal the kernel says while mounts change
+        // can agree with a tree that refuses too early; and the test's own
+        // count, which judges such a refusal, held to the target the chain
+        // was built to: `end`, at forty links, and a loop past them.
+        for path in ["/l1", "/l1/x", "/l1/."] {
+            for last in [LastComponent::Follow, LastComponent::Keep] {
+                let resolved = tree.resolve(path, last);
+                let looped = matches!(
+                    &resolved,
+                    Err(Unresolvable::Loop { links, .. }) if links.len() == MAXSYMLINKS + 1
+                );
+                let kept_link = path == "/l1" && last == LastComponent::Keep;
+                assert_eq!(
+                    looped,
+                    length > MAXSYMLINKS && !kept_link,
+                    "{path:?} {last:?}: {resolved:?}"
+                );
+                let reached = if kept_link {
+                    Counted::At("l1".to_owned())
+                } else if length > MAXSYMLINKS {
+                    Counted::Loop
+                } else if path == "/l1/x" {
+                    Counted::Made(format!("{end}/x"))
+                } else {
+                    Counted::At(end.to_owned())
+                };
+                assert_eq!(counted(&entries, path, last), reached, "{path:?} {last:?}");
             }
         }
         let followed = tree.resolve("/l1", LastComponent::Follow);

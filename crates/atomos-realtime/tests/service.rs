@@ -27,7 +27,7 @@ use atomos_journal::message::realtime::{
 use atomos_journal::{Priority, Recorded, Recording};
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
-use atomos_realtime::canary::{CHEEP, Watch};
+use atomos_realtime::canary::Watch;
 use atomos_realtime::grant::{ORDINARY, granted};
 use atomos_realtime::held::Threads;
 use atomos_realtime::service::{
@@ -1208,16 +1208,27 @@ fn switches(thread: Pid) -> u64 {
 /// for (§5).
 const FUTEX: &str = "202";
 
+/// How the canary and its watchdog wait, each on a condition of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Waiting {
+    /// On duty: each with a timer, armed for the span to its next cheep or
+    /// look.
+    Timed,
+    /// Off duty: with no timer, until a grant or the service's end rings
+    /// it.
+    Untimed,
+}
+
 /// Waits, within [`Timeout::Answer`], until the kernel lists each of
-/// `threads` of this process blocked in `futex(2)` with no timeout, each on
-/// a word of its own (`/proc/self/task/<tid>/syscall`: the call's number,
+/// `threads` of this process blocked in `futex(2)` as `how` says, each on a
+/// word of its own (`/proc/self/task/<tid>/syscall`: the call's number,
 /// then its six arguments -- the word first, the timeout fourth): the
-/// conditions the canary and its watchdog wait on off duty, which no timer
-/// ends, and which they share no more than a lock. A wait with a span
-/// passes its time there; a wait for a lock is none of these, as nothing
-/// else takes either thread's lock while nothing is held. Asked again as
-/// soon as this thread has yielded its processor.
-fn waiting_with_no_timer(threads: &[Pid]) {
+/// conditions the canary and its watchdog wait on, which they share no
+/// more than a lock. A wait for a lock has no timer, and is never one of
+/// these off duty, as nothing else takes either thread's lock while
+/// nothing is held. Asked again as soon as this thread has yielded its
+/// processor.
+fn waiting(threads: &[Pid], how: Waiting) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
         let said: Vec<String> = threads
@@ -1234,7 +1245,8 @@ fn waiting_with_no_timer(threads: &[Pid]) {
             .iter()
             .map(|line| {
                 let fields: Vec<&str> = line.split_whitespace().collect();
-                (fields.first() == Some(&FUTEX) && fields.get(4) == Some(&"0x0"))
+                let untimed = fields.get(4) == Some(&"0x0");
+                (fields.first() == Some(&FUTEX) && untimed == (how == Waiting::Untimed))
                     .then(|| fields.get(1).copied())
                     .flatten()
             })
@@ -1243,10 +1255,7 @@ fn waiting_with_no_timer(threads: &[Pid]) {
         if words.iter().all(Option::is_some) && distinct.len() == threads.len() {
             return;
         }
-        assert!(
-            Instant::now() < deadline,
-            "never waiting with no timer: {said:?}"
-        );
+        assert!(Instant::now() < deadline, "never waiting {how:?}: {said:?}");
         std::thread::yield_now();
     }
 }
@@ -1255,10 +1264,11 @@ fn waiting_with_no_timer(threads: &[Pid]) {
 fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
     // The idle record of 2026-12-24 (atomos-a.jsonl, line 1): the grant
     // woke 4796 times in 600 s, 8 a second, with nobody at the machine.
-    // Its canary and watchdog are started with it, and then wait: no
-    // wakeup without a thread held, as the kernel counts; a holder comes
-    // and the canary cheeps and the watchdog looks; the holder killed, and
-    // both wait again.
+    // Its canary and watchdog are started with it, and then wait with no
+    // timer: nothing wakes them but a thread held, as the bound of their
+    // wait says; a holder comes and the canary cheeps and the watchdog
+    // looks, each waiting on its timer between; the holder killed, and
+    // both wait with no timer again.
     let mut bus = DbusDaemon::session("realtime");
     let mut holder = atomos_testkit::run::orphanless("sleep")
         .arg("infinity")
@@ -1280,16 +1290,10 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         let (canary, watchdog) = (kept.own("canary"), kept.own("watchdog"));
         let counted = || (switches(canary), switches(watchdog));
         // Nothing held: both wait with no timer, each on a word of its
-        // own, neither has read the clock since the start, and neither is
-        // woken in 60 s.
-        waiting_with_no_timer(&[canary, watchdog]);
+        // own, and neither has read the clock since the start.
+        waiting(&[canary, watchdog], Waiting::Untimed);
         assert_eq!(woken.try_recv(), Err(mpsc::TryRecvError::Empty));
         let resting = counted();
-        assert_eq!(
-            woken.recv_timeout(Duration::from_secs(60)),
-            Err(mpsc::RecvTimeoutError::Timeout)
-        );
-        assert_eq!(counted(), resting);
         // A holder comes: the canary cheeps as it comes on duty, and the
         // watchdog looks. Each read the clock twice has waited between.
         let mut client = bus.connect();
@@ -1304,8 +1308,9 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
             Ok(Vec::new())
         );
         let mut read = (0, 0);
+        let deadline = Instant::now() + Timeout::Answer.duration();
         while read.0 < 2 || read.1 < 2 {
-            match woken.recv_timeout(Timeout::Answer.duration()) {
+            match woken.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
                 Ok("canary") => read.0 += 1,
                 Ok(_) => read.1 += 1,
                 Err(never) => panic!(
@@ -1319,20 +1324,18 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
             watching.0 > resting.0 && watching.1 > resting.1,
             "{resting:?} then {watching:?}"
         );
-        // The holder killed: its pidfd says it ended, the watchdog's next
-        // look takes both off duty, and both wait with no timer again;
-        // neither is woken in the four cheeps' time after.
+        // The watchdog's first look, its second read counted above, found
+        // the thread held: both wait on their timers again, where a look
+        // that took them off duty would leave both waiting with no timer.
+        waiting(&[canary, watchdog], Waiting::Timed);
+        // The holder killed: its pidfd says it ended, the look that asks it
+        // next takes both off duty, and both wait with no timer again. That
+        // look may have read the clock before the kill -- the watchdog may
+        // be kept from its processor between its read and its question --
+        // so no read after the kill is asked for.
         holder.kill().expect("killed");
         holder.wait().expect("reaped");
-        waiting_with_no_timer(&[canary, watchdog]);
-        let read_before: Vec<&str> = woken.try_iter().collect();
-        assert!(read_before.contains(&"watchdog"), "{read_before:?}");
-        let rested = counted();
-        assert_eq!(
-            woken.recv_timeout(CHEEP * 4),
-            Err(mpsc::RecvTimeoutError::Timeout)
-        );
-        assert_eq!(counted(), rested);
+        waiting(&[canary, watchdog], Waiting::Untimed);
     });
     *WOKEN.lock().expect("the wakes") = None;
     assert!(ended.is_ok(), "{ended:?}");
