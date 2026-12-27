@@ -3018,6 +3018,7 @@ dependencies = [
  "atomos-programs",
  "atomos-testkit",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]
