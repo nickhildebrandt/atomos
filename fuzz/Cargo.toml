@@ -567,6 +567,12 @@ atomos-qr = { path = "../crates/atomos-qr" }
 # by the one engine of every recovery code (`read_recovery_code`), and
 # with its check words recomputed by the harness, past them.
 atomos-recovery = { path = "../crates/atomos-recovery", features = ["harness"] }
+# An app's ID and the names of its unit, read back to the app
+# (`read_portal_input`, `read_app_profile`, decision 0239).
+atomos-app-id = { path = "../crates/atomos-app-id" }
+# An app's profile as its one reader reads it for the app asked
+# (`read_app_profile`, Q-591).
+atomos-app-profile = { path = "../crates/atomos-app-profile" }
 # The messages between the Archive Manager's engine and its reader
 # (`read_archive_answer`, `serve_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -2741,3 +2747,7 @@ path = "targets/read_oscal_catalogue.rs"
 [[bin]]
 name = "pin_grundschutz_catalogue"
 path = "targets/pin_grundschutz_catalogue.rs"
+
+[[bin]]
+name = "read_app_profile"
+path = "targets/read_app_profile.rs"
