@@ -69,6 +69,7 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
     window_state: WindowState::Settings,
+    command_line: &atomos_sound_recorder_model::command_line::COMMAND_LINE,
 };
 
 /// Runs the Sound Recorder with the process's arguments, and returns its
