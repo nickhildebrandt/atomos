@@ -318,7 +318,7 @@ impl Record {
 /// Whether `value` is a name by the configuration's grammar (rules.md,
 /// "Names").
 fn named(value: &str) -> bool {
-    atomos_brake::kept::is_name(value, atomos_brake::kept::NAME)
+    atomos_dns::name::is_name(value, atomos_brake::kept::NAME)
 }
 
 /// A port, serialised as the configuration writes it: `tcp/8080`.

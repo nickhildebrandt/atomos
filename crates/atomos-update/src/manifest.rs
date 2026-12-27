@@ -86,6 +86,7 @@ use std::fmt::Write as _;
 use atomos_brake::class::Class;
 use atomos_brake::kept::{Entry, Kept};
 use atomos_brake::limits::Limits;
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 use atomos_image::disk;
 use atomos_update_interface::{is_version, sha256, well_named};
 use atomos_vault::administrator::{
