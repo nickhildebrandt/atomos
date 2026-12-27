@@ -415,7 +415,7 @@ impl TryFrom<String> for Recorded {
 /// path a build is given is read as one of its options (`-toolexec=/x`,
 /// `cp -R`'s `-o`; k3srecipe review, finding 4) -- zstd's `lib`,
 /// libcap-ng's `NEWS`, a Go build's embedded `pkg/deploy/embed`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "Word")]
 pub struct ReleasePath(Word);
 
