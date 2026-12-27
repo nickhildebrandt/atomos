@@ -42,6 +42,9 @@ atomos-error = { workspace = true }
 atomos-event-loop = { workspace = true }
 # How a refused connection is waited out and said (atomos_journal::accepting).
 atomos-journal = { workspace = true }
+# The desktop's motions an app's layer runs, numbered by the protocol
+# (atomos_motion_v1, decision 0257's table).
+atomos-motion = { workspace = true }
 # A pool's descriptor asked what it is -- its seals, file system and kind --
 # before it is read (the shm module); the keymap a keyboard is handed, in a
 # sealed file in memory (the seat module); and in a test, the descriptor limit
