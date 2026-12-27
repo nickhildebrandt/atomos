@@ -532,7 +532,9 @@ tinyvec = { version = "1.13.3", default-features = false, features = ["alloc"] }
 # every spelling the format allows, by the repository's rules and the CI's
 # driver (decision 0200, slice CI-4), in place of tomllib, awk and grep:
 # the reader Cargo itself parses them with. The order a table is written
-# in is kept, which §5d rule 2's order of dependencies is held by.
+# in is kept, which §5d rule 2's order of dependencies is held by. And a
+# published crate's manifest, read by atomos-ecosystem for the line of
+# Cargo's index the crate is found by (decision 0326 point 21).
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
