@@ -811,7 +811,11 @@ pub(crate) fn broke_as_it_should_on(
     let unbroken: Vec<&&str> = lines
         .iter()
         .filter(|line| {
-            line.starts_with("TESTD broken none ") && line.contains("\tno breaker for a ")
+            // Why, after the tab, escaped as the daemon writes it.
+            line.starts_with("TESTD broken none ")
+                && line.split_once('\t').is_some_and(|(_, why)| {
+                    atomos_test_world::unescape(why).starts_with("no breaker for a ")
+                })
         })
         .collect();
     assert!(
