@@ -86,8 +86,8 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     assert_eq!(
         (
             public.origin.file(),
-            public.origin.field.as_str(),
-            public.origin.line
+            public.origin.field(),
+            public.origin.line()
         ),
         (
             "atomos.project.yaml: ".to_owned(),
@@ -122,8 +122,8 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     assert_eq!(
         (
             public.origin.file(),
-            public.origin.field.as_str(),
-            public.origin.line
+            public.origin.field(),
+            public.origin.line()
         ),
         (String::new(), "networks.way_out", Some(5)),
         "said at its own line, of the field written there"

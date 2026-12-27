@@ -154,7 +154,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             mends: "systemctl restart 'atomos-ingress@lan.service'".to_owned(),
         }
     );
-    assert_eq!(attached.origin.field, "networks.role");
+    assert_eq!(attached.origin.field(), "networks.role");
     assert_eq!(
         claim(&claims, "ingress:attached/uplink").check,
         Check::IngressAttached {
@@ -198,7 +198,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             "{id}"
         );
         assert_eq!(claimed.level, Level::Four, "{id}");
-        assert_eq!(claimed.origin.field, "networks.dhcp", "{id}");
+        assert_eq!(claimed.origin.field(), "networks.dhcp", "{id}");
         assert_eq!(claimed.breaker, starved, "{id}");
     }
 }
@@ -245,7 +245,7 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
         }
     );
     assert_eq!(judged.level, Level::Three);
-    assert_eq!(judged.origin.field, "networks.role");
+    assert_eq!(judged.origin.field(), "networks.role");
     assert_eq!(
         judged.breaker,
         Breaker::Commands {
@@ -386,7 +386,7 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
         }
     );
     assert_eq!(served.level, Level::Three);
-    assert_eq!(served.origin.field, "networks.dhcp");
+    assert_eq!(served.origin.field(), "networks.dhcp");
     // The network's own Kea told to serve no interface, the edit held to the
     // line it makes; then started again where the interface is there, and
     // where it is not, an interface of its name made, so that the network
@@ -611,7 +611,7 @@ fn kea_held_back_is_broken_by_its_binding_to_the_network_s_unit_taken_out() {
         }
     );
     assert_eq!(held.level, Level::Three);
-    assert_eq!(held.origin.field, "networks.dhcp");
+    assert_eq!(held.origin.field(), "networks.dhcp");
     // A dependency no drop-in takes away: the unit file itself changed, kept
     // under /run, and put back.
     assert_eq!(

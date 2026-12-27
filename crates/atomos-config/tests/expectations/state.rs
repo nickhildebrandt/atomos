@@ -61,7 +61,7 @@ fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
         // Its dataset, whose root its service's: the storage claim.
         claim(&asked, &format!("storage:owned{place}"));
         let outlived = claim(&asked, &format!("state:outlived{place}"));
-        assert_eq!(outlived.origin.field, "pools.name");
+        assert_eq!(outlived.origin.field(), "pools.name");
         let Check::CommandSucceeds { argv } = inside(&outlived.check) else {
             panic!("{:?}", outlived.check);
         };

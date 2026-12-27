@@ -3,10 +3,13 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
+use atomos_config::error::Location;
 use atomos_config::expectations::{Breaker, Check, Stop};
 use indoc::indoc;
 
-use super::common::claims::{claims, claims_on};
+use super::common::claims::{claim, claims, claims_on};
+use super::common::places::written;
+use super::common::projects::project_of;
 use super::{COHERENT, HOME, argv, check_of, decides};
 
 #[test]
@@ -461,6 +464,68 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
 }
 
 #[test]
+fn a_value_is_found_after_its_key_on_the_first_line_that_writes_it() {
+    // The oracle the tests of origins take their places from: the first of
+    // two lines that write the key, the one whose value is asked; spaces
+    // between the key and its value; a list's item.
+    let text = "a: 1\nb:   2\nc: [x, y]\nb: 3\n";
+    let at = |line, column| Location { line, column };
+    assert_eq!(written(text, "b:", "2"), at(2, 6));
+    assert_eq!(written(text, "b:", "3"), at(4, 4));
+    assert_eq!(written(text, "c:", "[x"), at(3, 4));
+}
+
+#[test]
+fn a_way_out_s_internet_is_said_where_it_is_decided() {
+    // Partition (D8): a machine's `way_out` on a network the project says
+    // the internet is not on -- `none` -- decides it, in the machine's file;
+    // on one the project says the internet is behind, the project's line
+    // does, beside a `way_out`, without one, and beside one written at the
+    // very line and column of the project's, in the other file.
+    let blocks = |internet: &str| format!("networks:\n  - name: wan\n    internet: {internet}\n");
+    // The machine's file, its `way_out` at `at` where it writes one:
+    // comments to reach the line, spaces to reach the column.
+    let machine = |at: Option<Location>| {
+        let mut source = "networks:\n  - network: wan\n".to_owned();
+        if let Some(Location { line, column }) = at {
+            while u64::try_from(source.lines().count() + 1).expect("a line") < line {
+                source.push_str("    #\n");
+            }
+            source.push_str("    way_out:");
+            source.push_str(&" ".repeat(usize::try_from(column - 13).expect("a column")));
+            source.push_str("true\n");
+        }
+        source.push_str("    address: dhcp\n");
+        source
+    };
+    let said = |internet: &str, source: &str| {
+        claim(
+            &claims_on(&blocks(internet), source),
+            "firewall:no_echo/wan",
+        )
+        .origin
+        .to_string()
+    };
+    let own = machine(Some(Location {
+        line: 4,
+        column: 14,
+    }));
+    let Location { line, column } = written(&own, "way_out:", "true");
+    assert_eq!(
+        said("none", &own),
+        format!("networks.way_out:{line}:{column}")
+    );
+    let internet = written(&project_of(&blocks("outbound")), "internet:", "outbound");
+    let theirs = format!(
+        "atomos.project.yaml: networks.internet:{}:{}",
+        internet.line, internet.column
+    );
+    for source in [own, machine(None), machine(Some(internet))] {
+        assert_eq!(said("outbound", &source), theirs, "{source}");
+    }
+}
+
+#[test]
 fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_place() {
     // Multi-WAN (Q-272): the route the kernel takes is the fibre's, of its
     // `priority`'s line; each way out has its default route at the metric
@@ -499,7 +564,7 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     };
     // The fibre's route is the one taken, through its router; said of the
     // gateway's line, which names it.
-    assert_eq!(claim("networks:way_out/fibre").origin.line, Some(4));
+    assert_eq!(claim("networks:way_out/fibre").origin.line(), Some(4));
     // LTE's route is there at 200, in its own table, and a whole word of
     // the line.
     let Check::CommandSucceeds { argv } = &claim("networks:priority/lte").check else {
@@ -512,8 +577,8 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     );
     assert_eq!(
         (
-            claim("networks:priority/lte").origin.field.as_str(),
-            claim("networks:priority/lte").origin.line
+            claim("networks:priority/lte").origin.field(),
+            claim("networks:priority/lte").origin.line()
         ),
         ("networks.priority", Some(7))
     );
@@ -726,7 +791,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         ),
         "{argv:?}"
     );
-    assert_eq!(secret.origin.field, "networks.wifi.passphrase");
+    assert_eq!(secret.origin.field(), "networks.wifi.passphrase");
 
     // Broken by another name in the profile, and by a passphrase written down
     // where the profiles are -- each mended again.
@@ -804,7 +869,7 @@ fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agr
 
     // The profile: SAE and PMF required, after its name, whole.
     let profile = by_id("networks:wifi_sae/office");
-    assert_eq!(profile.origin.field, "networks.wifi.ssid");
+    assert_eq!(profile.origin.field(), "networks.wifi.ssid");
     assert!(decides(&profile.check, "nmcli", "office\nsae\n3"));
     for weaker in [
         "office\nwpa-psk\n3",
@@ -899,7 +964,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     };
 
     let user = by_id("networks:pppoe_user/wan");
-    assert_eq!(user.origin.field, "networks.pppoe.username");
+    assert_eq!(user.origin.field(), "networks.pppoe.username");
     // The whole account name: not one that holds it.
     assert!(decides(&user.check, "nmcli", "ISP-user-12345"));
     assert!(!decides(&user.check, "nmcli", "ISP-user-123456"));
@@ -939,7 +1004,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     ] {
         assert!(!decides(&weak.check, "nmcli", unrefused), "{unrefused:?}");
     }
-    assert_eq!(weak.origin.field, "networks.address");
+    assert_eq!(weak.origin.field(), "networks.address");
     let Breaker::Commands { breaks, mends } = &weak.breaker else {
         panic!("a breaker of its own: {:?}", weak.breaker);
     };
@@ -950,7 +1015,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // CHAP not, after the profile's name. A profile that is not there says
     // nothing at all, and an empty line after the answer is not the answer.
     let standard = by_id("networks:pppoe_authentication/wan");
-    assert_eq!(standard.origin.line, None, "it came from a default");
+    assert_eq!(standard.origin.line(), None, "it came from a default");
     assert!(decides(&standard.check, "nmcli", "wan\nyes\nno"));
     assert!(!decides(&standard.check, "nmcli", "wan"));
     assert!(!decides(&standard.check, "nmcli", ""));
@@ -993,7 +1058,7 @@ fn a_session_s_claims_hold_the_methods_its_set_admits_and_their_breakers_flip_pa
             .find(|claim| claim.id == "networks:pppoe_authentication/wan")
             .expect("derived");
         assert_eq!(
-            (claim.origin.field.as_str(), claim.origin.line),
+            (claim.origin.field(), claim.origin.line()),
             ("networks.pppoe.authentication", line),
             "{written:?}: the line it is written on, or the standard"
         );
@@ -1279,7 +1344,7 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
                 let Check::FileContains { needle, .. } = &claim.check else {
                     panic!("a file's line: {:?}", claim.check);
                 };
-                (needle.clone(), claim.origin.field.clone())
+                (needle.clone(), claim.origin.field().to_owned())
             })
     };
     let pool = "    dhcp: 192.168.10.100-192.168.10.200\n";

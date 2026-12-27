@@ -32,7 +32,8 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     let on = claims(MIRRORED);
     let integrity = claim(&on, "storage:integrity/data");
     assert_eq!(
-        integrity.origin.line, None,
+        integrity.origin.line(),
+        None,
         "it was not written in the file"
     );
     assert!(decides(inside(&integrity.check), "zpool", mirror));
@@ -47,7 +48,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
 
     let off = claims(&MIRRORED.replace("    disks: 2\n", "    disks: 1\n    mirrored: false\n"));
     let integrity = claim(&off, "storage:integrity/data");
-    assert_eq!(integrity.origin.line, Some(4), "it was written on line 4");
+    assert_eq!(integrity.origin.line(), Some(4), "it was written on line 4");
     assert!(decides(inside(&integrity.check), "zpool", stripe));
     assert!(!decides(inside(&integrity.check), "zpool", mirror));
 }
@@ -73,7 +74,7 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
             ],
         };
         (
-            carried.origin.line,
+            carried.origin.line(),
             decides(&stood_in, "atomos-pools", answer),
         )
     };
@@ -119,7 +120,7 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     // Without the record, nothing is.
     assert!(!decides(inside(&imported.check), "zpool", "17"));
     assert!(matches!(imported.breaker, Breaker::Unbreakable(..)));
-    assert_eq!(imported.origin.field, "pools.name");
+    assert_eq!(imported.origin.field(), "pools.name");
 }
 
 #[test]
@@ -129,25 +130,18 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // drop-in that makes them fail, the check of the devices' health only by
     // a failing device, and the room only by filling the pool.
     let expectations = claims(MIRRORED);
-    let active = |what: &str| {
-        argv(&[
-            "systemctl",
-            "is-active",
-            "--quiet",
-            &format!("atomos-{what}-data.timer"),
-        ])
-    };
-    let runs = |what: &str| {
-        argv(&[
+    let active = |what: &str| Check::unit_active(&format!("atomos-{what}-data.timer"));
+    let runs = |what: &str| Check::CommandSucceeds {
+        argv: argv(&[
             "sh",
             "-c",
             &format!(
                 "zpool list -H -o name 'data' >/dev/null 2>&1 && systemctl start \
                  'atomos-{what}-data.service'"
             ),
-        ])
+        ]),
     };
-    for (id, argv_of) in [
+    for (id, wanted) in [
         ("storage:scrubbed_monthly/data", active("scrub")),
         ("storage:scrubs/data", runs("scrub")),
         ("storage:trimmed_weekly/data", active("trim")),
@@ -157,13 +151,9 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         ("storage:room_watched/data", active("pool-room")),
         ("storage:room/data", runs("pool-room")),
     ] {
-        assert_eq!(
-            inside(&check_of(&expectations, id)),
-            &Check::CommandSucceeds { argv: argv_of },
-            "{id}"
-        );
+        assert_eq!(inside(&check_of(&expectations, id)), &wanted, "{id}");
         let claim = claim(&expectations, id);
-        assert_eq!(claim.origin.field, "pools.name", "{id}");
+        assert_eq!(claim.origin.field(), "pools.name", "{id}");
         match (id, &claim.breaker) {
             // Shown failing on a machine of its own: a mirror started with a
             // member absent.
@@ -237,7 +227,7 @@ fn encryption_is_claimed_in_both_directions() {
     assert!(decides(&plain, "zfs", "off"));
     assert!(!decides(&plain, "zfs", "aes-256-gcm"));
     assert_eq!(
-        claim(&off, "storage:encrypted/safe").origin.line,
+        claim(&off, "storage:encrypted/safe").origin.line(),
         Some(13),
         "written on line 13"
     );
@@ -324,7 +314,7 @@ fn the_declared_disk_count_is_claimed() {
         "zpool",
         "data\n  mirror-0\n    /dev/sda1\n    /dev/sdb1"
     ));
-    assert_eq!(disks.origin.field, "pools.disks");
+    assert_eq!(disks.origin.field(), "pools.disks");
 }
 
 #[test]
@@ -481,7 +471,7 @@ fn block_cloning_off_is_claimed_once_by_a_copy_on_a_pool_that_can_clone() {
             mends: "echo 0 > /sys/module/zfs/parameters/zfs_bclone_enabled".to_owned(),
         }
     );
-    assert_eq!(off.origin.field, "pools.name");
+    assert_eq!(off.origin.field(), "pools.name");
     // A machine without a pool loads no ZFS and claims none of it.
     assert!(
         !claims("")
@@ -694,7 +684,7 @@ fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
 fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root() {
     let claims = leased(EARLY);
     let early = claim(&claims, "storage:early_encrypted/data");
-    assert_eq!(early.origin.field, "pools.encrypted");
+    assert_eq!(early.origin.field(), "pools.encrypted");
     assert!(matches!(early.breaker, Breaker::Unbreakable(..)));
     let check = inside(&early.check);
     let Check::CommandSucceeds { argv } = check else {
@@ -1054,8 +1044,8 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
     );
     for (id, dataset, wanted) in OWNED {
         let owned = claim(&asked, id);
-        assert_eq!(owned.origin.field, "pools.name", "{id}");
-        assert_eq!(owned.origin.line, Some(4), "{id}");
+        assert_eq!(owned.origin.field(), "pools.name", "{id}");
+        assert_eq!(owned.origin.line(), Some(4), "{id}");
         let place = id.trim_start_matches("storage:owned");
         // Broken as a user of the moment that made it would have left it --
         // the first uid systemd hands one -- and mended by giving it back.
@@ -1191,8 +1181,8 @@ fn a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed() {
 
     for asked in [&at_her_home, &above, &mounted] {
         let home = claim(asked, "storage:home/home/ada");
-        assert_eq!(home.origin.field, "users.name");
-        assert_eq!(home.origin.line, Some(2));
+        assert_eq!(home.origin.field(), "users.name");
+        assert_eq!(home.origin.line(), Some(2));
         assert!(decides(&home.check, "stat", "ada:ada 700"));
         for opened in ["root:root 755", "ada:ada 755", "root:ada 700"] {
             assert!(!decides(&home.check, "stat", opened), "{opened}");

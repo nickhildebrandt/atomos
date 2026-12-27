@@ -27,17 +27,17 @@ fn declared_file_metadata_carries_its_own_line() {
             group: staff
     "};
     let expectations = claims(source);
-    for (id, field, line) in [
-        ("files:mode/etc/thing", "files.mode", 8),
-        ("files:owner/etc/thing", "files.owner", 9),
-        ("files:group/etc/thing", "files.group", 10),
+    // Each at its value: the field, its line and its column.
+    for (id, said) in [
+        ("files:mode/etc/thing", "files.mode:8:11"),
+        ("files:owner/etc/thing", "files.owner:9:12"),
+        ("files:group/etc/thing", "files.group:10:12"),
     ] {
         let claim = expectations
             .iter()
             .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"));
-        assert_eq!(claim.origin.field, field);
-        assert_eq!(claim.origin.line, Some(line), "for {id}");
+        assert_eq!(claim.origin.to_string(), said, "for {id}");
     }
 }
 
@@ -80,15 +80,12 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
         "the dot-file answer decides what was copied, so the claim has to carry it"
     );
 
-    // And each claim points at the line that decided it: `recursive` is on
-    // line 4, `dot_files` on line 5.
+    // And each claim points at the value that decided it: `recursive` on
+    // line 4, `dot_files` on line 5, each at its column.
     let directory = expectations
         .iter()
         .find(|expectation| expectation.id == "files:directory/srv/site")
         .expect("the directory claim");
-    assert_eq!(
-        (directory.origin.field.as_str(), directory.origin.line),
-        ("files.recursive", Some(4))
-    );
-    assert_eq!(tree.origin.line, Some(5));
+    assert_eq!(directory.origin.to_string(), "files.recursive:4:16");
+    assert_eq!(tree.origin.to_string(), "files.dot_files:5:16");
 }
