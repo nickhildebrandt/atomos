@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Debian's archive as the verifier's fixtures hold it, for the tests that
-//! ask it: a module that installs from it, what it answers now, and
-//! snapshot.debian.org's imports of it -- with nothing that reaches the
-//! network.
+//! ask it: a module that installs from it, what it answers now,
+//! snapshot.debian.org's imports of it, and the record of a build of it --
+//! with nothing that reaches the network.
 
+use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::mirror::Mirrors;
+use atomos_engine::recorded::Recorded;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked};
 use atomos_modulekit::module::Module;
@@ -118,6 +120,40 @@ pub(crate) fn snapshot(
             return Ok(b"vim".to_vec());
         }
         Err(not_found(url))
+    }
+}
+
+/// The archive as it is now, its own suite's release file as the fixture
+/// `trixie` -- and snapshot.debian.org as the fixture `then` was: what a
+/// build of a lock list or a record is given to fetch with.
+pub(crate) fn mirror_and_snapshot(
+    trixie: &'static str,
+    then: &'static str,
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> {
+    let snapshot = snapshot(then);
+    move |url: &str| match url {
+        TRIXIE_AT => Ok(super::fixture("openpgp", trixie)),
+        SECURITY_AT => Ok(super::fixture("openpgp", "trixie-security.InRelease")),
+        "http://deb.debian.org/debian/pool/main/v/vim/vim-on-the-mirror.deb" => {
+            Ok(b"vim, from the mirror".to_vec())
+        }
+        other if other.contains("deb.debian.org") => Err(not_found(other)),
+        other => snapshot(other),
+    }
+}
+
+/// The record of a build that heard `asked`, installing `packages`.
+pub(crate) fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
+    Recorded {
+        atomos: env!("CARGO_PKG_VERSION").to_owned(),
+        commit: None,
+        toolchain: None,
+        configuration: "gw".to_owned(),
+        archive: Archive::of(asked),
+        variables: Vec::new(),
+        steps: Vec::new(),
+        packages,
+        expected: atomos_engine::actions::Expectations::default(),
     }
 }
 
