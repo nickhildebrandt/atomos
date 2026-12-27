@@ -348,6 +348,10 @@ pub enum Statement {
     /// `tcp option maxseg size set rt mtu`: a SYN's segment size made one
     /// the route holds.
     ClampSegment,
+    /// `tcp window set <n>`: the window a TCP segment announces written,
+    /// its checksum mended with it -- a write of the packet's own bytes,
+    /// which every later test of the window reads.
+    Window(u16),
     /// `masquerade`: what leaves takes the address of the interface it
     /// leaves by.
     Masquerade,
