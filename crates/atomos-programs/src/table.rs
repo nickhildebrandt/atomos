@@ -125,7 +125,7 @@ pub const CLOCKS: Program = Program {
     desktop: false,
     set: Some(Set::Utilities),
     needs: &[&CLOCKS_ALARMS, &WAKE],
-    packages: &[],
+    packages: &["libgstreamer1.0-0", "libgstreamer-plugins-base1.0-0"],
     opens: &[],
     carried: true,
     tested_on_machines: false,
