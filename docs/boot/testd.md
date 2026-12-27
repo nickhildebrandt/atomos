@@ -826,8 +826,10 @@ is the one that has to.
 On a boot with `atomos.break` on the command line, which a test image is made
 with when a test asks for it, the daemon then breaks every claim it answered as
 holding, asks it again, mends it and asks a third time, a line each -- why,
-after a tab, and after another `took=`, how long the four took in whole
-milliseconds -- and a summary:
+after a tab, escaped as a claim's field is so that every line of a why over
+many (a command's script and what it said) is on the claim's one, and after
+another `took=`, how long the four took in whole milliseconds -- and a
+summary:
 
 ```
 TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	took=212
