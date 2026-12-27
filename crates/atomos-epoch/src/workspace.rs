@@ -9,13 +9,13 @@
 //! A crate is the workspace's when the workspace's manifest gives it a
 //! `path` in `[workspace.dependencies]`; any other crate comes from a
 //! registry, pinned by the lock, and is taken into an epoch by its version,
-//! source and checksum ([`atomos_cargo_workspace::lock::Package::pinned`]).
+//! source and checksum ([`atomos_cargo::lock::Package::pinned`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::Unread;
-use atomos_cargo_workspace::lock::Lock;
+use atomos_cargo::lock::Lock;
 use atomos_cargo_workspace::manifest::Manifest;
 use atomos_graph::{Builder, Direction, Graph, Relation, Strength};
 
@@ -65,19 +65,18 @@ impl Workspace {
     /// # Errors
     ///
     /// [`Error::Unread`] for a file that cannot be read, [`Error::Cargo`]
-    /// for a manifest or the lock the readings refuse, and
+    /// for a manifest the reading refuses, [`Error::Locked`] for the lock, and
     /// [`Error::Unpinned`] for a dependency the lock does not pin exactly
     /// once.
     pub fn read(root: &Path) -> Result<Self, Error> {
         let manifest_path = root.join("Cargo.toml");
         let lock_path = root.join("Cargo.lock");
         let manifest = manifest_of(&manifest_path)?;
-        let lock = atomos_cargo_workspace::lock::read(&text_of(&lock_path)?).map_err(|why| {
-            Error::Cargo {
+        let lock =
+            atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Locked {
                 path: lock_path.clone(),
                 why,
-            }
-        })?;
+            })?;
         let members = atomos_cargo_workspace::members::found(root, &manifest).map_err(|why| {
             Error::Members {
                 path: manifest_path.clone(),
