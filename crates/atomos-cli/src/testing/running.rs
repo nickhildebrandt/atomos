@@ -13,14 +13,14 @@ use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
 
 use super::booting::asked_by_both;
-use super::breaking::{broken_by, broken_summary};
+use super::breaking::{broken_by, broken_summary, verdict};
 use super::building::{CONSOLES, finished, prober};
 use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
-use super::report::{Answer, Broken};
+use super::report::Answer;
 use super::summary::summary;
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
@@ -395,7 +395,8 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 /// The breaking run (Q-239): the image booted once more, each claim that held
 /// broken, asked, mended and asked again -- each line heard by the boot's
 /// recorder as it is said, and every claim's entry taken into the record -- with a
-/// failure where one held while broken or did not hold again.
+/// failure where one did not hold before anything was broken, held while
+/// broken or did not hold again ([`verdict`]).
 fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
@@ -414,18 +415,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     boot.recorder
         .broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));
-    let wrong = broken
-        .iter()
-        .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
-        .count();
-    if wrong > 0 {
-        bail!(
-            "{wrong} of the claims about {display} that held were not shown able to fail; what \
-             both machines said is kept in {}",
-            run.display()
-        );
-    }
-    Ok(())
+    verdict(display, &broken, run)
 }
 
 /// What was done to the machine, said; and a failure where it did not come
