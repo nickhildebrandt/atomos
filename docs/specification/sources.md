@@ -2248,7 +2248,7 @@ entered by the block that adds it.
 | M22.132 | - | in force | owed: DESKTOP |
 | M22.81 | - | in force | REQ-PERM-98; owed: DESKTOP |
 | M22.82 | - | in force | owed: DESKTOP |
-| M22.83 | - | in force | owed: DESKTOP |
+| M22.83 | amended 2026-12-27 | in force | REQ-COMPOSITOR-5, REQ-COMPOSITOR-6, REQ-COMPOSITOR-7; owed: DESKTOP |
 | M22.71 | - | in force | owed: DESKTOP |
 | M22.72 | - | in force | owed: DESKTOP, IMAGE |
 | M22.73 | - | in force | owed: DESKTOP |
