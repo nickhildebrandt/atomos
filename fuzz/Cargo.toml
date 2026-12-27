@@ -345,9 +345,9 @@ atomos-permissions = { path = "../crates/atomos-permissions" }
 # (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
 # and SQL lexed and classified (`lex_sql`).
 atomos-pgwire = { path = "../crates/atomos-pgwire" }
-# PipeWire's native protocol as atomos speaks it (decision 0332): a SPA POD
-# and a message off the daemon's socket (`read_pipewire_pod`,
-# `read_pipewire_message`).
+# PipeWire's native protocol as atomos speaks it (decision 0332): a SPA POD,
+# a message off the daemon's socket and a parameter a policy reads
+# (`read_pipewire_pod`, `read_pipewire_message`, `read_pipewire_param`).
 atomos-pipewire = { path = "../crates/atomos-pipewire" }
 # The polkit agent's helper protocol, its conversation, and a request
 # judged with its subject placed and its identities named
@@ -2654,6 +2654,10 @@ path = "targets/read_pipewire_pod.rs"
 [[bin]]
 name = "read_pipewire_message"
 path = "targets/read_pipewire_message.rs"
+
+[[bin]]
+name = "read_pipewire_param"
+path = "targets/read_pipewire_param.rs"
 
 [[bin]]
 name = "read_event_log"
