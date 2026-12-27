@@ -222,7 +222,7 @@ fn answered_stopped_and_started_again(
             assert!(
                 journal
                     .lines()
-                    .any(|line| line == "atomos-power: systemd asked it to stop"),
+                    .any(|line| line == "atomos-power: stopping, as SIGTERM asked"),
                 "{journal}"
             );
             assert!(

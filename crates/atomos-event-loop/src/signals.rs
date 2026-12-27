@@ -17,7 +17,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, Generic, Poll, PostAction};
+use crate::{Error, EventSource, Generic, Poll, PostAction, Readiness};
 
 /// The directory of the calling process's threads, one entry each.
 const THREADS: &str = "/proc/self/task";
@@ -122,12 +122,17 @@ impl EventSource for Signals {
     /// What the kernel answered a read of the signalfd.
     type Error = Errno;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Errno>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Errno>
     where
         F: FnMut(Signal),
     {
         let mut pending = false;
-        self.descriptor.process_events(token, |()| {
+        self.descriptor.process_events(readiness, token, |_| {
             pending = true;
             Ok(PostAction::Continue)
         })?;
@@ -167,7 +172,7 @@ mod tests {
 
     use super::Signals;
     use crate::token::Token;
-    use crate::{Error, EventSource as _, Generic, Poll, PostAction, TokenFactory};
+    use crate::{Error, EventSource as _, Generic, Poll, PostAction, Readiness, TokenFactory};
 
     /// A source over what is no signalfd, with no signal blocked: a pipe
     /// with a byte in it, which reads short of a whole record.
@@ -188,7 +193,7 @@ mod tests {
         signals
             .register(&mut poll, &mut tokens)
             .expect("registered");
-        let failed = signals.process_events(Token::first(1, 0), |_| {});
+        let failed = signals.process_events(Readiness::EMPTY, Token::first(1, 0), |_| {});
         assert_eq!(failed, Err(Errno::INVAL));
     }
 
@@ -200,7 +205,7 @@ mod tests {
         signals
             .register(&mut poll, &mut tokens)
             .expect("registered");
-        let handed = signals.process_events(Token::first(2, 0), |_| {});
+        let handed = signals.process_events(Readiness::EMPTY, Token::first(2, 0), |_| {});
         assert_eq!(handed, Ok(PostAction::Continue));
         let mut tokens = TokenFactory::new(Token::first(3, 0).registration());
         signals.reregister(&mut poll, &mut tokens).expect("again");

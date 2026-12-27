@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, PostAction};
+use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::quota;
@@ -295,11 +296,13 @@ fn a_client_may_hold_only_so_many_contexts() {
 }
 
 /// What a context's socket handed the loop: each client with the
-/// identity it came with, and how often an accept was refused.
+/// identity it came with, how often an accept was refused, and the line
+/// that said the socket shut.
 #[derive(Default)]
 struct Kept {
     accepted: Vec<(UnixStream, SandboxIdentity)>,
     refused: usize,
+    shut: Vec<(Priority, String)>,
     /// Clients another holder of the socket took first.
     stolen: usize,
 }
@@ -321,6 +324,7 @@ impl Accepting {
                     Accepted::Client { stream, .. } => kept.accepted.push((stream, identity)),
                     Accepted::Refused { .. } => kept.refused += 1,
                     Accepted::Resumed(_) => {}
+                    Accepted::Shut(said) => kept.shut.push(said),
                 },
             )
             .expect("the source inserted");
@@ -410,7 +414,7 @@ fn a_context_whose_waiting_client_another_holder_took_keeps_accepting() {
         .handle()
         .insert_source(
             Generic::<_, Infallible>::new(watched),
-            move |(), kept: &mut Kept| {
+            move |_, kept: &mut Kept| {
                 if thief.accept().is_ok() {
                     kept.stolen += 1;
                 }
@@ -444,7 +448,7 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
     let mut accepting = Accepting::new(ContextListenerSource::new(context));
     // The sandbox's copy of the listener shut for reading: the socket is
     // ready for ever and holds nothing to accept (EAGAIN). The source
-    // stops rather than turn the loop without end.
+    // stops rather than turn the loop without end, and says so.
     let copy = sockets.listener.try_clone().expect("a copy");
     UnixStream::from(std::os::fd::OwnedFd::from(copy))
         .shutdown(std::net::Shutdown::Read)
@@ -453,6 +457,13 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
     assert_eq!(launching.world.server.security_context.live(), 0);
     assert!(accepting.kept.accepted.is_empty());
     assert_eq!(accepting.kept.refused, 0);
+    assert_eq!(
+        accepting.kept.shut,
+        [(
+            Priority::Warning,
+            "the sandbox's socket of de.ts13.atomos.TextEditor: the socket was shut for reading, and accepts no connection any more".to_owned()
+        )]
+    );
 }
 
 #[test]
