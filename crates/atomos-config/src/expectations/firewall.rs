@@ -256,7 +256,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
         {
             out.push(Expectation {
                 // The SYN kept from the tracker no longer: the port is then
-                // answered by nothing that offers no window.
+                // answered by nothing that offers the proxy's one byte.
                 breaker: without_rules("early", "notrack"),
                 id: format!("firewall:synproxy/{}/{}", opening.network, opening.port),
                 level: Level::Four,
