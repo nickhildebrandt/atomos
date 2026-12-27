@@ -26,6 +26,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::until_telling;
 use atomos_desktop_testkit::{layout, picture, translations};
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::application;
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
@@ -987,7 +988,7 @@ fn in_files() {
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
             .any(|label| label.label() == toast)
     });
-    let unshown = journal::awaited(Sought::Failure("the folder could not be opened in Files"));
+    let unshown = journal::awaited(Sought::Message(&TEXT_EDITOR_FOLDER_NOT_SHOWN));
     assert_eq!(unshown.priority(), Priority::Warning);
 
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)

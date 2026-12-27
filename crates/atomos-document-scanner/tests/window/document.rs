@@ -25,6 +25,7 @@ use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
 use atomos_document_scanner_model::pixels::{Colour, Pixels};
 use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED;
 
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
@@ -301,7 +302,7 @@ fn failed() {
         alert(&window),
         (text(advice::FAILED_TO_SAVE), text(advice::WRITE_FAILED))
     );
-    let failure = journal::awaited(Sought::Failure("the document could not be saved"));
+    let failure = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority(), Priority::Warning);
     dismissed(&window);
     assert!(window.changed());

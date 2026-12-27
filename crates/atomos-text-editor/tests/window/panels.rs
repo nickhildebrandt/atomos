@@ -20,6 +20,9 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::typing;
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::{
+    TEXT_EDITOR_DOCUMENT_NOT_PRINTED, TEXT_EDITOR_FOLDER_NOT_SHOWN,
+};
 use atomos_text_editor::application;
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::open_popover::OpenPopover;
@@ -296,7 +299,7 @@ fn remote_folder() {
         alert_body(&window, properties::OPEN_FOLDER_FAILED),
         "the folder could not be opened"
     );
-    let failure = journal::awaited(Sought::Failure("opening a document's folder"));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_FOLDER_NOT_SHOWN));
     assert_eq!(failure.priority(), Priority::Warning);
     activate(&window, "win.toggle-properties");
     document.set_modified(false);
@@ -1133,8 +1136,13 @@ fn print_failed() {
         body.contains(target.to_string_lossy().as_ref()),
         "the print's failure is not said by its cause: {body}"
     );
-    let failure = journal::awaited(Sought::Failure("printing a document: the print failed"));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_PRINTED));
     assert_eq!(failure.priority(), Priority::Warning);
+    assert!(
+        failure.message().contains(": the print failed"),
+        "{}",
+        failure.message()
+    );
     assert!(!scratch.path().join("missing").exists());
     page.document().set_modified(false);
     window.destroy();
@@ -1169,10 +1177,15 @@ fn print_unkept() {
         body.starts_with(&unkept) && body.contains("(os error"),
         "the settings' failure is not said as printed, by its cause: {body}"
     );
-    let failure = journal::awaited(Sought::Failure(
-        "printing a document: the print settings could not be kept",
-    ));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_PRINTED));
     assert_eq!(failure.priority(), Priority::Warning);
+    assert!(
+        failure
+            .message()
+            .contains(": the print settings could not be kept"),
+        "{}",
+        failure.message()
+    );
     assert_eq!(
         files_in(output.path()).len(),
         1,

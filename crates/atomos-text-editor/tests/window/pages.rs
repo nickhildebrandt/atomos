@@ -22,6 +22,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::language_dialog::LanguageDialog;
 use atomos_text_editor::language_dialog::row::Row as LanguageRow;
@@ -832,7 +833,7 @@ fn refused_save() {
     let dialog = page_alert(&window);
     assert_eq!(dialog.heading().as_deref(), Some("Failed to save document"));
     assert!(!dialog.body().is_empty());
-    let failure = journal::awaited(Sought::Failure("saving a document"));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority(), Priority::Warning);
     respond(&dialog, "_Close");
     assert!(window.visible_dialog().is_none());
