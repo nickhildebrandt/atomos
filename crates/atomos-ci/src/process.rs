@@ -797,6 +797,12 @@ impl Started {
         })
     }
 
+    /// Its process's ID: its own until it is reaped.
+    #[must_use]
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Whether it has ended, learnt without reaping it (`waitid(2)` with
     /// `WNOWAIT`): until [`Started::waited`] reaps it, its ID is no other
     /// process's, and its group is still the one to signal.
