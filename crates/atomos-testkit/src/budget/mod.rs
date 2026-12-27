@@ -38,7 +38,7 @@ pub mod held;
 use std::fmt;
 use std::time::Duration;
 
-use libtest_mimic::{Failed, Trial};
+use atomos_test_harness::{Failed, Trial};
 
 use self::held::{Count, Counts, Held, Measure};
 

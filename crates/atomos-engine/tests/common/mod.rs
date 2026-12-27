@@ -9,7 +9,8 @@
 //! archive, as the fixtures hold it, in [`archive`]; a whole build that
 //! reaches no network, in [`offline`]; a bootable image and its UKI, in
 //! [`bootable`]. The log, listened to, is the testkit's,
-//! `atomos_testkit::heard`.
+//! `atomos_testkit::heard`. A target's tests run on atomos's one test
+//! harness, as [`trials`] makes them.
 
 #![expect(
     dead_code,
@@ -32,6 +33,7 @@ use atomos_config::schema::Config;
 use atomos_engine::store::Cache;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::registry::{Derived, Registry};
+use atomos_test_harness::{Failed, Trial};
 
 /// The db key every build of a test here signs with (Q-405): a key of a test
 /// run's own, made once for the run, so that every build of one test
@@ -53,6 +55,35 @@ pub(crate) fn policy_key() -> &'static atomos_engine::pcr_policy::PolicyKey {
     KEY.get_or_init(|| {
         atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own")
     })
+}
+
+/// A test of a target: its name, and its body, handed its directory.
+pub(crate) type Named = (&'static str, fn(&Path));
+
+/// Each of `tests`, a name and its body, as a test of atomos's one test
+/// harness (`atomos-test-harness`, roadmap M3.224), so that the target reads
+/// libtest's words -- a filter, `--exact`, `--list` -- as every target does:
+/// run in a [`directory`] of its own named for it, or in a `work` directory
+/// within that one where `in_work` (what is kept beside the work then goes
+/// with the test), its log heard and said where it failed.
+pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
+    tests
+        .iter()
+        .map(|&(name, test)| {
+            Trial::test(name, move || {
+                let temporary = directory(name);
+                let work = if in_work {
+                    temporary.path().join("work")
+                } else {
+                    temporary.path().to_owned()
+                };
+                std::fs::create_dir_all(&work).expect("the test's directory");
+                let log = atomos_testkit::heard::listen();
+                std::panic::catch_unwind(|| test(&work))
+                    .map_err(|_panicked| Failed::from(format!("its log:\n{log}")))
+            })
+        })
+        .collect()
 }
 
 /// A directory of the test's own, under the target's directory for tests and

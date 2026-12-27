@@ -29,6 +29,7 @@ use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::packages::Variant;
+use atomos_test_harness::Threads;
 use atomos_testkit::served::Served;
 
 use common::offline::{GREETING, Installs, ROOM, ROOT, Seen, fixtures};
@@ -43,11 +44,8 @@ const SENTINEL: &str = "__sandbox";
 /// maintainer script.
 const NAMES: [&str; 1] = [GREETING.name];
 
-/// A test, given the directory it may work in.
-type Test = fn(&Path);
-
 /// Every test, by what it shows.
-const TESTS: &[(&str, Test)] = &[
+const TESTS: &[common::Named] = &[
     (
         "the same environment twice is the same root byte for byte, and from the store the \
          second time in the same store",
@@ -89,37 +87,15 @@ const TESTS: &[(&str, Test)] = &[
     ),
 ];
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
-    let mut failed = 0;
-    let mut passed = 0;
-    for (name, test) in TESTS {
-        let temporary = common::directory(name);
-        let outcome = std::panic::catch_unwind(|| test(temporary.path()));
-        if outcome.is_ok() {
-            println!("ok: {name}");
-            passed += 1;
-        } else {
-            println!("FAILED: {name}");
-            failed += 1;
-        }
-    }
-    // The line the pipeline counts, in the shape the harness would have
-    // printed it.
-    let verdict = if failed == 0 { "ok" } else { "FAILED" };
-    println!("test result: {verdict}. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
 }
 
 /// How a test changes what the archive answers: a release file's bytes, or

@@ -36,9 +36,11 @@ pub(crate) const NARROWEST: usize = 40;
 /// What a running step is doing now, under it: the line's start.
 pub(crate) const ACTIVITY: &str = "\u{2570}\u{2500}";
 
-/// Whether colour is used, and the styles when it is.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Look {
+/// Whether colour is used, and the styles when it is: what a line is
+/// coloured by, the same for every tool. Coloured only where atomos's one
+/// colour policy says so ([`crate::answer_look`]); plain wherever asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Look {
     colour: bool,
 }
 
@@ -46,6 +48,12 @@ impl Look {
     /// With colour or without.
     pub(crate) fn new(colour: bool) -> Self {
         Self { colour }
+    }
+
+    /// Without colour: what a log file and a test read.
+    #[must_use]
+    pub const fn plain() -> Self {
+        Self { colour: false }
     }
 
     /// `text` in the terminal's own colours: its select graphic rendition,
@@ -59,17 +67,20 @@ impl Look {
     }
 
     /// Finished: green.
-    pub(crate) fn good(self, text: &str) -> String {
+    #[must_use]
+    pub fn good(self, text: &str) -> String {
         self.styled("32", text)
     }
 
     /// Failed: red, and bold.
-    pub(crate) fn bad(self, text: &str) -> String {
+    #[must_use]
+    pub fn bad(self, text: &str) -> String {
         self.styled("1;31", text)
     }
 
     /// Something to know: yellow, and bold.
-    pub(crate) fn warn(self, text: &str) -> String {
+    #[must_use]
+    pub fn warn(self, text: &str) -> String {
         self.styled("1;33", text)
     }
 
@@ -319,7 +330,8 @@ mod tests {
 
     #[test]
     fn colour_is_there_only_when_asked_for() {
-        let plain = Look::new(false);
+        assert_eq!(Look::plain(), Look::new(false));
+        let plain = Look::plain();
         let coloured = Look::new(true);
         for (plain, coloured) in [
             (plain.good("x"), coloured.good("x")),

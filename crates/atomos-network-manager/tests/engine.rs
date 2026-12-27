@@ -57,11 +57,11 @@ use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::netdevice::name_to_index;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::{ip, name, tlv};
 
@@ -1581,5 +1581,5 @@ fn main() -> ExitCode {
         .iter()
         .map(|&(name, _)| Trial::test(name, move || in_namespace(name)))
         .collect();
-    libtest_mimic::run(&Arguments::from_args(), trials).exit_code()
+    atomos_test_harness::main(Threads::Asked, |_| trials)
 }

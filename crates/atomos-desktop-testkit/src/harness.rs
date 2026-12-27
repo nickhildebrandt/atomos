@@ -51,12 +51,12 @@ use std::process::{Child, ExitCode, ExitStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_test_harness::{Arguments, Threads, Trial};
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::prelude::*;
-use libtest_mimic::{Arguments, Trial};
 
 use crate::display::{self, Display};
 use crate::{journal, warnings};
@@ -297,7 +297,12 @@ impl Harness {
     /// or a test failed: [`Error::Failed`] names each failed test, and how
     /// the run ended where it did not end by itself.
     pub fn run(self) -> Result<ExitCode, Error> {
-        let mut arguments = Arguments::from_args();
+        // The help, the version and a refused command line are answered
+        // before anything starts.
+        let arguments = match Arguments::of_process() {
+            Ok(arguments) => arguments,
+            Err(status) => return Ok(status),
+        };
         let child = std::env::var_os(CHILD).is_some();
         if child {
             // Before GTK can say anything: GLib takes one writer a process.
@@ -311,18 +316,18 @@ impl Harness {
             for display in gtk::gdk::DisplayManager::get().list_displays() {
                 gtk::Settings::for_display(&display).set_gtk_enable_animations(false);
             }
-            // GTK's thread is the main thread, and every test runs on it.
-            arguments.test_threads = Some(1);
         }
         // A list of the tests needs no display.
-        if child || arguments.list {
+        if child || arguments.lists() {
             let record = std::env::var_os(RECORD)
                 .map(|path| File::options().append(true).open(path))
                 .transpose()
                 .map_err(Error::Record)?;
             let record = record.map(Arc::new);
-            let conclusion = libtest_mimic::run(
+            // GTK's thread is the main thread, and every test runs on it.
+            let conclusion = atomos_test_harness::run(
                 &arguments,
+                Threads::Main,
                 trials(&self.tests, record.as_ref(), self.language),
             );
             // The session's fakes, where a test started them, end with the
@@ -418,7 +423,9 @@ impl Ended {
     /// to name.
     fn failing(&self) -> bool {
         match self {
-            Self::Exited(status) => status.code().is_none_or(|code| code == LIBTEST_FAILED),
+            Self::Exited(status) => status
+                .code()
+                .is_none_or(|code| code == i32::from(atomos_test_harness::FAILED)),
             Self::Late(_) => true,
         }
     }
@@ -543,9 +550,6 @@ fn failed_lines(failed: &[String], ended: &[Error]) -> String {
         .collect::<Vec<_>>()
         .join("\n")
 }
-
-/// The exit code libtest's harness ends with where a test failed.
-const LIBTEST_FAILED: i32 = 101;
 
 /// The record's word for a test begun.
 const BEGAN: &str = "began";
@@ -706,7 +710,9 @@ mod tests {
         let exited = |status: i32| Ended::Exited(std::process::ExitStatus::from_raw(status));
         // A wait status holds an exit code in its second byte, a signal in
         // its first.
-        assert!(exited(101 << 8).failing());
+        // The harness's own status, the one home of libtest's 101.
+        assert_eq!(atomos_test_harness::FAILED, 101);
+        assert!(exited(i32::from(atomos_test_harness::FAILED) << 8).failing());
         assert!(exited(11).failing());
         assert!(Ended::Late(atomos_testkit::timeout::Timeout::Answer.duration()).failing());
         assert!(!exited(3 << 8).failing());

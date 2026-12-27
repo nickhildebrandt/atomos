@@ -39,10 +39,12 @@ atomos-version = { workspace = true }
 atomos-error = { workspace = true }
 # The error numbers a refused call answers.
 atomos-syscall-process = { workspace = true }
+# The tests' harness, with libtest's options read by the one reader of
+# command lines: this binary is the probe, its own main first (decision
+# 0104).
+atomos-test-harness = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35) and the bless variable.
 atomos-testkit = { workspace = true }
-# The tests' harness: this binary is the probe, its own main first.
-libtest-mimic = { workspace = true }
 # The folder a probe's write is tried in (§5d rule 31).
 tempfile = { workspace = true }
 

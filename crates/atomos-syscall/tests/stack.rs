@@ -10,10 +10,10 @@
 //! thread of its own, whose stack the limit does not bound.
 
 use std::os::unix::process::ExitStatusExt as _;
-use std::process::ExitStatus;
+use std::process::{ExitCode, ExitStatus};
 
 use atomos_syscall::process::{Resource, Rlimit, setrlimit};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "--probe";
@@ -21,7 +21,7 @@ const PROBE: &str = "--probe";
 /// The limit the probe lowers its stack to: the fuzz workspace's.
 const LIMIT: u64 = 512 << 10;
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
@@ -30,7 +30,7 @@ fn main() {
         "a_recursion_within_the_lowered_limit_passes_and_one_beyond_it_ends_the_program",
         a_recursion_within_the_lowered_limit_passes_and_one_beyond_it_ends_the_program,
     )];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 /// A recursion of `levels`, each holding a kibibyte on the stack.

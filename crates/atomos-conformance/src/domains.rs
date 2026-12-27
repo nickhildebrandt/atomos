@@ -278,6 +278,11 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         why: "the desktop's harness is built on the harness, whose timeouts it waits by (§5d rules 3 and 35; decision 0104)",
     },
     NamedEdge {
+        from: "atomos-desktop-testkit",
+        to: "atomos-test-harness",
+        why: "the desktop's window tests run on GTK's thread by the one test harness (§5d rule 3; decision 0104, roadmap M3.224)",
+    },
+    NamedEdge {
         from: "atomos-ci",
         to: "atomos-frametrace",
         why: "cargo xtask frametrace runs the fluidity harness (decision 0225; §5d rule 3)",

@@ -13,13 +13,13 @@
 //! these are a program of their own, each case after the other.
 
 use std::io::Write;
-use std::process::Stdio;
+use std::process::{ExitCode, Stdio};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
+use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Trial};
 
 /// The system call a thread waiting on an epoll instance waits in:
 /// `epoll_pwait2`, numbered as x86-64 numbers it -- the one architecture
@@ -32,10 +32,7 @@ const STOPPED: Duration = Duration::from_millis(200);
 /// How long the process is held stopped past a wait's timeout.
 const STOPPED_PAST: Duration = Duration::from_millis(2000);
 
-fn main() {
-    let mut arguments = Arguments::from_args();
-    // Every case on this, the program's one thread (the module's reason).
-    arguments.test_threads = Some(1);
+fn main() -> ExitCode {
     let cases = vec![
         Trial::test(
             "a_wait_a_stop_interrupts_goes_on_for_what_is_left_of_its_timeout",
@@ -56,7 +53,8 @@ fn main() {
             },
         ),
     ];
-    libtest_mimic::run(&arguments, cases).exit();
+    // Every case on this, the program's one thread (the module's reason).
+    atomos_test_harness::main(Threads::Main, |_| cases)
 }
 
 /// Stops the process once the calling thread waits in `epoll_pwait2(2)`, and

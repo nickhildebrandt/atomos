@@ -27,6 +27,7 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_confinement::launch::{Helper, Program};
@@ -41,9 +42,9 @@ use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::images;
 
@@ -56,7 +57,7 @@ const LIST_FILE: &str = "data/system-calls";
 /// The size the reference work asks for.
 const SIZE: u32 = 256;
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
@@ -87,7 +88,7 @@ fn main() {
             a_spin_of_a_size_that_is_no_number_is_refused_at_once,
         ),
     ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

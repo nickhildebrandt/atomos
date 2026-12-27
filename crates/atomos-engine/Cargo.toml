@@ -212,6 +212,9 @@ atomos-keyring = { workspace = true }
 # A test's program's application identifier, a name within the namespace
 # made as the table's are (decision 0319).
 atomos-namespace = { workspace = true }
+# The one test harness the targets that start this program again as a
+# sandbox's inside run their tests on, reading libtest's words (M3.224).
+atomos-test-harness = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Indexes, packages and tarballs compressed as Debian and the upstreams

@@ -81,7 +81,21 @@ fn spoken(directory: &Path) {
 }
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let harness = Harness::new(tests())
+        .environment("XDG_CACHE_HOME", CACHE)
+        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
+    if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
+        harness.environment("XDG_DATA_DIRS", NO_DATA)
+    } else {
+        harness.language(spoken)
+    }
+    .run()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// This target's tests, in the order they run.
+fn tests() -> Vec<Test> {
+    vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
         Test::new(
             "what_the_app_says_to_its_journal_is_waited_for_from_any_thread",
@@ -161,6 +175,10 @@ fn main() -> ExitCode {
             accents,
         ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
+        Test::new(
+            "a_command_line_is_answered_before_any_display",
+            answered_first,
+        ),
         // In this order: the first fails, in the run the second starts.
         Test::new("a_failed_test_s_window_is_presented", failing_window),
         Test::new("a_failed_test_s_windows_go_with_it", failed_windows),
@@ -168,17 +186,7 @@ fn main() -> ExitCode {
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
         ),
-    ];
-    let harness = Harness::new(tests)
-        .environment("XDG_CACHE_HOME", CACHE)
-        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
-    if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
-        harness.environment("XDG_DATA_DIRS", NO_DATA)
-    } else {
-        harness.language(spoken)
-    }
-    .run()
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    ]
 }
 
 /// A golden of this target's.
@@ -1450,6 +1458,37 @@ fn nothing_left() {
             .collect::<Result<_, _>>()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
+    }
+}
+
+/// Verifies: REQ-TEST-854. Technique: partition (a refused word, the
+/// version). Oracle: specification (the harness answers its command line
+/// before it starts a display: GNU's report on standard error and the
+/// usage status 2, or the version's line and 0; no test run).
+fn answered_first() {
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (word, code, said) in [
+        ("--frobnicate", 2, "unrecognized option '--frobnicate'"),
+        ("--version", 0, "atomos-test-harness"),
+    ] {
+        // The environment written whole, as a target is started afresh,
+        // under setpriv, so that it dies with this one.
+        let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
+            .args(["--pdeathsig", "KILL", "--"])
+            .arg(&binary)
+            .arg(word)
+            .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let written = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(code), "{word}: {written}");
+        assert!(written.contains(said), "{word}: {written}");
+        assert!(!written.contains("running"), "{word}: {written}");
     }
 }
 

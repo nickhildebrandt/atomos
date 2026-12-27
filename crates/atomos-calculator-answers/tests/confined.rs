@@ -34,6 +34,7 @@ use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_calculator_answers::{LIMITS, given, system_calls};
@@ -57,9 +58,9 @@ use atomos_syscall::process::{ChildStatus, PidfdFlags};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The first argument that makes this binary the probe.
 const PROBE: &str = "probe";
@@ -99,7 +100,7 @@ const LIST_FILE: &str = "data/system-calls";
 /// is shorter, and a test that holds it to its deadline names its own.
 const WAIT: Duration = Timeout::Answer.duration();
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     let named = std::env::current_exe().ok().and_then(|path| {
         path.file_name()
@@ -118,7 +119,7 @@ fn main() {
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
     }
-    libtest_mimic::run(&Arguments::from_args(), trials()).exit();
+    atomos_test_harness::main(Threads::Asked, |_| trials())
 }
 
 /// The tests, in their order.
