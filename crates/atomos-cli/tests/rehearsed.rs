@@ -199,6 +199,14 @@ const REHEARSALS: &[Rehearsal] = &[
         says: &["Use of the recovery key would be confirmed", "By dora"],
         asks: true,
     },
+    Rehearsal {
+        command: "atomos format",
+        arguments: &["format", "-n"],
+        ready: Ready::Registered,
+        acting: None,
+        says: &["Format rehearsed"],
+        asks: false,
+    },
 ];
 
 /// Every command of the surface that takes `-n, --dry-run`.

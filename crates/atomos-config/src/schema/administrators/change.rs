@@ -6,8 +6,9 @@
 //!
 //! Each change is said as what it means -- a person listed, admitted,
 //! renewed or removed; a recovery key made, used, replaced or vouched for
-//! again -- and written at its canonical place among its block's keys, as
-//! the reference orders them, in the file's own style, with everything
+//! again -- and written at its canonical place among its block's keys, in
+//! the schema registry's order as the canonical form writes every file
+//! (decision 0282, S-FORM-1), in the file's own style, with everything
 //! around it as it was. A command states which changes it makes, and signs
 //! what they carry; how each is written is decided here, beside the schema
 //! that reads it back, and nowhere else: one writer of the list, so that
@@ -18,30 +19,9 @@
 
 use atomos_vault::administrator::rights::Scope;
 use atomos_vault::administrator::{Administrator, Appointment, Recovery, RecoveryUse};
-use atomos_yaml_edit::{
-    self as edit, Document, Operation, Path, Placement, Scalar, Substitution, Value,
-};
+use atomos_yaml_edit::{self as edit, Document, Operation, Path, Scalar, Substitution, Value};
 
-/// The keys of an administrator's entry, in the order the reference writes
-/// them.
-const ENTRY: [&str; 9] = [
-    "name", "mail", "key", "created", "expires", "external", "rights", "admitted", "renewed",
-];
-
-/// The keys of the recovery key's block, in the order the reference writes
-/// them.
-const RECOVERY: [&str; 6] = ["key", "created", "scope", "made", "used", "rotated"];
-
-/// The keys of a use of the recovery key, in the order the reference writes
-/// them.
-const USE: [&str; 6] = [
-    "on",
-    "admitted",
-    "fingerprint",
-    "admission",
-    "signature",
-    "confirmed",
-];
+use crate::schema::registry::File;
 
 /// An administrator's admission (decision 0096): who admitted them, with
 /// their signature, and -- where it is written anew -- the appointment it
@@ -286,12 +266,7 @@ fn made(document: &mut Document, change: &Change<'_>) -> Result<(), Error> {
         } => recovery_made(document, record, (by, signature)),
         Change::RecoveryVouched { by, signature } => {
             let block = recovery_in(document)?;
-            put(
-                document,
-                &block,
-                ("made", vouching(by, signature)),
-                &RECOVERY,
-            )
+            put(document, &block, ("made", vouching(by, signature)))
         }
         Change::RecoveryUsed { used, signature } => recovery_used(document, used, signature),
         Change::RecoveryRotated {
@@ -347,24 +322,29 @@ fn removed_where_there(document: &mut Document, path: Path) -> Result<(), Error>
     Ok(())
 }
 
-/// A `recovery` block for `record` at the end of `document`, vouched for by
-/// `by` with `signature`.
+/// A `recovery` block for `record` at its canonical place in `document`,
+/// vouched for by `by` with `signature`.
 fn recovery_made(
     document: &mut Document,
     record: &Recovery,
     (by, signature): (&str, &str),
 ) -> Result<(), Error> {
+    let (placement, value) = crate::canonical::placed(
+        File::Project,
+        &Path::root().key("recovery"),
+        Value::mapping(vec![
+            ("key", Value::text(&record.key.to_string())),
+            ("created", Value::plain(&record.created.to_string())),
+            ("scope", Value::text(&record.scope)),
+            ("made", vouching(by, signature)),
+        ]),
+    );
     document
         .apply(&Operation::Insert {
             path: Path::root(),
             key: "recovery".to_owned(),
-            value: Value::mapping(vec![
-                ("key", Value::text(&record.key.to_string())),
-                ("created", Value::plain(&record.created.to_string())),
-                ("scope", Value::text(&record.scope)),
-                ("made", vouching(by, signature)),
-            ]),
-            placement: Placement::Last,
+            value,
+            placement,
         })
         .map_err(Error::Refused)?;
     Ok(())
@@ -385,7 +365,7 @@ fn recovery_used(
         ("admission", Value::text(&used.admission)),
         ("signature", armoured(signature)),
     ]);
-    appended(document, &block, ("used", item), &RECOVERY)
+    appended(document, &block, ("used", item))
 }
 
 /// The `index`th use of `document`'s recovery key confirmed by `by`,
@@ -402,7 +382,7 @@ fn confirmed(
         ("because", Value::text(because)),
         ("signature", armoured(signature)),
     ]);
-    put(document, &used, ("confirmed", confirmation), &USE)
+    put(document, &used, ("confirmed", confirmation))
 }
 
 /// `entry` and its `mail` at the end of `document`'s administrators' list,
@@ -425,13 +405,11 @@ fn listed(
         }
         fields.push(("admitted", admitted_by(admission)));
     }
-    document
-        .appended(
-            &Path::root(),
-            ("administrators", Value::mapping(fields)),
-            Placement::Last,
-        )
-        .map_err(Error::Refused)
+    appended(
+        document,
+        &Path::root(),
+        ("administrators", Value::mapping(fields)),
+    )
 }
 
 /// The entry `name` of `document` admitted as `admission` says.
@@ -446,15 +424,10 @@ fn admitted(document: &mut Document, name: &str, admission: Admission<'_>) -> Re
                 .map_err(Error::Refused)?;
         }
         for field in appointed(appointment) {
-            put(document, &entry, field, &ENTRY)?;
+            put(document, &entry, field)?;
         }
     }
-    put(
-        document,
-        &entry,
-        ("admitted", admitted_by(admission)),
-        &ENTRY,
-    )
+    put(document, &entry, ("admitted", admitted_by(admission)))
 }
 
 /// The entry `name` of `document` renewed from `previous` to `next`, with
@@ -487,7 +460,7 @@ fn renewed(
         ("expires", Value::plain(&previous.expires.to_string())),
         ("signature", armoured(signature)),
     ]);
-    appended(document, &entry, ("renewed", renewal), &ENTRY)
+    appended(document, &entry, ("renewed", renewal))
 }
 
 /// `document`'s recovery key `old` replaced by `new`, by `by`.
@@ -516,13 +489,8 @@ fn rotated(
         ("by", Value::text(by)),
         ("signature", armoured(link)),
     ]);
-    appended(document, &block, ("rotated", item), &RECOVERY)?;
-    put(
-        document,
-        &block,
-        ("made", vouching(by, signature)),
-        &RECOVERY,
-    )
+    appended(document, &block, ("rotated", item))?;
+    put(document, &block, ("made", vouching(by, signature)))
 }
 
 /// `appointment`'s `external` -- written only for one who is -- and
@@ -622,35 +590,16 @@ fn counted(
 }
 
 /// The entry `key: value` of the mapping at `at`, in place of the one there,
-/// at its canonical place among `order`.
-fn put(
-    document: &mut Document,
-    at: &Path,
-    entry: (&str, Value),
-    order: &[&str],
-) -> Result<(), Error> {
-    document
-        .put(at, entry, ordered(order))
-        .map_err(Error::Refused)
+/// at its canonical place ([`crate::canonical::put`]).
+fn put(document: &mut Document, at: &Path, entry: (&str, Value)) -> Result<(), Error> {
+    crate::canonical::put(document, File::Project, at, entry).map_err(Error::Refused)
 }
 
 /// `value` at the end of the list `key` of the mapping at `at`, the list
-/// begun at its canonical place among `order` where there is none.
-fn appended(
-    document: &mut Document,
-    at: &Path,
-    item: (&str, Value),
-    order: &[&str],
-) -> Result<(), Error> {
-    document
-        .appended(at, item, ordered(order))
-        .map_err(Error::Refused)
-}
-
-/// The placement of a key among `order`, its mapping's keys in their
-/// canonical order.
-fn ordered(order: &[&str]) -> Placement {
-    Placement::Ordered(order.iter().map(|key| (*key).to_owned()).collect())
+/// begun at its canonical place where there is none
+/// ([`crate::canonical::appended`]).
+fn appended(document: &mut Document, at: &Path, item: (&str, Value)) -> Result<(), Error> {
+    crate::canonical::appended(document, File::Project, at, item).map_err(Error::Refused)
 }
 
 /// The single value `key` of the mapping at `at`, `whose` it is, set to
@@ -873,11 +822,13 @@ mod tests {
         };
         let appointed = admitted(&admitted_once, "anna", ("nick", "SEVEN\n"), Some(&external))
             .expect("appointed");
+        // Each at its place in the schema's order: `external` after `mail`.
         assert!(
-            appointed.ends_with(
-                "    expires: 2027-12-12\n    external: true\n    rights:\n      - right: full\n    \
-                 admitted:\n      by: nick\n      signature: |\n        SEVEN\n"
-            ),
+            appointed.contains("    mail: anna@example.org\n    external: true\n    key: ")
+                && appointed.ends_with(
+                    "    expires: 2027-12-12\n    rights:\n      - right: full\n    admitted:\n      \
+                     by: nick\n      signature: |\n        SEVEN\n"
+                ),
             "{appointed}"
         );
         let staff =
