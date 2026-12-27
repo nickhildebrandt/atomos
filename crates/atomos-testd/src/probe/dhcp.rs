@@ -394,11 +394,42 @@ pub(super) fn client(
     (client, made)
 }
 
-/// Nothing left of `client`: its namespace, and its card where it was not
-/// moved there yet -- what is not there to take away, not taken.
+/// Nothing left of `client`: its card, `wire` in its namespace, then its
+/// namespace, then its card where it was not moved there yet -- what is not
+/// there to take away, not taken ([`taken_away`]).
 pub(super) fn left_nothing(namespace: &str, client: &Client, runner: Runner<'_>) {
-    let _ = runner(&["ip", "netns", "del", &client.namespace]);
-    let _ = runner(&["ip", "-n", namespace, "link", "del", &client.made]);
+    taken_away(namespace, &client.namespace, ("wire", &client.made), runner);
+}
+
+/// The namespace `own` beside the wire in `namespace` taken away with the
+/// card of the wire's it holds: the card, `there` by its name in `own`,
+/// deleted first, then the namespace's name, then the card by the name
+/// `beside` it was made with in `namespace`, where it was never moved -- each
+/// that is not there not taken.
+///
+/// The card goes before the namespace, never with it. Removing a network
+/// namespace's name drops a reference, and the kernel takes the namespace's
+/// cards away only once its last reference is gone, later and by a worker of
+/// its own (`cleanup_net`, after a grace period of RCU): until then a
+/// `macvlan` card that was up in it stays up and keeps its hardware address
+/// among the wire's, and a card of the same address made and brought up
+/// meanwhile is refused, `EADDRINUSE` (`macvlan_open`). The prober makes the
+/// client of the same address claim after claim ([`client`]): QA's effect
+/// of 2026-12-27 on line K (`ksucc`) found the next flood's client refused,
+/// "link set wire up: RTNETLINK answers: Address already in use", and a run
+/// of 500 such clients one after another, each namespace's name removed
+/// with its card in it, found 248 refused on a build VM (kernel 6.12.122);
+/// deleting the card first, 0 of 1,000. A card deleted is closed under
+/// RTNL before `ip` returns, and its address with it. The defender's card
+/// ([`defended_beside`]) is given a new hardware address each time, but one
+/// left up in a namespace whose name is gone still holds the wire's
+/// address, and the filter that kept its answers off the wire is taken away
+/// next: until the kernel's worker took the card away, a router's probe of
+/// the address would be answered by it as well.
+fn taken_away(namespace: &str, own: &str, (there, beside): (&str, &str), runner: Runner<'_>) {
+    let _ = runner(&["ip", "-n", own, "link", "del", there]);
+    let _ = runner(&["ip", "netns", "del", own]);
+    let _ = runner(&["ip", "-n", namespace, "link", "del", beside]);
 }
 
 /// The address `client` is handed asking for the name `label`, which it
@@ -459,15 +490,15 @@ const DEFENDER: &str = "defender";
 /// to the defender once that entry is older than the kernel's lock time (a
 /// second), and the wire's connections would go unanswered as they did
 /// (measured 2026-12-23: moved 5 of 5 times unfiltered, 0 of 5 filtered).
-/// Whatever a run before left of it is taken away first.
+/// Whatever a run before left of it is taken away first, its card before
+/// its namespace and both before the filter ([`taken_away`]).
 pub(super) fn defended_beside(
     namespace: &str,
     own: Ipv4Addr,
     runner: Runner<'_>,
 ) -> Result<(), String> {
     let beside = format!("{namespace}-{DEFENDER}");
-    let _ = runner(&["ip", "netns", "del", &beside]);
-    let _ = runner(&["ip", "-n", namespace, "link", "del", DEFENDER]);
+    taken_away(namespace, &beside, (DEFENDER, DEFENDER), runner);
     let _ = runner(&[
         "tc", "-n", namespace, "qdisc", "del", "dev", "wire", "clsact",
     ]);
@@ -1077,6 +1108,7 @@ mod tests {
         assert_eq!(
             world.asked(),
             [
+                "ip -n probe1-ask020000004e02 link del wire".to_owned(),
                 "ip netns del probe1-ask020000004e02".to_owned(),
                 "ip -n probe1 link del ask020000004e02".to_owned(),
                 "ip netns add probe1-ask020000004e02".to_owned(),
@@ -1095,6 +1127,7 @@ mod tests {
                 format!(
                     "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -R -t 3 -T 2 -x hostname:wpad -s {bound}"
                 ),
+                "ip -n probe1-ask020000004e02 link del wire".to_owned(),
                 "ip netns del probe1-ask020000004e02".to_owned(),
                 "ip -n probe1 link del ask020000004e02".to_owned(),
             ]
@@ -1241,6 +1274,263 @@ mod tests {
             Answer::Failed("not asked: [] is no hardware address to ask from".to_owned())
         );
         assert_eq!(world.asked(), Vec::<String>::new());
+    }
+
+    /// A stand-in for the kernel's cards beside a wire, as `ip` changes them:
+    /// each card by its namespace and name, with its hardware address and
+    /// whether it is up. A card is brought up only where no other card up
+    /// holds its address (`macvlan_open`, `EADDRINUSE`); a namespace's name
+    /// removed leaves the cards in it as they were, held by the kernel until
+    /// its own worker takes them away later (`cleanup_net`), which the
+    /// stand-in never does -- the moment a client made next meets. A card
+    /// made with no address is given one of its own, as the kernel gives
+    /// the defender's; the defender's filter, its settings and its address
+    /// change nothing here.
+    #[derive(Default)]
+    struct Cards {
+        held: std::cell::RefCell<Vec<Card>>,
+        given: std::cell::Cell<u8>,
+    }
+
+    /// A card of [`Cards`]: its namespace, or none once that namespace's
+    /// name is gone; its name there; its hardware address; whether it is up.
+    struct Card {
+        namespace: Option<String>,
+        name: String,
+        hardware: String,
+        up: bool,
+    }
+
+    impl Cards {
+        fn run(&self, argv: &[&str]) -> Result<String, String> {
+            let mut held = self.held.borrow_mut();
+            let at = |held: &[Card], namespace: &str, name: &str| {
+                held.iter().position(|card| {
+                    card.namespace.as_deref() == Some(namespace) && card.name == name
+                })
+            };
+            let missing = || Err("Cannot find device".to_owned());
+            match argv {
+                ["ip", "netns", "del", namespace] => {
+                    for card in held.iter_mut() {
+                        if card.namespace.as_deref() == Some(*namespace) {
+                            card.namespace = None;
+                        }
+                    }
+                }
+                [
+                    "ip",
+                    "-n",
+                    namespace,
+                    "link",
+                    "add",
+                    "link",
+                    "wire",
+                    "name",
+                    name,
+                    rest @ ..,
+                ] => {
+                    let hardware = if let ["address", hardware, ..] = rest {
+                        (*hardware).to_owned()
+                    } else {
+                        self.given.set(self.given.get() + 1);
+                        format!("7e:00:00:00:00:{:02x}", self.given.get())
+                    };
+                    held.push(Card {
+                        namespace: Some((*namespace).to_owned()),
+                        name: (*name).to_owned(),
+                        hardware,
+                        up: false,
+                    });
+                }
+                ["ip", "-n", namespace, "-o", "link", "show", name] => {
+                    let Some(index) = at(&held, namespace, name) else {
+                        return missing();
+                    };
+                    return Ok(format!("{name}@wire: link/ether {}", held[index].hardware));
+                }
+                ["ip", "netns", "add", _]
+                | ["tc", ..]
+                | ["ip", "netns", "exec", _, "sysctl", ..]
+                | ["ip", "-n", _, "address", "add", ..] => {}
+                ["ip", "-n", namespace, "link", "set", name, "netns", into] => {
+                    let Some(index) = at(&held, namespace, name) else {
+                        return missing();
+                    };
+                    held[index].namespace = Some((*into).to_owned());
+                }
+                ["ip", "-n", namespace, "link", "set", name, "name", renamed] => {
+                    let Some(index) = at(&held, namespace, name) else {
+                        return missing();
+                    };
+                    (*renamed).clone_into(&mut held[index].name);
+                }
+                ["ip", "-n", namespace, "link", "set", name, "up"] => {
+                    let Some(index) = at(&held, namespace, name) else {
+                        return missing();
+                    };
+                    let hardware = held[index].hardware.clone();
+                    if held.iter().any(|card| card.up && card.hardware == hardware) {
+                        return Err("RTNETLINK answers: Address already in use".to_owned());
+                    }
+                    held[index].up = true;
+                }
+                ["ip", "-n", namespace, "link", "del", name] => {
+                    let Some(index) = at(&held, namespace, name) else {
+                        return missing();
+                    };
+                    held.remove(index);
+                }
+                _ => return Err(format!("{} is no command of the stand-in", argv.join(" "))),
+            }
+            Ok(String::new())
+        }
+
+        /// The hardware addresses of the cards the kernel still holds.
+        fn holding(&self) -> Vec<String> {
+            self.held
+                .borrow()
+                .iter()
+                .map(|card| card.hardware.clone())
+                .collect()
+        }
+    }
+
+    /// Verifies: REQ-TEST-869. Technique: state-transition, fault-injection. Oracle: specification.
+    ///
+    /// The flood claims' client, made, taken away and made again on the
+    /// same wire, claim after claim, with the kernel's own order of things:
+    /// each client comes up, and none of its cards is left holding its
+    /// address. QA's effect of 2026-12-27 on line K found the second refused,
+    /// "link set wire up: RTNETLINK answers: Address already in use", where
+    /// the client's namespace was taken away with its card still in it.
+    #[test]
+    fn a_client_taken_away_leaves_its_address_free_for_the_next_one_of_it() {
+        let cards = Cards::default();
+        let runner = |argv: &[&str]| cards.run(argv);
+        for _ in 0..3 {
+            let (client, made) = super::client("probe0", FIRST, &runner);
+            assert_eq!(made, Ok(()));
+            assert_eq!(cards.holding(), [FIRST]);
+            super::left_nothing("probe0", &client, &runner);
+            assert_eq!(cards.holding(), Vec::<String>::new());
+        }
+        // A card its namespace was refused: taken away beside the wire,
+        // where it was made.
+        let unmoved = |argv: &[&str]| {
+            if argv.get(6) == Some(&"netns") {
+                return Err("RTNETLINK answers: Operation not permitted".to_owned());
+            }
+            cards.run(argv)
+        };
+        let (client, made) = super::client("probe0", SECOND, &unmoved);
+        assert_eq!(
+            made,
+            Err("RTNETLINK answers: Operation not permitted".to_owned())
+        );
+        assert_eq!(cards.holding(), [SECOND]);
+        super::left_nothing("probe0", &client, &unmoved);
+        assert_eq!(cards.holding(), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-TEST-869. Technique: state-transition, fault-injection. Oracle: specification.
+    ///
+    /// The defender made again, as each round of the prober's makes it: the
+    /// card of the round before is gone before the filter that kept its
+    /// answers off the wire is, and one defender alone holds the wire's
+    /// address.
+    #[test]
+    fn a_defender_made_again_leaves_none_of_the_round_before_unfiltered() {
+        let cards = Cards::default();
+        let at_the_filter = std::cell::RefCell::new(Vec::new());
+        let runner = |argv: &[&str]| {
+            if argv.starts_with(&["tc", "-n", "probe1", "qdisc", "del"]) {
+                at_the_filter.borrow_mut().push(cards.holding());
+            }
+            cards.run(argv)
+        };
+        let own = "192.0.2.151".parse().expect("an address");
+        for round in 1..=3 {
+            defended_beside("probe1", own, &runner).expect("made");
+            assert_eq!(cards.holding(), [format!("7e:00:00:00:00:{round:02x}")]);
+        }
+        assert_eq!(at_the_filter.into_inner(), vec![Vec::<String>::new(); 3]);
+    }
+
+    /// Set where [`clients_one_after_another_each_come_up_on_the_kernel`]
+    /// runs itself again as root of a user, mount and network namespace of
+    /// its own.
+    const ONE_AFTER_ANOTHER_INSIDE: &str = "ATOMOS_TESTD_CLIENTS_INSIDE";
+
+    /// How many clients of one address [`clients_one_after_another_each_come_up_on_the_kernel`]
+    /// makes and takes away in a row: a build VM refused 248 of 500 where
+    /// each namespace's name was removed with its card in it.
+    const ONE_AFTER_ANOTHER: usize = 200;
+
+    /// Verifies: REQ-TEST-869. Technique: state-transition. Oracle: observation.
+    ///
+    /// The kernel's own order of things, which [`Cards`] stands for: the
+    /// flood claims' client made on a wire, taken away and made again,
+    /// [`ONE_AFTER_ANOTHER`] times in a row, with the prober's own commands
+    /// -- each comes up, none refused for an address a card before it
+    /// still held.
+    #[test]
+    #[ignore = "an oracle: needs unshare, mount, ip and timeout, and the mechanism stage runs it"]
+    fn clients_one_after_another_each_come_up_on_the_kernel() {
+        if std::env::var_os(ONE_AFTER_ANOTHER_INSIDE).is_some() {
+            clients_made_inside();
+            return;
+        }
+        let ran = atomos_testkit::run::command("timeout")
+            .arg(Timeout::Scenario.duration().as_secs().to_string())
+            .args(["unshare", "--user", "--map-root-user", "--mount", "--net"])
+            .arg(std::env::current_exe().expect("the test's own binary"))
+            .args([
+                "--exact",
+                "probe::dhcp::tests::clients_one_after_another_each_come_up_on_the_kernel",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(ONE_AFTER_ANOTHER_INSIDE, "1")
+            .output()
+            .expect("unshare runs");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        assert!(ran.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
+    /// [`clients_one_after_another_each_come_up_on_the_kernel`] as root of
+    /// its namespaces: `/run` a file system of its own, where `ip` names
+    /// namespaces; the prober's namespace `probe0` with its wire, a dummy
+    /// card; and the clients, one after another.
+    fn clients_made_inside() {
+        let ran = super::run;
+        let mounted = atomos_testkit::run::command("mount")
+            .args(["-t", "tmpfs", "tmpfs", "/run"])
+            .status()
+            .expect("mount runs");
+        assert!(mounted.success(), "/run of the test's own: {mounted}");
+        std::fs::create_dir("/run/netns").expect("a directory for the namespaces' names");
+        for step in [
+            &["ip", "netns", "add", "probe0"][..],
+            &["ip", "-n", "probe0", "link", "add", "wire", "type", "dummy"],
+            &["ip", "-n", "probe0", "link", "set", "wire", "up"],
+        ] {
+            ran(step).expect("the prober's wire");
+        }
+        let refused: Vec<String> = (0..ONE_AFTER_ANOTHER)
+            .filter_map(|_| {
+                let (client, made) = super::client("probe0", FIRST, &ran);
+                super::left_nothing("probe0", &client, &ran);
+                made.err()
+            })
+            .collect();
+        assert_eq!(refused, Vec::<String>::new());
     }
 
     #[test]
@@ -1717,6 +2007,7 @@ mod tests {
         assert_eq!(
             asked.into_inner(),
             [
+                "ip -n probe1-defender link del defender",
                 "ip netns del probe1-defender",
                 "ip -n probe1 link del defender",
                 "tc -n probe1 qdisc del dev wire clsact",
