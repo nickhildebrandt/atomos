@@ -22,6 +22,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
+use super::network_state::prober_answers;
 use super::qemu::Running;
 use super::record::Listening;
 use super::report::Given;
@@ -990,7 +991,7 @@ pub(super) fn asked_by_both(
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
-            let mut telling = answers_of(output, Speaker::Prober, (&counting, listening));
+            let mut telling = prober_answers(output, (&counting, listening));
             last_said(
                 prober,
                 "the prober",
@@ -998,7 +999,7 @@ pub(super) fn asked_by_both(
                 PROBING,
                 "TESTD probed ",
                 |said| {
-                    telling.heard(said);
+                    telling.heard(said, &mut running);
                     report::summed_up(said, "TESTD probed ")
                 },
             )

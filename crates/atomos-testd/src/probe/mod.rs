@@ -25,6 +25,7 @@
 
 mod arrival;
 mod audits;
+mod beside;
 pub(crate) mod clock;
 pub(crate) mod crossing;
 mod dhcp;
@@ -1247,20 +1248,40 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
-/// its line with the network it was asked from.
+/// its line with the network it was asked from -- after the prober's own
+/// state in each namespace it stands in, where the claim failed asked from
+/// a network ([`beside`]).
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Prober,
-            claim,
-            (prober.asked_from(claim), took)
-        )
-    );
+    for line in probed_lines(prober, claim, (answer, took), beside::run) {
+        println!("{line}");
+    }
+}
+
+/// What the prober says of `claim`, its answer and how long asking it took:
+/// the answer's line, after the prober's own state, read by `run`, where
+/// the claim failed asked from a network.
+fn probed_lines(
+    prober: &Prober,
+    claim: &Claim,
+    (answer, took): (&Answer, Duration),
+    run: impl Fn(&[&str]) -> Result<String, String>,
+) -> Vec<String> {
+    let from = prober.asked_from(claim);
+    let mut lines = if answer.fails() && from.is_some() {
+        beside::said(prober.sides.iter().map(|side| side.namespace.as_str()), run)
+    } else {
+        Vec::new()
+    };
+    lines.push(answer.line(
+        atomos_test_world::answer::Speaker::Prober,
+        claim,
+        (from, took),
+    ));
+    lines
 }
 
 /// What became of a disturbance's `gone` or `back`: the word and the
@@ -1488,6 +1509,60 @@ mod tests {
         let started = clock.now();
         asked_round(&standing_nowhere(), &claims, &clock, false);
         assert_eq!(clock.now() - started, SETTLING);
+    }
+
+    #[test]
+    fn a_claim_failed_across_the_machine_is_said_after_the_prober_s_own_state() {
+        // Technique: partition -- failed and asked from a network, held,
+        // failed and asked from nowhere. Oracle: docs/boot/testd.md, "The
+        // prober's state beside a failure": the state of each namespace the
+        // prober stands in before the failed line, and nothing more else.
+        let side = |name: &str, namespace: &str| super::Side {
+            network: super::Network {
+                name: name.to_owned(),
+                provider: false,
+                address: super::Address::Dhcp,
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: namespace.to_owned(),
+            stand: super::Stand::Client,
+            named: None,
+            another: None,
+        };
+        let prober = standing(vec![side("private", "probe1"), side("dmz", "probe2")]);
+        let (claims, _) = crate::claim::read(
+            "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troute-open\tprivate\tdmz\n\
+             provider:kept/example.org\t4\tprovider:-\tkept\texample.org\n",
+        );
+        let took = std::time::Duration::from_millis(2030);
+        let failed = Answer::Failed("did not get through".to_owned());
+        let addresses = |argv: &[&str]| match argv {
+            ["ip", "-n", namespace, "-br", "addr", "show"] => Ok(format!("wire UP {namespace}\n")),
+            _ => Ok(String::new()),
+        };
+        let said = super::probed_lines(&prober, &claims[0], (&failed, took), addresses);
+        assert_eq!(
+            said,
+            [
+                "TESTD probed network probe1 addresses\twire UP probe1",
+                "TESTD probed network probe2 addresses\twire UP probe2",
+                "TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53]\t\
+                 did not get through\tfrom=private\ttook=2030",
+            ]
+        );
+        let unread = |_: &[&str]| -> Result<String, String> { panic!("nothing is read") };
+        assert_eq!(
+            super::probed_lines(&prober, &claims[0], (&Answer::Ok, took), unread).len(),
+            1
+        );
+        assert_eq!(
+            super::probed_lines(&prober, &claims[1], (&failed, took), unread).len(),
+            1
+        );
     }
 
     #[test]
