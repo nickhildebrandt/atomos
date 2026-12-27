@@ -151,7 +151,7 @@ impl Alignment {
         let block = block().map_err(call(
             "asking the kernel the device's logical block size (ioctl, BLKSSZGET)",
         ))?;
-        let page = atomos_syscall::system::page_size().map_err(call(
+        let page = atomos_syscall_process::memory::page_size().map_err(call(
             "asking the C library the size of a page of memory (sysconf, _SC_PAGESIZE)",
         ))?;
         let page = u32::try_from(page).unwrap_or(u32::MAX);
@@ -684,7 +684,7 @@ mod tests {
 
     #[test]
     fn a_block_device_s_alignment_is_the_block_layer_s_where_statx_does_not_say_it() {
-        let page = atomos_syscall::system::page_size().expect("a page size");
+        let page = atomos_syscall_process::memory::page_size().expect("a page size");
         let device =
             u16::try_from(atomos_syscall::fs::FileType::BlockDevice.as_raw_mode()).expect("a mode");
         let regular =

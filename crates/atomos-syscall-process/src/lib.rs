@@ -21,7 +21,10 @@
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
 //! files by ([`random`]) and the temporary directory ([`temporary`]) --
 //! beneath atomos-syscall, so that the CI's driver replaces as every
-//! program does (decision 0200, its amendment of 2026-12-24).
+//! program does (decision 0200, its amendment of 2026-12-24); and secret
+//! memory, which the kernel itself does not map, with the size of a page
+//! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
+//! in it (decision 0156, its amendment of 2026-12-27).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -43,6 +46,7 @@ mod errno;
 pub mod file;
 pub mod limit;
 pub mod locked;
+pub mod memory;
 pub mod netdevice;
 pub mod proc_pid;
 pub mod process;

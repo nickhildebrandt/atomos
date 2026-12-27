@@ -58,7 +58,7 @@ use std::sync::Arc;
 use atomos_http::{Limits, RequestLine, Response};
 use atomos_http_agent::{Failure, Forward};
 use atomos_ip_address::Prefix;
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 
 /// A proxy: where it is, who it takes a request from, and what is not
 /// asked through it.
@@ -69,7 +69,7 @@ pub struct Proxy {
     /// `user:password`, percent-decoded, in base64 as `Proxy-Authorization:
     /// Basic` sends it: a secret, never said, wiped when the last clone of
     /// the proxy goes.
-    credentials: Option<Arc<SecretBox<Vec<u8>>>>,
+    credentials: Option<Arc<Buffer>>,
     exempt: Vec<Exempt>,
 }
 
@@ -333,52 +333,43 @@ pub enum Unreadable {
 }
 
 /// `text` with each `%` and the two hexadecimal digits after it made the
-/// byte they name (RFC 3986 section 2.1), in a box that wipes them: never
-/// grown as it is written, so that no copy is left behind.
+/// byte they name (RFC 3986 section 2.1), in secret memory: made as long as
+/// the text at once, so that nothing is copied as it is written.
 ///
 /// # Errors
 ///
 /// [`Malformed::Form`] where a `%` is not followed by two such digits.
-fn decoded(text: &str) -> Result<SecretBox<Vec<u8>>, Malformed> {
-    let mut whole = true;
-    let decoded = SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
-        bytes.reserve_exact(text.len());
-        let mut rest = text.as_bytes();
-        while let Some((&byte, after)) = rest.split_first() {
-            if byte != b'%' {
-                bytes.push(byte);
-                rest = after;
-                continue;
-            }
-            let Some(escaped) = after
-                .get(..2)
-                .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-                .and_then(|digits| std::str::from_utf8(digits).ok())
-                .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-            else {
-                whole = false;
-                return;
-            };
-            bytes.push(escaped);
-            rest = &after[2..];
+fn decoded(text: &str) -> Result<Buffer, Malformed> {
+    let mut bytes = Buffer::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte != b'%' {
+            bytes.push(byte);
+            rest = after;
+            continue;
         }
-    });
-    if whole {
-        Ok(decoded)
-    } else {
-        Err(Malformed::Form)
+        let Some(escaped) = after
+            .get(..2)
+            .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+            .and_then(|digits| std::str::from_utf8(digits).ok())
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok())
+        else {
+            return Err(Malformed::Form);
+        };
+        bytes.push(escaped);
+        rest = &after[2..];
     }
+    Ok(bytes)
 }
 
-/// The parts of `parts` one after the other, in a box that wipes them:
-/// made as long as they are at once, so that no copy is left behind.
-fn joined(parts: &[&[u8]]) -> SecretBox<Vec<u8>> {
-    SecretBox::init_with_mut(|bytes: &mut Vec<u8>| {
-        bytes.reserve_exact(parts.iter().map(|part| part.len()).sum());
-        for part in parts {
-            bytes.extend_from_slice(part);
-        }
-    })
+/// The parts of `parts` one after the other, in secret memory: made as
+/// long as they are at once, so that nothing is copied.
+fn joined(parts: &[&[u8]]) -> Buffer {
+    let mut bytes = Buffer::with_capacity(parts.iter().map(|part| part.len()).sum());
+    for part in parts {
+        bytes.extend_from_slice(part);
+    }
+    bytes
 }
 
 /// The name a `Proxy-Authorization` line begins with, and what ends it.
@@ -424,8 +415,8 @@ impl Proxy {
             Some((credentials, place)) if !credentials.is_empty() => {
                 let decoded = decoded(credentials)?;
                 let encoded = atomos_cryptography::base64::encode(decoded.expose_secret());
-                // The text's own buffer, boxed: no copy of it is made.
-                let encoded = SecretBox::new(Box::new(encoded.into_bytes()));
+                // Copied into secret memory, and the text's buffer wiped.
+                let encoded = Buffer::from(encoded.into_bytes());
                 (Some(Arc::new(encoded)), place)
             }
             Some(_) => return Err(Malformed::Form),
@@ -507,14 +498,10 @@ impl Proxy {
 
     /// `before`, the proxy's credentials in their `Proxy-Authorization`
     /// line where it has any, and `after`, in a box that wipes them.
-    fn written(&self, before: &[&[u8]], after: &[u8]) -> SecretBox<Vec<u8>> {
+    fn written(&self, before: &[&[u8]], after: &[u8]) -> Buffer {
         let mut parts = before.to_vec();
         if let Some(credentials) = &self.credentials {
-            parts.extend([
-                AUTHORISATION,
-                credentials.expose_secret().as_slice(),
-                LINE_END,
-            ]);
+            parts.extend([AUTHORISATION, credentials.expose_secret(), LINE_END]);
         }
         parts.push(after);
         joined(&parts)
@@ -523,7 +510,7 @@ impl Proxy {
     /// `head`, a request's head as the client's machine wrote it -- a
     /// `CONNECT` -- with the proxy's credentials in their
     /// `Proxy-Authorization` line before its end, where it has any.
-    pub(crate) fn credited(&self, head: &[u8]) -> SecretBox<Vec<u8>> {
+    pub(crate) fn credited(&self, head: &[u8]) -> Buffer {
         self.written(&[head.strip_suffix(LINE_END).unwrap_or(head)], LINE_END)
     }
 
@@ -543,11 +530,7 @@ impl Proxy {
     ///
     /// [`Unforwarded`]: a method other than GET or HEAD, or a start that
     /// is no request line.
-    pub fn forwarded(
-        &self,
-        request: &[u8],
-        origin: &str,
-    ) -> Result<SecretBox<Vec<u8>>, Unforwarded> {
+    pub fn forwarded(&self, request: &[u8], origin: &str) -> Result<Buffer, Unforwarded> {
         // The request is atomos's own, as long as its address is: bounded
         // by nothing but itself, where a peer's head is.
         let own = Limits {
@@ -603,7 +586,7 @@ impl Proxy {
 }
 
 impl Forward for Proxy {
-    fn forwarded(&self, head: &[u8], origin: &str) -> Result<SecretBox<Vec<u8>>, Failure> {
+    fn forwarded(&self, head: &[u8], origin: &str) -> Result<Buffer, Failure> {
         Self::forwarded(self, head, origin).map_err(|refused| {
             Failure::Connection(std::io::Error::new(
                 std::io::ErrorKind::Unsupported,
@@ -812,7 +795,7 @@ mod tests {
     /// client's machine's `CONNECT`, credited.
     fn connecting(proxy: &Proxy, target: &str) -> String {
         let head = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
-        String::from_utf8(proxy.credited(head.as_bytes()).expose_secret().clone()).expect("text")
+        String::from_utf8(proxy.credited(head.as_bytes()).expose_secret().to_vec()).expect("text")
     }
 
     #[test]
@@ -1122,7 +1105,7 @@ mod tests {
                     .forwarded(request, origin)
                     .expect("forwarded")
                     .expose_secret()
-                    .clone(),
+                    .to_vec(),
             )
             .expect("text")
         };
@@ -1439,7 +1422,7 @@ mod tests {
                 Ok(forwarded) => {
                     prop_assert!(matches!(method.as_str(), "GET" | "HEAD"));
                     let expected = format!("{method} http://a.test{target} HTTP/1.1\r\n{rest}");
-                    prop_assert_eq!(forwarded.expose_secret().as_slice(), expected.as_bytes());
+                    prop_assert_eq!(forwarded.expose_secret(), expected.as_bytes());
                 }
                 Err(refused) => {
                     prop_assert!(matches!(method.as_str(), "POST" | "get"));

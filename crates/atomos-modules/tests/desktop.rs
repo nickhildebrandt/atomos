@@ -100,7 +100,7 @@ fn a_desktop_session_carries_the_console_s_host_service_as_a_unit_of_the_person_
         "UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n",
         "RestrictAddressFamilies=AF_UNIX\n",
         "MemoryDenyWriteExecute=yes\n",
-        "SystemCallFilter=@system-service\nSystemCallFilter=~@privileged @resources\n",
+        "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@privileged @resources\n",
         "SystemCallErrorNumber=EPERM\n",
         "RestrictNamespaces=yes\n",
         "UMask=0077\n",
@@ -188,7 +188,7 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
     // calls and devices it is given.
     assert!(!broker.contains("ProtectClock=yes"), "{broker}");
     for line in [
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "DevicePolicy=closed\n",
     ] {
         assert!(broker.contains(line), "{line:?} in {broker}");
@@ -358,7 +358,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // Under the baseline, every line of it: nothing excepted.
         "NoNewPrivileges=yes\n",
         "ProtectHome=yes\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "MemoryDenyWriteExecute=yes\n",
         // Its devices from logind alone: a /dev of its own with the render
         // nodes in it, and no console, card or input device.
@@ -502,7 +502,7 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
         // The renderer it makes to ask Mesa compiles nothing either.
         "Environment=GALLIUM_DRIVER=softpipe\n",
         "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "MemoryDenyWriteExecute=yes\n",
         // The first GPU's render node, and no other device.
         "DevicePolicy=closed\n",
@@ -1088,6 +1088,8 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
         // Beside the portal's front end, the one unit its back end answers.
         "Slice=session.slice\n",
         "NoNewPrivileges=yes\n",
+        // It holds the person's secrets: none of its memory leaves it.
+        "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n",
         "WantedBy=graphical-session.target\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
@@ -1427,7 +1429,7 @@ RestrictRealtime=yes\n\
 RestrictNamespaces=yes\n\
 LockPersonality=yes\n\
 SystemCallArchitectures=native\n\
-SystemCallFilter=@system-service\n\
+SystemCallFilter=@system-service memfd_secret\n\
 SystemCallFilter=fanotify_init fanotify_mark\n\
 SystemCallErrorNumber=EPERM\n\
 MemoryDenyWriteExecute=yes\n\
@@ -1756,7 +1758,7 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
         "RestrictAddressFamilies=AF_UNIX\n",
         "ProcSubset=pid\n",
         "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
+        "SystemCallFilter=@system-service memfd_secret\n",
         "TasksMax=4\n",
         // A call of the bus's largest size held, and never given up on.
         "MemoryMax=96M\n",
