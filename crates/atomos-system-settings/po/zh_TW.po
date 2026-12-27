@@ -127,6 +127,15 @@ msgstr "硬體規格和軟體版本"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;裝置;系統;資訊;主機名稱;記憶體;處理器;版本;預設;應用程式;首選;偏好;音訊;視訊;光碟;可卸除;媒體;自動執行;"
 
+msgid "Appearance"
+msgstr "外觀"
+
+msgid "Change your background image or the UI colors"
+msgstr "更改背景圖片或使用者介面色彩"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;背景;桌布;螢幕;畫面;風格;亮色;暗色;明亮;黑暗;外觀;"
+
 msgid "Battery Level"
 msgstr "電池電量"
 
@@ -451,6 +460,38 @@ msgstr "已斷線"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "尚未設定"
+
+msgid "Style"
+msgstr "風格"
+
+msgid "_Default"
+msgstr "預設(_D)"
+
+msgid "Da_rk"
+msgstr "暗色(_R)"
+
+msgid "Background"
+msgstr "背景"
+
+msgid "_Add Picture…"
+msgstr "加入圖片(_A)…"
+
+msgid "Select Picture"
+msgstr "選取圖片"
+
+msgid "Remove Background"
+msgstr "移除背景"
+
+msgid "Background removed"
+msgstr "背景已移除"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "已移除 %d 個背景"
+
+msgid "_Undo"
+msgstr "還原(_U)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

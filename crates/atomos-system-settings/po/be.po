@@ -127,6 +127,15 @@ msgstr "Звесткі пра абсталяванне і версіі праг�
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;прылада;сістэма;інфармацыя;хост;імя хоста;назва вузла;памяць;працэсар;версія;па змаўчанні;прадвызначаны;прыкладанне;праграма;пераважны;аўдыя; відэа;дыск;здымны;носьбіт;аўтазапуск;"
 
+msgid "Appearance"
+msgstr "Выгляд"
+
+msgid "Change your background image or the UI colors"
+msgstr "Змяніць фонавы відарыс або колеры інтэрфейсу карыстальніка"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Фон;шпалеры;экран;стыль;светлы;цёмны;выгляд;тэма;працоўны стол;"
+
 msgid "Battery Level"
 msgstr "Узровень зараду батарэі"
 
@@ -451,6 +460,40 @@ msgstr "Адлучана"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Не наладжана"
+
+msgid "Style"
+msgstr "Стыль"
+
+msgid "_Default"
+msgstr "_Стандартны"
+
+msgid "Da_rk"
+msgstr "_Цёмны"
+
+msgid "Background"
+msgstr "Фон"
+
+msgid "_Add Picture…"
+msgstr "_Дадаць відарыс…"
+
+msgid "Select Picture"
+msgstr "Выберыце відарыс"
+
+msgid "Remove Background"
+msgstr "Выдаліць фон"
+
+msgid "Background removed"
+msgstr "Фон выдалены"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d фон выдалены"
+msgstr[1] "%d фоны выдалены"
+msgstr[2] "%d фонаў выдалена"
+
+msgid "_Undo"
+msgstr "_Адрабіць"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

@@ -127,6 +127,15 @@ msgstr "ᱦᱟᱨᱰᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ ᱟᱨ ᱥᱚᱯᱷᱴᱣ
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱦᱚᱥᱴ ᱧᱩᱛᱩᱢ;ᱢᱮᱢᱚᱨᱤ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱵᱷᱟᱨᱥᱚᱱ;ᱰᱤᱯᱷᱚᱞᱴ;ᱮᱯᱞᱤᱠᱮᱥᱚᱱ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱥᱤᱰᱤ;ᱰᱤᱵᱷᱤᱰᱤ;ᱭᱩᱮᱥᱵᱤ;ᱚᱰᱤᱭᱚ;ᱵᱷᱤᱰᱤᱭᱳ;ᱰᱤᱥᱠ;ᱚᱪᱚᱜᱚᱜ;ᱢᱤᱰᱤᱭᱟ;ᱚᱴᱚᱨᱟᱱ;ᱣᱤᱱᱵᱷᱟᱨ;"
 
+msgid "Appearance"
+msgstr "ᱧᱮᱧᱮᱞ"
+
+msgid "Change your background image or the UI colors"
+msgstr "ᱟᱢᱟᱜ ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱪᱤᱛᱟᱹᱨ ᱵᱟᱝᱠᱷᱟᱱ UI ᱨᱚᱝ ᱵᱚᱫᱚᱞ ᱢᱮ"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "ᱯᱟᱹᱪᱷᱞᱟᱹ; ᱣᱟᱞᱯᱮᱯᱟᱨ; ᱥᱠᱨᱤᱱ; ᱰᱮᱥᱠᱴᱚᱯ; ᱥᱴᱟᱭᱤᱞ; ᱢᱟᱨᱥᱟᱞ; ᱦᱮᱱᱫᱮ; ᱧᱮᱞ;"
+
 msgid "Battery Level"
 msgstr "ᱵᱮᱴᱟᱨᱤ ᱞᱮᱵᱮᱞ"
 
@@ -451,6 +460,40 @@ msgstr "ᱵᱟᱝ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "ᱥᱮᱴᱟᱯ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
+
+msgid "Style"
+msgstr "ᱥᱟᱡᱟᱣ"
+
+msgid "_Default"
+msgstr "_ᱟᱥᱚᱞᱟᱜ"
+
+msgid "Da_rk"
+msgstr "ᱧᱩᱛᱩᱢ"
+
+msgid "Background"
+msgstr "ᱫᱟᱝᱟᱨᱮ"
+
+msgid "_Add Picture…"
+msgstr "_ᱪᱤᱛᱟᱹᱨ ᱥᱮᱞᱮᱫ ᱢᱮ..."
+
+msgid "Select Picture"
+msgstr "ᱪᱤᱛᱟᱹᱨ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
+
+msgid "Remove Background"
+msgstr "ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱚᱪᱚᱜᱽ ᱢᱮ"
+
+msgid "Background removed"
+msgstr "ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱚᱪᱚᱜ ᱮᱱᱟ"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱚᱪᱚᱜ ᱮᱱᱟ"
+msgstr[1] "%d ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱚᱪᱚᱜ ᱮᱱᱟ ᱠᱤᱱ"
+msgstr[2] "%d ᱵᱮᱠᱜᱨᱟᱣᱩᱱᱰ ᱚᱪᱚᱜ ᱮᱱᱟ ᱠᱚ"
+
+msgid "_Undo"
+msgstr "_ᱟᱹᱪᱩᱨ ᱢᱮ"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
