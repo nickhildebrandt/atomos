@@ -10,7 +10,7 @@
 //! a build gathers what every module declared into one, written as
 //!
 //! ```text
-//! atomos-catalogue 1
+//! atomos-catalogue
 //! declarations <n>
 //! <resource>\t<provenance>     n lines, strictly ascending
 //! ```
@@ -808,8 +808,8 @@ pub struct NoCatalogue {
     pub why: &'static str,
 }
 
-/// The catalogue's first line: what it is, and the form's version.
-const HEADER: &str = "atomos-catalogue 1";
+/// The catalogue's first line: the format's name alone (Q-535).
+const HEADER: &str = "atomos-catalogue";
 
 impl Catalogue {
     /// The catalogue of these declarations, in its order, each once.
@@ -858,7 +858,7 @@ impl Catalogue {
         let malformed = |line, why| NoCatalogue { line, why };
         let mut lines = text.split_inclusive('\n');
         if lines.next() != Some(&format!("{HEADER}\n")) {
-            return Err(malformed(1, "it is not \"atomos-catalogue 1\""));
+            return Err(malformed(1, "it is not \"atomos-catalogue\""));
         }
         let count = lines
             .next()

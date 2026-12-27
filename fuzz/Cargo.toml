@@ -2406,3 +2406,7 @@ path = "targets/decode_bzip2.rs"
 [[bin]]
 name = "read_obsolete_list"
 path = "targets/read_obsolete_list.rs"
+
+[[bin]]
+name = "check_openssh_private_key"
+path = "targets/check_openssh_private_key.rs"

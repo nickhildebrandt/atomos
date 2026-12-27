@@ -101,7 +101,7 @@ const TABLE: (&str, &str) = (
     "ci/formats.tsv",
     concat!(
         "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
-         why\n",
+         [standard:]\t[versions:]\twhy\n",
         "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: apng\ttests: \
          atomos-frames\tdecision 0247\n",
         "PNG's framing\tatomos-frames\treads and writes\t-\tread_png\tdecision 0251\n",
@@ -115,7 +115,7 @@ const SPLIT_TABLE: (&str, &str) = (
     "ci/formats.tsv",
     concat!(
         "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
-         why\n",
+         [standard:]\t[versions:]\twhy\n",
         "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: apng\tdecision 0247\n",
         "PNG written\tatomos-frames\twrites\tpng\t-\tdecision 0296\n",
     ),
@@ -155,7 +155,7 @@ const TABLE_OF_FUZZ: (&str, &str) = (
     "ci/formats.tsv",
     concat!(
         "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
-         why\n",
+         [standard:]\t[versions:]\twhy\n",
         "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: apng\ttests: \
          atomos-frames,atomos-fuzz\tdecision 0247\n",
         "PNG's framing\tatomos-frames\treads and writes\t-\tread_png\tdecision 0251\n",
@@ -230,7 +230,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-viewer\treads\tpng\tdecode_png\tdecision 0247\n"
                 ),
             ),
@@ -279,7 +279,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng,lodepng\tdecode_png\tdecision 0247\n"
                 ),
             ),
@@ -300,7 +300,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: \
                      atomos-frames\tdecision 0247\n"
                 ),
@@ -322,7 +322,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: mng\t\
                      decision 0247\n"
                 ),
@@ -344,7 +344,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: fdeflate\t\
                      decision 0247\n"
                 ),
@@ -394,7 +394,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\ttests: atomos-gone\t\
                      decision 0247\n"
                 ),
@@ -467,7 +467,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tdecision 0247\n",
                     "APNG\tatomos-frames\treads\tpng\tread_png\tanother\n"
                 ),
@@ -489,7 +489,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG written\tatomos-loader\twrites\tpng\t-\tdecision 0296\n",
                     "APNG\tatomos-frames\treads and writes\tpng\tread_png\tanother\n"
                 ),
@@ -525,7 +525,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png\tforeign: apng\ttests: \
                      atomos-frames\tdecision 0247\x1b[0m\n",
                     "PNG's framing\tatomos-frames\treads and writes\t-\tread_png\tdecision 0251\n",
@@ -568,7 +568,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\tdecodes\tpng\tdecode_png\tdecision 0247\n"
                 ),
             ),
@@ -588,7 +588,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tthe loader\treads\tpng\tdecode_png\tdecision 0247\n"
                 ),
             ),
@@ -608,7 +608,7 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode-png\tdecision 0247\n"
                 ),
             ),
@@ -820,7 +820,7 @@ pub(super) const OWNERS_PASSERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's framing\tatomos-frames\treads and writes\t-\tread_png\tdecision 0251\n"
                 ),
             ),
@@ -848,7 +848,7 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\t-\tdecision 0247\n"
                 ),
             ),
@@ -865,7 +865,7 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "PNG's pixels\tatomos-loader\treads\tpng\tdecode_png,decode_apng\tdecision \
                      0247\n"
                 ),
@@ -935,7 +935,7 @@ pub(super) const FUZZ_PASSERS: &[Case] = &[
                 "ci/formats.tsv",
                 concat!(
                     "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\twhy\n",
+                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
                     "WebP\tatomos-site\twrites\timage-webp\t-\tdecision 0070\n"
                 ),
             ),

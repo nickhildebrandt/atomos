@@ -259,7 +259,7 @@ impl Fixture {
             (
                 "ci/formats.tsv",
                 "# No format owned.\n# kind: data\n\
-                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n",
+                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
             ),
             // The table of test kinds, which the deps fixture adds its
             // crates' rows to (\u{a7}7 test kinds).

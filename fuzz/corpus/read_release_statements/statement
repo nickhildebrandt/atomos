@@ -11,7 +11,7 @@
   "predicateType": "https://slsa.dev/provenance/v1",
   "predicate": {
     "buildDefinition": {
-      "buildType": "urn:atomos:release:nightly:v1",
+      "buildType": "urn:atomos:release:nightly",
       "externalParameters": {
         "commit": "0123456789abcdef0123456789abcdef01234567",
         "version": "0.1.0-nightly.20261222"
