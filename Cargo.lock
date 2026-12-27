@@ -332,7 +332,6 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-graph",
- "atomos-hardware",
  "atomos-image",
  "atomos-recipe",
  "atomos-release-index",
@@ -448,6 +447,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-syscall-process",
  "atomos-testkit",
  "gio",
@@ -512,6 +512,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
+ "atomos-matching",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -646,6 +647,8 @@ dependencies = [
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-time",
+ "atomos-time-record",
  "atomos-tsv",
  "atomos-tui",
  "atomos-update",
@@ -682,6 +685,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-matching",
  "atomos-palette",
  "atomos-places",
  "atomos-shell-interface",
@@ -751,6 +755,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-palette",
  "atomos-places",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
@@ -846,6 +851,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-archive-decoder",
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
@@ -868,6 +874,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-network-plan",
@@ -876,6 +883,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
+ "atomos-replication",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1091,6 +1099,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-motion",
  "atomos-palette",
  "atomos-programs",
@@ -1361,6 +1370,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-peer",
+ "atomos-plugin-registries",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -1562,7 +1572,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -1723,6 +1732,7 @@ name = "atomos-greeter-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "atomos-namespace",
  "atomos-testkit",
  "proptest",
@@ -2076,6 +2086,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-lease-names"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress",
+ "atomos-ingress-definition",
+ "atomos-journal",
+ "atomos-lease-names-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-unbound-control",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-lease-names-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-ingress-definition",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2277,6 +2320,7 @@ dependencies = [
  "atomos-error",
  "atomos-gstreamer",
  "atomos-journal",
+ "atomos-matching",
  "atomos-testkit",
  "gio",
  "glib",
@@ -2348,6 +2392,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-debian",
  "atomos-desktop-entry",
+ "atomos-dns",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-epoch",
@@ -2362,6 +2407,8 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-lease-names",
+ "atomos-lease-names-definition",
  "atomos-mdns",
  "atomos-metrics",
  "atomos-modulekit",
@@ -2872,6 +2919,18 @@ dependencies = [
  "atomos-testkit",
  "jiff",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-plugin-registries"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -3628,6 +3687,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-notifications",
  "atomos-palette",
  "atomos-peer",
@@ -4024,6 +4084,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-attestation",
  "atomos-bus",
+ "atomos-cargo",
  "atomos-config",
  "atomos-crc",
  "atomos-cryptography",

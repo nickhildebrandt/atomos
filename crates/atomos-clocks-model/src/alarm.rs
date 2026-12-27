@@ -24,8 +24,6 @@
 //!   compatibility with releases before 3.36: there is no compatibility
 //!   before atomos 1.0.
 
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_gettext::Message;
@@ -115,7 +113,7 @@ pub struct Schedule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Alarm {
     /// The identifier that tells it from every other alarm, 32 hexadecimal
-    /// digits ([`new_id`]).
+    /// digits ([`Identifiers`]).
     pub id: String,
     /// Its name, possibly empty.
     pub name: String,
@@ -388,40 +386,71 @@ pub fn row_title(alarm: &Alarm, ring_time_text: &str) -> Option<Text> {
     }
 }
 
-/// The number of identifiers this process made so far.
-static IDENTIFIERS: AtomicU64 = AtomicU64::new(0);
-
-/// A new alarm's identifier: 128 bits as 32 lowercase hexadecimal digits,
-/// as upstream's `GLib.DBus.generate_guid` gave it.
+/// The identifiers a program gives the alarms, timers and stopwatches it
+/// makes: 128 bits as 32 lowercase hexadecimal digits, as upstream's
+/// `GLib.DBus.generate_guid` gave them.
 ///
-/// The bits are two `SipHash` values of a count of this process's
-/// identifiers, each under the random keys of a new [`RandomState`], which
-/// the standard library draws from the operating system's randomness once
-/// per thread and steps for each state. The count makes every identifier
-/// of a process its own; the keys make two processes' unlikely to meet.
-/// An identifier tells one alarm from another and guards nothing, so it
-/// need not be unpredictable, only unique among a person's alarms -- the
-/// reason no cryptographic generator is asked.
-#[must_use]
-pub fn new_id() -> String {
-    let count = IDENTIFIERS.fetch_add(1, Ordering::Relaxed);
-    let half = |part: u64| {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_u64(part);
-        hasher.write_u64(count);
-        hasher.finish()
-    };
-    format!("{:016x}{:016x}", half(0), half(1))
+/// A key of 128 bits is drawn once from the kernel's randomness
+/// (`atomos_syscall_process::random`), and each identifier is the key with
+/// the count of those made before it added: the count makes every
+/// identifier of the program its own, and the key makes two programs'
+/// unlikely to meet. An identifier tells one item from another and guards
+/// nothing, so it need not be unpredictable, only unique among a person's
+/// -- the reason no cryptographic generator is asked (decision 0074) --
+/// and the kernel is asked once, where the program starts, so that making
+/// an item never fails.
+#[derive(Debug)]
+pub struct Identifiers {
+    /// The key drawn.
+    key: u128,
+    /// How many identifiers were made of it so far.
+    made: AtomicU64,
+}
+
+/// The kernel's randomness, which the identifiers' key is drawn from,
+/// could not be drawn.
+#[derive(Debug, thiserror::Error)]
+#[error("the kernel's randomness could not be drawn for the identifiers")]
+pub struct Error(#[source] atomos_syscall_process::Errno);
+
+impl Identifiers {
+    /// Identifiers of a key drawn from the kernel's randomness.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], with what the kernel answered.
+    pub fn drawn() -> Result<Self, Error> {
+        let mut key = [0_u8; 16];
+        atomos_syscall_process::random::fill(&mut key).map_err(Error)?;
+        Ok(Self {
+            key: u128::from_ne_bytes(key),
+            made: AtomicU64::new(0),
+        })
+    }
+
+    /// A new identifier, never made before by these identifiers.
+    #[must_use]
+    pub fn new_id(&self) -> String {
+        let made = self.made.fetch_add(1, Ordering::Relaxed);
+        format!("{:032x}", self.key.wrapping_add(u128::from(made)))
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use jiff::civil::{Weekday, time};
     use jiff::tz::TimeZone;
     use jiff::{Timestamp, ZonedDateTime};
 
-    use super::{Alarm, DURATIONS, State, duration_label, later, new_id, row_title};
+    use super::{Alarm, DURATIONS, Error, Identifiers, State, duration_label, later, row_title};
     use crate::weekdays::Weekdays;
+
+    /// A new identifier for the crate's tests, of identifiers drawn once.
+    pub(crate) fn new_id() -> String {
+        static IDENTIFIERS: std::sync::LazyLock<Identifiers> =
+            std::sync::LazyLock::new(|| Identifiers::drawn().expect("the kernel's randomness"));
+        IDENTIFIERS.new_id()
+    }
 
     /// A moment in UTC, from its RFC 3339 text.
     fn utc(text: &str) -> ZonedDateTime {
@@ -660,16 +689,31 @@ mod tests {
         assert_eq!(title(&alarm).as_deref(), Some("Alarm Work was missed"));
     }
 
+    /// An identifier is 32 lowercase hexadecimal digits; every one these
+    /// identifiers make is new, and two programs' identifiers are drawn
+    /// apart; a refused draw is said with the kernel's answer beneath.
     #[test]
     fn identifiers_are_32_hexadecimal_digits_and_unique() {
-        let first = new_id();
-        let second = new_id();
-        assert_eq!(first.len(), 32);
-        assert!(
-            first
-                .chars()
-                .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
+        let identifiers = Identifiers::drawn().expect("the kernel's randomness");
+        let made: Vec<String> = (0..64).map(|_| identifiers.new_id()).collect();
+        for identifier in &made {
+            assert_eq!(identifier.len(), 32);
+            assert!(
+                identifier
+                    .chars()
+                    .all(|digit| digit.is_ascii_digit() || ('a'..='f').contains(&digit))
+            );
+        }
+        let unique: std::collections::BTreeSet<&String> = made.iter().collect();
+        assert_eq!(unique.len(), made.len());
+        let other = Identifiers::drawn().expect("the kernel's randomness");
+        assert_ne!(other.new_id(), made[0]);
+        assert_eq!(
+            atomos_error::said(&Error(atomos_syscall_process::Errno::NOSYS)),
+            format!(
+                "the kernel's randomness could not be drawn for the identifiers: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::NOSYS)
+            )
         );
-        assert_ne!(first, second);
     }
 }
