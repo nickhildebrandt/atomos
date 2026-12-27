@@ -15,6 +15,10 @@ domain = "test"
 # `cargo xtask hardware` copies to a machine under test for one run and no
 # image carries (decision 0263).
 host = "tool"
+# A machine's test runs it too: the desktop's QEMU test opens an app by it
+# as `app-memory` does, so the effect stage builds it as a program tested
+# on machines is built, and no image's set takes it for that.
+tested_on_machines = true
 
 [package.metadata.atomos.origin]
 kind = "own"

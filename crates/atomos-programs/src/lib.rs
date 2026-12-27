@@ -45,7 +45,10 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
-//! would ship ([`Program::built_for_machines`]).
+//! would ship ([`Program::built_for_machines`]). A tool of the build host's
+//! a machine's test runs -- the hardware harness, copied to a machine for
+//! one run -- says so as well, and is listed apart ([`TESTED_TOOLS`]): the
+//! effect stage builds it, and no image's set reaches it.
 //!
 //! The crate depends on nothing, so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
@@ -405,6 +408,31 @@ impl Program {
 #[must_use]
 pub fn program(name: &str) -> Option<&'static Program> {
     PROGRAMS.iter().find(|program| program.name == name)
+}
+
+/// A tool of the build host's that a machine's test runs: a program no
+/// image carries and no release ships -- its crate declares `host =
+/// "tool"` -- which declares `tested_on_machines = true`, so that the
+/// effect stage builds it as it builds a program tested on machines, and
+/// a test takes it as it takes one (`atomos_testkit::measured::program`).
+/// It is no [`Program`]: no role, no place on a machine, no need edge, so
+/// that no image's set ([`every_image`], [`desktop`], [`beside`],
+/// [`closure`]) ever reaches it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tool {
+    /// Its program's name, as cargo builds it.
+    pub name: &'static str,
+    /// The package that builds it.
+    pub package: &'static str,
+    /// The cargo profile the effect stage builds it with.
+    pub profile: &'static str,
+}
+
+/// The tool named `name` that a machine's test runs ([`TESTED_TOOLS`]),
+/// where there is one.
+#[must_use]
+pub fn tested_tool(name: &str) -> Option<&'static Tool> {
+    TESTED_TOOLS.iter().find(|tool| tool.name == name)
 }
 
 /// The closure of `roots` along the programs' need edges, in the table's

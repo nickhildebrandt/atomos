@@ -3513,7 +3513,12 @@ each needs, and a program no root reaches yet declares
 `tested_on_machines = true` too, and the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
-names one built for no test (`atomos_testkit::measured::program`). **A program is carried with every program whose
+names one built for no test (`atomos_testkit::measured::program`). A tool
+of the build host's that a machine's test runs declares it beside `host =
+"tool"` alike -- the hardware harness, which a desktop's QEMU test opens an
+app by --: the table lists it apart (`TESTED_TOOLS`), the effect stage
+builds it with the programs tested on machines, and no image's set reaches
+it for that, which the table's test holds. **A program is carried with every program whose
 interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411): what a program asks
 is read from its code -- every name in atomos's namespace the production
 code of its crate and of every crate it links spells -- and what a
