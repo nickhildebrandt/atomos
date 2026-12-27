@@ -46,11 +46,11 @@ pub(crate) fn time_tests() -> Vec<Test> {
             heard,
         ),
         Test::new(
-            "a_watch_the_time_service_cuts_off_is_watched_again_with_nothing_said_meanwhile",
+            "a_watch_the_time_service_cuts_off_is_watched_again_with_nothing_shown_meanwhile",
             watched_again,
         ),
         Test::new(
-            "a_time_service_that_refuses_the_account_or_says_nothing_readable_is_said_so",
+            "a_time_service_that_refuses_the_account_or_answers_nothing_readable_is_shown_so",
             refused_and_unreadable,
         ),
     ]

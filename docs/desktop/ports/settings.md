@@ -538,8 +538,8 @@ comments were not reachable without an account. Line numbers are
   (amended 2026-12-25, D-20261224-1329-4). *Done*
   (`datetime::Synchronisation`, `feeds::time_fed`; the window tests
   `the_clock_s_synchronisation_is_heard_from_the_time_service_as_it_changes`,
-  `a_watch_the_time_service_cuts_off_is_watched_again_with_nothing_said_meanwhile`,
-  `a_time_service_that_refuses_the_account_or_says_nothing_readable_is_said_so`).
+  `a_watch_the_time_service_cuts_off_is_watched_again_with_nothing_shown_meanwhile`,
+  `a_time_service_that_refuses_the_account_or_answers_nothing_readable_is_shown_so`).
 - **F22** Layout names in the person's language, from xkeyboard-config's
   own catalogues, as libgnome-desktop names them; a name the catalogue
   does not hold stays English, a layout XKB does not know stays its
