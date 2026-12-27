@@ -335,7 +335,7 @@ fn picture_recorded() {
     );
     assert_eq!(
         layout_line(&layout, "style"),
-        "style\tdark true\taccent Blue\thigh-contrast false"
+        "style\tdark true\taccent Blue"
     );
     assert!(
         layout_line(&layout, "minimum").starts_with("minimum\t"),
@@ -701,11 +701,8 @@ fn several() {
     assert!(chosen(&light, "renderer"), "{light}");
     assert_eq!(
         layout_line(&light, "style"),
-        "style\tdark false\taccent Blue\thigh-contrast false"
+        "style\tdark false\taccent Blue"
     );
     assert!(chosen(&gpu, "renderer"), "{gpu}");
-    assert_eq!(
-        layout_line(&gpu, "style"),
-        "style\tdark true\taccent Blue\thigh-contrast false"
-    );
+    assert_eq!(layout_line(&gpu, "style"), "style\tdark true\taccent Blue");
 }

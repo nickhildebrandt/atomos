@@ -243,11 +243,6 @@ impl Window {
                 move |_| window.paging_shown()
             ));
         let style = adw::StyleManager::for_display(&gtk::prelude::WidgetExt::display(self));
-        style.connect_high_contrast_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |style| window.styled(style)
-        ));
         style.connect_dark_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -897,23 +892,17 @@ impl Window {
         self.notify_refresh_face();
     }
 
-    /// Marks the window `dark` and `high-contrast` while libadwaita's
-    /// style is, for the stylesheet's colours of either (upstream's
-    /// `style-dark.css` and `style-hc.css`; GTK 4.18 reads neither
-    /// `prefers-color-scheme` nor `prefers-contrast`).
+    /// Marks the window `dark` while libadwaita's style is, for the
+    /// stylesheet's dark colours (upstream's `style-dark.css`; GTK 4.18
+    /// reads no `prefers-color-scheme`).
     //
     // A mirror, not a binding: a style class has no property to bind
     // (R4.5).
     fn styled(&self, style: &adw::StyleManager) {
-        for (class, on) in [
-            ("dark", style.is_dark()),
-            ("high-contrast", style.is_high_contrast()),
-        ] {
-            if on {
-                self.add_css_class(class);
-            } else {
-                self.remove_css_class(class);
-            }
+        if style.is_dark() {
+            self.add_css_class("dark");
+        } else {
+            self.remove_css_class("dark");
         }
     }
 

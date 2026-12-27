@@ -44,8 +44,7 @@ Georges Basile Stavracas Neto.
   `people` (who is listed, and in which order).
 - The messages of these files ("Not listed?", "Username", "Password",
   "Cancel", "Authentication error", "Sorry, that didn't work. Please try
-  again.", "Login Window", and the top bar's
-  "Accessibility", "Large Text", "High Contrast", "Power Off...",
+  again.", "Login Window", and the top bar's "Power Off...",
   "Restart...") -> `text`.
 
 New in the port, with no upstream counterpart: the login daemon's replies

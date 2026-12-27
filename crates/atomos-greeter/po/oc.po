@@ -33,15 +33,6 @@ msgstr "Fracàs de l’autentificacion. Ensajar tornamai."
 msgid "Login Window"
 msgstr "Fenèstra de connexion"
 
-msgid "Accessibility"
-msgstr "Accessibilitat"
-
-msgid "Large Text"
-msgstr "Grand tèxte"
-
-msgid "High Contrast"
-msgstr "Contraste elevat"
-
 msgid "Power Off"
 msgstr "Atudar"
 

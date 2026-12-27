@@ -80,7 +80,6 @@ fn main() -> ExitCode {
     tests.extend(timers::timer_tests());
     tests.extend(overview::overview_tests());
     tests.extend(application_run::application_tests());
-    tests.extend(faces::last_tests());
     Harness::new(tests)
         .language(|directory| atomos_clocks::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))

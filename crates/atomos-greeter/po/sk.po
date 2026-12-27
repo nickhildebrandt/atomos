@@ -33,15 +33,6 @@ msgstr "Prepáčte, ale nezabralo to. Skúste to, prosím, znova."
 msgid "Login Window"
 msgstr "Prihlasovacie okno"
 
-msgid "Accessibility"
-msgstr "Zjednodušenie ovládania"
-
-msgid "Large Text"
-msgstr "Veľký text"
-
-msgid "High Contrast"
-msgstr "Vysoký kontrast"
-
 msgid "Power Off"
 msgstr "Vypnúť"
 

@@ -130,7 +130,6 @@ fn main() -> ExitCode {
         Test::new("the_header_fits_the_narrowest_window", header_fits),
         Test::new("the_header_is_drawn_in_every_mode", modes_drawn),
         Test::new("the_header_is_drawn_dark", dark_drawn),
-        Test::new("the_header_is_drawn_in_high_contrast", high_contrast_drawn),
     ];
     Harness::new(tests)
         .language(|directory| language::bound(PROGRAM.domain, directory))
@@ -982,21 +981,5 @@ fn dark_drawn() {
     compared_with(&window, "dark-360");
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-}
-
-/// The high contrast style, which libadwaita reads from the desktop's own
-/// setting without a portal.
-fn high_contrast_drawn() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    let Header { window, .. } = header_window(WIDTHS[0]);
-    compared_with(&window, "high-contrast-360");
-    window.destroy();
-    settings.reset("high-contrast");
     drained();
 }

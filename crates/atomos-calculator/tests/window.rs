@@ -230,7 +230,7 @@ fn history_tests() -> Vec<Test> {
             history::pictures,
         ),
         Test::new(
-            "the_pane_is_drawn_beside_and_as_a_sheet_dark_high_contrast_and_in_german",
+            "the_pane_is_drawn_beside_and_as_a_sheet_dark_and_in_german",
             history::looks,
         ),
         Test::new(
@@ -481,10 +481,6 @@ fn application_run_tests() -> Vec<Test> {
             application_run::unwritable,
         ),
         Test::new("the_dark_style_is_drawn", application_run::dark),
-        Test::new(
-            "the_high_contrast_style_is_drawn",
-            application_run::high_contrast,
-        ),
         Test::new(
             "the_command_line_without_settings_fails",
             application_run::without_settings,

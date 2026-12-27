@@ -237,9 +237,9 @@ reader picks. A source:
 - **Names its nodes with letters, digits and `_`**, and draws edges between
   nodes, not ports: the words read each edge as from its tail to its head.
 - **Puts the words on the labels**: a cluster's label and each node's and
-  edge's are the text equivalent, so each says what it is in the manual's
-  vocabulary. The words write each cluster with what is in it, and each
-  edge with its label, in parentheses.
+  edge's are what Vale reads of the drawing, so each says what it is in
+  the manual's vocabulary. The words write each cluster with what is in
+  it, and each edge with its label, in parentheses.
 - **Is shown by one page**, the one that explains it; a source no page shows
   fails the build. The directive begins its line and stands outside a code
   block; one in a code block is shown as it is, as above.

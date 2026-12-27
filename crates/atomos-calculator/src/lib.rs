@@ -43,7 +43,6 @@ pub mod resources;
 pub mod session;
 pub mod settings;
 pub mod sheet;
-mod style;
 mod task;
 pub mod unit_item;
 pub mod variable_popover;

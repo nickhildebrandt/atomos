@@ -2,10 +2,10 @@
 
 //! One set of widths for every app of the atomos Desktop (the desktop's
 //! rulebook, R23.7): a window works down to the HIG's phone size, and
-//! rearranges only at three named widths, in `sp`, so that large text moves
-//! them with the text. A template's `AdwBreakpoint` names one of
-//! [`CONDITIONS`] and nothing else, which a test holds every interface
-//! definition to (`atomos_desktop_testkit::layout`).
+//! rearranges only at three named widths, in `sp`. A template's
+//! `AdwBreakpoint` names one of [`CONDITIONS`] and nothing else, which a
+//! test holds every interface definition to
+//! (`atomos_desktop_testkit::layout`).
 
 /// The smallest width every window works at (the HIG, "Adaptive Design").
 pub const MINIMUM_WIDTH: i32 = 360;

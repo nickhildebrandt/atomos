@@ -101,10 +101,6 @@ fn main() -> ExitCode {
         Test::new("the_sidebar_is_drawn_beside_the_content", beside_content),
         Test::new("the_page_mode_fits_the_smallest_window", smallest_page),
         Test::new("the_sidebar_is_drawn_in_the_dark_style", dark_style),
-        Test::new(
-            "the_sidebar_is_drawn_in_the_high_contrast_style",
-            high_contrast_style,
-        ),
     ];
     Harness::new(tests)
         .run()
@@ -1466,19 +1462,6 @@ fn dark_style() {
     assert!(styles.is_dark());
     both_drawn("dark.png");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-    unwarned();
-}
-
-fn high_contrast_style() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    both_drawn("high-contrast.png");
-    settings.reset("high-contrast");
     drained();
     unwarned();
 }

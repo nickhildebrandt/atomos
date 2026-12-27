@@ -32,15 +32,6 @@ msgstr "Autentisering mislyktes. Prøv igjen."
 msgid "Login Window"
 msgstr "Innloggingsvindu"
 
-msgid "Accessibility"
-msgstr "Tilgjengelighet"
-
-msgid "Large Text"
-msgstr "Stor tekst"
-
-msgid "High Contrast"
-msgstr "Høy kontrast"
-
 msgid "Power Off"
 msgstr "Slå av"
 

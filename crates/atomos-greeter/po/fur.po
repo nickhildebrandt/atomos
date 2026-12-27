@@ -33,15 +33,6 @@ msgstr "Mi displâs, no je lade drete. Prove di gnûf."
 msgid "Login Window"
 msgstr "Barcon di acès"
 
-msgid "Accessibility"
-msgstr "Acès facilitât"
-
-msgid "Large Text"
-msgstr "Test Larc"
-
-msgid "High Contrast"
-msgstr "Contrast elevât"
-
 msgid "Power Off"
 msgstr "Distude"
 

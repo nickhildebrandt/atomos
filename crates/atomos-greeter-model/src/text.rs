@@ -40,15 +40,6 @@ pub const FAILED: Message = Message::new("Sorry, that didn\u{2019}t work. Please
 /// a screen reader.
 pub const LOGIN_WINDOW: Message = Message::new("Login Window");
 
-/// The top bar's accessibility menu.
-pub const ACCESSIBILITY: Message = Message::new("Accessibility");
-
-/// The accessibility menu's switch of larger text.
-pub const LARGE_TEXT: Message = Message::new("Large Text");
-
-/// The accessibility menu's switch of the high-contrast style.
-pub const HIGH_CONTRAST: Message = Message::new("High Contrast");
-
 /// The power menu's item that asks to power the machine off: without
 /// upstream's ellipsis, as every command's label (the desktop's rulebook,
 /// R23.6).
@@ -99,9 +90,6 @@ pub fn messages() -> Vec<Message> {
         AUTHENTICATION_ERROR,
         FAILED,
         LOGIN_WINDOW,
-        ACCESSIBILITY,
-        LARGE_TEXT,
-        HIGH_CONTRAST,
         POWER_OFF_ITEM,
         RESTART_ITEM,
         POWER_OFF_TITLE,
