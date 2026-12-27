@@ -8,6 +8,9 @@
 //! Moved here from the vault (decision 0074), byte for byte: a passphrase
 //! gives the key it gave.
 
+use std::sync::OnceLock;
+
+use atomos_openssl::thread;
 use atomos_secret::{KEY, Key, SecretBox};
 
 use crate::policy;
@@ -159,14 +162,43 @@ pub enum Error {
         /// What OpenSSL said.
         why: crate::Refused,
     },
+    /// The OpenSSL linked has no thread pool to compute the lanes on.
+    #[error("the key could not be derived: the OpenSSL linked has no thread pool for its lanes")]
+    Unthreaded,
+}
+
+/// What OpenSSL's thread pool is allowed: every thread a derivation of this
+/// process may ask for, the limit lifted once, at its first derivation, and
+/// lowered by nothing after (atomos-openssl offers the lifted limit alone).
+/// Under any lower limit a derivation that runs beside another would be
+/// refused or stopped: OpenSSL refuses one that finds fewer threads of the
+/// pool free than its lanes when it starts, and reserves none, so two that
+/// pass that count together can each wait without end for a thread the
+/// other holds (`atomos_openssl::kdf::argon2id`).
+/// What bounds the threads is each derivation's lanes, which
+/// [`Cost::CEILING`] holds to 64, and how many derivations run at once,
+/// which their memory does; a thread is started only for a lane and ends
+/// within its derivation.
+static POOL: OnceLock<Result<(), thread::Unthreaded>> = OnceLock::new();
+
+/// What the pool's limit, set once, says to a derivation: go on, or
+/// [`Error::Unthreaded`] where the library has no pool.
+fn pooled(pool: Result<(), thread::Unthreaded>) -> Result<(), Error> {
+    pool.map_err(|thread::Unthreaded| Error::Unthreaded)
 }
 
 /// The key `passphrase` gives under `salt` at `cost`, once `cost` is held to
 /// the floor and then to the ceiling: one refusal each, before any work.
 ///
+/// The lanes are computed at once, one thread each, OpenSSL's own: the
+/// same key as one after another (RFC 9106 section 3.2), sooner where
+/// there are processors for them -- 2.6 to 2.8 times for four lanes on four
+/// free processors, nothing lost on one (measurement 0462).
+///
 /// # Errors
 ///
 /// [`Error::Weak`] below the floor, [`Error::Excessive`] above the ceiling,
+/// [`Error::Unthreaded`] where the OpenSSL linked has no thread pool,
 /// [`Error::Underived`] where OpenSSL refused.
 pub fn derive(passphrase: &SecretBox<str>, cost: Cost, salt: Salt<'_>) -> Result<Key, Error> {
     argon2id(passphrase, cost, salt.0)
@@ -180,12 +212,13 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
     if !cost.is_bounded() {
         return Err(Error::Excessive { asked: cost });
     }
+    pooled(*POOL.get_or_init(thread::lift_limit))?;
     // Derived straight into the box: a key made on the stack and moved in
     // leaves a copy behind wherever the move went through. Argon2id version
     // 0x13, OpenSSL's only one; OpenSSL wipes its memory and its copy of the
-    // passphrase when it is done. The lanes are computed one after another:
-    // threads would need OpenSSL's thread pool set up, a call its Rust
-    // binding offers only as `unsafe` code (section 3).
+    // passphrase when it is done. The lanes are computed at once, a thread
+    // of OpenSSL's pool each (measurement 0462), and the threads are joined
+    // before the key is written.
     let mut derived = Ok(());
     let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
         derived = atomos_openssl::kdf::argon2id(
@@ -195,6 +228,7 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
             None,
             cost.passes,
             cost.lanes,
+            atomos_openssl::kdf::Threads::PerLane,
             cost.memory,
             key,
         );
@@ -205,12 +239,148 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
 
 #[cfg(test)]
 mod tests {
-    use atomos_secret::SecretBox;
+    use atomos_openssl::thread;
+    use atomos_secret::{KEY, SecretBox};
+    use atomos_syscall::time::{ClockId, clock_gettime};
+    use proptest::prelude::{any, prop_assert_eq, proptest};
 
-    use super::{Cost, Error, SALT, Salt, argon2id, derive};
+    use super::{Cost, Error, SALT, Salt, argon2id, derive, pooled};
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(Box::from(text))
+    }
+
+    /// The key RFC 9106 gives for `passphrase`, `salt` and `cost`, its
+    /// lanes computed one after another on the calling thread: the oracle
+    /// the derivation on threads is held to, and nowhere else a way to
+    /// derive.
+    fn one_after_another(passphrase: &str, salt: &[u8], cost: Cost) -> [u8; KEY] {
+        let mut key = [0; KEY];
+        atomos_openssl::kdf::argon2id(
+            passphrase.as_bytes(),
+            salt,
+            None,
+            None,
+            cost.passes(),
+            cost.lanes(),
+            atomos_openssl::kdf::Threads::One,
+            cost.memory(),
+            &mut key,
+        )
+        .expect("derived on the calling thread");
+        key
+    }
+
+    /// Verifies: REQ-CRYPTO-265. Technique: partition. Oracle: specification.
+    ///
+    /// A library with a thread pool is gone on with; one without is said,
+    /// before any work.
+    #[test]
+    fn a_library_without_a_thread_pool_is_said() {
+        assert!(pooled(Ok(())).is_ok());
+        let said = pooled(Err(thread::Unthreaded)).expect_err("no pool");
+        assert!(matches!(said, Error::Unthreaded));
+        assert_eq!(
+            said.to_string(),
+            "the key could not be derived: the OpenSSL linked has no thread pool for its lanes"
+        );
+    }
+
+    proptest! {
+        // Each case derives twice at the floor's cost, 64 MiB and a tenth of
+        // a second of four processors: fewer cases than the tier's, as the
+        // key's sameness depends on no input -- RFC 9106 fills each lane
+        // alone -- and the binding's own property draws the lanes widely.
+        #![proptest_config(atomos_testkit::properties::with_cases(16))]
+
+        /// Verifies: REQ-CRYPTO-265. Technique: property, metamorphic. Oracle: relation.
+        ///
+        /// Any passphrase and salt at the floor's cost: the key derived on
+        /// threads is the one its lanes give one after another.
+        #[test]
+        fn the_key_is_the_one_its_lanes_give_one_after_another(
+            passphrase in "\\PC{0,40}",
+            salt in proptest::collection::vec(any::<u8>(), SALT..=64),
+        ) {
+            let key = derive(&phrase(&passphrase), Cost::FLOOR, Salt::new(&salt).expect("a salt"))
+                .expect("a key");
+            prop_assert_eq!(
+                key.expose_secret(),
+                &one_after_another(&passphrase, &salt, Cost::FLOOR)
+            );
+        }
+    }
+
+    /// The variable under which
+    /// [`the_lanes_are_computed_on_threads_other_than_the_caller_s`] starts
+    /// the test program again: a process in which [`derive`] has not run.
+    const FIRST_DERIVATION: &str = "ATOMOS_CRYPTOGRAPHY_TEST_FIRST_DERIVATION";
+
+    /// A clock's reading, in nanoseconds.
+    fn read(clock: ClockId) -> i128 {
+        let time = clock_gettime(clock).expect("a clock of this process's");
+        i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec)
+    }
+
+    /// Verifies: REQ-CRYPTO-265. Technique: scenario. Oracle: observation.
+    ///
+    /// In a process of its own, where [`derive`] has not run before: its
+    /// first call sets OpenSSL's pool up itself -- OpenSSL would refuse its
+    /// four threads otherwise -- and the next computes its lanes on threads
+    /// other than the caller's, as the kernel counts the processor time:
+    /// the calling thread spends less than half of what the process does,
+    /// where one after another it would spend all of it. Each gives the key
+    /// the lanes give one after another.
+    #[test]
+    fn the_lanes_are_computed_on_threads_other_than_the_caller_s() {
+        if std::env::var_os(FIRST_DERIVATION).is_some() {
+            let salt = [7; SALT];
+            let expected = one_after_another("password", &salt, Cost::FLOOR);
+            let first = derive(
+                &phrase("password"),
+                Cost::FLOOR,
+                Salt::new(&salt).expect("a salt"),
+            )
+            .expect("the first key");
+            assert_eq!(first.expose_secret(), &expected);
+            let process =
+                ClockId::ProcessCpuTime(atomos_syscall::process::getpid().expect("this process"));
+            let caller =
+                ClockId::ThreadCpuTime(atomos_syscall::thread::gettid().expect("this thread"));
+            let (process_before, caller_before) = (read(process), read(caller));
+            let key = derive(
+                &phrase("password"),
+                Cost::FLOOR,
+                Salt::new(&salt).expect("a salt"),
+            )
+            .expect("a key");
+            let spent = read(process) - process_before;
+            let spent_by_caller = read(caller) - caller_before;
+            assert!(
+                spent_by_caller * 2 < spent,
+                "the caller spent {spent_by_caller} ns of the process's {spent} ns"
+            );
+            assert_eq!(key.expose_secret(), &expected);
+            return;
+        }
+        let program = std::env::current_exe().expect("the test program");
+        let run = atomos_testkit::run::command(&program)
+            .args([
+                "--exact",
+                "password::tests::the_lanes_are_computed_on_threads_other_than_the_caller_s",
+                "--test-threads=1",
+                "--nocapture",
+            ])
+            .env(FIRST_DERIVATION, "1")
+            .output()
+            .expect("the test program started again");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{}\n{said}\n{}",
+            run.status,
+            String::from_utf8_lossy(&run.stderr)
+        );
     }
 
     #[test]
@@ -302,5 +472,65 @@ mod tests {
             .expect_err("refused")
             .to_string();
         assert!(said.starts_with("the key could not be derived: "), "{said}");
+    }
+
+    /// The median and the quartiles of `times`, in milliseconds.
+    fn quartiles(times: &mut [std::time::Duration]) -> [f64; 3] {
+        times.sort_unstable();
+        let at = |share: usize| times[(times.len() - 1) * share / 4].as_secs_f64() * 1000.0;
+        [at(2), at(1), at(3)]
+    }
+
+    /// Verifies: REQ-CRYPTO-265. Technique: scenario. Oracle: observation.
+    ///
+    /// What computing the lanes at once wins on this machine, for
+    /// measurement 0462: at the default cost and at the floor's, rounds of
+    /// the lanes one after another on the calling thread and of the
+    /// derivation, interleaved and each first in every other round, the
+    /// same key each time; the median and the quartiles of each, on the
+    /// wall clock a person waits on.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when the derivation's threads or its cost are in question"]
+    fn what_the_lanes_at_once_win() {
+        const ROUNDS: u8 = 41;
+        for cost in [Cost::DEFAULT, Cost::FLOOR] {
+            let (mut serial, mut threaded) = (Vec::new(), Vec::new());
+            for round in 0..ROUNDS {
+                let salt = [round; SALT];
+                let mut one_after_another_once = || {
+                    let started = std::time::Instant::now();
+                    let key = one_after_another("a long passphrase", &salt, cost);
+                    serial.push(started.elapsed());
+                    key
+                };
+                let mut at_once = || {
+                    let started = std::time::Instant::now();
+                    let key = derive(
+                        &phrase("a long passphrase"),
+                        cost,
+                        Salt::new(&salt).expect("a salt"),
+                    )
+                    .expect("a key");
+                    threaded.push(started.elapsed());
+                    key
+                };
+                let (first, second) = if round % 2 == 0 {
+                    let first = one_after_another_once();
+                    (first, *at_once().expose_secret())
+                } else {
+                    let second = *at_once().expose_secret();
+                    (one_after_another_once(), second)
+                };
+                assert_eq!(first, second, "round {round}");
+            }
+            let [serial_median, serial_low, serial_high] = quartiles(&mut serial);
+            let [median, low, high] = quartiles(&mut threaded);
+            println!(
+                "{cost}, {ROUNDS} rounds: one after another {serial_median:.1} ms \
+                 [{serial_low:.1}-{serial_high:.1}], at once {median:.1} ms [{low:.1}-{high:.1}], \
+                 x{:.2}",
+                serial_median / median
+            );
+        }
     }
 }

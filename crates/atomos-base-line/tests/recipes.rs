@@ -1971,7 +1971,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         // A switch without its reason (recipeeffective, item 1).
         (
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
-            "line 45, column 9: missing field `reason`",
+            "line 46, column 9: missing field `reason`",
         ),
         (
             openssl.replace(

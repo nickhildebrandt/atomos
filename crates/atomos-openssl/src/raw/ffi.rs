@@ -2709,6 +2709,10 @@ unsafe extern "C" {
         params: *const ::std::os::raw::c_uchar,
         params_len: usize,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `OSSL_set_max_threads`, declared in `<openssl/thread.h>`.
+    pub fn OSSL_set_max_threads(ctx: *mut OSSL_LIB_CTX, max_threads: u64) -> ::std::os::raw::c_int;
+    /// OpenSSL's `OSSL_get_max_threads`, declared in `<openssl/thread.h>`.
+    pub fn OSSL_get_max_threads(ctx: *mut OSSL_LIB_CTX) -> u64;
     /// OpenSSL's `GENERAL_NAME_new`, declared in `<openssl/x509v3.h>`.
     pub fn GENERAL_NAME_new() -> *mut GENERAL_NAME;
     /// OpenSSL's `GENERAL_NAME_free`, declared in `<openssl/x509v3.h>`.
