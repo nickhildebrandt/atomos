@@ -290,7 +290,7 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
             "setpriv --reuid=nobody --regid=nogroup --clear-groups {script}"
         ))
     });
-    let reply: serde_json::Value = serde_json::from_str(answered.trim())
+    let reply: atomos_json::Value = atomos_json::from_str(answered.trim())
         .unwrap_or_else(|error| panic!("{answered}: {}", atomos_error::said(&error)));
     let state = &reply["state"];
     assert_eq!(
@@ -301,10 +301,10 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
             &state["poweringOff"],
         ),
         (
-            &serde_json::json!(true),
-            &serde_json::json!([]),
-            &serde_json::json!(false),
-            &serde_json::json!(false),
+            &atomos_json::json!(true),
+            &atomos_json::json!([]),
+            &atomos_json::json!(false),
+            &atomos_json::json!(false),
         ),
         "{answered}"
     );
