@@ -104,14 +104,20 @@ fn origin(
         .unwrap_or_else(|| panic!("no claim {id}"));
     (
         claim.origin.file(),
-        claim.origin.field.clone(),
-        claim.origin.line,
+        claim.origin.field().to_owned(),
+        claim.origin.line(),
     )
 }
 
 /// An origin in the project file: `field`, at `line`.
 fn project_file(field: &str, line: Option<u64>) -> (String, String, Option<u64>) {
     (format!("{}: ", project::FILE), field.to_owned(), line)
+}
+
+/// A field nobody wrote, as [`origin`] gives it: a default, of no file --
+/// what it is said as (docs/boot/testd.md, "origin") and read back as.
+fn said_as_a_default(field: &str) -> (String, String, Option<u64>) {
+    (String::new(), field.to_owned(), None)
 }
 
 /// A project of a router, a file server with a wiki, a desk and a class of
