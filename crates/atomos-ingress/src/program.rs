@@ -12,12 +12,9 @@
 //!   earlier run left pinned is taken away first.
 //! - `unload`, as [`UNIT`] stops: every pin taken away, and with the links'
 //!   pins the program off every port.
-//! - `join <attachment>`, by the network's [`cards`] unit, before its
-//!   `attach`: where the network is on a bond, the wait for each card the
-//!   machine's binding names to be the bond's -- heard on route netlink
-//!   ([`joined`]), with no capability -- until [`SETTLING`]; a card still
-//!   missing then said as a fault of the hardware.
-//! - `attach <attachment>`, by the network's [`instance`]: the network
+//! - `attach <attachment> [<socket>...]`, by the network's [`instance`],
+//!   told the sockets of its bond's cards that have units of their own
+//!   ([`card_instance`]): the network
 //!   entered in the program's table for where its frames arrive -- its port,
 //!   and its VLAN there; on a bond, each of the bond's cards
 //!   ([`ports::cards`]) -- and a link made on each where none runs the
@@ -26,13 +23,26 @@
 //!   network on that port ([`protected`]), which the boot's
 //!   assessment reads ([`crate::assessment`]). A link is pinned by the
 //!   index of the interface it runs on: every network there shares it, and
-//!   it goes with the last of them.
-//! - `detach <attachment>`, as the instance stops: the statement first,
-//!   then the network's entries, then each link no network needs any more.
+//!   it goes with the last of them. Every other entry of the network's is
+//!   taken away, but one its cards' units keep (`the_cards_own`).
+//! - `detach <attachment> [<socket>...]`, as the instance stops: the
+//!   statement first, then the network's entries -- but the ones its
+//!   cards' units keep -- then each link no network needs any more.
+//! - `attach-card <socket> <attachment>...`, by the card's
+//!   [`card_instance`], one for each card of a bond the machine's binding
+//!   names, started as the card appears ([`RULES`]): every network on the
+//!   bond entered in the program's table for the card -- its index, and
+//!   each network's VLAN -- and a link made on it where none runs the
+//!   program there yet. What a card that went left -- its entries, its
+//!   link's pin -- is taken away with it. Nothing of the bond's is
+//!   restarted: its networks, and their Kea, run on.
+//! - `detach-card <socket> <attachment>...`, as the card's instance stops:
+//!   the networks' entries for the card, or for a card that went, and each
+//!   link no network needs any more.
 //!
 //! Attaching and detaching hold a lock on the pins' directory for their
-//! run: two instances of two networks on one port, started at once, see
-//! each other's entries whole.
+//! run: two instances of two networks on one port, or of a network and a
+//! card, started at once, see each other's entries whole.
 //!
 //! A failure is the run's end and its unit's failure, said: the ruleset
 //! still holds every rule it held, and the network's Kea, bound to the
@@ -41,18 +51,18 @@
 //! [`OBJECT`]: layout::OBJECT
 //! [`UNIT`]: atomos_ingress_definition::units::UNIT
 //! [`instance`]: atomos_ingress_definition::units::instance
-//! [`cards`]: atomos_ingress_definition::units::cards
+//! [`card_instance`]: atomos_ingress_definition::units::card_instance
+//! [`RULES`]: atomos_ingress_definition::units::RULES
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use atomos_error::said;
-use atomos_ingress_definition::attachment::{Attachment, read};
+use atomos_ingress_definition::attachment::{Attachment, read, socket_named};
+use atomos_ingress_definition::units::{CARD_REFUSED, NO_CARD_YET};
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
 
-use crate::joined::{self, Links};
 use crate::statement;
 use crate::xdp::{Mode, ports};
 
@@ -68,6 +78,9 @@ pub struct Context {
     /// Where each network the program protects is stated
     /// ([`protected`]).
     pub protected: PathBuf,
+    /// Where a card whose run was refused states it
+    /// ([`protected::CARDS`]).
+    pub cards: PathBuf,
     /// Kea's state directory, where each network's Kea keeps its leases
     /// ([`leases::of`]), and whose owner Kea runs as.
     pub kea: PathBuf,
@@ -75,21 +88,6 @@ pub struct Context {
     /// packet(7)'s `/proc/net/packet`: the interface each is bound to and
     /// its owner's user -- where a network's Kea is found to serve it.
     pub packets: PathBuf,
-    /// How long a network on a bond waits for each card the machine's
-    /// binding names to be the bond's before it is attached for.
-    pub settling: Duration,
-    /// What the kernel says of its links, and of their changes, for that
-    /// wait ([`joined`]): opened only where a network is on a bond.
-    pub links: Opened,
-}
-
-/// What opens the kernel's links for the wait for a bond's cards: route
-/// netlink ([`joined::Rtnetlink`]), or a test's stand-in.
-pub type Opened = fn() -> Result<Box<dyn Links<Error = joined::Error>>, joined::Error>;
-
-/// The kernel's links over route netlink.
-fn rtnetlink() -> Result<Box<dyn Links<Error = joined::Error>>, joined::Error> {
-    Ok(Box::new(joined::Rtnetlink::new()?))
 }
 
 impl Context {
@@ -101,10 +99,9 @@ impl Context {
             pins: PathBuf::from(layout::PINS),
             interfaces: PathBuf::from(ports::INTERFACES),
             protected: PathBuf::from(protected::DIRECTORY),
+            cards: PathBuf::from(protected::CARDS),
             kea: PathBuf::from(leases::STATE),
             packets: PathBuf::from(PACKETS),
-            settling: SETTLING,
-            links: rtnetlink,
         }
     }
 }
@@ -112,13 +109,6 @@ impl Context {
 /// Where a process finds the packet sockets of its network namespace: under
 /// its own process, which a process table of its own still shows.
 pub const PACKETS: &str = "/proc/self/net/packet";
-
-/// How long a network on a bond waits for its cards to be the bond's, the
-/// wait's one deadline: NetworkManager makes them the bond's one after
-/// another within a second of the bond, and a card missing -- a fault of
-/// the hardware, said as one (Q-499) -- delays its networks by this much,
-/// well within systemd's wait for a start.
-pub const SETTLING: Duration = Duration::from_secs(30);
 
 /// What loads the program and makes its links: the kernel through
 /// [`Pinned`](crate::xdp::loader::Pinned), or a test's stand-in.
@@ -194,14 +184,19 @@ pub trait Kernel {
 pub enum Asked {
     /// None of the program's ways to be started.
     #[error(
-        "atomos-ingress is started by its units as `load`, `unload`, `join <attachment>`, \
-         `attach <attachment>`, `detach <attachment>`, `clients <attachment>...` or \
+        "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment> \
+         [<socket>...]`, `detach <attachment> [<socket>...]`, `attach-card <socket> \
+         <attachment>...`, `detach-card <socket> <attachment>...`, `clients <attachment>...` or \
          `assess <attachment>...`"
     )]
     Usage,
     /// An attachment that does not read.
     #[error(transparent)]
     Unread(#[from] atomos_ingress_definition::attachment::Error),
+    /// An attachment a card is given whose network does not arrive on the
+    /// card: the card is none of its sockets.
+    #[error("`{0}` does not arrive on the card `{1}`: it is none of its sockets")]
+    Elsewhere(String, String),
     /// One network in two attachments, or one interface named twice.
     #[error("`{0}` is given twice")]
     Twice(String),
@@ -210,9 +205,11 @@ pub enum Asked {
     Unlimited(String),
 }
 
-/// Run as `words` asks -- `load`, `unload`, `attach` or `detach` -- through
-/// `kernel`, saying what it does to `journal`: 0 where it did it, 1 where it
-/// did not, 2 where it was asked wrongly.
+/// Run as `words` asks -- `load`, `unload`, `attach`, `detach`,
+/// `attach-card` or `detach-card` -- through `kernel`, saying what it does
+/// to `journal`: 0 where it did it, 1 where it did not, 2 where it was
+/// asked wrongly, and [`NO_CARD_YET`] where a card's run found no card its
+/// socket.
 pub fn run<K: Kernel>(
     words: &[String],
     context: &Context,
@@ -220,23 +217,79 @@ pub fn run<K: Kernel>(
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
-    match words.as_slice() {
-        ["load"] => load(context, kernel, journal),
-        ["unload"] => unload(context, kernel, journal),
-        [verb @ ("join" | "attach" | "detach"), written] => match read(written) {
-            Ok(attachment) if *verb == "join" => join(&attachment, context, journal),
-            Ok(attachment) if *verb == "attach" => attach(&attachment, context, kernel, journal),
-            Ok(attachment) => detach(&attachment, context, kernel, journal),
-            Err(error) => {
-                say(journal, Priority::Error, said(&Asked::from(error)));
-                2
-            }
-        },
-        _ => {
-            say(journal, Priority::Error, Asked::Usage);
-            2
+    let asked = match words.as_slice() {
+        ["load"] => return load(context, kernel, journal),
+        ["unload"] => return unload(context, kernel, journal),
+        [verb @ ("attach" | "detach"), written, cards @ ..] => {
+            carded(written, cards).map(|(attachment, cards)| {
+                if *verb == "attach" {
+                    attach(&attachment, &cards, context, kernel, journal)
+                } else {
+                    detach(&attachment, &cards, context, kernel, journal)
+                }
+            })
         }
+        [verb @ ("attach-card" | "detach-card"), socket, written @ ..] if !written.is_empty() => {
+            on_the_card(socket, written).map(|attachments| {
+                if *verb == "attach-card" {
+                    attach_card(socket, &attachments, context, kernel, journal)
+                } else {
+                    detach_card(socket, &attachments, context, kernel, journal)
+                }
+            })
+        }
+        _ => Err(Asked::Usage),
+    };
+    asked.unwrap_or_else(|wrongly| {
+        say(journal, Priority::Error, said(&wrongly));
+        2
+    })
+}
+
+/// The attachment `written` a network's unit is given, and the sockets
+/// `cards` of its bond's cards that have units of their own
+/// ([`card_instance`](atomos_ingress_definition::units::card_instance)):
+/// each one of the attachment's, and none twice.
+fn carded(written: &str, cards: &[&str]) -> Result<(Attachment, Vec<String>), Asked> {
+    let attachment = read(written)?;
+    let mut given: Vec<String> = Vec::new();
+    for socket in cards {
+        if !socket_named(socket) {
+            return Err(
+                atomos_ingress_definition::attachment::Error::Socket((*socket).to_owned()).into(),
+            );
+        }
+        if !attachment.sockets.iter().any(|named| named == socket) {
+            return Err(Asked::Elsewhere(written.to_owned(), (*socket).to_owned()));
+        }
+        if given.iter().any(|named| named == socket) {
+            return Err(Asked::Twice((*socket).to_owned()));
+        }
+        given.push((*socket).to_owned());
     }
+    Ok((attachment, given))
+}
+
+/// The attachments `written` a card is given, each of a network that
+/// arrives on the card `socket` -- one of its sockets -- and none twice.
+fn on_the_card(socket: &str, written: &[&str]) -> Result<Vec<Attachment>, Asked> {
+    if !socket_named(socket) {
+        return Err(atomos_ingress_definition::attachment::Error::Socket(socket.to_owned()).into());
+    }
+    let mut attachments: Vec<Attachment> = Vec::new();
+    for word in written {
+        let attachment = read(word)?;
+        if !attachment.sockets.iter().any(|named| named == socket) {
+            return Err(Asked::Elsewhere((*word).to_owned(), socket.to_owned()));
+        }
+        if attachments.iter().any(|given| {
+            given.number == attachment.number || given.interface == attachment.interface
+        }) {
+            return Err(Asked::Twice((*word).to_owned()));
+        }
+        attachments.push(attachment);
+    }
+    Ok(attachments)
 }
 
 /// `load`: the object read, what an earlier run left taken away, and the
@@ -341,6 +394,9 @@ pub(crate) enum Unprotected<E: std::error::Error + 'static> {
     /// A VLAN's interface linked to no port.
     #[error("its interface {0} is on no port")]
     Portless(String),
+    /// No card is the socket a card's unit is for.
+    #[error("no card is the socket {0}")]
+    Cardless(String),
     /// The lock of the pins' directory.
     #[error("the pins at {0} cannot be locked")]
     Locked(String, #[source] std::io::Error),
@@ -375,75 +431,6 @@ pub(crate) fn arrivals<E: std::error::Error>(
     Ok((port, judged))
 }
 
-/// Returned once the network of `attachment` is on no bond, or its bond
-/// holds a card of each socket the machine's binding names, or
-/// `context.settling` is over -- the sockets of none then, each a fault of
-/// the hardware: a card being made the bond's carries the bond's address,
-/// not its own, and attached for then, the program would judge the network
-/// on one card of the two and not the other (the router's boot,
-/// 2026-12-16). The kernel is heard, never polled ([`joined`]): its links'
-/// announcements are subscribed to before it is first asked.
-fn settled(attachment: &Attachment, context: &Context) -> Result<Vec<String>, joined::Error> {
-    let interfaces = &context.interfaces;
-    let deadline = Instant::now() + context.settling;
-    let bond = ports::index(interfaces, &attachment.interface)
-        .and_then(|ifindex| match attachment.vlan {
-            None => Some(ifindex),
-            Some(_) => ports::port(interfaces, &attachment.interface),
-        })
-        .filter(|port| ports::bond(interfaces, *port).is_some());
-    match bond {
-        Some(bond) if !attachment.sockets.is_empty() => {
-            let mut links = (context.links)()?;
-            joined::waited(&attachment.sockets, bond, &mut *links, interfaces, deadline)
-        }
-        _ => Ok(Vec::new()),
-    }
-}
-
-/// `join`: the wait for the cards of the bond the network of `attachment`
-/// is on, as its own run, before the network's `attach` -- with no
-/// capability, netlink its one family: each card the bond holds none of
-/// at the wait's end said as the fault of the hardware it is, and the
-/// network attached for all the same, on the cards there.
-fn join(
-    attachment: &Attachment,
-    context: &Context,
-    journal: &mut dyn atomos_journal::Journal,
-) -> u8 {
-    match settled(attachment, context) {
-        Ok(unheld) => {
-            for socket in &unheld {
-                say(
-                    journal,
-                    Priority::Critical,
-                    format!(
-                        "the card {socket}, which the machine's binding gives the bond of {}, \
-                         is not the bond's after {} s -- a fault of the hardware: the network is \
-                         protected on the bond's other cards, and on this one once it is the bond's",
-                        attachment.interface,
-                        context.settling.as_secs()
-                    ),
-                );
-            }
-            0
-        }
-        Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format!(
-                    "the cards of the bond of {} cannot be waited for, and the network is attached \
-                     for on the cards there are: {}",
-                    attachment.interface,
-                    said(&error)
-                ),
-            );
-            1
-        }
-    }
-}
-
 /// The pins' directory locked for the run, until what is returned is
 /// dropped.
 fn locked<E: std::error::Error>(
@@ -454,28 +441,27 @@ fn locked<E: std::error::Error>(
     atomos_syscall_process::locked::Locked::exclusive(directory).map_err(unlockable)
 }
 
+/// The key the program's table judges a frame of the network of
+/// `attachment` under, arriving on the interface `at`: the interface's
+/// index, and the VLAN's number -- 0 for what arrives untagged.
+fn key(attachment: &Attachment, at: u32) -> [u32; 2] {
+    [at, u32::from(attachment.vlan.unwrap_or(0))]
+}
+
 /// `attach`: the network protected on its port, and stated.
 fn attach<K: Kernel>(
     attachment: &Attachment,
+    cards: &[String],
     context: &Context,
     kernel: &mut K,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    match attached(attachment, context, kernel) {
+    match attached(attachment, cards, context, kernel) {
         Ok((port, made)) => {
-            let linked: Vec<String> = made
-                .iter()
-                .map(|(at, mode)| {
-                    mode.map_or_else(
-                        || format!("{at}, a link there already"),
-                        |mode| format!("{at}, a link made there, {}", mode.word()),
-                    )
-                })
-                .collect();
-            let judged = if linked.is_empty() {
+            let judged = if made.is_empty() {
                 "none of its cards there yet".to_owned()
             } else {
-                linked.join("; ")
+                linked_said(&made)
             };
             say(
                 journal,
@@ -504,37 +490,104 @@ fn attach<K: Kernel>(
 /// link made there: none where one ran there already.
 type Linked = Vec<(u32, Option<Mode>)>;
 
+/// What [`Linked`] says, interface by interface.
+fn linked_said(made: &Linked) -> String {
+    let said: Vec<String> = made
+        .iter()
+        .map(|(at, mode)| {
+            mode.map_or_else(
+                || format!("{at}, a link there already"),
+                |mode| format!("{at}, a link made there, {}", mode.word()),
+            )
+        })
+        .collect();
+    said.join("; ")
+}
+
+/// Where the entries of a network are its cards' units' and not its own
+/// unit's to take away, as the kernel lists interfaces under `interfaces`:
+/// each card of `cards` -- the sockets of its bond's cards that have units
+/// of their own -- that is there and that no bond holds, and, while one of
+/// them is found nowhere, each card a bond is taking (`ports::taking`),
+/// which no socket finds until the bond keeps the address it came with.
+/// Nothing where `cards` is empty: a network on a card that is in no bond,
+/// or on a bond whose cards the machine's binding does not name, has no
+/// card's unit beside it.
+fn the_cards_own(cards: &[String], interfaces: &Path) -> BTreeSet<u32> {
+    let found: Vec<Option<u32>> = cards
+        .iter()
+        .map(|socket| ports::card(interfaces, socket))
+        .collect();
+    let mut own: BTreeSet<u32> = found
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|card| !ports::held(interfaces, *card))
+        .collect();
+    if found.contains(&None) {
+        own.extend(ports::taking(interfaces));
+    }
+    own
+}
+
 /// The network protected: its port, and each interface its frames are
 /// judged on ([`Linked`]).
+///
+/// The network's entries are made for every interface its frames are
+/// judged on now, and every other it had before is taken away -- under
+/// another VLAN, on a port it was on before, on an interface that went --
+/// but the ones on an interface that is [`the_cards_own`] and that it does
+/// not judge now: a card of its bond's that the bond does not hold, or that
+/// the bond is taking, whose own unit made them and takes them away as the
+/// card goes.
 fn attached<K: Kernel>(
     attachment: &Attachment,
+    cards: &[String],
     context: &Context,
     kernel: &mut K,
 ) -> Result<(u32, Linked), Unprotected<K::Error>> {
     let _lock = locked(&context.pins)?;
     let (port, judged) = arrivals(attachment, &context.interfaces)?;
-    let vid = u32::from(attachment.vlan.unwrap_or(0));
-    let keys: BTreeSet<[u32; 2]> = judged.iter().map(|at| [*at, vid]).collect();
+    let keys: BTreeSet<[u32; 2]> = judged.iter().map(|at| key(attachment, *at)).collect();
+    let own = the_cards_own(cards, &context.interfaces);
     let entries = kernel.entries().map_err(Unprotected::Kernel)?;
-    // The network's entries where its frames no longer arrive: an interface
-    // it was on before it, or its port, was made again, or a card its bond
-    // no longer holds.
     let before: Vec<[u32; 2]> = entries
         .iter()
-        .filter(|(key, value)| value[1] == attachment.number && !keys.contains(*key))
-        .map(|(key, _)| *key)
+        .filter(|([at, vlan], value)| {
+            value[1] == attachment.number
+                && !keys.contains(&[*at, *vlan])
+                && (judged.contains(at) || !own.contains(at))
+        })
+        .map(|(at, _)| *at)
         .collect();
-    for key in &before {
-        kernel.remove(*key).map_err(Unprotected::Kernel)?;
+    for at in &before {
+        kernel.remove(*at).map_err(Unprotected::Kernel)?;
     }
-    for key in &keys {
+    for at in &keys {
         kernel
-            .enter(*key, [attachment.bits(), attachment.number])
+            .enter(*at, [attachment.bits(), attachment.number])
             .map_err(Unprotected::Kernel)?;
     }
     let linked = kernel.linked().map_err(Unprotected::Kernel)?;
+    let made = linked_on(kernel, &judged, &linked)?;
+    let left: BTreeSet<u32> = before.iter().map(|[at, _]| *at).collect();
+    unlinked(kernel, &left, &linked)?;
+    statement::state(&context.protected, &attachment.interface, port)
+        .map_err(Unprotected::Stated)?;
+    Ok((port, made))
+}
+
+/// A link made on each of `judged` that no live link of `linked` runs the
+/// program on -- the pin of one that runs nowhere, its port gone, taken
+/// away first: each with the mode of the link made, none where one ran
+/// there already.
+fn linked_on<K: Kernel>(
+    kernel: &mut K,
+    judged: &BTreeSet<u32>,
+    linked: &BTreeMap<u32, u32>,
+) -> Result<Linked, Unprotected<K::Error>> {
     let mut made = Vec::new();
-    for at in &judged {
+    for at in judged {
         if linked.get(at) == Some(at) {
             made.push((*at, None));
             continue;
@@ -544,11 +597,7 @@ fn attached<K: Kernel>(
         }
         made.push((*at, Some(kernel.link(*at).map_err(Unprotected::Kernel)?)));
     }
-    let left: BTreeSet<u32> = before.iter().map(|[at, _]| *at).collect();
-    unlinked(kernel, &left, &linked)?;
-    statement::state(&context.protected, &attachment.interface, port)
-        .map_err(Unprotected::Stated)?;
-    Ok((port, made))
+    Ok(made)
 }
 
 /// Each of `ports` that no entry of the table names any more, and that
@@ -576,11 +625,12 @@ fn unlinked<K: Kernel>(
 /// each link no network needs any more with them.
 fn detach<K: Kernel>(
     attachment: &Attachment,
+    cards: &[String],
     context: &Context,
     kernel: &mut K,
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
-    match detached(attachment, context, kernel) {
+    match detached(attachment, cards, context, kernel) {
         Ok(()) => {
             say(
                 journal,
@@ -608,22 +658,215 @@ fn detach<K: Kernel>(
     }
 }
 
-/// The network no longer protected.
+/// The network no longer protected: its entries taken away, but the ones
+/// on an interface that is [`the_cards_own`], which the cards' units take
+/// away as the cards go. A bond made again stops its networks' units with
+/// the cards out of it, and its cards' units do not run again: the entries
+/// they keep are the ones that judge a card the bond takes back inside its
+/// network's next attach, which finds it nowhere.
 fn detached<K: Kernel>(
     attachment: &Attachment,
+    cards: &[String],
     context: &Context,
     kernel: &mut K,
 ) -> Result<(), Unprotected<K::Error>> {
     statement::withdraw(&context.protected, &attachment.interface).map_err(Unprotected::Stated)?;
     let _lock = locked(&context.pins)?;
+    let own = the_cards_own(cards, &context.interfaces);
     let entries = kernel.entries().map_err(Unprotected::Kernel)?;
     let mine: Vec<[u32; 2]> = entries
         .iter()
-        .filter(|(_, value)| value[1] == attachment.number)
+        .filter(|([at, _], value)| value[1] == attachment.number && !own.contains(at))
         .map(|(key, _)| *key)
         .collect();
     for key in &mine {
         kernel.remove(*key).map_err(Unprotected::Kernel)?;
+    }
+    let linked = kernel.linked().map_err(Unprotected::Kernel)?;
+    let ports: BTreeSet<u32> = mine.iter().map(|[port, _]| *port).collect();
+    unlinked(kernel, &ports, &linked)
+}
+
+/// The networks of `attachments`, by their interfaces, as a card's run says
+/// them.
+fn networks_said(attachments: &[Attachment]) -> String {
+    let names: Vec<&str> = attachments
+        .iter()
+        .map(|attachment| attachment.interface.as_str())
+        .collect();
+    names.join(", ")
+}
+
+/// `attach-card`: every network of `attachments` judged on the card
+/// `socket`, and what a card that went left taken away.
+fn attach_card<K: Kernel>(
+    socket: &str,
+    attachments: &[Attachment],
+    context: &Context,
+    kernel: &mut K,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
+    let networks = networks_said(attachments);
+    match card_attached(socket, attachments, context, kernel) {
+        Ok((made, held)) => {
+            let held = if held {
+                "the bond's already"
+            } else {
+                "not the bond's yet"
+            };
+            say(
+                journal,
+                Priority::Notice,
+                format!(
+                    "the ingress program judges the card {socket} for {networks} ({}; {held})",
+                    linked_said(&made)
+                ),
+            );
+            0
+        }
+        Err(error) => {
+            let cardless = matches!(error, Unprotected::Cardless(_));
+            let reason = said(&error);
+            // A refusal is stated for as long as the unit stays done -- of
+            // the card the socket names, where one does.
+            let stated = if cardless {
+                String::new()
+            } else {
+                match ports::card(&context.interfaces, socket)
+                    .map(|card| statement::refuse(&context.cards, socket, card, &reason))
+                {
+                    Some(Ok(())) => String::new(),
+                    Some(Err(unwritten)) => {
+                        format!("; the refusal is not stated: {}", said(&unwritten))
+                    }
+                    None => "; no card is the socket to state it of".to_owned(),
+                }
+            };
+            let then = if cardless {
+                "its unit is started again"
+            } else {
+                "its unit is done until the card goes and comes back"
+            };
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "the ingress program does not judge the card {socket} for {networks}: what \
+                     the card takes in for them reaches its bond unjudged; the firewall still \
+                     holds every rule, and {then}: {reason}{stated}"
+                ),
+            );
+            if cardless { NO_CARD_YET } else { CARD_REFUSED }
+        }
+    }
+}
+
+/// The networks of `attachments` judged on the card `socket`: each entered
+/// for the card under its VLAN, a link made on the card where none runs the
+/// program there, and the networks' entries on an interface that went --
+/// the card's before it went -- taken away with their links. The link made,
+/// and whether a bond held the card already.
+fn card_attached<K: Kernel>(
+    socket: &str,
+    attachments: &[Attachment],
+    context: &Context,
+    kernel: &mut K,
+) -> Result<(Linked, bool), Unprotected<K::Error>> {
+    let _lock = locked(&context.pins)?;
+    let interfaces = &context.interfaces;
+    let card =
+        ports::card(interfaces, socket).ok_or_else(|| Unprotected::Cardless(socket.to_owned()))?;
+    let gone = went(attachments, interfaces, kernel)?;
+    for at in &gone {
+        kernel.remove(*at).map_err(Unprotected::Kernel)?;
+    }
+    for attachment in attachments {
+        kernel
+            .enter(
+                key(attachment, card),
+                [attachment.bits(), attachment.number],
+            )
+            .map_err(Unprotected::Kernel)?;
+    }
+    let linked = kernel.linked().map_err(Unprotected::Kernel)?;
+    let made = linked_on(kernel, &BTreeSet::from([card]), &linked)?;
+    let left: BTreeSet<u32> = gone.iter().map(|[at, _]| *at).collect();
+    unlinked(kernel, &left, &linked)?;
+    Ok((made, ports::held(interfaces, card)))
+}
+
+/// The entries of the networks of `attachments` on an interface that is
+/// gone, as the kernel lists interfaces under `interfaces` now.
+fn went<K: Kernel>(
+    attachments: &[Attachment],
+    interfaces: &Path,
+    kernel: &mut K,
+) -> Result<Vec<[u32; 2]>, Unprotected<K::Error>> {
+    let entries = kernel.entries().map_err(Unprotected::Kernel)?;
+    Ok(entries
+        .iter()
+        .filter(|(at, value)| {
+            attachments
+                .iter()
+                .any(|attachment| attachment.number == value[1])
+                && !ports::exists(interfaces, at[0])
+        })
+        .map(|(at, _)| *at)
+        .collect())
+}
+
+/// `detach-card`: the networks of `attachments` no longer judged on the
+/// card `socket`.
+fn detach_card<K: Kernel>(
+    socket: &str,
+    attachments: &[Attachment],
+    context: &Context,
+    kernel: &mut K,
+    journal: &mut dyn atomos_journal::Journal,
+) -> u8 {
+    let networks = networks_said(attachments);
+    match card_detached(socket, attachments, context, kernel) {
+        Ok(()) => {
+            say(
+                journal,
+                Priority::Notice,
+                format!("the ingress program no longer judges the card {socket} for {networks}"),
+            );
+            0
+        }
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "what the ingress program judged of {networks} on the card {socket} is not \
+                     taken away whole: {}",
+                    said(&error)
+                ),
+            );
+            1
+        }
+    }
+}
+
+/// The networks of `attachments` no longer judged on the card `socket`:
+/// their entries for the card, where it is there still, and on an
+/// interface that went -- the card, where it went -- taken away, and each
+/// link no network needs any more with them.
+fn card_detached<K: Kernel>(
+    socket: &str,
+    attachments: &[Attachment],
+    context: &Context,
+    kernel: &mut K,
+) -> Result<(), Unprotected<K::Error>> {
+    let _lock = locked(&context.pins)?;
+    let interfaces = &context.interfaces;
+    let mut mine = went(attachments, interfaces, kernel)?;
+    if let Some(card) = ports::card(interfaces, socket) {
+        mine.extend(attachments.iter().map(|attachment| key(attachment, card)));
+    }
+    for at in &mine {
+        kernel.remove(*at).map_err(Unprotected::Kernel)?;
     }
     let linked = kernel.linked().map_err(Unprotected::Kernel)?;
     let ports: BTreeSet<u32> = mine.iter().map(|[port, _]| *port).collect();
@@ -647,62 +890,9 @@ pub(crate) fn say(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
-    use std::time::{Duration, Instant};
 
     use super::{Asked, Context, Kernel, run};
-    use crate::joined::{self, Links, Member};
     use crate::xdp::Mode;
-
-    /// The kernel's links as a test's machine has them ([`machine`]): the
-    /// bond at 4, holding `eth1` at 5 by `52:54:00:00:00:01`, and `eth2` at
-    /// 6 the bond's where `both`; no change announced.
-    #[derive(Debug)]
-    struct Heard {
-        both: bool,
-    }
-
-    impl Links for Heard {
-        type Error = joined::Error;
-
-        fn members(&mut self) -> Result<Vec<Member>, joined::Error> {
-            let card = |index: u32, held: bool| Member {
-                index,
-                name: format!("eth{}", index - 4),
-                master: held.then_some(4),
-                held: held.then(|| vec![0x52, 0x54, 0, 0, 0, u8::try_from(index - 4).unwrap_or(0)]),
-            };
-            Ok(vec![card(5, true), card(6, self.both)])
-        }
-
-        fn announced(&mut self, _until: Instant) -> Result<(), joined::Error> {
-            Ok(())
-        }
-    }
-
-    type Opened = Result<Box<dyn Links<Error = joined::Error>>, joined::Error>;
-
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature of `Context::links`, whose opening of the kernel's links can fail"
-    )]
-    fn eth1_alone() -> Opened {
-        Ok(Box::new(Heard { both: false }))
-    }
-
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature of `Context::links`, whose opening of the kernel's links can fail"
-    )]
-    fn eth1_and_eth2() -> Opened {
-        Ok(Box::new(Heard { both: true }))
-    }
-
-    fn refused() -> Opened {
-        Err(joined::Error::Socket(
-            "a socket",
-            atomos_syscall_process::Errno::ACCESS,
-        ))
-    }
 
     /// A stand-in for the kernel: its table, its links and what it refuses.
     #[derive(Debug, Default)]
@@ -804,10 +994,9 @@ mod tests {
             pins: root.join("bpf"),
             interfaces: root.join("net"),
             protected: root.join("protected"),
+            cards: root.join("cards"),
             kea: root.join("kea"),
             packets: root.join("packet"),
-            settling: Duration::ZERO,
-            links: eth1_alone,
         };
         std::fs::create_dir_all(&context.pins).expect("the pins");
         for (name, ifindex, iflink) in [
@@ -859,9 +1048,6 @@ mod tests {
         let machine = Context::of_the_machine();
         assert_eq!(machine.pins, Path::new("/run/atomos-ingress/bpf"));
         assert_eq!(machine.object, Path::new("/usr/lib/atomos/xdp/ingress.o"));
-        // The kernel's links over route netlink, in the test's own network.
-        let mut links = (machine.links)().expect("route netlink");
-        assert_ne!(links.members().expect("the links"), Vec::new());
     }
 
     #[test]
@@ -1068,74 +1254,500 @@ mod tests {
         );
     }
 
+    /// The bond's own network and its VLAN, each arriving on both cards the
+    /// binding names.
+    const ON_THE_BOND: [&str; 2] = [
+        "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early",
+        "4:guests/20+52:54:00:00:00:01+52:54:00:00:00:02=early,dhcp@10.20.0.0",
+    ];
+
+    /// `verb` of the card `socket`, for the networks of [`ON_THE_BOND`].
+    fn carded(verb: &str, socket: &str, context: &Context, kernel: &mut Stand) -> (u8, String) {
+        let mut words = vec![verb, socket];
+        words.extend(ON_THE_BOND);
+        ran(&words, context, kernel)
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_network_on_a_bond_waits_for_the_cards_its_binding_names_to_be_the_bond_s() {
+    fn a_card_that_appears_is_judged_for_every_network_on_its_bond() {
         let root = tempfile::tempdir().expect("a directory");
-        let mut context = machine(root.path());
-        // eth2, which the binding names, not the bond's when the wait ends:
-        // a fault of the hardware, said, the run done -- and no link made,
-        // which the network's `attach` makes after it, on both cards.
-        let fault = "<2>atomos-ingress: the card 52:54:00:00:00:02, which the machine's binding \
-                     gives the bond of bond, is not the bond's after 0 s -- a fault of the \
-                     hardware";
+        let context = machine(root.path());
+        // eth2, at 6, not the bond's yet: both networks entered for it, each
+        // under its VLAN, and the program linked on it -- whatever else of
+        // the table is there, another network's at an index that went among
+        // it, is left.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([9, 0], [1, 1])]),
+            ..Stand::default()
+        };
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal.contains(
+                "<5>atomos-ingress: the ingress program judges the card 52:54:00:00:00:02 for \
+                 bond, guests (6, a link made there, native; not the bond's yet)"
+            ),
+            "{journal}"
+        );
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([6, 0], [1, 3]), ([6, 20], [3, 4]), ([9, 0], [1, 1])])
+        );
+        assert_eq!(kernel.made, [6]);
+        // No statement is a card's: the networks' units state theirs.
+        assert_eq!(stated(&context, "bond"), None);
+        // The card went and came back at 6 -- the bond's now -- while its
+        // networks' entries of the card before it, at 10, are left: they go,
+        // and the pin of the link that ran there with them.
+        std::os::unix::fs::symlink("../bond", context.interfaces.join("eth2").join("master"))
+            .expect("the bond's");
+        kernel
+            .entries
+            .extend([([10, 0], [1, 3]), ([10, 20], [3, 4])]);
+        kernel.links.insert(10, 0);
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal.contains("(6, a link there already; the bond's already)"),
+            "{journal}"
+        );
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([6, 0], [1, 3]), ([6, 20], [3, 4]), ([9, 0], [1, 1])])
+        );
+        assert_eq!(kernel.unlinked, [10]);
+        assert_eq!(kernel.made, [6]);
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_card_the_bond_is_taking_fails_its_run_until_the_bond_keeps_its_own_address() {
+        // A bond taking a card gives it the bond's address -- eth1's, which
+        // the bond keeps of eth1 -- opens it, and only then keeps the card's
+        // own (`bond_enslave`, Linux 6.12). A run inside that window finds
+        // no card by the socket and ends with a status of its own, on which
+        // systemd starts the unit again; eth1's unit, run then, still finds
+        // eth1 and not the card that has its address.
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let eth1 = context.interfaces.join("eth1").join("bonding_slave");
+        std::fs::create_dir(&eth1).expect("held by the bond");
+        std::fs::write(eth1.join("perm_hwaddr"), "52:54:00:00:00:01\n").expect("its own");
+        let eth2 = context.interfaces.join("eth2");
+        std::fs::write(eth2.join("address"), "52:54:00:00:00:01\n").expect("the bond's");
         let mut kernel = Stand::default();
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, super::NO_CARD_YET, "{journal}");
+        assert!(
+            journal.contains("no card is the socket 52:54:00:00:00:02"),
+            "{journal}"
+        );
+        assert_eq!(kernel.entries, BTreeMap::new());
+        assert_eq!(kernel.made, [] as [u32; 0]);
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:01", &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([5, 0], [1, 3]), ([5, 20], [3, 4])])
+        );
+        // The bond keeps eth2's own address and holds it: the run started
+        // again judges it.
+        std::fs::create_dir(eth2.join("bonding_slave")).expect("held by the bond");
+        std::fs::write(
+            eth2.join("bonding_slave").join("perm_hwaddr"),
+            "52:54:00:00:00:02\n",
+        )
+        .expect("its own");
+        std::os::unix::fs::symlink("../bond", eth2.join("master")).expect("the bond's");
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(journal.contains("the bond's already"), "{journal}");
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([
+                ([5, 0], [1, 3]),
+                ([5, 20], [3, 4]),
+                ([6, 0], [1, 3]),
+                ([6, 20], [3, 4])
+            ])
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_card_s_unit_that_stops_takes_what_it_judged_with_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        // eth2 there, its unit stopped: its networks' entries for it go, and
+        // its link with them; another network's entry for the card, and so
+        // the link it needs, stay.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([6, 0], [1, 3]), ([6, 20], [3, 4]), ([5, 0], [1, 3])]),
+            links: BTreeMap::from([(6, 6), (5, 5)]),
+            ..Stand::default()
+        };
+        let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal.contains(
+                "<5>atomos-ingress: the ingress program no longer judges the card \
+                 52:54:00:00:00:02 for bond, guests"
+            ),
+            "{journal}"
+        );
+        assert_eq!(kernel.entries, BTreeMap::from([([5, 0], [1, 3])]));
+        assert_eq!(kernel.unlinked, [6]);
+        // The card taken away: its unit, stopped as its device goes, finds
+        // no card of the socket, and takes the networks' entries at the
+        // index that went.
+        let mut gone = Stand {
+            entries: BTreeMap::from([([6, 0], [1, 3]), ([6, 20], [3, 4]), ([6, 30], [3, 7])]),
+            links: BTreeMap::from([(6, 0)]),
+            ..Stand::default()
+        };
+        std::fs::remove_dir_all(context.interfaces.join("eth2")).expect("taken away");
+        let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut gone);
+        assert_eq!(code, 0, "{journal}");
+        // Another network's entry there is no card's to take: it stays, and
+        // the link's pin with it, until that network's unit is started.
+        assert_eq!(gone.entries, BTreeMap::from([([6, 30], [3, 7])]));
+        assert_eq!(gone.unlinked, [] as [u32; 0]);
+        // And a card that is not there is judged for nothing, its run ending
+        // as one inside a bond's taking does.
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut gone);
+        assert_eq!(code, super::NO_CARD_YET);
+        assert!(
+            journal.contains(
+                "<3>atomos-ingress: the ingress program does not judge the card \
+                 52:54:00:00:00:02 for bond, guests: what the card takes in for them reaches its \
+                 bond unjudged; the firewall still holds every rule, and its unit is started \
+                 again: no card is the socket 52:54:00:00:00:02"
+            ),
+            "{journal}"
+        );
+    }
+
+    /// A card `name` at `ifindex` that a bond is taking, under `context`'s
+    /// interfaces: the bond's address `address` given it, its
+    /// `bonding_slave` made, no address of its own kept in it yet.
+    fn being_taken(context: &Context, name: &str, ifindex: u32, address: &str) {
+        let at = context.interfaces.join(name);
+        std::fs::create_dir_all(at.join("bonding_slave")).expect("a card being taken");
+        std::fs::write(at.join("ifindex"), format!("{ifindex}\n")).expect("its index");
+        std::fs::write(at.join("iflink"), format!("{ifindex}\n")).expect("its link");
+        std::fs::write(at.join("address"), format!("{address}\n")).expect("the bond's address");
+        let device = context.interfaces.join("..").join("devices").join(name);
+        std::fs::create_dir_all(&device).expect("its device");
+        std::os::unix::fs::symlink(&device, at.join("device")).expect("a card's device");
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_network_s_start_leaves_an_entry_only_where_a_card_s_unit_owns_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        // eth3, at 10, inside a bond's taking with eth1's address.
+        being_taken(&context, "eth3", 10, "52:54:00:00:00:01");
+        let entries = || {
+            BTreeMap::from([
+                ([3, 0], [1, 3]),
+                ([5, 20], [1, 3]),
+                ([9, 0], [1, 3]),
+                ([10, 0], [1, 3]),
+            ])
+        };
+        // The bond's cards 02 (eth2) and 09, each with a unit of its own,
+        // and 09 found nowhere: eth3 may be it, and its entry stays. The
+        // ones on lan, at 3, under another VLAN on 5 and at 9, which went,
+        // go; eth1 and eth2 are judged.
+        let mut kernel = Stand {
+            entries: entries(),
+            links: BTreeMap::from([(3, 3), (9, 0), (10, 10)]),
+            ..Stand::default()
+        };
         let (code, journal) = ran(
-            &["join", "3:bond+52:54:00:00:00:02=early"],
+            &[
+                "attach",
+                "3:bond+52:54:00:00:00:02+52:54:00:00:00:09=early",
+                "52:54:00:00:00:02",
+                "52:54:00:00:00:09",
+            ],
             &context,
             &mut kernel,
         );
         assert_eq!(code, 0, "{journal}");
-        assert!(journal.contains(fault), "{journal}");
-        assert_eq!(kernel.made, Vec::<u32>::new());
-        // A VLAN on the bond waits for the same cards.
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([5, 0], [1, 3]), ([6, 0], [1, 3]), ([10, 0], [1, 3])])
+        );
+        assert_eq!(kernel.unlinked, [3, 9]);
+        // Each of the cards found: no card can be inside the taking, and the
+        // entry on eth3 goes too.
+        let mut kernel = Stand {
+            entries: entries(),
+            links: BTreeMap::from([(3, 3), (9, 0), (10, 10)]),
+            ..Stand::default()
+        };
         let (code, journal) = ran(
-            &["join", "4:guests/20+52:54:00:00:00:02=early"],
+            &[
+                "attach",
+                "3:bond+52:54:00:00:00:02=early",
+                "52:54:00:00:00:02",
+            ],
             &context,
-            &mut Stand::default(),
+            &mut kernel,
         );
         assert_eq!(code, 0, "{journal}");
-        assert!(
-            journal.contains(
-                "52:54:00:00:00:02, which the machine's binding gives the bond of guests"
-            ),
-            "{journal}"
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([5, 0], [1, 3]), ([6, 0], [1, 3])])
         );
-        // The bond's, by the address it came with: nothing said.
-        context.links = eth1_and_eth2;
+        assert_eq!(kernel.unlinked, [3, 9, 10]);
+        // A bond whose cards have no units of their own: nothing is a card
+        // unit's, and every entry the network does not make now goes.
+        let mut kernel = Stand {
+            entries: entries(),
+            links: BTreeMap::from([(3, 3), (9, 0), (10, 10)]),
+            ..Stand::default()
+        };
+        let (code, journal) = ran(&["attach", "3:bond=early"], &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert_eq!(kernel.entries, BTreeMap::from([([5, 0], [1, 3])]));
+        assert_eq!(kernel.unlinked, [3, 9, 10]);
+        assert_eq!(kernel.made, [5]);
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_network_s_stop_leaves_an_entry_only_where_a_card_s_unit_owns_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        std::os::unix::fs::symlink("../bond", context.interfaces.join("eth1").join("master"))
+            .expect("eth1's bond");
+        let both = "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early";
+        // eth2, at 6, out of every bond and a card with a unit of its own:
+        // its entry stays. eth1, at 5, held, and the bond's own entry at 4
+        // go, and the link on 5 with them.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([4, 0], [1, 3]), ([5, 0], [1, 3]), ([6, 0], [1, 3])]),
+            links: BTreeMap::from([(5, 5), (6, 6)]),
+            ..Stand::default()
+        };
         let (code, journal) = ran(
-            &["join", "3:bond+52:54:00:00:00:02=early"],
+            &["detach", both, "52:54:00:00:00:01", "52:54:00:00:00:02"],
             &context,
-            &mut Stand::default(),
+            &mut kernel,
         );
-        assert_eq!((code, journal.as_str()), (0, ""));
-        // A network on no bond, or on a bond the machine's binding gives no
-        // card, asks the kernel's links nothing; nor does its `attach`.
-        context.links = refused;
-        for attachment in ["1:lan=early", "3:bond=early"] {
-            let (code, journal) = ran(&["join", attachment], &context, &mut Stand::default());
-            assert_eq!((code, journal.as_str()), (0, ""));
+        assert_eq!(code, 0, "{journal}");
+        assert_eq!(kernel.entries, BTreeMap::from([([6, 0], [1, 3])]));
+        assert_eq!(kernel.unlinked, [5]);
+        // The same network told no card with a unit of its own: every entry
+        // of its goes.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([5, 0], [1, 3]), ([6, 0], [1, 3])]),
+            links: BTreeMap::from([(5, 5), (6, 6)]),
+            ..Stand::default()
+        };
+        let (code, journal) = ran(&["detach", both], &context, &mut kernel);
+        assert_eq!(code, 0, "{journal}");
+        assert!(kernel.entries.is_empty());
+        assert_eq!(kernel.unlinked, [5, 6]);
+        // A VLAN on a card in no bond whose interface went: the card is
+        // there, no bond holds it, and no card's unit is beside the
+        // network's -- its entry on the card goes, and the link with it.
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([6, 30], [2, 9])]),
+            links: BTreeMap::from([(6, 6)]),
+            ..Stand::default()
+        };
+        let (code, journal) = ran(
+            &["detach", "9:gone/30+52:54:00:00:00:02=early"],
+            &context,
+            &mut kernel,
+        );
+        assert_eq!(code, 0, "{journal}");
+        assert!(kernel.entries.is_empty());
+        assert_eq!(kernel.unlinked, [6]);
+        // The bond itself gone, as one made again goes first: its entry on
+        // eth2 stays; the one at 9, an interface that went, goes; and eth3,
+        // inside a bond's taking while the card 09 is found nowhere, keeps
+        // its own.
+        being_taken(&context, "eth3", 10, "52:54:00:00:00:01");
+        let mut kernel = Stand {
+            entries: BTreeMap::from([([6, 0], [1, 3]), ([9, 0], [1, 3]), ([10, 0], [1, 3])]),
+            links: BTreeMap::from([(6, 6), (9, 0), (10, 10)]),
+            ..Stand::default()
+        };
+        let (code, journal) = ran(
+            &[
+                "detach",
+                "3:gone+52:54:00:00:00:02+52:54:00:00:00:09=early",
+                "52:54:00:00:00:02",
+                "52:54:00:00:00:09",
+            ],
+            &context,
+            &mut kernel,
+        );
+        assert_eq!(code, 0, "{journal}");
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([6, 0], [1, 3]), ([10, 0], [1, 3])])
+        );
+        assert_eq!(kernel.unlinked, [9]);
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_network_s_cards_asked_wrongly_are_refused() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let bonded = "3:bond+52:54:00:00:00:02=early";
+        for (words, said) in [
+            (vec!["attach", bonded, "nonsense"], "nonsense"),
+            (
+                vec!["detach", bonded, "52:54:00:00:00:09"],
+                "does not arrive on the card `52:54:00:00:00:09`",
+            ),
+            (
+                vec!["attach", bonded, "52:54:00:00:00:02", "52:54:00:00:00:02"],
+                "`52:54:00:00:00:02` is given twice",
+            ),
+        ] {
+            let mut kernel = Stand::default();
+            let (code, journal) = ran(&words, &context, &mut kernel);
+            assert_eq!(code, 2, "{words:?}: {journal}");
+            assert!(journal.contains(said), "{words:?}: {journal}");
+            assert!(kernel.entries.is_empty() && kernel.made.is_empty());
         }
-        let (code, journal) = ran(
-            &["attach", "3:bond+52:54:00:00:00:02=early"],
-            &context,
-            &mut Stand::default(),
-        );
-        assert_eq!(code, 0, "{journal}");
-        // Links that cannot be heard: said, and the run failed; the
-        // network's `attach` is not held back by it.
-        let (code, journal) = ran(
-            &["join", "3:bond+52:54:00:00:00:02=early"],
-            &context,
-            &mut Stand::default(),
-        );
-        assert_eq!(code, 1);
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_card_s_run_the_kernel_refuses_is_said_once_stated_and_done() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let stated = context.cards.join("52:54:00:00:00:02");
+        for refusing in ["entries", "remove", "enter", "linked", "link", "unlink"] {
+            std::fs::create_dir_all(&stated).expect("the card unit's runtime directory");
+            let mut kernel = Stand {
+                entries: BTreeMap::from([([9, 0], [1, 3])]),
+                links: BTreeMap::from([(9, 0), (6, 0)]),
+                refusing: BTreeSet::from([refusing]),
+                ..Stand::default()
+            };
+            let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+            // Done, said once, and stated of eth2, at 6, with the kernel's
+            // reason: no failure of the unit, which is not run again.
+            assert_eq!(code, super::CARD_REFUSED, "{refusing}: {journal}");
+            assert_eq!(journal.lines().count(), 1, "{journal}");
+            assert!(
+                journal.starts_with("<3>")
+                    && journal.contains(&format!("{refusing} refused"))
+                    && journal.contains("its unit is done until the card goes and comes back"),
+                "{journal}"
+            );
+            let refusal =
+                std::fs::read_to_string(stated.join(atomos_ingress_definition::protected::REFUSED))
+                    .expect("stated");
+            assert_eq!(
+                atomos_ingress_definition::protected::read_refusal(&refusal)
+                    .map(|(card, reason)| (card, reason.contains(&format!("{refusing} refused")))),
+                Ok((6, true)),
+                "{refusal}"
+            );
+            std::fs::remove_dir_all(&stated).expect("the unit stopped");
+        }
+        // No runtime directory to state it in: said, all the same, once.
+        let mut kernel = Stand {
+            refusing: BTreeSet::from(["link"]),
+            ..Stand::default()
+        };
+        let (code, journal) = carded("attach-card", "52:54:00:00:00:02", &context, &mut kernel);
+        assert_eq!(code, super::CARD_REFUSED, "{journal}");
+        assert_eq!(journal.lines().count(), 1, "{journal}");
         assert!(
-            journal.contains(
-                "<3>atomos-ingress: the cards of the bond of bond cannot be waited for, and the \
-                 network is attached for on the cards there are: route netlink's socket refused \
-                 a socket: Permission denied (os error 13)"
-            ),
+            journal.contains("; the refusal is not stated: "),
             "{journal}"
+        );
+        for refusing in ["entries", "remove", "linked", "unlink"] {
+            let mut kernel = Stand {
+                entries: BTreeMap::from([([6, 0], [1, 3])]),
+                links: BTreeMap::from([(6, 6)]),
+                refusing: BTreeSet::from([refusing]),
+                ..Stand::default()
+            };
+            let (code, journal) = carded("detach-card", "52:54:00:00:00:02", &context, &mut kernel);
+            assert_eq!(code, 1, "{refusing}: {journal}");
+            assert!(
+                journal.contains(
+                    "what the ingress program judged of bond, guests on the card \
+                     52:54:00:00:00:02 is not taken away whole"
+                ),
+                "{journal}"
+            );
+        }
+        // The pins' directory not there to lock.
+        let mut elsewhere = context;
+        elsewhere.pins = root.path().join("none");
+        for (verb, ended) in [("attach-card", super::CARD_REFUSED), ("detach-card", 1)] {
+            let (code, journal) =
+                carded(verb, "52:54:00:00:00:02", &elsewhere, &mut Stand::default());
+            assert_eq!(code, ended, "{verb}");
+            assert!(journal.contains("cannot be locked"), "{journal}");
+        }
+        // Nor a card by the socket to state the refusal of.
+        std::fs::remove_dir_all(elsewhere.interfaces.join("eth2")).expect("taken away");
+        let (code, journal) = carded(
+            "attach-card",
+            "52:54:00:00:00:02",
+            &elsewhere,
+            &mut Stand::default(),
+        );
+        assert_eq!(code, super::CARD_REFUSED, "{journal}");
+        assert!(
+            journal.contains("; no card is the socket to state it of"),
+            "{journal}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_card_asked_wrongly_is_said_and_refused() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        let refused = |words: &[&str]| {
+            let mut kernel = Stand::default();
+            let (code, journal) = ran(words, &context, &mut kernel);
+            assert_eq!(code, 2, "{words:?}: {journal}");
+            assert!(kernel.entries.is_empty() && kernel.made.is_empty());
+            journal
+        };
+        // No socket, or no network for it.
+        for words in [&["attach-card"][..], &["detach-card", "52:54:00:00:00:02"]] {
+            assert!(refused(words).contains(&Asked::Usage.to_string()));
+        }
+        // A socket no binding names.
+        assert!(refused(&["attach-card", "eth2", ON_THE_BOND[0]]).contains("`eth2` is no socket"));
+        // A network that does not arrive on the card.
+        assert!(
+            refused(&["attach-card", "52:54:00:00:00:02", "1:lan=early"])
+                .contains("`1:lan=early` does not arrive on the card `52:54:00:00:00:02`")
+        );
+        // One network twice, by its number or by its interface.
+        for twice in [
+            "3:other+52:54:00:00:00:02=early",
+            "5:bond+52:54:00:00:00:02=early",
+        ] {
+            assert!(
+                refused(&["detach-card", "52:54:00:00:00:02", ON_THE_BOND[0], twice])
+                    .contains(&format!("`{twice}` is given twice"))
+            );
+        }
+        // An attachment that does not read.
+        assert!(
+            refused(&["attach-card", "52:54:00:00:00:02", "bond=early"])
+                .contains("is no attachment")
         );
     }
 
@@ -1235,7 +1847,7 @@ mod tests {
             &["xdp"],
             &["load", "now"],
             &["attach"],
-            &["attach", "a", "b"],
+            &["detach"],
         ] {
             let (code, journal) = ran(words, &context, &mut Stand::default());
             assert_eq!(code, 2, "{words:?}");
