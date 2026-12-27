@@ -9,9 +9,10 @@
 //!
 //! - **What an entry may name** ([`Admitted`]): an address over HTTPS on
 //!   the ecosystem's registry or on a host the project declares, and a
-//!   SHA-512 or SHA-256 hash ([`Integrity`]). Every other entry is
-//!   [`Refused`]: a path, version control, plain HTTP, an address with a
-//!   credential in it, a host nobody declared, a weaker hash or none --
+//!   SHA-512 or SHA-256 hash ([`Integrity`]) -- for Go, its `h1:`, a SHA-256
+//!   over the files a module holds. Every other entry is [`Refused`]: a
+//!   path, version control, plain HTTP, an address with a credential in it,
+//!   a host nobody declared, another registry, a weaker hash or none --
 //!   atomos's fetcher runs outside the build, and a path it followed would
 //!   put the builder's own files into the cache, while an entry without a
 //!   strong hash has nothing to pin.
@@ -19,15 +20,19 @@
 //!   it refuses ([`Refusals`]), so that one run says all there is to mend.
 //! - **The project's own files** are no download: a place inside the
 //!   project's tree -- a workspace's member, a link or a `file:` to a
-//!   directory or an archive there -- is the command's to read where it
-//!   lies, and nothing is fetched for it.
+//!   directory or an archive there, a crate without a source, a module
+//!   replaced by a directory -- is the command's to read where it lies, and
+//!   nothing is fetched for it.
 //! - **Install scripts are said, never run here** ([`Pinned::install_script`]):
 //!   whether one runs is the person's, allowed by the package's name, in
-//!   the project command's own sandbox.
-//! - **No input or output.** A caller hands the lock's bytes, and fetches
-//!   what [`Pins`] names.
+//!   the project command's own sandbox. A crate's `build.rs` is no install
+//!   script, and Go has none ([decision 0326] point 21).
+//! - **No input or output.** A caller hands the lock's bytes, fetches what
+//!   [`Pins`] names, and holds each file to its pin ([`Integrity::holds`]).
 //!
-//! The ecosystems, each a module: [`npm`] (`package-lock.json`).
+//! The ecosystems, each a module: [`npm`] (`package-lock.json`), [`cargo`]
+//! (`Cargo.lock`, and each crate unpacked as Cargo's directory source reads it) and
+//! [`go`] (`go.sum` with `go.mod`).
 //!
 //! ```
 //! use atomos_ecosystem::{Admitted, npm};
@@ -55,39 +60,57 @@
 #![forbid(unsafe_code)]
 
 mod address;
+pub mod cargo;
+pub mod go;
 pub mod npm;
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 /// A hash a lock pins a download by, of an algorithm strong enough to pin
-/// it: SHA-512 or SHA-256 ([decision 0326] point 21).
+/// it: SHA-512 or SHA-256 of the file ([decision 0326] point 21), or Go's
+/// `h1:` -- a SHA-256 over the files a module's zip holds, or over its
+/// `go.mod` alone (dirhash's `Hash1`), which measurement 0399 recomputed for
+/// every line of five projects' `go.sum`.
 ///
 /// [decision 0326]: ../../../docs/decisions/0326-a-project-s-build-time-commands.md
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Integrity {
-    /// A SHA-256 (FIPS 180-4).
+    /// A SHA-256 (FIPS 180-4) of the file: what Cargo pins a crate by.
     Sha256([u8; 32]),
-    /// A SHA-512 (FIPS 180-4): what npm pins by.
+    /// A SHA-512 (FIPS 180-4) of the file: what npm pins by.
     Sha512([u8; 64]),
+    /// Go's `h1:` of a module's zip: over every file it holds, by name.
+    GoZip([u8; 32]),
+    /// Go's `h1:` of a module's `go.mod`, as the one file `go.mod`.
+    GoMod([u8; 32]),
 }
 
 impl Integrity {
-    /// The hash as a digest is written where a file is kept by it --
-    /// `sha256:` or `sha512:` and its hexadecimal digits, as the OCI image
-    /// specification writes a digest.
+    /// The hash as its lock writes it, for a person to compare: `sha256:`
+    /// or `sha512:` and the hexadecimal digits, as the OCI image
+    /// specification writes a digest; Go's as `go.sum` writes it, `h1:` and
+    /// its base64.
     #[must_use]
     pub fn digest(&self) -> String {
-        format!("{}:{}", self.algorithm(), self.hexadecimal())
+        match self {
+            Self::Sha256(_) | Self::Sha512(_) => {
+                format!("{}:{}", self.algorithm(), self.hexadecimal())
+            }
+            Self::GoZip(hash) | Self::GoMod(hash) => {
+                format!("h1:{}", atomos_cryptography::base64::encode(hash))
+            }
+        }
     }
 
     /// The algorithm's name, as a digest and npm's cache write it:
-    /// `sha256` or `sha512`.
+    /// `sha256` or `sha512`; Go's `h1`.
     #[must_use]
     pub fn algorithm(&self) -> &'static str {
         match self {
             Self::Sha256(_) => "sha256",
             Self::Sha512(_) => "sha512",
+            Self::GoZip(_) | Self::GoMod(_) => "h1",
         }
     }
 
@@ -95,9 +118,29 @@ impl Integrity {
     #[must_use]
     pub fn hexadecimal(&self) -> String {
         match self {
-            Self::Sha256(bytes) => hex::encode(bytes),
+            Self::Sha256(bytes) | Self::GoZip(bytes) | Self::GoMod(bytes) => hex::encode(bytes),
             Self::Sha512(bytes) => hex::encode(bytes),
         }
+    }
+
+    /// Whether `bytes` are the file this pins: their SHA-256 or SHA-512, or
+    /// for Go, the `h1:` of the files the zip holds ([`go::hash_of_zip`]) or
+    /// of the one file `go.mod` ([`go::hash_of_go_mod`]).
+    #[must_use]
+    pub fn holds(&self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Sha256(hash) => atomos_cryptography::digest::content(bytes) == *hash,
+            Self::Sha512(hash) => atomos_cryptography::digest::Pinned::read(*hash).pins(bytes),
+            Self::GoZip(hash) => go::hash_of_zip(bytes).is_ok_and(|held| held == *hash),
+            Self::GoMod(hash) => go::hash_of_go_mod(bytes) == *hash,
+        }
+    }
+}
+
+/// The hash as its lock writes it ([`Integrity::digest`]).
+impl fmt::Display for Integrity {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.digest())
     }
 }
 
@@ -109,9 +152,11 @@ impl Integrity {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pinned {
     /// The entry as the lock names it: for npm, the place the package is
-    /// installed at (`node_modules/a/node_modules/b`).
+    /// installed at (`node_modules/a/node_modules/b`); for Cargo, the
+    /// crate's name and version (`memchr 2.8.3`); for Go, a line of
+    /// `go.sum` without its hash (`golang.org/x/text v0.3.0/go.mod`).
     pub entry: String,
-    /// The package's name in its registry.
+    /// The package's name in its registry: for Go, the module's path.
     pub name: String,
     /// Its version, as the lock writes it.
     pub version: String,
@@ -123,7 +168,7 @@ pub struct Pinned {
     /// Whether the package runs a script when it is installed -- for npm,
     /// `preinstall`, `install` or `postinstall`, or a `binding.gyp`
     /// node-gyp builds. Off unless the person allows it by the package's
-    /// name ([decision 0326] point 21).
+    /// name ([decision 0326] point 21). Never for a crate or a module.
     ///
     /// [decision 0326]: ../../../docs/decisions/0326-a-project-s-build-time-commands.md
     pub install_script: bool,
@@ -135,7 +180,9 @@ pub struct Pins {
     /// Every download, in the order of the places the lock names them by.
     pub downloads: Vec<Pinned>,
     /// Entries that are the project's own files -- for npm, a workspace's
-    /// member, linked from inside the project's tree: nothing to fetch.
+    /// member, linked from inside the project's tree; for Cargo, a crate
+    /// without a source; for Go, a module replaced by a directory inside
+    /// the tree: nothing to fetch.
     pub own: Vec<String>,
     /// Optional entries for another platform than the build's, which the
     /// ecosystem's tool skips there: not fetched.
@@ -206,6 +253,17 @@ impl Admitted {
     }
 }
 
+/// The `N` bytes `encoded` is, standard base64 as Subresource Integrity and
+/// `go.sum` write a hash (RFC 4648 section 4), read exactly: padded, and
+/// written back the same -- the last character's unused bits nought -- so
+/// that one hash has one spelling (`atomos_cryptography::base64::decode_exact`).
+fn exactly<const N: usize>(encoded: &str) -> Option<[u8; N]> {
+    atomos_cryptography::base64::decode_exact(encoded)
+        .ok()?
+        .try_into()
+        .ok()
+}
+
 /// `host` as one name is spelled once: in lower case, without the trailing
 /// dot of a fully qualified name (RFC 4343, RFC 1034 section 3.1).
 fn host_name(host: &str) -> String {
@@ -222,12 +280,29 @@ pub enum Refusal {
         "it names the path {0:?}, which atomos's fetcher would follow on the builder's own disk"
     )]
     Path(String),
-    /// Version control, which pins no file by a hash.
+    /// Version control, which pins no file by a hash -- npm's `git+`, a
+    /// Cargo git dependency, whose entry carries no checksum.
     #[error(
-        "it names version control, {0:?}, which pins no file by a hash: publish it to the \
-         registry, or lay it in the project's tree"
+        "it names version control, {0:?}, which pins no file by a hash: vendor it into the \
+         project's tree, or fetch it as a download a recipe pins"
     )]
     VersionControl(String),
+    /// A registry other than the ecosystem's own, whose files atomos has no
+    /// address for without asking the registry where they are, which pins
+    /// nothing.
+    #[error(
+        "it comes from {0:?}, a registry other than the ecosystem's own, whose files atomos \
+         has no pinned address for: vendor it into the project's tree"
+    )]
+    OtherRegistry(String),
+    /// A name or a version its registry would never publish, which would
+    /// name a file outside the place atomos lays it.
+    #[error("its name or version, {0:?}, is none its registry publishes")]
+    Misnamed(String),
+    /// The same file pinned twice by different hashes, of which the
+    /// ecosystem's tool would take either.
+    #[error("it is pinned twice, by {0} and by {1}, of which only one can be the file")]
+    Contradictory(String, String),
     /// An address over plain HTTP, which anybody on the way may change.
     #[error("it is fetched over plain HTTP, {0:?}, which anybody on the way may change")]
     PlainHttp(String),
@@ -286,6 +361,20 @@ pub enum Refusal {
     /// No hash.
     #[error("it names no hash, so nothing pins what is fetched")]
     NoHash,
+    /// A line of `go.sum` of a hash other than `h1:`, the one `go` writes
+    /// and holds a module to.
+    #[error(
+        "it is pinned by {0}, not by h1:, the one hash go writes and holds a module to: \
+         `go mod tidy` writes go.sum's lines anew"
+    )]
+    NotH1(String),
+    /// A module `go.mod` requires whose own `go.mod` no line of `go.sum`
+    /// pins, which `go` would fetch unpinned.
+    #[error(
+        "go.sum pins no go.mod of it, which go would fetch unpinned: `go mod tidy` writes the \
+         lines go.sum lacks"
+    )]
+    Unsummed,
     /// A hash that is not written as its algorithm's.
     #[error("its hash {0:?} is not written as a hash of its algorithm")]
     MalformedHash(String),

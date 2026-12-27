@@ -91,11 +91,24 @@ pub(crate) fn is_path(written: &str) -> bool {
         || written == ".."
 }
 
+/// Whether `path`, relative to the project's root, stays inside it: no
+/// absolute path, no home directory, no step above where it is, and only
+/// printable ASCII, as a package's place or a module's directory is written -- no `%`, which npm
+/// would read as a character written in hexadecimal, a `/` or a `.` among
+/// them.
+pub(crate) fn inside(path: &str) -> bool {
+    let path = path.trim_start_matches("./");
+    path.bytes()
+        .all(|byte| byte.is_ascii_graphic() && !b"\\:%".contains(&byte))
+        && !is_path(path)
+        && path.split('/').all(|part| !part.is_empty() && part != "..")
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_uri::{Component, Error, Fault};
 
-    use super::admitted;
+    use super::{admitted, inside};
     use crate::{Admitted, Platform, Refusal};
 
     const REGISTRY: &str = "registry.npmjs.org";
@@ -226,5 +239,35 @@ mod tests {
             "its address is no URI reference: the path holds the byte 0x20, a byte it does not \
              take, at byte 41"
         );
+    }
+
+    /// Verifies: REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-12. Technique: partition --
+    /// places inside the tree, and each way out of it. Oracle: specification -- decision
+    /// 0326 point 21, a path refused where atomos or the command would
+    /// follow it outside the project.
+    #[test]
+    fn a_place_is_inside_the_project_only_without_a_step_above_or_a_root() {
+        for place in ["node_modules/a", "packages/web", "./packages/web", "a/b/c"] {
+            assert!(inside(place), "{place}");
+        }
+        for place in [
+            "",
+            "..",
+            "../a",
+            "a/../../b",
+            "/srv/a",
+            "~/a",
+            "a//b",
+            "c:/a",
+            "a\\b",
+            "./",
+            "a b",
+            "a\nb",
+            "caf\u{e9}",
+            "vendor%2F..%2Fsecret.tgz",
+            "%2e%2e/x.tgz",
+        ] {
+            assert!(!inside(place), "{place:?}");
+        }
     }
 }

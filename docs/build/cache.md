@@ -348,9 +348,10 @@ unverified layer is arbitrary code in the image.
 **Every download comes from the one content-addressed cache, held to its
 checksum on every read** (the owner, Q-307). A file of a known digest comes
 into a build one way, `Cache::download`: from `blobs/` under the hash that
-names it -- a SHA-256, or the SHA-512 npm pins a package by --, where it is
-there and holds, or fetched, held to that hash and the size named with it,
-and kept. What names it is a signed list or a pin:
+names it -- a SHA-256, the SHA-512 npm pins a package by, or the `h1:` Go
+pins a module's files by (followed by `01` for a zip, `02` for a `go.mod`) --,
+where it is there and holds, or fetched, held to that hash and the size
+named with it, and kept. What names it is a signed list or a pin:
 
 | Download | Named by |
 | --- | --- |
@@ -360,7 +361,7 @@ and kept. What names it is a signed list or a pin:
 | A recipe's source | Its module's pin, which the publisher's signed list of checksums names |
 | A toolchain's part, a crate | The toolchain's signed manifest; the crate's lock file |
 | A registry's blob | The manifest that names it, by its digest |
-| A package a project's command builds with | The project's own lock, `package-lock.json`, by the SHA-512 or SHA-256 of each entry ([decision 0326](../decisions/0326-a-project-s-build-time-commands.md) point 21; [the specification](../specification/ecosystem.md)) |
+| A package a project's command builds with, and a crate or module a program atomos itself ships is built with | The lock its ecosystem's tool wrote -- `package-lock.json` by the SHA-512 or SHA-256 of each entry, `Cargo.lock` by each crate's SHA-256, `go.sum` by each module's `h1:` ([decision 0326](../decisions/0326-a-project-s-build-time-commands.md) point 21; [the specification](../specification/ecosystem.md)) |
 
 Debian's packages are kept in `packages/pool`, as `<sha256>.deb` -- each its
 own file, which a step is handed as a copy -- and are held to the SHA-256 the

@@ -98,14 +98,6 @@ pub struct Pinned {
 /// whose entry is kept.
 pub type Crates = BTreeMap<(String, String), Pinned>;
 
-/// A text that is no Cargo.lock.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlocked {
-    /// It is no TOML: what the reader said.
-    #[error("it is no TOML: {0}")]
-    NoToml(String),
-}
-
 /// Why a checkout gives a refresh no adopted crates or no Rust release.
 #[derive(Debug, thiserror::Error)]
 pub enum Unpinned {
@@ -125,38 +117,27 @@ pub enum Unpinned {
     },
 }
 
-/// The crates `text`, a Cargo.lock, names: each package with a name and a
-/// version.
+/// The crates `text`, a Cargo.lock, names, as the workspace's one reader of
+/// a lock reads them ([`atomos_cargo::lock`]).
 ///
 /// # Errors
 ///
-/// [`Unlocked::NoToml`]: it is no TOML.
-pub fn packages(text: &str) -> Result<Crates, Unlocked> {
-    let read: toml::Table = text
-        .parse()
-        .map_err(|unread: toml::de::Error| Unlocked::NoToml(unread.message().trim().to_owned()))?;
-    let field = |table: &toml::Table, key: &str| {
-        table
-            .get(key)
-            .and_then(toml::Value::as_str)
-            .map(str::to_owned)
-    };
-    Ok(read
-        .get("package")
-        .and_then(toml::Value::as_array)
+/// [`atomos_cargo::lock::Malformed`]: a line cargo would not write -- a
+/// field another's declaration filled with what cargo would have escaped
+/// among them -- or a package without its name or version.
+pub fn packages(text: &str) -> Result<Crates, atomos_cargo::lock::Malformed> {
+    Ok(atomos_cargo::lock::read(text)?
+        .packages
         .into_iter()
-        .flatten()
-        .filter_map(toml::Value::as_table)
-        .filter_map(|package| {
-            let version = field(package, "version")?;
-            Some((
-                (field(package, "name")?, version.clone()),
+        .map(|package| {
+            (
+                (package.name, package.version.clone()),
                 Pinned {
-                    version,
-                    source: field(package, "source"),
-                    checksum: field(package, "checksum"),
+                    version: package.version,
+                    source: package.source,
+                    checksum: package.checksum,
                 },
-            ))
+            )
         })
         .collect())
 }
@@ -276,11 +257,17 @@ pub fn pinned(checkout: &Path) -> Result<(String, String), Unpinned> {
 }
 
 /// The lock a refresh asks for: the one `recorded`, merged with the crates
-/// and the release `given` names -- and whether that changed it.
-fn lock_asked(recorded: &Path, given: Option<(&str, &str)>) -> Result<(String, bool), Error> {
+/// and the release `given` names -- none where nothing is recorded and no
+/// checkout gave any -- and whether that changed it.
+fn lock_asked(
+    recorded: &Path,
+    given: Option<(&str, &str)>,
+) -> Result<(Option<String>, bool), Error> {
+    // No record yet is no lock to read: none was written, and nothing is
+    // kept by it.
     let text = match std::fs::read_to_string(recorded) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(source) => {
             return Err(Error::Written {
                 path: recorded.to_owned(),
@@ -291,14 +278,18 @@ fn lock_asked(recorded: &Path, given: Option<(&str, &str)>) -> Result<(String, b
     let Some((lock, release)) = given else {
         return Ok((text, false));
     };
-    let crates = merged(
-        &packages(&text)
+    let kept = match &text {
+        Some(text) => packages(text)
             .map_err(|why| Error::Unfit(format!("{} is no lock: {why}", recorded.display())))?,
+        None => Crates::new(),
+    };
+    let crates = merged(
+        &kept,
         &packages(lock).map_err(|why| Error::Unfit(format!("the lock given is no lock: {why}")))?,
     );
     let new = lock_of(&crates, Some(release));
-    let changed = new != text;
-    Ok((new, changed))
+    let changed = text.as_deref() != Some(new.as_str());
+    Ok((Some(new), changed))
 }
 
 /// What a refresh says of the record `recorded` that names no crate: the
@@ -342,8 +333,13 @@ pub fn refresh(
 ) -> Result<Vec<String>, Error> {
     swept(place);
     let recorded = place.join(RECORDED);
-    let unread = |why: Unlocked| Error::Unfit(format!("{} is no lock: {why}", recorded.display()));
+    let unread = |why: atomos_cargo::lock::Malformed| {
+        Error::Unfit(format!("{} is no lock: {why}", recorded.display()))
+    };
     let (text, changed) = lock_asked(&recorded, given)?;
+    let Some(text) = text else {
+        return Ok(vec![unfollowed(&recorded, false)]);
+    };
     let crates = packages(&text).map_err(unread)?;
     if crates.is_empty() {
         if changed {
@@ -574,7 +570,7 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         };
         let both = format!("{}{}", lock("rug", "1.28.0"), &lock("rug", "1.9.0")[11..]);
         let merges = [
-            ("", lock("rug", "1.28.0"), vec!["rug 1.28.0"]),
+            ("version = 4\n", lock("rug", "1.28.0"), vec!["rug 1.28.0"]),
             (
                 &*lock("rug", "1.27.0"),
                 lock("calloop", "0.14.3"),
@@ -601,11 +597,10 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
             // Written and read again, the same crates.
             assert_eq!(read(&lock_of(&crates, None)), crates);
         }
-        // A package without a name or a version is none; a checksum is
-        // kept.
+        // A checksum is kept; a package without a name or a version is
+        // refused by the one reader of a lock.
         let crates = read(
-            "version = 4\n\n[[package]]\nversion = \"1.0.0\"\n\n[[package]]\nname = \"a\"\n\n\
-             [[package]]\nname = \"b\"\nversion = \"2.0.0\"\nchecksum = \"00ff\"\n",
+            "version = 4\n\n[[package]]\nname = \"b\"\nversion = \"2.0.0\"\nchecksum = \"00ff\"\n",
         );
         assert_eq!(
             crates.into_iter().collect::<Vec<_>>(),
@@ -618,13 +613,24 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
                 }
             )]
         );
-        assert!(
-            packages("[[package]\n")
-                .is_err_and(|why| why.to_string().starts_with("it is no TOML: "))
+        for nameless in [
+            "version = 4\n\n[[package]]\nversion = \"1.0.0\"\n",
+            "version = 4\n\n[[package]]\nname = \"a\"\n",
+        ] {
+            assert_eq!(
+                packages(nameless),
+                Err(atomos_cargo::lock::Malformed::Unnamed(4)),
+                "{nameless:?}"
+            );
+        }
+        assert_eq!(
+            packages("[[package]\n"),
+            Err(atomos_cargo::lock::Malformed::Line(1))
         );
         assert_eq!(read("version = 4\n"), Crates::new());
-        // A field of another's declaration, whatever it holds, stays its own
-        // value: written and read again, the same.
+        // A field of another's declaration, whatever it holds, is written
+        // as a value of its own; read again, the one reader of a lock
+        // refuses what cargo would have escaped: no crate of it is kept.
         let hostile: Crates = [(
             (
                 "rug\" #\nversion = \"9".to_owned(),
@@ -637,7 +643,8 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
             },
         )]
         .into();
-        assert_eq!(read(&lock_of(&hostile, Some("1.100.1"))), hostile);
+        let written = lock_of(&hostile, Some("1.100.1"));
+        assert!(packages(&written).is_err(), "{written}");
     }
 
     /// Verifies: REQ-CI-2. Technique: boundary values over the first
@@ -662,6 +669,43 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         ] {
             assert_eq!(release_of(text), None, "{text:?}");
         }
+    }
+
+    /// Verifies: REQ-CI-3. Technique: scenario. Oracle: specification (nothing to keep said
+    /// both times, its release recorded once and the record standing as it was).
+    ///
+    /// The steps: a checkout that follows no crates.io release given twice.
+    #[test]
+    fn a_checkout_that_follows_no_release_keeps_nothing_and_its_record_stands() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("advisory-dbs");
+        std::fs::create_dir_all(&place).expect("made");
+        let audit_file = directory.path().join("cargo-audit");
+        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        let audit = Program::new(&audit_file);
+        let database = place.join("advisory-db-0123");
+        for _ in 0..2 {
+            let said = refresh(
+                &place,
+                &database,
+                Some(("version = 4\n", "1.100.1")),
+                &audit,
+            )
+            .expect("nothing to keep");
+            assert_eq!(
+                said,
+                [format!(
+                    "no crate's index entries are kept ({}): the checkout given follows no \
+                     crates.io release",
+                    place.join("atomos-index.lock").display()
+                )]
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(place.join("atomos-index.lock")).expect("recorded"),
+            "# toolchain = \"1.100.1\"\nversion = 4\n"
+        );
+        assert_eq!(entries(&place), Vec::<String>::new(), "nothing fetched");
     }
 
     /// Verifies: REQ-CI-3. Technique: scenario -- a checkout's crates

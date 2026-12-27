@@ -10,7 +10,8 @@
 //! Manager's listing and extraction, an OCI layer applied, a release's
 //! content pinned and the same release unpacked for its build, a
 //! toolchain's tarball laid, a Debian package's files read and laid into
-//! an image's root -- holds a [`Name`], and so cannot meet a name that
+//! an image's root, a crate's `.crate` unpacked for a Cargo project's
+//! build -- holds a [`Name`], and so cannot meet a name that
 //! climbs out of where it is laid: the refusal of `..`, of an absolute
 //! name and of a zero byte is this type's, written once, and a release is
 //! verified and built from one reading of each name. Where a name is then

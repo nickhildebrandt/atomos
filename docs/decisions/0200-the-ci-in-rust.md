@@ -74,8 +74,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-archive-methods` | the one name of each compression method and its settings, which the decoder reads by and the encoder writes by: types alone, no code of either (the coordinator's ruling R1 of 2026-12-27) | nothing |
-| `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
-| `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
+| `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
+| `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-lexical-path`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `hex`, `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-diff` | the difference of two sequences and the unified format of two texts' ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)), by whose longest common subsequence a fold's merge matches each side's rows to the base's | nothing |
@@ -136,7 +136,7 @@ of the workspace and of crates.io. The `deps` stage's rule C-CRATES-5
 holds the table and the manifests equal, so a leaf that takes on a crate
 of the product is refused however far from the driver it is. Two rows
 left it: `atomos-epoch`, which the driver no longer links since a fold
-reads a lock by `atomos-cargo-workspace`, and which only build scripts
+reads a lock by `atomos-cargo`, and which only build scripts
 link; and `atomos-manual-build`, which `cargo xtask` starts as a program
 of its own and never links, so that the product it builds stays out of
 the driver.
@@ -207,7 +207,8 @@ written twice; each moved where both sides reach it:
 - **The history's key is the host name**, not a digest of the machine ID
   -- no `atomos-cryptography` (below).
 - **`atomos-cargo`** (amended 2026-12-22, the architecture review's R9-4;
-  2026-12-28, a manifest and the lock moved to `atomos-cargo-workspace`):
+  2026-12-28, a manifest moved to `atomos-cargo-workspace`, the lock read
+  strictly):
   the readings of Cargo's files -- a manifest and the lock, on a small
   reading of TOML -- the resolved features' form, its writer and the hash
   of their inputs, and FNV-1a, which `atomos-epoch` held. A fold reads a
@@ -741,7 +742,12 @@ the manifests and the lock, though its line reader is not to stay, and
 its caller still hands it the processor baseline, so that the driver
 links nothing of the product. That is the second reading of TOML in one
 crate, a step that M0.369 (block cargoleaf) ends by putting every
-refusal on the one reading.
+refusal on the one reading. (*Amended 2026-12-27*, block
+ecosystemcargogo, roadmap M15.137: the lock has one reader, the strict
+`atomos_cargo::lock`, which reads only the lines cargo writes and names
+any other by its number -- the lenient one is gone, and every caller, the
+driver's fold, watch, `deps` and snapshot among them, takes what it needs
+from its value.)
 `atomos-toolchain-file` stays a crate of its own: `rust-toolchain.toml` is
 rustup's file, not Cargo's. M0.369 puts its reading, too, on the one
 reading of TOML (the coordinator, 2026-12-24).
@@ -903,6 +909,16 @@ stage's rule C-CRATES-4 holds it: no program a release ships reaches
 `atomos-epoch`, `atomos-cargo-workspace` or `toml`, through whatever crate
 between, where `ci/legacy.sh`'s `check_epoch_unshipped` held the first
 alone.
+
+*Amended the same day (the coordinator's ruling of 2026-12-28, block
+ecosystemcargogo):* the lock is not read on TOML's document. Its one
+reader stays in `atomos-cargo`, strict: every line one cargo writes into a
+lock of form 3 or 4, word for word, and any other refused by its number,
+on no reading of TOML. A shipped program reads a lock -- the engine pins a
+project's crates by it before a build fetches them (REQ-ECOSYSTEM-9) -- so
+the lock is read where a shipped program may link it, and a second, wider
+reader beside it would let a lock read one way to the build and another to
+the CI. `atomos-cargo-workspace` reads a manifest and the members alone.
 
 ## Amendment of 2026-12-28: a process's limits beneath `atomos-syscall`
 

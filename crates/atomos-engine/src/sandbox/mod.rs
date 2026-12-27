@@ -87,14 +87,17 @@
 
 mod action;
 mod description;
+mod dev;
 mod error;
 mod handoff;
 mod hermetic;
 mod kept;
+mod lent;
 mod locks;
 mod mounts;
 mod own;
 mod probe;
+mod read_only;
 mod realise;
 mod recipe;
 pub mod room;
@@ -122,9 +125,8 @@ use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
 use self::locks::{in_use, lock_file};
-use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
+use self::mounts::{mount_the_system, place, place_making};
 use self::probe::Machine;
-use self::said::recipe_said;
 use self::security_modules::confine_the_programs;
 use self::steps::{
     InStep as _, attributes_kept, denied, located, refusing_namespaces, timestamped, unheld,
@@ -135,7 +137,8 @@ pub use description::Description;
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
-pub use realise::{Access, Laid, Realisation, Realised, Release, clash};
+pub(crate) use realise::crates_tree;
+pub use realise::{Access, Crate, Laid, Realisation, Realised, Release, clash};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -233,11 +236,6 @@ const ANSWER: &str = "answer";
 /// the upper layer, because a mount is not a change to the tree it is
 /// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
-
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
-/// one by one, and nothing that reaches its disks, its terminals or its
-/// shared memory.
-const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// Where a build instrumented for coverage writes its record of what ran.
 ///
@@ -909,6 +907,7 @@ impl Sandbox {
             &[command.to_vec()],
             (environment, room),
             Times::Laid,
+            &[],
         );
         let said = ran.and_then(|()| {
             std::fs::read(&answer).map_err(|source| Error::Io {
@@ -1133,17 +1132,40 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
     ) -> Result<(), Error> {
+        self.run_reading(image, commands, (environment, bound), &[])
+    }
+
+    /// [`Self::run`], the programs seeing the places `read_only` names
+    /// read-only, each by its absolute path -- what they read and must never
+    /// change, the crates a cargo build compiles, which cargo holds to
+    /// nothing once unpacked: bound read-only over themselves before the
+    /// first program starts, so that a write there is refused by the kernel
+    /// (measurement 0399). They only ever narrow what a build may write.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::run`]; and a name that is no place of the tree refused
+    /// before any program runs.
+    pub fn run_reading(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        (environment, bound): (&BTreeMap<String, String>, Room),
+        read_only: &[String],
+    ) -> Result<(), Error> {
         self.ran(
             Shape::Packages,
             image,
             commands,
             (environment, bound),
             Times::Laid,
+            read_only,
         )
     }
 
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
-    /// the programs seeing the tree at `times`.
+    /// the programs seeing the tree at `times` and the places `read_only`
+    /// read-only.
     #[expect(
         clippy::disallowed_methods,
         reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
@@ -1155,6 +1177,7 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
         times: Times,
+        read_only: &[String],
     ) -> Result<(), Error> {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
@@ -1216,6 +1239,7 @@ impl Sandbox {
         std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
         std::fs::write(self.work.join(ROOM), self::room::written(bound)).map_err(at)?;
         let _ = std::fs::remove_file(self.work.join(HELD));
+        read_only::named(&self.work, read_only).map_err(at)?;
         let packages = self.packages();
         std::fs::create_dir_all(&packages).map_err(at)?;
         // The person building's alone, as the sandbox's own directory is: what
@@ -2066,6 +2090,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             ),
         })?;
     }
+    read_only::unbound(&merged, &mounted.read_only)?;
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
     atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
@@ -2791,156 +2816,6 @@ impl Heard {
         }
         format!("; it said: {}", said.join("; "))
     }
-}
-
-impl atomos_modulekit::sandbox::Sandbox for Sandbox {
-    /// What other builds left beside this sandbox that it could not take
-    /// away (decision 0042): a killed package build's files under
-    /// subordinate ids, which only a warden given those ids takes away,
-    /// where none can be given them -- under `no_new_privs` above all. Left
-    /// where they are rather than refusing this sandbox, which builds a
-    /// recipe all the same (roadmap M24.6): never silently, the path
-    /// and how to take it away said.
-    fn left_behind(&self) -> Vec<atomos_config::warnings::Warning> {
-        self.left
-            .iter()
-            .map(|said| {
-                atomos_config::warnings::Warning::new(
-                    &atomos_config::warnings::SANDBOX_LEFTOVER,
-                    said.clone(),
-                )
-            })
-            .collect()
-    }
-
-    fn run(
-        &self,
-        image: &mut Rootfs,
-        grant: &atomos_modulekit::sandbox::Grant,
-    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
-        let commands = grant.commands();
-        let environment = grant.variables();
-        let started = std::time::Instant::now();
-        // The environment first, so that the newest line, which the running
-        // step shows, is the command.
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::SANDBOX_ENVIRONMENT,
-            "with the environment {environment:?}, on {} paths",
-            image.len()
-        );
-        for command in commands {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::SANDBOX_COMMAND,
-                "in the sandbox, under {grant}: {}",
-                command.join(" ")
-            );
-        }
-        let room = roomed(grant)?;
-        let times = if grant.at_shipped_times() {
-            Times::Shipped
-        } else {
-            Times::Laid
-        };
-        let ran = self
-            .ran(Shape::Packages, image, commands, (environment, room), times)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::SANDBOX_ENDED,
-            "the sandbox {} in {:.1?}",
-            if ran.is_ok() {
-                "handed back what changed"
-            } else {
-                "refused"
-            },
-            started.elapsed()
-        );
-        ran
-    }
-
-    fn build(
-        &self,
-        recipe: &atomos_modulekit::facility::Recipe<'_>,
-        grant: &atomos_modulekit::sandbox::Grant,
-    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
-        let room = roomed(grant)?;
-        let started = std::time::Instant::now();
-        let built = Self::build(self, recipe, grant.commands(), (grant.variables(), room));
-        for line in recipe_said(grant, grant.commands(), &built, started.elapsed()) {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::RECIPE_SAID,
-                "{line}"
-            );
-        }
-        built.map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
-    }
-
-    /// The package cache every build shares: what stays there from one run
-    /// to the next.
-    fn kept_packages(&self) -> Option<std::path::PathBuf> {
-        Some(self.packages())
-    }
-
-    /// This build's own archives, beside its tree, which go with it.
-    fn archives(&self) -> Option<std::path::PathBuf> {
-        Some(self.work.join(HANDED.0))
-    }
-
-    fn running(&self, with: &mut dyn FnMut(&[u32])) {
-        let running = self.running_now();
-        with(&running.iter().copied().collect::<Vec<_>>());
-    }
-
-    fn left_running(&self) -> Vec<String> {
-        Self::left_running(self)
-    }
-
-    fn ask(
-        &self,
-        image: &mut Rootfs,
-        grant: &atomos_modulekit::sandbox::Grant,
-    ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
-        let command = grant.asked();
-        let environment = grant.variables();
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::SANDBOX_ASKED,
-            "asked in the sandbox, under {grant}: {}",
-            command.join(" ")
-        );
-        Self::ask(self, image, command, (environment, roomed(grant)?))
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
-    }
-
-    /// The requirements `build.sandbox` and `build.subordinate-ids`
-    /// ([`crate::host`]), judged by the sandbox set up once, every step of
-    /// a run's ([`Sandbox::probe`]): refused where a step fails, said with
-    /// the row the step is short of. A build holds the refusal against its
-    /// first step that is not in the cache and installs packages, and
-    /// finishes from the cache where there is none (decision 0055); a recipe
-    /// needs none of the subordinate ids ([`Sandbox::build`]).
-    fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
-        crate::host::sandbox_ready(&self.probe())
-            .map_or(Ok(()), |said| Err(atomos_modulekit::sandbox::Refusal(said)))
-    }
-}
-
-/// The room a grant's programs may write: the room of the step it is lent
-/// for. None is refused before anything runs: a step that runs a program
-/// says how much it may write (Q-308), and a run without its bound is a
-/// tmpfs of half the machine's memory.
-fn roomed(
-    grant: &atomos_modulekit::sandbox::Grant,
-) -> Result<Room, atomos_modulekit::sandbox::Refusal> {
-    grant.room().ok_or_else(|| {
-        atomos_modulekit::sandbox::Refusal(format!(
-            "{grant} came without a room: a step that runs a program says how much its programs \
-             may write (`Step::bounded`, Q-308), and this one said nothing, so nothing ran"
-        ))
-    })
 }
 
 /// The sandbox unavailable: `what` could not be done, and `error` is why,
