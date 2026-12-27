@@ -246,6 +246,17 @@ pub enum Step {
         /// The directory.
         into: String,
     },
+    /// A subproject's release a meson build takes, laid as it was fetched
+    /// -- not unpacked -- in a directory of the source tree: meson's
+    /// `subprojects/packagecache`, where `--wrap-mode=nodownload` finds it
+    /// by its wrap's `source_filename` and checks it against its
+    /// `source_hash` ([`super::system::Wrap`]).
+    Lay {
+        /// The release's file, by its name.
+        file: String,
+        /// The directory.
+        into: String,
+    },
     /// A program run in a directory, as [`Step::Run`] runs one, each
     /// program it builds and starts run instead in a guest of the facility's
     /// -- a QEMU machine, as root, at niceness 0, the source and the build
@@ -418,6 +429,7 @@ impl fmt::Display for Step {
                 Ok(())
             }
             Self::Unpack { file, into } => write!(formatter, "unpack {file} into {into}"),
+            Self::Lay { file, into } => write!(formatter, "lay {file} into {into}"),
             Self::Install { from, to, mode } => write!(formatter, "install {from} as {to} {mode}"),
             Self::Link { path, target } => write!(formatter, "link {path} -> {target}"),
             Self::SeparateDebug => write!(
@@ -665,7 +677,12 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .collect();
     steps.extend(match &recipe.build {
         Build::Autotools(autotools) => configured(&given, autotools),
-        Build::Meson(_) => meson(&given),
+        Build::Meson(meson_build) => {
+            if recipe.build.compiles_rust() {
+                environment.extend(rustc_environment(line));
+            }
+            meson(&given, meson_build)
+        }
         Build::Cmake(_) => {
             environment.push(("DESTDIR".to_owned(), DESTINATION.to_owned()));
             cmake(&given)
@@ -1097,14 +1114,64 @@ fn made_by(
     }
 }
 
+/// Where meson takes a subproject's release offline: its
+/// `subprojects/packagecache`, below the source.
+pub const PACKAGECACHE: &str = "/source/subprojects/packagecache";
+
+/// The settings of the profile's Rust half that rustc takes of each crate
+/// it compiles, as cargo's profile spells them: what meson's own rustc is
+/// given (`RUSTFLAGS`). Cargo's `lto` and `strip` are settings of the link
+/// cargo makes of a whole program; rustc refuses `-C lto` for a crate it
+/// does not link whole (a procedural macro's, a library's), and the plan
+/// separates every build's debug information itself. Cargo's `panic` is
+/// the strategy of the program it links: meson gives `RUSTFLAGS` to every
+/// crate alike, the release's test harnesses too (`rust.test`), which rustc
+/// refuses to build with `-C panic=abort` ("building tests with panic=abort
+/// is not supported"; Mesa 26.3.3's `compiler_test`, measured); a crate
+/// meson links into a C library is called through `extern "C"`, whose
+/// unwinding Rust turns into an abort at the boundary.
+const RUSTC_TAKES: [&str; 3] = ["opt-level", "codegen-units", "overflow-checks"];
+
+/// The Rust compiler meson runs, and what it gives each crate: the line's
+/// level, then the profile's Rust half as rustc's codegen options
+/// ([`RUSTC_TAKES`]). A meson recipe changes the profile's C half alone
+/// (its language is C), so its Rust half is the line's as it is. Meson puts
+/// its own `-C overflow-checks=no` (under `b_ndebug`) before `RUSTFLAGS` on
+/// rustc's command line, and rustc takes the last: the profile's holds
+/// (Mesa 26.3.3's compile lines, measured).
+fn rustc_environment(line: &Line) -> Vec<(String, String)> {
+    let mut flags = format!("-C target-cpu={}", line.baseline.word());
+    for setting in line.profile.rust {
+        if let Some((key, value)) = setting.split_once('=')
+            && RUSTC_TAKES.contains(&key)
+        {
+            // Writing into a String does not fail.
+            let _ = write!(flags, " -C {key}={value}");
+        }
+    }
+    vec![
+        ("RUSTC".to_owned(), "rustc".to_owned()),
+        ("RUSTFLAGS".to_owned(), flags),
+    ]
+}
+
 /// Meson's setup into the build directory -- its release configuration
 /// (`buildtype=release`: no debug information of its own, `optimization`
 /// 3, and the release behaviour a project switches on it, such as
 /// `b_ndebug=if-release`), every `auto` feature disabled, so that only a
-/// switch enables one -- its record held, its compile, and its install.
-fn meson(given: &Given<'_>) -> Vec<Step> {
+/// switch enables one -- after each subproject's release its wraps name is
+/// laid in its packagecache; its record held, its compile, and its install.
+fn meson(given: &Given<'_>, build: &super::system::Meson) -> Vec<Step> {
     let layout = &given.line.layout;
-    let mut steps = vec![given.configured(&[
+    let mut steps: Vec<Step> = build
+        .wraps()
+        .iter()
+        .map(|wrap| Step::Lay {
+            file: wrap.file.to_string(),
+            into: PACKAGECACHE.to_owned(),
+        })
+        .collect();
+    steps.push(given.configured(&[
         "meson".to_owned(),
         "setup".to_owned(),
         BUILD.to_owned(),
@@ -1115,7 +1182,7 @@ fn meson(given: &Given<'_>) -> Vec<Step> {
         MESON_RELEASE.to_owned(),
         "--wrap-mode=nodownload".to_owned(),
         "-Dauto_features=disabled".to_owned(),
-    ])];
+    ]));
     steps.extend(given.hold());
     steps.push(run(SOURCE, &["meson", "compile", "-C", BUILD]));
     steps.push(run(

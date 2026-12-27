@@ -1,0 +1,81 @@
+# SPIRV-Tools of the Vulkan SDK release 1.4.370.0 (its own version
+# v2026.5, CHANGES:3): the SPIR-V assembler, validator and optimizer as
+# libraries. Consumer: Mesa's OpenCL C compiler (mesa-clc), which links the
+# static libSPIRV-Tools (SPIRV-Tools 2024.1 or newer, mesa
+# meson.build:2105-2114@mesa-26.3.3) into a build tool. Nothing of it is
+# shipped.
+# The SPIR-V grammar is read from the spirv-headers recipe's place: the
+# release looks for it where its own variable names it, or in
+# external/spirv-headers, which its tarball does not hold
+# (external/CMakeLists.txt:75-94).
+# Its programs (spirv-as, spirv-opt, ...) are left out: no recipe runs
+# them, and their switch leaves the tests out with them
+# (CMakeLists.txt:315-318). The tests need GoogleTest in external/googletest
+# (external/CMakeLists.txt:95-120), which the release does not carry.
+# Unsigned: the project publishes the tag alone, on commit
+# 340b4c41f92610d914abbf3754ba2354856a580f, whose signature is GitHub's
+# web-flow key (a merge made on GitHub), not the project's; no tarball.
+name: spirv-tools
+version: 1.4.370.0
+tag: vulkan-sdk-1.4.370.0
+released: 2026-11-24T15:16:05Z
+licence:
+  expression: Apache-2.0
+  verified_in: ["LICENSE:1-202"]
+source:
+  url: https://github.com/KhronosGroup/SPIRV-Tools/archive/refs/tags/vulkan-sdk-1.4.370.0.tar.gz
+  sha256: 0be17a836252c1337b9a9a77a77d3d9fcc7bf6f6c9b13b8c5106639b96a838a7
+  size: 3619929
+  unsigned:
+    reason: "SPIRV-Tools publishes no signature and no tarball: vulkan-sdk-1.4.370.0 is a lightweight tag on commit 340b4c41f92610d914abbf3754ba2354856a580f, which GitHub signed with its web-flow key for a merge made on its site (GitHub API: verified, reason valid) -- GitHub's key, not the project's. The source is GitHub's archive of the tag."
+    announced: https://github.com/KhronosGroup/SPIRV-Tools/tree/vulkan-sdk-1.4.370.0
+watch:
+  github: KhronosGroup/SPIRV-Tools
+  fixes_in: series
+build:
+  cmake:
+    switches:
+      - variable: SPIRV-Headers_SOURCE_DIR
+        value: /inputs/spirv-headers/usr
+        verified_in: ["external/CMakeLists.txt:75-94"]
+        reason: {row: M24.17}
+      - enable: SPIRV_SKIP_EXECUTABLES
+        verified_in: ["CMakeLists.txt:315-318"]
+        reason: {row: M24.17}
+inputs:
+  - link: spirv-headers
+    verified_in: ["external/CMakeLists.txt:75-94"]
+profile:
+  # Tuning row (M24.55): CMake's Release, the plan's; basebuildplan section
+  # 5.2 names no measurement for it.
+  kept: "its project's release: CMake's Release; no measurement has been made for this recipe"
+check:
+  none: "the release's tests are built with GoogleTest from external/googletest (external/CMakeLists.txt:95-120), which its tarball does not carry, and only with its programs, which no recipe runs (CMakeLists.txt:315-318)"
+outputs:
+  runtime: []
+  development:
+    - directory: /usr/include/spirv-tools
+    - directory: /usr/lib/cmake/SPIRV-Tools
+    - directory: /usr/lib/cmake/SPIRV-Tools-diff
+    - directory: /usr/lib/cmake/SPIRV-Tools-link
+    - directory: /usr/lib/cmake/SPIRV-Tools-lint
+    - directory: /usr/lib/cmake/SPIRV-Tools-opt
+    - directory: /usr/lib/cmake/SPIRV-Tools-reduce
+    - file: /usr/lib/libSPIRV-Tools-diff.a
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools-link.a
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools-lint.a
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools-opt.a
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools-reduce.a
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools-shared.so
+      mode: "0644"
+    - file: /usr/lib/libSPIRV-Tools.a
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/SPIRV-Tools-shared.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/SPIRV-Tools.pc
+      mode: "0644"

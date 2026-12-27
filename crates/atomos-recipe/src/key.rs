@@ -375,6 +375,11 @@ pub(crate) fn source(recipe: &Recipe) -> Part {
     for beside in recipe.build.beside() {
         beside.source.pin.keyed(&mut framed);
     }
+    for wrap in recipe.build.wraps() {
+        framed
+            .field(wrap.file.as_str().as_bytes())
+            .field(wrap.sha256.bytes());
+    }
     Part {
         name: "source".to_owned(),
         digest: framed.finish(),
@@ -394,13 +399,13 @@ pub(crate) fn line_part(line: &Line) -> Part {
 }
 
 /// Each compiler a recipe's build is given: its C and C++ compiler, and
-/// Rust where cargo builds it.
+/// Rust where it compiles Rust -- cargo's build, or meson's that adds it.
 fn compilers(recipe: &Recipe, given: &Compilers) -> Vec<(&'static str, Digest)> {
     let mut laid = vec![match recipe.compiler {
         Compiler::Clang => ("clang", given.clang),
         Compiler::Gcc(_) => ("gcc", given.gcc),
     }];
-    if matches!(recipe.build, Build::Cargo(_)) {
+    if recipe.build.compiles_rust() {
         laid.push(("rust", given.rust));
     }
     laid

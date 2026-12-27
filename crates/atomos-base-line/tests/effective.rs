@@ -672,6 +672,76 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_eq!(host, Vec::<&str>::new());
 }
 
+/// Requirement: Mesa's build took every switch its recipe asks -- the
+/// drivers of the hardware atomos supports for Wayland alone
+/// (D-20261223-0556, Q-301), no LLVM and no software rasteriser
+/// (D-20261226-1715-2), the internal shaders by the mesa-clc recipe's tools
+/// -- and no option of the build is the build host's: an option left `auto`
+/// is a meson feature, which `-Dauto_features=disabled` disables, or one of
+/// three that Mesa decides from its other options alone; every run-check of
+/// its configuration ran its program (brief mesarecipe). Technique:
+/// integration over the records a `meson setup` with the plan's switches
+/// and variables wrote, Mesa 26.3.3 on a build VM (atomos-build16,
+/// 2026-12-27, the official Clang 23.1.8, meson 1.7.0, a Debian 13 build
+/// root with the inputs installed into it, Debian's zlib, zstd and expat
+/// standing in for the line's recipes); error guessing -- the
+/// record of a build that took LLVM. Oracle: the upstream records
+/// themselves; `meson.build:599` (`egl-native-platform`, read only for a
+/// platform meson cannot detect), `:1032-1033` (`precomp-compiler`, `auto`
+/// is not `enabled`) and `src/compiler/clc/meson.build:13-14`
+/// (`mesa-clc-bundle-headers`, read only where Mesa builds its own clc).
+#[test]
+fn mesa_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
+    let build = line_build("mesa");
+    let text = record("mesa/intro-buildoptions.json");
+    let effective = line_held(&build, &text).expect("taken as asked");
+    for (option, value) in [
+        ("auto_features", "disabled"),
+        ("platforms", "wayland"),
+        ("gallium-drivers", "iris,radeonsi,zink,virgl"),
+        ("vulkan-drivers", "intel,amd,nouveau"),
+        ("llvm", "disabled"),
+        ("mesa-clc", "system"),
+        ("video-codecs", "av1dec,av1enc,vp9dec,jpegdec"),
+        ("intel-elk", "true"),
+        ("xmlconfig", "auto"),
+    ] {
+        assert_eq!(
+            effective.entries.get(option).map(String::as_str),
+            Some(value),
+            "{option}"
+        );
+    }
+    let options: Vec<serde_json::Value> = serde_json::from_str(&text).expect("the record");
+    let feature = serde_json::json!(["enabled", "disabled", "auto"]);
+    let left: Vec<&str> = options
+        .iter()
+        .filter(|option| option["value"] == "auto")
+        .filter(|option| option["choices"] != feature)
+        .filter_map(|option| option["name"].as_str())
+        .collect();
+    assert_eq!(
+        left,
+        [
+            "egl-native-platform",
+            "mesa-clc-bundle-headers",
+            "precomp-compiler"
+        ]
+    );
+    // A build that took LLVM is refused.
+    let with_llvm = text.replacen(
+        "\"name\": \"llvm\",\n    \"value\": \"disabled\"",
+        "\"name\": \"llvm\",\n    \"value\": \"enabled\"",
+        1,
+    );
+    assert_ne!(with_llvm, text, "the record names llvm as meson writes it");
+    assert_eq!(
+        differences(line_held(&build, &with_llvm)),
+        ["-Dllvm=disabled: requested disabled, effective enabled"]
+    );
+    ran(Log::Meson, &record("mesa/meson-log.txt")).expect("every run-check ran");
+}
+
 /// Requirement: under `-Dauto_features=disabled`, which every meson plan
 /// sets and holds, no `auto` feature is decided by the build host: a
 /// feature no switch names stays `auto` in the record, and the build
@@ -734,7 +804,9 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
 }
 
 /// Requirement: a `CMake` build's cache holds every switch with its value,
-/// a variable the project never declared is no option of it, and an option
+/// a variable the project never declared is no option of it -- what a
+/// `variable` switch, a plain variable the project reads, is held to and
+/// no other kind -- and an option
 /// the project hid because its dependency is unmet is not taken (brief
 /// recipeeffective, item 2). Technique: integration over a fixture project
 /// configured on a build VM with `--warn-uninitialized`
@@ -785,8 +857,15 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
     ));
     assert_eq!(
         differences(line_held(&undeclared, &record("CMakeCache.txt"))),
-        ["-DEFFECTIVE_UNDECLARED=ON: requested ON, effective absent from CMake's CMakeCache.txt"]
+        [
+            "-DEFFECTIVE_UNDECLARED=ON: requested ON, effective ON, given on the command line and \
+             never declared"
+        ]
     );
+    let variable = build(&format!(
+        "cmake:\n  switches:\n    - variable: EFFECTIVE_UNDECLARED\n      value: ON\n{reason}"
+    ));
+    line_held(&variable, &record("CMakeCache.txt")).expect("a plain variable, as given");
     let dependent = build(&format!(
         "cmake:\n  switches:\n    - enable: EFFECTIVE_DEPENDENT\n{reason}"
     ));

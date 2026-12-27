@@ -670,7 +670,7 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
         ),
         (
             format!("autotools:\n  switches:\n    - variable: 1a\n      value: b\n{reason}"),
-            "1a: a variable's name is a letter or _",
+            "1a: a configure variable's name is a letter or _",
         ),
         (
             format!(
@@ -1308,6 +1308,11 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
         (KERNEL, "enable: A/B", 7),
+        (
+            variables.as_str(),
+            "variable: --file\n      value: x.mk",
+            13,
+        ),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1343,27 +1348,27 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "enable: A-B",
             "a kernel switch's symbol is letters, digits and _",
         ),
+        // A variable's name, of a Makefile, of configure's cache or of a
+        // CMake project, by its tool's grammar: make's and the shell's
+        // take no -, CMake's does.
+        (
+            variables.as_str(),
+            "variable: A-B\n      value: x",
+            "a makefile switch's variable is a letter or _",
+        ),
+        (
+            "autotools:\n",
+            "variable: 1a\n      value: x",
+            "a configure variable's name is a letter or _",
+        ),
+        (
+            "cmake:\n",
+            "variable: A+B\n      value: x",
+            "a cmake variable's name is a letter, digit or _",
+        ),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(at(&refused, says), 1, "{written}");
-    }
-    // A variable's name, of a Makefile or of configure's cache, at the
-    // switch's own line.
-    for (kind, written, line) in [
-        (
-            variables.as_str(),
-            "variable: --file\n      value: x.mk",
-            13,
-        ),
-        (variables.as_str(), "variable: A-B\n      value: x", 13),
-        ("autotools:\n", "variable: 1a\n      value: x", 3),
-    ] {
-        let refused = switch(kind, written).expect_err(written);
-        assert_eq!(
-            at(&refused, "a variable's name is a letter or _"),
-            line,
-            "{written}"
-        );
     }
     // What each takes passes.
     for (kind, written) in [
@@ -1376,6 +1381,10 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         // build system's (the owner's refusals, tested apart).
         ("meson:\n", "enable: man"),
         ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
+        (
+            "cmake:\n",
+            "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
+        ),
         (MAKE, "enable: ssl3-method"),
         (CARGO, "enable: c-allocator"),
         (KERNEL, "enable: DEBUG_INFO_BTF"),
@@ -1600,5 +1609,56 @@ fn a_kernel_value_is_written_as_kconfig_reads_its_type() {
             "{value}: {}",
             atomos_error::said(&refused)
         );
+    }
+}
+
+/// Requirement: a meson build names each subproject's release its wraps
+/// pin once, by a file's name meson joins to its packagecache, and says
+/// whether its release compiles Rust (brief mesarecipe: "NVK's meson wraps
+/// are pinned by digest"). Technique: partition -- a wrap as Mesa's
+/// `syn-2-rs.wrap` names it, the same file twice, a file with a `/`, and a
+/// build with and without `rust`. Oracle: meson's `[wrap-file]`, whose
+/// `source_filename` is a file of `subprojects/packagecache`.
+#[test]
+fn a_meson_build_names_each_wrap_once_by_its_file() {
+    let wrap = |file: &str| {
+        format!(
+            "    - file: {file}\n      url: https://static.crates.io/crates/syn/2.0.87/download\n      \
+             sha256: 25aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d\n      \
+             verified_in: [subprojects/syn-2-rs.wrap:3-5]\n"
+        )
+    };
+    let built = build(&format!(
+        "meson:\n  rust:\n    verified_in: [meson.build:954-990]\n  wraps:\n{}",
+        wrap("syn-2.0.87.tar.gz")
+    ))
+    .expect("a meson build with its wrap");
+    assert!(built.compiles_rust());
+    assert_eq!(
+        built
+            .wraps()
+            .iter()
+            .map(|wrap| wrap.file.as_str())
+            .collect::<Vec<_>>(),
+        ["syn-2.0.87.tar.gz"]
+    );
+    let plain = build("meson: {}\n").expect("a meson build");
+    assert!(!plain.compiles_rust() && plain.wraps().is_empty());
+    for (text, says) in [
+        (
+            format!(
+                "meson:\n  wraps:\n{}{}",
+                wrap("syn-2.0.87.tar.gz"),
+                wrap("syn-2.0.87.tar.gz")
+            ),
+            "syn-2.0.87.tar.gz: a meson build lays each wrap's file once",
+        ),
+        (
+            format!("meson:\n  wraps:\n{}", wrap("crates/syn.tar.gz")),
+            "a wrap's file is a letter or digit",
+        ),
+    ] {
+        let refused = atomos_error::said(&build(&text).expect_err(&text));
+        assert!(refused.contains(says), "{text}: {refused}");
     }
 }

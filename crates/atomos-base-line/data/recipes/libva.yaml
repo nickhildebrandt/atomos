@@ -1,0 +1,85 @@
+# libva 2.24.1, the Video Acceleration API (VA-API 1.24): libva and its DRM
+# back end, libva-drm, which load a hardware video driver from
+# /usr/lib/dri. Consumers: Mesa's VA frontend (gallium-va, mesa
+# meson.build:868-889@mesa-26.3.3: at least 1.8), which builds
+# radeonsi_drv_video.so and the others; the players (FFmpeg, GStreamer,
+# Chromium: 02-mediarecipes) and `vainfo --display drm` (drivers.md). Only
+# the DRM back end is built: X11 and GLX go with X11 (Q-301), Wayland's back end
+# -- a display handle no consumer passes, each opening the render node -- and
+# Windows' by their switches, which are combos the line's auto_features
+# does not reach (meson_options.txt:3-6). The release has no test suite
+# its build runs (meson.build defines no test).
+# Unsigned, as atomos reads it: the release is signed (libva-2.24.1.tar.bz2.asc,
+# 2026-07-08T08:15:58Z) by Intel Media Stack Release's key
+# 421E5C3C1148E3DB9372378E8B99990502A81421, whose self-signature expired on
+# 2026-02-06 (gpg: EXPKEYSIG, KEYEXPIRED 1770366191) -- before the release
+# was signed -- and no keyserver holds a renewal (keys.openpgp.org and
+# keyserver.ubuntu.com, 2026-12-26). atomos's verifier refuses an expired
+# key, so the pin is atomos's own checksum of the file whose signature gpg
+# found good but expired.
+name: libva
+version: 2.24.1
+tag: "2.24.1"
+released: 2026-07-08T08:15:58Z
+licence:
+  expression: MIT
+  verified_in: ["COPYING:1-19"]
+source:
+  url: https://github.com/intel/libva/releases/download/2.24.1/libva-2.24.1.tar.bz2
+  sha256: eec6050b52876f229bd35e9df17cd31a06785e18e6f7990c445b584628483d67
+  size: 557422
+  unsigned:
+    reason: "libva 2.24.1's signature (libva-2.24.1.tar.bz2.asc, made 2026-07-08T08:15:58Z) is by Intel Media Stack Release's key 421E5C3C1148E3DB9372378E8B99990502A81421, whose self-signature expired on 2026-02-06, before the release was signed, and no keyserver holds a renewal (2026-12-26): atomos's verifier refuses an expired key, so the pin is atomos's own checksum of the tarball, whose signature gpg found good by the expired key."
+    announced: https://github.com/intel/libva/releases/tag/2.24.1
+watch:
+  github: intel/libva
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - set: with_x11
+        value: "no"
+        verified_in: ["meson_options.txt:3", "meson.build:91-102"]
+        reason: {decision: Q-301}
+      - set: with_glx
+        value: "no"
+        verified_in: ["meson_options.txt:4", "meson.build:104-113"]
+        reason: {decision: Q-301}
+      - set: with_wayland
+        value: "no"
+        verified_in: ["meson_options.txt:5", "meson.build:114-124"]
+        reason: {row: M24.17}
+      - set: with_win32
+        value: "no"
+        verified_in: ["meson_options.txt:6", "meson.build:126-130"]
+        reason: {row: M24.17}
+inputs:
+  - link: libdrm
+    verified_in: ["meson.build:87-88"]
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; basebuildplan section 5.2 names no measurement for
+  # it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+check:
+  none: "the release has no test suite its build runs: meson.build at 2.24.1 defines no test, and libva's tests live in the separate libva-utils project"
+outputs:
+  runtime:
+    - file: /usr/lib/libva.so.2.2400.0
+      mode: "0644"
+    - link: /usr/lib/libva.so.2
+      target: libva.so.2.2400.0
+    - file: /usr/lib/libva-drm.so.2.2400.0
+      mode: "0644"
+    - link: /usr/lib/libva-drm.so.2
+      target: libva-drm.so.2.2400.0
+  development:
+    - directory: /usr/include/va
+    - link: /usr/lib/libva.so
+      target: libva.so.2
+    - link: /usr/lib/libva-drm.so
+      target: libva-drm.so.2
+    - file: /usr/lib/pkgconfig/libva.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libva-drm.pc
+      mode: "0644"

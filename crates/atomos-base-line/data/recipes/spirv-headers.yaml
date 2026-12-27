@@ -1,0 +1,45 @@
+# SPIRV-Headers of the Vulkan SDK release 1.4.370.0: the SPIR-V grammar
+# as headers and JSON, data a build reads, no code. Consumers: SPIRV-Tools
+# and SPIRV-LLVM-Translator, which are built against it to make Mesa's
+# OpenCL C compiler (mesa-clc). Nothing of it is shipped.
+# The tag is the newest of the SDK releases, the ones SPIRV-Tools tags in
+# step with it (vulkan-sdk-1.4.370.0 on both), and newer than the commit
+# SPIRV-LLVM-Translator 23.1.4 names (spirv-headers-tag.conf@v23.1.4,
+# 5c6004e7), whose grammar it extends.
+# The release's own tests are on (a top-level project's default,
+# CMakeLists.txt:23): three programs that compile the headers as C, C++ and
+# C++11 and run (tests/CMakeLists.txt:9-24).
+# Unsigned: the project publishes the tag alone, on commit
+# fb1379425b16e58dcbdda7be0f8604a7f5cdce78, whose signature is GitHub's
+# web-flow key (a merge made on GitHub), not the project's; no tarball.
+name: spirv-headers
+version: 1.4.370.0
+tag: vulkan-sdk-1.4.370.0
+released: 2026-11-20T21:14:37Z
+licence:
+  expression: MIT
+  verified_in: ["LICENSE:1-29", "tests/CMakeLists.txt:2"]
+source:
+  url: https://github.com/KhronosGroup/SPIRV-Headers/archive/refs/tags/vulkan-sdk-1.4.370.0.tar.gz
+  sha256: 81774784df75dbb93a5eb0561e66e90f656bf412f5ddd232cce7360e13fe0263
+  size: 599301
+  unsigned:
+    reason: "SPIRV-Headers publishes no signature and no tarball: vulkan-sdk-1.4.370.0 is a lightweight tag on commit fb1379425b16e58dcbdda7be0f8604a7f5cdce78, which GitHub signed with its web-flow key for a merge made on its site (GitHub API: verified, reason valid) -- GitHub's key, not the project's. The source is GitHub's archive of the tag."
+    announced: https://github.com/KhronosGroup/SPIRV-Headers/tree/vulkan-sdk-1.4.370.0
+watch:
+  github: KhronosGroup/SPIRV-Headers
+  fixes_in: series
+build:
+  cmake: {}
+profile:
+  # Tuning row (M24.55): headers and grammar files alone, installed.
+  kept: "nothing of it is compiled: SPIR-V's headers and grammars, installed"
+check:
+  command: [ctest, --output-on-failure]
+outputs:
+  runtime: []
+  development:
+    - directory: /usr/include/spirv
+    - directory: /usr/share/cmake/SPIRV-Headers
+    - file: /usr/share/pkgconfig/SPIRV-Headers.pc
+      mode: "0644"

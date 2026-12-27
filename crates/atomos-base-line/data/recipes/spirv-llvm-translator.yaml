@@ -1,0 +1,73 @@
+# SPIRV-LLVM-Translator 23.1.4: LLVM's IR to SPIR-V and back, as the static
+# library LLVMSPIRVLib. Consumer: Mesa's OpenCL C compiler (mesa-clc),
+# which requires the translator of the LLVM it is built with, major and
+# minor (mesa meson.build:2085-2103@mesa-26.3.3) -- the line's own LLVM
+# 23.1.8 (D-20261224-0014), whose static libraries it is built against.
+# Nothing of it is shipped.
+# The LLVM it builds against is the toolchain's, laid at /opt/llvm in every
+# build (toolchain.rs, LLVM): its CMake package is named by LLVM_DIR,
+# because the plan's CMake looks in its inputs' places alone. The SPIR-V
+# grammar is read from the spirv-headers recipe's place; without it the
+# release would fetch SPIRV-Headers itself (CMakeLists.txt:27-45).
+# LLVM's CMake package asks the build environment for the libraries its
+# static LLVMSupport links, zlib and zstd (ZLIB::ZLIB,
+# zstd::libzstd_static) and libxml2 (find_package of ZLIB, zstd and
+# LibXml2, lib/cmake/llvm/LLVMConfig.cmake:304-317 of the official
+# archive); the static library made here carries none of them, and
+# mesa-clc, which links it, takes them as that recipe says. They are the
+# toolchain's LLVM's libraries, not this recipe's inputs, and wait with
+# the build environment's tools (M24.4).
+# The release's tests are LLVM lit tests (test/), which need lit and
+# FileCheck from an LLVM build tree, not in LLVM's release archive; they
+# are off by default outside LLVM's tree (CMakeLists.txt:11-13).
+# Unsigned: the project publishes the tag and a GitHub release without
+# files; the tag is lightweight, on commit
+# 0a86eddc08bf94fd7336ec4cb486aa29d27ca54b, whose signature is GitHub's
+# web-flow key, not the project's.
+name: spirv-llvm-translator
+version: 23.1.4
+tag: v23.1.4
+released: 2026-11-26T13:39:39Z
+licence:
+  expression: NCSA
+  verified_in: ["LICENSE.TXT:1-70"]
+source:
+  url: https://github.com/KhronosGroup/SPIRV-LLVM-Translator/archive/refs/tags/v23.1.4.tar.gz
+  sha256: 8fdf6e9f1991b883af31e7592bb535f7191a1f24438ad8b833099a0989725e86
+  size: 1946409
+  unsigned:
+    reason: "SPIRV-LLVM-Translator publishes no signature: its release v23.1.4 carries no files, and the tag is lightweight, on commit 0a86eddc08bf94fd7336ec4cb486aa29d27ca54b, which GitHub signed with its web-flow key for a merge made on its site (GitHub API: verified, reason valid) -- GitHub's key, not the project's. The source is GitHub's archive of the tag."
+    announced: https://github.com/KhronosGroup/SPIRV-LLVM-Translator/releases/tag/v23.1.4
+watch:
+  github: KhronosGroup/SPIRV-LLVM-Translator
+  fixes_in: point
+build:
+  cmake:
+    switches:
+      - variable: LLVM_DIR
+        value: /opt/llvm/lib/cmake/llvm
+        verified_in: ["CMakeLists.txt:82-93"]
+        reason: {decision: D-20261224-0014}
+      - variable: LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR
+        value: /inputs/spirv-headers/usr
+        verified_in: ["CMakeLists.txt:27-60"]
+        reason: {row: M24.17}
+inputs:
+  - link: spirv-headers
+    verified_in: ["CMakeLists.txt:27-60"]
+profile:
+  # Tuning row (M24.55): CMake's Release, the plan's; basebuildplan section
+  # 5.2 names no measurement for it.
+  kept: "its project's release: CMake's Release; no measurement has been made for this recipe"
+check:
+  none: "the release's tests are LLVM lit tests (test/), built only with LLVM_SPIRV_INCLUDE_TESTS (CMakeLists.txt:11-13, 157-159), which need lit and FileCheck from an LLVM build tree; LLVM's release archive carries neither"
+outputs:
+  runtime: []
+  development:
+    - file: /usr/bin/llvm-spirv
+      mode: "0755"
+    - directory: /usr/include/LLVMSPIRVLib
+    - file: /usr/lib/libLLVMSPIRVLib.a
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/LLVMSPIRVLib.pc
+      mode: "0644"

@@ -60,7 +60,15 @@ Recommended: (b) for Chromium, which keeps 0118 and D-20261223-0550 within
 0318; (c) for Mesa's hardware decoding, since a second graphics stack
 costs more than software decoding of two formats on a consenting machine.
 No recipe builds either variant until this is answered (03-chromiumbuild,
-05-mesarecipe).
+05-mesarecipe). **Amended 2026-12-27** (the coordinator, on mesarecipe's
+review): Mesa's recipe builds four codecs, named one by one --
+`video-codecs=av1dec,av1enc,vp9dec,jpegdec` -- not Mesa's default
+`all_free`, which adds MPEG-1/2 decoding (`meson.build:456-466@mesa-26.3.3`).
+AV1 and VP9 play without the consent by (c) and D-20261222-2338, knowingly
+with Sisvel's claims of pools for them; JPEG has no pool. Every codec of a
+pool waits for the owner's answer here -- H.264, H.265 and VC-1 -- and
+MPEG-2 with them: whether a codec whose pool's patents have expired still
+counts as one is this question's.
 
 ## Q-707 -- How may the compositor read libinput's log, to say that the kernel dropped a device's events?
 

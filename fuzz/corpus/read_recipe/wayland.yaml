@@ -1,0 +1,135 @@
+# Wayland 1.26.0: the protocol's C libraries -- libwayland-client, the
+# cursor and EGL window libraries of a client, libwayland-server -- and
+# wayland-scanner, which turns a protocol's XML into C. Consumers: Mesa's
+# EGL and Vulkan window systems (mesa meson.build:2271-2275@mesa-26.3.3:
+# client, server and wayland-egl-backend at least 1.18) and GTK 4
+# (gnomestack). The atomos compositor serves Wayland through its own Rust
+# code (atomos-wayland) and links none of them.
+# What is built: the libraries and the scanner, their defaults
+# (meson_options.txt:1-8). Left out: the documentation (doxygen, xmlto and
+# graphviz; D-20261223-0309 puts documentation on the web) and the scanner's
+# validation of a protocol against the DTD (libxml2, which the line has no
+# recipe of; a protocol the scanner reads is upstream's own, read by its
+# own parser either way). The tests stay on: the check runs them (the
+# evidence build: 26 of 26).
+# libwayland-server has no consumer among atomos's recipes -- Mesa asks for
+# its headers only, its EGL_WL_bind_wayland_display being off
+# (legacy-wayland, mesa meson.options:812-820) -- and the release builds it
+# with the client by one switch (`libraries`, meson_options.txt:1-4): it is
+# declared development, never shipped. So is the scanner, a build tool.
+name: wayland
+version: 1.26.0
+tag: 1.26.0
+released: 2026-07-16T15:25:25Z
+licence:
+  expression: MIT
+  verified_in: ["COPYING:1-29", "meson.build:1-6"]
+source:
+  url: https://gitlab.freedesktop.org/-/project/121/uploads/5f5d2e19a230e8b8250d9a7c2f280846/wayland-1.26.0.tar.xz
+  sha256: 64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3
+  size: 612384
+  signature:
+    url: https://gitlab.freedesktop.org/-/project/121/uploads/8470f1b7d7225fe33ccda52e955d4e64/wayland-1.26.0.tar.xz.sig
+    over: file
+    key:
+      file: emersion.asc
+      sha256: 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
+watch:
+  gitlab: https://gitlab.freedesktop.org/wayland/wayland
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - set: documentation
+        value: "false"
+        verified_in: ["meson_options.txt:14-16", "meson.build:128-130"]
+        reason: {decision: D-20261223-0309}
+      - set: dtd_validation
+        value: "false"
+        verified_in: ["meson_options.txt:22-24", "src/meson.build:32-40"]
+        reason: {row: M24.17}
+inputs:
+  - link: libffi
+    verified_in: ["meson.build:76-86"]
+  - link: expat
+    verified_in: ["src/meson.build:29-33"]
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; basebuildplan section 5.2 names no measurement for
+  # it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+check:
+  command: [meson, test]
+outputs:
+  runtime:
+    - file: /usr/lib/libwayland-client.so.0.26.0
+      mode: "0644"
+    - link: /usr/lib/libwayland-client.so.0
+      target: libwayland-client.so.0.26.0
+    - file: /usr/lib/libwayland-cursor.so.0.26.0
+      mode: "0644"
+    - link: /usr/lib/libwayland-cursor.so.0
+      target: libwayland-cursor.so.0.26.0
+    - file: /usr/lib/libwayland-egl.so.1.26.0
+      mode: "0644"
+    - link: /usr/lib/libwayland-egl.so.1
+      target: libwayland-egl.so.1.26.0
+  development:
+    - file: /usr/lib/libwayland-server.so.0.26.0
+      mode: "0644"
+    - link: /usr/lib/libwayland-server.so.0
+      target: libwayland-server.so.0.26.0
+    - file: /usr/bin/wayland-scanner
+      mode: "0755"
+    - file: /usr/include/wayland-client-core.h
+      mode: "0644"
+    - file: /usr/include/wayland-client-protocol.h
+      mode: "0644"
+    - file: /usr/include/wayland-client.h
+      mode: "0644"
+    - file: /usr/include/wayland-cursor.h
+      mode: "0644"
+    - file: /usr/include/wayland-egl-backend.h
+      mode: "0644"
+    - file: /usr/include/wayland-egl-core.h
+      mode: "0644"
+    - file: /usr/include/wayland-egl.h
+      mode: "0644"
+    - file: /usr/include/wayland-server-core.h
+      mode: "0644"
+    - file: /usr/include/wayland-server-protocol.h
+      mode: "0644"
+    - file: /usr/include/wayland-server.h
+      mode: "0644"
+    - file: /usr/include/wayland-util.h
+      mode: "0644"
+    - file: /usr/include/wayland-version.h
+      mode: "0644"
+    - link: /usr/lib/libwayland-client.so
+      target: libwayland-client.so.0
+    - link: /usr/lib/libwayland-cursor.so
+      target: libwayland-cursor.so.0
+    - link: /usr/lib/libwayland-egl.so
+      target: libwayland-egl.so.1
+    - link: /usr/lib/libwayland-server.so
+      target: libwayland-server.so.0
+    - file: /usr/lib/pkgconfig/wayland-client.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/wayland-cursor.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/wayland-egl-backend.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/wayland-egl.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/wayland-scanner.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/wayland-server.pc
+      mode: "0644"
+    - file: /usr/share/aclocal/wayland-scanner.m4
+      mode: "0644"
+    - file: /usr/share/wayland/wayland-scanner.mk
+      mode: "0644"
+    - file: /usr/share/wayland/wayland.dtd
+      mode: "0644"
+    - file: /usr/share/wayland/wayland.xml
+      mode: "0644"

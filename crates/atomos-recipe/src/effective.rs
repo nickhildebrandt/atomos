@@ -30,7 +30,7 @@
 //! | `autotools` of Dickey's autoconf | its `config.log`, the script held to taking every switch before it runs | the definition or check's result the switch names |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
 //! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
-//! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
+//! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared -- or, for a `variable` switch alone, `UNINITIALIZED` (given, never declared) -- and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
@@ -769,8 +769,10 @@ fn definition(line: &str) -> Option<(&str, &str)> {
 
 /// `CMake`'s `CMakeCache.txt`: `KEY:TYPE=VALUE` entries (a key with a colon
 /// in double quotes), `//` and `#` comments, empty lines. An entry of type
-/// `UNINITIALIZED` -- a variable given on the command line that the project
-/// never declared -- is no option of the project, and not an entry. One of
+/// `UNINITIALIZED` is a variable given on the command line that the project
+/// never declared: no option of it, so no `set`, `enable` or `disable` is
+/// held to it, but what a `variable` switch -- a plain variable the project
+/// reads -- is held to ([`undeclared`]). One of
 /// type `INTERNAL` or `STATIC` is hidden from the user and not what the
 /// build need take: `cmake_dependent_option` (`CMakeDependentOption.cmake`)
 /// turns a value given for an option whose dependency is unmet into an
@@ -805,7 +807,7 @@ fn cmake(
             return Err(refused(line_number, "an entry is KEY:TYPE=VALUE"));
         };
         let value = match kind {
-            "UNINITIALIZED" => continue,
+            "UNINITIALIZED" => undeclared(value),
             "INTERNAL" | "STATIC" => {
                 format!("{value}, an entry of type {kind}, hidden from the user")
             }
@@ -816,6 +818,13 @@ fn cmake(
         })?;
     }
     Ok(entries)
+}
+
+/// A `CMake` cache entry's `value` given on the command line for a variable
+/// the project never declared, as its record keeps it: what a `variable`
+/// switch is held to, and no other kind.
+fn undeclared(value: &str) -> String {
+    format!("{value}, given on the command line and never declared")
 }
 
 /// What `cargo tree` prints, read by its one reader
@@ -906,6 +915,7 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
         (Named::Kernel, _) => Some(spelled.to_owned()),
         (Named::Meson | Named::Cmake, Toggle::Set(_, value)) => Some(value.to_string()),
         (Named::Meson | Named::Cmake, Toggle::Clear(_)) => Some(String::new()),
+        (Named::Cmake, Toggle::Variable(_, value)) => Some(undeclared(value.as_str())),
         // A Makefile's switch is a variable (`Build`'s spelling refuses
         // every other kind), held to its value.
         (Named::Makefile, _) => toggle.value().map(str::to_owned),
@@ -1453,6 +1463,7 @@ mod tests {
                     "1, an entry of type INTERNAL, hidden from the user"
                 ),
                 ("S", "2, an entry of type STATIC, hidden from the user"),
+                ("U", "ON, given on the command line and never declared"),
             ])
         );
         assert_eq!(

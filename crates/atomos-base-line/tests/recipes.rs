@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
@@ -276,6 +276,25 @@ fn switch_blocks(text: &str) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// An artefact of each of `recipe`'s inputs, each its own fixed digests:
+/// exactly what its key is given.
+fn built_inputs(recipe: &Recipe) -> std::collections::BTreeMap<String, Digests> {
+    recipe
+        .inputs
+        .iter()
+        .zip(1u8..)
+        .map(|(input, at)| {
+            (
+                input.recipe.to_string(),
+                Digests {
+                    output: [at; 32],
+                    interface: [at.wrapping_add(100); 32],
+                },
+            )
+        })
+        .collect()
+}
+
 /// The digest of `recipe`'s key in `line`, built in an environment whose
 /// output digest is `environment` by code that carries a plan out at
 /// `protocol`, from no input.
@@ -289,7 +308,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol,
         environment: &environment,
@@ -312,7 +331,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         gcc: [2; 32],
         rust: [3; 32],
     };
-    let inputs = std::collections::BTreeMap::new();
+    let inputs = built_inputs(recipe);
     let given = Given {
         protocol: &[0; 32],
         environment: &environment,
@@ -531,6 +550,173 @@ proptest! {
         } else {
             prop_assert_eq!(variable("LDFLAGS"), link);
         }
+    }
+}
+
+/// Requirement: a meson build that compiles Rust takes its subprojects'
+/// releases from what its wraps pin, laid before meson runs and never
+/// fetched, gives rustc the line's level and the profile's Rust settings
+/// rustc takes of a crate, and is keyed by each wrap's pin (M24.17; brief
+/// mesarecipe: "NVK's meson wraps are pinned by digest. No network at
+/// build time"). Technique: the line's Mesa, and the same recipe with one
+/// wrap's digest changed (metamorphic). Oracle: meson's `packagecache`
+/// and `--wrap-mode=nodownload`; rustc's codegen options as cargo's
+/// release profile names them.
+#[test]
+fn mesa_lays_its_pinned_wraps_and_builds_its_rust_with_the_line_s_level() {
+    let mesa = recipe("mesa");
+    let atomos_recipe::system::Build::Meson(meson) = &mesa.build else {
+        panic!("a meson build");
+    };
+    let planned = plan(&mesa, &BASE);
+    let laid: Vec<(String, String)> = planned
+        .steps
+        .iter()
+        .take_while(|step| matches!(step, Step::Lay { .. }))
+        .map(|step| match step {
+            Step::Lay { file, into } => (file.clone(), into.clone()),
+            _ => unreachable!("only lay steps are taken"),
+        })
+        .collect();
+    let wrapped: Vec<(String, String)> = meson
+        .wraps()
+        .iter()
+        .map(|wrap| {
+            (
+                wrap.file.to_string(),
+                atomos_recipe::plan::PACKAGECACHE.to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(laid, wrapped);
+    assert_eq!(
+        laid.len(),
+        6,
+        "syn, unicode-ident, quote, proc-macro2, paste, rustc-hash"
+    );
+    let Some(Step::Run { command, .. }) = planned.steps.get(laid.len()) else {
+        panic!("meson's setup after the wraps");
+    };
+    assert_eq!(command[..2], ["meson".to_owned(), "setup".to_owned()]);
+    assert!(command.contains(&"--wrap-mode=nodownload".to_owned()));
+    let variable = |name: &str| {
+        planned
+            .environment
+            .iter()
+            .find(|(of, _)| of == name)
+            .map(|(_, value)| value.clone())
+    };
+    assert_eq!(variable("RUSTC").as_deref(), Some("rustc"));
+    assert_eq!(
+        variable("RUSTFLAGS"),
+        Some(format!(
+            "-C target-cpu={} -C opt-level=3 -C codegen-units=1 -C overflow-checks=true",
+            BASE.baseline.word()
+        ))
+    );
+    let text = std::fs::read_to_string(format!("{HERE}/data/recipes/mesa.yaml")).expect("mesa");
+    let moved = read(
+        "mesa",
+        &text.replace(
+            "25aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d",
+            "35aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d",
+        ),
+    )
+    .expect("the same recipe, syn's digest moved");
+    assert_ne!(
+        key(&mesa, &BASE, &[0; 32], &[0; 32]),
+        key(&moved, &BASE, &[0; 32], &[0; 32])
+    );
+}
+
+/// Requirement: the line's Mesa builds the drivers of the hardware atomos
+/// supports and no other, for Wayland alone, without LLVM and without a
+/// software rasteriser, and makes its internal shaders with the mesa-clc
+/// recipe's tools, which ship nothing (D-20261223-0556: NVK built by
+/// atomos, graphics before about 2014 left out; D-20261223-0653-2: no
+/// firmware of NVIDIA's proprietary driver, which Gallium's nouveau needs
+/// to decode video, so NVIDIA's OpenGL is zink on NVK;
+/// D-20261226-1715-2: no processor rendering in anything atomos ships;
+/// Q-301: Wayland only). Technique: example of the line's own recipes.
+/// Oracle: those decisions' words, as the drivers Mesa 26.3.3 names them
+/// (meson.options:82-95, 191-202): the exact lists, and no output of a
+/// driver they leave out.
+#[test]
+fn mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm() {
+    let mesa = recipe("mesa");
+    let spelled: Vec<&str> = mesa
+        .build
+        .switches()
+        .iter()
+        .map(atomos_recipe::system::Switch::spelled)
+        .collect();
+    let drivers: Vec<&str> = spelled
+        .iter()
+        .copied()
+        .filter(|switch| switch.contains("-drivers="))
+        .collect();
+    assert_eq!(
+        drivers,
+        [
+            "-Dgallium-drivers=iris,radeonsi,zink,virgl",
+            "-Dvulkan-drivers=intel,amd,nouveau"
+        ]
+    );
+    let left_out: Vec<String> = (mesa.outputs.runtime.iter())
+        .map(|output| output.path.to_string())
+        .filter(|path| path.contains("/dri/nouveau"))
+        .collect();
+    assert_eq!(left_out, Vec::<String>::new());
+    for wanted in [
+        "-Dplatforms=wayland",
+        "-Dllvm=disabled",
+        "-Damd-use-llvm=false",
+        "-Dmesa-clc=system",
+        "-Dglx=disabled",
+    ] {
+        assert!(spelled.contains(&wanted), "{wanted}");
+    }
+    let run: Vec<&str> = mesa
+        .inputs
+        .iter()
+        .filter(|input| input.used == atomos_recipe::input::Use::Run)
+        .map(|input| input.recipe.as_str())
+        .collect();
+    assert_eq!(run, ["wayland", "mesa-clc"]);
+    let clc = recipe("mesa-clc");
+    assert_eq!(clc.source, mesa.source, "the same release");
+    assert!(clc.outputs.runtime.is_empty(), "a build tool ships nothing");
+}
+
+/// Requirement: the line's Mesa builds the video codecs that play without
+/// the proprietary consent and no codec of a patent pool, each named --
+/// AV1 and VP9 by Q-650 (c) and D-20261222-2338, knowingly with Sisvel's
+/// claims, and JPEG -- while every codec of a pool waits for the owner
+/// with Q-650, MPEG-2 with it (the coordinator's ruling of 2026-12-27 on
+/// mesarecipe's review). Technique: example of the line's own recipe, and
+/// error guessing -- Mesa's default `all_free`, which brings MPEG-2.
+/// Oracle: those words, as Mesa 26.3.3 names its codecs
+/// (meson.build:457-458): the exact list, and none of its patent list.
+#[test]
+fn mesa_builds_the_codecs_outside_a_patent_pool_each_named() {
+    let mesa = recipe("mesa");
+    let codecs: Vec<&str> = (mesa.build.switches().iter())
+        .map(atomos_recipe::system::Switch::spelled)
+        .filter_map(|switch| switch.strip_prefix("-Dvideo-codecs="))
+        .collect();
+    assert_eq!(codecs, ["av1dec,av1enc,vp9dec,jpegdec"]);
+    let named: Vec<&str> = codecs.iter().flat_map(|list| list.split(',')).collect();
+    for left_out in [
+        "all",
+        "all_free",
+        "mpeg12dec",
+        "vc1dec",
+        "h264dec",
+        "h264enc",
+        "h265dec",
+        "h265enc",
+    ] {
+        assert!(!named.contains(&left_out), "{left_out}");
     }
 }
 
@@ -2379,7 +2565,10 @@ fn every_departure_s_measurement_is_a_record_of_the_measurements() {
 /// specification's variable, and the moment each recipe cites: its
 /// project's own signature where it signs, as `gpg --list-packets` read it
 /// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
-/// signed tag), and its announcement where it signs nothing (`announced`).
+/// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
+/// Wayland's, wayland-protocols'), and its announcement where it signs
+/// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
+/// Vulkan loader's; the annotated tag's own date, the Vulkan headers').
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
@@ -2407,6 +2596,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
         [
             ("brotli".to_owned(), 1_792_610_854),
             ("curl".to_owned(), 1_796_798_847),
+            ("elfutils".to_owned(), 1_792_454_242),
             ("expat".to_owned(), 1_795_456_668),
             ("gmp".to_owned(), 1_690_719_513),
             ("jemalloc".to_owned(), 1_789_669_890),
@@ -2414,20 +2604,32 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libbz2-rs".to_owned(), 1_797_362_862),
             ("libcap-ng".to_owned(), 1_796_143_491),
             ("libcap".to_owned(), 1_775_412_590),
+            ("libdrm".to_owned(), 1_780_044_610),
             ("libffi".to_owned(), 1_796_390_073),
             ("libgcrypt".to_owned(), 1_796_652_645),
+            ("libglvnd".to_owned(), 1_797_013_151),
             ("libpsl".to_owned(), 1_786_727_419),
             ("libseccomp".to_owned(), 1_795_206_333),
             ("libtirpc".to_owned(), 1_789_309_279),
+            ("libva".to_owned(), 1_783_498_558),
             ("libxcrypt".to_owned(), 1_762_795_951),
             ("linux".to_owned(), 1_797_684_761),
             ("lz4".to_owned(), 1_794_289_748),
+            ("mesa-clc".to_owned(), 1_797_891_068),
+            ("mesa".to_owned(), 1_797_891_068),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
             ("openssl".to_owned(), 1_796_135_136),
             ("pcre2".to_owned(), 1_797_328_417),
+            ("spirv-headers".to_owned(), 1_795_209_277),
+            ("spirv-llvm-translator".to_owned(), 1_795_700_379),
+            ("spirv-tools".to_owned(), 1_795_533_365),
             ("systemd".to_owned(), 1_797_518_573),
             ("util-linux-libraries".to_owned(), 1_789_987_631),
+            ("vulkan-headers".to_owned(), 1_797_565_990),
+            ("vulkan-loader".to_owned(), 1_797_573_575),
+            ("wayland-protocols".to_owned(), 1_793_289_692),
+            ("wayland".to_owned(), 1_784_215_525),
             ("xz".to_owned(), 1_796_314_337),
             ("zlib-rs".to_owned(), 1_797_362_165),
             ("zstd".to_owned(), 1_795_475_515),

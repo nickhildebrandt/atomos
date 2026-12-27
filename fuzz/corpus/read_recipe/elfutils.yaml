@@ -1,0 +1,140 @@
+# elfutils 0.197: libelf and libdw, and the eu- programs. Consumers: Mesa,
+# whose radeonsi and NVK require libelf (mesa
+# meson.build:2165-2175@mesa-26.3.3), and the kernel's build tools
+# (objtool, resolve_btfids, pahole's DWARF reading; kernelline) -- one
+# recipe for both.
+# Compression: zlib is required (configure.ac:475-479) and zstd reads and
+# writes ELF sections compressed by it (ELFCOMPRESS_ZSTD); bzip2 and xz
+# only reach libdwfl's reading of files compressed whole
+# (m4/zip.m4:1-7), which no consumer of the line does, so they are off.
+# debuginfod is off, the server and the client library alike: the client
+# fetches debug information over the network by URLs from the environment
+# (configure.ac:985-1060), which no part of atomos does at run time.
+# Waits for its owner: under the line's -fstrict-flex-arrays=3 the release
+# does not build -- it indexes trailing arrays declared [0] or [1]
+# (libelf's struct Elf_Scn data[], libdw's Dwarf_Lines and Dwarf_Files)
+# past their declared size, which the flag makes out of bounds: 13 errors by
+# Clang, 249 by GCC (-Werror=array-bounds, its own -Werror,
+# configure.ac:601-632). Leaving the flag out is a departure from the
+# profile, not this release's constraint -- the owner's to decide, as for
+# libgpg-error (docs/build/recipes.md). Built without it (evidence only)
+# by GCC, its suite gave 257 passed, 9 skipped and 1 failed
+# (run-exprlocs-self.sh); by Clang its libraries build and its tests do
+# not: Clang 23 warns of a variable set but never used (tests/varlocs.c:40,
+# -Wunused-but-set-global), which the release's own -Werror refuses
+# (config/eu.am:138) -- so it is built by GCC.
+# Only libelf is shipped (Mesa's); libdw, libasm and the eu- programs are
+# what the kernel's tools build against and run at build time.
+name: elfutils
+version: "0.197"
+tag: elfutils-0.197
+released: 2026-10-19T23:57:22Z
+licence:
+  expression: (GPL-2.0-or-later OR LGPL-3.0-or-later) AND GPL-3.0-or-later
+  verified_in: ["libelf/libelf.h:1-27", "COPYING:1-674", "COPYING-GPLV2:1-339", "COPYING-LGPLV3:1-165"]
+source:
+  url: https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2
+  sha256: 1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904
+  size: 12225442
+  signature:
+    url: https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2.sig
+    over: file
+    key:
+      file: elfutils.asc
+      sha256: 059f1e41b889898872f1c8cf3c5b2835d6992fe2ac3a195c72c82148caecf1d8
+compiler:
+  gcc: {upstream: ["tests/varlocs.c:40", "config/eu.am:138"]}
+watch:
+  listing: https://sourceware.org/elfutils/ftp/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - with: zlib
+        verified_in: ["configure.ac:475-479", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: ZLIB
+      - with: zstd
+        verified_in: ["configure.ac:498-500", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: ZSTD
+      - without: bzlib
+        verified_in: ["configure.ac:483-489", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: BZLIB
+      - without: lzma
+        verified_in: ["configure.ac:490-497", "m4/zip.m4:5-18"]
+        reason: {row: M24.17}
+        conditional: LZMA
+      - disable: libdebuginfod
+        verified_in: ["configure.ac:987", "configure.ac:1052"]
+        reason: {row: M24.17}
+        conditional: LIBDEBUGINFOD
+      - disable: debuginfod
+        verified_in: ["configure.ac:988", "configure.ac:1056"]
+        reason: {row: M24.17}
+        conditional: DEBUGINFOD
+inputs:
+  - link: zlib-rs
+    verified_in: ["configure.ac:475-479"]
+  - link: zstd
+    verified_in: ["configure.ac:498-500"]
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it (basebuildplan section 5.2 names none). Its
+  # configure sets no level of its own: Autoconf's -O2 (configure:5475,
+  # 5481) stands, its own flags adding warnings alone (config/eu.am:132)
+  # and _FORTIFY_SOURCE where the CFLAGS name none (configure.ac:256-282).
+  # Written by Y's fold of mesarecipe; the mesarecipe lane holds it again
+  # when it builds under the line's release configuration.
+  kept: "its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5475,5481", "config/eu.am:132"]
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libelf-0.197.so
+      mode: "0644"
+    - link: /usr/lib/libelf.so.1
+      target: libelf-0.197.so
+  development:
+    - directory: /usr/bin
+    - file: /usr/include/dwarf.h
+      mode: "0644"
+    - directory: /usr/include/elfutils
+    - file: /usr/include/gelf.h
+      mode: "0644"
+    - file: /usr/include/libelf.h
+      mode: "0644"
+    - file: /usr/include/nlist.h
+      mode: "0644"
+    - file: /usr/lib/libasm-0.197.so
+      mode: "0644"
+    - file: /usr/lib/libasm.a
+      mode: "0644"
+    - link: /usr/lib/libasm.so
+      target: libasm.so.1
+    - link: /usr/lib/libasm.so.1
+      target: libasm-0.197.so
+    - file: /usr/lib/libdw-0.197.so
+      mode: "0644"
+    - file: /usr/lib/libdw.a
+      mode: "0644"
+    - link: /usr/lib/libdw.so
+      target: libdw.so.1
+    - link: /usr/lib/libdw.so.1
+      target: libdw-0.197.so
+    - file: /usr/lib/libelf.a
+      mode: "0644"
+    - link: /usr/lib/libelf.so
+      target: libelf.so.1
+    - file: /usr/lib/pkgconfig/libdw.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libelf.pc
+      mode: "0644"
+    - directory: /usr/share/locale
+    - directory: /usr/share/man

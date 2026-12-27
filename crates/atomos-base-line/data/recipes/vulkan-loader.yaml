@@ -1,0 +1,65 @@
+# The Vulkan loader 1.4.372: libvulkan.so.1, which finds the Vulkan drivers
+# installed (Mesa's ICDs: anv, radv, nvk) and their layers and dispatches
+# each call to the device's. Consumers: zink, Mesa's OpenGL on Vulkan,
+# which loads it at run time (mesa src/gallium/drivers/zink@mesa-26.3.3),
+# GTK 4's Vulkan renderer and atomos's compositor.
+# Built against Vulkan-Headers of its own version (CMakeLists.txt:72-75).
+# Wayland only (Q-301): the X11 window systems are its defaults on Linux
+# (CMakeLists.txt:139-170) and are switched off; Wayland's needs no library
+# at build time (vulkan_wayland.h declares its two types itself).
+# Its tests need GoogleTest and Detours in external/ (tests/CMakeLists.txt:
+# 28-40), which the release does not carry, and are off by default
+# (CMakeLists.txt:347-351).
+# Unsigned: the tag v1.4.372 is lightweight, on commit
+# 624db06fcf3e47160a13aa9651601dc0f147c0dd, not signed (GitHub API:
+# verification reason unsigned); the project publishes no tarball.
+name: vulkan-loader
+version: 1.4.372
+tag: v1.4.372
+released: 2026-12-18T05:59:35Z
+licence:
+  expression: Apache-2.0
+  verified_in: ["LICENSE.txt:1-207"]
+source:
+  url: https://github.com/KhronosGroup/Vulkan-Loader/archive/refs/tags/v1.4.372.tar.gz
+  sha256: 0a400b745d61499acf28d91094ecd6123bbc893df5dcee835284d9a9eea17880
+  size: 1876380
+  unsigned:
+    reason: "Vulkan-Loader publishes no signature and no tarball: v1.4.372 is a lightweight tag on commit 624db06fcf3e47160a13aa9651601dc0f147c0dd, which is not signed (GitHub API: verification reason unsigned). The source is GitHub's archive of the tag."
+    announced: https://github.com/KhronosGroup/Vulkan-Loader/tree/v1.4.372
+watch:
+  github: KhronosGroup/Vulkan-Loader
+  fixes_in: series
+build:
+  cmake:
+    switches:
+      - disable: BUILD_WSI_XCB_SUPPORT
+        verified_in: ["CMakeLists.txt:140", "CMakeLists.txt:148-153"]
+        reason: {decision: Q-301}
+      - disable: BUILD_WSI_XLIB_SUPPORT
+        verified_in: ["CMakeLists.txt:141", "CMakeLists.txt:154-163"]
+        reason: {decision: Q-301}
+      - disable: BUILD_WSI_XLIB_XRANDR_SUPPORT
+        verified_in: ["CMakeLists.txt:142", "CMakeLists.txt:158-162"]
+        reason: {decision: Q-301}
+inputs:
+  - link: vulkan-headers
+    verified_in: ["CMakeLists.txt:72-75"]
+profile:
+  # Tuning row (M24.55): CMake's Release, the plan's; basebuildplan section
+  # 5.2 names no measurement for it.
+  kept: "its project's release: CMake's Release; no measurement has been made for this recipe"
+check:
+  none: "the release's tests need GoogleTest and Detours in external/ (tests/CMakeLists.txt:28-40), which its tarball does not carry; BUILD_TESTS is off by default (CMakeLists.txt:347-351)"
+outputs:
+  runtime:
+    - file: /usr/lib/libvulkan.so.1.4.372
+      mode: "0644"
+    - link: /usr/lib/libvulkan.so.1
+      target: libvulkan.so.1.4.372
+  development:
+    - link: /usr/lib/libvulkan.so
+      target: libvulkan.so.1
+    - directory: /usr/lib/cmake/VulkanLoader
+    - file: /usr/lib/pkgconfig/vulkan.pc
+      mode: "0644"

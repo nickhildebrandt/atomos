@@ -1029,6 +1029,47 @@ fn a_release_beside_is_unpacked_where_its_step_says() {
     );
 }
 
+/// Requirement: a subproject's release a meson build takes is laid as it
+/// was fetched -- its bytes as they are, not unpacked -- in the directory
+/// its step names, where meson's `--wrap-mode=nodownload` finds it by its
+/// wrap's `source_filename`; one the sandbox did not lay ends the build at
+/// that step (brief mesarecipe: NVK's wraps). Technique: example-based,
+/// one laid and one missing. Oracle: the bytes laid, and the cause.
+#[test]
+fn a_wrap_s_release_is_laid_as_it_is_where_its_step_says() {
+    let bytes = b"\x1f\x8b not unpacked".to_vec();
+    let root = root(&[("syn-2.0.87.tar.gz", bytes.clone())]);
+    let lay = |file: &str| Step::Lay {
+        file: file.to_owned(),
+        into: "/source/subprojects/packagecache".to_owned(),
+    };
+    let steps = [lay("syn-2.0.87.tar.gz")];
+    let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("laid");
+    assert!(asked.is_empty(), "{asked:?}");
+    assert_eq!(
+        std::fs::read(below(
+            root.path(),
+            "/source/subprojects/packagecache/syn-2.0.87.tar.gz"
+        ))
+        .expect("laid"),
+        bytes
+    );
+    let steps = [lay("quote-1.0.37.tar.gz")];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            &ended,
+            Err(Failed::Step {
+                index: 1,
+                cause: Cause::Io { path, .. },
+                ..
+            }) if path.ends_with("quote-1.0.37.tar.gz")
+        ),
+        "{ended:?}"
+    );
+}
+
 /// Requirement: a configuring script is held to taking every option the
 /// plan gives it, and one it says nothing of ends the build, named
 /// (roadmap M24.66: no option is dropped unseen). Technique: example-based,

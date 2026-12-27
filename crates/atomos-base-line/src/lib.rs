@@ -25,7 +25,7 @@
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_base_line::BASE;
-//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -34,17 +34,21 @@
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
-//! let given = Given {
-//!     protocol: &[0; 32],
-//!     environment: &environment,
-//!     compilers: &compilers,
-//!     inputs: &BTreeMap::new(),
-//!     module_certificate: Some(&certificate),
-//! };
 //! for recipe in atomos_base_line::recipes()? {
 //!     // Every command and variable of its build, before anything runs.
 //!     let planned = plan(&recipe, &BASE);
-//!     // The key its result is kept under, of what its build reads.
+//!     // The key its result is kept under, of what its build reads: each
+//!     // input's artefact among it, here one digest for all of them.
+//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
+//!         .map(|input| (input.recipe.to_string(), Digests { output: [7; 32], interface: [8; 32] }))
+//!         .collect();
+//!     let given = Given {
+//!         protocol: &[0; 32],
+//!         environment: &environment,
+//!         compilers: &compilers,
+//!         inputs: &inputs,
+//!         module_certificate: Some(&certificate),
+//!     };
 //!     let keyed = recipe.keyed(&BASE, &given)?;
 //!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
 //!     assert!(!planned.steps.is_empty());
@@ -94,9 +98,10 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 26] = [
+const RECIPES: [(&str, &str); 39] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
+    ("elfutils", include_str!("../data/recipes/elfutils.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
@@ -104,26 +109,56 @@ const RECIPES: [(&str, &str); 26] = [
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
     ("libcap-ng", include_str!("../data/recipes/libcap-ng.yaml")),
     ("libcap", include_str!("../data/recipes/libcap.yaml")),
+    ("libdrm", include_str!("../data/recipes/libdrm.yaml")),
     ("libffi", include_str!("../data/recipes/libffi.yaml")),
     ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
+    ("libglvnd", include_str!("../data/recipes/libglvnd.yaml")),
     ("libpsl", include_str!("../data/recipes/libpsl.yaml")),
     (
         "libseccomp",
         include_str!("../data/recipes/libseccomp.yaml"),
     ),
     ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
+    ("libva", include_str!("../data/recipes/libva.yaml")),
     ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
     ("linux", include_str!("../data/recipes/linux.yaml")),
     ("lz4", include_str!("../data/recipes/lz4.yaml")),
+    ("mesa-clc", include_str!("../data/recipes/mesa-clc.yaml")),
+    ("mesa", include_str!("../data/recipes/mesa.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
+    (
+        "spirv-headers",
+        include_str!("../data/recipes/spirv-headers.yaml"),
+    ),
+    (
+        "spirv-llvm-translator",
+        include_str!("../data/recipes/spirv-llvm-translator.yaml"),
+    ),
+    (
+        "spirv-tools",
+        include_str!("../data/recipes/spirv-tools.yaml"),
+    ),
     ("systemd", include_str!("../data/recipes/systemd.yaml")),
     (
         "util-linux-libraries",
         include_str!("../data/recipes/util-linux-libraries.yaml"),
     ),
+    (
+        "vulkan-headers",
+        include_str!("../data/recipes/vulkan-headers.yaml"),
+    ),
+    (
+        "vulkan-loader",
+        include_str!("../data/recipes/vulkan-loader.yaml"),
+    ),
+    (
+        "wayland-protocols",
+        include_str!("../data/recipes/wayland-protocols.yaml"),
+    ),
+    ("wayland", include_str!("../data/recipes/wayland.yaml")),
     ("xz", include_str!("../data/recipes/xz.yaml")),
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
     ("zstd", include_str!("../data/recipes/zstd.yaml")),
@@ -154,15 +189,18 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// number may only fall (roadmap M24.8, the coordinator's ruling of
 /// 2026-12-27): the effect stage fails where the programs need more, and
 /// where they need fewer until it is lowered to their count, so that what
-/// a recipe takes off it cannot come back unseen. Three fewer than the
-/// list counted on develop: gmp, jemalloc and zstd are recipes of this line
-/// and ship `libgmp.so.10`, `libjemalloc.so.2` and `libzstd.so.1`.
-pub const UNBUILT: usize = 22;
+/// a recipe takes off it cannot come back unseen. Six fewer than the list
+/// counted on develop: gmp, jemalloc and zstd are recipes of this line and
+/// ship `libgmp.so.10`, `libjemalloc.so.2` and `libzstd.so.1`, and Mesa's
+/// and libglvnd's ship `libgbm.so.1`, `libEGL.so.1` and `libGLESv2.so.2`.
+pub const UNBUILT: usize = 19;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 21] = [
+const KEYS: [(&str, &[u8]); 25] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
+    ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
+    ("emersion.asc", include_bytes!("../data/keys/emersion.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
     ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
@@ -182,6 +220,7 @@ const KEYS: [(&str, &[u8]); 21] = [
         include_bytes!("../data/keys/libxcrypt.asc"),
     ),
     ("linux.asc", include_bytes!("../data/keys/linux.asc")),
+    ("mesa.asc", include_bytes!("../data/keys/mesa.asc")),
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
@@ -190,6 +229,10 @@ const KEYS: [(&str, &[u8]); 21] = [
     (
         "util-linux.asc",
         include_bytes!("../data/keys/util-linux.asc"),
+    ),
+    (
+        "wayland-protocols.asc",
+        include_bytes!("../data/keys/wayland-protocols.asc"),
     ),
     ("xz.asc", include_bytes!("../data/keys/xz.asc")),
     ("zlib-rs.asc", include_bytes!("../data/keys/zlib-rs.asc")),

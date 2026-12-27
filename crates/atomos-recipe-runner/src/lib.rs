@@ -13,7 +13,9 @@
 //!   crate a cargo build compiles, laid read-only under [`RELEASES`] by the
 //!   sandbox, are unpacked where the plan builds from them ([`unpack`]):
 //!   the release into [`SOURCE`], a crate into its directory below
-//!   [`CRATES`] with the checksum cargo's directory source holds it to;
+//!   [`CRATES`] with the checksum cargo's directory source holds it to; a
+//!   subproject's release a meson build takes is laid as it is, not
+//!   unpacked, in the directory its step names ([`Step::Lay`]);
 //! - a program ([`Step::Run`], [`Step::Capture`]) is started by its path
 //!   with the plan's variables and no other ([`variables`]), no shell, in
 //!   the step's directory -- by the sandbox, whose door it is ([`Start`]);
@@ -380,6 +382,13 @@ fn taken(
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
         }
         Step::Unpack { file, into } => Ok(laid(&at(RELEASES).join(file), file, &at(into))?),
+        Step::Lay { file, into } => {
+            let from = at(RELEASES).join(file);
+            let to = made_for(root, &format!("{into}/{file}"))?;
+            std::fs::copy(&from, &to)
+                .map(|_| ())
+                .map_err(unwritten(&from))
+        }
         Step::Guest { .. } => Err(Cause::Guest),
         Step::Certificate { .. } | Step::Configure { .. } => Err(Cause::Kernel),
         Step::Accepts { script, options } => Ok(options::taken(&read(&at(script))?, options)?),

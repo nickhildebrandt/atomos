@@ -157,6 +157,58 @@ output development file /usr/bin/curl-config 0755
 output development file /usr/bin/wcurl 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make test TFLAGS=-n
+== elfutils 0.197 (elfutils-0.197, autotools build, check: make check)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure:5475,5481@elfutils-0.197 config/eu.am:132@elfutils-0.197
+switch --with-zlib -- configure.ac:475-479@elfutils-0.197 m4/zip.m4:5-18@elfutils-0.197 -- row M24.17 -- held: conditional ZLIB true
+switch --with-zstd -- configure.ac:498-500@elfutils-0.197 m4/zip.m4:5-18@elfutils-0.197 -- row M24.17 -- held: conditional ZSTD true
+switch --without-bzlib -- configure.ac:483-489@elfutils-0.197 m4/zip.m4:5-18@elfutils-0.197 -- row M24.17 -- held: conditional BZLIB false
+switch --without-lzma -- configure.ac:490-497@elfutils-0.197 m4/zip.m4:5-18@elfutils-0.197 -- row M24.17 -- held: conditional LZMA false
+switch --disable-libdebuginfod -- configure.ac:987@elfutils-0.197 configure.ac:1052@elfutils-0.197 -- row M24.17 -- held: conditional LIBDEBUGINFOD false
+switch --disable-debuginfod -- configure.ac:988@elfutils-0.197 configure.ac:1056@elfutils-0.197 -- row M24.17 -- held: conditional DEBUGINFOD false
+environment SOURCE_DATE_EPOCH=1792454242
+environment CC=gcc
+environment CXX=g++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/zlib-rs/usr/lib -L/inputs/zstd/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/zlib-rs/usr:/inputs/zstd/usr
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-zlib --with-zstd --without-bzlib --without-lzma --disable-libdebuginfod --disable-debuginfod
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional ZLIB true
+    conditional ZSTD true
+    conditional BZLIB false
+    conditional LZMA false
+    conditional LIBDEBUGINFOD false
+    conditional DEBUGINFOD false
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libelf-0.197.so 0644
+output runtime link /usr/lib/libelf.so.1 -> libelf-0.197.so
+output development directory /usr/bin
+output development file /usr/include/dwarf.h 0644
+output development directory /usr/include/elfutils
+output development file /usr/include/gelf.h 0644
+output development file /usr/include/libelf.h 0644
+output development file /usr/include/nlist.h 0644
+output development file /usr/lib/libasm-0.197.so 0644
+output development file /usr/lib/libasm.a 0644
+output development link /usr/lib/libasm.so -> libasm.so.1
+output development link /usr/lib/libasm.so.1 -> libasm-0.197.so
+output development file /usr/lib/libdw-0.197.so 0644
+output development file /usr/lib/libdw.a 0644
+output development link /usr/lib/libdw.so -> libdw.so.1
+output development link /usr/lib/libdw.so.1 -> libdw-0.197.so
+output development file /usr/lib/libelf.a 0644
+output development link /usr/lib/libelf.so -> libelf.so.1
+output development file /usr/lib/pkgconfig/libdw.pc 0644
+output development file /usr/lib/pkgconfig/libelf.pc 0644
+output development directory /usr/share/locale
+output development directory /usr/share/man
+effective /effective/switches read from /source/config.log, autoconf's config.log
+check: run in /source: make check
 == expat 2.11.0 (R_2_11_0, autotools build, check: make check)
 tuning: kept -- its project's release: Autoconf's -O2; -O3 measured no gain (measurement 0449)
 release flags -O2 -- configure:5294,5300@R_2_11_0
@@ -486,6 +538,39 @@ output development file /usr/include/sys/capability.h 0644
 output development file /usr/lib/pkgconfig/libcap.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
 check: run in /source: make --directory=libcap test CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
+== libdrm 2.4.134 (libdrm-2.4.134, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Damdgpu=enabled -- meson_options.txt:31-35@libdrm-2.4.134 meson.build:114-117,335-337@libdrm-2.4.134 data/meson.build:21-27@libdrm-2.4.134 -- row M24.17 -- held: amdgpu enabled
+environment SOURCE_DATE_EPOCH=1780044610
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Damdgpu=enabled
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    amdgpu enabled
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libdrm.so.2.134.0 0644
+output runtime link /usr/lib/libdrm.so.2 -> libdrm.so.2.134.0
+output runtime file /usr/lib/libdrm_amdgpu.so.1.134.0 0644
+output runtime link /usr/lib/libdrm_amdgpu.so.1 -> libdrm_amdgpu.so.1.134.0
+output runtime file /usr/share/libdrm/amdgpu.ids 0644
+output development directory /usr/include/libdrm
+output development file /usr/include/libsync.h 0644
+output development file /usr/include/xf86drm.h 0644
+output development file /usr/include/xf86drmMode.h 0644
+output development link /usr/lib/libdrm.so -> libdrm.so.2
+output development link /usr/lib/libdrm_amdgpu.so -> libdrm_amdgpu.so.1
+output development file /usr/lib/pkgconfig/libdrm.pc 0644
+output development file /usr/lib/pkgconfig/libdrm_amdgpu.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == libffi 3.8.3 (v3.8.3, autotools build, check: make check)
 tuning: kept -- no level of its project's own: its configure discards Autoconf's -O2, which the line names; no measurement has been made for this recipe
 release flags -O2 -- configure:5276,5282@v3.8.3 configure.ac:36-48@v3.8.3
@@ -573,6 +658,56 @@ output development file /usr/bin/hmac256 0755
 output development file /usr/bin/mpicalc 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
+== libglvnd 1.7.1 (v1.7.1, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Dasm=enabled -- meson_options.txt:24-28@v1.7.1 meson.build:45-60@v1.7.1 -- row M24.17 -- held: asm enabled
+switch -Dentrypoint-patching=enabled -- meson_options.txt:87-91@v1.7.1 meson.build:246-248@v1.7.1 -- row M24.17 -- held: entrypoint-patching enabled
+switch -Dx11=disabled -- meson_options.txt:29-33@v1.7.1 meson.build:97-102@v1.7.1 -- decision Q-301 -- held: x11 disabled
+switch -Dglx=disabled -- meson_options.txt:40-44@v1.7.1 meson.build:107-113@v1.7.1 -- decision Q-301 -- held: glx disabled
+switch -Dgles1=false -- meson_options.txt:51-56@v1.7.1 src/meson.build:42-44@v1.7.1 -- row M24.17 -- held: gles1 false
+environment SOURCE_DATE_EPOCH=1797013151
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dasm=enabled -Dentrypoint-patching=enabled -Dx11=disabled -Dglx=disabled -Dgles1=false
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    asm enabled
+    entrypoint-patching enabled
+    x11 disabled
+    glx disabled
+    gles1 false
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libEGL.so.1.1.0 0644
+output runtime link /usr/lib/libEGL.so.1 -> libEGL.so.1.1.0
+output runtime file /usr/lib/libGLESv2.so.2.1.0 0644
+output runtime link /usr/lib/libGLESv2.so.2 -> libGLESv2.so.2.1.0
+output runtime file /usr/lib/libGLdispatch.so.0.0.0 0644
+output runtime link /usr/lib/libGLdispatch.so.0 -> libGLdispatch.so.0.0.0
+output runtime file /usr/lib/libOpenGL.so.0.0.0 0644
+output runtime link /usr/lib/libOpenGL.so.0 -> libOpenGL.so.0.0.0
+output development directory /usr/include/EGL
+output development directory /usr/include/GL
+output development directory /usr/include/GLES2
+output development directory /usr/include/GLES3
+output development directory /usr/include/KHR
+output development directory /usr/include/glvnd
+output development link /usr/lib/libEGL.so -> libEGL.so.1
+output development link /usr/lib/libGLESv2.so -> libGLESv2.so.2
+output development link /usr/lib/libGLdispatch.so -> libGLdispatch.so.0
+output development link /usr/lib/libOpenGL.so -> libOpenGL.so.0
+output development file /usr/lib/pkgconfig/egl.pc 0644
+output development file /usr/lib/pkgconfig/glesv2.pc 0644
+output development file /usr/lib/pkgconfig/libglvnd.pc 0644
+output development file /usr/lib/pkgconfig/opengl.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == libpsl 0.23.3 (0.23.3, meson build, check: meson test)
 tuning: kept -- its project's release: meson's buildtype release; no measurement is named for it
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
@@ -729,6 +864,41 @@ output development file /usr/share/man/man3/rpcbind.3t 0644
 output development file /usr/share/man/man3/rtime.3t 0644
 output development file /usr/share/man/man5/netconfig.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== libva 2.24.1 (2.24.1, meson build, check: none: the release has no test suite its build runs: meson.build at 2.24.1 defines no test, and libva's tests live in the separate libva-utils project)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Dwith_x11=no -- meson_options.txt:3@2.24.1 meson.build:91-102@2.24.1 -- decision Q-301 -- held: with_x11 no
+switch -Dwith_glx=no -- meson_options.txt:4@2.24.1 meson.build:104-113@2.24.1 -- decision Q-301 -- held: with_glx no
+switch -Dwith_wayland=no -- meson_options.txt:5@2.24.1 meson.build:114-124@2.24.1 -- row M24.17 -- held: with_wayland no
+switch -Dwith_win32=no -- meson_options.txt:6@2.24.1 meson.build:126-130@2.24.1 -- row M24.17 -- held: with_win32 no
+environment SOURCE_DATE_EPOCH=1783498558
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dwith_x11=no -Dwith_glx=no -Dwith_wayland=no -Dwith_win32=no
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    with_x11 no
+    with_glx no
+    with_wayland no
+    with_win32 no
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libva.so.2.2400.0 0644
+output runtime link /usr/lib/libva.so.2 -> libva.so.2.2400.0
+output runtime file /usr/lib/libva-drm.so.2.2400.0 0644
+output runtime link /usr/lib/libva-drm.so.2 -> libva-drm.so.2.2400.0
+output development directory /usr/include/va
+output development link /usr/lib/libva.so -> libva.so.2
+output development link /usr/lib/libva-drm.so -> libva-drm.so.2
+output development file /usr/lib/pkgconfig/libva.pc 0644
+output development file /usr/lib/pkgconfig/libva-drm.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == libxcrypt 4.5.2 (v4.5.2, autotools build, check: make check)
 tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
 release flags -O2 -- configure:4674,4680@v4.5.2
@@ -1443,6 +1613,143 @@ output development file /usr/lib/pkgconfig/liblz4.pc 0644
 output development directory /usr/bin
 effective /effective/switches read from /effective/make-database, GNU make's data base
 check: run in /source: make --directory=tests test-lz4-essentials CC=clang CXX=clang++ BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
+== mesa-clc 26.3.3 (mesa-26.3.3, meson build, check: none: this build makes the release's two build tools alone; the release's tests are built and run by the mesa recipe's build of the same release, which runs these tools)
+tuning: kept -- its project's release: meson's buildtype release, its own b_ndebug if-release; no measurement has been made for this recipe
+switch -Dplatforms= -- meson.options:10-19@mesa-26.3.3 -- row M24.17 -- held: platforms ''
+switch -Dgallium-drivers= -- meson.options:82-95@mesa-26.3.3 -- row M24.17 -- held: gallium-drivers ''
+switch -Dvulkan-drivers= -- meson.options:191-202@mesa-26.3.3 -- row M24.17 -- held: vulkan-drivers ''
+switch -Dglx=disabled -- meson.options:372-378@mesa-26.3.3 -- decision Q-301 -- held: glx disabled
+switch -Dopengl=false -- meson.options:343-348@mesa-26.3.3 -- row M24.17 -- held: opengl false
+switch -Dmesa-clc=enabled -- meson.options:832-840@mesa-26.3.3 meson.build:1047-1056@mesa-26.3.3 -- row M24.17 -- held: mesa-clc enabled
+switch -Dinstall-mesa-clc=true -- meson.options:842-847@mesa-26.3.3 src/compiler/clc/meson.build:126-141@mesa-26.3.3 -- row M24.17 -- held: install-mesa-clc true
+switch -Dllvm=enabled -- meson.options:423-428@mesa-26.3.3 meson.build:1058-1059@mesa-26.3.3 -- decision D-20261224-0014 -- held: llvm enabled
+switch -Dshared-llvm=disabled -- meson.options:430-435@mesa-26.3.3 -- decision D-20261224-0014 -- held: shared-llvm disabled
+switch -Dcpp_rtti=false -- meson.build:2051-2066@mesa-26.3.3 -- upstream meson.build:2051-2066@mesa-26.3.3 -- held: cpp_rtti false
+switch -Dspirv-tools=enabled -- meson.options:893-897@mesa-26.3.3 meson.build:2105-2114@mesa-26.3.3 -- row M24.17 -- held: spirv-tools enabled
+switch -Dzlib=disabled -- meson.options:618-624@mesa-26.3.3 -- row M24.17 -- held: zlib disabled
+environment SOURCE_DATE_EPOCH=1797891068
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-llvm-translator/usr/lib -L/inputs/spirv-tools/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/spirv-llvm-translator/usr/lib/pkgconfig:/inputs/spirv-llvm-translator/usr/share/pkgconfig:/inputs/spirv-tools/usr/lib/pkgconfig:/inputs/spirv-tools/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/spirv-llvm-translator/usr:/inputs/spirv-tools/usr
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms= -Dgallium-drivers= -Dvulkan-drivers= -Dglx=disabled -Dopengl=false -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dllvm=enabled -Dshared-llvm=disabled -Dcpp_rtti=false -Dspirv-tools=enabled -Dzlib=disabled
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    platforms ''
+    gallium-drivers ''
+    vulkan-drivers ''
+    glx disabled
+    opengl false
+    mesa-clc enabled
+    install-mesa-clc true
+    llvm enabled
+    shared-llvm disabled
+    cpp_rtti false
+    spirv-tools enabled
+    zlib disabled
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output development file /usr/bin/mesa_clc 0755
+output development file /usr/bin/vtn_bindgen2 0755
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+== mesa 26.3.3 (mesa-26.3.3, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release, its own b_ndebug if-release; its first measurement (row 22) is not taken, and no measurement has been made for this recipe
+switch -Dplatforms=wayland -- meson.options:10-19@mesa-26.3.3 meson.build:479@mesa-26.3.3 -- decision Q-301 -- held: platforms wayland
+switch -Dgallium-drivers=iris,radeonsi,zink,virgl -- meson.options:82-95@mesa-26.3.3 meson.build:162@mesa-26.3.3 -- decision D-20261223-0556 -- held: gallium-drivers iris,radeonsi,zink,virgl
+switch -Dvulkan-drivers=intel,amd,nouveau -- meson.options:191-202@mesa-26.3.3 meson.build:269@mesa-26.3.3 -- decision D-20261223-0556 -- held: vulkan-drivers intel,amd,nouveau
+switch -Dvulkan-layers=device-select -- meson.options:311-320@mesa-26.3.3 meson.build:111@mesa-26.3.3 -- decision Q-340 -- held: vulkan-layers device-select
+switch -Degl=enabled -- meson.options:380-385@mesa-26.3.3 -- row M24.17 -- held: egl enabled
+switch -Dgbm=enabled -- meson.options:350-355@mesa-26.3.3 -- row M24.17 -- held: gbm enabled
+switch -Dgles2=enabled -- meson.options:336-341@mesa-26.3.3 -- row M24.17 -- held: gles2 enabled
+switch -Dglx=disabled -- meson.options:372-378@mesa-26.3.3 -- decision Q-301 -- held: glx disabled
+switch -Dglvnd=enabled -- meson.options:387-392@mesa-26.3.3 meson.build:704@mesa-26.3.3 -- row M24.17 -- held: glvnd enabled
+switch -Dgallium-va=enabled -- meson.options:104-109@mesa-26.3.3 meson.build:864-888@mesa-26.3.3 -- row M24.17 -- held: gallium-va enabled
+switch -Dvideo-codecs=av1dec,av1enc,vp9dec,jpegdec -- meson.options:725-738@mesa-26.3.3 meson.build:456-477@mesa-26.3.3 -- decision Q-650 -- held: video-codecs av1dec,av1enc,vp9dec,jpegdec
+switch -Dllvm=disabled -- meson.options:423-428@mesa-26.3.3 meson.build:246-250@mesa-26.3.3 -- decision D-20261226-1715-2 -- held: llvm disabled
+switch -Damd-use-llvm=false -- meson.options:445-451@mesa-26.3.3 meson.build:57@mesa-26.3.3 -- row M24.17 -- held: amd-use-llvm false
+switch -Dmesa-clc=system -- meson.options:832-840@mesa-26.3.3 meson.build:1047-1056@mesa-26.3.3 -- row M24.17 -- held: mesa-clc system
+switch -Dshader-cache=enabled -- meson.options:245-250@mesa-26.3.3 meson.build:1247@mesa-26.3.3 -- row M22.285 -- held: shader-cache enabled
+switch -Dzstd=enabled -- meson.options:611-616@mesa-26.3.3 meson.build:1894@mesa-26.3.3 -- row M24.17 -- held: zstd enabled
+switch -Dexpat=enabled -- meson.options:74-80@mesa-26.3.3 src/intel/decoder/meson.build:12-21@mesa-26.3.3 -- row M24.17 -- held: expat enabled
+switch -Dallow-kcmp=enabled -- meson.options:603-609@mesa-26.3.3 meson.build:1161-1164@mesa-26.3.3 -- row M24.17 -- held: allow-kcmp enabled
+switch -Dintel-rt=enabled -- meson.options:709-714@mesa-26.3.3 meson.build:386@mesa-26.3.3 -- row M24.17 -- held: intel-rt enabled
+switch -Dbuild-tests=true -- meson.options:484-490@mesa-26.3.3 -- row M24.17 -- held: build-tests true
+environment SOURCE_DATE_EPOCH=1797891068
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libdrm/usr/lib -L/inputs/libglvnd/usr/lib -L/inputs/libva/usr/lib -L/inputs/wayland/usr/lib -L/inputs/wayland-protocols/usr/lib -L/inputs/elfutils/usr/lib -L/inputs/zstd/usr/lib -L/inputs/expat/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/mesa-clc/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig:/inputs/wayland-protocols/usr/lib/pkgconfig:/inputs/wayland-protocols/usr/share/pkgconfig:/inputs/elfutils/usr/lib/pkgconfig:/inputs/elfutils/usr/share/pkgconfig:/inputs/zstd/usr/lib/pkgconfig:/inputs/zstd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/mesa-clc/usr/lib/pkgconfig:/inputs/mesa-clc/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libglvnd/usr:/inputs/libva/usr:/inputs/wayland/usr:/inputs/wayland-protocols/usr:/inputs/elfutils/usr:/inputs/zstd/usr:/inputs/expat/usr:/inputs/zlib-rs/usr:/inputs/mesa-clc/usr
+environment RUSTC=rustc
+environment RUSTFLAGS=-C target-cpu=x86-64-v3 -C opt-level=3 -C codegen-units=1 -C overflow-checks=true
+lay syn-2.0.87.tar.gz into /source/subprojects/packagecache
+lay unicode-ident-1.0.12.tar.gz into /source/subprojects/packagecache
+lay quote-1.0.35.tar.gz into /source/subprojects/packagecache
+lay proc-macro2-1.0.86.tar.gz into /source/subprojects/packagecache
+lay paste-1.0.14.tar.gz into /source/subprojects/packagecache
+lay rustc-hash-2.1.1.tar.gz into /source/subprojects/packagecache
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dplatforms=wayland -Dgallium-drivers=iris,radeonsi,zink,virgl -Dvulkan-drivers=intel,amd,nouveau -Dvulkan-layers=device-select -Degl=enabled -Dgbm=enabled -Dgles2=enabled -Dglx=disabled -Dglvnd=enabled -Dgallium-va=enabled -Dvideo-codecs=av1dec,av1enc,vp9dec,jpegdec -Dllvm=disabled -Damd-use-llvm=false -Dmesa-clc=system -Dshader-cache=enabled -Dzstd=enabled -Dexpat=enabled -Dallow-kcmp=enabled -Dintel-rt=enabled -Dbuild-tests=true
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    platforms wayland
+    gallium-drivers iris,radeonsi,zink,virgl
+    vulkan-drivers intel,amd,nouveau
+    vulkan-layers device-select
+    egl enabled
+    gbm enabled
+    gles2 enabled
+    glx disabled
+    glvnd enabled
+    gallium-va enabled
+    video-codecs av1dec,av1enc,vp9dec,jpegdec
+    llvm disabled
+    amd-use-llvm false
+    mesa-clc system
+    shader-cache enabled
+    zstd enabled
+    expat enabled
+    allow-kcmp enabled
+    intel-rt enabled
+    build-tests true
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime link /usr/lib/dri/radeonsi_drv_video.so -> ../libgallium-26.3.3.so
+output runtime link /usr/lib/dri/virtio_gpu_drv_video.so -> ../libgallium-26.3.3.so
+output runtime file /usr/lib/gbm/dri_gbm.so 0644
+output runtime file /usr/lib/libEGL_mesa.so.0.0.0 0644
+output runtime link /usr/lib/libEGL_mesa.so.0 -> libEGL_mesa.so.0.0.0
+output runtime file /usr/lib/libVkLayer_MESA_device_select.so 0644
+output runtime file /usr/lib/libgallium-26.3.3.so 0644
+output runtime file /usr/lib/libgbm.so.1.0.0 0644
+output runtime link /usr/lib/libgbm.so.1 -> libgbm.so.1.0.0
+output runtime file /usr/lib/libvulkan_intel.so 0644
+output runtime file /usr/lib/libvulkan_nouveau.so 0644
+output runtime file /usr/lib/libvulkan_radeon.so 0644
+output runtime file /usr/share/glvnd/egl_vendor.d/50_mesa.json 0644
+output runtime file /usr/share/vulkan/icd.d/intel_icd.x86_64.json 0644
+output runtime file /usr/share/vulkan/icd.d/nouveau_icd.x86_64.json 0644
+output runtime file /usr/share/vulkan/icd.d/radeon_icd.x86_64.json 0644
+output runtime file /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json 0644
+output development file /usr/include/EGL/eglext_angle.h 0644
+output development file /usr/include/EGL/eglmesaext.h 0644
+output development file /usr/include/GL/internal/dri_interface.h 0644
+output development file /usr/include/gbm.h 0644
+output development file /usr/include/gbm_backend_abi.h 0644
+output development link /usr/lib/libEGL_mesa.so -> libEGL_mesa.so.0
+output development link /usr/lib/libgbm.so -> libgbm.so.1
+output development file /usr/lib/pkgconfig/dri.pc 0644
+output development file /usr/lib/pkgconfig/gbm.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == mpfr 4.2.2 (mpfr-4.2.2, autotools build, check: make check)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
 release flags -O2 -- configure.ac:368-421@mpfr-4.2.2 configure:5518,5524@mpfr-4.2.2
@@ -1850,6 +2157,91 @@ output development file /usr/share/man/man3/pcre2syntax.3 0644
 output development file /usr/share/man/man3/pcre2unicode.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 check: run in /build: ctest --output-on-failure
+== spirv-headers 1.4.370.0 (vulkan-sdk-1.4.370.0, cmake build, check: ctest --output-on-failure)
+tuning: kept -- nothing of it is compiled: SPIR-V's headers and grammars, installed
+environment SOURCE_DATE_EPOCH=1795209277
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output development directory /usr/include/spirv
+output development directory /usr/share/cmake/SPIRV-Headers
+output development file /usr/share/pkgconfig/SPIRV-Headers.pc 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+check: run in /build: ctest --output-on-failure
+== spirv-llvm-translator 23.1.4 (v23.1.4, cmake build, check: none: the release's tests are LLVM lit tests (test/), built only with LLVM_SPIRV_INCLUDE_TESTS (CMakeLists.txt:11-13, 157-159), which need lit and FileCheck from an LLVM build tree; LLVM's release archive carries neither)
+tuning: kept -- its project's release: CMake's Release; no measurement has been made for this recipe
+switch -DLLVM_DIR=/opt/llvm/lib/cmake/llvm -- CMakeLists.txt:82-93@v23.1.4 -- decision D-20261224-0014 -- held: LLVM_DIR /opt/llvm/lib/cmake/llvm, given on the command line and never declared
+switch -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/inputs/spirv-headers/usr -- CMakeLists.txt:27-60@v23.1.4 -- row M24.17 -- held: LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR /inputs/spirv-headers/usr, given on the command line and never declared
+environment SOURCE_DATE_EPOCH=1795700379
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-headers/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/spirv-headers/usr/lib/pkgconfig:/inputs/spirv-headers/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/spirv-headers/usr
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DLLVM_DIR=/opt/llvm/lib/cmake/llvm -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/inputs/spirv-headers/usr
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    LLVM_DIR /opt/llvm/lib/cmake/llvm, given on the command line and never declared
+    LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR /inputs/spirv-headers/usr, given on the command line and never declared
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output development file /usr/bin/llvm-spirv 0755
+output development directory /usr/include/LLVMSPIRVLib
+output development file /usr/lib/libLLVMSPIRVLib.a 0644
+output development file /usr/lib/pkgconfig/LLVMSPIRVLib.pc 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== spirv-tools 1.4.370.0 (vulkan-sdk-1.4.370.0, cmake build, check: none: the release's tests are built with GoogleTest from external/googletest (external/CMakeLists.txt:95-120), which its tarball does not carry, and only with its programs, which no recipe runs (CMakeLists.txt:315-318))
+tuning: kept -- its project's release: CMake's Release; no measurement has been made for this recipe
+switch -DSPIRV-Headers_SOURCE_DIR=/inputs/spirv-headers/usr -- external/CMakeLists.txt:75-94@vulkan-sdk-1.4.370.0 -- row M24.17 -- held: SPIRV-Headers_SOURCE_DIR /inputs/spirv-headers/usr, given on the command line and never declared
+switch -DSPIRV_SKIP_EXECUTABLES=ON -- CMakeLists.txt:315-318@vulkan-sdk-1.4.370.0 -- row M24.17 -- held: SPIRV_SKIP_EXECUTABLES ON
+environment SOURCE_DATE_EPOCH=1795533365
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/spirv-headers/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/spirv-headers/usr/lib/pkgconfig:/inputs/spirv-headers/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/spirv-headers/usr
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DSPIRV-Headers_SOURCE_DIR=/inputs/spirv-headers/usr -DSPIRV_SKIP_EXECUTABLES=ON
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    SPIRV-Headers_SOURCE_DIR /inputs/spirv-headers/usr, given on the command line and never declared
+    SPIRV_SKIP_EXECUTABLES ON
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output development directory /usr/include/spirv-tools
+output development directory /usr/lib/cmake/SPIRV-Tools
+output development directory /usr/lib/cmake/SPIRV-Tools-diff
+output development directory /usr/lib/cmake/SPIRV-Tools-link
+output development directory /usr/lib/cmake/SPIRV-Tools-lint
+output development directory /usr/lib/cmake/SPIRV-Tools-opt
+output development directory /usr/lib/cmake/SPIRV-Tools-reduce
+output development file /usr/lib/libSPIRV-Tools-diff.a 0644
+output development file /usr/lib/libSPIRV-Tools-link.a 0644
+output development file /usr/lib/libSPIRV-Tools-lint.a 0644
+output development file /usr/lib/libSPIRV-Tools-opt.a 0644
+output development file /usr/lib/libSPIRV-Tools-reduce.a 0644
+output development file /usr/lib/libSPIRV-Tools-shared.so 0644
+output development file /usr/lib/libSPIRV-Tools.a 0644
+output development file /usr/lib/pkgconfig/SPIRV-Tools-shared.pc 0644
+output development file /usr/lib/pkgconfig/SPIRV-Tools.pc 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == systemd 263 (v263, meson build, check: meson test)
 tuning: kept -- its project's release: meson's buildtype release and its mode release; its first measurement (row 12, LTO) is not taken, and nothing departs without one
 switch -Dmode=release -- meson_options.txt:12-13@v263 meson.build:58-59,647-652@v263 -- row M24.78 -- held: mode release
@@ -2347,6 +2739,137 @@ output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
+== vulkan-headers 1.4.372 (v1.4.372, cmake build, check: ctest --output-on-failure)
+tuning: kept -- nothing of it is compiled: Vulkan's headers, installed
+environment SOURCE_DATE_EPOCH=1797565990
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output development directory /usr/include/vk_video
+output development directory /usr/include/vulkan
+output development directory /usr/share/cmake/VulkanHeaders
+output development directory /usr/share/vulkan/registry
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+check: run in /build: ctest --output-on-failure
+== vulkan-loader 1.4.372 (v1.4.372, cmake build, check: none: the release's tests need GoogleTest and Detours in external/ (tests/CMakeLists.txt:28-40), which its tarball does not carry; BUILD_TESTS is off by default (CMakeLists.txt:347-351))
+tuning: kept -- its project's release: CMake's Release; no measurement has been made for this recipe
+switch -DBUILD_WSI_XCB_SUPPORT=OFF -- CMakeLists.txt:140@v1.4.372 CMakeLists.txt:148-153@v1.4.372 -- decision Q-301 -- held: BUILD_WSI_XCB_SUPPORT OFF
+switch -DBUILD_WSI_XLIB_SUPPORT=OFF -- CMakeLists.txt:141@v1.4.372 CMakeLists.txt:154-163@v1.4.372 -- decision Q-301 -- held: BUILD_WSI_XLIB_SUPPORT OFF
+switch -DBUILD_WSI_XLIB_XRANDR_SUPPORT=OFF -- CMakeLists.txt:142@v1.4.372 CMakeLists.txt:158-162@v1.4.372 -- decision Q-301 -- held: BUILD_WSI_XLIB_XRANDR_SUPPORT OFF
+environment SOURCE_DATE_EPOCH=1797573575
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/vulkan-headers/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/vulkan-headers/usr/lib/pkgconfig:/inputs/vulkan-headers/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/vulkan-headers/usr
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_WSI_XCB_SUPPORT=OFF -DBUILD_WSI_XLIB_SUPPORT=OFF -DBUILD_WSI_XLIB_XRANDR_SUPPORT=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    BUILD_WSI_XCB_SUPPORT OFF
+    BUILD_WSI_XLIB_SUPPORT OFF
+    BUILD_WSI_XLIB_XRANDR_SUPPORT OFF
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libvulkan.so.1.4.372 0644
+output runtime link /usr/lib/libvulkan.so.1 -> libvulkan.so.1.4.372
+output development link /usr/lib/libvulkan.so -> libvulkan.so.1
+output development directory /usr/lib/cmake/VulkanLoader
+output development file /usr/lib/pkgconfig/vulkan.pc 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== wayland-protocols 1.50 (1.50, meson build, check: meson test)
+tuning: kept -- nothing of it is compiled that ships: Wayland's protocol descriptions, installed
+environment SOURCE_DATE_EPOCH=1793289692
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/wayland/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/wayland/usr/lib/pkgconfig:/inputs/wayland/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/wayland/usr
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output development directory /usr/include/wayland-protocols
+output development directory /usr/share/wayland-protocols
+output development file /usr/share/pkgconfig/wayland-protocols.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
+== wayland 1.26.0 (1.26.0, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Ddocumentation=false -- meson_options.txt:14-16@1.26.0 meson.build:128-130@1.26.0 -- decision D-20261223-0309 -- held: documentation false
+switch -Ddtd_validation=false -- meson_options.txt:22-24@1.26.0 src/meson.build:32-40@1.26.0 -- row M24.17 -- held: dtd_validation false
+environment SOURCE_DATE_EPOCH=1784215525
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libffi/usr/lib -L/inputs/expat/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libffi/usr:/inputs/expat/usr
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Ddocumentation=false -Ddtd_validation=false
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    documentation false
+    dtd_validation false
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libwayland-client.so.0.26.0 0644
+output runtime link /usr/lib/libwayland-client.so.0 -> libwayland-client.so.0.26.0
+output runtime file /usr/lib/libwayland-cursor.so.0.26.0 0644
+output runtime link /usr/lib/libwayland-cursor.so.0 -> libwayland-cursor.so.0.26.0
+output runtime file /usr/lib/libwayland-egl.so.1.26.0 0644
+output runtime link /usr/lib/libwayland-egl.so.1 -> libwayland-egl.so.1.26.0
+output development file /usr/lib/libwayland-server.so.0.26.0 0644
+output development link /usr/lib/libwayland-server.so.0 -> libwayland-server.so.0.26.0
+output development file /usr/bin/wayland-scanner 0755
+output development file /usr/include/wayland-client-core.h 0644
+output development file /usr/include/wayland-client-protocol.h 0644
+output development file /usr/include/wayland-client.h 0644
+output development file /usr/include/wayland-cursor.h 0644
+output development file /usr/include/wayland-egl-backend.h 0644
+output development file /usr/include/wayland-egl-core.h 0644
+output development file /usr/include/wayland-egl.h 0644
+output development file /usr/include/wayland-server-core.h 0644
+output development file /usr/include/wayland-server-protocol.h 0644
+output development file /usr/include/wayland-server.h 0644
+output development file /usr/include/wayland-util.h 0644
+output development file /usr/include/wayland-version.h 0644
+output development link /usr/lib/libwayland-client.so -> libwayland-client.so.0
+output development link /usr/lib/libwayland-cursor.so -> libwayland-cursor.so.0
+output development link /usr/lib/libwayland-egl.so -> libwayland-egl.so.1
+output development link /usr/lib/libwayland-server.so -> libwayland-server.so.0
+output development file /usr/lib/pkgconfig/wayland-client.pc 0644
+output development file /usr/lib/pkgconfig/wayland-cursor.pc 0644
+output development file /usr/lib/pkgconfig/wayland-egl-backend.pc 0644
+output development file /usr/lib/pkgconfig/wayland-egl.pc 0644
+output development file /usr/lib/pkgconfig/wayland-scanner.pc 0644
+output development file /usr/lib/pkgconfig/wayland-server.pc 0644
+output development file /usr/share/aclocal/wayland-scanner.m4 0644
+output development file /usr/share/wayland/wayland-scanner.mk 0644
+output development file /usr/share/wayland/wayland.dtd 0644
+output development file /usr/share/wayland/wayland.xml 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+check: run in /build: meson test
 == xz 5.8.5 (v5.8.5, autotools build, check: make check)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it beyond 0218's level
 release flags -O2 -- configure:6880,6886@v5.8.5

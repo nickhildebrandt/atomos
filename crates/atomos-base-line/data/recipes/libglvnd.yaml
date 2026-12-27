@@ -1,0 +1,101 @@
+# libglvnd 1.7.1, the GL Vendor-Neutral Dispatch library: libEGL,
+# libGLESv2 and libOpenGL, which dispatch every call to the vendor library
+# of the display -- Mesa's, the one vendor (Q-072) -- through
+# libGLdispatch. Consumers: atomos-graphics, which links EGL and GLESv2 by
+# name, and GTK 4 through libepoxy, which loads libOpenGL.so.0 for desktop
+# GL on EGL; Mesa is built against it (glvnd, mesa
+# meson.options:387@mesa-26.3.3) and installs only its vendor library and
+# its JSON. GLX and X11 are left out (Q-301: Wayland alone), and OpenGL ES 1,
+# which nothing of atomos calls (Mesa is built without it, gles1 off).
+# The dispatch's assembly stubs and their patching at run time are its
+# release's own defaults on x86-64 (meson.build:45-60,246-248): `auto`
+# features, which the line's auto_features=disabled would turn off, so they
+# are switches -- without them every GL call goes through the slower
+# generic C stubs.
+# Unsigned: the project publishes a tag alone, v1.7.1 on commit
+# cb80b23fd3d85c25c3d9c026b9828093d8e7fb27, unsigned (GitLab's tags API: no
+# signature), no tarball; the source is GitLab's archive of the tag.
+name: libglvnd
+version: 1.7.1
+tag: v1.7.1
+released: 2026-12-11T18:19:11Z
+licence:
+  expression: MIT-Khronos-old AND MIT AND BSD-1-Clause
+  verified_in: ["README.md:323-480"]
+source:
+  url: https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.1/libglvnd-v1.7.1.tar.gz
+  sha256: a5bf26f16ca07af2241a19e4852f073c6fcda182966ed6d18a80f3cc0806faad
+  size: 582787
+  unsigned:
+    reason: "libglvnd publishes no signature and no tarball: its release v1.7.1 (GitLab, released 2026-12-11T18:19:11Z) is the tag v1.7.1 on commit cb80b23fd3d85c25c3d9c026b9828093d8e7fb27, a tag without a signature (GitLab's tags API). The source is GitLab's archive of the tag."
+    announced: https://gitlab.freedesktop.org/glvnd/libglvnd/-/releases/v1.7.1
+watch:
+  gitlab: https://gitlab.freedesktop.org/glvnd/libglvnd
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - enable: asm
+        verified_in: ["meson_options.txt:24-28", "meson.build:45-60"]
+        reason: {row: M24.17}
+      - enable: entrypoint-patching
+        verified_in: ["meson_options.txt:87-91", "meson.build:246-248"]
+        reason: {row: M24.17}
+      - disable: x11
+        verified_in: ["meson_options.txt:29-33", "meson.build:97-102"]
+        reason: {decision: Q-301}
+      - disable: glx
+        verified_in: ["meson_options.txt:40-44", "meson.build:107-113"]
+        reason: {decision: Q-301}
+      - set: gles1
+        value: "false"
+        verified_in: ["meson_options.txt:51-56", "src/meson.build:42-44"]
+        reason: {row: M24.17}
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; basebuildplan section 5.2 names no measurement for
+  # it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+check:
+  command: [meson, test]
+outputs:
+  runtime:
+    - file: /usr/lib/libEGL.so.1.1.0
+      mode: "0644"
+    - link: /usr/lib/libEGL.so.1
+      target: libEGL.so.1.1.0
+    - file: /usr/lib/libGLESv2.so.2.1.0
+      mode: "0644"
+    - link: /usr/lib/libGLESv2.so.2
+      target: libGLESv2.so.2.1.0
+    - file: /usr/lib/libGLdispatch.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libGLdispatch.so.0
+      target: libGLdispatch.so.0.0.0
+    - file: /usr/lib/libOpenGL.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libOpenGL.so.0
+      target: libOpenGL.so.0.0.0
+  development:
+    - directory: /usr/include/EGL
+    - directory: /usr/include/GL
+    - directory: /usr/include/GLES2
+    - directory: /usr/include/GLES3
+    - directory: /usr/include/KHR
+    - directory: /usr/include/glvnd
+    - link: /usr/lib/libEGL.so
+      target: libEGL.so.1
+    - link: /usr/lib/libGLESv2.so
+      target: libGLESv2.so.2
+    - link: /usr/lib/libGLdispatch.so
+      target: libGLdispatch.so.0
+    - link: /usr/lib/libOpenGL.so
+      target: libOpenGL.so.0
+    - file: /usr/lib/pkgconfig/egl.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/glesv2.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libglvnd.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/opengl.pc
+      mode: "0644"

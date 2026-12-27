@@ -1,0 +1,104 @@
+# Mesa 26.3.3's two build tools, mesa_clc (OpenCL C to SPIR-V) and
+# vtn_bindgen2 (C bindings of SPIR-V entry points), built from the same
+# release as the mesa recipe and run by its build: the drivers' internal
+# shaders -- Intel's (iris, anv), AMD's ray tracing (radv) and NVK's -- are
+# compiled by them (mesa meson.build:1047-1056: with -Dmesa-clc=system a
+# build runs these and needs no LLVM of its own). Nothing of it is shipped.
+# Mesa's own way to make them: a build with mesa-clc enabled and installed
+# and no driver (src/compiler/clc/meson.build:126-141,
+# src/compiler/spirv/meson.build:82-96), on the line's own LLVM 23.1.8
+# linked statically -- its official archive ships static libraries alone,
+# built without RTTI, which the release then asks of its C++
+# (meson.build:2051-2066) -- and on SPIRV-LLVM-Translator and SPIRV-Tools.
+# The static LLVM brings libraries of its own that no recipe gives: meson
+# links what the official archive's `llvm-config --system-libs` prints,
+# `-lrt -ldl -lm -lz /usr/lib/x86_64-linux-gnu/libzstd.a -lxml2` -- zlib
+# and libxml2 from the build environment, and zstd's static library at the
+# path of the machine LLVM's release was built on, which a Debian
+# environment happens to have (libzstd-dev; libxml2-dev and zlib1g-dev for
+# the others). They are the toolchain's LLVM's libraries, not this
+# recipe's inputs, and wait with the build environment's tools (M24.4).
+name: mesa-clc
+version: 26.3.3
+tag: mesa-26.3.3
+released: 2026-12-21T22:11:08Z
+licence:
+  expression: MIT
+  verified_in: ["docs/license.rst:22-50", "src/compiler/clc/meson.build:1-2"]
+source:
+  url: https://archive.mesa3d.org/mesa-26.3.3.tar.xz
+  sha256: 36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025
+  size: 91813132
+  signature:
+    url: https://archive.mesa3d.org/mesa-26.3.3.tar.xz.sig
+    over: file
+    key:
+      file: mesa.asc
+      sha256: d421809397de19ad0239be586684a2cfff1ffaba284afd80f1e2b8bfe3347ea1
+watch:
+  listing: https://archive.mesa3d.org/
+  fixes_in: point
+build:
+  meson:
+    switches:
+      - clear: platforms
+        verified_in: ["meson.options:10-19"]
+        reason: {row: M24.17}
+      - clear: gallium-drivers
+        verified_in: ["meson.options:82-95"]
+        reason: {row: M24.17}
+      - clear: vulkan-drivers
+        verified_in: ["meson.options:191-202"]
+        reason: {row: M24.17}
+      - set: glx
+        value: disabled
+        verified_in: ["meson.options:372-378"]
+        reason: {decision: Q-301}
+      - set: opengl
+        value: "false"
+        verified_in: ["meson.options:343-348"]
+        reason: {row: M24.17}
+      - set: mesa-clc
+        value: enabled
+        verified_in: ["meson.options:832-840", "meson.build:1047-1056"]
+        reason: {row: M24.17}
+      - set: install-mesa-clc
+        value: "true"
+        verified_in: ["meson.options:842-847", "src/compiler/clc/meson.build:126-141"]
+        reason: {row: M24.17}
+      - enable: llvm
+        verified_in: ["meson.options:423-428", "meson.build:1058-1059"]
+        reason: {decision: D-20261224-0014}
+      - disable: shared-llvm
+        verified_in: ["meson.options:430-435"]
+        reason: {decision: D-20261224-0014}
+      - set: cpp_rtti
+        value: "false"
+        verified_in: ["meson.build:2051-2066"]
+        reason: {upstream: ["meson.build:2051-2066"]}
+      - enable: spirv-tools
+        verified_in: ["meson.options:893-897", "meson.build:2105-2114"]
+        reason: {row: M24.17}
+      - disable: zlib
+        verified_in: ["meson.options:618-624"]
+        reason: {row: M24.17}
+inputs:
+  - link: spirv-llvm-translator
+    verified_in: ["meson.build:2085-2103"]
+  - link: spirv-tools
+    verified_in: ["meson.build:2105-2114"]
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release, under which Mesa's own b_ndebug=if-release
+  # (meson.build:12) builds without assertions; its tools run at build
+  # time and ship nothing.
+  kept: "its project's release: meson's buildtype release, its own b_ndebug if-release; no measurement has been made for this recipe"
+check:
+  none: "this build makes the release's two build tools alone; the release's tests are built and run by the mesa recipe's build of the same release, which runs these tools"
+outputs:
+  runtime: []
+  development:
+    - file: /usr/bin/mesa_clc
+      mode: "0755"
+    - file: /usr/bin/vtn_bindgen2
+      mode: "0755"

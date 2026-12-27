@@ -347,6 +347,18 @@ pub enum Contradiction {
     /// An input that is the recipe itself.
     #[error("{0} is its own input: a recipe is built from what was built before it")]
     OwnInput(String),
+    /// A switch whose value names the place of an input the recipe does
+    /// not declare.
+    #[error(
+        "{switch}: its value names {place}, the place of an input the recipe does not \
+         declare: only a declared input is laid there"
+    )]
+    UndeclaredPlace {
+        /// The switch, as spelled.
+        switch: String,
+        /// The place it names, `/inputs/<recipe>`.
+        place: String,
+    },
 }
 
 impl TryFrom<RawRecipe> for Recipe {
@@ -434,6 +446,30 @@ impl TryFrom<RawRecipe> for Recipe {
         }
         if raw.inputs.of(raw.name.as_str()).is_some() {
             return Err(Contradiction::OwnInput(raw.name.to_string()));
+        }
+        // A path into an input's place names an input the recipe declares,
+        // which the plan lays there: every place the value names, wherever
+        // it stands -- the whole value (SPIRV-Tools'
+        // SPIRV-Headers_SOURCE_DIR), one entry of a list
+        // (`/usr;/inputs/pcre2/usr`) or behind a flag
+        // (`-I/inputs/pcre2/usr/include`).
+        let place = format!("{}/", key::INPUTS);
+        for switch in raw.build.switches() {
+            let Some(value) = switch.toggle().value() else {
+                continue;
+            };
+            for within in value.split(place.as_str()).skip(1) {
+                let named = within
+                    .split(|letter: char| !(letter.is_ascii_alphanumeric() || letter == '-'))
+                    .next()
+                    .unwrap_or_default();
+                if raw.inputs.of(named).is_none() {
+                    return Err(Contradiction::UndeclaredPlace {
+                        switch: switch.spelled().to_owned(),
+                        place: format!("{place}{named}"),
+                    });
+                }
+            }
         }
         Ok(Self {
             name: raw.name,

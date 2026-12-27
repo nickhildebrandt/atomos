@@ -1,0 +1,79 @@
+# libdrm 2.4.134: the kernel's Direct Rendering Manager interface as a C
+# library, libdrm.so.2, and AMD's part of it, libdrm_amdgpu.so.1. Consumer:
+# Mesa (M24.17) -- every driver opens its device through libdrm, and
+# radeonsi and RADV need libdrm_amdgpu (mesa meson.build:786-801@mesa-26.3.3:
+# at least 2.4.133 for amdgpu). The atomos compositor talks to the kernel
+# itself (atomos-syscall), and GTK reads only drm_fourcc.h.
+# Only amdgpu is built: every other driver library is left out, by meson's
+# auto_features=disabled (the plan's own). libdrm_intel is asked only by
+# Mesa's i915 Gallium driver, which atomos does not build (mesa
+# meson.build:791-794), and would bring libpciaccess (meson.build:100-104);
+# Mesa 26.3's nouveau, NVK, iris, ANV, zink and virgl take no driver
+# library of libdrm's (mesa meson.build:786-801). The tests stay on (their
+# default, meson_options.txt:109-114): the release's check, meson test,
+# runs them (the evidence build: 4 passed, 1 skipped -- the one that needs a
+# DRM device). libdrm's default buildtype is debugoptimized (meson.build:32);
+# the plan's is release, as for every meson build (docs/build/recipes.md).
+name: libdrm
+version: 2.4.134
+tag: libdrm-2.4.134
+released: 2026-05-29T08:50:10Z
+licence:
+  expression: MIT
+  verified_in: ["meson.build:26-31"]
+source:
+  url: https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz
+  sha256: ac5e74d157830eb8bee44c6a6bf3ad49774ef0dd2a72bdad74a8f20308b52a95
+  size: 437244
+  signature:
+    url: https://dri.freedesktop.org/libdrm/libdrm-2.4.134.tar.xz.sig
+    over: file
+    key:
+      file: emersion.asc
+      sha256: 6c79f6563848a0e7aa8344762883f810b5fc8f669650c608660f6e9e36fc2531
+watch:
+  listing: https://dri.freedesktop.org/libdrm/
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - enable: amdgpu
+        verified_in: ["meson_options.txt:31-35", "meson.build:114-117,335-337", "data/meson.build:21-27"]
+        reason: {row: M24.17}
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; basebuildplan section 5.2 names no measurement for
+  # it.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+check:
+  command: [meson, test]
+outputs:
+  runtime:
+    - file: /usr/lib/libdrm.so.2.134.0
+      mode: "0644"
+    - link: /usr/lib/libdrm.so.2
+      target: libdrm.so.2.134.0
+    - file: /usr/lib/libdrm_amdgpu.so.1.134.0
+      mode: "0644"
+    - link: /usr/lib/libdrm_amdgpu.so.1
+      target: libdrm_amdgpu.so.1.134.0
+    # The marketing names of AMD's chips, read by libdrm_amdgpu at run time
+    # (amdgpu/meson.build:36): radeonsi and RADV name the device by it.
+    - file: /usr/share/libdrm/amdgpu.ids
+      mode: "0644"
+  development:
+    - directory: /usr/include/libdrm
+    - file: /usr/include/libsync.h
+      mode: "0644"
+    - file: /usr/include/xf86drm.h
+      mode: "0644"
+    - file: /usr/include/xf86drmMode.h
+      mode: "0644"
+    - link: /usr/lib/libdrm.so
+      target: libdrm.so.2
+    - link: /usr/lib/libdrm_amdgpu.so
+      target: libdrm_amdgpu.so.1
+    - file: /usr/lib/pkgconfig/libdrm.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libdrm_amdgpu.pc
+      mode: "0644"

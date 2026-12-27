@@ -49,7 +49,7 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | --- | --- | --- | --- | --- |
 | autotools | `--enable-x`, with `value: v` `--enable-x=v` | `--disable-x` | `--x=v`, an option that is no feature's or package's (GMP's `--build`) | `x=v`, a value of configure's cache |
 | meson | `-Dx=enabled` | `-Dx=disabled` | `-Dx=v` | -- |
-| cmake | `-Dx=ON` | `-Dx=OFF` | `-Dx=v` | -- |
+| cmake | `-Dx=ON` | `-Dx=OFF` | `-Dx=v` | `-Dx=v`, a plain variable the project reads without declaring it (below) |
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` | -- |
 | makefile (a Makefile configured by its variables) | -- | -- | -- | `x=v`, on every make line |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- | -- |
@@ -136,18 +136,31 @@ v`, spelled `x=v`: for autotools a value of configure's cache given on its
 command line, autoconf's way to settle a test the project leaves to the
 builder (glibc's `libc_cv_slibdir`, which puts the C library in `/usr/lib`
 rather than x86-64's `/lib64`); for a `makefile` build a variable given on
-every make line (below), the only switch it takes.
+every make line (below), the only switch it takes. CMake takes it too,
+spelled `-Dx=v`, for a plain variable the project reads with
+`if(DEFINED ...)` and never declares an option or a cache entry --
+SPIRV-Tools' `SPIRV-Headers_SOURCE_DIR`, SPIRV-LLVM-Translator's
+`LLVM_DIR` -- which CMake's cache keeps as `UNINITIALIZED`: that entry is
+what a `variable` is held to, and no `set`, `enable` or `disable` is.
+
+A value that names a path into an input's place, `/inputs/<recipe>/...`
+([below](#its-inputs)), names an input the recipe declares, or the recipe
+does not parse: only a declared input is laid there. Every such path in
+the value counts, wherever it stands: the whole value, one entry of a list
+(`/usr;/inputs/pcre2/usr`), or the path behind a flag
+(`-I/inputs/pcre2/usr/include`).
 
 A name a recipe gives reaches a command line as the one name it is, never
 as another option or value. A switch's name is held at its line to what
 any of the kinds takes -- a letter, digit or `_`, then letters, digits,
 `_`, `+`, `.` and `-` -- so that none begins an option (`-`), gives a value
 (`=`), a CMake type (`:`), another cargo feature or linker option (`,`) or
-a path (`/`); a `variable`'s name, a shell's or make's (a letter or `_`,
-then letters, digits and `_`). As the build is read it is held to its own
+a path (`/`). As the build is read it is held to its own
 kind's: autoconf's option names (a letter or digit first), meson's,
 CMake's and OpenSSL's (letters, digits, `_` and `-`), a make variable, a
-Kconfig symbol (letters, digits and `_`). OpenSSL's script and platform, a
+Kconfig symbol (letters, digits and `_`); a `variable`'s name to a
+shell's or make's (a letter or `_`, then letters, digits and `_`) where
+configure or make reads it, and to CMake's where CMake does. OpenSSL's script and platform, a
 cargo library's archive, soname and each part of its version script's path
 are a file's name (a letter or digit, then letters, digits, `_`, `+`, `.`
 and `-`: no comma for the compiler's `-Wl,` to split), and a Makefile's
@@ -177,6 +190,33 @@ anywhere but the line's toolchain. A `configure` made by Thomas Dickey's
 autoconf says so (`dickey: {verified_in: [...]}`, ncurses's): it has no
 `--enable-option-checking`, so the plan holds the script, before it runs,
 to taking every switch asked (below).
+
+A meson build says, where its release needs it, the subprojects' releases
+it builds (`wraps`) and that it compiles Rust (`rust: {verified_in:
+[...]}`, where its release's `meson.build` adds the language). Each wrap is
+what the release's own wrap file (`subprojects/<name>.wrap`, meson's
+`[wrap-file]`) names: the file (`source_filename`), where it is served
+(`source_url`) and its SHA-256 (`source_hash`) -- the release's own pin,
+which its signature covers -- with that wrap file cited; a file's name is
+a file's name (no `/`) and is named once. The plan lays each in the
+release's `subprojects/packagecache` before `meson setup` (`lay <file>
+into /source/subprojects/packagecache`), where meson takes it with
+`--wrap-mode=nodownload` and checks it against the wrap's hash itself:
+no network at build time. Each wrap's file and SHA-256 are part of the
+key's `source`. A meson build that compiles Rust is given `RUSTC=rustc`
+and `RUSTFLAGS`: the line's level (`-C target-cpu=x86-64-v3`) and, of
+the profile's Rust half, what rustc takes of each crate --
+`opt-level`, `codegen-units`, `overflow-checks` -- and the key holds the
+Rust release, as for cargo. Meson puts its own `-C overflow-checks=no`
+(under `b_ndebug`) before `RUSTFLAGS` on rustc's command line, and rustc
+takes the last, so the profile's holds (Mesa's compile lines, measured). Cargo's `lto`, `strip` and `panic` are not
+given: the first two are settings of the link cargo makes of a whole
+program (rustc refuses `-C lto` for a crate it does not link whole); meson
+gives `RUSTFLAGS` to every crate alike, the release's test harnesses too,
+which rustc refuses to build with `-C panic=abort` (Mesa's
+`compiler_test`, measured), and a crate meson links into a C library is
+called through `extern "C"`, whose unwinding Rust turns into an abort at
+the boundary.
 
 A `makefile` build is a Makefile that no script configures: zstd's,
 lz4's and libcap's take the variables on make's command line alone (GNU
@@ -313,7 +353,7 @@ real builds wrote ("What was read back", below).
 | autotools by Thomas Dickey's autoconf (`dickey`, ncurses's) | `/source/config.log`: its `confdefs.h` (titled `## confdefs.h.  ##`) and the results it logged for its checks; it logs no output variables and no summary | a definition (`define:`, `inverse_define:`) or a check's result (`checked:`); a switch held to an output variable, a conditional or a summary line is refused where the recipe is read | before it runs, `/source/configure` held to taking every switch, read from the script (`atomos_recipe::options`): the comment autoconf writes above an `--enable-`'s or a `--with-`'s handling, its parser's pattern for `--x=v` -- the script has no `--enable-option-checking`, and takes an unknown option as quietly as a known one |
 | make (OpenSSL) | what `perl configdata.pm --options` prints, captured into `/effective/configdata-options` | its feature, enabled or disabled | -- |
 | makefile | GNU make's data base, as `make --print-data-base --dry-run` prints it with the recipe's variables for a target the plan defines empty (`--eval='atomos-record: ;'`), captured into `/effective/make-database` before anything is built | its variable, of origin `command line` with its value -- and each of the Makefile's directory variables with the layout's directory: an `override` directive of the Makefile, which takes the place of a value the command line gives, is refused there. Make takes a variable the Makefile never reads without a word, so each variable's citation is where the Makefile reads it | `LC_ALL=C` in the environment: make names a variable's origin in its locale's language |
-| cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
+| cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project, what a `variable` switch alone is held to; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
 
 Where a record holds no form of a switch the golden says so beside it:
@@ -797,7 +837,7 @@ SHA-256 of that list, each name and digest framed by its length
 
 | Part | What it holds |
 | --- | --- |
-| `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
+| `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, the pin of every release unpacked beside it, and each meson wrap's file and SHA-256 |
 | `plan` | the plan's build printed: every variable -- `SOURCE_DATE_EPOCH` among them -- every command, every output, where the effective switches are read from; not its check |
 | `line` | the baseline and the profile |
 | `protocol` | the epoch of the code that carries a plan out -- how a step runs, what the sandbox shows the build, how its result is taken back out (decision 0056's "the engine's code that ran it") -- the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
@@ -1222,6 +1262,149 @@ load nothing by dlopen. On the host as it is, the same configure took
 libbz2 (`config-host-libbz2.log`), which the test refuses. Both loadkeys
 binaries are kept as header skeletons for the hardening and dlopen
 tests.
+
+## Mesa and what it is built from
+
+Roadmap M24.17 builds Mesa 26.3.3, the newest release of its series,
+signed by Dylan Baker (the key's copy in the release's
+`docs/release-maintainers-keys.asc` expired in 2020; the recipe pins the
+renewed key, which holds to 2030). Its drivers are those of the hardware
+atomos supports (D-20261223-0556): iris, radeonsi, zink and virgl for
+OpenGL and OpenGL ES through EGL and GBM, anv, radv and NVK for Vulkan --
+for Wayland alone (Q-301), with libglvnd's dispatch and VA-API on libva.
+Its video codecs are named one by one, AV1 decoding and encoding, VP9
+decoding and JPEG decoding, not Mesa's default `all_free`, which adds
+MPEG-1/2 decoding (`meson.build:456-466@mesa-26.3.3`): AV1 and VP9 play
+without the proprietary consent (Q-650 (c), D-20261222-2338), knowingly
+with Sisvel's claims of pools for them, and every codec of a pool waits
+for the owner with Q-650 -- H.264, H.265, VC-1, and MPEG-2, whose pool's
+patents have expired but whether it still counts as one is that
+question's. The drivers of hardware from before about
+2014 -- crocus, i915, hasvk, r300, r600 -- are not built, and no software
+rasteriser is (softpipe, llvmpipe, lavapipe; D-20261226-1715-2).
+
+NVIDIA's OpenGL is zink on NVK. Mesa's own OpenGL driver for NVIDIA,
+Gallium's nouveau, is not built: it carries every generation from 2003
+on (nv30, nv50, nvc0), and its VA-API driver decodes only with firmware
+taken from NVIDIA's proprietary driver, which atomos does not ship
+(D-20261223-0653-2). Mesa's loader asks for zink itself on Turing and
+newer (`src/loader/loader.c:172-181@mesa-26.3.3`) and for nouveau before;
+with no nouveau built, EGL and GBM take zink then
+(`src/egl/main/eglapi.c:702-704`, `src/gbm/backends/dri/gbm_dri.c:283-287`).
+So an NVIDIA card draws through NVK: Maxwell (2014) and newer, the
+generations D-20261223-0556 supports, at Vulkan 1.3 or 1.4
+(`src/nouveau/vulkan/nvk_physical_device.c:73-80`). Kepler (2012) still
+gets NVK's Vulkan 1.2, and zink on it, outside what atomos supports; no
+card before Kepler draws (NVK refuses it, `:1545-1548`).
+
+So the shipped Mesa needs no LLVM: only i915, llvmpipe, r300 and radeonsi
+built to use LLVM force it (`meson.build:246-250@mesa-26.3.3`), lavapipe
+and the ACO tests (`:319-321`), and Mesa's own OpenCL C compiler, which
+compiles the drivers' internal shaders (`:1047-1059`). AMD's compiler is
+ACO, and the internal shaders are compiled by a second recipe of the same
+release, **mesa-clc**: Mesa's own build of `mesa_clc` and `vtn_bindgen2`
+alone (`-Dmesa-clc=enabled -Dinstall-mesa-clc=true`, no driver), on the
+line's LLVM 23.1.8 linked statically, which ships nothing; Mesa's build
+runs them (`-Dmesa-clc=system`, a `run` input). Nothing Mesa installs
+names LLVM (the evidence build's `NEEDED` entries).
+
+What they are built from, each a recipe of its own: libdrm 2.4.134 (its
+amdgpu library), Wayland 1.26.0 and wayland-protocols 1.50 (both signed by
+their maintainers), libglvnd 1.7.1 (a tag, unsigned), libva 2.24.1
+(unsigned: its signing key had expired before the release was signed, and
+no renewal is published), the Vulkan headers and loader 1.4.372, elfutils
+0.197 (libelf, which radeonsi and NVK require; one recipe with the
+kernel's tools), and for mesa-clc SPIRV-Headers and SPIRV-Tools of the
+Vulkan SDK 1.4.370.0 and SPIRV-LLVM-Translator 23.1.4 -- the Khronos
+releases, tags without a signature of their project's (a commit GitHub
+signed for a merge on its site carries GitHub's key, not the project's).
+NVK's six crates are the release's wraps, laid in its packagecache. Its
+bindings were made by bindgen-cli 0.73.2, the version atomos's CI pins
+(`ci/tools.tsv`): Debian's bindgen 0.71.1 finds libclang through the
+`llvm-config` on its path, the official LLVM's, and with libclang 23 it
+makes glibc's `FILE` and every structure with bit-fields opaque
+(`_address: u8`), whose layout asserts then fail (measured; with Debian's
+libclang 19 it does not). The tools Mesa's build runs are the build
+environment's, which is modelled for the toolchain's passes alone: meson
+1.7 or newer, Python's Mako and PyYAML, glslang 12.2 or newer
+(`glslangValidator`, the ray-tracing shaders), bindgen and cbindgen 0.28
+or newer (Debian 13 has 0.27: the evidence took 0.29.4, its project's
+release), and rustc; where the facility lays bindgen and cbindgen, and
+how its key holds them, waits for it (M24.4).
+
+The toolchain's LLVM brings libraries no recipe gives, and they wait with
+those tools. Its official archive is static, and its
+`llvm-config --system-libs` prints
+`-lrt -ldl -lm -lz /usr/lib/x86_64-linux-gnu/libzstd.a -lxml2`, which
+mesa-clc's meson links: zlib and libxml2 from the build environment, and
+zstd's static library at the path of the machine LLVM's release was built
+on -- a path a Debian environment happens to have. SPIRV-LLVM-Translator's
+CMake asks the environment for the same three through LLVM's package
+(`lib/cmake/llvm/LLVMConfig.cmake:304-317` of the archive). The evidence
+took them from Debian's `zlib1g-dev`, `libzstd-dev` and `libxml2-dev`; an
+environment without them cannot link mesa-clc. Whether the facility lays
+them as the environment's or as recipes of the toolchain's LLVM waits for
+it (M24.4).
+
+**What the build read back** (atomos-build12, 2026-12-26): each recipe's
+plan's switches, variables and commands, run in a Debian 13 build root
+standing in for the facility, with the official Clang 23.1.8 and Rust
+1.101.0 -- each input built first by its own recipe and installed into
+the root rather than laid at its place, Debian's zlib, zstd, expat and
+libffi standing in for the line's recipes, and the tools from the root:
+every recipe's switches held; Mesa's
+`meson test` 84 passed, 1 skipped, none failed; libdrm's 4 of 4 and 1
+skipped, Wayland's 26 of 26, wayland-protocols' 197 of 197, libglvnd's 24
+of 24, SPIRV-Headers' and the Vulkan headers' `ctest` 3 of 3 each. Two of
+Mesa's own couplings set its switches: its Intel decoder's tests link the
+decoder's genxml reader, built only with expat
+(`src/intel/decoder/meson.build:12-21`, `:92-110`), and that reader
+inflates its embedded XML with zlib (`src/intel/decoder/intel_decoder.c:740`),
+so expat is on and zlib stays at Mesa's default, on. Built again on
+2026-12-27 without Gallium's nouveau and with the four codecs named, the
+same: 84 passed, 1 skipped, and of what Mesa installs one entry fewer,
+nouveau's VA-API driver; meson's summary names the codecs `av1dec av1enc
+vp9dec jpegdec`.
+
+**What loading it costs** (atomos-build16, 2026-12-27, the build with
+the four codecs; a virtual machine without a GPU, so what a library costs
+to load, not to draw): a probe
+loads each library with `dlopen(RTLD_NOW)` in a Debian 13 root holding
+Debian's Mesa 25.0.7 and this build, and reads the dynamic linker's
+relocations (`LD_DEBUG=statistics`), the private dirty memory of every
+mapping (`/proc/self/smaps`) and the time to load, five runs each. The
+root's files are written back first (`sync`): a page of a file written
+moments before and not yet written back counts as dirty without any
+relocation, and without the write-back this build's figure was more
+than twice as high in two runs out of three.
+
+| Loaded | Relocations, Debian → atomos | Private dirty memory | Median load time |
+| --- | --- | --- | --- |
+| The EGL vendor library, with Gallium | 18116 → 4083 | 8512 → 1256 KiB | 21.74 → 3.41 ms |
+| radv (AMD's Vulkan) | 17336 → 3802 | 7860 → 800 KiB | 17.97 → 2.36 ms |
+| anv (Intel's Vulkan) | 4126 → 3661 | 1036 → 816 KiB | 3.48 → 2.80 ms |
+
+The times are the machine's as much as the library's: on a quieter VM
+(atomos-build12, the build before with MPEG-2) both sides loaded a fifth
+to a third faster -- the EGL library 15.97 against 2.66 ms -- with the same
+relocations and the same memory to within 4 KiB.
+
+Most of Debian's figure is its shared LLVM: `libLLVM.so.19.1` alone
+holds 5.4 MiB of the EGL library's dirty memory and radv's, and this build
+links no LLVM. The time to a current context needs a GPU and is the
+laptop's claim (QA). A linker switch changed later (roadmap M24.55) is
+judged against these figures.
+
+elfutils waits for its owner. Under the profile's `-fstrict-flex-arrays=3`
+its release does not build, by Clang (13 errors) nor GCC (249): it indexes
+trailing arrays declared `[0]` or `[1]` -- libelf's sections, libdw's lines
+and files -- past their declared size, which its own `-Werror` refuses.
+Leaving the flag out is a departure from the profile, as for libgpg-error
+above. Without it (evidence only) GCC builds it and its suite gives 257
+passed, 9 skipped and 1 failed (`run-exprlocs-self.sh`); by Clang 23 its
+libraries build and its tests do not (`tests/varlocs.c:40`,
+`-Wunused-but-set-global` under its own `-Werror`, `config/eu.am:138`),
+so its recipe names GCC with that reason. Mesa's plan waits on it.
 
 ## The base laid from the recipes
 

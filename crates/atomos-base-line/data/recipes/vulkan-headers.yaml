@@ -1,0 +1,43 @@
+# Vulkan-Headers 1.4.372: Vulkan's C headers and its registry, data a build
+# reads, no code. Consumers: the Vulkan loader, built against the headers
+# of its own version (its CMakeLists.txt:72@v1.4.372), and GTK 4 and
+# atomos's compositor, which compile against them. Nothing of it is
+# shipped: what a build compiles from it is part of its consumer.
+# Its C++20 modules are a dependent option CMake turns off where the
+# generator cannot build modules (CMakeLists.txt:50-58): the plan's
+# Makefiles cannot, so no switch is written for it. Its own tests are on
+# (a top-level project's default, CMakeLists.txt:45): they configure,
+# install and find the package with CMake (tests/CMakeLists.txt:19-49).
+# Unsigned: the tag v1.4.372 is annotated but not signed (GitHub API:
+# verification reason unsigned), and the project publishes no tarball.
+name: vulkan-headers
+version: 1.4.372
+tag: v1.4.372
+released: 2026-12-18T03:53:10Z
+licence:
+  expression: Apache-2.0 OR MIT
+  verified_in: ["LICENSE.md:1-19"]
+source:
+  url: https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.372.tar.gz
+  sha256: 836b7b577972bbc7b263a0f42471dae3763f73b1c9936c07995abf53daaaa182
+  size: 3462539
+  unsigned:
+    reason: "Vulkan-Headers publishes no signature and no tarball: v1.4.372 is an annotated tag on commit b32b336a4e540ca06c830c48deee337b6f5bca20, not signed (GitHub API: verification reason unsigned). The source is GitHub's archive of the tag."
+    announced: https://github.com/KhronosGroup/Vulkan-Headers/tree/v1.4.372
+watch:
+  github: KhronosGroup/Vulkan-Headers
+  fixes_in: series
+build:
+  cmake: {}
+profile:
+  # Tuning row (M24.55): headers alone, installed.
+  kept: "nothing of it is compiled: Vulkan's headers, installed"
+check:
+  command: [ctest, --output-on-failure]
+outputs:
+  runtime: []
+  development:
+    - directory: /usr/include/vk_video
+    - directory: /usr/include/vulkan
+    - directory: /usr/share/cmake/VulkanHeaders
+    - directory: /usr/share/vulkan/registry

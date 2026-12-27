@@ -88,7 +88,7 @@ use super::effective::{self, Named, Requested, Unheld};
 use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
 use super::reason::Reason;
 use super::source::Source;
-use super::value::{Citations, Sha256, Word};
+use super::value::{Citations, Https, Sha256, Word};
 
 /// One switch a recipe sets, where its release's build file says what it
 /// does, why it is set, and -- worked out as its build is read, so that no
@@ -427,7 +427,10 @@ pub enum Toggle {
     /// A string option set to nothing.
     Clear(Word),
     /// A variable given on the command line: a value of configure's
-    /// cache, or a Makefile's variable on every make line.
+    /// cache, a Makefile's variable on every make line, or a plain
+    /// variable a `CMake` project reads without declaring it an option or a
+    /// cache entry (`if(DEFINED ...)`, SPIRV-Tools'
+    /// `SPIRV-Headers_SOURCE_DIR`).
     Variable(Word, Word),
 }
 
@@ -707,6 +710,9 @@ pub enum Unbuildable {
         /// What a recipe does instead.
         instead: &'static str,
     },
+    /// A meson build that names one wrap's file twice.
+    #[error("{0}: a meson build lays each wrap's file once in its packagecache")]
+    WrapTwice(String),
     /// A Makefile's variable of the compiler or its flags, which the plan
     /// gives.
     #[error(
@@ -890,7 +896,6 @@ impl TryFrom<RawSwitch> for Written {
             let Some(value) = value.clone() else {
                 return Err(Unbuildable::Valueless(format!("variable: {name}")));
             };
-            Grammar::Variable.held(name.as_str(), "a variable's name")?;
             toggles.push((Toggle::Variable(name, value), true));
         }
         let Some((toggle, takes_value)) = toggles.pop().filter(|_| toggles.is_empty()) else {
@@ -1055,8 +1060,10 @@ pub enum Build {
     /// recipe names: in the source, or apart from it where the project
     /// demands it ([`Autotools::apart`]).
     Autotools(Autotools),
-    /// `meson setup`, `meson compile`, `meson install`.
-    Meson(Switches),
+    /// `meson setup`, `meson compile`, `meson install`: its switches, the
+    /// subprojects' releases its wraps name, laid where meson takes them
+    /// offline, and whether it compiles Rust ([`Meson`]).
+    Meson(Meson),
     /// `cmake`, `cmake --build`, `cmake --install`.
     Cmake(Switches),
     /// A Makefile configured by the project's own script.
@@ -1327,6 +1334,83 @@ pub struct Configuration {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Headers {}
+
+/// A meson build: its switches, in the order passed ([`Build::switches`]);
+/// the releases of the subprojects it builds, each named by a wrap file of
+/// its release (meson's `[wrap-file]`: `source_url`, `source_filename`,
+/// `source_hash`) and laid in its `subprojects/packagecache`, where meson
+/// takes them with `--wrap-mode=nodownload` -- checking each against its
+/// wrap's `source_hash` itself -- rather than fetching them; and where its
+/// release compiles Rust (meson's `add_languages('rust')`), so that the
+/// plan gives rustc the line's level and profile and the key the Rust
+/// release.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Meson {
+    switches: Vec<Switch>,
+    wraps: Vec<Wrap>,
+    rust: Option<Citations>,
+}
+
+impl Meson {
+    /// The subprojects' releases its wraps name that the build takes.
+    #[must_use]
+    pub fn wraps(&self) -> &[Wrap] {
+        &self.wraps
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMeson {
+    #[serde(default)]
+    switches: Vec<Written>,
+    #[serde(default)]
+    wraps: Vec<Wrap>,
+    #[serde(default)]
+    rust: Option<Said>,
+}
+
+/// A subproject's release a meson build takes, as its release's wrap file
+/// names it: the file meson looks for in `subprojects/packagecache`
+/// (`source_filename`), where it is served (`source_url`) and its SHA-256
+/// (`source_hash`) -- the release's own pin, which its signature covers.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawWrap")]
+pub struct Wrap {
+    /// The file's name, as the wrap's `source_filename` says it.
+    pub file: Word,
+    /// Where it is served, as the wrap's `source_url` says it.
+    pub url: Https,
+    /// Its SHA-256, as the wrap's `source_hash` says it.
+    pub sha256: Sha256,
+    /// The wrap file that names it.
+    pub verified_in: Citations,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWrap {
+    file: Word,
+    url: Https,
+    sha256: Sha256,
+    verified_in: Citations,
+}
+
+impl TryFrom<RawWrap> for Wrap {
+    type Error = Unbuildable;
+
+    /// A wrap's file is a file's name: meson joins it to its
+    /// `packagecache`, so it names no other place.
+    fn try_from(raw: RawWrap) -> Result<Self, Unbuildable> {
+        Grammar::File.held(raw.file.as_str(), "a wrap's file")?;
+        Ok(Self {
+            file: raw.file,
+            url: raw.url,
+            sha256: raw.sha256,
+            verified_in: raw.verified_in,
+        })
+    }
+}
 
 /// The switches of a kind that needs nothing else, in the order passed
 /// ([`Build::switches`]).
@@ -1765,7 +1849,7 @@ struct RawBuild {
     #[serde(default)]
     autotools: Option<RawAutotools>,
     #[serde(default)]
-    meson: Option<RawSwitches>,
+    meson: Option<RawMeson>,
     #[serde(default)]
     cmake: Option<RawSwitches>,
     #[serde(default)]
@@ -1807,7 +1891,22 @@ impl TryFrom<RawBuild> for Build {
                 };
                 (Self::Autotools(autotools), raw.switches)
             }),
-            raw.meson.map(|raw| (Self::Meson(empty()), raw.switches)),
+            raw.meson
+                .map(|raw| {
+                    let mut files: Vec<&str> =
+                        raw.wraps.iter().map(|wrap| wrap.file.as_str()).collect();
+                    files.sort_unstable();
+                    if let Some(twice) = files.windows(2).find(|pair| pair[0] == pair[1]) {
+                        return Err(Unbuildable::WrapTwice(twice[0].to_owned()));
+                    }
+                    let meson = Meson {
+                        switches: Vec::new(),
+                        wraps: raw.wraps,
+                        rust: raw.rust.map(|said| said.verified_in),
+                    };
+                    Ok((Self::Meson(meson), raw.switches))
+                })
+                .transpose()?,
             raw.cmake.map(|raw| (Self::Cmake(empty()), raw.switches)),
             raw.make.map(|raw| {
                 let make = Make {
@@ -1902,6 +2001,26 @@ impl Build {
         }
     }
 
+    /// The subprojects' releases a meson build lays in its packagecache.
+    #[must_use]
+    pub fn wraps(&self) -> &[Wrap] {
+        match self {
+            Self::Meson(meson) => meson.wraps(),
+            _ => &[],
+        }
+    }
+
+    /// Whether it compiles Rust: a cargo build, and a meson build whose
+    /// release adds the language.
+    #[must_use]
+    pub fn compiles_rust(&self) -> bool {
+        match self {
+            Self::Cargo(_) => true,
+            Self::Meson(meson) => meson.rust.is_some(),
+            _ => false,
+        }
+    }
+
     /// Whether the plan reads and holds its configuration's record: every
     /// kind but the kernel's headers, which take no switch, and an
     /// autotools build that says why its record is unread.
@@ -1949,7 +2068,8 @@ impl Build {
     pub fn switches(&self) -> &[Switch] {
         match self {
             Self::Autotools(autotools) => &autotools.switches,
-            Self::Meson(switches) | Self::Cmake(switches) => &switches.switches,
+            Self::Meson(meson) => &meson.switches,
+            Self::Cmake(switches) => &switches.switches,
             Self::Kernel(kernel) => &kernel.switches,
             Self::Make(make) => &make.switches,
             Self::Makefile(makefile) => &makefile.switches,
@@ -1961,7 +2081,8 @@ impl Build {
     fn switches_mut(&mut self) -> Option<&mut Vec<Switch>> {
         match self {
             Self::Autotools(autotools) => Some(&mut autotools.switches),
-            Self::Meson(switches) | Self::Cmake(switches) => Some(&mut switches.switches),
+            Self::Meson(meson) => Some(&mut meson.switches),
+            Self::Cmake(switches) => Some(&mut switches.switches),
             Self::Kernel(kernel) => Some(&mut kernel.switches),
             Self::Make(make) => Some(&mut make.switches),
             Self::Makefile(makefile) => Some(&mut makefile.switches),
@@ -2068,6 +2189,9 @@ impl Build {
             }
             Self::Autotools(_) => (Grammar::Autoconf, "an autotools switch's name"),
             Self::Meson(_) => (Grammar::Option, "a meson switch's option"),
+            Self::Cmake(_) if matches!(toggle, Toggle::Variable(..)) => {
+                (Grammar::Option, "a cmake variable's name")
+            }
             Self::Cmake(_) => (Grammar::Option, "a cmake switch's variable"),
             Self::Make(_) => (Grammar::Option, "a make switch's feature"),
             Self::Makefile(_) => (Grammar::Variable, "a makefile switch's variable"),
@@ -2114,6 +2238,7 @@ impl Build {
                 Some(format!("-D{name}={value}"))
             }
             (Self::Meson(_) | Self::Cmake(_), Toggle::Clear(name)) => Some(format!("-D{name}=")),
+            (Self::Cmake(_), Toggle::Variable(name, value)) => Some(format!("-D{name}={value}")),
             (Self::Cmake(_), Toggle::Enable(name, None)) => Some(format!("-D{name}=ON")),
             (Self::Cmake(_), Toggle::Disable(name)) => Some(format!("-D{name}=OFF")),
             (Self::Make(_), Toggle::Enable(name, None)) => Some(format!("enable-{name}")),

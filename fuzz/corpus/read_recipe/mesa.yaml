@@ -1,0 +1,258 @@
+# Mesa 26.3.3, the drivers of the graphics hardware atomos supports
+# (M24.17; decision 0300): OpenGL and OpenGL ES through EGL and GBM --
+# iris (Intel Gen8 and newer; Broadwell by the ELK compiler, Mesa's
+# default, meson.options:716-723), radeonsi (AMD GCN and newer), zink
+# (OpenGL on Vulkan) and virgl (a virtual machine's GPU) -- and Vulkan: anv
+# (Intel), radv (AMD) and NVK (NVIDIA, D-20261223-0556).
+# NVIDIA's OpenGL is zink on NVK: Gallium's nouveau is not built -- it
+# carries NVIDIA's hardware from 2003 on, and its VA-API driver decodes
+# only with firmware of NVIDIA's proprietary driver, which atomos does not
+# ship (D-20261223-0653-2). The loader asks for zink on Turing and newer
+# (src/loader/loader.c:172-181) and for nouveau before, and with nouveau
+# not built EGL and GBM take zink (src/egl/main/eglapi.c:702-704,
+# src/gbm/backends/dri/gbm_dri.c:283-287): NVK draws Maxwell and newer,
+# Kepler at Vulkan 1.2 unsupported, nothing older
+# (src/nouveau/vulkan/nvk_physical_device.c:73-80, 1545-1548).
+# Wayland is the only window system (Q-301). The drivers of hardware from
+# before about 2014 are not built: crocus, i915, hasvk, r300, r600
+# (D-20261223-0556).
+# No software rasteriser (D-20261226-1715-2): softpipe, llvmpipe and
+# lavapipe are not built, so nothing of the shipped Mesa needs LLVM
+# (meson.build:246-250, 319-321) -- AMD's compiler is ACO
+# (meson.build:57) -- and with -Dmesa-clc=system the internal shaders
+# are compiled by the mesa-clc recipe's tools, which this build runs
+# (meson.build:1047-1059).
+# Video: VA-API on libva with four codecs named one by one -- AV1 decoding
+# and encoding, VP9 decoding and JPEG decoding -- not Mesa's default
+# all_free, which adds MPEG-1/2 decoding (meson.build:456-466). AV1 and
+# VP9 play without the proprietary consent (Q-650 (c), D-20261222-2338),
+# knowingly with Sisvel's claims of pools for them; MPEG-2 was the codec
+# of MPEG LA's pool, and whether it still counts as one is Q-650's, the
+# owner's and open: it waits with every codec of a pool (H.264, H.265,
+# VC-1, meson.build:457).
+# The shader cache is on (roadmap M22.285: the compositor turns
+# it off by its environment, applications keep it). Driver options are
+# compiled in (xmlconfig off, an auto feature: Mesa then embeds its
+# default drirc, meson.options:802-810) -- no file of /etc or $HOME
+# changes a driver. Expat is on for the Intel decoder's genxml reader
+# (src/intel/decoder/meson.build:12-21), which the release's own tests
+# link (src/intel/decoder/meson.build:77-110), and zlib stays at Mesa's
+# default, on: that decoder inflates its embedded XML with it
+# (src/intel/decoder/intel_decoder.c:740).
+# NVK and the Rust parts of the compiler are Rust: six crates the
+# release's wraps name, each at the SHA-256 its wrap pins, laid in the
+# packagecache (no network). The tools its build runs are the build
+# environment's, not yet modelled for a recipe that is no pass of the
+# toolchain (M24.4): meson 1.7 or newer, Python's Mako and PyYAML, glslang
+# 12.2 or newer, rustc 1.85 or newer, bindgen 0.71.1 or newer but not
+# 0.72.0, 0.73.0 or 0.73.1 (meson.build:954-985) -- Debian 13's 0.71.1
+# makes glibc's bit-field structures opaque with the official libclang 23,
+# so the evidence took 0.73.2, the version atomos's CI pins -- and
+# cbindgen 0.28 or newer (src/nouveau/nil/meson.build:3-8; Debian 13 has
+# 0.27, the evidence took 0.29.4).
+# The release's tests are built and run (build-tests, meson test).
+name: mesa
+version: 26.3.3
+tag: mesa-26.3.3
+released: 2026-12-21T22:11:08Z
+licence:
+  expression: MIT AND SGI-B-2.0 AND Apache-2.0 AND BSL-1.0
+  verified_in: ["docs/license.rst:22-50"]
+source:
+  url: https://archive.mesa3d.org/mesa-26.3.3.tar.xz
+  sha256: 36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025
+  size: 91813132
+  signature:
+    url: https://archive.mesa3d.org/mesa-26.3.3.tar.xz.sig
+    over: file
+    key:
+      file: mesa.asc
+      sha256: d421809397de19ad0239be586684a2cfff1ffaba284afd80f1e2b8bfe3347ea1
+watch:
+  listing: https://archive.mesa3d.org/
+  fixes_in: point
+build:
+  meson:
+    rust:
+      verified_in: ["meson.build:954-990"]
+    wraps:
+      - file: syn-2.0.87.tar.gz
+        url: https://static.crates.io/crates/syn/2.0.87/download
+        sha256: 25aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d
+        verified_in: ["subprojects/syn-2-rs.wrap:3-5"]
+      - file: unicode-ident-1.0.12.tar.gz
+        url: https://static.crates.io/crates/unicode-ident/1.0.12/download
+        sha256: 3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b
+        verified_in: ["subprojects/unicode-ident-1-rs.wrap:3-5"]
+      - file: quote-1.0.35.tar.gz
+        url: https://static.crates.io/crates/quote/1.0.35/download
+        sha256: 291ec9ab5efd934aaf503a6466c5d5251535d108ee747472c3977cc5acc868ef
+        verified_in: ["subprojects/quote-1-rs.wrap:3-5"]
+      - file: proc-macro2-1.0.86.tar.gz
+        url: https://static.crates.io/crates/proc-macro2/1.0.86/download
+        sha256: 5e719e8df665df0d1c8fbfd238015744736151d4445ec0836b8e628aae103b77
+        verified_in: ["subprojects/proc-macro2-1-rs.wrap:3-5"]
+      - file: paste-1.0.14.tar.gz
+        url: https://static.crates.io/crates/paste/1.0.14/download
+        sha256: de3145af08024dea9fa9914f381a17b8fc6034dfb00f3a84013f7ff43f29ed4c
+        verified_in: ["subprojects/paste-1-rs.wrap:3-5"]
+      - file: rustc-hash-2.1.1.tar.gz
+        url: https://static.crates.io/crates/rustc-hash/2.1.1/download
+        sha256: 357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d
+        verified_in: ["subprojects/rustc-hash-2-rs.wrap:3-5"]
+    switches:
+      - set: platforms
+        value: wayland
+        verified_in: ["meson.options:10-19", "meson.build:479"]
+        reason: {decision: Q-301}
+      - set: gallium-drivers
+        value: iris,radeonsi,zink,virgl
+        verified_in: ["meson.options:82-95", "meson.build:162"]
+        reason: {decision: D-20261223-0556}
+      - set: vulkan-drivers
+        value: intel,amd,nouveau
+        verified_in: ["meson.options:191-202", "meson.build:269"]
+        reason: {decision: D-20261223-0556}
+      - set: vulkan-layers
+        value: device-select
+        verified_in: ["meson.options:311-320", "meson.build:111"]
+        reason: {decision: Q-340}
+      - enable: egl
+        verified_in: ["meson.options:380-385"]
+        reason: {row: M24.17}
+      - enable: gbm
+        verified_in: ["meson.options:350-355"]
+        reason: {row: M24.17}
+      - enable: gles2
+        verified_in: ["meson.options:336-341"]
+        reason: {row: M24.17}
+      - set: glx
+        value: disabled
+        verified_in: ["meson.options:372-378"]
+        reason: {decision: Q-301}
+      - enable: glvnd
+        verified_in: ["meson.options:387-392", "meson.build:704"]
+        reason: {row: M24.17}
+      - enable: gallium-va
+        verified_in: ["meson.options:104-109", "meson.build:864-888"]
+        reason: {row: M24.17}
+      - set: video-codecs
+        value: av1dec,av1enc,vp9dec,jpegdec
+        verified_in: ["meson.options:725-738", "meson.build:456-477"]
+        reason: {decision: Q-650}
+      - disable: llvm
+        verified_in: ["meson.options:423-428", "meson.build:246-250"]
+        reason: {decision: D-20261226-1715-2}
+      - set: amd-use-llvm
+        value: "false"
+        verified_in: ["meson.options:445-451", "meson.build:57"]
+        reason: {row: M24.17}
+      - set: mesa-clc
+        value: system
+        verified_in: ["meson.options:832-840", "meson.build:1047-1056"]
+        reason: {row: M24.17}
+      - enable: shader-cache
+        verified_in: ["meson.options:245-250", "meson.build:1247"]
+        reason: {row: M22.285}
+      - enable: zstd
+        verified_in: ["meson.options:611-616", "meson.build:1894"]
+        reason: {row: M24.17}
+      - enable: expat
+        verified_in: ["meson.options:74-80", "src/intel/decoder/meson.build:12-21"]
+        reason: {row: M24.17}
+      - enable: allow-kcmp
+        verified_in: ["meson.options:603-609", "meson.build:1161-1164"]
+        reason: {row: M24.17}
+      - enable: intel-rt
+        verified_in: ["meson.options:709-714", "meson.build:386"]
+        reason: {row: M24.17}
+      - set: build-tests
+        value: "true"
+        verified_in: ["meson.options:484-490"]
+        reason: {row: M24.17}
+inputs:
+  - link: libdrm
+    verified_in: ["meson.build:786-832"]
+  - link: libglvnd
+    verified_in: ["meson.build:704"]
+  - link: libva
+    verified_in: ["meson.build:863-888"]
+  - run: wayland
+    verified_in: ["meson.build:2269-2276"]
+  - link: wayland-protocols
+    verified_in: ["meson.build:2271"]
+  - link: elfutils
+    verified_in: ["meson.build:2165-2175"]
+  - link: zstd
+    verified_in: ["meson.build:1894"]
+  - link: expat
+    verified_in: ["meson.build:1925-1934"]
+  - link: zlib-rs
+    verified_in: ["meson.build:1877-1882"]
+  - run: mesa-clc
+    verified_in: ["meson.build:1047-1050"]
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release, under which its own b_ndebug=if-release
+  # (meson.build:12) builds without assertions. The first measurement
+  # basebuildplan section 5.2 names for it (row 22: ACO-only compile time,
+  # GLmark2) is not taken yet, and its record under the release
+  # configuration is made again by the mesarecipe lane.
+  kept: "its project's release: meson's buildtype release, its own b_ndebug if-release; its first measurement (row 22) is not taken, and no measurement has been made for this recipe"
+check:
+  command: [meson, test]
+outputs:
+  runtime:
+    - link: /usr/lib/dri/radeonsi_drv_video.so
+      target: ../libgallium-26.3.3.so
+    - link: /usr/lib/dri/virtio_gpu_drv_video.so
+      target: ../libgallium-26.3.3.so
+    - file: /usr/lib/gbm/dri_gbm.so
+      mode: "0644"
+    - file: /usr/lib/libEGL_mesa.so.0.0.0
+      mode: "0644"
+    - link: /usr/lib/libEGL_mesa.so.0
+      target: libEGL_mesa.so.0.0.0
+    - file: /usr/lib/libVkLayer_MESA_device_select.so
+      mode: "0644"
+    - file: /usr/lib/libgallium-26.3.3.so
+      mode: "0644"
+    - file: /usr/lib/libgbm.so.1.0.0
+      mode: "0644"
+    - link: /usr/lib/libgbm.so.1
+      target: libgbm.so.1.0.0
+    - file: /usr/lib/libvulkan_intel.so
+      mode: "0644"
+    - file: /usr/lib/libvulkan_nouveau.so
+      mode: "0644"
+    - file: /usr/lib/libvulkan_radeon.so
+      mode: "0644"
+    - file: /usr/share/glvnd/egl_vendor.d/50_mesa.json
+      mode: "0644"
+    - file: /usr/share/vulkan/icd.d/intel_icd.x86_64.json
+      mode: "0644"
+    - file: /usr/share/vulkan/icd.d/nouveau_icd.x86_64.json
+      mode: "0644"
+    - file: /usr/share/vulkan/icd.d/radeon_icd.x86_64.json
+      mode: "0644"
+    - file: /usr/share/vulkan/implicit_layer.d/VkLayer_MESA_device_select.json
+      mode: "0644"
+  development:
+    - file: /usr/include/EGL/eglext_angle.h
+      mode: "0644"
+    - file: /usr/include/EGL/eglmesaext.h
+      mode: "0644"
+    - file: /usr/include/GL/internal/dri_interface.h
+      mode: "0644"
+    - file: /usr/include/gbm.h
+      mode: "0644"
+    - file: /usr/include/gbm_backend_abi.h
+      mode: "0644"
+    - link: /usr/lib/libEGL_mesa.so
+      target: libEGL_mesa.so.0
+    - link: /usr/lib/libgbm.so
+      target: libgbm.so.1
+    - file: /usr/lib/pkgconfig/dri.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/gbm.pc
+      mode: "0644"
