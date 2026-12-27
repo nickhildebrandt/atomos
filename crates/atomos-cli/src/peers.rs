@@ -58,8 +58,12 @@ pub(crate) fn handed(config: &mut Config, made: &Material) -> Vec<Handed> {
 ///
 /// # Errors
 ///
-/// A file that cannot be written, or a device the build has no key or file
-/// for -- which the build made itself, so a defect rather than a mistake.
+/// A file that cannot be written, or a device the build cannot hand its
+/// file -- each cause its own: no `WireGuard` block for its network, no
+/// peer of its name there, no key made for it, no server key for its
+/// network, or what the configuration does not say of where the machine is
+/// reached ([`atomos_engine::peers::Unhanded`]) -- which the build made or
+/// checked itself, so a defect rather than a mistake.
 pub(crate) fn write(
     directory: &Path,
     (config, material): (&Config, &Material),
@@ -68,30 +72,39 @@ pub(crate) fn write(
 ) -> Result<Vec<PathBuf>, Error> {
     let mut written = Vec::new();
     for device in handed {
-        let name = named_for_a_peer(&device.network, &device.peer);
-        let missing = || anyhow!("the build made no file for {name}");
+        let (network, peer_name) = (&device.network, &device.peer);
+        let name = named_for_a_peer(network, peer_name);
         let access = config
             .wireguard
             .iter()
-            .find(|access| access.network.value == device.network)
-            .ok_or_else(missing)?;
+            .find(|access| access.network.value == *network)
+            .ok_or_else(|| {
+                anyhow!(
+                    "the build handed {peer_name} a key on the network {network}, which has no \
+                     WireGuard block in the configuration"
+                )
+            })?;
         let peer = access
             .peers
             .value
             .iter()
-            .find(|peer| peer.name.value == device.peer)
-            .ok_or_else(missing)?;
+            .find(|peer| peer.name.value == *peer_name)
+            .ok_or_else(|| {
+                anyhow!("the network {network}'s WireGuard block lists no peer {peer_name}")
+            })?;
         let private = material
             .pairs()
             .find_map(|(made, pair)| (made == name).then(|| pair.private()))
-            .ok_or_else(missing)?;
-        let server = servers.get(&device.network).ok_or_else(missing)?;
+            .ok_or_else(|| anyhow!("the build made no key for {name}"))?;
+        let server = servers
+            .get(network)
+            .ok_or_else(|| anyhow!("the build made no server key for the network {network}"))?;
         let contents = atomos_engine::peers::file(config, access, peer, private, server)
-            .ok_or_else(missing)?;
-        let within = directory.join("wireguard").join(&device.peer);
-        let file = format!("{}.conf", device.network);
-        crate::material::replace_file(&within, &file, &contents, 0o600)
-            .with_context(|| format!("writing the file {} is handed", device.peer))?;
+            .with_context(|| format!("writing the file {peer_name} is handed"))?;
+        let within = directory.join("wireguard").join(peer_name);
+        let file = format!("{network}.conf");
+        crate::material::replace_secret_file(&within, &file, contents.exposed(), 0o600)
+            .with_context(|| format!("writing the file {peer_name} is handed"))?;
         written.push(within.join(file));
     }
     Ok(written)
@@ -171,14 +184,67 @@ mod tests {
                 & 0o777,
             0o600
         );
-        // A network whose server's half is not known: the build's defect.
-        let said =
-            write(directory, (&config, &made), &devices, &BTreeMap::new()).expect_err("no server");
-        assert_eq!(
-            said.to_string(),
-            format!("the build made no file for {name}")
-        );
+        // Written again over the file that is there, as every build does.
+        write(directory, (&config, &made), &devices, &servers).expect("written again");
+        assert_eq!(std::fs::read_to_string(&file).expect("the file"), contents);
+        each_cause_of_a_file_not_handed_is_its_own((&config, &made), &devices, &servers);
         servers_read_from_the_keys_or_beside_the_configuration(directory, &devices, server);
+    }
+
+    /// Verifies: 15-clisecrets (addendum r40) -- each of the five causes a
+    /// device's file cannot be written for is its own error, naming what is
+    /// missing. Technique: equivalence partition, one breaker per cause.
+    /// Oracle: the error said, and no file written.
+    fn each_cause_of_a_file_not_handed_is_its_own(
+        (config, made): (&atomos_config::schema::Config, &Material),
+        devices: &[super::Handed],
+        servers: &BTreeMap<String, String>,
+    ) {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-peers-unhanded-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
+        let device = |network: &str, peer: &str| super::Handed {
+            network: network.to_owned(),
+            peer: peer.to_owned(),
+        };
+        // The gateway with no network: none the device's network has a fixed
+        // address on.
+        let mut unreachable = gateway();
+        unreachable.networks.clear();
+        let said = |config, made, devices: &[super::Handed], servers| {
+            write(directory, (config, made), devices, servers).map_or_else(
+                |error| atomos_error::said(error.as_ref()),
+                |_| "written".to_owned(),
+            )
+        };
+        for (cause, error) in [
+            (
+                said(config, made, &[device("nowhere", "branch-office")], servers),
+                "the build handed branch-office a key on the network nowhere, which has no \
+                 WireGuard block in the configuration",
+            ),
+            (
+                said(config, made, &[device("office", "nobody")], servers),
+                "the network office's WireGuard block lists no peer nobody",
+            ),
+            (
+                said(config, &Material::default(), devices, servers),
+                "the build made no key for wireguard-office-branch-office",
+            ),
+            (
+                said(config, made, devices, &BTreeMap::new()),
+                "the build made no server key for the network office",
+            ),
+            (
+                said(&unreachable, made, devices, servers),
+                "writing the file branch-office is handed: the machine is on no network office",
+            ),
+        ] {
+            assert_eq!(cause, error);
+        }
+        assert!(!directory.join("wireguard").exists(), "nothing written");
     }
 
     /// The server's public half, as the build that makes the key writes it:
