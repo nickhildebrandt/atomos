@@ -92,7 +92,7 @@ crates/atomos-testd/src/probe/pages.rs	30
 crates/atomos-testd/src/probe/ports.rs	36
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	17
-crates/atomos-testd/src/probe/standing.rs	199
+crates/atomos-testd/src/probe/standing.rs	178
 crates/atomos-testd/src/probe/timing.rs	71
 crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	170
