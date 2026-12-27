@@ -18,8 +18,9 @@
          window's own smallest one to bound it, its content scrolling. -->
     <property name="width-request">360</property>
     <property name="height-request">1</property>
-    <!-- The kit's widths (`crate::layout`): the pane reads which applies
-         (`Presentation::at`) and lays itself out, keeping the focus. -->
+    <!-- The desktop's widths (`atomos_layout::Breakpoint`): the pane reads
+         which applies (`Presentation::at`) and lays itself out, keeping the
+         focus. -->
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 720sp</condition>
