@@ -455,12 +455,13 @@ fn encoded(service: &Service, answer: &Message) -> Answered {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
     use atomos_journal::message::printd::{PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST};
     use atomos_journal::notify::Supervisor;
-    use atomos_journal::{Recording, SharedRecording};
+    use atomos_journal::{Recorded, Recording, Sending};
     use atomos_peer::accounts::Accounts;
 
     use super::{
@@ -620,7 +621,7 @@ mod tests {
     #[test]
     fn an_answer_that_cannot_be_written_is_said_and_answered_500() {
         let directory = tempfile::tempdir().expect("a directory");
-        let journal = SharedRecording::default();
+        let (sender, journal) = mpsc::channel::<Recorded>();
         let service = Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -633,7 +634,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal.clone()),
+            Box::new(Sending(sender)),
         );
         let mut answer = Message::new(0, 1);
         answer.groups.push(Group {
@@ -647,7 +648,9 @@ mod tests {
             encoded(&service, &answer),
             Answered::Status((500, "Internal Server Error"))
         ));
-        let said = journal.recording();
+        let said = Recording {
+            entries: journal.try_iter().collect(),
+        };
         assert_eq!(said.said(), ["print-request-failed"]);
         assert_eq!(
             said.of(&PRINT_REQUEST_FAILED)[0].priority,
