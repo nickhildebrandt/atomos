@@ -61,9 +61,6 @@ another one or on a phone's screen:
 
 {{#picture files-narrowest}}
 
-The widths are counted in units that grow with the text size you set, so
-that large text moves them.
-
 ## Go to a place
 
 Choose a place in the sidebar, or open a folder from the view by

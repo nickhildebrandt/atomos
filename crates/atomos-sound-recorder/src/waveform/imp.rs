@@ -11,11 +11,8 @@ use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
 /// The faintness of a bar not yet played, as upstream has it: its colour's
-/// alpha times this, or [`FAINT_HIGH_CONTRAST`] in the high-contrast style.
+/// alpha times this.
 const FAINT: f32 = 0.55;
-
-/// The faintness of a bar not yet played in the high-contrast style.
-const FAINT_HIGH_CONTRAST: f32 = 0.9;
 
 /// The waveform's subclass.
 #[derive(Debug, Default, glib::Properties)]
@@ -107,17 +104,6 @@ impl ObjectImpl for Waveform {
         let waveform = self.obj();
         self.cursor.add_css_class("cursor");
         self.cursor.set_parent(&*waveform);
-        // The high-contrast style changes the faintness; the handler goes
-        // with the waveform, which it watches.
-        adw::StyleManager::default().connect_closure(
-            "notify::high-contrast",
-            false,
-            glib::closure_local!(
-                #[watch]
-                waveform,
-                move |_: adw::StyleManager, _: glib::ParamSpec| waveform.queue_draw()
-            ),
-        );
         if !self.player.get() {
             waveform.add_css_class("recorder");
             return;
@@ -202,12 +188,7 @@ impl WidgetImpl for Waveform {
         let width = f64::from(waveform.width());
         let height = f64::from(waveform.height());
         let played = waveform.color();
-        let faintness = if adw::StyleManager::default().is_high_contrast() {
-            FAINT_HIGH_CONTRAST
-        } else {
-            FAINT
-        };
-        let unplayed = played.with_alpha(played.alpha() * faintness);
+        let unplayed = played.with_alpha(played.alpha() * FAINT);
         let kind = self.kind();
         let bars = match kind {
             Kind::Recorder => waveform::bars(kind, &self.live.borrow().peaks(), width, height, 0.0),

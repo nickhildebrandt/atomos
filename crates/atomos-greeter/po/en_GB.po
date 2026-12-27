@@ -33,15 +33,6 @@ msgstr "Sorry, that didn’t work. Please try again."
 msgid "Login Window"
 msgstr "Login Window"
 
-msgid "Accessibility"
-msgstr "Accessibility"
-
-msgid "Large Text"
-msgstr "Large Text"
-
-msgid "High Contrast"
-msgstr "High Contrast"
-
 msgid "Power Off"
 msgstr "Power Off"
 
