@@ -2521,14 +2521,12 @@ mod tests {
         );
     }
 
-    /// Specification of the checkout's side: the repository read from its
-    /// files -- its targets, its corpora, its tables, the files its rows
-    /// name that it no longer has -- and a plan applied, read back as the
-    /// plan.
-    #[test]
-    fn a_plan_applied_reads_back_from_the_checkout() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let root = directory.path();
+    /// Writes the checkout the read-back specification reads under `root`:
+    /// a target beside a file that is none, its corpus with a nested file
+    /// and a stray one, a source file and a test, the fuzz regressions
+    /// naming a held, a gone and a missing test, the survivors naming a
+    /// present and a gone source, the crashes, and a manifest.
+    fn put_checkout(root: &Path) {
         put(root, "fuzz/targets/edit.rs", b"");
         put(root, "fuzz/targets/README", b"");
         put(root, "fuzz/corpus/edit/a", b"seed");
@@ -2562,6 +2560,17 @@ mod tests {
                 .as_bytes(),
         );
         put(root, "crates/a/Cargo.toml", b"replace");
+    }
+
+    /// Specification of the checkout's side: the repository read from its
+    /// files -- its targets, its corpora, its tables, the files its rows
+    /// name that it no longer has -- and a plan applied, read back as the
+    /// plan.
+    #[test]
+    fn a_plan_applied_reads_back_from_the_checkout() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        put_checkout(root);
         let named = [
             "../outside",
             "crates",

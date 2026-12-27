@@ -266,8 +266,8 @@ pub struct PopupConfigure {
 pub(crate) enum Kind {
     /// No role object yet.
     Undecided,
-    /// A window.
-    Toplevel(ToplevelState),
+    /// A window, boxed: its state is many times a popup's.
+    Toplevel(Box<ToplevelState>),
     /// A popup.
     Popup(PopupState),
 }
@@ -361,10 +361,8 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     })
     .unwrap_or((None, Size::default(), Size::default()));
     let mut inner = locked(&role.inner);
-    if let Kind::Toplevel(ToplevelState {
-        resource: Some(toplevel),
-        ..
-    }) = &inner.kind
+    if let Kind::Toplevel(window) = &inner.kind
+        && let Some(toplevel) = &window.resource
         && min_size.width > 0
         && min_size.height > 0
         && max_size.width > 0

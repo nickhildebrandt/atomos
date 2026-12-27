@@ -635,6 +635,25 @@ pub const WAYLAND_PANICS: [&str; 11] = [
     "clippy::panic",
 ];
 
+/// The driver's own jobs of the deps stage, beside the script's: the
+/// rules of dependencies, the graph, what is shipped, cargo-deny over the
+/// workspace and over the fuzz targets, the advisories, the unused
+/// dependencies, the features, and the generated bindings held to their
+/// generator. Returns each job's name with its work; every one needs
+/// [`OWN`].
+fn deps_own() -> [(&'static str, Work); 8] {
+    [
+        ("graph", Work::Deps(deps::Job::Graph)),
+        ("shipped", Work::Deps(deps::Job::Shipped)),
+        ("deny", Work::Deps(deps::Job::Deny { fuzz: false })),
+        ("deny-fuzz", Work::Deps(deps::Job::Deny { fuzz: true })),
+        ("audit", Work::Deps(deps::Job::Audit)),
+        ("machete", Work::Deps(deps::Job::Machete)),
+        ("features", Work::Deps(deps::Job::Features)),
+        ("binding", Work::Binding),
+    ]
+}
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -653,6 +672,13 @@ fn jobs_of(
         why: why.to_owned(),
         handed: &[],
     };
+    let legacy = |arguments| {
+        job(
+            "legacy",
+            Work::Legacy { arguments },
+            need_of(stage, tier, machine),
+        )
+    };
     let rules = |set| job("rules", Work::Rules(set), rules_need(set));
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -668,22 +694,11 @@ fn jobs_of(
         // 0261), which runs bindgen over the headers in seconds where a
         // binding's inputs or its library's headers installed moved, and
         // reads two files elsewhere.
-        Stage::Deps => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
-            rules(Set::Deps),
-            job("graph", Work::Deps(deps::Job::Graph), OWN),
-            job("shipped", Work::Deps(deps::Job::Shipped), OWN),
-            job("deny", Work::Deps(deps::Job::Deny { fuzz: false }), OWN),
-            job("deny-fuzz", Work::Deps(deps::Job::Deny { fuzz: true }), OWN),
-            job("audit", Work::Deps(deps::Job::Audit), OWN),
-            job("machete", Work::Deps(deps::Job::Machete), OWN),
-            job("features", Work::Deps(deps::Job::Features), OWN),
-            job("binding", Work::Binding, OWN),
-        ],
+        Stage::Deps => {
+            let mut jobs = vec![legacy(arguments), rules(Set::Deps)];
+            jobs.extend(deps_own().map(|(name, work)| job(name, work, OWN)));
+            jobs
+        }
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
         // Every crate's doc tests, the whole workspace in either tier: 50 s
         // on a build VM from nothing, 10 s built (2026-12-22), so that a
@@ -691,11 +706,7 @@ fn jobs_of(
         // the runner of test programs (decision 0144); its programs are
         // tests, and the tests' turn is one job's.
         Stage::Docbuild => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
+            legacy(arguments),
             job(
                 "doctests",
                 Work::Cargo {
@@ -743,11 +754,7 @@ fn jobs_of(
         // ci/obsolete.tsv, which reads Git and the source alone.
         Stage::Contract => {
             let mut jobs = vec![
-                job(
-                    "legacy",
-                    Work::Legacy { arguments },
-                    need_of(stage, tier, machine),
-                ),
+                legacy(arguments),
                 job("cryptography", Work::Cryptography, OWN),
             ];
             if tier == Tier::Release {
@@ -763,11 +770,7 @@ fn jobs_of(
         // passwords at once -- 1.5 GiB at its peak on a build VM
         // (measurement 0239).
         Stage::Mechanism => vec![
-            job(
-                "legacy",
-                Work::Legacy { arguments },
-                need_of(stage, tier, machine),
-            ),
+            legacy(arguments),
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
         // The compositor's protocol code held to no panic a client may
@@ -796,11 +799,7 @@ fn jobs_of(
         // The driver's alone: the candidate installed and held to its
         // record, and the tier run under it.
         Stage::Candidate => vec![job("tree", Work::Candidate, need_of(stage, tier, machine))],
-        _ => vec![job(
-            "legacy",
-            Work::Legacy { arguments },
-            need_of(stage, tier, machine),
-        )],
+        _ => vec![legacy(arguments)],
     }
 }
 

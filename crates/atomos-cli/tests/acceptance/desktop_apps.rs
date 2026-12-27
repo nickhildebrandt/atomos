@@ -26,9 +26,9 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, LAUNCHER_WAITS, STILL_FOR, app_identifiers, app_units, as_ada, as_ada_until,
-    below_the_bar, came_up_after_the_compositor, every_app_stopped, first_screen_that,
-    held_to_reference, quoted, settled, timeless, unit_property, until_logged_in,
+    BAR_HEIGHT, LAUNCHER_WAITS, app_identifiers, app_units, as_ada, as_ada_until, below_the_bar,
+    came_up_after_the_compositor, every_app_stopped, first_screen_that, held_to_reference, quoted,
+    settled, timeless, unit_property, until_logged_in,
 };
 use super::desktop_logout::monotonic;
 use super::desktop_overview::{course, watched};

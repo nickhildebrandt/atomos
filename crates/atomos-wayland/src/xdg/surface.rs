@@ -198,7 +198,7 @@ fn get_toplevel<D>(
         },
     );
     let capabilities = offered(&*state);
-    locked(&role.inner).kind = Kind::Toplevel(ToplevelState {
+    locked(&role.inner).kind = Kind::Toplevel(Box::new(ToplevelState {
         resource: Some(resource),
         title: None,
         app_id: None,
@@ -210,7 +210,7 @@ fn get_toplevel<D>(
         acknowledged: None,
         capabilities,
         retained: None,
-    });
+    }));
     let toplevel = ToplevelSurface {
         surface: data.surface.clone(),
         role,
