@@ -54,11 +54,11 @@ use crate::acceptance::desktop::{
     a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing,
     a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
-    a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
-    an_ended_app_leaves_no_picture, as_ada, every_app_draws, from_power_on,
+    a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost,
 };
+use crate::acceptance::desktop_apps::{an_alarm_opens_the_clocks, an_ended_app_leaves_no_picture};
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::desktop_served::{dmabuf_line, served_as_watched, timed_by_fences};
 use crate::acceptance::frames::frames_of_a_session;
@@ -910,7 +910,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::zone_change::a_change_of_zone_is_followed(port, &key, &at.join("keys/ssh-root"));
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, (&key, &at.join("keys/ssh-root")));
-    acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
+    acceptance::desktop_apps::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
