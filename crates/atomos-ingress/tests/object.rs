@@ -141,7 +141,10 @@ fn programs_of(crate_name: &str, filter: Option<&str>) -> Vec<Vec<&'static str>>
 fn the_oracle_groups_that_compile_the_object_need_the_compiler_the_record_names() {
     // This crate's, and atomos-modules' that compiles by the module's own
     // command.
-    assert_eq!(programs_of("atomos-ingress", None), [[COMPILER.path, READELF]]);
+    assert_eq!(
+        programs_of("atomos-ingress", None),
+        [[COMPILER.path, READELF]]
+    );
     assert_eq!(
         programs_of(
             "atomos-modules",
