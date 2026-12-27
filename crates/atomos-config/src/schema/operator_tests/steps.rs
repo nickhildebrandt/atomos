@@ -453,7 +453,7 @@ pub(super) fn validate(path: &str, test: &Test, steps: &Spanned<Vec<Step>>) -> R
 /// of, and the steps.
 fn nothing_beside(path: &str, test: &Test, steps: &Spanned<Vec<Step>>) -> Result<(), Error> {
     let beside = Test {
-        name: Spanned::new(String::new(), atomos_yaml::Location::UNKNOWN),
+        name: Spanned::new(String::new(), atomos_text_location::Location::UNKNOWN),
         on: None,
         by: None,
         steps: None,
