@@ -2,10 +2,10 @@
 
 //! The printers the service serves and who may print to each: two files
 //! the service reads and never writes, in a directory of root's own
-//! ([`DIRECTORY`]) that the service's unit reads and cannot change --
-//! never its own state directory, where a service that owns the directory
-//! could put a link in the place of an absent file for root to write
-//! through.
+//! ([`DIRECTORY`](atomos_printd_interface::DIRECTORY)) that the service's
+//! unit reads and cannot change -- never its own state directory, where a
+//! service that owns the directory could put a link in the place of an
+//! absent file for root to write through.
 //!
 //! - **The printers** ([`PRINTERS`]) are named by the configuration (the
 //!   owner, D-20261224-1340-2: "The configuration says where each is");
@@ -33,19 +33,13 @@ use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
 use atomos_ipp::client::{self, Uri};
-
-/// The directory the two files lie in: root's, read-only to the service's
-/// unit (its `ConfigurationDirectory=`), never the service's own.
-pub const DIRECTORY: &str = "/etc/atomos-printd";
+use atomos_printd_interface::MOST_PRINTERS;
 
 /// Where the printers are handed to the machine.
 pub const PRINTERS: &str = "/etc/atomos-printd/printers";
 
 /// Where the print rights are handed to the machine.
 pub const RIGHTS: &str = "/etc/atomos-printd/rights";
-
-/// The most printers the service serves.
-pub const MOST_PRINTERS: usize = 256;
 
 /// The most rights the service reads.
 pub const MOST_RIGHTS: usize = 16_384;
@@ -269,9 +263,11 @@ mod tests {
 
     use proptest::prelude::*;
 
+    use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
+
     use super::{
-        DIRECTORY, LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS,
-        Rights, Transport, is_name,
+        LONGEST_NAME, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS, Rights, Transport,
+        is_name,
     };
 
     /// Verifies: the review of 2026-12-24 (finding 1; the coordinator: a
