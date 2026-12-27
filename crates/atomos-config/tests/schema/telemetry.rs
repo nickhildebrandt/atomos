@@ -6,6 +6,7 @@
 
 use atomos_config::error::{Error, Location};
 use atomos_config::schema::Config;
+use atomos_config::schema::secret_floor::SecretField;
 
 use crate::common::projects::on;
 use crate::common::refusals::expect_invalid_on;
@@ -35,7 +36,7 @@ fn references(config: &Config) -> Vec<(&'static str, String)> {
     config
         .references()
         .into_iter()
-        .map(|reference| (reference.field, reference.entry.into_owned()))
+        .map(|reference| (reference.field.path(), reference.entry.into_owned()))
         .collect()
 }
 
@@ -325,7 +326,7 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
         let reference = config
             .references()
             .into_iter()
-            .find(|reference| reference.field == "telemetry")
+            .find(|reference| reference.field == SecretField::Telemetry)
             .expect("named");
         assert_eq!(reference.at, Location { line: 3, column: 3 });
     }

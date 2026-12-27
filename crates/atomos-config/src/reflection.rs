@@ -58,7 +58,7 @@ pub struct Reflected {
     /// machine of no pair.
     pub routers: Vec<[u8; 4]>,
     /// Where the machine's file names it: what its reflection is opened by.
-    pub entered: atomos_text_location::Location,
+    pub entered: crate::error::Location,
 }
 
 /// What `listener`'s clients may reach of `announcer`.
@@ -125,7 +125,7 @@ pub fn networks_of(config: &Config, paired: &[Pair]) -> Vec<Reflected> {
                     .filter_map(|router| router.parse::<std::net::Ipv4Addr>().ok())
                     .map(|router| router.octets())
                     .collect(),
-                entered: network.name.defined,
+                entered: crate::schema::at(&network.name),
             })
         })
         .collect()

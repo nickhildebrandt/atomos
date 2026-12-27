@@ -87,7 +87,10 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
         .map(|claim| {
             format!(
                 "{} {} {:?} {}",
-                claim.id, claim.origin.field, claim.origin.line, claim.origin.in_project
+                claim.id,
+                claim.origin.field(),
+                claim.origin.line(),
+                claim.origin.in_project()
             )
         })
         .collect();
