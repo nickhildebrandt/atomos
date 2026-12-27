@@ -633,6 +633,8 @@ wayland-server = "0.31.14"
 # `read_position`).
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
+# The grammar of a version an os-release states (`read_os_release`).
+atomos-update-interface = { path = "../crates/atomos-update-interface" }
 # A Varlink message, a call or a reply (`read_varlink_message`), a
 # stream of them cut at their NULs by the one framer (`read_varlink_stream`),
 # the login daemon's replies read back (`read_login_call`), and the frame of
