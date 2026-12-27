@@ -780,17 +780,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`settingsd-panel-backlight-chosen`](#settingsd-panel-backlight-chosen) | `atomos-settingsd` | The panel's backlight was chosen |
 | [`settingsd-no-panel-backlight`](#settingsd-no-panel-backlight) | `atomos-settingsd` | The machine has no backlight the settings daemon can set |
 | [`settingsd-idleness-unwatched`](#settingsd-idleness-unwatched) | `atomos-settingsd` | The settings daemon cannot see the person's absence |
-| [`settingsd-bluetooth-served`](#settingsd-bluetooth-served) | `atomos-settingsd` | Bluetooth is served to Settings and the shell |
-| [`settingsd-bluetooth-not-served`](#settingsd-bluetooth-not-served) | `atomos-settingsd` | Bluetooth is not served |
-| [`settingsd-bluetooth-round-failed`](#settingsd-bluetooth-round-failed) | `atomos-settingsd` | A round of Bluetooth's client failed |
-| [`settingsd-bluetooth-pairing-not-withdrawn`](#settingsd-bluetooth-pairing-not-withdrawn) | `atomos-settingsd` | A pairing could not be withdrawn as the session was locked |
-| [`settingsd-bluetooth-pairing-withheld`](#settingsd-bluetooth-pairing-withheld) | `atomos-settingsd` | Bluetooth pairs nothing while the session is locked |
-| [`settingsd-bluetooth-pairing-allowed`](#settingsd-bluetooth-pairing-allowed) | `atomos-settingsd` | Bluetooth may pair again |
-| [`settingsd-bluetooth-connection-not-taken`](#settingsd-bluetooth-connection-not-taken) | `atomos-settingsd` | The Bluetooth service could not take a connection |
-| [`settingsd-bluetooth-caller-unplaced`](#settingsd-bluetooth-caller-unplaced) | `atomos-settingsd` | A Bluetooth caller's unit could not be read |
-| [`settingsd-bluetooth-connection-refused`](#settingsd-bluetooth-connection-refused) | `atomos-settingsd` | A connection to the Bluetooth service was refused |
-| [`settingsd-bluetooth-search-not-changed`](#settingsd-bluetooth-search-not-changed) | `atomos-settingsd` | A Bluetooth search could not be started or stopped |
-| [`settingsd-bluetooth-connection-ended`](#settingsd-bluetooth-connection-ended) | `atomos-settingsd` | A connection to the Bluetooth service was ended |
 | [`settingsd-sound-server-reached`](#settingsd-sound-server-reached) | `atomos-settingsd` | The settings daemon speaks to the sound server |
 | [`settingsd-sound-server-unreached`](#settingsd-sound-server-unreached) | `atomos-settingsd` | The settings daemon could not reach the sound server |
 | [`settingsd-sound-session-ended`](#settingsd-sound-session-ended) | `atomos-settingsd` | The settings daemon's session with the sound server ended |
@@ -10058,7 +10047,7 @@ Nothing, where a program not meant to ask did. Where the shell's top bar was ref
 
 ### What it says
 
-atomos-settingsd is a user service started with the person's graphical session: it dims, locks, blanks and suspends after their absence, sets the panel's brightness, warns of a low battery, locks the session as the lid closes, and serves Bluetooth to Settings. It ended as it started, for the reason the entry says: the system or the session bus could not be reached or failed, logind names no graphical session of the person, nothing names the session bus, another process holds the daemon's name on it, WAYLAND_SOCKET names no socket the compositor handed it, or the compositor's connection failed. Until it runs, none of that happens in the session.
+atomos-settingsd is a user service started with the person's graphical session: it dims, locks, blanks and suspends after their absence, sets the panel's brightness, warns of a low battery, locks the session as the lid closes, and serves the sound's volumes to the shell. It ended as it started, for the reason the entry says: the system or the session bus could not be reached or failed, logind names no graphical session of the person, nothing names the session bus, another process holds the daemon's name on it, WAYLAND_SOCKET names no socket the compositor handed it, or the compositor's connection failed. Until it runs, none of that happens in the session.
 
 ### What to do
 
@@ -10070,7 +10059,7 @@ The session's manager starts it again with the session. Where another process ho
 
 ### What it says
 
-The settings daemon serves the session's power and Bluetooth while the session lasts, and needs the system bus, the session bus and the compositor's connection for it. One of them failed, or the kernel failed a wait or a timer -- the entry says which, with the cause -- and the daemon ended with a failure: until it runs again, nothing dims, locks or suspends the session for the person's absence.
+The settings daemon serves the session's power and the sound's volumes while the session lasts, and needs the system bus, the session bus and the compositor's connection for it. One of them failed, or the kernel failed a wait or a timer -- the entry says which, with the cause -- and the daemon ended with a failure: until it runs again, nothing dims, locks or suspends the session for the person's absence.
 
 ### What to do
 
@@ -10363,138 +10352,6 @@ The compositor counts the person's absence for the settings daemon alone, on the
 ### What to do
 
 Nothing, where the daemon was started by hand: the session starts it with the connection. Otherwise this is a defect of atomos: report the entry.
-
-## settingsd-bluetooth-served
-
-**Bluetooth is served to Settings and the shell.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=795c901f4ba6440a999263ee619ab94c`
-
-### What it says
-
-The settings daemon hosts the session's one client of BlueZ and its one pairing agent, and serves them to Settings and the shell over Varlink. The entry names the interface and the socket in the person's runtime directory.
-
-### What to do
-
-Nothing.
-
-## settingsd-bluetooth-not-served
-
-**Bluetooth is not served.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1c1d38b78c945cd9abf39e5d00330c3`
-
-### What it says
-
-The settings daemon could not bind Bluetooth's socket in the person's runtime directory, or could not reach BlueZ on the system bus; the entry says which, with the cause. It serves the rest without Bluetooth: Settings' Bluetooth page says its service cannot be reached, and nothing pairs or connects from the desktop until the daemon starts again.
-
-### What to do
-
-Where the runtime directory cannot be written, the session is broken: log out and in again. Where BlueZ cannot be reached, see that the system bus runs.
-
-## settingsd-bluetooth-round-failed
-
-**A round of Bluetooth's client failed.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d975e4af6e84284a391394a8ec74862`
-
-### What it says
-
-The settings daemon's client of BlueZ failed in a round: the system bus failed, or what BlueZ said could not be read -- the entry says why. The next round waits five seconds, since a failure that repeats would come again at once; Settings sees no change meanwhile.
-
-### What to do
-
-Nothing, where it is rare. Where it repeats, read BlueZ's entries (bluetooth.service) and the system bus's.
-
-## settingsd-bluetooth-pairing-not-withdrawn
-
-**A pairing could not be withdrawn as the session was locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76dd816507f04e7095d05f223737f027`
-
-### What it says
-
-As the session is locked, or another session comes to the front, everything that could bond a device is withdrawn from BlueZ: the machine's visibility, a search, a pairing under way. BlueZ refused a withdrawal or did not answer, for the reason the entry says. Every call that would bond a device is refused all the same until the session is the person's again; what BlueZ itself still holds may run out by its own time.
-
-### What to do
-
-Where it repeats, read BlueZ's entries (bluetooth.service). `bluetoothctl show` says whether the machine is still visible.
-
-## settingsd-bluetooth-pairing-withheld
-
-**Bluetooth pairs nothing while the session is locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2931a15106a14b6babb340cf69c1aa78`
-
-### What it says
-
-The session was locked, or is no longer the active one of its seat: the Bluetooth service holds it as locked, and refuses every call that could bond a device until it is the person's again (Q-594). Calls answered from now on are answered so.
-
-### What to do
-
-Nothing.
-
-## settingsd-bluetooth-pairing-allowed
-
-**Bluetooth may pair again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=428969a7cca34472803c38bfbe50df6d`
-
-### What it says
-
-The session is unlocked and the active one of its seat again: the Bluetooth service holds it as unlocked, and Settings may ask it to pair a device again. Calls answered from now on are answered so.
-
-### What to do
-
-Nothing.
-
-## settingsd-bluetooth-connection-not-taken
-
-**The Bluetooth service could not take a connection.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4a47d6dffd89443ba63f121978fc36d1`
-
-### What it says
-
-The Bluetooth service could not take a connection on its socket, or the kernel could not say who made it -- the entry says why. The caller, Settings or the shell, finds the service unreachable and asks again; the service tries again at its next round. At the error level the process has most often run out of open files.
-
-### What to do
-
-Where it repeats, see what holds the settings daemon's descriptors (/proc/PID/fd), and report the entry.
-
-## settingsd-bluetooth-caller-unplaced
-
-**A Bluetooth caller's unit could not be read.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9254c62b270e481791f288beef1c913f`
-
-### What it says
-
-Only Settings, by its own unit, may pair a device; the Bluetooth service reads each caller's unit from its control group as it connects. A caller's could not be read, for the reason the entry says: it is served, but may not pair.
-
-### What to do
-
-Nothing, where the caller is no Settings. Where Settings cannot pair, start it again from its launcher.
-
-## settingsd-bluetooth-connection-refused
-
-**A connection to the Bluetooth service was refused.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07b6fb05e0aa4c0b84696a4ddc11b3eb`
-
-### What it says
-
-The Bluetooth service serves the person's own processes alone, and of the apps only Settings, and holds a bounded number of connections. A connection was ended as soon as it was taken, for the reason the entry says: another user's process, an app other than Settings -- an app uses Bluetooth only once the person allows it --, a process in the apps' slice outside any app's unit, or as many connections held already.
-
-### What to do
-
-Nothing, where the caller is not meant to use Bluetooth. Where the connections are all held, see which program holds them.
-
-## settingsd-bluetooth-search-not-changed
-
-**A Bluetooth search could not be started or stopped.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7fd925cbda304099aa80d929c8169884`
-
-### What it says
-
-The Bluetooth service searches for devices on an adapter while a caller asks for it and the adapter is on, and no longer. BlueZ refused to start or to stop the search on the adapter the entry names, for the reason it says. A search not started is tried again once the adapter is switched off and on.
-
-### What to do
-
-Switch the adapter off and on in Settings. Where it repeats, read BlueZ's entries (bluetooth.service).
-
-## settingsd-bluetooth-connection-ended
-
-**A connection to the Bluetooth service was ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c76bf884d0874e72a413838c004619b5`
-
-### What it says
-
-The Bluetooth service ended a caller's connection for the fault the entry says: the caller sent what it may not -- a message too long, a reply where calls are answered -- or its socket failed. A caller that hung up is no fault, and is not said. The caller connects again where it needs the service.
-
-### What to do
-
-Nothing, where it is rare. Where it repeats for one caller, report the entry as a defect of atomos.
 
 ## settingsd-sound-server-reached
 
@@ -10958,7 +10815,7 @@ The image lays the schemas with the app, so the image is damaged or incomplete: 
 
 ### What it says
 
-Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, timedated, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
+Each page of Settings shows and changes what a service holds: the network manager, the power service, the sound server, timedated, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
 
 ### What to do
 

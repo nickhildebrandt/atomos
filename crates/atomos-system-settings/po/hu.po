@@ -41,17 +41,8 @@ msgstr "Hálózat"
 msgid "Control how you connect to the Internet"
 msgstr "Az Internethez való kapcsolódás módjának szabályozása"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Hálózat;IP;LAN;Proxy;WAN;Széles sáv;Szélessáv;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Kapcsolja be és ki a Bluetooth-t, majd csatlakoztassa eszközeit"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;megosztás;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Hálózat;IP;LAN;Proxy;WAN;Széles sáv;Szélessáv;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Ki­jel­zők"
@@ -70,8 +61,8 @@ msgstr "Hang"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Hangerő, bemenetek, kimenetek és riasztáshangok megváltoztatása"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kártya;Mikrofon;Hangerő;Elhalás;Egyensúly;Bluetooth;Fejhallgató;Audio;Hang;Kimenet;Bemenet;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kártya;Mikrofon;Hangerő;Elhalás;Egyensúly;Fejhallgató;Audio;Hang;Kimenet;Bemenet;"
 
 msgid "Power"
 msgstr "Energiagazdálkodás"
@@ -434,36 +425,6 @@ msgstr "_Név"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "A rendszerkonfiguráció vagy a szervezet identitásszolgáltatása állítja be"
-
-msgid "No Bluetooth Found"
-msgstr "Nem található Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Csatlakoztasson egy eszközt a Bluetooth használatához"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth kikapcsolva"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Kapcsolja be az eszközök csatlakoztatásához"
-
-msgid "Devices"
-msgstr "Eszközök"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Eszközök keresése…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Leválasztva"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Nincs beállítva"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

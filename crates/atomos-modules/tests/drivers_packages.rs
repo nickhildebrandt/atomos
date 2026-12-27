@@ -39,7 +39,6 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Hardware::IntelGraphics,
         Hardware::Audio,
         Hardware::Wifi,
-        Hardware::Bluetooth,
     ];
     let names = atomos_modules::drivers::packages(&every, TAKEN);
     assert!(names.len() > 20, "the categories name more than {names:?}");
@@ -115,7 +114,6 @@ fn what_a_project_without_consent_takes_is_free_by_debian_s_own_sections() {
         Hardware::IntelGraphics,
         Hardware::Audio,
         Hardware::Wifi,
-        Hardware::Bluetooth,
     ];
     let section = |name: &str| {
         let record = index.ask(&["show", "--no-all-versions", name]);

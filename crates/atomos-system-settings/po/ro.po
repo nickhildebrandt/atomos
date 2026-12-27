@@ -49,17 +49,8 @@ msgstr "Rețea"
 msgid "Control how you connect to the Internet"
 msgstr "Controlează conectarea la internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Rețea;Banda largă;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Dezactivează și activează Bluetooth-ul pentru a conecta aparatele"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;partajează;partajare;împărtășire;distribuie;asociere;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Rețea;Banda largă;"
 
 msgid "Displays"
 msgstr "Ecrane"
@@ -78,8 +69,8 @@ msgstr "Sunet"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Schimbă nivelurile sunetului, intrările, ieșirile și sunetele de atenționare"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Microfon;Căști;Volum;Balansat;Echilibru;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Microfon;Căști;Volum;Balansat;Echilibru;"
 
 msgid "Power"
 msgstr "Energie"
@@ -442,36 +433,6 @@ msgstr "_Nume"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Stabilit de configurația sistemului sau de serviciul de identitate al organizației"
-
-msgid "No Bluetooth Found"
-msgstr "Niciun adaptor Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Trebuie introdus un dispozitiv pentru a folosi Bluetooth-ul"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth oprit"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Bluetooth-ul trebuie activat pentru a conecta aparate"
-
-msgid "Devices"
-msgstr "Dispozitive"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Se caută aparate…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Deconectat"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Neconfigurat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

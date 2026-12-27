@@ -23,13 +23,6 @@ pub const POWER: &str = atomos_namespace::varlink_socket!("atomos-power", "Power
 pub const NETWORK: &str =
     atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
-/// The settings daemon's Bluetooth socket, in the person's runtime
-/// directory (decision 0226).
-pub const BLUETOOTH: &str = concat!(
-    "atomos-settingsd/",
-    atomos_namespace::reverse_domain!("Bluetooth")
-);
-
 /// How long a service is given to answer a call, or to begin a stream: a
 /// local service answers in milliseconds; ten seconds is a service that
 /// hangs.
@@ -42,8 +35,6 @@ pub struct Sources {
     pub power: PathBuf,
     /// The Network Manager's socket.
     pub network: PathBuf,
-    /// The settings daemon's Bluetooth socket.
-    pub bluetooth: PathBuf,
     /// PipeWire's `PulseAudio` server's socket.
     pub sound: PathBuf,
     /// The bus localed, timedated and accountsservice are on.
@@ -76,7 +67,6 @@ impl Sources {
         Self {
             power: PathBuf::from(POWER),
             network: PathBuf::from(NETWORK),
-            bluetooth: glib::user_runtime_dir().join(BLUETOOTH),
             sound: atomos_pulseaudio::socket(&glib::user_runtime_dir()),
             bus: gio::BusType::System,
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
@@ -147,11 +137,6 @@ mod tests {
         assert_eq!(machine.linked, ANSWER);
         assert_eq!(machine.bus, gio::BusType::System);
         assert!(machine.sound.ends_with("pulse/native"));
-        assert!(
-            machine
-                .bluetooth
-                .ends_with("atomos-settingsd/de.ts13.atomos.Bluetooth")
-        );
         assert_eq!(
             machine.decode_helper,
             std::path::Path::new(atomos_picture::client::PROGRAM)

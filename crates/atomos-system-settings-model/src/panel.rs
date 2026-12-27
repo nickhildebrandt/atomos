@@ -8,13 +8,13 @@
 //! The panels are the pages decision 0340 lists as built, in its order
 //! and no other -- what a person changes at run time, and what the project
 //! decides shown -- and a test reads the record's table to hold them so.
-//! They stand in upstream's categories: connectivity (Wi-Fi, Network,
-//! Bluetooth), devices (Displays, Sound, Power, Keyboard) and details
-//! (System), whose subpages are Date & Time, Users and About, as GNOME 46
-//! and later group them. A panel whose owning service has no interface yet
-//! is [`Availability::Waits`] for the roadmap row that brings it, and its
-//! page says so -- it is listed rather than left out, so that a person
-//! finds it where GNOME has it.
+//! They stand in upstream's categories: connectivity (Wi-Fi, Network),
+//! devices (Displays, Sound, Power, Keyboard) and details (System), whose
+//! subpages are Date & Time, Users and About, as GNOME 46 and later group
+//! them. A panel whose owning service has no interface yet is
+//! [`Availability::Waits`] for the roadmap row that brings it, and its page
+//! says so -- it is listed rather than left out, so that a person finds it
+//! where GNOME has it.
 //!
 //! The search is upstream's `filter_func` (`shell/cc-panel-list.c`):
 //! every word of the query matches, each as a prefix of a keyword or
@@ -41,8 +41,6 @@ pub enum Panel {
     Wifi,
     /// Network: the wired networks.
     Network,
-    /// Bluetooth.
-    Bluetooth,
     /// Displays.
     Displays,
     /// Sound.
@@ -64,7 +62,7 @@ pub enum Panel {
 /// The categories of the sidebar, each set off from the one before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
-    /// Wi-Fi, Network, Bluetooth.
+    /// Wi-Fi, Network.
     Connectivity,
     /// Displays, Sound, Power, Keyboard.
     Devices,
@@ -85,10 +83,9 @@ pub enum Availability {
 }
 
 /// The sidebar's panels, in its order, with System's subpages last.
-pub const ALL: [Panel; 11] = [
+pub const ALL: [Panel; 10] = [
     Panel::Wifi,
     Panel::Network,
-    Panel::Bluetooth,
     Panel::Displays,
     Panel::Sound,
     Panel::Power,
@@ -117,16 +114,10 @@ pub(crate) mod messages {
     /// Network's description.
     pub(crate) const NETWORK_COMMENT: Message =
         Message::new("Control how you connect to the Internet");
-    /// Network's keywords.
+    /// Network's keywords, upstream's without Bluetooth, which atomos has
+    /// none of (decision 0406).
     pub(crate) const NETWORK_KEYWORDS: Message =
-        Message::new("Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;");
-    /// Bluetooth's name.
-    pub(crate) const BLUETOOTH: Message = Message::new("Bluetooth");
-    /// Bluetooth's description.
-    pub(crate) const BLUETOOTH_COMMENT: Message =
-        Message::new("Turn Bluetooth on and off and connect your devices");
-    /// Bluetooth's keywords.
-    pub(crate) const BLUETOOTH_KEYWORDS: Message = Message::new("share;sharing;bluetooth;obex;");
+        Message::new("Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;");
     /// Displays' name.
     pub(crate) const DISPLAYS: Message = Message::new("Displays");
     /// Displays' description: upstream's, whose Night Light is out
@@ -141,9 +132,9 @@ pub(crate) mod messages {
     /// Sound's description.
     pub(crate) const SOUND_COMMENT: Message =
         Message::new("Change sound levels, inputs, outputs, and alert sounds");
-    /// Sound's keywords.
+    /// Sound's keywords, upstream's without Bluetooth, as Network's are.
     pub(crate) const SOUND_KEYWORDS: Message =
-        Message::new("Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;");
+        Message::new("Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;");
     /// Power's name.
     pub(crate) const POWER: Message = Message::new("Power");
     /// Power's description.
@@ -235,7 +226,6 @@ impl Panel {
         match self {
             Self::Wifi => "wifi",
             Self::Network => "network",
-            Self::Bluetooth => "bluetooth",
             Self::Displays => "display",
             Self::Sound => "sound",
             Self::Power => "power",
@@ -259,7 +249,6 @@ impl Panel {
         match self {
             Self::Wifi => messages::WIFI,
             Self::Network => messages::NETWORK,
-            Self::Bluetooth => messages::BLUETOOTH,
             Self::Displays => messages::DISPLAYS,
             Self::Sound => messages::SOUND,
             Self::Power => messages::POWER,
@@ -277,7 +266,6 @@ impl Panel {
         match self {
             Self::Wifi => messages::WIFI_COMMENT,
             Self::Network => messages::NETWORK_COMMENT,
-            Self::Bluetooth => messages::BLUETOOTH_COMMENT,
             Self::Displays => messages::DISPLAYS_COMMENT,
             Self::Sound => messages::SOUND_COMMENT,
             Self::Power => messages::POWER_COMMENT,
@@ -296,7 +284,6 @@ impl Panel {
         match self {
             Self::Wifi => messages::WIFI_KEYWORDS,
             Self::Network => messages::NETWORK_KEYWORDS,
-            Self::Bluetooth => messages::BLUETOOTH_KEYWORDS,
             Self::Displays => messages::DISPLAYS_KEYWORDS,
             Self::Sound => messages::SOUND_KEYWORDS,
             Self::Power => messages::POWER_KEYWORDS,
@@ -314,7 +301,6 @@ impl Panel {
         match self {
             Self::Wifi => "network-wireless-symbolic",
             Self::Network => "org.gnome.Settings-network-symbolic",
-            Self::Bluetooth => "org.gnome.Settings-bluetooth-symbolic",
             Self::Displays => "org.gnome.Settings-display-symbolic",
             Self::Sound => "org.gnome.Settings-sound-symbolic",
             Self::Power => "org.gnome.Settings-power-symbolic",
@@ -330,7 +316,7 @@ impl Panel {
     #[must_use]
     pub const fn category(self) -> Category {
         match self {
-            Self::Wifi | Self::Network | Self::Bluetooth => Category::Connectivity,
+            Self::Wifi | Self::Network => Category::Connectivity,
             Self::Displays | Self::Sound | Self::Power | Self::Keyboard => Category::Devices,
             Self::System => Category::Details,
             Self::DateTime | Self::Users | Self::About => Category::System,
@@ -353,7 +339,6 @@ impl Panel {
             Self::Wifi => Availability::Waits("M22.77"),
             Self::Displays => Availability::Waits("M22.76"),
             Self::Network
-            | Self::Bluetooth
             | Self::Sound
             | Self::Users
             | Self::Power
@@ -599,7 +584,7 @@ mod tests {
     #[test]
     fn every_word_of_the_query_must_match() {
         assert_eq!(found("time zone"), [Panel::DateTime]);
-        assert_eq!(found("battery bluetooth"), []);
+        assert_eq!(found("battery wireless"), []);
     }
 
     #[test]
@@ -610,8 +595,7 @@ mod tests {
 
     #[test]
     fn the_next_served_panel_passes_the_waiting_ones_and_the_subpages() {
-        assert_eq!(Panel::Network.next_served(), Some(Panel::Bluetooth));
-        assert_eq!(Panel::Bluetooth.next_served(), Some(Panel::Sound));
+        assert_eq!(Panel::Network.next_served(), Some(Panel::Sound));
         assert_eq!(Panel::Sound.next_served(), Some(Panel::Power));
         assert_eq!(Panel::Power.next_served(), Some(Panel::Keyboard));
         assert_eq!(Panel::Keyboard.next_served(), Some(Panel::System));
@@ -703,8 +687,8 @@ mod tests {
             vec![Panel::Sound]
         );
         assert_eq!(
-            super::found(&searched, &terms(&["blue"])),
-            vec![Panel::Network, Panel::Bluetooth, Panel::Sound]
+            super::found(&searched, &terms(&["broad"])),
+            vec![Panel::Wifi, Panel::Network]
         );
         assert_eq!(
             super::found(&searched, &terms(&["time", "zone"])),
