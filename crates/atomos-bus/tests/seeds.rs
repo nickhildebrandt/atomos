@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The seeds of the fuzz target `read_bus_controller`, each written by the
-//! crate's own codec (`atomos_bus::controller`) and held to what it writes
-//! now; `ATOMOS_BLESS=1 cargo test -p atomos-bus --test seeds` writes them
-//! again. A seed is its first byte -- even for the launcher's command, odd
-//! for the broker's report, as the target reads it -- and the message's
-//! bytes: one of every command and report, the activation's among them,
-//! and a signal of the controller's interface no member of its set names,
-//! so that a run starts at each of the readers' paths.
+//! The seeds of the fuzz targets `read_bus_controller` and
+//! `read_bus_policy`, each held to what is written now; `ATOMOS_BLESS=1
+//! cargo test -p atomos-bus --test seeds` writes them again. The
+//! controller's are written by the crate's own codec
+//! (`atomos_bus::controller`): a seed is its first byte -- even for the
+//! launcher's command, odd for the broker's report, as the target reads it
+//! -- and the message's bytes: one of every command and report, the
+//! activation's among them, and a signal of the controller's interface no
+//! member of its set names, so that a run starts at each of the readers'
+//! paths. The policy's are a file of every form the compiler takes, and one
+//! of each form it refuses -- written here from dbus-daemon(1)'s documented
+//! forms, never copied from a package.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_bus::broker::{Limits, Monitoring, Ownership, PeerId, Unlisted};
-use atomos_bus::controller::{Command, INTERFACE, PATH, Policy, Report};
+use atomos_bus::broker::{Instance, Limits, Monitoring, Options, PeerId, Scope};
+use atomos_bus::controller::{Command, Configuration, INTERFACE, PATH, Report};
 use atomos_bus::identity::Identity;
+use atomos_bus::policy::Policy;
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::message::Message;
 use atomos_peer::unit::Placement;
@@ -55,17 +60,29 @@ fn descriptor() -> OwnedFd {
     OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"))
 }
 
-/// A system bus's policy: monitored by the superuser, a name granted to
-/// one user and every other refused.
-fn system() -> Policy {
-    Policy {
-        monitoring: Monitoring::Superuser,
-        ownership: Ownership {
-            unlisted: Unlisted::Refused,
-            grants: BTreeMap::from([("org.atomos.Name".to_owned(), BTreeSet::from([1000]))]),
-        },
-        limits: Limits::system(),
-        activatable: BTreeSet::new(),
+/// A system bus's configuration: its policy a file's rules of every kind,
+/// monitored by the superuser, and a name it may start, so that the seeds
+/// carry the list too.
+fn system() -> Configuration {
+    let compiled = atomos_bus::policy::compile_text(
+        Policy::of(Scope::System),
+        "/usr/share/dbus-1/system.d/seed.conf",
+        include_str!("../../../fuzz/corpus/read_bus_policy/every-form.conf"),
+        &atomos_bus::policy::Accounts::default(),
+    )
+    .expect("the seed compiles");
+    Configuration {
+        activatable: BTreeSet::from(["ca.desrt.dconf".to_owned()]),
+        ..Configuration::of(&Options::of(
+            Scope::System,
+            Instance {
+                guid: Guid::new([9; 16]),
+                machine_id: None,
+                own_uid: 0,
+                own_pid: 1,
+            },
+            compiled.policy,
+        ))
     }
 }
 
@@ -83,18 +100,17 @@ fn the_controller_s_seeds_are_what_its_codec_writes() {
         listener: descriptor(),
         guid: Guid::new([0x5a; 16]),
         machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
-        policy: system(),
+        configuration: system(),
     });
-    // A session bus's policy: monitored by nobody, every name permitted.
-    let configure = command(Command::Configure(Policy {
+    // A session bus's configuration: monitored by nobody, its policy the
+    // session bus's defaults.
+    let configure = command(Command::Configure(Configuration {
         monitoring: Monitoring::Refused,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: BTreeMap::new(),
-        },
+        policy: Policy::of(Scope::Session),
         limits: Limits::session(),
         activatable: BTreeSet::from([EXAMPLE.to_owned()]),
     }));
+    let unconfigured = command(Command::Unconfigured("a file does not compile".to_owned()));
     let identified = command(Command::Identified {
         peer: PeerId::new(7),
         identity: Identity {
@@ -135,6 +151,7 @@ fn the_controller_s_seeds_are_what_its_codec_writes() {
         &[
             ("start.bin", seed(COMMAND, &start)),
             ("configure.bin", seed(COMMAND, &configure)),
+            ("unconfigured.bin", seed(COMMAND, &unconfigured)),
             ("identified.bin", seed(COMMAND, &identified)),
             ("unidentified.bin", seed(COMMAND, &unidentified)),
             ("connected.bin", seed(REPORT, &connected)),
@@ -143,6 +160,50 @@ fn the_controller_s_seeds_are_what_its_codec_writes() {
             ("activation-failed.bin", seed(COMMAND, &activation_failed)),
             ("activation-asked.bin", seed(REPORT, &activation_asked)),
             ("foreign-member.bin", seed(COMMAND, &foreign)),
+        ],
+    );
+}
+
+/// Verifies: REQ-PERM-115. Technique: seeds held to their text. Oracle: dbus-daemon(1)'s "CONFIGURATION FILE".
+/// The policy's target starts from every form the compiler takes and each it
+/// refuses (roadmap M22.37, research §6).
+#[test]
+fn the_policy_s_seeds_are_every_form_taken_and_each_refused() {
+    let refused = |rule: &str| {
+        format!(
+            "<busconfig>\n  <policy context=\"default\">\n    {rule}\n  </policy>\n</busconfig>\n"
+        )
+        .into_bytes()
+    };
+    kept(
+        "read_bus_policy",
+        &[
+            (
+                "every-form.conf",
+                include_bytes!("../../../fuzz/corpus/read_bus_policy/every-form.conf").to_vec(),
+            ),
+            (
+                "at-console.conf",
+                b"<busconfig><policy at_console=\"true\"/></busconfig>\n".to_vec(),
+            ),
+            (
+                "mandatory.conf",
+                b"<busconfig><policy context=\"mandatory\"/></busconfig>\n".to_vec(),
+            ),
+            ("eavesdrop.conf", refused("<allow eavesdrop=\"true\"/>")),
+            (
+                "reply.conf",
+                refused("<deny send_requested_reply=\"true\" send_type=\"method_return\"/>"),
+            ),
+            ("connect.conf", refused("<allow user=\"*\"/>")),
+            (
+                "listen.conf",
+                b"<busconfig><listen>unix:path=/run/bus</listen></busconfig>\n".to_vec(),
+            ),
+            (
+                "combined.conf",
+                refused("<allow own=\"a.b\" send_destination=\"a.b\"/>"),
+            ),
         ],
     );
 }

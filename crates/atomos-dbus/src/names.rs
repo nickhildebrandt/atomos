@@ -175,6 +175,14 @@ name!(
 );
 
 impl BusName {
+    /// The message bus's own name, `org.freedesktop.DBus`
+    /// ([`crate::connection::BUS`]): the destination of what is said to the
+    /// bus, and the sender of what it says.
+    #[must_use]
+    pub fn message_bus() -> Self {
+        Self(crate::connection::BUS.to_owned())
+    }
+
     /// Whether it is a connection's unique name, which the bus gives.
     #[must_use]
     pub fn is_unique(&self) -> bool {
@@ -354,6 +362,7 @@ mod tests {
             assert_eq!(bus(good).map(|name| name.to_string()), Ok(good.to_owned()));
         }
         assert!(bus(":1.42").expect("unique").is_unique());
+        assert_eq!(bus("org.freedesktop.DBus"), Ok(BusName::message_bus()));
         assert!(!bus("org.freedesktop.DBus").expect("known").is_unique());
         assert_eq!(bus(""), Err(Error::Empty { kind: Kind::Bus }));
         for (bad, why) in [
