@@ -98,6 +98,32 @@ fn the_worked_example_validates() {
     assert!(stdout.contains("\u{2502} Expectations  434"), "{stdout}");
 }
 
+/// Every example under `examples/` and the reference project, as a person
+/// takes one up: `atomos validate` of the project refuses nothing and says
+/// each machine valid -- a stateless image among them binding each network
+/// it is on to a socket, as its build refuses one bound nowhere (Q-119).
+/// Technique: every member of the set. Oracle: each project's own claim to
+/// be a configuration atomos builds as it is.
+fn every_example_and_the_reference_validates() {
+    let mut projects: Vec<std::path::PathBuf> = std::fs::read_dir("../../examples")
+        .expect("the examples")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.join(atomos_config::project::FILE).is_file())
+        .collect();
+    projects.sort();
+    projects.push(std::path::PathBuf::from("../../docs/schema/reference"));
+    assert!(projects.len() >= 7, "the examples are found: {projects:?}");
+    let refused: Vec<String> = projects
+        .iter()
+        .filter_map(|project| {
+            validates(project, machines_of(project).len())
+                .err()
+                .map(|why| format!("{}:\n{why}", project.display()))
+        })
+        .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n\n"));
+}
+
 fn the_studio_validates_each_machine_told_of_the_others() {
     // The example of machines referring to each other (M3.8): four machines
     // read together, the router told of the servers by the addresses their
@@ -582,8 +608,9 @@ fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
 fn the_lobby_s_kiosk_validates(at: &std::path::Path) -> Result<(), String> {
     let lobby = at.join("lobby");
     std::fs::create_dir_all(&lobby).expect("a directory for the lobby");
-    let kiosk =
-        std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk");
+    let kiosk = common::fixtures::office_left_to_the_settings(
+        &std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk"),
+    );
     let file = common::fixtures::lobby_kiosk_reached_as_root(
         &lobby,
         &format!("{kiosk}\n{}", common::fixtures::ROOT_OVER_SSH),
@@ -2090,6 +2117,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_worked_example_validates",
         body: the_worked_example_validates,
+    },
+    Test {
+        name: "every_example_and_the_reference_validates",
+        body: every_example_and_the_reference_validates,
     },
     Test {
         name: "the_studio_validates_each_machine_told_of_the_others",

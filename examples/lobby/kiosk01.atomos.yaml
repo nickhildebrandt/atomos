@@ -14,9 +14,15 @@ locale: de_DE.UTF-8
 packages:
   - chromium
 
-# Somebody else's network, and it takes an address from it by DHCP.
+# Somebody else's network, and it takes an address from it by DHCP. On its
+# own card, named here: an image that keeps nothing is installed by nobody who
+# could bind it later, so it names the socket itself (Q-119) -- the PCI slot,
+# as udev names it; this one, QEMU's first network card's, stands in for the
+# display's.
 networks:
   - network: office
+    socket: pci-0000:00:03.0
+    tagged: false
 
 # The account the kiosk runs as: a service's, which nobody logs in as.
 users:
