@@ -24,6 +24,9 @@ mod editing;
 #[path = "admin/reference.rs"]
 mod reference;
 
+#[path = "admin/read_back.rs"]
+mod read_back;
+
 use std::path::Path;
 
 use atomos_secret::{Buffer, SecretBox};
@@ -996,9 +999,10 @@ fn an_atomos_started_past_the_tests_state_keeps_nothing_and_says_where_it_was_re
     let before = declared();
     let produced = atomos_testkit::run::Run::new(common::released::alone())
         .args(["admin", "init", "ada", "--mail", "ada@example.org"])
+        .args(["--passphrase-file", "-"])
         .current_dir(&*at)
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
-        .stdin(format!("{PHRASE}\n{PHRASE}\n"))
+        .stdin(format!("{PHRASE}\n"))
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1286,6 +1290,8 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
     // witness deleted, confirmed by the machine's name alone -- typed on a
     // terminal, which a run with its input piped has none of, or given to
     // `--yes` -- then the next build makes the machine's vault anew.
+    // Each is handed nothing: each is refused before a passphrase is asked,
+    // and one typed would give the first a terminal (`common::given`).
     for (arguments, refused) in [
         (
             &["vault", "delete", "machines/gw"][..],
@@ -1300,7 +1306,7 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
             "--yes=fw names another machine than gw",
         ),
     ] {
-        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        let (ok, said) = run(&at, arguments, &[]);
         assert!(!ok && said.contains(refused), "{arguments:?}: {said}");
         assert!(keys.join("vault.kept").is_file(), "{said}");
     }
@@ -1338,7 +1344,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first.display().to_string(),
         ],
         &[PHRASE],
@@ -1352,7 +1358,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &second.display().to_string(),
         ],
         &[PHRASE],
@@ -1984,6 +1990,7 @@ fn compartment_revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) 
     let output = common::atomos()
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
         .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
+        .args(["--passphrase-file", "-"])
         .current_dir(at)
         .stdin(format!("{phrase}\n"))
         .timeout(atomos_testkit::timeout::Timeout::Start)

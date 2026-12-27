@@ -314,6 +314,11 @@ impl CheckoutStep {
                     .current_dir(at)
                     .args(["--yes"])
                     .args(words)
+                    .args(if *typed {
+                        &["--passphrase-file", "-"][..]
+                    } else {
+                        &[]
+                    })
                     .stdin(if *typed {
                         format!("{PASSPHRASE}\n")
                     } else {
@@ -769,20 +774,26 @@ fn operated(
 }
 
 /// `atomos` asked in the project at its path as the test's administrator
-/// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes` and
-/// types the passphrase of their key: how the test asks the one loop's
-/// questions ([`operated`]).
+/// ([`ADMINISTRATOR_KEY`]), who confirms every question with `--yes` and,
+/// to each command that opens their key ([`operator::opens_the_key`]),
+/// names the passphrase as standard input by `--passphrase-file -`: how the
+/// test asks the one loop's questions ([`operated`]).
 struct AsAdministrator<'a>(&'a Path);
 
 impl AsAdministrator<'_> {
     /// `atomos` with `words`, as the administrator, in the project.
     fn atomos(&self, words: &[&str]) -> atomos_testkit::run::Run {
-        crate::common::atomos()
+        let run = crate::common::atomos()
             .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
             .current_dir(self.0)
             .args(["--yes"])
-            .args(words)
-            .stdin(format!("{PASSPHRASE}\n"))
+            .args(words);
+        if operator::opens_the_key(words) {
+            run.args(["--passphrase-file", "-"])
+                .stdin(format!("{PASSPHRASE}\n"))
+        } else {
+            run
+        }
     }
 
     /// `run` to its end, within [`Timeout::Start`]: what it said, both
@@ -922,7 +933,8 @@ fn checkout_built(
                 .flatten(),
         );
     let run = if typed {
-        run.stdin(format!("{PASSPHRASE}\n"))
+        run.args(["--passphrase-file", "-"])
+            .stdin(format!("{PASSPHRASE}\n"))
     } else {
         run
     };

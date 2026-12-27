@@ -311,7 +311,24 @@ fn an_infrastructure_machine_is_locked_only_by_its_name_once_its_site_is_said() 
             "{arguments:?}: {said}"
         );
     }
-    let (ok, said) = run(&at, &["--yes=gw", "device", "lock", "gw", "-n"], &[]);
+    // Its name given, the passphrase's file named as the run's would be
+    // (CLI-060) -- a phrase there that opens nothing, which a rehearsal
+    // that opened the key would fail on.
+    let (_held, opens_nothing) = common::passphrase_file("a phrase that opens no key");
+    let opens_nothing = opens_nothing.display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes=gw",
+            "device",
+            "lock",
+            "gw",
+            "-n",
+            "--passphrase-file",
+            &opens_nothing,
+        ],
+        &[],
+    );
     assert!(ok && says_whole(&said, "Standing locked"), "{said}");
     assert_eq!(standing_of(&at, "gw"), Standing::Admitted);
 
@@ -433,7 +450,7 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     assert!(ok && !said.contains("logs the"), "{said}");
@@ -581,8 +598,10 @@ fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again(
 ///
 /// A rehearsal before the register is founded and after: judged by the
 /// register's rule as the administrator's key would sign it -- known by its
-/// public half, nothing on standard input, so nothing asked and nothing
-/// signed -- and nothing written; an act the rule refuses refused.
+/// public half, nothing on standard input, so nothing asked, and the
+/// passphrase's file named as the run's would be, a phrase there that opens
+/// nothing, so nothing signed -- and nothing written; an act the rule
+/// refuses refused.
 #[test]
 fn a_rehearsed_act_is_judged_as_the_key_would_sign_it_and_asks_and_writes_nothing() {
     let at = administered_project("rehearsed", "");
@@ -592,13 +611,24 @@ fn a_rehearsed_act_is_judged_as_the_key_would_sign_it_and_asks_and_writes_nothin
         .public()
         .expect("public")
         .fingerprint();
+    let (_held, opens_nothing) = common::passphrase_file("a phrase that opens no key");
+    let opens_nothing = opens_nothing.display().to_string();
 
     // Before the register is founded: the founding said, and nothing made
     // -- no register, no seed in the vault.
     let file = identity(&at, "laptop");
     let (ok, said) = run(
         &at,
-        &["device", "admit", "laptop", "--identity", &file, "-n"],
+        &[
+            "device",
+            "admit",
+            "laptop",
+            "--identity",
+            &file,
+            "-n",
+            "--passphrase-file",
+            &opens_nothing,
+        ],
         &[],
     );
     assert!(
@@ -621,14 +651,32 @@ fn a_rehearsed_act_is_judged_as_the_key_would_sign_it_and_asks_and_writes_nothin
     let (ok, said) = common::run_as(
         elsewhere,
         &key,
-        &["device", "lock", "laptop", "--dry-run", "-p", project],
+        &[
+            "device",
+            "lock",
+            "laptop",
+            "--dry-run",
+            "-p",
+            project,
+            "--passphrase-file",
+            &opens_nothing,
+        ],
         &[],
     );
     assert!(ok && said.contains(Standing::Locked.word()), "{said}");
     let (ok, said) = common::run_as(
         elsewhere,
         &key,
-        &["device", "wipe", "laptop", "-n", "--project", project],
+        &[
+            "device",
+            "wipe",
+            "laptop",
+            "-n",
+            "--project",
+            project,
+            "--passphrase-file",
+            &opens_nothing,
+        ],
         &[],
     );
     assert!(!ok && said.contains("is admitted"), "{said}");
@@ -819,8 +867,15 @@ fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
         !ok && said.contains("at the site berlin stand phone,"),
         "{said}"
     );
-    // Nobody at a terminal to type its name: nothing is locked.
-    let (ok, said) = decided(&at, "lock", "gw");
+    // Nobody at a terminal to type its name -- the passphrase from its
+    // file: nothing is locked.
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let file = passphrase.display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["device", "lock", "gw", "--passphrase-file", &file],
+        &[],
+    );
     assert!(
         !ok && said.contains("typed on a terminal or given as --yes=gw"),
         "{said}"
@@ -1057,7 +1112,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     let first = at.join("first.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &first],
+        &["key", "create", "recovery", "--recovery-key-output", &first],
         &[PHRASE],
     );
     assert!(ok && said.contains("logs the recovery"), "{said}");
@@ -1095,7 +1150,13 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     let second = at.join("second.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "rotate", "recovery", "--recovery-key-file", &second],
+        &[
+            "key",
+            "rotate",
+            "recovery",
+            "--recovery-key-output",
+            &second,
+        ],
         &[PHRASE],
     );
     assert!(ok && said.contains("logs the recovery"), "{said}");
@@ -1115,7 +1176,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
             "remove",
             "ben",
             "--rotate-recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &third,
         ],
         &[PHRASE],
@@ -1168,7 +1229,7 @@ fn an_act_the_register_could_not_log_once_the_file_was_written_is_logged_by_the_
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     log_directories(&at, 0o755);
@@ -1266,7 +1327,7 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     assert!(ok, "{said}");
