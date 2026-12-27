@@ -20,8 +20,8 @@ use atomos_feeds::sets::TABLE;
 use super::{Breaker, Check, Expectation, Level, Origin, Takes, Why};
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
-    K3S_PROGRAM, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
-    POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
+    K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
+    PODS_RESOLVER, PODS_SET, PODS_SLICE, POLICY_MANIFEST, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -313,6 +313,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_security(origin("sites.cluster")),
         workload_objects(name, origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
+        pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
     ])
     .collect()
 }
@@ -545,6 +546,75 @@ fn pod_sources(name: &str, origin: Origin) -> Expectation {
     }
 }
 
+/// Where the pods of the node `$0` ask about names (roadmap M5.245), as its
+/// kubelet says it runs -- its configuration as the API server hands it on
+/// (`configz`), asked for two minutes at most, while k3s may be starting
+/// again: the resolver file `$1`, atomos's own, never one k3s's agent
+/// writes itself. That file names the member's own resolver at `$2` alone,
+/// which answers there an asker the member is -- as a pod on the member's
+/// own network asks it -- or, with `$2` empty, no name server at all.
+const PODS_RESOLVER_CLAIM: &str = r#"end=$(($(date +%s) + 120))
+until said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw "/api/v1/nodes/$0/proxy/configz" 2>&1); do
+  [ "$(date +%s)" -lt "$end" ] || { echo "the kubelet did not say its configuration in two minutes: $said"; exit 1; }
+  sleep 2
+done
+case $said in *"\"resolvConf\":\"$1\""*) ;; *) echo "the kubelet reads no $1: $said"; exit 1 ;; esac
+named=$(grep '^nameserver' "$1")
+if [ -z "$2" ]; then [ -z "$named" ] && exit 0; echo "$1 names $named, where the member runs no resolver"; exit 1; fi
+[ "$named" = "nameserver $2" ] || { echo "$1 names: $named"; exit 1; }
+answer=$(dig +time=5 +tries=2 +short @"$2" localhost A) || { echo "$2 did not answer: $answer"; exit 1; }
+[ "$answer" = 127.0.0.1 ] || { echo "$2 answered: $answer"; exit 1; }"#;
+
+/// How long the claim of the pods' resolver is given: two minutes for the
+/// kubelet to say its configuration, the last request's half minute, and a
+/// name asked twice for five seconds each.
+const PODS_RESOLVER_WITHIN: &str = "180";
+
+/// The resolver file k3s's agent writes for the kubelet where it is told
+/// none -- naming Google's resolvers -- which the breaker of the pods'
+/// resolver makes it write, and its mend takes away again.
+const GENERATED_RESOLVER: &str = "/var/lib/rancher/k3s/agent/etc/resolv.conf";
+
+/// Where the breaker of the pods' resolver keeps k3s's configuration as
+/// the image has it, while the kubelet is started without the file.
+const KEPT_SETTINGS: &str = "/run/atomos-claim-k3s-settings";
+
+/// The claim of where the member `name`'s pods ask about names (roadmap
+/// M5.245): of its own resolver at `address`, or of nobody. Broken by
+/// taking the resolver file out of k3s's configuration and starting k3s
+/// again -- its agent then writes a file of its own, naming Google's
+/// resolvers -- and mended by putting the configuration back as the image
+/// has it, taking the agent's file away where it wrote one, and starting
+/// k3s again. It writes one only where the machine's own `/etc/resolv.conf`
+/// names no name server but the loopback: a member told its resolver by its
+/// network finds one there, and the kubelet broken reads that file instead.
+fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "cp -p {K3S_SETTINGS} {KEPT_SETTINGS} && sed -i '/^resolv-conf: /d' \
+                 {K3S_SETTINGS} && systemctl restart {K3S_UNIT}"
+            ),
+            mends: format!(
+                "cp -p {KEPT_SETTINGS} {K3S_SETTINGS} && rm {KEPT_SETTINGS} && rm -f \
+                 {GENERATED_RESOLVER} && systemctl restart {K3S_UNIT}"
+            ),
+        },
+        id: "k3s:pods_resolver".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), PODS_RESOLVER_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    PODS_RESOLVER_CLAIM,
+                    &[name, PODS_RESOLVER, address.unwrap_or("")],
+                ))
+                .collect(),
+        },
+    }
+}
+
 /// The claim that `listener` speaks TLS 1.3 alone, on `cluster`'s network.
 fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
     let under = |file: &str| format!("{K3S_TLS}/{file}");
@@ -660,16 +730,25 @@ mod tests {
 
     /// The one member of a cluster of one.
     fn member() -> crate::schema::Config {
+        member_with("none", "")
+    }
+
+    /// The one member of a cluster of one, its network's `internet`
+    /// `internet`, and `beside` written after its address.
+    fn member_with(internet: &str, beside: &str) -> crate::schema::Config {
         let mut machines = crate::recommended::every(
-            "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
-             machines: [node1]\nnetworks:\n  - name: lab\n    range: 10.9.1.0/24\n    \
-             internet: none\nmachines:\n  - name: node1\n    instances: one\n",
-            &[
-                "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  - \
-               name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
-               encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
-               pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the disk\n",
-            ],
+            &format!(
+                "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
+                 machines: [node1]\nnetworks:\n  - name: lab\n    range: 10.9.1.0/24\n    \
+                 internet: {internet}\nmachines:\n  - name: node1\n    instances: one\n"
+            ),
+            &[&format!(
+                "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\n{beside}pools:\n  \
+                 - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+                 encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+                 pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
+                 disk\n"
+            )],
         )
         .expect("one server assembles");
         machines.remove(0)
@@ -678,6 +757,12 @@ mod tests {
     /// The claims of the one member of a cluster of one.
     fn one_member() -> Vec<crate::expectations::Expectation> {
         derive(&member())
+    }
+
+    /// The claims of the one member of a cluster of one, its network's
+    /// `internet` `internet`, and `beside` written after its address.
+    fn member_of_one(internet: &str, beside: &str) -> Vec<crate::expectations::Expectation> {
+        derive(&member_with(internet, beside))
     }
 
     /// The command of the claim `id` among `claims`.
@@ -715,6 +800,7 @@ mod tests {
                 "k3s:pod_security_labels",
                 "k3s:workload_objects",
                 "k3s:pod_sources",
+                "k3s:pods_resolver",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -1043,6 +1129,62 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+    ///
+    /// The claim of where a member's pods ask about names reads the file the
+    /// kubelet says it reads, which must be atomos's own, and names the
+    /// member's own resolver -- asked there -- or, where the member runs
+    /// none, no name server; broken by taking `resolv-conf` out of k3s's
+    /// configuration and starting k3s again, and mended by putting the
+    /// image's configuration back and the agent's file away where it wrote
+    /// one: a member told its resolver by its network has none, and the
+    /// mend goes on to start k3s again all the same. Both partitions of the
+    /// member's resolver.
+    #[test]
+    fn the_pods_resolver_is_the_kubelet_s_own_file_and_broken_by_taking_it_out() {
+        let none = argv(&one_member(), "k3s:pods_resolver");
+        assert_eq!(
+            [&none[..2], &none[5..]].concat(),
+            [
+                "timeout",
+                "180",
+                "node1",
+                "/etc/rancher/k3s/resolv.conf",
+                ""
+            ]
+        );
+        for step in [
+            "end=$(($(date +%s) + 120))",
+            "until said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw \"/api/v1/nodes/$0/proxy/configz\"",
+            "[ \"$(date +%s)\" -lt \"$end\" ] || { echo",
+            "case $said in *\"\\\"resolvConf\\\":\\\"$1\\\"\"*) ;;",
+            "named=$(grep '^nameserver' \"$1\")",
+            "if [ -z \"$2\" ]; then [ -z \"$named\" ] && exit 0;",
+            "[ \"$named\" = \"nameserver $2\" ]",
+            "dig +time=5 +tries=2 +short @\"$2\" localhost A",
+            "[ \"$answer\" = 127.0.0.1 ]",
+        ] {
+            assert!(none[4].contains(step), "{step}:\n{}", none[4]);
+        }
+        let own = member_of_one(
+            "outbound",
+            "    gateway: 10.9.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        );
+        assert_eq!(argv(&own, "k3s:pods_resolver")[7], "10.9.1.11");
+        assert!(matches!(
+            &own.iter().find(|claim| claim.id == "k3s:pods_resolver").map(|claim| &claim.breaker),
+            Some(Breaker::Commands { breaks, mends })
+                if breaks == "cp -p /etc/rancher/k3s/config.yaml /run/atomos-claim-k3s-settings \
+                              && sed -i '/^resolv-conf: /d' /etc/rancher/k3s/config.yaml && \
+                              systemctl restart k3s.service"
+                    && mends == "cp -p /run/atomos-claim-k3s-settings \
+                                 /etc/rancher/k3s/config.yaml && rm \
+                                 /run/atomos-claim-k3s-settings && rm -f \
+                                 /var/lib/rancher/k3s/agent/etc/resolv.conf && systemctl \
+                                 restart k3s.service"
+        ));
+    }
+
     #[test]
     fn every_request_to_the_api_server_is_given_up_in_time() {
         // A frozen API server answers nothing: no claim waits for it for
@@ -1068,8 +1210,8 @@ mod tests {
         }
         // The client of the readiness, the node, the voters, the layer,
         // the labels' policy's two, the workload objects' policy's one
-        // function and the pods' sources.
-        assert_eq!(asked, 8);
+        // function, the pods' sources and their resolver.
+        assert_eq!(asked, 9);
     }
 
     #[test]

@@ -132,6 +132,22 @@ fn cluster(config: &Config) -> Vec<Decision> {
             because: note,
         });
     }
+    out.push(match config.pods_resolver() {
+        Some(address) => Decision {
+            about: "pods' resolver",
+            decided: format!("this machine's own, on {} at {address}", cluster.network),
+            because: "a pod reaches no address of its member's but that one, and asks what the \
+                      member asks, as it asks it (roadmap M5.245)"
+                .to_owned(),
+        },
+        None => Decision {
+            about: "pods' resolver",
+            decided: "none: its pods ask nobody about names".to_owned(),
+            because: "this machine runs no resolver of its own, and a pod is never given one \
+                      of another machine's, which it would ask in the clear (roadmap M5.245)"
+                .to_owned(),
+        },
+    });
     out
 }
 

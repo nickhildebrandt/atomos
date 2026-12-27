@@ -268,6 +268,14 @@ these faces outward: the check step refuses a `provider` network the internet
 is behind. Unbound's own `access-control` answers each network's subnet alone
 and refuses every other source, beneath the ruleset.
 
+On a member of a cluster ([k3s](k3s.md), roadmap M5.245) the pods ask it
+on the member's address on the cluster's network, 53/udp and 53/tcp: let
+in from the pods' bridge `cni0` and the pods' range `10.42.0.0/16` alone,
+and answered to that range and to the member itself there, in
+`/etc/unbound/atomos.d/20-pods.conf`, which binds the address and answers
+the member unless the member serves that network already, whose own file
+does both.
+
 ## Hardening
 
 **The daemon runs confined, under a unit of atomos's own** (Q-091, amended

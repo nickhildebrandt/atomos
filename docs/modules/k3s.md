@@ -34,6 +34,14 @@ What the build writes for a member:
   policy, the admission configuration and an empty `registries.yaml` beside
   it; `/etc/rancher/k3s/config.yaml.d` a link into memory, where the start
   writes how it joins.
+- **The pods' resolver file**, `/etc/rancher/k3s/resolv.conf`, which the
+  kubelet is told of (`resolv-conf`; roadmap M5.245): the member's own
+  resolver on its address on the cluster's network, where it runs one, and
+  no name server where it runs none. Where it runs one, its
+  [Unbound](unbound.md) answers there the pods' range and the member
+  itself, in `/etc/unbound/atomos.d/20-pods.conf` (where the member serves
+  that network, the network's own file binds the address and answers the
+  member), and the firewall lets the pods' questions in from their bridge.
 - **Two units** through [`systemd-unit`](systemd-unit.md):
   `atomos-k3s-authorities.service` and `k3s.service`.
 - **The keyring's table** for it: the authorities' unit given the site's
@@ -86,7 +94,9 @@ rate-limited per source and never answered to the network's scanner:
 | 10250/tcp | the kubelet |
 | 51820/udp | flannel's WireGuard between the members' pods |
 
-Pods reach their own API server on 6443 from the pod range on `cni0`; a
+Pods reach their own API server on 6443 from the pod range on `cni0`, and
+the member's own resolver on 53/udp and 53/tcp there where the member runs
+one (roadmap M5.245); a
 frame from a pod's `veth` whose source is outside the member's own subnet
 of the pod range is dropped. flannel gives that subnet at k3s's start; the
 unit, once flannel has written `/run/flannel/subnet.env`, writes it as the
@@ -203,6 +213,7 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:tls/etcd`, `k3s:tls/etcd_peers` | 3 | etcd's clients' and peers' ports speak TLS 1.3 by `X25519MLKEM768`, verified by etcd's own authorities, and refuse TLS 1.2 to a client that shows its certificate |
 | `k3s:pod_security_labels` | 3 | A namespace labelled `privileged` refused by the policy, one named `kubevirt` labelled so refused too, an unlabelled one admitted, a privileged pod refused in `default` as `restricted:latest`; asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
 | `k3s:workload_objects` | 3 | In a namespace of the member's own the applier makes (as by impersonation) and takes away however the claim ends: refused, each naming `system:admin`, the object and the policy's reason -- an administrator's namespace labelled as a workload's, an administrator's Deployment into one, the applier's Deployment deleted by an administrator, the label taken away by a label and through `status`, the namespace's delete, a workload's own service account's ConfigMap; admitted -- the applier's namespace and Deployment of no copies, the ReplicaSet its controller makes, an administrator's scale of it, a `kube-system` controller's ConfigMap, and an administrator's Deployment into `default`, no workload's. Every request but the applier's asked with `--dry-run=server`. Broken by binding the policy to warn alone, k3s kept from applying it again (`.skip`) and started again first |
+| `k3s:pods_resolver` | 3 | The kubelet reads atomos's resolver file, as it says its configuration (`configz`, through the API server), and the file names the member's own resolver alone, which answers there an asker the member is -- or no name server, where the member runs none. Broken by taking `resolv-conf` out of k3s's configuration and starting k3s again: the kubelet then reads the machine's own `/etc/resolv.conf` where that names a resolver other than the loopback, and otherwise a file k3s's agent writes, naming Google's resolvers. Mended by putting the configuration back, taking the agent's file away where it wrote one, and starting k3s again |
 | `k3s:pod_sources` | 3 | The firewall's set `pods_own`, which a frame from a pod's interface is held to, holds this member's subnet alone, as the cluster gave it to its node (`.spec.podCIDR`). Broken by emptying the set, mended by loading the unit's file again |
 | `k3s:below_the_base` | 3 | k3s and its pods in the workload's slice, the pods bounded, and the base serving while k3s is frozen and after it is killed (the journal's and the network's daemons, atomos's own table of the ruleset); k3s ready again, its kubelet listening |
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
@@ -231,6 +242,13 @@ no attack -- waits for the quorum to be whole again once the founder
 goes on, breaks and mends each claim, and reboots the member, which
 starts again from etcd's data
 (`a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`).
+A second boots a cluster of one behind somebody else's router, its member
+asking its resolvers over TLS through its own Unbound: its pods are told
+of that resolver alone, which answers on the member's address, and
+nothing leaves for port 53 with the resolvers out of reach
+(`pods_asking::a_member_s_pods_are_told_of_its_own_resolver_alone_which_asks_nothing_in_the_clear`).
+Where the firewall lets a pod's question in is proven by
+`atomos_ruleset`'s evaluation of the member's ruleset.
 The vault's reader of the entry is fuzzed (`read_cluster_authorities`) and
 its certificates held to OpenSSL as an oracle.
 
@@ -264,6 +282,37 @@ machines:
   built (M5.9), so CoreDNS, Traefik and the rest are off; a workload's
   Deployment is in the cluster, and its pods wait for its image to reach
   the member by its digest (M5.35).
+- **Where pods ask about names** (roadmap M5.245). k3s's agent reads the
+  machine's own `/etc/resolv.conf`. Where that file names only the
+  loopback, as on a machine that runs its own resolver, or no name server
+  at all, the agent writes a file of its own naming `8.8.8.8` and
+  `2001:4860:4860::8888` and tells the kubelet of it ("Host resolv.conf
+  includes loopback ..."). That leak was latent: the forward chain lets a
+  pod reach other pods and the API servers alone, so a pod's question to
+  Google was dropped at the member. But the kubelet was told a third
+  party's resolver, pods had none that answered, and any later way out
+  for them would have sent their questions in the clear. So the kubelet
+  is always told atomos's own file:
+  - A pod asks the member alone, on its address on the cluster's network,
+    which is the one address of the member's a pod reaches.
+  - The member's resolver forwards the pod's question as it forwards its
+    own: over TLS, as its `dns` block says.
+  - When that resolver does not answer, nobody does: the file names no
+    second one.
+  - A member that runs no resolver of its own -- one with fixed addresses
+    on networks nobody of the project runs, or one told its resolver by
+    its network -- gives its pods a file with no name server. Its pods
+    are never told the resolver its network names, which a pod would ask
+    in the clear from beyond the member.
+  - `CoreDNS`, once the cluster's images bring it (M5.9), is to forward as
+    its own file says, which is this one. On a file with no name server
+    its `forward . /etc/resolv.conf` does not load ("no nameservers
+    found"): a replica on a member that runs no resolver would crash-loop,
+    and `cluster.local` would go with it, not outside names alone. So M5.9
+    depends on M3.196, which gives every member its own Unbound, one told
+    its resolver by its network included: no CoreDNS runs on a member
+    without one. Until then `10.43.0.10`, the cluster's resolver, answers
+    nobody, and no pod asks.
 - **A member that lost its data** -- its disk replaced -- is refused under
   its old name, as the cluster holds its node's password and its etcd
   member: remove it first (`k3s kubectl delete node <name>`), then start

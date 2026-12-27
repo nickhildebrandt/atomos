@@ -37,6 +37,12 @@
 //!   that lost it is a voter the others no longer know -- and the vault
 //!   opened at boot, from which the keyring gives k3s the cluster's
 //!   authorities and its token.
+//! - **Where its pods ask about names** (roadmap M5.245): of the resolver
+//!   the member runs itself, on its address on the cluster's network -- the
+//!   one address of the member's a pod reaches -- and of no other. A member
+//!   that runs none gives its pods nobody to ask, never a resolver of
+//!   another machine's, which a pod would ask in the clear
+//!   ([`PODS_RESOLVER`], `Config::pods_resolver`).
 //! - **The network the members speak on**: the one network every member is
 //!   on at a fixed address -- a consequence, printed as a decision; where
 //!   they share several, which is a choice, `network:` written.
@@ -67,6 +73,15 @@ pub const POD_RANGE: &str = "10.42.0.0/16";
 /// configuration names begins so, on any machine
 /// ([`crate::schema::units::not_a_pod_s`]).
 pub const POD_INTERFACE_PREFIX: &str = "veth";
+
+/// The resolver file the kubelet tells a member's pods of (k3s's
+/// `resolv-conf`; roadmap M5.245): atomos's own, naming the member's own
+/// resolver on its address on the cluster's network, or no name server
+/// where the member runs none ([`crate::schema::Config::pods_resolver`]).
+/// Without it k3s's agent, finding no name server but the loopback in the
+/// machine's own file, writes one of its own naming Google's resolvers: a
+/// third party's, which pods would ask in the clear given any way out.
+pub const PODS_RESOLVER: &str = "/etc/rancher/k3s/resolv.conf";
 
 /// The addresses k3s gives its services: its own default.
 pub const SERVICE_RANGE: &str = "10.43.0.0/16";
@@ -123,6 +138,9 @@ pub const K3S_SIZE: u64 = 81_477_794;
 
 /// Where the binary is in the image.
 pub const K3S_PROGRAM: &str = "/usr/bin/k3s";
+
+/// k3s's configuration, which the image ships.
+pub const K3S_SETTINGS: &str = "/etc/rancher/k3s/config.yaml";
 
 /// k3s's unit.
 pub const K3S_UNIT: &str = "k3s.service";

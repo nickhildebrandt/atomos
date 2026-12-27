@@ -712,6 +712,32 @@ pub(crate) fn cluster() -> Vec<atomos_config::schema::Config> {
     .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))
 }
 
+/// [`CLUSTERED`]'s members where `lab` is a network the internet is
+/// behind, a router of somebody else's at `10.9.1.1`, each asking the
+/// resolvers its `dns` block names over TLS through a resolver of its own,
+/// which its pods ask too (roadmap M5.245): assembled, in the block's order.
+pub(crate) fn cluster_asking() -> Vec<atomos_config::schema::Config> {
+    let asking = |address: &str| {
+        member(address).replace(
+            &format!("    address: {address}\n"),
+            &format!(
+                "    address: {address}\n    gateway: 10.9.1.1\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\n"
+            ),
+        )
+    };
+    let files = [
+        asking("10.9.1.11"),
+        asking("10.9.1.12"),
+        asking("10.9.1.13"),
+    ];
+    projects::every(
+        &CLUSTERED.replace("    internet: none\n", "    internet: outbound\n"),
+        &[files[0].as_str(), files[1].as_str(), files[2].as_str()],
+    )
+    .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)))
+}
+
 /// The router of a project whose `desk` leases an address on both networks
 /// the router runs, `lan` and `guests` -- each under a subdomain of its own
 /// where `named`, or both under the domain alone -- on a socket the router

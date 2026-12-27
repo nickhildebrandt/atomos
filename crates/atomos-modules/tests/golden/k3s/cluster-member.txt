@@ -62,6 +62,7 @@ flannel-backend: wireguard-native
 cluster-cidr: 10.42.0.0/16
 service-cidr: 10.43.0.0/16
 cluster-dns: 10.43.0.10
+resolv-conf: /etc/rancher/k3s/resolv.conf
 token-file: /run/atomos-k3s/token
 write-kubeconfig-mode: "0600"
 protect-kernel-defaults: true
@@ -137,6 +138,11 @@ spec:
 # Written by atomos: no registry is asked for an image (decision 0148).
 mirrors: {}
 configs: {}
+== /etc/rancher/k3s/resolv.conf  file, 0644, 0:0
+# Written by atomos: the resolver the kubelet tells the pods of: the member's own, or none (roadmap M5.245).
+# Changes here are replaced on the next build; change the configuration instead.
+# Nobody: this member runs no resolver of its own, and a pod is given no other
+# machine's.
 == /etc/rancher/k3s/workload-objects.yaml  file, 0644, 0:0
 # Written by atomos: no object written by hand into a workload's namespace (roadmap M5.88, Q-396).
 # Changes here are replaced on the next build; change the configuration instead.

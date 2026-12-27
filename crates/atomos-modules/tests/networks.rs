@@ -1601,6 +1601,9 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         common::built_assembled(common::router_of(true)).image,
         common::built_assembled(common::router_of_two(false)).image,
         common::built_assembled(common::router_of_two(true)).image,
+        // A member of a cluster, whose pods ask it on its address on the
+        // cluster's network (roadmap M5.245).
+        common::built_assembled(common::cluster_asking().swap_remove(1)).image,
     ];
     for (shape, image) in images.iter().enumerate() {
         let temporary = scratch("atomos-unbound-");

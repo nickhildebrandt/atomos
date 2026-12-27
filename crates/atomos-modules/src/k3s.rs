@@ -31,7 +31,8 @@
 //!   cluster runs, [`WORKLOADS`], derived from their lines), no object
 //!   written by hand into a workload's namespace ([`WORKLOAD_OBJECTS`],
 //!   laid beside them; roadmap M5.88), the
-//!   kubelet held to the kernel's settings the hardening module writes, and
+//!   kubelet held to the kernel's settings the hardening module writes, its
+//!   pods told of a resolver file of atomos's own ([`PODS_RESOLVER`]), and
 //!   none of k3s's bundled components -- Traefik, its load balancer, its
 //!   local storage, its metrics, `CoreDNS`, the Helm controller and the
 //!   Gateway API's definitions, a chart of the Helm controller's -- whose
@@ -39,6 +40,21 @@
 //!   ([`REGISTRIES`], `disable-default-registry-endpoint`), as none is the
 //!   machine's to ask until the cluster's images are built (roadmap M5.9).
 //!   How it joins is a drop-in of the start's own ([`atomos_node::cluster`]).
+//! - **Where its pods ask about names** (roadmap M5.245): the kubelet's
+//!   resolver file, naming the member's own resolver on its address on the
+//!   cluster's network -- answered there to the pods' range and the member
+//!   itself ([`unbound::answer_pods`]), let in from their bridge by the
+//!   firewall's one table -- or no name server, where the member runs no
+//!   resolver of its own (`atomos_config::schema::Config::pods_resolver`):
+//!   never one k3s's agent writes itself, which names Google's resolvers
+//!   where the machine's own file names only the loopback, nor another
+//!   machine's, which a pod would ask in the clear. Every pod asks it: one
+//!   of `dnsPolicy: Default` and one on the host's network as the
+//!   kubelet's file says, and `CoreDNS`, once the cluster's images bring
+//!   it (roadmap M5.9), forwarding as its own file says, which is this
+//!   one -- on members that each run their own resolver, which M5.9
+//!   waits for (M3.196): on a file with no name server `CoreDNS` does not
+//!   load.
 //! - **Two units** through the unit module: the cluster's authorities laid
 //!   down from the vault by `atomos-node cluster-authorities`, as root with
 //!   no network, given the cluster's entry by the keyring; and k3s itself,
@@ -53,10 +69,11 @@
 use std::fmt::Write as _;
 
 use atomos_config::project::{
-    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_RANGE,
-    PODS_ROOT, SERVICE_RANGE,
+    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SETTINGS, K3S_SHA256, K3S_SIZE, K3S_VERSION,
+    POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
+use atomos_config::schema::networks::Role;
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
@@ -78,6 +95,7 @@ use atomos_program_manifest::{
 
 use crate::systemd;
 use crate::systemfile::{self, SystemFile};
+use crate::unbound::{self, Pods};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("k3s");
@@ -113,8 +131,8 @@ const BINARY: Wanted = Wanted {
 /// Where it is in the image.
 pub const PATH: &str = K3S_PROGRAM;
 
-/// Its configuration.
-pub const SETTINGS: &str = "/etc/rancher/k3s/config.yaml";
+/// Its configuration ([`K3S_SETTINGS`]).
+pub const SETTINGS: &str = K3S_SETTINGS;
 
 /// The directory of its configuration's drop-ins, as k3s finds it beside
 /// its configuration: a link to [`DROP_INS`], in memory, which the start
@@ -180,6 +198,12 @@ const ADDRESS: &str = "address";
 const FOUNDER: &str = "founder";
 const OTHERS: &str = "others";
 const OBJECTS: &str = "objects";
+/// The address the pods ask about names, where the member runs a resolver
+/// of its own: absent where it runs none.
+const PODS_ASK: &str = "pods_ask";
+/// Whether the member serves the cluster's network, its resolver bound
+/// there already.
+const SERVED: &str = "served";
 
 /// The module.
 #[derive(Debug)]
@@ -191,7 +215,8 @@ impl Module for K3s {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID]
+        // The resolver's interface answers the pods (`unbound::answer_pods`).
+        &[systemfile::ID, systemd::ID, unbound::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -227,9 +252,19 @@ impl Legacy for K3s {
         .with(OTHERS, others.join(" "))
         .with(OBJECTS, cluster.objects.as_str())
         .downloading(BINARY);
+        if let Some(address) = config.pods_resolver() {
+            let served = config.networks.iter().any(|network| {
+                network.name.value == cluster.network && network.role.value == Role::Provider
+            });
+            step = step
+                .with(PODS_ASK, address)
+                .with(SERVED, served.to_string())
+                .writes(Place::path(unbound::PODS_FILE));
+        }
         for path in [
             PATH,
             SETTINGS,
+            PODS_RESOLVER,
             LINKED_DROP_INS,
             NODE_PASSWORD,
             REGISTRIES,
@@ -273,50 +308,28 @@ impl Legacy for K3s {
             .write(PATH, &binary, 0o755)
             .map_err(|error| Error::tree(ID, format!("laying {PATH} down"), error))?;
 
-        for (path, contents, because) in [
-            (
-                SETTINGS,
-                settings(name, network, address),
-                "how k3s runs a server of the site's cluster (decision 0148)",
-            ),
-            (
-                REGISTRIES,
-                REGISTRIES_FILE.to_owned(),
-                "the registries k3s may pull from: none (decision 0148)",
-            ),
-            (
-                AUDIT,
-                AUDIT_POLICY.to_owned(),
-                "what the API server audits (decision 0148)",
-            ),
-            (
-                ADMISSION,
-                ADMISSION_FILE.to_owned(),
-                "what every pod is held to as it is admitted (decision 0148)",
-            ),
-            (
-                POLICY,
-                POLICY_FILE.to_owned(),
-                "no namespace labelled with less than the restricted standard (decision 0148)",
-            ),
-            (
-                WORKLOADS,
-                objects.clone(),
-                "the objects of the workloads the cluster runs, derived from their lines \
-                 (roadmap M5.87)",
-            ),
-            (
-                WORKLOAD_OBJECTS,
-                workload_objects(),
-                "no object written by hand into a workload's namespace (roadmap M5.88, Q-396)",
-            ),
-        ] {
+        for (path, contents, because) in files(
+            (name, network, address),
+            step.inputs.get(PODS_ASK).map(String::as_str),
+            objects,
+        ) {
             systemfile::install(
                 build.image,
                 &SystemFile {
                     path: path.to_owned(),
                     contents,
                     because: because.to_owned(),
+                },
+            )?;
+        }
+        if let Some(address) = step.inputs.get(PODS_ASK) {
+            unbound::answer_pods(
+                build,
+                &Pods {
+                    network: network.clone(),
+                    address: address.clone(),
+                    range: POD_RANGE.to_owned(),
+                    served: input(SERVED)? == "true",
                 },
             )?;
         }
@@ -350,6 +363,60 @@ impl Legacy for K3s {
         systemd::install(build.image, ID, &authorities())?;
         systemd::install(build.image, ID, &server(founder, &others))
     }
+}
+
+/// The files the module lays for the member `name` of the cluster's
+/// `network` at `address`: each with its contents and why -- the pods told
+/// of the resolver at `asked`, or of none, and the workloads' `objects`.
+fn files(
+    (name, network, address): (&str, &str, &str),
+    asked: Option<&str>,
+    objects: &str,
+) -> [(&'static str, String, &'static str); 8] {
+    [
+        (
+            SETTINGS,
+            settings(name, network, address),
+            "how k3s runs a server of the site's cluster (decision 0148)",
+        ),
+        (
+            PODS_RESOLVER,
+            pods_resolver(asked),
+            "the resolver the kubelet tells the pods of: the member's own, or none \
+             (roadmap M5.245)",
+        ),
+        (
+            REGISTRIES,
+            REGISTRIES_FILE.to_owned(),
+            "the registries k3s may pull from: none (decision 0148)",
+        ),
+        (
+            AUDIT,
+            AUDIT_POLICY.to_owned(),
+            "what the API server audits (decision 0148)",
+        ),
+        (
+            ADMISSION,
+            ADMISSION_FILE.to_owned(),
+            "what every pod is held to as it is admitted (decision 0148)",
+        ),
+        (
+            POLICY,
+            POLICY_FILE.to_owned(),
+            "no namespace labelled with less than the restricted standard (decision 0148)",
+        ),
+        (
+            WORKLOADS,
+            objects.to_owned(),
+            "the objects of the workloads the cluster runs, derived from their lines \
+             (roadmap M5.87)",
+        ),
+        (
+            WORKLOAD_OBJECTS,
+            workload_objects(),
+            "no object written by hand into a workload's namespace (roadmap M5.88, Q-396)",
+        ),
+    ]
 }
 
 /// The unit that lays the cluster's authorities down: as root, which k3s
@@ -467,6 +534,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          cluster-cidr: {POD_RANGE}\n\
          service-cidr: {SERVICE_RANGE}\n\
          cluster-dns: {CLUSTER_RESOLVER}\n\
+         resolv-conf: {PODS_RESOLVER}\n\
          token-file: {TOKEN}\n\
          write-kubeconfig-mode: \"0600\"\n\
          protect-kernel-defaults: true\n\
@@ -500,6 +568,26 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - kube-reserved=memory={kube_reserved}\n"
     );
     out
+}
+
+/// The resolver file the kubelet tells the pods of ([`PODS_RESOLVER`]):
+/// the member's own resolver at `address`, or -- with none -- no name
+/// server, so that a pod asks nobody rather than a resolver the member
+/// does not ask itself. A pod is told the file's name servers alone, as the
+/// kubelet reads them: one, and no other to fall back to when it does not
+/// answer.
+#[must_use]
+pub fn pods_resolver(address: Option<&str>) -> String {
+    match address {
+        Some(address) => format!(
+            "# This member's own resolver, on its address on the cluster's network, which\n\
+             # asks as the machine asks, and nobody else.\n\
+             nameserver {address}\n"
+        ),
+        None => "# Nobody: this member runs no resolver of its own, and a pod is given no other\n\
+                 # machine's.\n"
+            .to_owned(),
+    }
 }
 
 /// The registries k3s may pull from: no mirror, and -- with
@@ -795,7 +883,8 @@ fn requesters_excepted(out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::{
-        AUTHORITIES_UNIT, BINARY, Exception, SETTINGS, SHA256, SIZE, VERSION, server, settings,
+        AUTHORITIES_UNIT, BINARY, Exception, SETTINGS, SHA256, SIZE, VERSION, pods_resolver,
+        server, settings,
     };
 
     /// Verifies: STD-SEC-32 (CONTRIBUTING §15.17). Requirement: the one unit
@@ -833,6 +922,31 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+    ///
+    /// The pods' resolver file names the member's own resolver alone where
+    /// it runs one -- no second to fall back to -- and no name server where
+    /// it runs none.
+    #[test]
+    fn the_pods_resolver_file_names_the_member_s_own_resolver_alone_or_none() {
+        let named = |file: &str| -> Vec<String> {
+            file.lines()
+                .filter(|line| line.starts_with("nameserver"))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(
+            named(&pods_resolver(Some("10.9.1.12"))),
+            ["nameserver 10.9.1.12"]
+        );
+        assert_eq!(named(&pods_resolver(None)), Vec::<String>::new());
+        assert!(
+            pods_resolver(None)
+                .lines()
+                .all(|line| line.starts_with("# "))
+        );
+    }
+
     #[test]
     fn the_settings_name_the_member_and_its_network() {
         let written = settings("node2", "lan", "192.168.10.12");
@@ -842,6 +956,9 @@ mod tests {
             "advertise-address: 192.168.10.12\n",
             "flannel-iface: lan\n",
             "token-file: /run/atomos-k3s/token\n",
+            // The pods told of atomos's resolver file, never one k3s's
+            // agent writes itself (roadmap M5.245).
+            "resolv-conf: /etc/rancher/k3s/resolv.conf\n",
             "  - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml\n",
             // etcd, as the API server and the kubelet, at TLS 1.3 alone.
             "etcd-arg:\n  - tls-min-version=TLS1.3\n",

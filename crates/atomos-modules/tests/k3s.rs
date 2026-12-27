@@ -636,6 +636,21 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
             atomos_error::said(&refused)
         );
     }
+    // The pods' resolver named without whether the member serves its
+    // network, which the planner always says beside it.
+    let refused = run_on(
+        &mut Rootfs::new(),
+        &founding().with("pods_ask", "10.9.1.11"),
+        true,
+    )
+    .expect_err("refused");
+    assert!(
+        refused
+            .to_string()
+            .contains("a step with no served in it, which the planner does not produce"),
+        "{}",
+        atomos_error::said(&refused)
+    );
     // No download given: the binary is said.
     let refused = run_on(&mut Rootfs::new(), &founding(), false).expect_err("refused");
     assert!(
@@ -675,4 +690,280 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
             atomos_error::said(&refused)
         );
     }
+    // And where the member answers its pods, the resolver's file of them
+    // taken by a directory.
+    let mut image = Rootfs::new();
+    image
+        .put(atomos_modules::unbound::PODS_FILE, Entry::directory(0o755))
+        .expect("taken");
+    let refused = run_on(
+        &mut image,
+        &founding()
+            .with("pods_ask", "10.9.1.11")
+            .with("served", "false"),
+        true,
+    )
+    .expect_err("refused");
+    assert!(
+        atomos_error::said(&refused).contains("writing /etc/unbound/atomos.d/20-pods.conf"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// What becomes of a pod's question to `address` on `port` by `protocol`
+/// from `source`, arriving on `interface` -- an address of the machine's
+/// on another interface than the one it came in on, as a member's address
+/// on the cluster's network is to its pods' bridge -- under `ruleset`, as
+/// `atomos_ruleset`'s evaluation says it: every fate the question may
+/// meet, whatever the pods' set holds, below every limit.
+fn fates_of_a_question(
+    ruleset: &str,
+    (interface, source): (&str, &str),
+    (address, protocol, port): (&str, u128, u16),
+) -> Vec<atomos_ruleset::evaluation::Fate> {
+    use atomos_ruleset::evaluation::{Evaluation, Included, Load};
+    use atomos_ruleset::rules::{self, Interval, families, protocols, states};
+    use atomos_ruleset::space::{
+        Atoms, Boundaries, Dimension, NO_INTERFACE, destination, reverse_path,
+    };
+
+    let at = |text: &str| -> Interval {
+        Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
+    };
+    let read = rules::read(ruleset).expect("the ruleset reads");
+    let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
+    let evaluation = Evaluation::new(
+        &read,
+        &[(
+            pods.as_str(),
+            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
+        )],
+        &Boundaries {
+            names: vec![interface.to_owned()],
+            intervals: vec![
+                (Dimension::Ipv4Source, at(source)),
+                (Dimension::Ipv4Destination, at(address)),
+                (Dimension::Protocol, Interval::of(protocol)),
+                (Dimension::DestinationPort, Interval::of(port.into())),
+                (
+                    Dimension::OriginalDestinationPort,
+                    Interval::of(port.into()),
+                ),
+            ],
+        },
+    )
+    .expect("the evaluation models the ruleset");
+    let space = evaluation.space();
+    let point = |dimension, value: u128| space.covering(dimension, &[Interval::of(value)]);
+    let flags = if protocol == protocols::TCP { 2 } else { 0 };
+    let class = space
+        .everything()
+        .narrowed(Dimension::InputInterface, &space.matching(interface))
+        .narrowed(
+            Dimension::OutputInterface,
+            &Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE),
+        )
+        .narrowed(
+            Dimension::Destination,
+            &point(Dimension::Destination, destination::ELSEWHERE),
+        )
+        .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .narrowed(Dimension::State, &point(Dimension::State, states::NEW))
+        .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))
+        .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .narrowed(
+            Dimension::ReversePath,
+            &point(Dimension::ReversePath, reverse_path::STRICT),
+        )
+        .narrowed(Dimension::Source, &point(Dimension::Source, 1))
+        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+        .narrowed(
+            Dimension::DestinationPort,
+            &point(Dimension::DestinationPort, port.into()),
+        )
+        .narrowed(
+            Dimension::OriginalDestinationPort,
+            &point(Dimension::OriginalDestinationPort, port.into()),
+        )
+        .narrowed(
+            Dimension::Ipv4Source,
+            &space.covering(Dimension::Ipv4Source, &[at(source)]),
+        )
+        .narrowed(
+            Dimension::Ipv4Destination,
+            &space.covering(Dimension::Ipv4Destination, &[at(address)]),
+        );
+    assert!(!class.is_empty(), "a question to evaluate");
+    evaluation
+        .arriving(&class, Load::Within)
+        .into_iter()
+        .map(|outcome| outcome.fate)
+        .collect()
+}
+
+/// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+///
+/// A member that runs its own resolver tells the kubelet of atomos's own
+/// resolver file -- never one k3s's agent writes itself -- which names that
+/// resolver, on the member's address on the cluster's network, and no
+/// other; the resolver answers the pods' range and the member there; and
+/// the firewall's one table lets a pod's question in from the pods' bridge,
+/// by UDP and TCP, to port 53 of that address alone, and from the pods'
+/// range alone: its ruleset evaluated for a pod's question and for the
+/// neighbours of it -- another port, a source outside the pods, another
+/// interface -- every fate accepted or none, and the question dropped once
+/// its rule is taken out.
+#[test]
+fn a_member_s_pods_ask_its_own_resolver_on_its_address_and_nothing_else() {
+    use atomos_ruleset::evaluation::Fate;
+    use atomos_ruleset::rules::protocols;
+
+    let built = common::built_assembled(common::cluster_asking().swap_remove(1));
+    let settings = built.text(atomos_modules::k3s::SETTINGS);
+    assert!(
+        settings.contains("resolv-conf: /etc/rancher/k3s/resolv.conf\n"),
+        "{settings}"
+    );
+    let told = built.text(atomos_config::project::PODS_RESOLVER);
+    let named: Vec<&str> = told.lines().filter(|line| !line.starts_with('#')).collect();
+    assert_eq!(named, ["nameserver 10.9.1.12"], "{told}");
+    let answered = built.text(atomos_modules::unbound::PODS_FILE);
+    let lines: Vec<&str> = answered
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "server:",
+            "access-control: 10.42.0.0/16 allow",
+            "interface: 10.9.1.12",
+            "access-control: 10.9.1.12/32 allow",
+        ],
+        "{answered}"
+    );
+    let rules = built.text("/etc/nftables.conf");
+    let accepted = |fates: &[Fate]| fates.iter().all(|fate| *fate == Fate::Accepted);
+    for protocol in [protocols::UDP, protocols::TCP] {
+        let fates = fates_of_a_question(&rules, ("cni0", "10.42.0.7"), ("10.9.1.12", protocol, 53));
+        assert!(!fates.is_empty() && accepted(&fates), "{fates:?}");
+    }
+    for (from, to) in [
+        // Another port of the member's.
+        (("cni0", "10.42.0.7"), ("10.9.1.12", protocols::UDP, 54)),
+        // A source no pod has.
+        (("cni0", "10.9.1.50"), ("10.9.1.12", protocols::UDP, 53)),
+        // Another interface than the pods' bridge.
+        (("eth9", "10.42.0.7"), ("10.9.1.12", protocols::UDP, 53)),
+    ] {
+        let fates = fates_of_a_question(&rules, from, to);
+        assert!(
+            !fates.is_empty() && fates.iter().all(|fate| matches!(fate, Fate::Dropped(_))),
+            "{from:?} -> {to:?}: {fates:?}"
+        );
+    }
+    // Without its rule, the pods' question is dropped: the rule is what
+    // lets it in.
+    let unopened = rules
+        .lines()
+        .filter(|line| !line.contains("th dport 53 accept"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_ne!(unopened, rules, "the ruleset names the rule");
+    let fates = fates_of_a_question(
+        &unopened,
+        ("cni0", "10.42.0.7"),
+        ("10.9.1.12", protocols::UDP, 53),
+    );
+    assert!(
+        !fates.is_empty() && fates.iter().all(|fate| matches!(fate, Fate::Dropped(_))),
+        "{fates:?}"
+    );
+}
+
+/// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+///
+/// A member that runs no resolver of its own -- here one on a network
+/// nobody of the project runs and no way out -- tells the kubelet of
+/// atomos's file all the same, which names no name server: its pods ask
+/// nobody, never a resolver k3s's agent chooses. Nothing answers them and
+/// nothing lets them in.
+#[test]
+fn a_member_that_runs_no_resolver_gives_its_pods_nobody_to_ask() {
+    let built = common::built_assembled(common::cluster().swap_remove(1));
+    assert!(
+        built
+            .text(atomos_modules::k3s::SETTINGS)
+            .contains("resolv-conf: /etc/rancher/k3s/resolv.conf\n")
+    );
+    let told = built.text(atomos_config::project::PODS_RESOLVER);
+    assert_eq!(
+        told.lines().filter(|line| !line.starts_with('#')).count(),
+        0,
+        "{told}"
+    );
+    assert!(
+        told.contains("# Nobody: this member runs no resolver"),
+        "{told}"
+    );
+    assert_eq!(built.image.read(atomos_modules::unbound::PODS_FILE), None);
+    let rules = built.text("/etc/nftables.conf");
+    assert!(
+        rules.contains("# The cluster lab's pods, to this member's API server.\n"),
+        "{rules}"
+    );
+    assert!(
+        rules
+            .lines()
+            .filter(|line| line.contains("iifname \"cni0\""))
+            .all(|line| line.contains("tcp dport 6443 accept")),
+        "{rules}"
+    );
+}
+
+/// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+///
+/// A member that serves the cluster's network answers its pods with the
+/// resolver that network's clients ask, bound to its address there once --
+/// by the network's file -- and answers the pods' range beside the
+/// network's.
+#[test]
+fn a_member_that_serves_the_cluster_s_network_answers_its_pods_there_too() {
+    let project = common::CLUSTERED
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace(
+            "name: clustered\nsites:",
+            "name: clustered\ndomain: home.arpa\nsites:",
+        );
+    let router = common::member("10.9.1.12").replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    let files = [
+        common::member("10.9.1.11"),
+        router,
+        common::member("10.9.1.13"),
+    ];
+    let mut machines = common::projects::every(
+        &project,
+        &[files[0].as_str(), files[1].as_str(), files[2].as_str()],
+    )
+    .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)));
+    let built = common::built_assembled(machines.swap_remove(1));
+    let answered = built.text(atomos_modules::unbound::PODS_FILE);
+    assert!(
+        !answered.contains("interface:")
+            && !answered.contains("/32")
+            && answered
+                .contains("# Bound already, and the member answered, as lab is served here.\n")
+            && answered.contains("access-control: 10.42.0.0/16 allow\n"),
+        "{answered}"
+    );
+    let served = built.text(&atomos_modules::unbound::served_file("lab"));
+    assert!(served.contains("interface: 10.9.1.12\n"), "{served}");
+    let told = built.text(atomos_config::project::PODS_RESOLVER);
+    assert!(told.contains("\nnameserver 10.9.1.12\n"), "{told}");
 }

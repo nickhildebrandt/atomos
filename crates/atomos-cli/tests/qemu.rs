@@ -149,6 +149,10 @@ mod routed;
 // (rootleak).
 #[path = "qemu/cut_off.rs"]
 mod cut_off;
+// A cluster's member behind somebody else's router, whose pods ask its own
+// resolver alone (roadmap M5.245).
+#[path = "qemu/pods_asking.rs"]
+mod pods_asking;
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]
@@ -2510,8 +2514,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // the workload's slice below the base, which serves while k3s is frozen
     // and killed, no namespace labelled below the restricted standard,
     // no object written by hand into a workload's namespace (M5.88), its
-    // pods held to its own subnet, and how it started, read back from
-    // its journal. Then the
+    // pods held to its own subnet, its kubelet telling them of atomos's
+    // resolver file -- naming nobody, as the member asks nobody -- never one
+    // k3s's agent writes (roadmap M5.245), and how it started, read back
+    // from its journal. Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2594,6 +2600,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:pod_security_labels",
         "k3s:workload_objects",
         "k3s:pod_sources",
+        "k3s:pods_resolver",
         "storage:owned/var/lib/rancher/k3s",
     ];
     for claim in claims {
@@ -2603,9 +2610,11 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         );
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
-    // or the workload objects' policy bound to warn alone, or the pods' set
-    // emptied -- asked failing, and mended: k3s started again, from etcd's
-    // data, the policy bound to refuse, or the set loaded again.
+    // or the workload objects' policy bound to warn alone, the pods' set
+    // emptied, or the kubelet started without atomos's resolver file --
+    // asked failing, and mended: k3s started again, from etcd's data, the
+    // policy bound to refuse, the set loaded again, or the configuration
+    // put back.
     broken_and_mended(
         &said,
         &[
@@ -2619,6 +2628,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:pod_security_labels",
             "k3s:workload_objects",
             "k3s:pod_sources",
+            "k3s:pods_resolver",
         ],
     );
     // And rebooted: the member that joined starts again from etcd's data,

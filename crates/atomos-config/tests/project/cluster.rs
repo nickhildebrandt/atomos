@@ -725,3 +725,96 @@ fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
     }
     assert_eq!(entries("desk"), "");
 }
+
+/// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
+///
+/// A member's pods ask the resolver the member runs itself, on its address
+/// on the cluster's network, and no other -- a member that runs none gives
+/// them nobody to ask, never the resolver its network names, which they
+/// would ask in the clear -- and each member says which. The partitions are
+/// the machine's resolution (Q-053): its own resolver forwarding upstream,
+/// its own serving the cluster's network, told one by the network's
+/// provider, and told none; the desk beside them, no member, asks none.
+#[test]
+fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
+    let pods = |machines: &[atomos_config::schema::Config]| -> Vec<Option<String>> {
+        machines
+            .iter()
+            .map(|config| config.pods_resolver().map(str::to_owned))
+            .collect()
+    };
+    let said = |config: &atomos_config::schema::Config| {
+        atomos_config::decisions::derive(config)
+            .into_iter()
+            .find(|decision| decision.about == "pods' resolver")
+            .map(|decision| decision.decided)
+    };
+    // Told none: nobody runs `lab`, and it is no way out.
+    let files = members();
+    let alone = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    assert_eq!(pods(&alone), [None, None, None, None]);
+    assert_eq!(
+        said(&alone[1]).as_deref(),
+        Some("none: its pods ask nobody about names")
+    );
+    assert_eq!(said(&alone[3]), None, "the desk is no member");
+    // Its own resolver, asking the resolvers its `dns` block names over TLS,
+    // on a network the internet is behind.
+    let asking = |address: &str| {
+        member(address).replace(
+            &format!("    address: {address}\n"),
+            &format!(
+                "    address: {address}\n    gateway: 10.9.1.1\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\n"
+            ),
+        )
+    };
+    let outbound = LAB.replace("    internet: none\n", "    internet: outbound\n");
+    let asked = [
+        asking("10.9.1.11"),
+        asking("10.9.1.12"),
+        asking("10.9.1.13"),
+    ];
+    // The desk beside them, behind the same router, asks through its own
+    // resolver too: no member, and so no pods.
+    let desk = "networks:\n  - network: lab\n    address: 10.9.1.50\n    gateway: 10.9.1.1\ndns:\n  \
+                upstream: [9.9.9.9, 149.112.112.112]\n";
+    let upstream = office_of(
+        &outbound,
+        &[
+            ("node1", asked[0].as_str()),
+            ("node2", asked[1].as_str()),
+            ("node3", asked[2].as_str()),
+            ("desk", desk),
+        ],
+    )
+    .expect("the members assemble");
+    assert_eq!(
+        pods(&upstream),
+        [
+            Some("10.9.1.11".to_owned()),
+            Some("10.9.1.12".to_owned()),
+            Some("10.9.1.13".to_owned()),
+            None,
+        ]
+    );
+    assert_eq!(
+        said(&upstream[1]).as_deref(),
+        Some("this machine's own, on lab at 10.9.1.12")
+    );
+    // The member that serves `lab` answers its pods with the resolver its
+    // network's clients ask; the members it tells its own address ask that
+    // one themselves, and their pods nobody.
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    let tagged = LAB
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    let served = cluster_lab(&tagged, [&files[0], &router, &files[2]]).expect("the lab assembles");
+    assert_eq!(
+        pods(&served),
+        [None, Some("10.9.1.12".to_owned()), None, None]
+    );
+}

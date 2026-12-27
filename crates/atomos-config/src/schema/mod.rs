@@ -523,6 +523,24 @@ impl Config {
         }
     }
 
+    /// The address a member of a cluster's pods ask about names (roadmap
+    /// M5.245): its own on the cluster's network, where its own resolver
+    /// answers them -- a pod reaches no other address of the machine's --
+    /// as it forwards its own questions. None where the machine is no
+    /// member, or runs no resolver of its own: its pods are given nobody to
+    /// ask, never the resolver its networks name -- which a pod would ask
+    /// in the clear, from beyond the member -- until the member asks that
+    /// one through a resolver of its own too (Q-053 as amended on
+    /// 2026-12-22, roadmap M3.196).
+    #[must_use]
+    pub fn pods_resolver(&self) -> Option<&str> {
+        let cluster = self.cluster.as_ref()?;
+        match self.resolution() {
+            dns::Resolution::Local(_) => Some(cluster.address.as_str()),
+            dns::Resolution::Assigned | dns::Resolution::Absent => None,
+        }
+    }
+
     /// The zones of the project's names this machine's own resolver asks
     /// the project's resolvers for (the owner's answer of 2026-12-22, item
     /// 11.8): where it runs one and is on networks machines of its project

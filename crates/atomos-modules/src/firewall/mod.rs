@@ -2015,7 +2015,7 @@ fn arrival(config: &Config) -> String {
         }))
         .collect();
     let every = "fib daddr . iif type != { local, broadcast, multicast } drop";
-    let pods = pods_to_their_api_server(config);
+    let pods = pods_to_their_member(config);
     if joined.is_empty() {
         return format!("{pods}\t\t{every}\n");
     }
@@ -2086,22 +2086,33 @@ fn pods(config: &Config) -> String {
     )
 }
 
-/// What a member of a cluster's pods ask of its own API server (decision
-/// 0148): the cluster's service address, translated to this machine's on
-/// the cluster's network as the pod's packet arrives on their bridge --
-/// where the address is no local one of the bridge's, and the check after
-/// it would drop the packet. Nothing for any other machine.
-fn pods_to_their_api_server(config: &Config) -> String {
+/// What a member of a cluster's pods ask of the member itself, on its
+/// address on the cluster's network, as their packet arrives on their
+/// bridge -- where the address is no local one of the bridge's, and the
+/// check after it would drop the packet: its API server (decision 0148),
+/// which the cluster's service address is translated to, and its resolver,
+/// where it runs one (roadmap M5.245), which the kubelet tells them of.
+/// Nothing for any other machine.
+fn pods_to_their_member(config: &Config) -> String {
     let Some(cluster) = &config.cluster else {
         return String::new();
     };
-    format!(
+    let mut out = format!(
         "\t\t# The cluster {}'s pods, to this member's API server.\n\
          \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {} tcp dport {} accept\n",
         cluster.name,
         cluster.address,
         atomos_config::project::API_PORT
-    )
+    );
+    if let Some(address) = config.pods_resolver() {
+        let _ = writeln!(
+            out,
+            "\t\t# And to its resolver, which the kubelet tells them of.\n\
+             \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {address} meta l4proto \
+             {{ tcp, udp }} th dport 53 accept"
+        );
+    }
+    out
 }
 
 /// The interfaces a network is on this machine: its own, and the tunnel
