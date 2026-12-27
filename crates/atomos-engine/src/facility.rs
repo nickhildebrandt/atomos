@@ -22,11 +22,13 @@
 //!   what made it.
 //! - **A pinned source** is fetched once and kept in the source store by
 //!   its SHA-256 ([`atomos_cache::places::SOURCES`]) -- for good, every build and
-//!   project sharing it, no collection taking it -- after its
-//!   project's signature was checked: the clear-signed list of checksums,
-//!   against the one key atomos pins by its SHA-256, by the one verifier of
-//!   a release every recipe's source is held to ([`crate::release`]),
-//!   on atomos's own OpenPGP reader ([`crate::openpgp`]). The source itself comes the way
+//!   project sharing it, no collection taking it -- after its project's
+//!   word was checked by the one verifier of a release ([`crate::release`]),
+//!   on atomos's own OpenPGP reader ([`crate::openpgp`]): its detached
+//!   signature, its clear-signed list of checksums or its signed tag, by the
+//!   key the base line carries pinned by its SHA-256, made at the moment its
+//!   recipe or finished release says it was released; or, where its project
+//!   signs nothing, atomos's own pin alone. The source itself comes the way
 //!   every file of a known hash comes (`fetched`): through the fetch
 //!   scheduler, streamed, in ranges where it is large, resumed where it
 //!   was cut short, and held to its hash on the way.
@@ -37,15 +39,17 @@
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::time::SystemTime;
 
-use atomos_modulekit::facility::{Made, Package, Pinned};
+use atomos_modulekit::facility::{Made, Package};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
 use atomos_oci::fetch::Wanted;
+use atomos_recipe::source::{Authentication, Pin, Source};
+use atomos_recipe::value::{Moment, Sha256};
 
 use crate::index::Catalogue;
 use crate::run::Download;
@@ -53,7 +57,7 @@ use crate::secure_boot::Signer;
 use crate::store::{Cache, Downloaded, Retention, Undownloaded};
 
 /// The largest list of checksums read: a few lines.
-const LARGEST_CHECKSUMS: u64 = 64 << 10;
+const LARGEST_EVIDENCE: u64 = 64 << 10;
 
 /// What a build gives a recipe besides the indexes it verified.
 pub struct Recipes<'a> {
@@ -69,6 +73,11 @@ pub struct Recipes<'a> {
     pub download: &'a Download<'a>,
     /// What has a file of a known hash in its place: a source.
     pub files: &'a dyn crate::pool::Fetcher,
+    /// The files a recipe kept by their hash ([`Recipes::keep_file`]), held
+    /// for this build alone where its cache keeps no blob store
+    /// ([`Cache::keeps_blobs`]): a test's build of no cache, which takes
+    /// them again in the same run.
+    pub held: std::sync::Mutex<BTreeMap<[u8; 32], Vec<u8>>>,
 }
 
 impl std::fmt::Debug for Recipes<'_> {
@@ -96,6 +105,7 @@ impl<'a> Recipes<'a> {
             signer,
             download,
             files,
+            held: std::sync::Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -133,18 +143,78 @@ impl<'a> Recipes<'a> {
             .clone()
     }
 
-    /// [`atomos_modulekit::facility::Facility::source`], as of now.
+    /// [`atomos_modulekit::facility::Facility::source`], as of now: the
+    /// release tagged `tag` and `released` at that moment, by the key and
+    /// the tag object the base line carries ([`carried`]).
     ///
     /// # Errors
     ///
-    /// As [`source`].
-    pub fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+    /// As [`source`], and a [`Refusal`] for a key or a tag object the line
+    /// does not carry.
+    pub fn source(
+        &self,
+        release: &Source,
+        (tag, released): (&str, &Moment),
+    ) -> Result<Vec<u8>, Refusal> {
         source(
             self.cache,
             (self.download, self.files),
-            pinned,
+            carried().release(release, (tag, released))?,
             SystemTime::now(),
         )
+    }
+
+    /// [`atomos_modulekit::facility::Facility::keep_file`]: `bytes` kept
+    /// under `sha256` in the blob store, the downloads' ([`Cache::keep_blob`]),
+    /// where every read holds them to that hash again -- or held for this
+    /// build alone where it keeps no blob store ([`Recipes::held`]).
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] where the recipes are served only
+    /// ([`Cache::recipes_served_only`]): an acceptance test's, whose store
+    /// the recipes job alone keeps, so that a file a recipe's result names
+    /// and the store lost fails the test at once and is never unpacked
+    /// there; or where the store cannot keep it -- a full disk, a place of
+    /// another account's: unlike every other write to the store this one
+    /// fails the recipe, whose result, kept, would name a file the store
+    /// never held, for every build after it.
+    pub fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
+        let named = hex::encode(sha256);
+        if self.cache.recipes_served_only() {
+            return Err(Refusal(format!(
+                "{named}: the store of this build's recipes is served only and kept by the \
+                 recipes job alone, which left no such file: a recipe's file is never kept by a \
+                 test"
+            )));
+        }
+        if !self.cache.keeps_blobs() {
+            self.held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(*sha256, bytes.to_vec());
+            return Ok(());
+        }
+        self.cache
+            .keep_blob(&Digest::sha256(*sha256), bytes)
+            .map_err(|error| Refusal(format!("{named}: not kept: {}", atomos_error::said(&error))))
+    }
+
+    /// [`atomos_modulekit::facility::Facility::file`]: the file kept under
+    /// `sha256`, of `size` bytes, held to its hash -- from the blob store, or
+    /// from what this build holds where it keeps none.
+    #[must_use]
+    pub fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
+        if !self.cache.keeps_blobs() {
+            return self
+                .held
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(sha256)
+                .filter(|bytes| bytes.len() as u64 == size)
+                .cloned();
+        }
+        self.cache.blob(&Digest::sha256(*sha256), Some(size))
     }
 
     /// [`atomos_modulekit::facility::Facility::sign_module`]: signed with
@@ -190,12 +260,31 @@ pub fn packages(
     })
 }
 
-/// `pinned`, held to its SHA-256 and to its project's signature, as of `now`:
+/// A release as [`source`] is asked for it: its source, its tag, and what
+/// the base line carries to hold it to.
+#[derive(Debug, Clone, Copy)]
+pub struct Release<'a> {
+    /// The source, pinned.
+    pub source: &'a Source,
+    /// The release's tag, which a signed tag must name.
+    pub tag: &'a str,
+    /// The moment its recipe or finished release says it was released,
+    /// which its project's signature must say
+    /// ([`atomos_recipe::Recipe::released`]).
+    pub released: &'a Moment,
+    /// The signer's public key file, as carried, where its project signs.
+    pub signer: Option<&'a [u8]>,
+    /// The tag object, as carried, where its project signs a tag.
+    pub object: Option<&'a [u8]>,
+}
+
+/// `release`, held to its SHA-256 and to its project's word, as of `now`:
 /// from the source store, where an earlier build kept it once it held -- a
-/// fresh build's too, held to the pin on every read (Q-307) -- or
-/// fetched -- its list of checksums first, by `download`, so that a
-/// signature that does not hold costs no download of the release, and the
-/// release by `files` (`fetched`).
+/// fresh build's too, held to the pin on every read (Q-307) -- or fetched:
+/// its evidence first by `download` -- a signed list of checksums is
+/// checked before the release, so that a list that does not hold costs no
+/// download of it -- then the release by `files` (`fetched`), held by the
+/// one verifier, [`crate::release::verify`].
 ///
 /// # Errors
 ///
@@ -205,28 +294,42 @@ pub fn packages(
 pub fn source(
     cache: &Cache,
     (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
-    pinned: &Pinned<'_>,
+    release: Release<'_>,
     now: SystemTime,
 ) -> Result<Vec<u8>, Refusal> {
-    let digest = Digest::read(&format!("sha256:{}", pinned.sha256)).map_err(|error| {
-        Refusal(format!(
-            "the pinned SHA-256 of {}: {}",
-            pinned.url,
-            atomos_error::said(&error)
-        ))
-    })?;
-    let named = (pinned.url, pinned.sha256, pinned.size);
-    let had = cache.download(Retention::Retained, &digest, Some(pinned.size), || {
-        let name = pinned
-            .url
-            .rsplit('/')
-            .next()
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| Refusal(format!("{} names no file", pinned.url)))?;
-        let checksums = download(pinned.checksums, LARGEST_CHECKSUMS)
-            .map_err(|error| Refusal(atomos_error::said(&error)))?;
-        signed_for(pinned, name, &checksums, now)?;
-        arrived((cache, Retention::Retained), files, named, &digest)
+    let pinned = release.source;
+    let (pinned_sha256, size) = file_pin(pinned)?;
+    let (url, sha256) = (pinned.url.to_string(), pinned_sha256.to_string());
+    let digest = Digest::sha256(*pinned_sha256.bytes());
+    let named = (url.as_str(), sha256.as_str(), size);
+    let had = cache.download(Retention::Retained, &digest, Some(size), || {
+        let evidence = match &pinned.authentication {
+            Authentication::Signature { url: at, .. }
+            | Authentication::Checksums { url: at, .. } => Some(
+                download(&at.to_string(), LARGEST_EVIDENCE)
+                    .map_err(|error| Refusal(atomos_error::said(&error)))?,
+            ),
+            Authentication::Tag(_) => release.object.map(<[u8]>::to_vec),
+            // A commit's is pinned by its content, which `file_pin` refused.
+            Authentication::Commit(_) | Authentication::Unsigned { .. } => None,
+        };
+        if let (Authentication::Checksums { .. }, Some(list)) = (&pinned.authentication, &evidence)
+        {
+            signed_for(pinned, release.signer.unwrap_or_default(), list, now)?;
+        }
+        let bytes = arrived((cache, Retention::Retained), files, named, &digest)?;
+        crate::release::verify(
+            pinned,
+            (release.tag, Some(release.released)),
+            &bytes,
+            crate::release::Evidence {
+                evidence: evidence.as_deref(),
+                certificate: release.signer,
+            },
+            now,
+        )
+        .map_err(|error| Refusal(atomos_error::said(&error)))?;
+        Ok(bytes)
     });
     held_to_pin(named, had)
 }
@@ -239,6 +342,64 @@ pub struct Carried {
     pub keys: fn(&str) -> Option<&'static [u8]>,
     /// A tag object's file by its name.
     pub tags: fn(&str) -> Option<&'static [u8]>,
+}
+
+impl Carried {
+    /// The key `file` the release at `url` names, or a [`Refusal`] that the
+    /// line carries none.
+    fn key(&self, url: &str, file: &str) -> Result<&'static [u8], Refusal> {
+        (self.keys)(file).ok_or_else(|| Refusal(format!("{url}: the line carries no key {file}")))
+    }
+
+    /// The tag object `file` the release at `url` names, or a [`Refusal`]
+    /// that the line carries none.
+    fn tag(&self, url: &str, file: &str) -> Result<&'static [u8], Refusal> {
+        (self.tags)(file).ok_or_else(|| Refusal(format!("{url}: the line carries no tag {file}")))
+    }
+
+    /// `pinned`, the release tagged `tag` and `released` at that moment, as
+    /// [`source`] is asked for it: with the key and the tag object the line
+    /// carries for it -- what every facility's
+    /// [`atomos_modulekit::facility::Facility::source`] takes a release by,
+    /// an image's build's ([`Recipes::source`]) and one outside any image's
+    /// (`crate::standalone`).
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] for a key or a tag object the line does not carry.
+    pub(crate) fn release<'a>(
+        &self,
+        pinned: &'a Source,
+        (tag, released): (&'a str, &'a Moment),
+    ) -> Result<Release<'a>, Refusal> {
+        let url = pinned.url.to_string();
+        let signer = match pinned.authentication.key() {
+            Some(key) => Some(self.key(&url, key.file.as_str())?),
+            None => None,
+        };
+        let object = match &pinned.authentication {
+            Authentication::Tag(tagged) => Some(self.tag(&url, tagged.file.as_str())?),
+            _ => None,
+        };
+        Ok(Release {
+            source: pinned,
+            tag,
+            released,
+            signer,
+            object,
+        })
+    }
+}
+
+/// What the base line carries ([`atomos_base_line::key`],
+/// [`atomos_base_line::tag`]): the one place a build takes the line's keys
+/// and tag objects from; a test hands [`releases`] its own.
+#[must_use]
+pub fn carried() -> Carried {
+    Carried {
+        keys: atomos_base_line::key,
+        tags: atomos_base_line::tag,
+    }
 }
 
 /// The files `recipe`'s build unpacks, each by its file's name: its own
@@ -328,23 +489,16 @@ fn release(
     let name = source.url.file().to_owned();
     let unfetched = |error: crate::upstream::Unfetched| Refusal(atomos_error::said(&error));
     let verified = |file: &[u8]| -> Result<(), Refusal> {
-        let certificate =
-            match source.authentication.key() {
-                Some(key) => Some((carried.keys)(key.file.as_str()).ok_or_else(|| {
-                    Refusal(format!("{url}: the line carries no key {}", key.file))
-                })?),
-                None => None,
-            };
+        let certificate = match source.authentication.key() {
+            Some(key) => Some(carried.key(&url, key.file.as_str())?),
+            None => None,
+        };
         let evidence = match &source.authentication {
             Authentication::Signature { url: at, .. }
             | Authentication::Checksums { url: at, .. } => {
-                Some(download(&at.to_string(), LARGEST_CHECKSUMS).map_err(unfetched)?)
+                Some(download(&at.to_string(), LARGEST_EVIDENCE).map_err(unfetched)?)
             }
-            Authentication::Tag(tag) => Some(
-                (carried.tags)(tag.file.as_str())
-                    .ok_or_else(|| Refusal(format!("{url}: the line carries no tag {}", tag.file)))?
-                    .to_vec(),
-            ),
+            Authentication::Tag(tag) => Some(carried.tag(&url, tag.file.as_str())?.to_vec()),
             Authentication::Commit(_) | Authentication::Unsigned { .. } => None,
         };
         let evidence = crate::release::Evidence {
@@ -492,30 +646,60 @@ fn held_to_pin(
     }
 }
 
+/// The file `pinned` names, by its SHA-256 and size: what the facility
+/// fetches and keeps. A source pinned by its content -- a branch's commit,
+/// whose tree is proven when pinned -- is none it fetches.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the source, for one pinned by its content.
+fn file_pin(pinned: &Source) -> Result<(&Sha256, u64), Refusal> {
+    match &pinned.pin {
+        Pin::File { sha256, size } => Ok((sha256, *size)),
+        Pin::Content(_) => Err(Refusal(format!(
+            "{}: pinned by its content, a commit's, which the build facility does not fetch: a \
+             finished release or a pinned source is a file, pinned by its SHA-256 and size",
+            pinned.url
+        ))),
+    }
+}
+
 /// Whether `checksums`, a clear-signed list, is signed by the key `pinned`
-/// carries -- its file holding that key alone
+/// names -- `key`, its file as carried, holding that key alone
 /// ([`crate::openpgp::Keyring::pinned`]) -- and names `pinned`'s hash for
-/// `name`: the recipe's one verifier of a release
+/// the file its address names: the recipe's one verifier of a list
 /// ([`crate::release::listed`]), asked before the release is fetched.
 ///
 /// # Errors
 ///
-/// A [`Refusal`] saying which of the three it is not.
+/// A [`Refusal`] saying which of the three it is not, or a source that is
+/// not of a list of checksums.
 pub fn signed_for(
-    pinned: &Pinned<'_>,
-    name: &str,
+    pinned: &Source,
+    key: &[u8],
     checksums: &[u8],
     now: SystemTime,
 ) -> Result<(), Refusal> {
+    let Authentication::Checksums {
+        url: list,
+        key: pin,
+    } = &pinned.authentication
+    else {
+        return Err(Refusal(format!(
+            "{}: its project vouches for it by a {}, not a list of checksums",
+            pinned.url,
+            pinned.authentication.kind()
+        )));
+    };
     crate::release::listed(
-        pinned.checksums,
+        &list.to_string(),
         (
             "the release key atomos carries",
-            pinned.key,
-            pinned.key_sha256,
+            key,
+            &pin.sha256.to_string(),
         ),
         checksums,
-        (pinned.sha256, name),
+        (&file_pin(pinned)?.0.to_string(), pinned.url.file()),
         now,
     )
     .map(drop)
@@ -596,9 +780,14 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
         .into());
     }
     let started = std::time::Instant::now();
+    // What the recipe uses and keeps while it is built is what its result
+    // is made of: kept beside it, so that it stays as long as the result
+    // does ([`Cache::keep_recipe_result`]).
+    let scope = cache.scope();
     let result = build()?;
+    let references = scope.ended();
     let said = held(&result)?;
-    keep(cache, key, &result);
+    keep(cache, key, (&result, &references));
     drop(making);
     tracing::info!(
         "the recipe {what} ({named}): built in {:.1} s",
@@ -607,11 +796,16 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
     Ok((result, Made::Built, said))
 }
 
-/// Keep `result` under `key`, every path it holds; never fatal.
-pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
+/// Keep `result` under `key`, every path it holds, with `references`, what
+/// it was made of ([`Cache::keep_recipe_result`]); never fatal.
+pub fn keep(
+    cache: &Cache,
+    key: &[u8; 32],
+    (result, references): (&Rootfs, &BTreeSet<atomos_cache::usage::Reference>),
+) {
     let every: BTreeSet<String> = result.entries().keys().cloned().collect();
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
-    if let Err(error) = cache.keep_recipe_result(key, &bytes) {
+    if let Err(error) = cache.keep_recipe_result(key, &bytes, references) {
         let key = hex::encode(key);
         tracing::info!(
             "a result built under {key}: not kept, built again next time: {}",
@@ -622,7 +816,6 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::facility::Pinned;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
 
@@ -630,6 +823,41 @@ mod tests {
     use crate::index::Catalogue;
     use crate::resolve::Universe;
     use crate::store::{Cache, Retention};
+
+    /// Requirement: the facility fetches a pinned source as a file, by its
+    /// SHA-256 and size, and refuses one pinned by its content, naming it
+    /// (roadmap M24.15). Technique: equivalence partitioning, each kind of
+    /// pin of the line's own sources. Oracle: the pins as the line writes
+    /// them, and the refusal's words.
+    #[test]
+    fn a_source_is_fetched_by_its_file_s_pin_and_one_pinned_by_content_is_refused() {
+        let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
+        recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's"));
+        let sources: Vec<_> = recipes.iter().map(|recipe| &recipe.source).collect();
+        let by_file = sources
+            .iter()
+            .find(|source| matches!(source.pin, atomos_recipe::source::Pin::File { .. }))
+            .expect("a source pinned by its file");
+        let (sha256, size) = super::file_pin(by_file).expect("a file's pin");
+        assert_eq!(
+            by_file.pin,
+            atomos_recipe::source::Pin::File {
+                sha256: *sha256,
+                size
+            }
+        );
+        let by_content = sources
+            .iter()
+            .find(|source| matches!(source.pin, atomos_recipe::source::Pin::Content(_)))
+            .expect("a source pinned by its content");
+        let Err(Refusal(why)) = super::file_pin(by_content) else {
+            panic!("a commit's content fetched as a file");
+        };
+        assert!(
+            why.starts_with(&format!("{}: pinned by its content", by_content.url)),
+            "{why}"
+        );
+    }
 
     #[test]
     fn an_environment_the_indexes_cannot_make_says_why_and_one_they_do_not_name_says_which() {
@@ -849,7 +1077,11 @@ mod tests {
         );
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
-        super::keep(&keeping, &[7; 32], &result);
+        super::keep(
+            &keeping,
+            &[7; 32],
+            (&result, &std::collections::BTreeSet::new()),
+        );
         std::fs::write(
             directory.path().join(crate::store::RECIPES_SERVED_ONLY),
             b"",
@@ -885,7 +1117,7 @@ mod tests {
             atomos_error::said(&refused)
         );
         served
-            .keep_recipe_result(&[9; 32], b"no layer")
+            .keep_recipe_result(&[9; 32], b"no layer", &std::collections::BTreeSet::new())
             .expect("nothing to keep");
         assert!(keeping.recipe_result(&[9; 32]).is_none(), "nothing kept");
     }
@@ -898,7 +1130,7 @@ mod tests {
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
         cache
-            .keep_recipe_result(&[4; 32], b"no layer")
+            .keep_recipe_result(&[4; 32], b"no layer", &std::collections::BTreeSet::new())
             .expect("kept");
         assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
         // Each place read-only, and every folder of entries in it: an entry
@@ -930,14 +1162,6 @@ mod tests {
         }
         let hash = atomos_cryptography::digest::content(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
-        let pinned = Pinned {
-            url: "https://example.org/release.tar.gz",
-            sha256: &sha256,
-            size: 7,
-            checksums: "https://example.org/release.sha256.asc",
-            key: b"",
-            key_sha256: "",
-        };
         let answering = |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
             Ok(b"release".to_vec())
         };
@@ -945,7 +1169,7 @@ mod tests {
             fetched(
                 &cache,
                 &answering,
-                (pinned.url, pinned.sha256, pinned.size),
+                ("https://example.org/release.tar.gz", &sha256, 7),
                 &digest,
             )
             .expect("not kept, not refused"),
@@ -954,7 +1178,11 @@ mod tests {
         assert_eq!(cache.blob(&digest, None), None, "nothing kept");
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
-        super::keep(&cache, &[3; 32], &result);
+        super::keep(
+            &cache,
+            &[3; 32],
+            (&result, &std::collections::BTreeSet::new()),
+        );
         assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
         // Each said with why, every cause under it (§5d rule 39).
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
