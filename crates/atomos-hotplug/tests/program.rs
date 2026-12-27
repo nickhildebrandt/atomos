@@ -16,14 +16,13 @@ use std::sync::mpsc;
 use atomos_hotplug::kernel;
 use atomos_hotplug::program::{self, Announcements, Places, SIGNALS_LOST};
 use atomos_hotplug::service::{USB_NAME, USB_STATE};
-use atomos_journal::entry::Entry;
 use atomos_journal::message::hotplug::{
     LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE, MODULE_TABLES_UNFORMED,
     PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE, SLEEP_DELAY_REFUSED,
     USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE,
     USB_SERVICE_WORDS_REFUSED, USB_STATE_SEEN,
 };
-use atomos_journal::{Journal, Priority, Recorded, Recording};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_testkit::timeout::Timeout;
 
 use common::{KEYBOARD, Machine, STICK, is, said};
@@ -178,7 +177,7 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
         let (entries, heard) = mpsc::channel::<Recorded>();
         let places = places(&machine);
         std::thread::spawn(move || {
-            let mut journal = Sent(entries);
+            let mut journal = Sending(entries);
             program::serve(
                 &places,
                 seat,
@@ -236,7 +235,7 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
         ..places(&machine)
     };
     std::thread::spawn(move || {
-        let mut journal = Sent(entries);
+        let mut journal = Sending(entries);
         program::serve(
             &places,
             Some("seat0"),
@@ -297,7 +296,7 @@ fn serving(
     let (ready, readied) = mpsc::channel();
     let (entries, heard) = mpsc::channel::<Recorded>();
     let thread = std::thread::spawn(move || {
-        let mut journal = Sent(entries);
+        let mut journal = Sending(entries);
         program::serve(
             &places,
             seat,
@@ -557,7 +556,7 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
         ..places(&machine)
     };
     std::thread::spawn(move || {
-        let mut journal = Sent(entries);
+        let mut journal = Sending(entries);
         program::serve(
             &places,
             Some("seat0"),
@@ -649,21 +648,6 @@ fn kernel_tables_of_another_form_are_said_and_match_nothing() {
     );
     assert_eq!(journal.entries[0].priority, Priority::Warning);
     assert_eq!(journal.entries[1].priority, Priority::Error);
-}
-
-/// A journal a test reads from another thread: each entry sent as it is
-/// said, kept as a [`Recording`] keeps it.
-struct Sent(mpsc::Sender<Recorded>);
-
-impl Journal for Sent {
-    fn record(&mut self, entry: &Entry<'_>) {
-        let mut recording = Recording::default();
-        recording.record(entry);
-        for kept in recording.entries {
-            // The test gone, nobody reads it.
-            let _ = self.0.send(kept);
-        }
-    }
 }
 
 /// Verifies: REQ-PERIPHERAL-17, REQ-PERIPHERAL-5. Technique: state-transition. Oracle: specification.

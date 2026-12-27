@@ -9,18 +9,18 @@
     reason = "each test file uses a part of what is shared, and the rest is dead in it"
 )]
 
+use std::cell::RefCell;
 use std::io::Write;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, mpsc};
 
 use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::Fetcher;
 use atomos_forecasts::service::{Clock, Journal, Service};
-use atomos_journal::entry::Entry;
 use atomos_journal::message::Message;
-use atomos_journal::{Priority, Recorded, Recording};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_testkit::published::{Document, Published};
 
 /// Where MET publishes its complete forecasts, on the publisher.
@@ -46,29 +46,40 @@ pub(crate) fn cache_in(directory: &std::path::Path) -> Cache {
 /// The `Last-Modified` of the forecasts published.
 pub(crate) const MODIFIED: &str = "Mon, 21 Dec 2026 01:07:01 GMT";
 
-/// A journal a test reads back by the messages' identities.
-#[derive(Clone, Default)]
-pub(crate) struct Said(Arc<Mutex<Recording>>);
+/// A journal a test reads back by the messages' identities: each entry
+/// heard as it is said, on whichever thread the service says it, and kept,
+/// so that each read is everything said so far.
+pub(crate) struct Said {
+    /// The end the service's journals send their entries to.
+    sender: mpsc::Sender<Recorded>,
+    /// Where the test hears them.
+    heard: mpsc::Receiver<Recorded>,
+    /// What was heard so far.
+    kept: RefCell<Recording>,
+}
 
-impl atomos_journal::Journal for Said {
-    fn record(&mut self, entry: &Entry<'_>) {
-        let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        atomos_journal::Journal::record(&mut *recording, entry);
+impl Default for Said {
+    fn default() -> Self {
+        let (sender, heard) = mpsc::channel();
+        Self {
+            sender,
+            heard,
+            kept: RefCell::default(),
+        }
     }
 }
 
 impl Said {
     /// A journal that says here.
     pub(crate) fn journal(&self) -> Journal {
-        Journal::new(self.clone())
+        Journal::new(Sending(self.sender.clone()))
     }
 
     /// What was said so far.
     pub(crate) fn recording(&self) -> Recording {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.heard.try_iter());
+        kept.clone()
     }
 
     /// The names of the messages said so far, in order.

@@ -455,13 +455,15 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
         longest: Duration::from_millis(300),
     };
     let mut open = Client::connect(&socket, 1 << 16).expect("a client");
+    // Each run's journal says to the test's, on the run's thread.
+    let journal = said.journal();
     let began = std::time::Instant::now();
     std::thread::scope(|scope| {
         // The run's end, said by its thread as it comes.
         let (ended, end) = std::sync::mpsc::channel();
-        let (listener, service, said) = (&listener, &service, &said);
+        let (listener, service, journal) = (&listener, &service, &journal);
         let running = scope.spawn(move || {
-            serve(listener, service, short, &said.journal());
+            serve(listener, service, short, journal);
             let _ = ended.send(());
         });
         let reply = asked(&mut open, &precise("Held"));
@@ -484,7 +486,7 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
     // -- systemd's next start -- serves it.
     let mut waiting = Client::connect(&socket, 1 << 16).expect("a client");
     std::thread::scope(|scope| {
-        let running = scope.spawn(|| serve(&listener, &service, short, &said.journal()));
+        let running = scope.spawn(|| serve(&listener, &service, short, &journal));
         let reply = asked(&mut waiting, &precise("Held"));
         assert_eq!(
             reply.error.as_deref(),

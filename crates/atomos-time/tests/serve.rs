@@ -14,12 +14,13 @@
 //! process takes what it inherited once, so only the child, started as
 //! systemd starts the program, takes anything.
 
+use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -31,7 +32,7 @@ use atomos_journal::message::time::{
     NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
     TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
 };
-use atomos_journal::{Priority, Recorded, Recording};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
@@ -53,28 +54,32 @@ use atomos_time_record::{LeapSecond, Status};
 /// Set in the child this test binary starts as systemd would.
 const CHILD: &str = "ATOMOS_TIME_SERVE_HANDED";
 
-/// The server's journal as a test reads it back: a recording every thread
-/// says its entries in, which tells a test waiting on it of every entry.
-#[derive(Clone, Default)]
-struct Shared(Arc<(Mutex<Recording>, Condvar)>);
-
-impl atomos_journal::Journal for Shared {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        let (recording, told) = &*self.0;
-        let mut recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
-        atomos_journal::Journal::record(&mut *recording, entry);
-        told.notify_all();
-    }
+/// The server's journal as a test reads it back: every entry heard as
+/// whichever thread says it, and kept, so that each read is everything said
+/// so far -- and a test waiting on it hears each entry as it is said.
+struct Heard {
+    /// Where the test hears the server's entries.
+    receiver: mpsc::Receiver<Recorded>,
+    /// What was heard so far.
+    kept: RefCell<Recording>,
 }
 
-impl Shared {
+impl Heard {
+    /// The server's journal, and what it said.
+    fn journal() -> (Arc<Journal>, Self) {
+        let (sender, receiver) = mpsc::channel();
+        let heard = Self {
+            receiver,
+            kept: RefCell::default(),
+        };
+        (Arc::new(Journal::new(Box::new(Sending(sender)))), heard)
+    }
+
     /// What was said so far.
     fn said(&self) -> Recording {
-        self.0
-            .0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        kept.clone()
     }
 
     /// Whether an entry of `message` that `holds` was said within
@@ -85,16 +90,19 @@ impl Shared {
         holds: &dyn Fn(&Recorded) -> bool,
         within: Duration,
     ) -> bool {
-        let (recording, told) = &*self.0;
-        let unsaid = |recording: &mut Recording| !recording.of(message).into_iter().any(holds);
-        let (_said, waited) = told
-            .wait_timeout_while(
-                recording.lock().unwrap_or_else(PoisonError::into_inner),
-                within,
-                unsaid,
-            )
-            .unwrap_or_else(PoisonError::into_inner);
-        !waited.timed_out()
+        let deadline = Instant::now() + within;
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        while !kept.of(message).into_iter().any(holds) {
+            match self
+                .receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(entry) => kept.entries.push(entry),
+                Err(_) => return false,
+            }
+        }
+        true
     }
 }
 
@@ -150,7 +158,7 @@ struct World {
     /// Its certificate, which its clients trust alone.
     certificate: String,
     /// What it said.
-    journal: Shared,
+    journal: Heard,
     /// A copy of each of its sockets, shut down to end it.
     sockets: (UdpSocket, TcpListener),
     /// It, serving.
@@ -190,8 +198,7 @@ impl World {
         let sockets = serve::sorted(vec![OwnedFd::from(datagrams), OwnedFd::from(streams)])
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let keys = KeySet::new(Instant::now(), every).expect("keys");
-        let journal = Shared::default();
-        let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+        let (shared, journal) = Heard::journal();
         let serving = {
             let path = path.clone();
             std::thread::spawn(move || serve::serve(sockets, Some(server), keys, &path, &shared))
@@ -748,8 +755,7 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
     std::fs::write(directory.path().join(CERTIFICATE), certificate).expect("written");
     std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
     let record = directory.path().join("status");
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let (shared, journal) = Heard::journal();
     assert_eq!(
         serve::run(Ok(Vec::new()), Some(directory.path()), &record, &shared),
         ExitCode::FAILURE
@@ -790,8 +796,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let ntp = socket.local_addr().expect("its address");
     let copy = socket.try_clone().expect("a copy");
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let (shared, journal) = Heard::journal();
     let serving = std::thread::spawn(move || {
         serve::run(Ok(vec![OwnedFd::from(socket)]), None, &record, &shared)
     });
@@ -820,8 +825,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
 #[test]
 fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let (shared, journal) = Heard::journal();
     let code = serve::run(
         Ok(vec![OwnedFd::from(listener)]),
         None,
@@ -848,8 +852,7 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
         std::process::id(),
     );
     println!("handed: {}", handed.as_ref().map_or(0, Vec::len));
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
+    let (shared, journal) = Heard::journal();
     let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
     println!("ended: {}", code == ExitCode::FAILURE);
     for entry in journal.said().entries {

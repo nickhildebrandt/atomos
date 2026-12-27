@@ -7,13 +7,14 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
+use std::cell::{RefCell, RefMut};
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -21,7 +22,7 @@ use atomos_dns::name::Name;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::printd::PRINT_JOB_OVER;
-use atomos_journal::{Priority, Recorded, Recording};
+use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_printd::jobs::Patience;
 use atomos_printd::outcome;
@@ -83,51 +84,66 @@ pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
 }
 
 /// The journal a test reads what the service said from, by the messages'
-/// identities, which wakes a test waiting for the service's next entry.
-#[derive(Clone, Default)]
-pub(crate) struct Journal(Arc<Said>);
+/// identities: each entry heard as the service says it, on whichever
+/// thread, and kept, so that each read is everything said so far -- and a
+/// test waiting for the service's next entry hears it as it is said.
+pub(crate) struct Journal {
+    /// The end the service's journal sends its entries to.
+    sender: mpsc::Sender<Recorded>,
+    /// Where the test hears them.
+    receiver: Receiver<Recorded>,
+    /// What was heard so far.
+    kept: RefCell<Recording>,
+}
 
-/// What a journal holds: the entries said, and the word of each as it is
-/// said.
-#[derive(Default)]
-struct Said {
-    recording: Mutex<Recording>,
-    entry: Condvar,
+impl Default for Journal {
+    fn default() -> Self {
+        let (sender, receiver) = mpsc::channel();
+        Self {
+            sender,
+            receiver,
+            kept: RefCell::default(),
+        }
+    }
 }
 
 impl Journal {
+    /// The service's journal: each entry it is told sent here.
+    pub(crate) fn sending(&self) -> Sending {
+        Sending(self.sender.clone())
+    }
+
     /// What was said.
     pub(crate) fn said(&self) -> Recording {
-        self.0.recording.lock().expect("the journal").clone()
+        self.heard().clone()
+    }
+
+    /// Everything said so far, kept, its borrow taken.
+    fn heard(&self) -> RefMut<'_, Recording> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.receiver.try_iter());
+        kept
     }
 
     /// How much was said: the mark a wait for the next entry starts from.
     fn mark(&self) -> usize {
-        self.0.recording.lock().expect("the journal").entries.len()
+        self.heard().entries.len()
     }
 
     /// Waits until something is said past `mark`, at most until `deadline`:
     /// whether it was.
     fn said_past(&self, mark: usize, deadline: Instant) -> bool {
-        let recording = self.0.recording.lock().expect("the journal");
-        let (recording, _) = self
-            .0
-            .entry
-            .wait_timeout_while(
-                recording,
-                deadline.saturating_duration_since(Instant::now()),
-                |recording| recording.entries.len() <= mark,
-            )
-            .expect("the journal");
-        recording.entries.len() > mark
-    }
-}
-
-impl atomos_journal::Journal for Journal {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        let mut recording = self.0.recording.lock().expect("the journal");
-        atomos_journal::Journal::record(&mut *recording, entry);
-        self.0.entry.notify_all();
+        let mut kept = self.heard();
+        while kept.entries.len() <= mark {
+            match self
+                .receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                Ok(entry) => kept.entries.push(entry),
+                Err(_) => return false,
+            }
+        }
+        true
     }
 }
 
@@ -229,7 +245,7 @@ impl Served {
                 budget: 4 * 1024 * 1024,
             },
             patience,
-            Box::new(journal.clone()),
+            Box::new(journal.sending()),
         ));
         Self {
             service,
