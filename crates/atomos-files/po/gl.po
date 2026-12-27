@@ -381,6 +381,9 @@ msgstr "Non se atoparon resultados"
 msgid "Trash is Empty"
 msgstr "O lixo está baleiro"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Non hai favoritos"
 

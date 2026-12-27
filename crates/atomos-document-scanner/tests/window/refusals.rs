@@ -5,12 +5,14 @@
 //! as nothing, a reply not of the interface; a scanner's key nobody
 //! confirmed or that changed, compared in a dialog and confirmed -- the
 //! scan begun again, or the scanner asked again -- or not, and a
-//! confirmation refused.
+//! confirmation refused; and a worker's panic in each call the window
+//! makes, said as its step's failure while the window lives on.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_document_scanner::messages;
+use atomos_document_scanner::scanning::{Call, Scanning};
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::scanner::{Condition, Key, Refusal};
@@ -22,7 +24,8 @@ use super::service::{
     PAPER_DPI, ScanService, Script, Step, capabilities, key_shown, refusal, source,
 };
 use super::{
-    act, advice_text, alert, dialog_of, dismissed, idle, opened, registered, respond, text, until,
+    act, advice_text, alert, dialog_of, dismissed, idle, opened, registered, respond, scratch,
+    text, until,
 };
 
 /// The tests of this module.
@@ -48,6 +51,10 @@ pub(crate) fn refusals_tests() -> Vec<Test> {
         Test::new(
             "a_refused_confirmation_is_said_with_advice",
             confirmation_refused,
+        ),
+        Test::new(
+            "a_worker_s_panic_in_each_call_is_said_and_the_window_lives_on",
+            worker_panics,
         ),
     ]
 }
@@ -363,5 +370,93 @@ fn confirmation_refused() {
     refusal_said();
     dismissed(&window);
     assert_eq!(service.calls("GetCapabilities").len(), 1);
+    window.destroy();
+}
+
+/// A window scanning through `service` whose worker of every `call` is
+/// made to panic, shown.
+fn opened_panicking(service: &ScanService, call: Call) -> Window {
+    let window = Window::new(
+        &registered(),
+        &super::fresh_settings(),
+        Scanning::at(service.socket()).panicking_in(call),
+    );
+    window.present();
+    window
+}
+
+/// A worker made to panic in each call the window makes (the rulebook,
+/// R12.2; archreview-r45 P-4, where such a panic ended the app and lost
+/// the pages scanned): said as the failure of its step, the window alive
+/// after it -- no scan left running, a page it could not show not kept,
+/// and the pages of a document it could not save kept and still unsaved.
+fn worker_panics() {
+    let service = ScanService::serving(Script::one_scanner());
+    let scan_failed = (
+        text(advice::ERROR_COMMUNICATING),
+        text(advice::SERVICE_FAILED),
+    );
+    // The browse, and what the scanner can do: nothing to scan with.
+    for call in [Call::Scanners, Call::Capabilities] {
+        let window = opened_panicking(&service, call);
+        assert_eq!(alert(&window), scan_failed, "{call:?}");
+        dismissed(&window);
+        assert!(!super::enabled(&window, "win.scan"), "{call:?}");
+        window.destroy();
+    }
+    // A scan's beginning and its next page: the scan ended, no page.
+    for call in [Call::Begin, Call::NextPage] {
+        let window = opened_panicking(&service, call);
+        idle(&window);
+        scan_once(&window);
+        assert_eq!(alert(&window), scan_failed, "{call:?}");
+        dismissed(&window);
+        assert!(!window.scanning(), "{call:?}");
+        assert_eq!(window.pages(), [], "{call:?}");
+        window.destroy();
+    }
+    // A key confirmed: said, and nothing scanned again.
+    service.script(|script| {
+        script.scans.push_back(vec![Step::Refused(refusal(
+            "KeyUnconfirmed",
+            key_shown("office"),
+        ))]);
+    });
+    let window = opened_panicking(&service, Call::ConfirmKey);
+    idle(&window);
+    act(&window, "win.scan", Some(&"single".to_variant()));
+    let _ = dialog_of::<adw::AlertDialog>(&window);
+    respond(&window, &text(messages::CONFIRM.message()));
+    assert_eq!(alert(&window), scan_failed);
+    dismissed(&window);
+    assert_eq!(window.pages(), []);
+    window.destroy();
+    // A page's picture: the page is no page of the document.
+    let window = opened_panicking(&service, Call::Preview);
+    idle(&window);
+    scan_once(&window);
+    assert_eq!(
+        alert(&window),
+        (text(advice::FAILED_TO_SCAN), text(advice::PAGE_CORRUPT))
+    );
+    dismissed(&window);
+    until("the page is dropped", || window.pages().is_empty());
+    window.destroy();
+    // Saving: the page kept, the document still unsaved.
+    let window = opened_panicking(&service, Call::Save);
+    idle(&window);
+    scan_once(&window);
+    idle(&window);
+    assert_eq!(window.pages().len(), 1);
+    let directory = scratch("panicked-");
+    window.save_to(&directory.path().join("letter.pdf"));
+    assert_eq!(
+        alert(&window),
+        (text(advice::FAILED_TO_SAVE), text(advice::ENCODE_FAILED))
+    );
+    dismissed(&window);
+    assert!(window.changed());
+    assert_eq!(window.pages().len(), 1);
+    assert!(!directory.path().join("letter.pdf").exists());
     window.destroy();
 }
