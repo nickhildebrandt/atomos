@@ -2432,17 +2432,23 @@ fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
     // desktopafterclaims, finding 4). Technique: equivalence classes --
     // the serving line the boot's first, a later one. Oracle: the words
     // that tell the reader which.
-    let said = "[    7.10] atomos-compositor[611]: serving wayland-1 on Virtual-1, 1280x800\n\
-                [   25.98] atomos-compositor[2619]: serving wayland-1 on Virtual-1, 1280x800\n";
-    let (first, again) = said.split_once('\n').expect("two lines");
+    let of = |process: &str| {
+        let mut entry = CompositorEntry::said(
+            &COMPOSITOR_SERVING,
+            "serving wayland-1 on Virtual-1, 1280x800",
+        );
+        process.clone_into(&mut entry.pid);
+        entry
+    };
+    let serving = [of("611"), of("2619")];
     assert_eq!(
-        which_start(said, first),
+        which_start(&serving, &serving[0]),
         "the boot's first, cold, as measurement 0187 records it"
     );
     assert!(
-        which_start(said, again.trim_end()).starts_with("started again as a claim at boot"),
+        which_start(&serving, &serving[1]).starts_with("started again as a claim at boot"),
         "{}",
-        which_start(said, again.trim_end())
+        which_start(&serving, &serving[1])
     );
 }
 

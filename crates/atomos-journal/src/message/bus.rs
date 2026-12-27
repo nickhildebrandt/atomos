@@ -183,6 +183,22 @@ messages! {
         finding: None,
     };
 
+    /// The bus refused a connection its user had no room for.
+    BUS_CONNECTION_REFUSED = Message {
+        id: 0xc910_14c4_0910_43c6_adcb_c6a5_149c_9b30,
+        name: "bus-connection-refused",
+        subject: "The bus refused a connection",
+        explanation: "The bus refused one connection as it came, alone, never \
+                      the bus: its user held as many connections as one user \
+                      may, or its share of the bus's descriptors left no room \
+                      for the connection's own. The entry names the user and \
+                      what it held.",
+        remedy: "Nothing, where a program opens connections without end. \
+                 Where a person's programs are refused again and again, \
+                 read which of them holds the connections.",
+        finding: None,
+    };
+
     /// A name the bus may start was asked for, and its unit is started.
     BUS_NAME_STARTING = Message {
         id: 0xaa74_4a8b_426e_4667_bcba_86a3_3c66_07a8,

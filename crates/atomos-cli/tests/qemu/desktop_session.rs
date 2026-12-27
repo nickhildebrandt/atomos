@@ -781,11 +781,15 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
     // itself as a line of the readout is read as one process. Broken by
     // ballast past its row.
     let at = workspace();
-    let (machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    acceptance::desktop::the_desktop_at_rest(&machine, port, (&key, &at.join("keys/ssh-root")));
-    nothing_failed_to_start(&plain(&machine.said()));
+    // The session is handed out after the claims' summary (M0.455).
+    let desktop = a_desktop_machine(&at).session();
+    it_handed_over(&plain(&desktop.machine.said()));
+    acceptance::desktop::the_desktop_at_rest(
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
+    );
+    nothing_failed_to_start(&plain(&desktop.machine.said()));
 }
 
 #[test]

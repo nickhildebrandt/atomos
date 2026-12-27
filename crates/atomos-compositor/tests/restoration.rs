@@ -323,7 +323,7 @@ fn every_app_of_the_desktop_opens_again_at_its_size_and_maximised_as_it_closed()
     assert!(!apps.is_empty(), "the desktop chooses among no app");
     let mut world = world_with_a_seat();
     for app_id in apps {
-        let window = opened(&mut world, app_id, None, None);
+        let window = window_opened(&mut world, app_id, None, None);
         assert_eq!(
             size_and_states_told(&world),
             ((0, 0), vec![]),
@@ -333,7 +333,7 @@ fn every_app_of_the_desktop_opens_again_at_its_size_and_maximised_as_it_closed()
         // The app's window made larger, and closed at that size.
         world.show(&window.surface, 120, 90, RED);
         closed_by_its_client(&mut world, window);
-        let again = opened(&mut world, app_id, None, None);
+        let again = window_opened(&mut world, app_id, None, None);
         assert_eq!(
             size_and_states_told(&world),
             ((120, 90), vec![]),
@@ -349,7 +349,7 @@ fn every_app_of_the_desktop_opens_again_at_its_size_and_maximised_as_it_closed()
         world.until(|told| told.configure.is_some(), "the configure");
         drawn_as_asked(&mut world, &again, (100, 80));
         closed_by_its_client(&mut world, again);
-        let maximised = opened(&mut world, app_id, None, None);
+        let maximised = window_opened(&mut world, app_id, None, None);
         assert_eq!(
             size_and_states_told(&world),
             ((320, 240), vec![MAXIMIZED]),
