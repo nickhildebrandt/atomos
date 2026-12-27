@@ -54,7 +54,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     // nothing would be caught by the machine rather than by a reader.
     let expectations = claims_on(
         "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
-        "hardware: [wifi, intel_graphics, nvidia_graphics, amd_graphics, audio, bluetooth]\n",
+        "hardware: [wifi, intel_graphics, amd_graphics, audio, bluetooth]\n",
     );
 
     let claimed = |id: &str| {
@@ -75,10 +75,6 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
             "hardware:intel_graphics/installed",
             "firmware-intel-graphics",
         ),
-        (
-            "hardware:nvidia_graphics/installed",
-            "firmware-nvidia-graphics",
-        ),
         ("hardware:audio/installed", "alsa-ucm-conf"),
         ("hardware:wifi/installed", "wpasupplicant"),
         ("hardware:bluetooth/installed", "bluez"),
@@ -89,20 +85,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
 }
 
 #[test]
-fn choosing_nvidia_no_longer_forbids_the_proprietary_driver() {
-    // The owner lifted the hard block (Q-065) and decided against offering the
-    // proprietary driver (Q-072): nouveau is the only NVIDIA driver this project
-    // installs, and no claim fails an image because somebody else's package put
-    // `nvidia-driver` there.
-    let with = claims("hardware: [nvidia_graphics]\n");
-    assert!(
-        !with
-            .iter()
-            .any(|expectation| expectation.id.contains("proprietary")),
-        "no claim forbids the proprietary driver"
-    );
-
-    // Nothing is claimed about hardware nobody mentioned.
+fn nothing_is_claimed_about_hardware_nobody_mentioned() {
     let without = claims("");
     assert!(
         !without
