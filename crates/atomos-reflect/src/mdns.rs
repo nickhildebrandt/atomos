@@ -97,12 +97,6 @@ use atomos_mdns::message::Malformed;
 
 use crate::table::{Network, Pair, Port, Table, Transport};
 
-/// Multicast DNS's port.
-pub const PORT: u16 = 5353;
-
-/// The group multicast DNS is spoken on over IPv4 (RFC 6762 section 3).
-pub const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
-
 /// The longest datagram read: RFC 6762 section 17's 9,000 bytes, its
 /// headers counted.
 pub const LONGEST: usize = 9_000;
@@ -407,7 +401,8 @@ pub struct Reflector {
     /// link whose zones what is passed on lies within.
     own: Vec<Ipv4Addr>,
     networks: Vec<(Ipv4Addr, u8)>,
-    /// The port multicast DNS is spoken on: [`PORT`] on a machine.
+    /// The port multicast DNS is spoken on: [`atomos_mdns::browse::PORT`] on
+    /// a machine.
     port: u16,
     /// The addresses heard on each announcing network, by their sender and
     /// name.
@@ -428,8 +423,8 @@ pub struct Reflector {
 const ENUMERATION: [&[u8]; 3] = [b"_services", b"_dns-sd", b"_udp"];
 
 impl Reflector {
-    /// A reflector of `table`, multicast DNS spoken on `port` -- [`PORT`]
-    /// on a machine -- remembering nothing.
+    /// A reflector of `table`, multicast DNS spoken on `port` --
+    /// [`atomos_mdns::browse::PORT`] on a machine -- remembering nothing.
     #[must_use]
     pub fn new(table: Table, port: u16) -> Self {
         let passed = table.pairs.iter().map(|_| Passed::default()).collect();
