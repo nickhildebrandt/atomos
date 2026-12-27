@@ -54,6 +54,33 @@ pub const END_OF_RECORDS: &[u8; 2] = b"\x04\n";
 /// A command atomos gives Unbound.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
+    /// `flush <name>`: what Unbound keeps of the name -- its addresses, its
+    /// aliases, its mail, service and pointer records, and a failure kept
+    /// for it -- forgotten, so that the next question for it is asked of
+    /// its servers: a name nobody asked before, as a claim asks it (the
+    /// claim `dns:answers_for_the_world`, its check `answers-anew`). Unbound answers `ok`.
+    Flush(Name),
+    /// `flush_infra all`: what Unbound learnt of every server it asks --
+    /// each one's round trip, its timeouts, and whether it is out of reach
+    /// -- forgotten, so that the next question asks them anew. Unbound
+    /// answers `ok`. Told when a way out is up again, as Unbound's makers'
+    /// own `dnssec-trigger` tells it at a wake (its `osx/wakelist.c`).
+    FlushInfra,
+    /// `flush_requestlist`: every question still waiting on a server --
+    /// one asked over a way out that is gone, whose connection may wait
+    /// minutes for its end -- dropped, so that a question asked again is
+    /// asked anew rather than joining it. Unbound answers `ok`.
+    FlushRequestlist,
+    /// `flush_negative`: every answer kept that a name does not exist, has
+    /// no data or failed -- a `SERVFAIL` is kept five seconds (`NORR_TTL`)
+    /// -- and every key the validator could not fetch, forgotten. Unbound
+    /// answers `ok removed <n> rrsets, <n> messages and <n> key entries`.
+    FlushNegative,
+    /// `flush_bogus`: every answer kept that failed validation -- for
+    /// `val-bogus-ttl`, a minute -- forgotten, as one whose keys could not
+    /// be fetched while the way out was gone fails it. Unbound answers as
+    /// to [`Command::FlushNegative`].
+    FlushBogus,
     /// `auth_zone_reload <zone>`: the authority zone read again from its
     /// file, as the threat feeds' loader asks once the fetcher changed it
     /// (decision 0089).
@@ -94,6 +121,11 @@ pub enum Data {
 #[must_use]
 pub fn line(command: &Command) -> String {
     match command {
+        Command::Flush(name) => format!("flush {}", written(name)),
+        Command::FlushInfra => "flush_infra all".to_owned(),
+        Command::FlushRequestlist => "flush_requestlist".to_owned(),
+        Command::FlushNegative => "flush_negative".to_owned(),
+        Command::FlushBogus => "flush_bogus".to_owned(),
         Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
         Command::LocalDatas(_) => "local_datas".to_owned(),
         Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
@@ -105,7 +137,12 @@ pub fn line(command: &Command) -> String {
 #[must_use]
 pub fn carried(command: &Command) -> Vec<String> {
     match command {
-        Command::AuthZoneReload(_) => Vec::new(),
+        Command::AuthZoneReload(_)
+        | Command::Flush(_)
+        | Command::FlushInfra
+        | Command::FlushRequestlist
+        | Command::FlushNegative
+        | Command::FlushBogus => Vec::new(),
         Command::LocalDatas(records) => records.iter().map(record_line).collect(),
         Command::LocalDatasRemove(names) => names.iter().map(absolute).collect(),
     }
@@ -132,6 +169,12 @@ pub fn request(command: &Command) -> Vec<u8> {
     request
 }
 
+/// A flush of answers kept ([`Command::FlushNegative`],
+/// [`Command::FlushBogus`]) is done where Unbound said what it removed --
+/// one line, `ok removed <n> rrsets, <n> messages and <n> key entries` --
+/// and refused otherwise; the other flushes' replies are as Unbound gave
+/// them.
+///
 /// What `reply` says of `command`, judged by what the command asked: for a
 /// command that carries records, done only where Unbound took every one --
 /// its answer `added <n> datas` or `removed <n> datas`, `<n>` all it was
@@ -140,15 +183,57 @@ pub fn request(command: &Command) -> Vec<u8> {
 #[must_use]
 pub fn judged(command: &Command, reply: Reply) -> Reply {
     let taken = match command {
-        Command::AuthZoneReload(_) => return reply,
+        Command::AuthZoneReload(_)
+        | Command::Flush(_)
+        | Command::FlushInfra
+        | Command::FlushRequestlist => return reply,
         Command::LocalDatas(records) => format!("added {} datas\n", records.len()),
         Command::LocalDatasRemove(names) => format!("removed {} datas\n", names.len()),
+        Command::FlushNegative | Command::FlushBogus => return flushed(reply),
     };
     match reply {
         Reply::Said(text) if text == taken => Reply::Done,
         Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
         Reply::Done => Reply::Refused("ok\n".to_owned()),
     }
+}
+
+/// What a way out's return tells Unbound, in this order: what it learnt of
+/// its servers first, so that a question asked again goes out at once;
+/// then the questions waiting on the way that was gone; then what it kept
+/// of answers that failed while it was (roadmap M5.248). The one list: the
+/// Network Manager tells it (`atomos_network_manager::resolver::TOLD`), and
+/// the resolver's oracle measures what it does.
+pub const WAY_OUT_BACK: [Command; 4] = [
+    Command::FlushInfra,
+    Command::FlushRequestlist,
+    Command::FlushNegative,
+    Command::FlushBogus,
+];
+
+/// A flush of answers kept, judged: done where Unbound's answer is the one
+/// line that says what it removed, refused with its whole answer otherwise.
+fn flushed(reply: Reply) -> Reply {
+    match reply {
+        Reply::Said(text) if is_removal(&text) => Reply::Done,
+        Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
+        Reply::Done => Reply::Refused("ok\n".to_owned()),
+    }
+}
+
+/// Whether `text` is the one line Unbound says a flush with: `ok removed <n>
+/// rrsets, <n> messages and <n> key entries` (`daemon/remote.c`,
+/// `do_flush_negative` and `do_flush_bogus`).
+fn is_removal(text: &str) -> bool {
+    let counted = |words: &str| !words.is_empty() && words.bytes().all(|b| b.is_ascii_digit());
+    text.strip_prefix("ok removed ")
+        .and_then(|rest| rest.strip_suffix(" key entries\n"))
+        .and_then(|rest| rest.split_once(" rrsets, "))
+        .and_then(|(rrsets, rest)| {
+            rest.split_once(" messages and ")
+                .map(|(messages, keys)| [rrsets, messages, keys])
+        })
+        .is_some_and(|numbers| numbers.into_iter().all(counted))
 }
 
 /// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`.
@@ -367,6 +452,91 @@ mod tests {
                 judged(command, reply.clone()),
                 wanted,
                 "{command:?} {reply:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn each_flush_is_the_magic_and_its_one_line_with_no_records() {
+        for (command, written) in [
+            (
+                Command::Flush(named("a.root-servers.net")),
+                &b"UBCT1 flush a.root-servers.net\n"[..],
+            ),
+            (
+                Command::Flush(Name::from_labels([&b"a b"[..], b"example"]).expect("a name")),
+                b"UBCT1 flush a\\032b.example\n",
+            ),
+            (Command::FlushInfra, b"UBCT1 flush_infra all\n"),
+            (Command::FlushRequestlist, b"UBCT1 flush_requestlist\n"),
+            (Command::FlushNegative, b"UBCT1 flush_negative\n"),
+            (Command::FlushBogus, b"UBCT1 flush_bogus\n"),
+        ] {
+            assert_eq!(request(&command), written, "{command:?}");
+            assert_eq!(carried(&command), Vec::<String>::new(), "{command:?}");
+        }
+    }
+
+    /// Verifies: REQ-UNBOUND-2. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_flush_of_answers_kept_is_done_only_where_unbound_said_what_it_removed() {
+        let said = |text: &str| Reply::Said(text.to_owned());
+        let refused = |text: &str| Reply::Refused(text.to_owned());
+        let removed = "ok removed 0 rrsets, 12 messages and 1 key entries\n";
+        for command in [Command::FlushNegative, Command::FlushBogus] {
+            for (reply, wanted) in [
+                (said(removed), Reply::Done),
+                (
+                    said("ok removed 3 rrsets, 0 messages and 0 key entries\n"),
+                    Reply::Done,
+                ),
+                // Another line beside it, a count that is no number, a
+                // count missing, or the line unended: not what it says.
+                (
+                    said(&format!("thread0 said\n{removed}")),
+                    refused(&format!("thread0 said\n{removed}")),
+                ),
+                (
+                    said("ok removed x rrsets, 1 messages and 1 key entries\n"),
+                    refused("ok removed x rrsets, 1 messages and 1 key entries\n"),
+                ),
+                (
+                    said("ok removed  rrsets, 1 messages and 1 key entries\n"),
+                    refused("ok removed  rrsets, 1 messages and 1 key entries\n"),
+                ),
+                (
+                    said("ok removed 1 rrsets, 1 messages and 1 key entries"),
+                    refused("ok removed 1 rrsets, 1 messages and 1 key entries"),
+                ),
+                (
+                    said("ok removed 1 rrsets\n"),
+                    refused("ok removed 1 rrsets\n"),
+                ),
+                (Reply::Done, refused("ok\n")),
+                (
+                    refused("error unknown command 'flush_bogus'\n"),
+                    refused("error unknown command 'flush_bogus'\n"),
+                ),
+            ] {
+                assert_eq!(
+                    judged(&command, reply.clone()),
+                    wanted,
+                    "{command:?} {reply:?}"
+                );
+            }
+        }
+        // The infrastructure's and the waiting questions' are answered
+        // `ok`, and their reply is Unbound's.
+        for command in [
+            Command::Flush(named("a.root-servers.net")),
+            Command::FlushInfra,
+            Command::FlushRequestlist,
+        ] {
+            assert_eq!(judged(&command, Reply::Done), Reply::Done);
+            assert_eq!(
+                judged(&command, refused("error parsing ip addr: 'al'\n")),
+                refused("error parsing ip addr: 'al'\n")
             );
         }
     }

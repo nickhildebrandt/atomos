@@ -54,6 +54,7 @@ crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(7 * 24)	the fault i
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(24)	the fault injected: the time saved a day ahead of the true time, the real-time clock dead, which one step back corrects
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(3)	the claim: the step at most this long after the last keys agreed before it, by the console's monotonic times, which the clock is set within where two operators answer (M5.197)
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(48)	the least the time saved lies after the image's date, which the world is dated by so that a raise is told from PID 1's start
+crates/atomos-cli/tests/qemu/way_out_returns.rs	Duration::from_secs(18)	the claim: the world answered through the resolver within it of the way out's return, measured after the answer came; the probe's delay, a time debt of the two seconds the brief asks, owed back by the Network Manager's telling (M21.27) by 2027-01-31
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
@@ -128,6 +129,8 @@ crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code u
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(90)	a value the code under test adds or answers
+crates/atomos-modules/tests/way_out_returns.rs	Duration::from_secs(2)	the claim: the first right answer within it of the way out's return, measured after the answer came
+crates/atomos-modules/tests/way_out_returns.rs	Duration::from_secs(18)	the claim, where the resolvers refused every connection: the first right answer within it of the way out's return, measured after the answer came; the probe's delay, a time debt of the two seconds the brief asks, owed back by the Network Manager's telling (M21.27) by 2027-01-31
 crates/atomos-node/src/pods.rs	Duration::from_millis(50)	the time a subnet never written is waited for, the test's subject: nothing is ever written, so the verdict, refused as unwritten once the time has passed, is the same at any length
 crates/atomos-migrate/src/contract/time.rs	Duration::from_millis(1)	a part of a second the code under test rounds up to a whole one
 crates/atomos-migrate/src/contract/time.rs	Duration::from_secs(1)	a value the code under test adds, at the clock's end
