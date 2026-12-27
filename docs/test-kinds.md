@@ -66,6 +66,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |
 | atomos-sysroot | yes | yes | yes | yes |
+| atomos-sysroot-check | no -- its `main` is the whole program, a call of `atomos-sysroot`'s check and answer, run end to end by its integration test | yes | no -- it reads no input of its own but its one argument, whose three cases its integration test runs; the pins it holds the sysroot to are `atomos-sysroot`'s, held by that crate's property tests | no -- it reads no input of its own; the pins are read by `atomos-sysroot`, fuzzed as `read_sysroot_pin` |
 | atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-weather-model |
 | atomos-weather-model | yes | yes | yes | yes |
 | atomos-clocks-interface | yes | no -- what it shares is held where it is used: the service's tests on a private bus and the Clocks' window tests | yes | no -- the bytes of a file or a call are GLib's to read into a value of its type, and the records it holds the model's, fuzzed in the model's target |
