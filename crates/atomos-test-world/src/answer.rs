@@ -211,6 +211,26 @@ impl Verdict {
     pub fn named(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|verdict| verdict.word() == word)
     }
+
+    /// The one record's verdict this answer is (`docs/boot/testd.md`):
+    /// `ok` held, `failed` failed, `unbuilt` not built, `skipped` -- a case
+    /// a person's suite did not run -- not asked, `unjudged` not judged --
+    /// never a pass (decision 0152, REQ-BOOT-211); none for `elsewhere`,
+    /// which is no answer of whoever said it: whoever asks the claim
+    /// answers it. The one mapping of the daemons' words onto the record's
+    /// vocabulary, on the answer's side, so that the record knows nothing of
+    /// who reports into it.
+    #[must_use]
+    pub const fn recorded(self) -> Option<atomos_test_record::Verdict> {
+        match self {
+            Self::Ok => Some(atomos_test_record::Verdict::Held),
+            Self::Failed => Some(atomos_test_record::Verdict::Failed),
+            Self::Unjudged => Some(atomos_test_record::Verdict::Unjudged),
+            Self::Unbuilt => Some(atomos_test_record::Verdict::NotBuilt),
+            Self::Skipped => Some(atomos_test_record::Verdict::NotAsked),
+            Self::Elsewhere => None,
+        }
+    }
 }
 
 /// A value an answer may carry after its reason, in the order they are
@@ -443,6 +463,26 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Answer, BOOTED, Key, Speaker, Takes, Verdict, boots};
+
+    #[test]
+    fn every_answer_word_of_a_daemon_has_its_verdict_and_elsewhere_none() {
+        // Requirement: archreview-r20 R20-14 -- the daemons' answer words
+        // mapped onto the one record's vocabulary. Technique: exhaustive
+        // partition over the answer's closed set. Oracle:
+        // docs/boot/testd.md's meaning of each word.
+        use atomos_test_record::Verdict as Recorded;
+        for said in Verdict::ALL {
+            let expected = match said {
+                Verdict::Ok => Some(Recorded::Held),
+                Verdict::Failed => Some(Recorded::Failed),
+                Verdict::Unbuilt => Some(Recorded::NotBuilt),
+                Verdict::Skipped => Some(Recorded::NotAsked),
+                Verdict::Unjudged => Some(Recorded::Unjudged),
+                Verdict::Elsewhere => None,
+            };
+            assert_eq!(said.recorded(), expected, "{said:?}");
+        }
+    }
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
