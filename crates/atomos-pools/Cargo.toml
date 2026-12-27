@@ -13,6 +13,7 @@ description = "The members of a pool the machine creates at its first start (Q-3
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "512 KiB"
 
 [dependencies]
 # A label's checksum is a SHA-256: the policy's (decision 0074).

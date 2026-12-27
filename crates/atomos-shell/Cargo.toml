@@ -18,6 +18,7 @@ data = ["schema", "catalogue"]
 desktop = true
 identifier = "de.ts13.atomos.Shell"
 role = "service"
+size_budget = "1856 KiB"
 
 # The three components on a headless display: GTK on one thread, the
 # harness's (decision 0104).

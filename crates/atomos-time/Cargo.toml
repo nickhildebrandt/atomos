@@ -16,6 +16,7 @@ description = "The time service (decision 0207): the clock kept over NTS from se
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1216 KiB"
 
 [[test]]
 harness = false

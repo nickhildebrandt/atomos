@@ -15,6 +15,7 @@ description = "The Camera of the atomos Desktop: GNOME Camera ported to Rust on 
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Camera"
 role = "app"
+size_budget = "1408 KiB"
 
 # The window, the portal's answers, the cameras plugged in and out, the
 # pictures and videos taken from a test source, on a headless display: GTK

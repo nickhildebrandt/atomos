@@ -13,6 +13,7 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "704 KiB"
 
 [dependencies]
 atomos-error = { workspace = true }

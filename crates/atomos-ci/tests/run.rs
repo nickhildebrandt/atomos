@@ -30,8 +30,10 @@ use atomos_testkit::timeout::Timeout;
 /// property does, and fails; told to leave nothing readable, any puts a
 /// file where the crates were, and passes; told to hang for some seconds,
 /// any starts a child deaf to SIGTERM that sleeps twice as long, says its
-/// group, sleeps those seconds and passes; `contract` fails where asked,
-/// once `outstanding` has started, leaving the mark its environment names;
+/// group, sleeps those seconds and passes; `contract` says its process's ID
+/// through the named pipe its environment names, where asked, and fails
+/// where asked, once `outstanding` has started, leaving the mark its
+/// environment names;
 /// `outstanding` waits for that mark, and then passes or, told to linger
 /// some seconds, runs until it is ended or they are out -- so that which
 /// ends first is never a race of the machine's load -- or, told to wait,
@@ -70,6 +72,9 @@ case "$stage" in
             exit 1
         fi ;;
     contract)
+        if [ -n "$ATOMOS_FIXTURE_ANNOUNCE" ]; then
+            echo "$$" > "$ATOMOS_FIXTURE_ANNOUNCE"
+        fi
         if [ -n "$ATOMOS_FIXTURE_FAIL" ]; then
             while [ ! -e "$ATOMOS_FIXTURE_MARK.started" ]; do sleep 0.02; done
             touch "$ATOMOS_FIXTURE_MARK"
@@ -134,6 +139,19 @@ fn held(
     deadline: &dyn Fn(&Job) -> Deadline,
     interrupted: &Arc<AtomicI32>,
 ) -> std::io::Result<Ran> {
+    executed(
+        root,
+        run,
+        &scripted_plan(stages),
+        environment,
+        keep_going,
+        deadline,
+        interrupted,
+    )
+}
+
+/// The plan of `stages` on 2 cores: the script's stages alone.
+fn scripted_plan(stages: &[Stage]) -> plan::Plan {
     let mut plan = plan::plan(
         &Asked {
             stages: stages.to_vec(),
@@ -155,10 +173,24 @@ fn held(
     // tests/suites.rs) -- and would race these runs' order of ending.
     plan.jobs
         .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
+    plan
+}
+
+/// The run of `plan`, told `environment`, each job held to the deadline
+/// `deadline` draws for it, asked to end once `interrupted` holds a signal.
+fn executed(
+    root: &Path,
+    run: &Path,
+    plan: &plan::Plan,
+    environment: &[(String, String)],
+    keep_going: bool,
+    deadline: &dyn Fn(&Job) -> Deadline,
+    interrupted: &Arc<AtomicI32>,
+) -> std::io::Result<Ran> {
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let output = Output::new(false);
     execute(
-        &plan,
+        plan,
         &Setting {
             root,
             // The plans hold no job of the driver's own: its program
@@ -228,6 +260,160 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())
     );
+}
+
+/// What a test that waits on a run's stage leaves behind when it panics:
+/// the stage let go and the run asked to end, so that the scope's join of
+/// the run ends too.
+struct Released<'a> {
+    /// The file the stage waits for.
+    wait: &'a Path,
+    /// The run's signal.
+    interrupted: &'a AtomicI32,
+}
+
+impl Drop for Released<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let _ = std::fs::write(self.wait, "");
+            self.interrupted
+                .store(15, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+/// Verifies: REQ-CI-6094. Technique: state transition (a job that reads
+/// what another stage makes, beside it in one run, with cores and memory
+/// for both at once). Oracle: specification -- a job starts only once
+/// every job of a stage it starts after has ended ([`Job::after`]), as the
+/// `package` stage's hardening reads the programs the effect stage built;
+/// a job that starts after nothing starts beside it.
+#[test]
+fn a_job_starts_after_the_stage_it_reads_and_beside_any_other() {
+    for after in [&[Stage::Outstanding][..], &[]] {
+        let (directory, root, run) = fixture();
+        let wait = directory.path().join("go");
+        let announced = directory.path().join("contract");
+        let environment = [
+            ("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string()),
+            (
+                "ATOMOS_FIXTURE_ANNOUNCE".to_owned(),
+                announced.display().to_string(),
+            ),
+        ];
+        let started = PathBuf::from(format!("{}.started", wait.display()));
+        atomos_testkit::told::pipe(&started);
+        atomos_testkit::told::pipe(&announced);
+        let mut plan = scripted_plan(&[Stage::Outstanding, Stage::Contract]);
+        plan.jobs[1].after = after;
+        let interrupted = Arc::new(AtomicI32::new(0));
+        let done = std::thread::scope(|scope| {
+            let running = scope.spawn(|| {
+                executed(
+                    &root,
+                    &run,
+                    &plan,
+                    &environment,
+                    false,
+                    &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+                    &interrupted,
+                )
+            });
+            // A run that regressed fails the test rather than hang it: a
+            // word not heard lets the stage go and ends the run.
+            let _released = Released {
+                wait: &wait,
+                interrupted: &interrupted,
+            };
+            assert_ne!(
+                atomos_testkit::told::told("outstanding's ID", &started, Timeout::Start).trim(),
+                ""
+            );
+            if after.is_empty() {
+                // Beside it: started while the other still runs, which
+                // ends only once the test lets it go.
+                assert_ne!(
+                    atomos_testkit::told::told("contract's ID", &announced, Timeout::Start).trim(),
+                    ""
+                );
+                std::fs::write(&wait, "").expect("written");
+            } else {
+                std::fs::write(&wait, "").expect("written");
+                assert_ne!(
+                    atomos_testkit::told::told("contract's ID", &announced, Timeout::Start).trim(),
+                    ""
+                );
+            }
+            running.join().expect("the run did not panic").expect("ran")
+        });
+        assert_eq!(outcomes(&done.done), ["passed", "passed"]);
+        let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+        let at = |what: &str, job: &str| {
+            events
+                .lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("JSON"))
+                .position(|event| event["event"] == what && event["job"] == job)
+                .unwrap_or_else(|| panic!("no {what} of {job}: {events}"))
+        };
+        assert_eq!(
+            at("started", "contract/legacy") > at("ended", "outstanding/legacy"),
+            !after.is_empty(),
+            "{events}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6094. Technique: decision table (the stage it starts
+/// after failed, in a run that keeps going; with and without the order).
+/// Oracle: specification -- a job never reads what a job it starts after
+/// failed to make: it is not run; without the order it runs.
+#[test]
+fn a_job_after_a_stage_that_failed_is_not_run() {
+    for (after, expected) in [
+        (&[Stage::Contract][..], ["failed", "not run"]),
+        (&[], ["failed", "failed"]),
+    ] {
+        let (_directory, root, run) = fixture();
+        // Told to keep a case, every stage fails.
+        let environment = [("ATOMOS_FIXTURE_KEEP".to_owned(), "cc 0a".to_owned())];
+        let mut plan = scripted_plan(&[Stage::Contract, Stage::Outstanding]);
+        plan.jobs[1].after = after;
+        let done = executed(
+            &root,
+            &run,
+            &plan,
+            &environment,
+            true,
+            &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+            &Arc::new(AtomicI32::new(0)),
+        )
+        .expect("ran")
+        .done;
+        assert_eq!(outcomes(&done), expected, "{after:?}");
+    }
+}
+
+/// Verifies: REQ-CI-6094. Technique: equivalence partitioning (a run
+/// that holds no job of the stage a job starts after). Oracle:
+/// specification -- a job never reads what an earlier run left in place of
+/// what this run did not make: it is not run, and the run fails.
+#[test]
+fn a_job_after_a_stage_the_run_does_not_hold_is_not_run() {
+    let (_directory, root, run) = fixture();
+    let mut plan = scripted_plan(&[Stage::Outstanding]);
+    plan.jobs[0].after = &[Stage::Effect];
+    let ran = executed(
+        &root,
+        &run,
+        &plan,
+        &[],
+        true,
+        &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+        &Arc::new(AtomicI32::new(0)),
+    )
+    .expect("ran");
+    assert_eq!(outcomes(&ran.done), ["not run"]);
+    assert!(!ran.done[0].outcome.succeeded());
 }
 
 /// What the child of [`the_route_shows_each_job_as_it_ended`] is started

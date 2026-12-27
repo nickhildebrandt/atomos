@@ -13,6 +13,7 @@ description = "mDNS and SSDP reflected one way along the firewall's allowances (
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "768 KiB"
 
 [dependencies]
 # DNS's wire format, read and written once (decision 0271): the messages

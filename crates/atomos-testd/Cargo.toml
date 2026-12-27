@@ -13,6 +13,7 @@ description = "Assertion daemon running inside the guest"
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "3008 KiB"
 
 [dependencies]
 # The machine's /etc/passwd and /etc/group read by the one reader of

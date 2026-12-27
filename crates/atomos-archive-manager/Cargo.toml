@@ -16,6 +16,7 @@ data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.ArchiveManager"
 needs = ["atomos-archive-reader"]
 role = "app"
+size_budget = "2368 KiB"
 
 # The window, its dialogs and the command line on a headless display: GTK
 # on one thread, the harness's (decision 0104).

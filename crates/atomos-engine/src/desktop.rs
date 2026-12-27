@@ -882,6 +882,7 @@ pub(crate) mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        size_budget: Some(1 << 20),
     };
 
     #[test]

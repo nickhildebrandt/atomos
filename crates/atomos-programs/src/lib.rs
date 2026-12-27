@@ -42,6 +42,13 @@
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
 //! would ship ([`Program::built_for_machines`]).
 //!
+//! **What a release ships has a size budget** (roadmap M0.298): every
+//! program an image carries, and every command line the release's package
+//! installs ([`COMMAND_LINES`], `host = "command-line"`), declares the most
+//! bytes its release build may take ([`Program::size_budget`],
+//! `size_budget = "<n> KiB"` or `"<n> MiB"`), which the `package` stage
+//! holds it to; a program no release ships declares none.
+//!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
 //! every program may link it -- the
@@ -200,6 +207,25 @@ pub struct Program {
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
+    /// The most bytes its file may take as the release builds it, where an
+    /// image carries it (roadmap M0.298): the `package` stage refuses a
+    /// release whose program is larger, saying both sizes. None for a
+    /// program no image carries yet, which no release ships.
+    pub size_budget: Option<u64>,
+}
+
+/// A program of the build host's a release installs -- `atomos` itself,
+/// which the release's Debian package carries -- as its crate's manifest
+/// declares it (`host = "command-line"`): never one an image carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandLine {
+    /// Its name, as it is installed: the binary target's.
+    pub name: &'static str,
+    /// The package that builds it, under `crates/`.
+    pub package: &'static str,
+    /// The most bytes its file may take as the release builds it, with the
+    /// `release` profile, as [`Program::size_budget`].
+    pub size_budget: u64,
 }
 
 /// Where the icons of the `hicolor` theme are (the Icon Theme
@@ -439,6 +465,7 @@ mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        size_budget: Some(1 << 20),
     };
 
     /// Requirement: each kind of data a program carries is laid where the

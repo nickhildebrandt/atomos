@@ -41,7 +41,9 @@
 //! replayed ([`replay`]), atomos-openssl's binding held to its generator
 //! ([`binding`]), and the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]), each the driver's own program started again
+//! currency ([`toolchain`]), and the `package` stage's of how every
+//! program a release ships was linked and how large it is
+//! ([`hardening`]), each the driver's own program started again
 //! for it, `cargo xtask job <stage>/<name>` ([`task`]), so that every job
 //! is a program. Every test target is run by the stages of its suite,
 //! which the stages of the script ask the driver for and the contract
@@ -109,6 +111,7 @@ pub mod features;
 pub mod fold;
 pub mod frametrace;
 pub mod generate;
+pub mod hardening;
 pub mod hardware;
 pub mod history;
 pub mod inputs;

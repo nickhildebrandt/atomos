@@ -13,6 +13,7 @@ description = "Determines the public address and keeps the record current"
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1856 KiB"
 
 [dependencies]
 # HMAC-SHA256 for TSIG, the randomness of a message's id, base64, and the

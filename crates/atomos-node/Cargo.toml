@@ -13,6 +13,7 @@ description = "The agent every machine runs (Q-366): its first part, the journal
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1472 KiB"
 
 [dependencies]
 # The certificate the machine shows the receiver, issued by the internal CA

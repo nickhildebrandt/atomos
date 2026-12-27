@@ -13,6 +13,7 @@ description = "The XDP ingress program in front of the network stack (decision 0
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1536 KiB"
 
 [dependencies]
 atomos-error = { workspace = true }

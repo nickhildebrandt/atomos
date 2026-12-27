@@ -15,6 +15,7 @@ description = "The Calculator of the atomos Desktop: GNOME Calculator ported to 
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.Calculator"
 role = "app"
+size_budget = "2752 KiB"
 
 # The window, its panels and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

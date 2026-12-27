@@ -13,6 +13,7 @@ description = "The one process that holds CAP_WAKE_ALARM (decision 0138): a susp
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "512 KiB"
 
 [dependencies]
 atomos-error = { workspace = true }

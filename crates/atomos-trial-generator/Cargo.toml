@@ -13,6 +13,7 @@ description = "The systemd generator that, on a boot systemd-boot counts, lays t
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "448 KiB"
 
 [dependencies]
 atomos-error = { workspace = true }

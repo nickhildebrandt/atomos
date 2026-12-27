@@ -15,6 +15,7 @@ description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported t
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.TextEditor"
 role = "app"
+size_budget = "3200 KiB"
 
 # The window, its pages and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

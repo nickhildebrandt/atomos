@@ -15,6 +15,7 @@ description = "The Sound Recorder of the atomos Desktop: GNOME Sound Recorder po
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SoundRecorder"
 role = "app"
+size_budget = "1792 KiB"
 
 # The window, its pages, rows and dialogs on a headless display, recording
 # from a test source: GTK on one thread, the harness's (decision 0104).

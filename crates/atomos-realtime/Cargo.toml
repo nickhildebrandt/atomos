@@ -13,6 +13,7 @@ description = "The one process that holds CAP_SYS_NICE (decision 0253): realtime
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "768 KiB"
 
 [dependencies]
 # The system bus: the name taken, the calls answered, and the caller named

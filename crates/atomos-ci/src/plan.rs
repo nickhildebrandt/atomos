@@ -114,6 +114,9 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// Every program a release ships, as the effect stage built it, held
+    /// to how it was linked and to its size budget ([`crate::hardening`]).
+    Hardening,
 }
 
 impl Work {
@@ -204,6 +207,9 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The stages whose jobs in the run end before it starts: what it reads
+    /// they make. None for a job that reads only the tree.
+    pub after: &'static [Stage],
 }
 
 impl Job {
@@ -267,6 +273,9 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Hardening => "every program a release ships read from the target directory, \
+                                held to its protections and its size budget"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -414,6 +423,17 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     }
 }
 
+/// What the job of the programs' hardening needs: a core, and the largest
+/// program read whole at a time -- `atomos`, 21 MB (2026-12-26) -- in the
+/// target directory the effect stage builds into, which it holds while it
+/// reads.
+pub const HARDENING: Need = Need {
+    cores: 1,
+    memory: GIB / 2,
+    tests: false,
+    build: Some(TARGET),
+};
+
 /// What a job of the driver's own needs: one core, and half a gibibyte --
 /// the index read whole and a file's syntax tree at a time; rustfmt and
 /// Vale, which read the sources a file at a time.
@@ -451,6 +471,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        after: &[],
     };
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
@@ -531,12 +552,44 @@ fn jobs_of(
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
         ],
+        // The package is made of the programs the effect stage built
+        // (ci/release-package.sh), and beside it every program a release
+        // ships is read as the effect stage built it: how it was linked and
+        // how large it is (roadmap M0.298). Both read the target directory
+        // the effect stage builds into, so both start after the effect
+        // stage's jobs in the run have ended -- and neither where one of
+        // them failed -- and hold that directory while they read, so that
+        // nothing builds there meanwhile.
+        Stage::Package => vec![
+            Job {
+                after: &[Stage::Effect],
+                ..job(
+                    "legacy",
+                    Work::Legacy { arguments },
+                    need_of(stage, tier, machine),
+                )
+            },
+            Job {
+                after: &[Stage::Effect],
+                ..job("hardening", Work::Hardening, HARDENING)
+            },
+        ],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
             need_of(stage, tier, machine),
         )],
     }
+}
+
+/// The stages a job starts after, as its line in the plan says them: none,
+/// or ", after effect".
+fn after(stages: &[Stage]) -> String {
+    if stages.is_empty() {
+        return String::new();
+    }
+    let named: Vec<String> = stages.iter().map(ToString::to_string).collect();
+    format!(", after {}", named.join(" and "))
 }
 
 /// The plan of what was `asked`, on `machine`, its jobs handed `inputs`.
@@ -644,7 +697,7 @@ impl Plan {
         for (index, job) in self.jobs.iter().enumerate() {
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {} core{}, {}{}{}; {}",
+                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}; {}",
                 index + 1,
                 job.id(),
                 job.need.cores,
@@ -658,6 +711,7 @@ impl Plan {
                 job.need
                     .build
                     .map_or_else(String::new, |build| format!(", builds in {build}")),
+                after(job.after),
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
@@ -969,6 +1023,7 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            after: &[],
         };
         let said = [
             job(
@@ -1193,6 +1248,45 @@ mod tests {
         assert!(
             planned.contains("8 GiB, builds in target; the feature tier runs it"),
             "{planned}"
+        );
+    }
+
+    /// Verifies: REQ-CI-6094. Technique: equivalence partitioning (every
+    /// job of the release tier's plan). Oracle: specification -- the
+    /// package stage's jobs, which read the programs the effect stage
+    /// builds, start after it, which the plan says, and no other job waits
+    /// for a stage.
+    #[test]
+    fn the_package_stage_starts_after_the_effect_stage_alone() {
+        let planned = plan(
+            &Asked {
+                tier: Some(Tier::Release),
+                ..Asked::default()
+            },
+            &machine(64, 128),
+            Inputs::default(),
+        );
+        for job in &planned.jobs {
+            let expected: &[Stage] = if job.stage == Stage::Package {
+                &[Stage::Effect]
+            } else {
+                &[]
+            };
+            assert_eq!(job.after, expected, "{}", job.id());
+        }
+        let effect = planned
+            .jobs
+            .iter()
+            .position(|job| job.stage == Stage::Effect);
+        let hardening = planned
+            .jobs
+            .iter()
+            .position(|job| job.id() == "package/hardening");
+        assert!(effect.is_some() && hardening > effect, "{}", planned.said());
+        assert!(
+            planned.said().contains("builds in target, after effect; "),
+            "{}",
+            planned.said()
         );
     }
 

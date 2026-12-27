@@ -15,6 +15,7 @@ description = "The Settings of the atomos Desktop: GNOME Settings ported to Rust
 data = ["entry", "icons", "schema", "catalogue"]
 identifier = "de.ts13.atomos.SystemSettings"
 role = "app"
+size_budget = "1792 KiB"
 
 # The window, its sidebar, search and pages on a headless display, each
 # page's service played in the tests' process: GTK on one thread, the

@@ -2103,3 +2103,15 @@ path = "targets/read_oscal_catalogue.rs"
 [[bin]]
 name = "pin_grundschutz_catalogue"
 path = "targets/pin_grundschutz_catalogue.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
+
+[[bin]]
+name = "read_size_record"
+path = "targets/read_size_record.rs"

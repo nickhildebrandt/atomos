@@ -13,6 +13,7 @@ description = "Command line that builds bootable Debian system images from one Y
 # (crates/atomos-programs): a program of the build host, in no image.
 [package.metadata.atomos]
 host = "command-line"
+size_budget = "22912 KiB"
 
 # The Debian package a release is (decision 0069), made by cargo-deb through
 # ci/release-package.sh, which writes what is generated -- the copyright file

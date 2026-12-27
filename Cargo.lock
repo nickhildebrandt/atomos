@@ -420,6 +420,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-programs",
  "atomos-secret-patterns",
  "atomos-syscall-process",
  "atomos-testkit",

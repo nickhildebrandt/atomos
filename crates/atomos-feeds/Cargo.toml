@@ -13,6 +13,7 @@ description = "The lists a machine that serves or forwards for a network fetches
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1664 KiB"
 
 [dependencies]
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,

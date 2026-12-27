@@ -1700,6 +1700,9 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // Every program a release ships, from the target directory the
+        // effect stage built them into.
+        Work::Hardening => crate::hardening::job(root, log),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -1750,10 +1753,7 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 ///
 /// [`Error::Unpruned`]: a run before could not be removed.
 fn run_directory(root: &Path) -> Result<PathBuf, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = target.join("ci");
+    let runs = crate::repository::target(root).join("ci");
     let records_before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

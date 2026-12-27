@@ -18,6 +18,7 @@ identifier = "de.ts13.atomos.Console"
 # carried until roadmap M22.24 lays it with its unit, which declares the
 # need with it.
 role = "app"
+size_budget = "1024 KiB"
 
 # The window, its tabs and dialogs on a headless display: GTK on one
 # thread, the harness's (decision 0104).

@@ -252,6 +252,19 @@ pub fn made(directory: &Path) -> Result<(), Error> {
 ///
 /// A directory or file that cannot be made or written.
 pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
+    appended(path, &row.line())
+}
+
+/// `lines`, whole lines, appended to the file of the machine's history at
+/// `path` in one write -- as `O_APPEND` keeps it whole beside another
+/// run's -- its directory [`made`] where it is not yet: the times, and the
+/// sizes a release's programs had (`atomos_ci::hardening::sizes`).
+///
+/// # Errors
+///
+/// [`Error::Write`]: the directory could not be made, or the file opened or
+/// written.
+pub fn appended(path: &Path, lines: &str) -> Result<(), Error> {
     if let Some(directory) = path.parent() {
         made(directory)?;
     }
@@ -259,7 +272,7 @@ pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
         .create(true)
         .append(true)
         .open(path)
-        .and_then(|mut file| file.write_all(row.line().as_bytes()))
+        .and_then(|mut file| file.write_all(lines.as_bytes()))
         .map_err(|source| Error::Write {
             path: path.to_owned(),
             source,

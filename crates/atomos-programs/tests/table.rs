@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
-use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, program};
+use atomos_programs::{COMMAND_LINES, Datum, PROGRAMS, Role, beside, closure, desktop, program};
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -62,10 +62,33 @@ struct Declared {
     carried: bool,
     tested_on_machines: bool,
     profile: String,
+    size_budget: Option<u64>,
+}
+
+/// What a package declares of its one binary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Declaration {
+    /// A program of atomos's an image may carry.
+    Program(Declared),
+    /// The command line a release installs, `host = "command-line"`, with
+    /// its size budget in bytes.
+    CommandLine(u64),
+    /// A tool of the build host's, `host = "tool"`, never installed.
+    Tool,
+}
+
+/// Every program the workspace builds that a release may ship.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Derived {
+    /// The programs an image may carry, by name.
+    programs: BTreeMap<String, Declared>,
+    /// The command lines a release installs, by name: each its package and
+    /// its size budget in bytes.
+    command_lines: BTreeMap<String, (String, u64)>,
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 9] = [
+const FACTS: [&str; 10] = [
     "role",
     "host",
     "identifier",
@@ -75,7 +98,35 @@ const FACTS: [&str; 9] = [
     "carried",
     "tested_on_machines",
     "profile",
+    "size_budget",
 ];
+
+/// A size budget as a manifest writes it, in bytes: a whole number of
+/// kibibytes or mebibytes, more than none -- `704 KiB`, `22 MiB` (the
+/// binary prefixes of IEC 80000-13); or why `text` is none.
+fn budget(package: &str, text: &str) -> Result<u64, String> {
+    let refused = || {
+        format!(
+            "{package} declares the size budget `{text}`, which is no whole number of KiB or \
+             MiB above none"
+        )
+    };
+    let (number, unit) = text.split_once(' ').ok_or_else(refused)?;
+    let unit: u64 = match unit {
+        "KiB" => 1 << 10,
+        "MiB" => 1 << 20,
+        _ => return Err(refused()),
+    };
+    if !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(refused());
+    }
+    number
+        .parse::<u64>()
+        .ok()
+        .filter(|count| *count > 0)
+        .and_then(|count| count.checked_mul(unit))
+        .ok_or_else(refused)
+}
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
 /// namespace, which the table builds it from (decision 0319); if not, why.
@@ -89,9 +140,9 @@ fn within_the_namespace(package: &str, identifier: &str) -> Result<(), String> {
     ))
 }
 
-/// The program `package` declares, of its one binary `name`, or none for a
-/// program of the build host; or why its declaration is refused.
-fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Declared>, String> {
+/// What `package` declares of its one binary `name`; or why its
+/// declaration is refused.
+fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Declaration, String> {
     let facts = &manifest.program;
     if let Some(key) = facts.keys().find(|key| !FACTS.contains(&key.as_str())) {
         return Err(format!("{package} declares `{key}`, no fact of a program"));
@@ -112,10 +163,23 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         .linked
         .iter()
         .any(|linked| linked == "atomos-version");
+    let size_budget = text("size_budget")?
+        .map(|text| budget(package, &text))
+        .transpose()?;
+    // A host's program declares `host` alone, and the command line a
+    // release installs its size budget beside it.
+    let alone = facts.len() - usize::from(size_budget.is_some()) == 1;
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 => {
+        (Some("tool"), None) if facts.len() == 1 => return Ok(Declaration::Tool),
+        (Some("command-line"), None) if alone && linked => {
+            return size_budget.map(Declaration::CommandLine).ok_or_else(|| {
+                format!(
+                    "{package} builds {name}, which a release installs, and declares no \
+                     `size_budget` (roadmap M0.298)"
+                )
+            });
+        }
+        (Some("command-line"), None) if alone => {
             return Err(format!(
                 "{package} builds {name}, installed, which does not link atomos-version \
                  (decision 0068)"
@@ -151,7 +215,31 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         Some(_) => Err(format!("{package} declares `{key}`, which is strings")),
     };
     let needs = texts("needs")?;
-    let named = texts("data")?;
+    let data = kinds(package, &texts("data")?)?;
+    let identifier = text("identifier")?;
+    if let Some(identifier) = &identifier {
+        within_the_namespace(package, identifier)?;
+    }
+    held_together(Declared {
+        name: name.to_owned(),
+        package: package.to_owned(),
+        role,
+        identifier,
+        data,
+        desktop: truth("desktop", false)?,
+        needs,
+        carried: truth("carried", true)?,
+        tested_on_machines: truth("tested_on_machines", false)?,
+        profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
+        size_budget,
+    })
+    .map(Declaration::Program)
+}
+
+/// The kinds of data `named` names, as `package` declares them; or why
+/// they are none: a word of no kind, or the kinds out of [`Datum::ALL`]'s
+/// order or named twice.
+fn kinds(package: &str, named: &[String]) -> Result<Vec<Datum>, String> {
     if let Some(word) = named
         .iter()
         .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
@@ -174,28 +262,13 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
             Datum::ALL.map(Datum::word).join(", ")
         ));
     }
-    let identifier = text("identifier")?;
-    if let Some(identifier) = &identifier {
-        within_the_namespace(package, identifier)?;
-    }
-    held_together(Declared {
-        name: name.to_owned(),
-        package: package.to_owned(),
-        role,
-        identifier,
-        data,
-        desktop: truth("desktop", false)?,
-        needs,
-        carried: truth("carried", true)?,
-        tested_on_machines: truth("tested_on_machines", false)?,
-        profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
-    })
-    .map(Some)
+    Ok(data)
 }
 
 /// `declared`, where its facts hold together; or why they do not: a
 /// program an image carries is built for every machine's test already, so
-/// declaring it tested on machines is refused.
+/// declaring it tested on machines is refused; and a program an image
+/// carries has a size budget, one no release ships none (roadmap M0.298).
 fn held_together(declared: Declared) -> Result<Declared, String> {
     if declared.carried && declared.tested_on_machines {
         return Err(format!(
@@ -204,14 +277,27 @@ fn held_together(declared: Declared) -> Result<Declared, String> {
             declared.package
         ));
     }
-    Ok(declared)
+    match (declared.carried, declared.size_budget) {
+        (true, None) => Err(format!(
+            "{} builds {}, which an image carries, and declares no `size_budget` (roadmap \
+             M0.298)",
+            declared.package, declared.name
+        )),
+        (false, Some(_)) => Err(format!(
+            "{} declares `size_budget` and no image carries {}: only what a release ships has \
+             a budget",
+            declared.package, declared.name
+        )),
+        _ => Ok(declared),
+    }
 }
 
-/// Every program the workspace at `root` builds, by name, or the first
-/// refusal.
-fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
+/// Every program the workspace at `root` builds that a release may ship,
+/// by name, or the first refusal.
+fn derived(root: &Path) -> Result<Derived, String> {
     let workspace = read(&root.join("Cargo.toml"));
     let mut programs = BTreeMap::new();
+    let mut command_lines = BTreeMap::new();
     for member in &workspace.members {
         let directory = root.join(member);
         let manifest = read(&directory.join("Cargo.toml"));
@@ -231,11 +317,15 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
         match binaries.as_slice() {
             [] if manifest.program.is_empty() => {}
             [] => return Err(format!("{package} declares a program and builds none")),
-            [name] => {
-                if let Some(declared) = declared(&package, name, &manifest)? {
+            [name] => match declared(&package, name, &manifest)? {
+                Declaration::Program(declared) => {
                     programs.insert(name.clone(), declared);
                 }
-            }
+                Declaration::CommandLine(size_budget) => {
+                    command_lines.insert(name.clone(), (package.clone(), size_budget));
+                }
+                Declaration::Tool => {}
+            },
             _ => return Err(format!("{package} builds more programs than one")),
         }
     }
@@ -248,7 +338,10 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
             ));
         }
     }
-    Ok(programs)
+    Ok(Derived {
+        programs,
+        command_lines,
+    })
 }
 
 /// The name of a program's constant: its name without `atomos-`, in
@@ -261,13 +354,14 @@ fn constant(name: &str) -> String {
 }
 
 /// The table's text, of `programs`.
-fn written(programs: &BTreeMap<String, Declared>) -> String {
+fn written(derived: &Derived) -> String {
+    let programs = &derived.programs;
     let mut text = String::from(
         "// SPDX-License-Identifier: Apache-2.0\n\n\
          //! The table, derived from every workspace member's\n\
          //! `[package.metadata.atomos]` and @generated by `tests/table.rs`,\n\
          //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n\
-         use crate::{Datum, Program, Role};\n",
+         use crate::{CommandLine, Datum, Program, Role};\n",
     );
     for declared in programs.values() {
         let role = match declared.role {
@@ -306,7 +400,8 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
              desktop: {desktop},\n    needs: &[{needs}],\n    carried: {carried},\n    \
-             tested_on_machines: {tested_on_machines},\n    profile: {profile:?},\n}};\n",
+             tested_on_machines: {tested_on_machines},\n    profile: {profile:?},\n    \
+             size_budget: {size_budget},\n}};\n",
             name = declared.name,
             package = declared.package,
             constant = constant(&declared.name),
@@ -317,6 +412,10 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             carried = declared.carried,
             tested_on_machines = declared.tested_on_machines,
             profile = declared.profile,
+            size_budget = declared.size_budget.map_or_else(
+                || "None".to_owned(),
+                |bytes| format!("Some({} * 1024)", bytes >> 10)
+            ),
         );
     }
     text.push_str(
@@ -325,6 +424,18 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
     );
     for declared in programs.values() {
         let _ = writeln!(text, "    {},", constant(&declared.name));
+    }
+    text.push_str(
+        "];\n\n/// Every command line a release installs, by name.\n\
+         pub const COMMAND_LINES: &[CommandLine] = &[\n",
+    );
+    for (name, (package, size_budget)) in &derived.command_lines {
+        let _ = writeln!(
+            text,
+            "    CommandLine {{\n        name: {name:?},\n        package: {package:?},\n        \
+             size_budget: {} * 1024,\n    }},",
+            size_budget >> 10
+        );
     }
     text.push_str("];\n");
     text
@@ -397,9 +508,9 @@ fn lines(programs: &BTreeMap<String, Declared>) -> String {
 #[test]
 fn the_table_is_what_the_workspace_s_manifests_declare() {
     let root = root();
-    let programs = derived(&root).unwrap_or_else(|why| panic!("{why}"));
-    atomos_testkit::golden::held(root.join(TABLE), written(&programs));
-    atomos_testkit::golden::held(root.join(LINES), lines(&programs));
+    let derived = derived(&root).unwrap_or_else(|why| panic!("{why}"));
+    atomos_testkit::golden::held(root.join(TABLE), written(&derived));
+    atomos_testkit::golden::held(root.join(LINES), lines(&derived.programs));
 }
 
 /// Requirement: the release's shell steps read the same sets the programs
@@ -409,7 +520,9 @@ fn the_table_is_what_the_workspace_s_manifests_declare() {
 /// against this file's own closure.
 #[test]
 fn the_sets_the_shell_reads_are_the_library_s() {
-    let programs = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let programs = derived(&root())
+        .unwrap_or_else(|why| panic!("{why}"))
+        .programs;
     let sets = sets(&programs);
     let named = |set: &str| -> Vec<&str> {
         sets.iter()
@@ -439,7 +552,8 @@ fn the_sets_the_shell_reads_are_the_library_s() {
 /// by fact. Oracle: the manifests.
 #[test]
 fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
-    let programs = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let derived = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let programs = &derived.programs;
     let named: Vec<&str> = PROGRAMS.iter().map(|program| program.name).collect();
     assert_eq!(
         named,
@@ -463,7 +577,18 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
                 .collect::<Vec<_>>(),
             declared.needs
         );
+        assert_eq!(program.size_budget, declared.size_budget);
     }
+    let command_lines: Vec<(&str, &str, u64)> = COMMAND_LINES
+        .iter()
+        .map(|command| (command.name, command.package, command.size_budget))
+        .collect();
+    let declared: Vec<(&str, &str, u64)> = derived
+        .command_lines
+        .iter()
+        .map(|(name, (package, size_budget))| (name.as_str(), package.as_str(), *size_budget))
+        .collect();
+    assert_eq!(command_lines, declared);
 }
 
 /// Requirement: a program lives where its role puts it (the coordinator's
@@ -552,7 +677,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "`needs`, which is strings",
         ),
         (
-            "role = \"app\"\nneeds = [\"atomos-b\"]\n",
+            "role = \"app\"\nneeds = [\"atomos-b\"]\nsize_budget = \"1 MiB\"\n",
             true,
             "needs atomos-b, no program",
         ),
@@ -620,7 +745,97 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         "{why}"
     );
     let tool = tempfile_workspace("host = \"tool\"\n", "", true);
-    assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+    assert_eq!(derived(tool.path()), Ok(Derived::default()));
+}
+
+/// Verifies: REQ-CI-6095. Technique: decision table over what a binary is
+/// -- carried, not carried, the command line a release installs, a tool --
+/// and whether it declares a budget. Oracle: the derivation's contract, as
+/// this file's documentation states it: what a release ships declares its
+/// size budget, and nothing else does (roadmap M0.298).
+#[test]
+fn a_size_budget_is_declared_by_what_a_release_ships_and_only_by_it() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    for (declared, refused) in [
+        (
+            "role = \"app\"\n",
+            "builds atomos-a, which an image carries, and declares no `size_budget`",
+        ),
+        (
+            "role = \"app\"\ncarried = false\nsize_budget = \"1 MiB\"\n",
+            "declares `size_budget` and no image carries atomos-a",
+        ),
+        (
+            "host = \"command-line\"\n",
+            "builds atomos-a, which a release installs, and declares no `size_budget`",
+        ),
+        (
+            "host = \"tool\"\nsize_budget = \"1 MiB\"\n",
+            "`host`, which is `command-line` or `tool`",
+        ),
+        (
+            "role = \"app\"\nsize_budget = \"1 MB\"\n",
+            "declares the size budget `1 MB`, which is no whole number of KiB or MiB above none",
+        ),
+    ] {
+        let workspace = tempfile_workspace(declared, version, true);
+        let why = derived(workspace.path()).expect_err(declared);
+        assert!(why.contains(refused), "{why}");
+    }
+    let carried = tempfile_workspace("role = \"app\"\nsize_budget = \"704 KiB\"\n", version, true);
+    assert_eq!(
+        derived(carried.path()).map(|derived| derived.programs["atomos-a"].size_budget),
+        Ok(Some(704 << 10))
+    );
+    let installed = tempfile_workspace(
+        "host = \"command-line\"\nsize_budget = \"3 MiB\"\n",
+        version,
+        true,
+    );
+    assert_eq!(
+        derived(installed.path()).map(|derived| derived.command_lines),
+        Ok(BTreeMap::from([(
+            "atomos-a".to_owned(),
+            ("atomos-a".to_owned(), 3 << 20)
+        )]))
+    );
+}
+
+/// Verifies: REQ-CI-6095. Technique: equivalence partitioning and boundary
+/// values -- each unit, none, the largest a byte count holds and one past
+/// it, a unit unknown, a number not whole. Oracle: IEC 80000-13's binary
+/// prefixes: a size budget is a whole number of kibibytes or mebibytes,
+/// more than none (roadmap M0.298).
+#[test]
+fn a_size_budget_is_a_whole_number_of_kibibytes_or_mebibytes() {
+    assert_eq!(budget("atomos-a", "704 KiB"), Ok(704 << 10));
+    assert_eq!(budget("atomos-a", "22 MiB"), Ok(22 << 20));
+    assert_eq!(budget("atomos-a", "1 KiB"), Ok(1024));
+    let largest = u64::MAX >> 20;
+    assert_eq!(
+        budget("atomos-a", &format!("{largest} MiB")),
+        Ok(largest << 20)
+    );
+    for refused in [
+        "0 KiB",
+        "704",
+        "704 kB",
+        "704 KB",
+        "704  KiB",
+        "-1 KiB",
+        "+1 KiB",
+        "1.5 MiB",
+        " KiB",
+        &format!("{} MiB", largest + 1),
+        "99999999999999999999 KiB",
+    ] {
+        let why = budget("atomos-a", refused).expect_err(refused);
+        assert!(
+            why.contains("declares the size budget")
+                && why.contains("which is no whole number of KiB or MiB above none"),
+            "{why}"
+        );
+    }
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

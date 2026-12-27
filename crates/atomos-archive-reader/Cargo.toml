@@ -13,6 +13,7 @@ description = "The helper that reads an archive for the Archive Manager: its for
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "helper"
+size_budget = "704 KiB"
 
 # The trace, the breakers and their controls, on the test binary as the
 # probe it starts: its `main` lays the reader's layers before anything else

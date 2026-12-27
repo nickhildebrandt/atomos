@@ -388,6 +388,49 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     );
 }
 
+/// Verifies: REQ-CI-6094. Technique: equivalence partitioning (the job of
+/// the programs' hardening, in a repository that is no workspace of
+/// cargo's). Oracle: specification -- the driver's own job
+/// `package/hardening` judges the repository it runs in, and one whose
+/// resolution cargo cannot say is refused, saying why in its log.
+#[test]
+fn the_hardening_job_judges_the_repository_it_runs_in() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().join("repository");
+    std::fs::create_dir_all(&root).expect("made");
+    let said = atomos_testkit::run::Run::new("git")
+        .args(["init", "-q"])
+        .current_dir(&root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("asked");
+    assert!(said.status.success());
+    let within = super::Within {
+        tier: Tier::Release,
+        strict: true,
+        run: directory.path().join("run"),
+        base: None,
+    };
+    let log = directory.path().join("log");
+    let outcome = super::ran(
+        &plan::Work::Hardening,
+        &root,
+        std::fs::File::create(&log).expect("made"),
+        &within,
+    );
+    let why = outcome.failure().expect("refused");
+    assert!(
+        why.starts_with(
+            "program hardening: cargo metadata could not say what the workspace resolves"
+        ),
+        "{why}"
+    );
+    let said = std::fs::read_to_string(&log).expect("its log");
+    assert!(said.contains("  FAIL  program hardening: "), "{said}");
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words

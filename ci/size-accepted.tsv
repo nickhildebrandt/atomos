@@ -1,0 +1,16 @@
+# The growths of a program's size the package stage accepts (roadmap
+# M0.298, the coordinator's ruling of 2026-12-27): a program a release ships
+# that is to grow on purpose -- a feature it gains, a library it links --
+# accepted up to a factor of its size in the last release, for that
+# release only. The job package/hardening (atomos_ci::hardening::sizes)
+# compares each program with the last release recorded on its machine, and
+# refuses any growth no line here admits; the program's size_budget stays
+# its ceiling. Each line: <program> (a name of the one table of programs),
+# <factor> (above 1, as 1.05), <base> (the tree of the last release, in
+# full, as the job's refusal names it), <why>, and <row> (the roadmap row
+# that makes it grow), a tab apart: the bench's form
+# (atomos_conformance::accepted). A line is spent once another release is
+# recorded: the job fails until it is taken out -- nothing is accepted for
+# good.
+# kind: data
+# columns:	program	factor	base	why	row

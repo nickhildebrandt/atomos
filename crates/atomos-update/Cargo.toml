@@ -13,6 +13,7 @@ description = "A newer version of the machine written into its free slot (decisi
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "1600 KiB"
 
 [dependencies]
 # The velocity brake (decision 0097): a publish's acts counted from the

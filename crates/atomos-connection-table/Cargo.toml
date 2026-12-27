@@ -13,6 +13,7 @@ description = "The connection table of a machine that carries other machines' co
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+size_budget = "384 KiB"
 
 [dependencies]
 atomos-error = { workspace = true }
