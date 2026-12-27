@@ -16,6 +16,27 @@
 //! A line that is none of these is a program's own output and is passed
 //! over: whatever the log holds, it is read, and nothing it says stops the
 //! reading.
+//!
+//! A test's own children say their tests into the same log, and the frames
+//! libtest writes tell them apart from the program's own: a program's run
+//! opens with `running <n> test(s)` and closes with its `test result:
+//! ...`; a run that opens inside it is a child's, a test's
+//! program started by one of its tests, and so is all it says until its own
+//! `test result:`; and the lines after a failed test's heading in the
+//! run's failures (`---- <name> stdout ----`, libtest-mimic's `---- <name>
+//! ----`) until the next heading, `failures:` or `test result:` are what
+//! that test printed. Of a child's run and a test's printed output nothing
+//! is read as a test of the program; everything else the program says of
+//! its tests is, so that a failure stands in the verdict whatever its
+//! program lists. The runner's own lines -- a program's heading and its
+//! failure's line -- are the runner's wherever they stand and close every
+//! frame, so that a frame a crashed child left open hides no program after
+//! it. What such a frame hid of the program's own word is named by the
+//! failures its run listed last, `failures:` and the names under it before
+//! its `test result:`, as libtest and libtest-mimic end a run -- every
+//! run's end after the last test said, as any of them could be the
+//! program's, never one chosen -- and the program's failure stands unnamed
+//! beside them, as the names may not be all, nor all its own.
 
 use std::collections::BTreeMap;
 
@@ -63,6 +84,9 @@ pub struct Ran {
     /// Whether libtest named it, so that it can be run alone by its name:
     /// a `harness = false` target's check cannot.
     pub libtest: bool,
+    /// Whether its failure is a property's, whose input a run by its name
+    /// draws anew: it is not run again.
+    pub property: bool,
 }
 
 /// What a test job's log says of its tests.
@@ -85,19 +109,28 @@ pub struct Read {
     /// Whether a program ran past its deadline or was not started: no test
     /// of it is named, and its finding is no test's.
     pub cut_short: bool,
+    /// The programs whose run was still open at their failure's line: the
+    /// program's own cut short, or a test's child's that never said its
+    /// `test result:`, which kept what the program said after it from
+    /// being read as its own, but for the failures its own run listed
+    /// last. An index into [`Read::programs`].
+    pub unfinished: Vec<usize>,
 }
 
 impl Read {
-    /// The programs that failed and named no test that failed in them: an
-    /// abort, a signal, a test harness that ended before its verdict.
+    /// The programs that failed and named no test that failed in them --
+    /// an abort, a signal, a test harness that ended before its verdict --
+    /// and those that failed with their run unfinished
+    /// ([`Read::unfinished`]), whose failures named may not be all.
     #[must_use]
     pub fn unnamed(&self) -> Vec<(usize, &str)> {
         self.failed
             .iter()
             .filter(|(program, _)| {
-                !self.tests.iter().any(|test| {
-                    test.program == *program && matches!(test.came, Came::Failed { .. })
-                })
+                self.unfinished.contains(program)
+                    || !self.tests.iter().any(|test| {
+                        test.program == *program && matches!(test.came, Came::Failed { .. })
+                    })
             })
             .map(|(program, how)| (*program, how.as_str()))
             .collect()
@@ -118,11 +151,123 @@ fn failure_line(line: &str) -> Option<(&str, &str)> {
 fn result_line(line: &str) -> Option<(&str, Came)> {
     let rest = line.strip_prefix("test ")?;
     let (name, result) = rest.rsplit_once(" ... ")?;
-    // libtest pads a name to the longest of its program's where it runs
-    // its tests on one thread: the padding is no part of it.
-    let name = name.trim_end();
+    let name = bare(name);
     let came = result_said(result)?;
     (!name.is_empty()).then_some((name, came))
+}
+
+/// The modes libtest writes after a test's name on its result line, ` -
+/// <mode>`: a `should_panic` test's, a doc test's that must not compile,
+/// and one only compiled (`no_run`). Its heading and its program's listing
+/// name it without.
+const MODES: &[&str] = &[" - should panic", " - compile fail", " - compile"];
+
+/// A test's name as its result line writes it, `name`, made the name its
+/// heading and its program's listing say: the padding libtest gives a name
+/// to the longest of its program's where it runs on one thread, and the
+/// mode it writes after it ([`MODES`]), are no part of it.
+fn bare(name: &str) -> &str {
+    let name = name.trim();
+    MODES
+        .iter()
+        .find_map(|mode| name.strip_suffix(mode))
+        .unwrap_or(name)
+        .trim()
+}
+
+/// Whether `line` opens a libtest run, `running <n> test` or `running <n>
+/// tests`, as libtest and libtest-mimic write it.
+fn running_line(line: &str) -> bool {
+    line.strip_prefix("running ")
+        .and_then(|rest| rest.split_once(' '))
+        .is_some_and(|(count, noun)| {
+            !count.is_empty()
+                && count.bytes().all(|byte| byte.is_ascii_digit())
+                && (noun == "test" || noun == "tests")
+        })
+}
+
+/// The test a failure's heading in a run's failures names, and whether it
+/// is libtest's own form: libtest's `---- <name> stdout ----`, and, `mimic`
+/// -- after the run's `failures:`, where libtest-mimic writes its own and
+/// libtest has written none of its form -- `---- <name> ----`, a name
+/// without whitespace: the harnesses that write this form name a test by
+/// its function, and a line a test printed in this form with words in it
+/// is no heading.
+fn heading(line: &str, mimic: bool) -> Option<(&str, bool)> {
+    let rest = line.strip_prefix("---- ")?;
+    let (name, libtest) = match rest.strip_suffix(" stdout ----") {
+        Some(name) => (name, true),
+        None => (
+            rest.strip_suffix(" ----")
+                .filter(|name| mimic && !name.contains(char::is_whitespace))?,
+            false,
+        ),
+    };
+    (!name.is_empty()).then_some((name, libtest))
+}
+
+/// Where a line of a program's output stands in libtest's frames: in the
+/// program's own run, in a run of a test's child inside it, in what a
+/// failed test printed. The frames are libtest's grammar, the module's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Frames {
+    /// The libtest runs open: the program's own the first, each after it
+    /// a child's, opened inside it by one of its tests.
+    runs: usize,
+    /// Whether the line is in what a failed test printed: after its
+    /// heading in the program's own run, before the next heading, the run's
+    /// `failures:` or its `test result:`.
+    printed: bool,
+    /// Whether the program's own run has said `failures:`: the headings of
+    /// its failed tests follow it.
+    failures: bool,
+    /// Whether a heading of the program's own failures was libtest's own
+    /// form: its harness is libtest, and libtest-mimic's form is no heading.
+    libtest: bool,
+}
+
+impl Frames {
+    /// Whether a line here is the program's own word on its tests: in no
+    /// child's run and in no failed test's printed output.
+    fn own(self) -> bool {
+        self.runs <= 1 && !self.printed
+    }
+
+    /// Whether a failure's heading here is one of the program's own: in no
+    /// child's run.
+    fn heads(self) -> bool {
+        self.runs <= 1
+    }
+
+    /// The frames after `line`, a run's opening, its result, or its
+    /// `failures:`; none of these, the frames as they were.
+    fn after(self, line: &str) -> Self {
+        if running_line(line) {
+            Self {
+                runs: self.runs + 1,
+                ..self
+            }
+        } else if line.starts_with("test result: ") {
+            if self.runs >= 2 {
+                // A child's run ended: the program's own goes on.
+                Self {
+                    runs: self.runs - 1,
+                    ..self
+                }
+            } else {
+                Self::default()
+            }
+        } else if line == "failures:" && self.heads() {
+            Self {
+                printed: false,
+                failures: true,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
 }
 
 /// A panic's site in a line `thread '<name>' (<id>) panicked at
@@ -148,8 +293,7 @@ fn opened(line: &str) -> Option<&str> {
     if !printed.is_empty() && result_said(printed).is_some() {
         return None;
     }
-    let name = name.trim();
-    let name = name.strip_suffix(" - should panic").unwrap_or(name).trim();
+    let name = bare(name);
     (!name.is_empty() && !name.contains(' ')).then_some(name)
 }
 
@@ -198,7 +342,6 @@ pub fn cut_off(text: &str) -> Option<String> {
             results.entry(name.to_owned()).or_insert(false);
             open = Some(name.to_owned());
         } else if let Some((name, _)) = result_line(line) {
-            let name = name.strip_suffix(" - should panic").unwrap_or(name).trim();
             if !results.contains_key(name) {
                 order.push(name.to_owned());
             }
@@ -235,10 +378,62 @@ pub fn read(text: &str) -> Read {
     // printed, and the first panic it printed: its site and message.
     let mut open: Option<String> = None;
     let mut panicked: Option<(String, Option<String>)> = None;
+    // Where the line stands in libtest's frames of the program it is of,
+    // and the line its output starts at.
+    let mut frames = Frames::default();
+    let mut start = 0;
     while index < lines.len() {
         let line = lines[index];
         let shown = plain(line);
-        if let Some(name) = opened(line) {
+        let own = frames.own();
+        if shown.starts_with("  FAIL  ") {
+            reading.read.findings.push(failed_since);
+            failed_since = false;
+        } else if let Some(count) = counted_line(&shown) {
+            reading.read.counted = Some(count);
+        } else if line.starts_with("DEADLINE") || line.starts_with("(not started") {
+            reading.read.cut_short = true;
+        } else if let Some(program) = line.trim_start().strip_prefix("Running ") {
+            if line.starts_with(' ') {
+                // What the program before said of its tests is all it said.
+                reading.flush();
+                reading.current = Some(reading.program(program.trim()));
+                frames = Frames::default();
+                start = index + 1;
+            }
+        } else if let Some((program, how)) = failure_line(line) {
+            let at = reading.program(program);
+            if frames.runs > 0 {
+                // A run left open hid what the program said after it: its
+                // own run's last word, the failures it listed, names them.
+                for (name, came, property) in listed_last(&lines[start..index]) {
+                    reading.ran(name, came, true, property);
+                }
+                reading.read.unfinished.push(at);
+            }
+            // What failed since the program's heading was its.
+            reading.claim(at);
+            reading.read.failed.push((at, how.to_owned()));
+            start = index + 1;
+            reading.current = None;
+            failed_since = true;
+            frames = Frames::default();
+        } else if running_line(line) || line.starts_with("test result: ") || line == "failures:" {
+            frames = frames.after(line);
+        } else if frames.heads()
+            && let Some((name, libtest)) = heading(line, frames.failures && !frames.libtest)
+        {
+            frames.printed = true;
+            frames.libtest |= libtest;
+            let (site, message, property) =
+                panic_after(&lines[index + 1..], frames.failures && !frames.libtest);
+            // A property's failure is its input's, which a run by its name
+            // draws anew: it is not run again.
+            reading.ran(name, Came::Failed { site, message }, true, property);
+        } else if !own {
+            // A child's run, or what a failed test printed: no word of the
+            // program's own on its tests.
+        } else if let Some(name) = opened(line) {
             open = Some(name.to_owned());
             panicked = None;
         } else if let Some(came) = result_alone(line)
@@ -254,42 +449,14 @@ pub fn read(text: &str) -> Read {
                 },
                 (came, _) => came,
             };
-            reading.ran(&name, came, true);
+            reading.ran(&name, came, true, false);
         } else if open.is_some()
             && panicked.is_none()
             && let Some(site) = panic_site(line)
         {
             panicked = Some((site.to_owned(), message_after(&lines[index + 1..])));
-        } else if shown.starts_with("  FAIL  ") {
-            reading.read.findings.push(failed_since);
-            failed_since = false;
-        } else if let Some(count) = counted_line(&shown) {
-            reading.read.counted = Some(count);
-        } else if line.starts_with("DEADLINE") || line.starts_with("(not started") {
-            reading.read.cut_short = true;
-        } else if let Some(program) = line.trim_start().strip_prefix("Running ") {
-            if line.starts_with(' ') {
-                // What the program before said of its tests is all it said.
-                reading.flush();
-                reading.current = Some(reading.program(program.trim()));
-            }
-        } else if let Some((program, how)) = failure_line(line) {
-            let at = reading.program(program);
-            // What failed since the program's heading was its.
-            reading.claim(at);
-            reading.read.failed.push((at, how.to_owned()));
-            reading.current = None;
-            failed_since = true;
         } else if let Some((name, came)) = result_line(line) {
-            reading.ran(name, came, true);
-        } else if let Some(name) = line
-            .strip_prefix("---- ")
-            .and_then(|rest| rest.strip_suffix(" stdout ----"))
-        {
-            let (site, message, property) = panic_after(&lines[index + 1..]);
-            // A property's failure is its input's, which a run by its name
-            // draws anew: it is not run again.
-            reading.ran(name, Came::Failed { site, message }, !property);
+            reading.ran(name, came, true, false);
         } else if let Some(check) = line.strip_prefix("FAILED: ") {
             reading.ran(
                 check.trim(),
@@ -297,6 +464,7 @@ pub fn read(text: &str) -> Read {
                     site: None,
                     message: None,
                 },
+                false,
                 false,
             );
         }
@@ -332,28 +500,102 @@ fn counted_line(line: &str) -> Option<usize> {
 }
 
 /// The first panic in `after`, the lines after a failed test's heading,
-/// before the next heading: its site and its message's first line.
-fn panic_after(after: &[&str]) -> (Option<String>, Option<String>, bool) {
-    let section: Vec<&str> = after
-        .iter()
-        .take(PANIC_WITHIN)
-        .take_while(|line| !line.starts_with("---- ") && **line != "failures:")
-        .copied()
-        .collect();
+/// before the next heading -- of libtest-mimic's form too, `mimic` -- the
+/// run's `failures:` or its `test result:`: its site and its message's
+/// first line. A child's run the test printed ends nothing, and a panic in
+/// it is the child's.
+fn panic_after(after: &[&str], mimic: bool) -> (Option<String>, Option<String>, bool) {
+    let mut section: Vec<(&str, bool)> = Vec::new();
+    let mut children = Frames {
+        runs: 1,
+        ..Frames::default()
+    };
+    for line in after.iter().take(PANIC_WITHIN) {
+        let own = children.heads();
+        children = children.after(line);
+        let ended = heading(line, mimic).is_some()
+            || *line == "failures:"
+            || line.starts_with("test result: ");
+        // The runner's own lines end the program, wherever they stand.
+        let runner = failure_line(line).is_some()
+            || (line.starts_with(' ') && line.trim_start().starts_with("Running "));
+        if runner || (own && children.heads() && ended) {
+            break;
+        }
+        section.push((line, own && children.heads()));
+    }
     // proptest says the input it shrank a failure to.
     let property = section
         .iter()
-        .any(|line| line.contains("minimal failing input"));
-    for (offset, line) in section.iter().enumerate() {
-        if let Some(site) = panic_site(line) {
-            return (
-                Some(site.to_owned()),
-                message_after(&section[offset + 1..]),
-                property,
-            );
+        .any(|(line, _)| line.contains("minimal failing input"));
+    for (offset, (line, own)) in section.iter().enumerate() {
+        if *own && let Some(site) = panic_site(line) {
+            let rest: Vec<&str> = section[offset + 1..]
+                .iter()
+                .map(|(line, _)| *line)
+                .collect();
+            return (Some(site.to_owned()), message_after(&rest), property);
         }
     }
     (None, None, property)
+}
+
+/// The failures a program's own run listed last, read from `output`, what
+/// the program said before its failure's line, where a run left open hid
+/// its own word: libtest and libtest-mimic end their run with the list,
+/// `failures:` and a name a line, each indented four spaces, before its
+/// `test result:`. Which run's end is the program's own the frames left
+/// open cannot say, so every run's end that could be the last is read --
+/// each `test result:` after the last test the output said (`test <name>
+/// ...` or `running <n> tests`), as a word of a run still going is no
+/// run's end -- each name once, its cause its heading's before its list,
+/// where the output holds one. Each failure: its name, how it came out,
+/// and whether its failure is a property's.
+fn listed_last<'a>(output: &[&'a str]) -> Vec<(&'a str, Came, bool)> {
+    let said = output.iter().rposition(|line| {
+        running_line(line) || (line.starts_with("test ") && !line.starts_with("test result: "))
+    });
+    let after = said.map_or(0, |said| said + 1);
+    let mut failures: Vec<(&'a str, Came, bool)> = Vec::new();
+    for result in (after..output.len()).filter(|at| output[*at].starts_with("test result: ")) {
+        for name in listed_before(&output[..result]) {
+            if failures.iter().any(|(named, _, _)| *named == name) {
+                continue;
+            }
+            let headed = output[..result]
+                .iter()
+                .rposition(|line| heading(line, true).is_some_and(|(headed, _)| headed == name));
+            let (site, message, property) = headed.map_or((None, None, false), |at| {
+                let libtest = heading(output[at], true).is_some_and(|(_, libtest)| libtest);
+                panic_after(&output[at + 1..result], !libtest)
+            });
+            failures.push((name, Came::Failed { site, message }, property));
+        }
+    }
+    failures
+}
+
+/// The names a run's end lists directly at the end of `before`, the lines
+/// before its `test result:`: `failures:` and a name a line under it,
+/// indented four spaces, blank lines aside; none where the lines are not
+/// such a list.
+fn listed_before<'a>(before: &[&'a str]) -> Vec<&'a str> {
+    let mut names = Vec::new();
+    for line in before
+        .iter()
+        .rev()
+        .skip_while(|line| line.trim().is_empty())
+    {
+        if *line == "failures:" {
+            names.reverse();
+            return names;
+        }
+        match line.strip_prefix("    ").map(bare) {
+            Some(name) if !name.is_empty() => names.push(name),
+            _ => return Vec::new(),
+        }
+    }
+    Vec::new()
 }
 
 /// A panic's message, the first of the lines `after` its site's line:
@@ -372,9 +614,30 @@ struct Reading {
     read: Read,
     /// The program whose heading came last and that has not ended yet.
     current: Option<usize>,
-    /// The tests said since the last program ended, by name: each with
-    /// the program it ran in, where one was running.
-    pending: BTreeMap<String, (Option<usize>, Came, bool)>,
+    /// The tests said since the last program ended, by name.
+    pending: BTreeMap<String, Pending>,
+}
+
+/// A test said since the last program ended: the program it ran in, where
+/// one was running, and what was said of it ([`Ran`]).
+struct Pending {
+    program: Option<usize>,
+    came: Came,
+    libtest: bool,
+    property: bool,
+}
+
+impl Pending {
+    /// The test `name` as read, of `program`.
+    fn ran(self, program: usize, name: String) -> Ran {
+        Ran {
+            program,
+            name,
+            came: self.came,
+            libtest: self.libtest,
+            property: self.property,
+        }
+    }
 }
 
 impl Reading {
@@ -393,17 +656,24 @@ impl Reading {
         })
     }
 
-    /// The test `name` said to have come out so: a failure's heading and
-    /// its result line said of one test are one failure, its cause kept.
-    fn ran(&mut self, name: &str, came: Came, libtest: bool) {
+    /// The test `name` said to have come out so, `libtest` naming it and
+    /// a `property`'s or not: a failure's heading and its result line said
+    /// of one test are one failure, its cause kept.
+    fn ran(&mut self, name: &str, came: Came, libtest: bool, property: bool) {
         let current = self.current;
         let entry = self
             .pending
             .entry(name.to_owned())
-            .or_insert_with(|| (current, came.clone(), libtest));
-        entry.0 = entry.0.or(current);
-        entry.2 = entry.2 && libtest;
-        entry.1 = match (&entry.1, came) {
+            .or_insert_with(|| Pending {
+                program: current,
+                came: came.clone(),
+                libtest,
+                property,
+            });
+        entry.program = entry.program.or(current);
+        entry.libtest = entry.libtest && libtest;
+        entry.property = entry.property || property;
+        entry.came = match (&entry.came, came) {
             (
                 Came::Failed {
                     site: Some(site),
@@ -422,13 +692,9 @@ impl Reading {
     /// `at`, which ended now: the coverage stage's log keeps only the
     /// failures' headings, with no program's heading before them.
     fn claim(&mut self, at: usize) {
-        for (name, (program, came, libtest)) in std::mem::take(&mut self.pending) {
-            self.read.tests.push(Ran {
-                program: program.unwrap_or(at),
-                name,
-                came,
-                libtest,
-            });
+        for (name, pending) in std::mem::take(&mut self.pending) {
+            let program = pending.program.unwrap_or(at);
+            self.read.tests.push(pending.ran(program, name));
         }
     }
 
@@ -436,16 +702,11 @@ impl Reading {
     /// those said of none wait for a program's failure.
     fn flush(&mut self) {
         let mut waiting = BTreeMap::new();
-        for (name, (program, came, libtest)) in std::mem::take(&mut self.pending) {
-            match program {
-                Some(program) => self.read.tests.push(Ran {
-                    program,
-                    name,
-                    came,
-                    libtest,
-                }),
+        for (name, pending) in std::mem::take(&mut self.pending) {
+            match pending.program {
+                Some(program) => self.read.tests.push(pending.ran(program, name)),
                 None => {
-                    waiting.insert(name, (None, came, libtest));
+                    waiting.insert(name, pending);
                 }
             }
         }
@@ -464,7 +725,7 @@ impl Reading {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Came, Program, Ran, read};
+    use super::{Came, Program, Ran, listed_last, read};
 
     /// A step's log as the test programs' runner writes it: one program that
     /// passed, one whose test failed with its panic, one that ended by a
@@ -534,24 +795,28 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                         message: Some("assertion failed: 3 windows".to_owned()),
                     },
                     libtest: true,
+                    property: false,
                 },
                 Ran {
                     program: 0,
                     name: "one::ignored".to_owned(),
                     came: Came::Ignored,
                     libtest: true,
+                    property: false,
                 },
                 Ran {
                     program: 0,
                     name: "one::passes".to_owned(),
                     came: Came::Passed,
                     libtest: true,
+                    property: false,
                 },
                 Ran {
                     program: 1,
                     name: "opens".to_owned(),
                     came: Came::Passed,
                     libtest: true,
+                    property: false,
                 },
             ]
         );
@@ -588,6 +853,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                     message: None
                 },
                 libtest: true,
+                property: false,
             }]
         );
         assert_eq!(read.unnamed(), []);
@@ -618,6 +884,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                     message: Some("boom".to_owned())
                 },
                 libtest: true,
+                property: false,
             }]
         );
     }
@@ -700,7 +967,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         assert_eq!(read.findings, [true]);
         assert_eq!(read.counted, Some(2));
         assert!(read.cut_short);
-        assert!(!read.tests[0].libtest);
+        assert!(read.tests[0].property);
         let unstarted =
             super::read("(not started: the run was ended first)\n  x finding(s) in stage a\n");
         assert!(unstarted.cut_short);
@@ -864,6 +1131,406 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
         assert_eq!(super::cut_off("running 1 test\nok\n"), None);
         assert_eq!(super::cut_off("test a - should panic ... ok\n"), None);
         assert_eq!(super::cut_off(""), None);
+    }
+
+    /// The failed tests `read` names, each with how it came out, by name.
+    fn failures(read: &super::Read) -> Vec<(String, Came)> {
+        let mut failed: Vec<(String, Came)> = read
+            .tests
+            .iter()
+            .filter(|test| matches!(test.came, Came::Failed { .. }))
+            .map(|test| (test.name.clone(), test.came.clone()))
+            .collect();
+        failed.sort_by(|a, b| a.0.cmp(&b.0));
+        failed
+    }
+
+    /// Verifies: REQ-CI-606, REQ-CI-602. Technique: equivalence
+    /// partitioning of where a line stands in libtest's frames -- the
+    /// program's own run before, inside and after a child's run a test
+    /// started, two children's runs overlapping, a child's failures with
+    /// their headings, a failed test's printed output holding result
+    /// lines and a child's run, libtest-mimic's heading form before the
+    /// run's `failures:`. Oracle: libtest's frame grammar as the module
+    /// states it -- the program's own failures are read, its children's
+    /// and what a failed test printed are not.
+    #[test]
+    fn a_child_s_run_and_a_failed_test_s_printed_output_are_no_test_of_the_program() {
+        let read = read(
+            "     Running /w/deps/t-01\n\
+             \n\
+             running 4 tests\n\
+             test own_before ... FAILED\n\
+             running 2 tests\n\
+             test own_inside_a ... ok\n\
+             running 1 test\n\
+             test child_b ... FAILED\n\
+             test child_a ... FAILED\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- child_a stdout ----\n\
+             thread 'child_a' (5) panicked at src/child.rs:1:1:\n\
+             the child's\n\
+             FAILED: a check of the child's\n\
+             \n\
+             failures:\n\
+             \x20   child_a\n\
+             \n\
+             test result: FAILED. 0 passed; 1 failed\n\
+             test result: FAILED. 0 passed; 1 failed\n\
+             ---- no_heading_before_the_run_s_failures ----\n\
+             test own_passed ... ok\n\
+             test own_after ... ok\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- own_before stdout ----\n\
+             a line it printed\n\
+             test printed_by_it ... FAILED\n\
+             FAILED: printed by it too\n\
+             running 1 test\n\
+             failures:\n\
+             ---- in_its_child_s_failures stdout ----\n\
+             thread 'printed_by_it' (6) panicked at src/child.rs:2:2:\n\
+             test result: FAILED. 0 passed; 1 failed\n\
+             thread 'own_before' (7) panicked at src/own.rs:3:4:\n\
+             the program's own\n\
+             ---- own_second stdout ----\n\
+             what it printed\n\
+             \n\
+             failures:\n\
+             \x20   own_before\n\
+             \x20   own_second\n\
+             \n\
+             test result: FAILED. 2 passed; 2 failed\n\
+             error: test failed: /w/deps/t-01 of atomos-a ended with status 101\n",
+        );
+        assert_eq!(
+            failures(&read),
+            [
+                (
+                    "own_before".to_owned(),
+                    Came::Failed {
+                        site: Some("src/own.rs:3:4".to_owned()),
+                        message: Some("the program's own".to_owned()),
+                    }
+                ),
+                (
+                    "own_second".to_owned(),
+                    Came::Failed {
+                        site: None,
+                        message: None
+                    }
+                ),
+            ]
+        );
+        let mut passed: Vec<&str> = read
+            .tests
+            .iter()
+            .filter(|test| test.came == Came::Passed)
+            .map(|test| test.name.as_str())
+            .collect();
+        passed.sort_unstable();
+        // `own_inside_a` was said while a child's run was open: it is
+        // passed over with the child's word, the program's failures being
+        // read from their headings after every child ended.
+        assert_eq!(passed, ["own_after", "own_passed"]);
+        assert_eq!(read.unnamed(), []);
+    }
+
+    /// Verifies: REQ-CI-606. Technique: equivalence partitioning of a line
+    /// of libtest-mimic's heading form -- in a libtest run's printed
+    /// output, of a name of several words, in a libtest-mimic run, before
+    /// a libtest run's first heading. Oracle: each harness's failures as
+    /// it writes them -- libtest heads a failure `---- <name> stdout ----`
+    /// and libtest-mimic `---- <name> ----`, a test's name one word; a line
+    /// a test printed is no heading, and does not end its panic's search.
+    #[test]
+    fn libtest_mimic_s_heading_is_read_only_where_libtest_mimic_writes_it() {
+        let libtest = read(
+            "     Running /w/deps/t-01\n\
+             running 2 tests\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- a stdout ----\n\
+             ---- printed_by_a ----\n\
+             thread 'a' (1) panicked at src/a.rs:1:2:\n\
+             boom\n\
+             ---- b stdout ----\n\
+             \n\
+             failures:\n\
+             ---- after_the_list ----\n\
+             \n\
+             test result: FAILED. 0 passed; 2 failed\n",
+        );
+        assert_eq!(
+            failures(&libtest),
+            [
+                (
+                    "a".to_owned(),
+                    Came::Failed {
+                        site: Some("src/a.rs:1:2".to_owned()),
+                        message: Some("boom".to_owned()),
+                    }
+                ),
+                (
+                    "b".to_owned(),
+                    Came::Failed {
+                        site: None,
+                        message: None
+                    }
+                ),
+            ]
+        );
+        let mimic = read(
+            "     Running /w/deps/t-01\n\
+             running 2 tests\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- a summary of the run ----\n\
+             ---- c ----\n\
+             what libtest-mimic says of it\n\
+             ---- d ----\n\
+             \n\
+             test result: FAILED. 0 passed; 2 failed\n",
+        );
+        assert_eq!(
+            failures(&mimic)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect::<Vec<_>>(),
+            ["c", "d"]
+        );
+    }
+
+    /// Verifies: REQ-CI-606, REQ-CI-653. Technique: fault injection -- a
+    /// test's child that ends before its `test result:`, leaving its run
+    /// open, and the program aborted after it. Oracle: the runner's lines
+    /// are the runner's wherever they stand: the program's failure stands,
+    /// unnamed where no failure of its own was read, and the next program
+    /// is read whole.
+    #[test]
+    fn a_child_s_run_left_open_hides_no_failed_program_and_no_program_after_it() {
+        let read = read(
+            "     Running /w/deps/t-01\n\
+             running 2 tests\n\
+             running 3 tests\n\
+             test child ... ok\n\
+             test own ... FAILED\n\
+             error: test failed: /w/deps/t-01 of atomos-a ended with status 134\n\
+             \x20    Running /w/deps/u-02\n\
+             running 1 test\n\
+             test after ... FAILED\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- after stdout ----\n\
+             thread 'after' (8) panicked at src/after.rs:1:2:\n\
+             boom\n\
+             \n\
+             failures:\n\
+             \x20   after\n\
+             \n\
+             test result: FAILED. 0 passed; 1 failed\n\
+             error: test failed: /w/deps/u-02 of atomos-a ended with status 101\n",
+        );
+        assert_eq!(read.unnamed(), [(0, "ended with status 134")]);
+        assert_eq!(
+            failures(&read),
+            [(
+                "after".to_owned(),
+                Came::Failed {
+                    site: Some("src/after.rs:1:2".to_owned()),
+                    message: Some("boom".to_owned()),
+                }
+            )]
+        );
+        assert_eq!(read.tests[0].program, 1);
+    }
+
+    /// Verifies: REQ-CI-606, REQ-CI-653. Technique: fault injection -- a
+    /// test's child that leaves its run open, the program's own run going
+    /// on to its end; and a child's run that ended, the program said a test
+    /// after it and was aborted. Oracle: libtest's and libtest-mimic's run
+    /// ends with the failures it listed, `failures:` and a name a line
+    /// before its `test result:` -- the open run's program names its own
+    /// failures by that list, each with its heading's cause, and stands
+    /// unnamed beside them; a child's list followed by a test of the
+    /// program's is no end of the program's run, and names nothing.
+    #[test]
+    fn a_run_left_open_names_the_failures_the_program_s_run_listed_last() {
+        let read = read(
+            "     Running /w/deps/t-01\n\
+             running 3 tests\n\
+             test own_passed ... ok\n\
+             running 2 tests\n\
+             test child_a ... ok\n\
+             test own_failed ... FAILED\n\
+             test own_property ... FAILED\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- own_failed stdout ----\n\
+             thread 'own_failed' (3) panicked at src/own.rs:4:5:\n\
+             the program's own\n\
+             \n\
+             ---- own_property stdout ----\n\
+             thread 'own_property' (4) panicked at src/own.rs:9:1:\n\
+             Test failed: no; minimal failing input: x = 0\n\
+             \n\
+             failures:\n\
+             \x20   own_failed\n\
+             \x20   own_property\n\
+             \n\
+             test result: FAILED. 1 passed; 2 failed\n\
+             error: test failed: /w/deps/t-01 of atomos-a ended with status 101\n\
+             \x20    Running /w/deps/u-02\n\
+             running 2 tests\n\
+             running 1 test\n\
+             test child_b ... FAILED\n\
+             \n\
+             failures:\n\
+             \x20   child_b\n\
+             \n\
+             test result: FAILED. 0 passed; 1 failed\n\
+             test own_c ... ok\n\
+             error: test failed: /w/deps/u-02 of atomos-a ended with status 134\n",
+        );
+        assert_eq!(
+            failures(&read),
+            [
+                (
+                    "own_failed".to_owned(),
+                    Came::Failed {
+                        site: Some("src/own.rs:4:5".to_owned()),
+                        message: Some("the program's own".to_owned()),
+                    }
+                ),
+                (
+                    "own_property".to_owned(),
+                    Came::Failed {
+                        site: Some("src/own.rs:9:1".to_owned()),
+                        message: Some("Test failed: no; minimal failing input: x = 0".to_owned()),
+                    }
+                ),
+            ]
+        );
+        let of = |name: &str| {
+            read.tests
+                .iter()
+                .find(|test| test.name == name)
+                .map(|test| (test.program, test.libtest, test.property))
+        };
+        assert_eq!(of("own_failed"), Some((0, true, false)));
+        assert_eq!(of("own_property"), Some((0, true, true)));
+        assert_eq!(of("own_c").map(|(program, _, _)| program), Some(1));
+        assert_eq!(
+            read.unnamed(),
+            [(0, "ended with status 101"), (1, "ended with status 134")]
+        );
+    }
+
+    /// Verifies: REQ-CI-606. Technique: equivalence partitioning of what
+    /// stands before a program's failure's line -- a list under `failures:`
+    /// before the last `test result:`, the runner's words after it; names
+    /// under no `failures:`; a line of another kind between the list and
+    /// the result; a test said after the result; no result at all; two
+    /// runs' ends after the last test said; one before a test said and one
+    /// after. Oracle: libtest's end of a run -- only a list under
+    /// `failures:` directly before a run's result, no test said after it,
+    /// names failures, and of the ends that could be the program's every
+    /// one is read, none chosen (the coordinator's ruling on R76-7).
+    #[test]
+    fn only_the_list_a_run_ends_with_names_its_failures() {
+        let names = |text: &str| -> Vec<String> {
+            listed_last(&text.lines().collect::<Vec<_>>())
+                .into_iter()
+                .map(|(name, _, _)| name.to_owned())
+                .collect()
+        };
+        assert_eq!(
+            names(
+                "failures:\n    a\n    b\n\ntest result: FAILED. 0 passed; 2 failed\n\
+                 the program's last words\n"
+            ),
+            ["a", "b"]
+        );
+        let none: [String; 0] = [];
+        assert_eq!(
+            names("    a\n\ntest result: FAILED. 0 passed; 1 failed\n"),
+            none
+        );
+        assert_eq!(
+            names("failures:\n    a\nwhat a test printed\n\ntest result: FAILED.\n"),
+            none
+        );
+        assert_eq!(
+            names("failures:\n    a\n\ntest result: FAILED.\ntest c ... ok\n"),
+            none
+        );
+        assert_eq!(names("failures:\n    a\n"), none);
+        // Two runs' ends after the last test said: either could be the
+        // program's, so both are read, a name both list once.
+        assert_eq!(
+            names(
+                "test child ... FAILED\n\nfailures:\n    child\n    twice\n\ntest result: FAILED.\n\n\
+                 failures:\n    own\n    twice\n\ntest result: FAILED.\n"
+            ),
+            ["child", "twice", "own"]
+        );
+        // A run's end before a test said is no end of the program's run.
+        assert_eq!(
+            names(
+                "failures:\n    early\n\ntest result: FAILED.\ntest later ... ok\n\n\
+                 failures:\n    late\n\ntest result: FAILED.\n"
+            ),
+            ["late"]
+        );
+    }
+
+    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of the
+    /// names a result line writes -- padded on one thread, a `should_panic`
+    /// test's, a doc test's that must not compile, one only compiled.
+    /// Oracle: libtest's formatter, which writes ` - <mode>` after a name
+    /// its heading and its listing write bare: one failure is one test.
+    #[test]
+    fn a_name_is_read_bare_as_its_heading_and_its_listing_say_it() {
+        let read = read(
+            "     Running /w/deps/t-01\n\
+             running 4 tests\n\
+             test a::padded            ... FAILED\n\
+             test a::panics - should panic ... FAILED\n\
+             test src/lib.rs - Kind (line 5) - compile fail ... FAILED\n\
+             test src/lib.rs - Run (line 9) - compile ... ok\n\
+             \n\
+             failures:\n\
+             \n\
+             ---- a::padded stdout ----\n\
+             ---- a::panics stdout ----\n\
+             note: test did not panic as expected\n\
+             ---- src/lib.rs - Kind (line 5) stdout ----\n\
+             Test compiled successfully, but it's marked `compile_fail`.\n\
+             \n\
+             test result: FAILED. 1 passed; 3 failed\n",
+        );
+        let mut names: Vec<(&str, bool)> = read
+            .tests
+            .iter()
+            .map(|test| (test.name.as_str(), matches!(test.came, Came::Failed { .. })))
+            .collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                ("a::padded", true),
+                ("a::panics", true),
+                ("src/lib.rs - Kind (line 5)", true),
+                ("src/lib.rs - Run (line 9)", false),
+            ]
+        );
     }
 
     proptest! {
