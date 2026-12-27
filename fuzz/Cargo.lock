@@ -1263,6 +1263,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-installer",
  "atomos-instance-channel",
  "atomos-instance-listener",
@@ -1623,6 +1624,7 @@ dependencies = [
  "atomos-error",
  "atomos-fat",
  "atomos-image-names",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
@@ -1631,6 +1633,14 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-version",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-init-interface"
+version = "0.1.0"
+dependencies = [
  "hex",
  "thiserror",
 ]
@@ -1884,6 +1894,9 @@ dependencies = [
 [[package]]
 name = "atomos-layer-memory"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-ledger"
@@ -2170,7 +2183,6 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
- "atomos-init",
  "atomos-ip-address",
  "atomos-journal",
  "atomos-layer-memory",
@@ -3501,7 +3513,7 @@ dependencies = [
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-error",
- "atomos-init",
+ "atomos-init-interface",
  "atomos-json",
  "atomos-ledger",
  "atomos-monotonic",

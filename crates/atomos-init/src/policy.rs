@@ -25,18 +25,14 @@
 //! the image does not carry -- a boot entry's initrd, which systemd's stub
 //! takes from release 261 on (REQ-BOOT-255).
 //!
+//! Where the stub lays them and where systemd and the device signer read
+//! them are the interface's ([`atomos_init_interface::policy`]).
+//!
 //! [decision 0065]: ../../../docs/decisions/0065-the-signed-pcr-policy.md
 
 use std::path::{Path, PathBuf};
 
-/// Where systemd's stub lays them, in the initramfs.
-pub const FROM: &str = "/.extra";
-
-/// Where systemd looks for them once the system runs, under the new root.
-pub const TO: &str = "run/systemd";
-
-/// The two files, by the names systemd gives them in both places.
-pub const FILES: [&str; 2] = ["tpm2-pcr-signature.json", "tpm2-pcr-public-key.pem"];
+use atomos_init_interface::policy::{FILES, TO};
 
 /// What of the policy was handed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,7 +134,9 @@ pub fn hand(from: &Path, root: &Path, setup: bool) -> Result<Handed, Error> {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{Error, FILES, Handed, TO, hand};
+    use atomos_init_interface::policy::{FILES, TO};
+
+    use super::{Error, Handed, hand};
 
     fn directory() -> tempfile::TempDir {
         tempfile::Builder::new()

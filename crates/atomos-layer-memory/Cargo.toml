@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike"
+description = "The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike; what an image's slices beside the base and the workload keep of the memory, read from its drop-ins, and where the layers' memory is laid"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -14,13 +14,23 @@ domain = "foundation"
 [package.metadata.atomos.origin]
 kind = "own"
 
+[dependencies]
+# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
 [dev-dependencies]
+# An error said whole, as the console says it.
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Any machine's memory and any share its other slices keep, the rule's
 # invariants held over them (§7).
 proptest = { workspace = true }
+# A test's image root, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

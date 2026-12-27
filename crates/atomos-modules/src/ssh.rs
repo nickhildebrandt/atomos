@@ -976,9 +976,9 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 ///   [`SSH_HOST_KEY_HANDED`], never the ESP's file: the ESP is not signed,
 ///   `systemd-creds` opens a credential however the credential says it is
 ///   sealed, and PID 1 hands on only one sealed exactly as the other unit
-///   seals it (`atomos_init::sealed_key`) -- one it refused is never opened,
-///   and is kept, said on the console as a key that does not open. One that
-///   does not open -- another TPM, another Secure Boot state, a command
+///   seals it (`atomos_init_interface::sealed_key`) -- one it refused is never
+///   opened, and is kept, said on the console as a key that does not open.
+///   One that does not open -- another TPM, another Secure Boot state, a command
 ///   line from outside the image -- fails, said on the console: Debian's
 ///   unit makes no key where the ESP keeps one, so that start offers no SSH
 ///   rather than another identity, and the sealed key stays the machine's

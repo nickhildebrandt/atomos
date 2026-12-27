@@ -108,7 +108,9 @@
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
 //! And a network [`card`] of a test's own namespace, waited for until a
-//! frame sent out of it leaves it, and the cards a test makes there.
+//! frame sent out of it leaves it, and the cards a test makes there; and
+//! the kernel asked over [`netlink`] as a test asks it -- a request, a dump,
+//! a generic family's number -- by a socket of the harness's own.
 //! And what a program keeps of work it repeats -- its heap's places that
 //! grow with every repetition, each named by the stack that allocated it,
 //! and its descriptors and threads -- under Valgrind's memcheck:
@@ -188,6 +190,7 @@ pub mod logind;
 pub mod machine_code;
 pub mod measured;
 pub mod namespaces;
+pub mod netlink;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;

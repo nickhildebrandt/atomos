@@ -57,9 +57,6 @@ atomos-http-agent = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
-# What the image's other slices keep of the memory, read from its drop-ins
-# by the one reader atomos-init lays the layers by (decision 0152).
-atomos-init = { workspace = true }
 # A way out's network and what a tunnel carries, compared as prefixes
 # (`overlap`, attack-r7-1).
 atomos-ip-address = { workspace = true }
@@ -67,7 +64,9 @@ atomos-ip-address = { workspace = true }
 # their format (decision 0095).
 atomos-journal = { workspace = true }
 # Decision 0152's arithmetic of the workload's bounds, the one rule
-# atomos-init lays them by: the kubelet reserves what is not the workload's.
+# atomos-init lays them by, and what the image's other slices keep of the
+# memory, read from its drop-ins by the one reader atomos-init reads them
+# by: the kubelet reserves what is not the workload's.
 atomos-layer-memory = { workspace = true }
 # Every provider's metrics read by io.systemd.Metrics at its socket, by the
 # one reader of its replies (roadmap M7.2).
