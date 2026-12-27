@@ -192,6 +192,7 @@ mod scans;
 
 use std::num::NonZeroU8;
 
+use atomos_composition::Need;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
@@ -439,13 +440,36 @@ pub const PACKAGES: &[&str] = &[
     "dbus-user-session",
 ];
 
-/// The packages the alarm service needs: the libraries it links -- GLib,
-/// GObject and GIO in one, `GStreamer` and its base libraries, whose two
-/// types its start registers (`atomos_gstreamer`) -- the plugins that play the bell's
-/// Ogg Vorbis to the session's sound (`oggdemux`, `vorbisdec`,
-/// `audioconvert` in the base set, `autoaudiosink`'s sinks in the good
-/// one), and the session's bus, which a person's service manager starts and
-/// the service owns its name on.
+/// What the alarm service uses: the libraries it links -- GLib, GObject
+/// and GIO, `GStreamer` and the two of its base libraries whose types its
+/// start registers (`atomos_gstreamer`) -- and the elements that play the bell's Ogg Vorbis
+/// to the session's sound (`oggdemux`, `vorbisdec`, `audioconvert`,
+/// `autoaudiosink`; verified only, as the media module ships every codec's
+/// plugins). What meets each is the composition's (`atomos_engine::needs`),
+/// never named here. GLib's and `GStreamer`'s go with the port of the alarm
+/// service off GLib (the owner, 2026-12-26: atomos's own UI library).
+#[must_use]
+pub fn alarms_needs() -> Vec<Need> {
+    let libraries = [
+        "libglib-2.0.so.0",
+        "libgobject-2.0.so.0",
+        "libgio-2.0.so.0",
+        "libgstreamer-1.0.so.0",
+        "libgstvideo-1.0.so.0",
+        "libgstpbutils-1.0.so.0",
+    ]
+    .map(Need::soname);
+    let elements = ["oggdemux", "vorbisdec", "audioconvert", "autoaudiosink"].map(Need::element);
+    libraries.into_iter().chain(elements).collect()
+}
+
+/// Debian's packages that meet [`alarms_needs`] in an image laid from
+/// Debian's packages -- GLib, GObject and GIO in one, `GStreamer` and its
+/// base libraries, the base and the good set of its plugins -- and the session's bus, which a
+/// person's service manager starts and the service owns its name on: the
+/// desktop's own, a root of its intent ([`PACKAGES`] names it too). The one
+/// place they are named for the alarm service; they go with the image laid
+/// from Debian's packages (decision 0300; roadmap M24.21, M24.29).
 pub const ALARMS_PACKAGES: [&str; 6] = [
     "libglib2.0-0t64",
     "libgstreamer1.0-0",
@@ -851,7 +875,8 @@ fn alarms_step(person: &str, declared: Location) -> Step {
                     "Install the Clocks' alarm service and the broker that wakes the machine \
                      for it",
                     crate::limits::INSTALLS,
-                ),
+                )
+                .using(alarms_needs()),
                 ALARMS_PACKAGES.iter().copied(),
             ),
             Step::writes,
