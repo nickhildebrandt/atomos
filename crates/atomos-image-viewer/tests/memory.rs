@@ -54,20 +54,13 @@ fn main() -> ExitCode {
     if named.as_deref() == Some(HELPER) {
         helper();
     }
-    // A resource budget is judged in every build but the one measured for
-    // coverage, as `atomos_testkit::budget`'s trials are (§5d rule 45):
-    // there every counter the helper passes is processor time of its own,
-    // and a photo at this size outlasts the helper's limit of it.
-    let test = if cfg!(coverage) {
-        Test::ignored(
-            "a_fifteen_megapixel_photo_shown_whole_stays_within_150_mib",
-            "a resource budget: judged in a build not measured for coverage",
-            budget,
-        )
-    } else {
-        Test::new("a_fifteen_megapixel_photo_shown_whole_stays_within_150_mib", budget)
-    };
-    Harness::new(vec![test])
+    // A budget is judged in every build but the one measured for coverage
+    // (§5d rule 45): there every counter the helper passes is processor time
+    // of its own, and a photo at this size outlasts the helper's limit of it.
+    Harness::new(vec![Test::budget(
+        "a_fifteen_megapixel_photo_shown_whole_stays_within_150_mib",
+        budget,
+    )])
         .schemas(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

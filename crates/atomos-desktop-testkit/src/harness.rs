@@ -151,6 +151,22 @@ impl Test {
             reason: Some(reason),
         }
     }
+
+    /// A budget's test: run by default in every build but the one measured
+    /// for coverage, and ignored there, as `atomos_testkit::budget::trial`
+    /// is in a target of its own trials (§5d rule 45).
+    #[must_use]
+    pub const fn budget(name: &'static str, body: fn()) -> Self {
+        Self {
+            name,
+            body,
+            reason: if cfg!(coverage) {
+                Some("a performance budget: judged in a build not measured for coverage")
+            } else {
+                None
+            },
+        }
+    }
 }
 
 /// What went wrong running the tests, other than a test failing.
@@ -934,6 +950,20 @@ mod tests {
             .map(|trial| (trial.name(), trial.has_ignored_flag()))
             .collect();
         assert_eq!(named, [("drawn", false), ("asked", true)]);
+    }
+
+    /// Verifies: REQ-CI-619. Technique: partition (this build, measured for
+    /// coverage or not). Oracle: specification -- §5d rule 45, a budget is
+    /// judged in every build but the one measured for coverage.
+    #[test]
+    fn a_budget_is_judged_in_every_build_but_the_one_measured_for_coverage() {
+        fn nothing() {}
+        let made = trials(&[Test::budget("kept", nothing)], None, None);
+        let named: Vec<(&str, bool)> = made
+            .iter()
+            .map(|trial| (trial.name(), trial.has_ignored_flag()))
+            .collect();
+        assert_eq!(named, [("kept", cfg!(coverage))]);
     }
 
     #[test]
