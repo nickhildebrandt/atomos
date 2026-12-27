@@ -26,6 +26,9 @@ atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
 # TPM, through its module `tpm`, the one place atomos's code talks to one.
 atomos-cryptography = { features = ["tpm"], workspace = true }
+# The project's one name rule, which a manifest's and a report's project,
+# machine and administrators are held to: DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 # NetworkManager asked over the system bus, through atomos's own client
 # (decision 0150), for the boot's check of the version's own networks: a
 # profile loaded, a device's state and the reason it is in it.

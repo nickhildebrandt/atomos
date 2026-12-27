@@ -12,6 +12,7 @@ mod common;
 
 use atomos_dns::name::{self, LONGEST, LONGEST_LABEL, Name};
 use atomos_dns::{Error, Fault};
+use proptest::prelude::*;
 
 use common::{hashed, name};
 
@@ -285,4 +286,163 @@ fn a_host_name_s_label_ends_at_63_characters_and_the_name_at_253() {
         name::host(&format!("{longest}a")),
         Err(Error::new(name::LONGEST_HOST, Fault::NameTooLong))
     );
+}
+
+/// A host name as a configuration gives it, in lower case: a host name by
+/// the one rule ([`name::is_host_name`]) and no upper-case letter, read as
+/// it is written -- never lowered, so that one name has one spelling.
+/// Technique: equivalence classes -- lower case, an upper-case letter
+/// first, last and in a later label, each of the host-name rule's
+/// refusals, and a last label that reads as a number, which the one rule
+/// refuses where the lenient reading of `host()` takes it. Oracle: RFC 1123
+/// section 2.1 and RFC 3696 section 2, and the crate's own rule that a
+/// configuration's name has one spelling.
+#[test]
+fn a_lower_case_host_name_is_a_host_name_with_no_upper_case_letter() {
+    for taken in ["printer", "printer-2.lan", "9printer.example", "a.b"] {
+        let read = name::lower_case_host_name(taken).expect(taken);
+        assert_eq!(read.to_string(), taken);
+    }
+    let label = "a".repeat(LONGEST_LABEL);
+    let longer = format!("{label}.{label}.{label}.{}", "b".repeat(62));
+    for refused in [
+        "Printer.lan",
+        "printer.LAN",
+        "printer-2.laN",
+        "",
+        "printer..lan",
+        "printer_2",
+        "printer-",
+        "printer.lan.",
+        longer.as_str(),
+        // A number in the last label: what a resolver or the C library
+        // reads as an address is no host's name.
+        "127.1",
+        "0x7f.1",
+        "printer.0x7f",
+    ] {
+        assert!(name::lower_case_host_name(refused).is_none(), "{refused:?}");
+    }
+}
+
+/// A name of the project's ([`name::is_name`]): one lower-case host label
+/// whose first character is a letter, at most `longest` characters and
+/// never more than 63. The table where cases from other crates' copies of
+/// the rule are added. Technique: boundary values -- `longest` characters
+/// taken and one more refused, for several `longest`; 63 and 64 under a
+/// `longest` above 63 -- and equivalence classes of the first and the last
+/// character: a letter, a digit, a hyphen. Oracle: RFC 1123 section 2.1's
+/// label (a hyphen never at its edge), RFC 1035 section 2.3.4's 63 octets,
+/// and the rule's own text: a letter first.
+#[test]
+fn a_project_name_is_one_lower_case_host_label_that_begins_with_a_letter() {
+    for longest in [1, 8, 32, LONGEST_LABEL] {
+        let at = "a".repeat(longest);
+        assert!(name::is_name(&at, longest), "{longest}");
+        assert!(!name::is_name(&format!("{at}a"), longest), "{longest}");
+    }
+    for longest in [LONGEST_LABEL + 1, 100, usize::MAX] {
+        assert!(name::is_name(&"a".repeat(LONGEST_LABEL), longest));
+        assert!(!name::is_name(&"a".repeat(LONGEST_LABEL + 1), longest));
+    }
+    assert!(!name::is_name("a", 0));
+    let longest = "a".repeat(LONGEST_LABEL);
+    for taken in [
+        "a",
+        "ab",
+        "a1",
+        "a-b",
+        "a-1",
+        "printer-2",
+        "z9",
+        "lan",
+        "gw-berlin",
+        "app2",
+        "x-1-y",
+        "wan",
+        "wan-1",
+        "nick-2",
+        longest.as_str(),
+    ] {
+        assert!(name::is_name(taken, LONGEST_LABEL), "{taken:?}");
+    }
+    let longer = "a".repeat(LONGEST_LABEL + 1);
+    for refused in [
+        "",
+        "1a",
+        "-a",
+        "a-",
+        "Aa",
+        "aB",
+        "a_b",
+        "a.b",
+        "a b",
+        "\u{e4}b",
+        "Lan",
+        "Wan",
+        "Nick",
+        "1lan",
+        "1wan",
+        "-lan",
+        "_wan",
+        "lan-",
+        "wan-",
+        "lan_2",
+        "guest_2",
+        "l.an",
+        "wan.1",
+        "l\u{e4}den",
+        "w\u{e4}n",
+        "wan 1",
+        "anna,ben",
+        longer.as_str(),
+    ] {
+        assert!(!name::is_name(refused, LONGEST_LABEL), "{refused:?}");
+    }
+    assert!(!name::is_name("sixteen-letters1", 15));
+}
+
+/// A name normalised is its text in lower case without a final dot, one
+/// spelling for every case it is written in; the root `.`. Technique:
+/// equivalence classes -- mixed case with and without a final dot, a host
+/// name's text, an escaped dot, the root. Oracle: RFC 4343 section 3 (ASCII
+/// letters alone fold) and RFC 1035 section 5.1's text, which the crate's
+/// `Display` writes.
+#[test]
+fn a_name_normalised_is_its_text_in_lower_case_without_a_final_dot() {
+    assert_eq!(name("Printer.LAN.").normalised(), "printer.lan");
+    assert_eq!(name("Printer.LAN").normalised(), "printer.lan");
+    assert_eq!(
+        name::host("Printer.LAN").expect("a host name").normalised(),
+        "printer.lan"
+    );
+    assert_eq!(Name::root().normalised(), ".");
+    assert_eq!(name(r"A\.B.Example").normalised(), r"a\.b.example");
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: decision 0271's one name rule -- a name of the project's,
+    /// defined over the host-name rule, takes exactly what the one-label
+    /// grammar took before: a label of lower-case letters, digits and
+    /// hyphens, one to 63 of them, a letter first, no hyphen last, at most
+    /// `longest`. Technique: differential, against that grammar written out
+    /// here, over texts of the characters a host name's text may hold and
+    /// some it may not. Oracle: the grammar as it stood.
+    #[test]
+    fn a_name_of_the_project_s_takes_what_its_grammar_took(
+        text in "[a-zA-Z0-9._-]{0,70}",
+        longest in 0_usize..80,
+    ) {
+        let label = text.as_bytes();
+        let before = text.len() <= longest
+            && text.starts_with(|first: char| first.is_ascii_lowercase())
+            && label.len() <= LONGEST_LABEL
+            && label.last() != Some(&b'-')
+            && label
+                .iter()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-');
+        prop_assert_eq!(name::is_name(&text, longest), before, "{:?}", text);
+    }
 }
