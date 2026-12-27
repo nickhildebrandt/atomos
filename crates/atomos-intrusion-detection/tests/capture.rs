@@ -241,6 +241,10 @@ fn unsupported(call: &str) {
 /// so, and a frame sent on the socket by the call it names -- what a
 /// compromised engine would try. `sendto` is on no list of the engine's;
 /// `sendmsg` is, held by its argument to the connection.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's frame on a packet socket, sent with no descriptors by the system call itself (ci/raw-datagram-senders.tsv)"
+)]
 fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
     let (confinement, call) = how.split_once(' ').expect("how the attempt is made");
     let mut connection = Connection::new(UnixStream::from(connection), 1 << 16, Descriptors::Taken);

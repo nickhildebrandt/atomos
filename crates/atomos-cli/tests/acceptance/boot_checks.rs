@@ -58,6 +58,7 @@ fn systemd_of(unit: &str, said: &str) -> String {
 /// there and only once, and the version marked good and kept (decision
 /// 0078, amended 2026-12-23). What the trial's boot said, for the record.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
@@ -132,6 +133,7 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
 /// marked good as it was, and the publication says it fell back (decision
 /// 0078, amended 2026-12-23). What the fallback's boot said.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
