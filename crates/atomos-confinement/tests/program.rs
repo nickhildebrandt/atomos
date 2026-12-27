@@ -135,6 +135,7 @@ fn main() -> ExitCode {
 /// The probe: `arguments` are its layers, the place it may write, what to
 /// do and what that needs. Its status says what came of it.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "the probe says why a layer could not be laid on its standard error, which its test reads (CONTRIBUTING.md §6b)"
 )]
