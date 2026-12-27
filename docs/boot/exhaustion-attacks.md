@@ -129,7 +129,15 @@ kill claim asks it (`layers:lower_layers_serve`):
   no success, and is lost whether or not it was started again; one with a
   `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
   whatever its result;
-- **it starts a process** within twenty seconds, in `base-agent.slice`;
+- **it starts a process** within twenty seconds, in `base-agent.slice`. A
+  start that does not end so is noted once, before the claim fails, with
+  what it waited on: the processors' pressure, the workload's
+  `pids.current`, `memory.current` and `memory.high`, and the name, kernel
+  wait channel and kernel stack of PID 1, of the journal's processes and of
+  the start's own, four of a group at most and 8 KiB at most in all, read by
+  the shell's own words alone, as a program's start is what waits (V's
+  effect of 2026-12-26 failed `exhaustion:fork_bomb` by such a wait, and its
+  record held no stack to tell it from another);
 - **nothing outside the workload was killed for want of memory**: no
   top-level group but `workload.slice` counts an `oom_kill` more in its
   `memory.events` (which counts its children's too) than before the attack.
