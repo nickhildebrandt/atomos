@@ -18,6 +18,16 @@
 
 use std::collections::BTreeMap;
 
+/// The most namespace segments one package URL is read with. Go's deepest
+/// module paths name a handful; a text of thousands of `/` would otherwise
+/// cost a string each, beyond what the document's bound on its entries
+/// counts (the precondition of roadmap M4.104's review).
+pub const SEGMENTS: usize = 64;
+
+/// The most qualifiers one package URL is read with, for the same reason:
+/// the specification's known keys are a dozen.
+pub const QUALIFIERS: usize = 64;
+
 /// A package URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Purl {
@@ -56,6 +66,12 @@ pub enum Error {
     /// grammar, or a key given twice.
     #[error("the qualifier `{0}` is not a lowercase key, `=` and a value, each key once")]
     Qualifier(String),
+    /// More namespace segments than [`SEGMENTS`].
+    #[error("a package URL's namespace is {SEGMENTS} segments at most")]
+    Segments,
+    /// More qualifiers than [`QUALIFIERS`].
+    #[error("a package URL names {QUALIFIERS} qualifiers at most")]
+    Qualifiers,
 }
 
 /// The package URL `text` names.
@@ -90,12 +106,16 @@ pub fn read(text: &str) -> Result<Purl, Error> {
         Some((path, version)) => (path, Some(decoded(version)?)),
         None => (rest, None),
     };
-    let mut segments = path
+    // Counted before a string of any is made: the namespace's segments and
+    // the name.
+    let written = path
         .trim_end_matches('/')
         .split('/')
-        .filter(|segment| !segment.is_empty())
-        .map(decoded)
-        .collect::<Result<Vec<_>, _>>()?;
+        .filter(|segment| !segment.is_empty());
+    if written.clone().nth(SEGMENTS + 1).is_some() {
+        return Err(Error::Segments);
+    }
+    let mut segments = written.map(decoded).collect::<Result<Vec<_>, _>>()?;
     let name = segments.pop().ok_or(Error::Name)?;
     Ok(Purl {
         kind,
@@ -111,7 +131,11 @@ pub fn read(text: &str) -> Result<Purl, Error> {
 /// empty names nothing (the specification's own rule).
 fn qualified(text: &str) -> Result<BTreeMap<String, String>, Error> {
     let mut qualifiers = BTreeMap::new();
-    for pair in text.split('&').filter(|pair| !pair.is_empty()) {
+    let pairs = text.split('&').filter(|pair| !pair.is_empty());
+    if pairs.clone().nth(QUALIFIERS).is_some() {
+        return Err(Error::Qualifiers);
+    }
+    for pair in pairs {
         let refused = || Error::Qualifier(pair.to_owned());
         let (key, value) = pair.split_once('=').ok_or_else(refused)?;
         if !key.starts_with(|first: char| first.is_ascii_lowercase())
@@ -155,7 +179,7 @@ fn decoded(text: &str) -> Result<String, Error> {
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{Error, Purl, read};
+    use super::{Error, Purl, QUALIFIERS, SEGMENTS, read};
 
     #[test]
     fn a_debian_package_and_its_source_are_read_as_purl_writes_them() {
@@ -238,6 +262,33 @@ mod tests {
         ] {
             assert_eq!(read(text), Err(refused.clone()), "{text}");
             assert_ne!(refused.to_string(), "");
+        }
+    }
+
+    #[test]
+    fn a_namespace_and_qualifiers_are_read_to_their_bound_and_refused_past_it() {
+        // Requirement: a document's memory is bounded by its entries, so a
+        // package URL is read with a bounded number of segments and
+        // qualifiers (roadmap M4.104's review; M4.105). Technique: boundary
+        // values -- at the bound, one past it. Oracle: the bounds as
+        // written.
+        let namespace = |count: usize| format!("pkg:golang/{}name@1", "a/".repeat(count));
+        assert_eq!(
+            read(&namespace(SEGMENTS)).map(|read| read.namespace.len()),
+            Ok(SEGMENTS)
+        );
+        assert_eq!(read(&namespace(SEGMENTS + 1)), Err(Error::Segments));
+        let qualified = |count: usize| {
+            let pairs: Vec<String> = (0..count).map(|key| format!("k{key}=v")).collect();
+            format!("pkg:cargo/a@1?{}", pairs.join("&"))
+        };
+        assert_eq!(
+            read(&qualified(QUALIFIERS)).map(|read| read.qualifiers.len()),
+            Ok(QUALIFIERS)
+        );
+        assert_eq!(read(&qualified(QUALIFIERS + 1)), Err(Error::Qualifiers));
+        for refused in [Error::Segments, Error::Qualifiers] {
+            assert!(refused.to_string().contains("64"), "{refused}");
         }
     }
 

@@ -94,6 +94,18 @@ pub struct FileCopy {
     /// configuration describes: that would be two answers in one file.
     #[serde(default)]
     pub replaces_atomos: Option<Spanned<bool>>,
+
+    /// What the supplier of what this copy brings in says of it (decision
+    /// 0281, R3; roadmap M4.105): its bill of materials and its statements
+    /// on vulnerabilities, each a path resolved as `from` is, and read by
+    /// its content -- CycloneDX's JSON or OpenVEX. A document that names
+    /// the SHA-256 of what it describes is held to the bytes copied, and
+    /// refused where it names other bytes; the advisory step matches the
+    /// components a bill declares as the copy's, and says each statement
+    /// beside the finding it speaks of. A supplier's program is never
+    /// refused for having come by `files:` (Q11).
+    #[serde(default)]
+    pub security_documents: Vec<Spanned<String>>,
 }
 
 impl FileCopy {
@@ -251,6 +263,49 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
             if let Some(value) = value {
                 validate_account(path, value, field)?;
             }
+        }
+        validate_documents(path, &file.security_documents, "files.security_documents")?;
+    }
+    Ok(())
+}
+
+/// A subject's security documents, written in `field` -- a copy's or a
+/// workload's: each a source as `from` is, and each named
+/// once -- a document named twice would say the same twice, however its
+/// path is written: `./a.json`, `a.json` and `.//a.json` are one file.
+pub(super) fn validate_documents(
+    path: &str,
+    documents: &[Spanned<String>],
+    field: &str,
+) -> Result<(), Error> {
+    /// The file a path names, as it resolves: its components, `.` and
+    /// empty ones passed over (`..` is refused before).
+    fn place(named: &str) -> std::path::PathBuf {
+        std::path::Path::new(named)
+            .components()
+            .filter(|part| !matches!(part, std::path::Component::CurDir))
+            .collect()
+    }
+    for (number, document) in documents.iter().enumerate() {
+        validate_source(path, document, field)?;
+        if let Some(first) = documents[..number]
+            .iter()
+            .find(|earlier| place(&earlier.value) == place(&document.value))
+        {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(document),
+                field: field.to_owned(),
+                problem: "a document named twice".to_owned(),
+                expected: "each document of the copy once".to_owned(),
+                found: format!(
+                    "{:?}, named at line {} already",
+                    document.value,
+                    first.defined.line()
+                ),
+                remedy: "take out the second: one document says what it says once".to_owned(),
+            }
+            .at());
         }
     }
     Ok(())
