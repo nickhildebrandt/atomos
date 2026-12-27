@@ -14,7 +14,7 @@ fn word(text: &str) -> super::Word {
     super::Word::try_from(text.to_owned()).expect("a word")
 }
 
-/// Requirement: each kind spells a switch as its build system takes it
+/// Each kind spells a switch as its build system takes it
 /// (the module's table). Technique: decision table over kind and
 /// toggle. Oracle: autoconf's, meson's, `CMake`'s, OpenSSL's `Configure`,
 /// cargo's and Kconfig's documented spellings.
@@ -108,7 +108,7 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
     assert!(make.spelled(&toggles[5]).is_err());
 }
 
-/// Requirement: a string option is set to nothing by a switch of its
+/// A string option is set to nothing by a switch of its
 /// own, `clear`, which takes no value -- a [`Word`] is never empty -- and
 /// is held to the empty value in its build's record (systemd's
 /// `dns-servers` and `sbat-distro`: no fallback DNS server, no SBAT
@@ -154,7 +154,7 @@ fn a_cleared_option_is_set_to_nothing_and_held_to_the_empty_value() {
     }
 }
 
-/// Requirement: a build is exactly one kind, and its switches are each
+/// A build is exactly one kind, and its switches are each
 /// one toggle its kind spells, cited (decision 0282, S3; decision
 /// 0300). Technique: equivalence partitioning of malformed input.
 /// Oracle: the shapes' rules.
@@ -214,7 +214,7 @@ fn a_build_is_one_kind_whose_switches_are_each_one_cited_toggle_it_spells() {
     assert_eq!(read.toggle, Toggle::With(word("a"), Some(word("b"))));
 }
 
-/// Requirement: every switch states its reason, so that a builder's
+/// Every switch states its reason, so that a builder's
 /// choice is told from a decision; a switch without one does not parse
 /// (brief recipeeffective, item 1). Technique: construction -- the
 /// switch's one constructor -- shown by the missing field and by each
@@ -249,7 +249,7 @@ fn a_switch_without_its_reason_is_refused() {
     assert!(!switch.turns_on());
 }
 
-/// Requirement: an autotools switch names what of `config.log` it
+/// An autotools switch names what of `config.log` it
 /// decides -- an automake conditional or a `config.h` definition -- or
 /// why its package records none, and no other kind's switch names one
 /// (brief recipeeffective, item 2: "the define each switch decides
@@ -332,7 +332,7 @@ fn an_autotools_switch_names_what_of_config_log_it_decides() {
     );
 }
 
-/// Requirement: a switch is held by the output variable it sets or by
+/// A switch is held by the output variable it sets or by
 /// the definition it decides, with the text config.log records of it
 /// where that is not the switch's own -- and a recorded text only where
 /// a symbol holds one (the review of gnupart, finding 5: glibc's one
@@ -424,7 +424,7 @@ fn a_switch_is_held_by_its_output_or_the_definition_it_records() {
     );
 }
 
-/// Requirement: a recorded text is said only where a definition or an
+/// A recorded text is said only where a definition or an
 /// output variable holds one, printable ASCII and spaces, at most 256
 /// characters, empty among them, and
 /// a switch that sets a value names a symbol that holds it (the review
@@ -476,7 +476,7 @@ fn a_recorded_text_is_one_a_symbol_holds() {
     }
 }
 
-/// Requirement: a meson recipe sets no `auto_features` of its own:
+/// A meson recipe sets no `auto_features` of its own:
 /// every meson plan sets `-Dauto_features=disabled` itself and holds
 /// it, so that no feature is the build host's and one a recipe wants
 /// is a switch of its own (brief recipeeffective, item 2; review of
@@ -508,7 +508,7 @@ fn a_meson_recipe_sets_no_auto_features_of_its_own() {
     .expect("a cmake option of that name");
 }
 
-/// Requirement: an autotools build of the toolchain says how its
+/// An autotools build of the toolchain says how its
 /// project builds it -- a cache variable on configure's command line,
 /// a directory apart, the option of the line's level, releases beside
 /// it, the autoconf of an older configure, and why its record is unread
@@ -597,7 +597,7 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
     }
 }
 
-/// Requirement: a recipe declares its check, or none with a reason;
+/// A recipe declares its check, or none with a reason;
 /// neither does not parse (debianexit's addendum, item 2). Technique:
 /// construction. Oracle: the addendum's rule.
 #[test]
@@ -625,7 +625,7 @@ fn a_check_is_a_command_or_none_with_its_reason() {
     }
 }
 
-/// Requirement: a test the sandbox cannot run as it asks is set apart
+/// A test the sandbox cannot run as it asks is set apart
 /// by name, each with its reason, by the project's own means -- never
 /// left to fail, never waived -- and only beside a command (the review
 /// of gnupart, finding 3; the coordinator, 2026-12-24 21:41).
@@ -1031,7 +1031,7 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
     );
 }
 
-/// Requirement: the layout gives each directory a Makefile reads
+/// The layout gives each directory a Makefile reads
 /// relative to the prefix as a path from it in any layout -- below it,
 /// beside it, the prefix itself -- and each in its place.
 ///

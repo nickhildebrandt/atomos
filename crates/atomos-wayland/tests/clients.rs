@@ -489,6 +489,7 @@ fn still_served(served: &mut Served, client: &mut UnixStream, callback: u32) -> 
         .any(|event| (event.object, event.opcode) == (callback, 0))
 }
 
+/// Verifies: R22.32.
 #[test]
 fn a_handler_that_panics_ends_its_client_alone() {
     let mut served = Served::new(Hostile {
@@ -676,6 +677,7 @@ fn closed(client: &mut UnixStream) -> bool {
     }
 }
 
+/// Verifies: R22.32.
 #[test]
 fn a_panic_as_a_client_s_objects_are_destroyed_ends_that_client_alone() {
     let mut served = Served::new(Hostile {
@@ -940,6 +942,7 @@ fn additions(region: u32, count: usize) -> Vec<Vec<u8>> {
     vec![wire::message(region, ADD, &[0, 0, 1, 1]); count]
 }
 
+/// Verifies: R22.33.
 #[test]
 fn a_client_may_hold_its_bound_of_objects_and_not_one_more() {
     let mut served = Served::new(Hostile::default());

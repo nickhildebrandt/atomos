@@ -831,7 +831,7 @@ mod tests {
         );
     }
 
-    /// Requirement: two images of the same moment are told apart by
+    /// Two images of the same moment are told apart by
     /// nothing a machine orders by: the system that runs, under its
     /// version, is nothing to do, and another system under that version is
     /// refused. Technique: the same version with the same root hash and

@@ -56,6 +56,7 @@ fn peer_with(field: &str, value: &str) -> String {
     format!("      peers:\n        - {}\n", lines.join("\n          "))
 }
 
+/// Verifies: S-SECRET-2.
 #[test]
 fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
     for (field, value, said) in [

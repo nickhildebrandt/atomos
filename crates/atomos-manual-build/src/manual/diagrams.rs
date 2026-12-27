@@ -2206,6 +2206,7 @@ pub(crate) mod tests {
             prop_assert!(drawing.figure.contains(&escaped_label));
         }
 
+        /// Verifies: C-LISTING-1.
         #[test]
         fn the_sources_and_their_faults_are_the_same_in_every_order_listed(
             (files, listed) in proptest::collection::btree_set("[a-zA-Z0-9-]{0,6}(\\.dot|\\.txt)?", 0..10)

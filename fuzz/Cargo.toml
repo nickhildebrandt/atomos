@@ -1961,6 +1961,10 @@ name = "check_ci_lists"
 path = "targets/check_ci_lists.rs"
 
 [[bin]]
+name = "check_registry"
+path = "targets/check_registry.rs"
+
+[[bin]]
 name = "check_specification"
 path = "targets/check_specification.rs"
 

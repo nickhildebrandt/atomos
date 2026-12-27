@@ -2004,7 +2004,9 @@ mod tests {
         use super::{CLAIMS, IMAGE, answered, kept_run, subject};
         use crate::command_line::arguments::{Report, ReportFormat};
 
-        /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
+        /// Verifies: REQ-FILE-1, REQ-FILE-3.
+        ///
+        /// For a report. Technique:
         /// equivalence partitioning -- a report made, replaced by a shorter
         /// one, and one whose name a directory holds. Oracle: specification
         /// -- each read back whole, readable by all as every report; the

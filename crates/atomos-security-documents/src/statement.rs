@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn every_word_of_cyclonedx_has_exactly_one_reading_with_its_reason() {
-        // Requirement: the table is data, every CycloneDX word in it once,
+        // The table is data, every CycloneDX word in it once,
         // each cell with its reason (decision 0281, R1). Technique:
         // exhaustive enumeration. Oracle: CycloneDX 1.7's enumerations.
         assert_eq!(STATES.map(|reading| reading.written), State::ALL);
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn every_state_and_justification_of_cyclonedx_reads_as_the_table_says() {
-        // Requirement: CycloneDX's six states times its nine justifications
+        // CycloneDX's six states times its nine justifications
         // and none are each read as report §4.1's table says (decision
         // 0281, R1). Technique: combinatorial, all sixty pairs. Oracle: the
         // report's table, written out here independently of the code.
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_cell_is_lossy_exactly_where_cyclonedx_s_word_says_what_cisa_s_cannot() {
-        // Requirement: every lossy cell of the table says so, and no other
+        // Every lossy cell of the table says so, and no other
         // does (decision 0281, R1). Technique: exhaustive enumeration of the
         // fifteen cells, and the invariant that two words read alike cannot
         // both be read without loss. Oracle: report §4.1's table, written out
@@ -376,7 +376,7 @@ mod tests {
 
     #[test]
     fn a_justification_is_read_by_cisa_s_word_alone() {
-        // Requirement: CISA's five justifications and four statuses are read
+        // CISA's five justifications and four statuses are read
         // and written by CISA's words alone (decision 0281, R1). Technique:
         // every value, and a partition of CycloneDX's word. Oracle: CISA's
         // minimum requirements for VEX (2023).

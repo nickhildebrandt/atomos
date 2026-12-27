@@ -32,7 +32,7 @@ fn listening_with(program: ProgramManifest, path: &str, mode: u32, framing: Fram
     }
 }
 
-/// Requirement: a service its socket starts is handed that socket, which
+/// A service its socket starts is handed that socket, which
 /// listens framed as the service's protocol is spoken. Technique:
 /// equivalence partitioning over the framings, records and a stream.
 /// Oracle: systemd.socket(5) -- `ListenSequentialPacket=` makes a

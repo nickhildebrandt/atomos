@@ -1175,6 +1175,11 @@ fn joined(parent: &str, name: &str) -> String {
     }
 }
 
+/// The rule the audit holds: one crate chooses cryptography (CONTRIBUTING
+/// §4), whose id a file's finding names where it is no Rust the compiler
+/// reads.
+const RULE_ID: &str = "C-CRYPTO-9";
+
 /// Every Rust file of the member `crate_name` in `directory`, but a
 /// build's own output: read, with its scope; or a finding where it is no
 /// Rust the compiler reads.
@@ -1194,7 +1199,7 @@ fn read(sources: &Tree, directory: &str, crate_name: &str) -> Vec<Result<File, S
         if !crate::syntax::is_rust(path) || parts[..parts.len() - 1].contains(&"target") {
             continue;
         }
-        let tokens = match crate::syntax::lexed(path, bytes, "\u{a7}4") {
+        let tokens = match crate::syntax::lexed(path, bytes, RULE_ID) {
             Ok((_, tokens)) => tokens,
             Err(finding) => {
                 unread.push(Err(Said::at(path, finding.message)));

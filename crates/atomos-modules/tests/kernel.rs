@@ -295,7 +295,7 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
 
 #[test]
 fn a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image() {
-    // Requirement: M15.71 -- modules.builtin read by the one reader, which
+    // M15.71 -- modules.builtin read by the one reader, which
     // refuses a line that is no module's place. Technique: boundary, a
     // list whose second line is a directory.
     let why = kernel_with(vec![
@@ -317,6 +317,7 @@ kernel/lib/
     );
 }
 
+/// Verifies: C-HARDENING-29, C-MINIMAL-2.
 #[test]
 fn a_module_that_needs_a_blocked_one_refuses_the_image_naming_both() {
     // dpkg left hfs out, as every image's filters say; a module that stayed
@@ -334,6 +335,7 @@ fn a_module_that_needs_a_blocked_one_refuses_the_image_naming_both() {
     );
 }
 
+/// Verifies: C-HARDENING-29.
 #[test]
 fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
     // A kernel that names its files another way than the filter matches
@@ -353,6 +355,7 @@ fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
     }
 }
 
+/// Verifies: C-HARDENING-29.
 #[test]
 fn a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it() {
     // A module built into the kernel is never loaded, so the kernel's own

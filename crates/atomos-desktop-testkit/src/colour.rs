@@ -100,6 +100,7 @@ mod tests {
 
     use super::{accent, channels, contrast};
 
+    /// Verifies: R23.16.
     #[test]
     fn every_colour_is_libadwaita_s_accent_colour_of_its_word() {
         use gtk::glib::prelude::*;
@@ -116,6 +117,7 @@ mod tests {
         }
     }
 
+    /// Verifies: R23.16.
     #[test]
     fn black_and_white_are_21_to_1_and_a_colour_with_itself_1_to_1() {
         let (black, white) = ([0.0; 3], [255.0; 3]);

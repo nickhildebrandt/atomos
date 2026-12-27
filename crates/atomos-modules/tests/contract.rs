@@ -800,6 +800,7 @@ fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
     );
 }
 
+/// Verifies: C-ACCOUNTS-3.
 #[test]
 fn only_the_storage_module_writes_a_tmpfiles_rule() {
     // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
@@ -835,6 +836,7 @@ fn only_the_storage_module_writes_a_tmpfiles_rule() {
     }
 }
 
+/// Verifies: C-TEST-62.
 #[test]
 fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     let registry = atomos_modules::registry().expect("the registry");
@@ -1097,7 +1099,7 @@ fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
     }
 }
 
-/// Requirement: what a release puts beside the command line
+/// What a release puts beside the command line
 /// ([`atomos_programs::beside`], the table's `carried` and not the
 /// Desktop's) is exactly what the modules can run, the init and the daemon a
 /// test lays -- a program a module runs that is not declared carried would

@@ -164,7 +164,9 @@ mod tests {
     /// proptest's header of a new file of kept cases.
     const HEADER: &str = "# Seeds for failure cases proptest has generated in the past.\n#\n";
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: state transition (the
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 51. Technique: state transition (the
     /// tree as a run starts, and as it ends). Oracle: specification -- a
     /// run names every case a property test added under the crates, a new
     /// file's and the lines added to one, and nothing else.
@@ -243,7 +245,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: boundary (a tree
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 51. Technique: boundary (a tree
     /// without crates, and one whose crates cannot be read). Oracle:
     /// specification -- nothing is kept where there are no crates, and what
     /// cannot be read is said with the file system's answer, never passed
@@ -264,7 +268,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: specification
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 51. Technique: specification
     /// (one name in two crates). Oracle: the testkit's extension, which
     /// every property test keeps its cases by.
     #[test]

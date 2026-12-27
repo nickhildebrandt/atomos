@@ -967,7 +967,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a test's bus judges each connection in its own process,
+    /// A test's bus judges each connection in its own process,
     /// and compiles its policy again as it was made (roadmap M22.37).
     /// Technique: state transition -- connected, judged, a reload asked
     /// and answered. Oracle: the D-Bus spec's `Hello`, dbus-daemon(1)'s
@@ -1008,7 +1008,7 @@ mod tests {
         assert!(!driven.broker.is_connected(PeerId::new(99)));
     }
 
-    /// Requirement: at most [`AWAITING`] connections wait for their verdict
+    /// At most [`AWAITING`] connections wait for their verdict
     /// at once; the next waits in the listening socket's queue until one
     /// is judged (roadmap M22.37); each is taken not blocking. Technique:
     /// boundary -- `AWAITING`, and one past it. Oracle: the constant, and
@@ -1050,7 +1050,7 @@ mod tests {
         assert_eq!(clients.len(), AWAITING + 1);
     }
 
-    /// Requirement: a connection is read only while what it holds of its
+    /// A connection is read only while what it holds of its
     /// own admits one read more within `CONNECTION_DESCRIPTORS`, its bytes
     /// left in the kernel's buffer until then; hung up then, it is let go
     /// unread, and what it held with it (decision 0240, amended
@@ -1093,7 +1093,7 @@ mod tests {
         assert_eq!(driven.broker.descriptors_held(), 0);
     }
 
-    /// Requirement: a connection beyond its user's cap is refused as it
+    /// A connection beyond its user's cap is refused as it
     /// is accepted and closed, the bus going on (decision 0240, amended
     /// 2026-12-26). Technique: boundary -- the cap of one at its second,
     /// under either supervisor. Oracle: the closed sockets, and the

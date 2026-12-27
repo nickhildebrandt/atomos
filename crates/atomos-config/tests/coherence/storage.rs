@@ -67,6 +67,7 @@ fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
     }
 }
 
+/// Verifies: S-NAME-3.
 #[test]
 fn two_pools_under_one_name_are_rejected() {
     let c = expect_contradiction(&pool(indoc! {"

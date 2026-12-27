@@ -20,6 +20,7 @@ use crate::acceptance::slots::{
     pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
 };
 
+/// Verifies: C-HARDENING-22.
 #[test]
 fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
     // Decision 0061, stage 3: one bit of the system's first block -- the

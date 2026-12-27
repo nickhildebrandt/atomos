@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn findings_are_counted_by_rating_and_the_urgent_as_blocking() {
-        // Requirement: a report counts each rating, and the urgent findings
+        // A report counts each rating, and the urgent findings
         // as those that hold the scan to failing (the owner's words of
         // 2026-12-23 04:01). Technique: partition, one finding of each
         // rating, urgent by KEV or by a CVSS score or not, and one listed
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_report_is_written_as_the_standard_says_and_its_feeds_read_back() {
-        // Requirement: the report is the result of the one envelope, its
+        // The report is the result of the one envelope, its
         // warnings the envelope's findings (roadmap M3.19, decision 0154),
         // and `--feeds` reads its feeds back. Technique: a report of two
         // images, one empty. Oracle: the API standard's form.

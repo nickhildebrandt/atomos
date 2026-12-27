@@ -52,7 +52,7 @@ fn serial(waiting: &Waiting) -> u32 {
     }
 }
 
-/// Requirement: a name is asked to be started once a queue, never
+/// A name is asked to be started once a queue, never
 /// while an earlier start of it is unanswered, and its owner is handed
 /// what waited in the order it came (the D-Bus Specification's
 /// activation; decision 0228, amended 2026-12-26). Technique: state
@@ -114,7 +114,7 @@ fn filled(activations: &mut Activations, name: &str, sender: &Principal) -> usiz
     }
 }
 
-/// Requirement: what waits for a name's start counts to the principal
+/// What waits for a name's start counts to the principal
 /// that sent it -- its user, its place within the user, its connection
 /// --, so that no user, however many connections it opens, takes a
 /// name's whole queue and keeps another user's call from the name's
@@ -196,7 +196,7 @@ fn what_waits_for_a_start_counts_to_the_principal_that_sent_it() {
     assert!(Full::Sender.text("o.A").contains("o.A among them"));
 }
 
-/// Requirement: a start that does not end in [`PATIENCE`] is refused,
+/// A start that does not end in [`PATIENCE`] is refused,
 /// counted from the first look at the clock after it began (dbus-daemon
 /// 1.16's `service_start_timeout`). Technique: boundary value analysis
 /// on the deadline. Oracle: [`PATIENCE`].
@@ -375,7 +375,7 @@ impl Model {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: every message and request that waits for a name is
+    /// Every message and request that waits for a name is
     /// delivered once to that name's owner, or refused once, or dropped
     /// with its sender -- never two of these, never lost, and in the
     /// order it came; a name is asked once a queue and never while its
@@ -540,7 +540,7 @@ mod driven {
         bus
     }
 
-    /// Requirement: a message to an activatable name nobody owns waits for
+    /// A message to an activatable name nobody owns waits for
     /// its owner, the name asked to be started once, and the owner is handed
     /// what waited in order, before its `RequestName` is answered, as
     /// `dbus-broker` hands it (the D-Bus Specification's activation;
@@ -644,7 +644,7 @@ mod driven {
         assert_eq!(bus.broker.activations_asked(), Vec::<String>::new());
     }
 
-    /// Requirement: a start that failed answers every call and request that
+    /// A start that failed answers every call and request that
     /// waited with the one error that says why, a signal answered by
     /// nothing, each seen by a monitor; and what a sender that left had
     /// waiting goes to nobody (decision 0228, amended 2026-12-26).
@@ -741,7 +741,7 @@ mod driven {
         assert!(bus.take(asker).is_empty());
     }
 
-    /// Requirement: a start that takes longer than its patience answers
+    /// A start that takes longer than its patience answers
     /// every request that waited `TimedOut` (decision 0228, amended
     /// 2026-12-26). Technique: boundary value analysis on the deadline.
     /// Oracle: `dbus-daemon` 1.16's `service_start_timeout` and its
@@ -785,7 +785,7 @@ mod driven {
         );
     }
 
-    /// Requirement: a message that asks that nothing be started, a name the
+    /// A message that asks that nothing be started, a name the
     /// bus may not start, and the activation environment are answered as
     /// both references answer them, but the environment, which no caller
     /// changes (decision 0228, amended 2026-12-26). Technique:
@@ -835,7 +835,7 @@ mod driven {
         assert_eq!(bus.broker.refused().len(), 1, "said in the journal");
     }
 
-    /// Requirement: nothing starts the accessibility bus -- no image
+    /// Nothing starts the accessibility bus -- no image
     /// carries `org.a11y.Bus`'s service file --, and a GTK program's ask
     /// for its address is refused at once and quietly: answered
     /// `ServiceUnknown` in the round it came, never waited for, no start
@@ -868,7 +868,7 @@ mod driven {
         assert_eq!(bus.broker.refused(), Vec::new(), "nothing said");
     }
 
-    /// Requirement: what waits for names is bounded per name and per
+    /// What waits for names is bounded per name and per
     /// principal, refused `LimitsExceeded` past either, and no connection
     /// takes a name's whole queue: another's call still waits for the
     /// name's start (CONTRIBUTING §12; the brief sessionactivation, item 2;
@@ -944,7 +944,7 @@ mod driven {
         assert!(first_text(&refused[0]).contains("org.example.A among them"));
     }
 
-    /// Requirement: a start the system's manager or polkit refuses
+    /// A start the system's manager or polkit refuses
     /// `AccessDenied` is passed on to what waited, and is not recorded as
     /// the bus's own refusal of the caller -- the one refused was the
     /// launcher (decision 0228, amended 2026-12-26; the review of
@@ -975,7 +975,7 @@ mod driven {
         assert_eq!(bus.broker.refused(), Vec::new(), "not the bus's refusal");
     }
 
-    /// Requirement: what waits for a name's start counts to the principal
+    /// What waits for a name's start counts to the principal
     /// that sent it, as a frame in an outbox counts to its sender: one
     /// user's ten connections take no more of a name's queue than their
     /// user's share, and leave another user's calls theirs; the

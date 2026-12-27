@@ -185,7 +185,7 @@ fn what_it_speaks_is_read_into_the_ports_its_protocols_give() {
     );
 }
 
-/// Verifies: REQ-SERVICES-11. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SERVICES-11, S-PRINCIPLE-7, S-VALUE-1. Technique: partition. Oracle: specification.
 ///
 /// Each class of what is no entry, refused at its own line by the reader,
 /// saying what to write: a port the other way round, a word the catalogue
@@ -274,7 +274,7 @@ fn what_it_speaks_names_no_port_twice_and_is_reached_from_a_network() {
     );
 }
 
-/// Verifies: REQ-SERVICES-12. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SERVICES-12, S-PRINCIPLE-7. Technique: partition. Oracle: specification.
 ///
 /// Services, never ports (Q-336), and nothing translated before 1.0
 /// (decision 0082): a service's `ports` refused where its value begins,
@@ -380,8 +380,10 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
 /// The line `releases`' protocol is written on in `at_home(RELEASES)`.
 const PORT_LINE: u64 = 9;
 
-/// Verifies: REQ-RESOURCE-22 (a port the machine's for one service, as the
-/// overlap model judges two ports declared alone). Technique: scenario,
+/// Verifies: REQ-RESOURCE-22.
+///
+/// A port the machine's for one service, as the
+/// overlap model judges two ports declared alone. Technique: scenario,
 /// the same protocol moved and the same number over another transport
 /// among its alternatives. Oracle: specification (a service binds its port
 /// on every address of both families).
@@ -412,8 +414,10 @@ fn a_port_is_the_machine_s_for_one_service_alone() {
     }
 }
 
-/// Verifies: REQ-RESOURCE-22 (a service's port against atomos's own
-/// openings: SSH, a served network's resolver, a `WireGuard` access).
+/// Verifies: REQ-RESOURCE-22.
+///
+/// A service's port against atomos's own
+/// openings: SSH, a served network's resolver, a `WireGuard` access.
 /// Technique: scenario. Oracle: specification (one program binds a port on
 /// every address the machine has).
 #[test]
@@ -468,7 +472,9 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     );
 }
 
-/// Verifies: REQ-RESOURCE-22 (a service's port against a site link's).
+/// Verifies: REQ-RESOURCE-22.
+///
+/// A service's port against a site link's.
 /// Technique: scenario. Oracle: specification (one program binds a port on
 /// every address the machine has).
 #[test]
@@ -534,6 +540,7 @@ fn a_service_is_named_as_no_account_the_machine_has() {
 
 // --- openings and decisions -------------------------------------------
 
+/// Verifies: S-REACH-1.
 #[test]
 fn each_port_is_opened_on_each_network_it_is_reached_from_and_on_no_other() {
     let config = accepted_at_home(&at_home(RELEASES));
@@ -855,7 +862,7 @@ fn judged(spoken: &Spoken) -> Option<&'static str> {
     }
 }
 
-/// Verifies: REQ-SERVICES-13, REQ-SERVICES-14. Technique: combinatorial
+/// Verifies: REQ-SERVICES-13, REQ-SERVICES-14, C-HARDENING-9. Technique: combinatorial
 /// (exhaustive over the catalogue). Oracle: specification.
 ///
 /// Every protocol of the catalogue on its standard ports and moved, and

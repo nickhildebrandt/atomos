@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(open.by_user.values().sum::<usize>(), MOST_CONNECTIONS - 1);
     }
 
-    // Requirement: a connection is admitted as the user the kernel names
+    // A connection is admitted as the user the kernel names
     // at its other end, and one the kernel names nobody at is closed
     // (decision 0224, decision 0216 amended 2026-12-22). Technique:
     // equivalence classes -- a socket of this process's, a descriptor that

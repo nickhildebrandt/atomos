@@ -263,7 +263,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0256 §1 and 0099 -- a reader that ends says
+    /// Decision 0256 §1 and 0099 -- a reader that ends says
     /// its last lines by datagram, which may come without its unit.
     /// Technique: equivalence partitions -- a line under the unit, one of
     /// no unit by its writer, one of no unit by another. Oracle: the
@@ -315,7 +315,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0256 §1 -- the unit's lines after the cursor
+    /// Decision 0256 §1 -- the unit's lines after the cursor
     /// that could not be read are said so, never taken for none.
     /// Technique: error guessing. Oracle: the reason the claim gives.
     #[test]

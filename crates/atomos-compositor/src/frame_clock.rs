@@ -906,7 +906,7 @@ mod tests {
 
     #[test]
     fn after_an_idle_while_ending_on_a_boundary_the_next_presentation_is_the_one_after() {
-        // Requirement: a frame is aimed at a blank still to come. Technique:
+        // A frame is aimed at a blank still to come. Technique:
         // boundary value -- an update asked for exactly at a vertical blank
         // of the last presentation's grid, a refresh before it and after
         // it; oracle: the first boundary after now.

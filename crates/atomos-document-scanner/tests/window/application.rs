@@ -260,6 +260,8 @@ fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
 }
 
 /// `--version` prints the program's name and version, and opens nothing.
+///
+/// Verifies: R13.3.
 fn version() {
     let output = program(&["--version"], None);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -289,6 +291,8 @@ fn relative_state() {
 }
 
 /// The program without its schema says so and fails, before any window.
+///
+/// Verifies: R13.3.
 fn without_settings() {
     let empty = scratch("schemas-");
     let output = program(&[], Some(empty.path()));
@@ -312,6 +316,8 @@ fn refused_translations() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     atomos_desktop_testkit::compiled::schemas(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),

@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn each_attack_is_made_once_the_workload_and_k3s_are_back() {
-        // Requirement: decision 0152, amended 2026-12-25 -- each attack once
+        // Decision 0152, amended 2026-12-25 -- each attack once
         // the machine is back as it was before the round's first. Technique:
         // state transition over the round: what ran read once, before the
         // first attack; each attack then waits for the units started again
@@ -688,7 +688,7 @@ mod tests {
 
     #[test]
     fn an_attack_the_machine_is_not_back_after_fails_and_none_after_it_is_made() {
-        // Requirement: decision 0152, amended 2026-12-25 -- a machine that
+        // Decision 0152, amended 2026-12-25 -- a machine that
         // does not come back is that attack's failure, said by name; one
         // that does not come back costs the round one wait. Technique:
         // error guessing, k3s not ready after an attack that failed itself.
@@ -949,7 +949,7 @@ mod tests {
 
     #[test]
     fn the_workload_s_running_units_are_its_own_and_its_slices_waiting_ones_among_them() {
-        // Requirement: decision 0152, amended 2026-12-25 -- each attack is
+        // Decision 0152, amended 2026-12-25 -- each attack is
         // made once the machine is back as it was. Technique: equivalence
         // partitioning over the slice (the workload's, one beneath it, the
         // base's, one whose name only begins alike), the state (running,

@@ -434,7 +434,7 @@ fn session(server: i32) {
     assert!(names.child(inner, b"after").is_some(), "its change since");
 }
 
-/// Requirement: the person's search, served as `atomos-search serve`
+/// The person's search, served as `atomos-search serve`
 /// serves it with the feed granted for a home dataset, finds a file made
 /// in a dataset beneath the home, finds it by its new name alone once
 /// renamed, and finds it no more once removed, each through the provider

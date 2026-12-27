@@ -1181,7 +1181,7 @@ fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_show
 
 #[test]
 fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
-    // Requirement: decision 0148, amended 2026-12-26 -- what an attack
+    // Decision 0148, amended 2026-12-26 -- what an attack
     // takes is its first field, and a breaker that takes the voter says so
     // after its scripts. Technique: equivalence partitioning over what is
     // taken (the workload alone, the voter) and over the breakers that

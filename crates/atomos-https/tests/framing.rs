@@ -27,7 +27,7 @@ fn framed(head_request: bool, pieces: &[&[u8]]) -> (Result<(), Unframed>, Vec<u8
 const LENGTH: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello";
 const CHUNKED: &[u8] = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\n\r\n5;name=value\r\nhello\r\nA\r\n0123456789\r\n0\r\nExpires: never\r\n\r\n";
 
-// Requirement: RFC 9112 6.3 -- a body ends after its Content-Length, or
+// RFC 9112 6.3 -- a body ends after its Content-Length, or
 // after its last chunk and trailer. Technique: specification.
 #[test]
 fn a_response_ends_after_its_length_or_its_last_chunk() {
@@ -37,7 +37,7 @@ fn a_response_ends_after_its_length_or_its_last_chunk() {
     assert_eq!(framed(false, &[empty]), (Ok(()), empty.to_vec(), true));
 }
 
-// Requirement: RFC 9112 9.8 -- at an incomplete close a response is
+// RFC 9112 9.8 -- at an incomplete close a response is
 // complete where it brought as much as its Content-Length said, or its
 // terminal chunk; short of either it is not. Technique: boundary values,
 // each response cut one byte before and at its boundary.
@@ -67,7 +67,7 @@ fn a_response_is_complete_at_a_close_from_its_length_or_its_terminal_chunk_on() 
     assert!(!complete(false, b"HTTP/1.1 200 OK\r\n"), "a head cut");
 }
 
-// Requirement: RFC 9112 6.3 rules 1 and 2 -- no body after HEAD, 1xx, 204
+// RFC 9112 6.3 rules 1 and 2 -- no body after HEAD, 1xx, 204
 // and 304, whatever the head says; a 1xx is followed by the final head.
 // Technique: partition of the bodiless cases.
 #[test]
@@ -89,7 +89,7 @@ fn a_response_that_has_no_body_ends_at_its_head() {
     assert_eq!(framed(false, &[&interim]), (Ok(()), interim.clone(), true));
 }
 
-// Requirement: scan.md section 9 -- the LiDE 400's stray bytes after a
+// Scan.md section 9 -- the LiDE 400's stray bytes after a
 // response are no part of any. Technique: specification of the passing
 // over; boundary at MOST_STRAY.
 #[test]
@@ -119,7 +119,7 @@ fn what_comes_before_a_status_line_or_after_an_end_is_passed_over() {
     assert_eq!(framed(false, &[&past]).0, Err(Unframed::Stray));
 }
 
-// Requirement: a response whose end cannot be known is refused, never
+// A response whose end cannot be known is refused, never
 // read until a close that never comes. Technique: partition of the
 // failures, each alone.
 #[test]
@@ -194,7 +194,7 @@ fn a_response_whose_end_cannot_be_known_is_refused() {
     );
 }
 
-// Requirement: the transport asks no more than is certain to come of a
+// The transport asks no more than is certain to come of a
 // response (usbfs's `proc_bulk` throws away what a transfer received when
 // its time runs out, and a device that ends a response in a full packet
 // sends no short one). Technique: state transition, every state of the
@@ -279,7 +279,7 @@ fn written(status: u16, body: &[u8], chunked: Option<Vec<usize>>, trailer: bool)
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    // Requirement: the framing hands on exactly the response, wherever the
+    // The framing hands on exactly the response, wherever the
     // transfers cut it, whatever came before and after. Technique:
     // property, metamorphic over the cuts; oracle: the response as written.
     #[test]
@@ -310,7 +310,7 @@ proptest! {
         prop_assert_eq!(out, response);
     }
 
-    // Requirement: SC-6, the framing is total. Technique: property over
+    // SC-6, the framing is total. Technique: property over
     // arbitrary input; the afl target is fuzz/targets/frame_link_response.rs.
     #[test]
     fn any_bytes_are_framed_or_refused(

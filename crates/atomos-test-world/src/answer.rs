@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
-        // Requirement: decision 0148, amended 2026-12-26 -- a claim says
+        // Decision 0148, amended 2026-12-26 -- a claim says
         // what it takes in one word both files write. Technique: round trip
         // over every value, and equivalence partitioning of the words read:
         // each one's own, its case changed, empty, another field's.

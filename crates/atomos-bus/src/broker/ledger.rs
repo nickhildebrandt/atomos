@@ -193,7 +193,7 @@ mod tests {
 
     use super::{CONNECTION_DESCRIPTORS, Count, Held, Ledger};
 
-    /// Requirement: a count is kept as descriptors are held and let go of,
+    /// A count is kept as descriptors are held and let go of,
     /// in every count it is in, until the last holder lets go. Technique:
     /// state transition. Oracle: the counts.
     #[test]
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!((first.get(), second.get()), (0, 0));
     }
 
-    /// Requirement: a user's share is what the others leave of what the
+    /// A user's share is what the others leave of what the
     /// users share among those holding and one to come; a connection is
     /// read only while it and the bus admit a read; a user's part stays
     /// while its frames hold descriptors after its last connection left.

@@ -307,7 +307,7 @@ mod tests {
         })
     }
 
-    /// Requirement: the variants hold every interaction of two blocks in
+    /// The variants hold every interaction of two blocks in
     /// far fewer machines than every combination (round 14, analysis A1).
     /// Technique: combinatorial, over factor counts of one to sixteen and
     /// one to five levels. Oracle: the definition of a pairwise covering
@@ -355,7 +355,7 @@ mod tests {
         assert_eq!(rows(&[3], &none), Ok(vec![vec![0], vec![1], vec![2]]));
     }
 
-    /// Requirement: two levels the schema refuses together are in no
+    /// Two levels the schema refuses together are in no
     /// variant, and every other pair still is. Technique: partition -- a
     /// pair apart among the first two factors, in the middle and at the
     /// end. Oracle: the covering's definition.
@@ -368,7 +368,7 @@ mod tests {
         assert!(as_it_should(&levels, &found, &apart), "{found:?}");
     }
 
-    /// Requirement: a pair has one form, whichever order its levels are
+    /// A pair has one form, whichever order its levels are
     /// named in, and two levels of one factor are no pair. Technique:
     /// partition of the factors' order. Oracle: the pair's definition.
     #[test]
@@ -396,7 +396,7 @@ mod tests {
         );
     }
 
-    /// Requirement: pairs apart that leave a factor no level beside a row's
+    /// Pairs apart that leave a factor no level beside a row's
     /// are said, by the factor and what the row held, never answered with
     /// rows that break them. Technique: partition by where growth meets
     /// it -- a row as it is filled at the end, a row being widened, and the
@@ -482,7 +482,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(crate::properties::configuration())]
-        /// Requirement: the rows are a pairwise covering that keeps every
+        /// The rows are a pairwise covering that keeps every
         /// pair apart out, or no rows and a true account of why. Technique:
         /// property over random factor counts and random sets of pairs
         /// apart. Oracle: [`as_it_should`] for rows; for an [`Unfitted`],

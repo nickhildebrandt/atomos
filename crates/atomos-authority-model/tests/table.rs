@@ -776,6 +776,8 @@ proptest! {
     /// another order is the same table. Technique: metamorphic -- every
     /// permutation of the actions' files, the rules files reversed. Oracle: the table compiled in the order of
     /// the files' names.
+    ///
+    /// Verifies: C-LISTING-1.
     #[test]
     fn the_same_files_in_any_order_compile_to_the_same_table(
         order in Just((0..files().len()).collect::<Vec<usize>>()).prop_shuffle()

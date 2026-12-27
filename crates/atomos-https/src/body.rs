@@ -385,6 +385,7 @@ mod tests {
     /// far past it, sent whole and a byte at a time. The oracle is the
     /// bound's own statement: a body of `most` bytes is read whole, and any
     /// longer is refused as longer than `most`.
+    ///
     /// Verifies: CONTRIBUTING.md §5d rule 38 (the one bounded read)
     #[test]
     fn a_body_as_long_as_its_bound_is_read_whole_and_a_byte_more_refused() {
@@ -413,6 +414,7 @@ mod tests {
     /// Boundary in time: a body whose first byte comes and whose rest
     /// never does is refused once the time its bound gives it is over,
     /// and said with that time; the oracle is the bound.
+    ///
     /// Verifies: CONTRIBUTING.md §5d rule 38 (the one bounded read)
     #[test]
     fn a_body_still_arriving_when_its_time_is_over_is_late() {

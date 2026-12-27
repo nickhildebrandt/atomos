@@ -674,7 +674,9 @@ mod tests {
         assert!(!Rc::ptr_eq(&after, &again));
     }
 
-    /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based,
+    /// Verifies: REQ-CI-42.
+    ///
+    /// The oneparse block. Technique: state-based,
     /// by the test build's count of the readings. Oracle: invariant -- a
     /// file a run parses is lexed once, the syntax tree built from the
     /// tokens a rule that lexes it is handed, and a script's first line is

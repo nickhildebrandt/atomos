@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
-        // Requirement: decision 0148, amended 2026-12-26 -- a claim or a
+        // Decision 0148, amended 2026-12-26 -- a claim or a
         // breaker that stops, starts again or kills k3s says it takes this
         // server's voter, and nothing else says so. Technique: partition of
         // a member's claims by what their breaker's own commands do to
@@ -949,7 +949,7 @@ mod tests {
 
     #[test]
     fn an_attack_takes_the_voter_on_a_member_of_a_cluster_and_the_workload_elsewhere() {
-        // Requirement: decision 0148, amended 2026-12-26, and decision
+        // Decision 0148, amended 2026-12-26, and decision
         // 0152 -- k3s runs in the workload every attack freezes, kills or
         // starves. Technique: equivalence partitioning over the machine: a
         // member of a cluster, a machine of none. Oracle: the decisions.

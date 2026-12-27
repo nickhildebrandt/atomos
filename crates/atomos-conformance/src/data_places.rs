@@ -280,7 +280,7 @@ pub(crate) const RULE: Rule = Rule {
     statement: "a crate's data is in its data/, a test's in tests/fixtures/<topic>/ or \
             tests/golden/<id>/, and a crate's Rust climbs into another crate's sources only \
             where ci/data-places.tsv says why",
-    verifies: &["REQ-CI-50"],
+    verifies: &["REQ-CI-50", "C-TESTCODE-9"],
     // Positive (decision 0279): every file's place matched to the places
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,

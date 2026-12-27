@@ -1172,7 +1172,7 @@ mod tests {
 
     #[test]
     fn a_disk_that_is_a_file_is_given_the_record_of_what_was_written_beside_it() {
-        // Requirement: REQ-TESTIMAGE-11, an installed disk image held to what
+        // REQ-TESTIMAGE-11, an installed disk image held to what
         // its version keeps as a build's image is. Technique: equivalence
         // partitions -- disks named by any ending, a record that is not
         // there. Oracle: the files beside them, and the refusal's words.

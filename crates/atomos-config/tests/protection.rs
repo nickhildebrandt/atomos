@@ -74,9 +74,9 @@ fn cells_of(
         .collect()
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_cell_of_a_built_topology_is_held_by_its_claims_or_says_why_not() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // Every protection layer correct in
     // every topology (Q-494). Technique: test-registry property over the matrix
@@ -124,9 +124,9 @@ fn roadmap() -> String {
     .expect("the roadmap")
 }
 
+/// Verifies: STD-SEC-52, C-HARDENING-9
 #[test]
 fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
-    // Verifies: STD-SEC-52
     // Class: C.
     // Exactly the listed exposure, by construction: the scan of a network
     // the internet reaches into is made from the build's summary's list
@@ -181,9 +181,9 @@ fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
     );
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_claim_a_layer_names_is_derived_by_some_configuration() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // A layer's list names no claim nothing derives: a renamed claim would
     // empty a cell unseen. Technique: coverage of the classification table
@@ -209,9 +209,9 @@ fn every_claim_a_layer_names_is_derived_by_some_configuration() {
     assert_eq!(Layer::of("firewall:answers/uplink"), Some(Layer::Firewall));
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn a_layer_no_claim_holds_yet_names_the_row_that_builds_it() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // Technique: partition of the layers into held and planned (oracle:
     // the roadmap).
@@ -341,9 +341,9 @@ fn in_the_clear() -> String {
     out
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn the_manual_s_page_is_the_matrix_the_claims_make() {
-    // Verifies: STD-SEC-50
     // Class: C.
     // "the docs explain the matrix". Technique:
     // golden comparison (oracle: the matrix generated above).

@@ -84,7 +84,7 @@ fn newest(
     verify::newest(&base(), (stamp, index), trusted, at(now), seen)
 }
 
-/// Requirement: the release signer signs an index and its timestamp, and a
+/// The release signer signs an index and its timestamp, and a
 /// reader takes the newest index through the timestamp (M24.7).
 /// Technique: state-based, one signing of each. Oracle: TUF §5.4-5.5 --
 /// what was signed is what is read, with the signer's own version and
@@ -126,7 +126,7 @@ proptest! {
     // a tier's cases covers sets of one to eleven releases.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: the image's `SOURCE_DATE_EPOCH` is the index's date (Q-277
+    /// The image's `SOURCE_DATE_EPOCH` is the index's date (Q-277
     /// as amended by decision 0300), the newest release it holds, and an index
     /// signed again for its expiry alone keeps it. Technique: property, and
     /// metamorphic (the same recipes signed again later under the next version
@@ -177,7 +177,7 @@ proptest! {
     // expiries.
     #![proptest_config(atomos_testkit::properties::with_cases(128))]
 
-    /// Requirement: an expired index is refused as the newest, and so is an
+    /// An expired index is refused as the newest, and so is an
     /// expired timestamp; a pinned index is taken whatever its expiry, since
     /// an expired index never stops a build. Technique: property over the
     /// reader's clock, boundary value at the expiry's second. Oracle: TUF
@@ -208,7 +208,7 @@ proptest! {
     }
 }
 
-/// Requirement: as the property above, at the expiries' seconds: a
+/// As the property above, at the expiries' seconds: a
 /// timestamp refused from its expiry on, and an index refused by its own
 /// expiry where its timestamp outlives it. Technique: boundary value at
 /// the expiry's second. Oracle: TUF §5.4.4 and §5.5.6 -- expired from the
@@ -264,7 +264,7 @@ fn an_expired_index_or_timestamp_is_refused_and_a_pinned_index_is_not() {
     );
 }
 
-/// Requirement: no source hands a reader an older note than it has seen,
+/// No source hands a reader an older note than it has seen,
 /// or another index beside a timestamp. Technique: error guessing after
 /// TUF's attacks -- rollback, mix-and-match -- with boundary values at the
 /// versions seen. Oracle: TUF §1.5.2 and §5.4-5.5.
@@ -335,7 +335,7 @@ fn rollback_and_mix_and_match_are_refused() {
     );
 }
 
-/// Requirement: a reader of a line takes no other line's notes, no note of
+/// A reader of a line takes no other line's notes, no note of
 /// another kind or key, no changed note, and reads no timestamp past its
 /// bound. Technique: error guessing after TUF's attacks -- wrong software,
 /// a note under the other namespace, an untrusted key, a changed byte,
@@ -410,7 +410,7 @@ fn another_line_kind_or_key_and_endless_data_are_refused() {
     );
 }
 
-/// Requirement: the signer checks every condition of the index itself from
+/// The signer checks every condition of the index itself from
 /// its own kept state (decision 0300 point 8): no release from its future,
 /// no date behind the last index's, a timestamp only over its newest index
 /// while it lasts, each version one above its last, and a kept state only
@@ -520,7 +520,7 @@ fn the_signer_declines_each_request_whose_condition_does_not_hold() {
     );
 }
 
-/// Requirement: a reader takes from a note only what the release key
+/// A reader takes from a note only what the release key
 /// signed in that note's form, and takes the newest index only where the
 /// timestamp names its version and line as well as its bytes -- whatever
 /// a key's holder signed by other means than the signer's requests.

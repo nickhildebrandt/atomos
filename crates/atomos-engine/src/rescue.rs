@@ -410,7 +410,7 @@ mod tests {
             "{:?}",
             warm.used()
         );
-        // Requirement: Q-307, a fresh build runs every step again and
+        // Q-307, a fresh build runs every step again and
         // nothing more. Technique: state transition, warm to fresh. Oracle:
         // the shell taken out again of the package the cache keeps, and
         // nothing fetched.

@@ -467,6 +467,7 @@ mod tests {
         assert_eq!(stepped(3, 3, 3), None);
     }
 
+    /// Verifies: R6.6.
     #[test]
     fn a_number_moves_within_its_range() {
         let exact = |number: f64| number;
@@ -502,6 +503,7 @@ mod tests {
         assert_eq!(real(1e9, minimum, maximum, single), Some(0.0));
     }
 
+    /// Verifies: R6.6.
     #[test]
     fn each_step_is_told_where_it_changes_and_never_where_not() {
         assert_eq!(said("T", "p", true, 1), None);

@@ -39,10 +39,12 @@ use atomos_testkit::timeout::Timeout;
 /// with `.started`, and waits for the file its environment names;
 /// every other passes. A hang and a linger end by themselves once the test
 /// that asked for them has failed: a driver that ends neither fails its
-/// test at the test's own bound and leaves nothing running.
+/// test at the test's own bound and leaves nothing running. Each says
+/// first the checks it was handed, or `none`.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
+echo "handed: ${ATOMOS_CI_CHECKS-none}."
 if [ -n "$ATOMOS_FIXTURE_KEEP" ]; then
     mkdir -p crates/a/tests
     echo "$ATOMOS_FIXTURE_KEEP" >> crates/a/tests/search.proptest-regressions
@@ -90,13 +92,23 @@ esac
 exit 0
 "#;
 
-/// A repository with the stages above and the judging below as the
-/// driver's own program, and a run's directory beside it.
+/// The table of the shell's checks with no row: the script's stages are
+/// handed none.
+const NO_CHECKS: &str = "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n";
+
+/// A repository with the stages above, the table of their checks with no
+/// row, and the judging below as the driver's own program, and a run's
+/// directory beside it.
 fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path().join("repository");
-    std::fs::create_dir_all(root.join("ci")).expect("made");
+    std::fs::create_dir_all(root.join("ci/rules")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
+    std::fs::write(
+        root.join(atomos_conformance::registry::legacy::TABLE),
+        NO_CHECKS,
+    )
+    .expect("written");
     atomos_testkit::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
     let run = directory.path().join("run");
     (directory, root, run)
@@ -201,6 +213,7 @@ fn failing(directory: &Path, linger: bool) -> Vec<(String, String)> {
     told
 }
 
+/// Verifies: C-PIPELINE-3.
 #[test]
 fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let (directory, root, run) = fixture();
@@ -284,7 +297,9 @@ fn the_route_shows_each_job_as_it_ended() {
     assert!(failed.contains(" failed after "), "{failed}");
 }
 
-/// Verifies: REQ-CI-593 (§5d rule 51). Technique: state transition (a case
+/// Verifies: REQ-CI-593.
+///
+/// §5d rule 51. Technique: state transition (a case
 /// kept before the run, one added by it). Oracle: specification -- the
 /// run's record names each case a property test added during it, with its
 /// file, and none it had before.
@@ -321,7 +336,9 @@ fn a_case_a_failing_property_kept_is_named_in_the_run_s_record() {
     );
 }
 
-/// Verifies: REQ-CI-593 (§5d rule 51). Technique: error guessing (the
+/// Verifies: REQ-CI-593.
+///
+/// §5d rule 51. Technique: error guessing (the
 /// crates unreadable as the run ends). Oracle: specification -- what the
 /// run could not read for its kept cases is named in its record and
 /// returned with why, beside every job's outcome, which it never takes
@@ -446,7 +463,7 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     assert!(ran(&root, &file.join("run"), &[Stage::Contract], &[], false).is_err());
 }
 
-// Requirement: decisions 0051 and 0200 -- every job has a deadline, past
+// Decisions 0051 and 0200 -- every job has a deadline, past
 // which its group is sent SIGTERM and, ten seconds later, SIGKILL -- and
 // the audit's finding that a hung stage was ended only by vm-gate's outer
 // timeout, unnamed. The breaker: a job that sleeps past its deadline, with
@@ -454,6 +471,7 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
 // the run, the deadline drawn by the CI's one rule from a history of the
 // test's own. Oracle: the decision's text -- the stage failed, named with
 // its deadline, how long it ran and its log; nothing of its group is left.
+/// Verifies: C-PIPELINE-10.
 #[test]
 fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let (directory, root, run) = fixture();
@@ -760,4 +778,59 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
             .count(),
         2
     );
+}
+
+/// Each stage of the shell's script is started handed the checks the
+/// repository's table of them lists for it, in the table's order, and
+/// none of another stage's; a table with no row hands none; and a
+/// repository whose table does not read, or that has the script and no
+/// table, starts no stage.
+///
+/// Verifies: REQ-CI-6093, REQ-CI-470, REQ-CI-344. Technique: partition, fault injection. Oracle: specification.
+#[test]
+fn each_stage_of_the_shell_starts_handed_its_rows_of_the_table() {
+    let handed = |run: &Path, stage: &str| {
+        let log = std::fs::read_to_string(run.join(format!("{stage}-legacy.log"))).expect("read");
+        log.lines()
+            .find_map(|line| line.strip_prefix("handed: "))
+            .map_or_else(
+                || panic!("{stage} said nothing it was handed: {log}"),
+                str::to_owned,
+            )
+    };
+    let stages = [Stage::Contract, Stage::Deps];
+    let (_directory, root, run) = fixture();
+    let done = ran(&root, &run, &stages, &[], false).expect("ran").done;
+    assert_eq!(outcomes(&done), ["passed", "passed"]);
+    assert_eq!(handed(&run, "contract"), ".");
+    let table = root.join(atomos_conformance::registry::legacy::TABLE);
+    std::fs::remove_file(&table).expect("removed");
+    let refused = ran(&root, &root.join("untabled"), &stages, &[], false)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        refused.contains("ci/legacy.sh is there and ci/rules/legacy-checks.tsv is not"),
+        "{refused}"
+    );
+    assert!(!root.join("untabled/contract-legacy.log").exists());
+    let (_directory, root, run) = fixture();
+    let table = root.join(atomos_conformance::registry::legacy::TABLE);
+    let rows = "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n\
+                check_readme\tcontract\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.88\twhy\n\
+                ci/flakes.py\tflakes\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.87\twhy\n\
+                ci/flakes.py\tcontract\tC-README-1\tP\tuntil: 2027-01-31\trow: M0.87\twhy\n";
+    std::fs::write(&table, rows).expect("written");
+    let done = ran(&root, &run, &stages, &[], false).expect("ran").done;
+    assert_eq!(outcomes(&done), ["passed", "passed"]);
+    assert_eq!(handed(&run, "contract"), "check_readme ci/flakes.py.");
+    assert_eq!(handed(&run, "deps"), ".");
+    std::fs::write(&table, rows.replace("\tcontract\t", "\tcontract stage\t")).expect("written");
+    let refused = ran(&root, &root.join("refused"), &stages, &[], false)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        refused.contains("ci/rules/legacy-checks.tsv:3: names the stage `contract stage`"),
+        "{refused}"
+    );
+    assert!(!root.join("refused/contract-legacy.log").exists());
 }

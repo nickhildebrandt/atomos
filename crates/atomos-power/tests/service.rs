@@ -1051,7 +1051,7 @@ fn intel_laptop_at_its_default(sysfs: &Path) {
     }
 }
 
-// Requirement: Q-631 as D-20261223-0828 states it -- the service writes
+// Q-631 as D-20261223-0828 states it -- the service writes
 // where a profile is kept, a program holds one, or the machine runs on its
 // battery now; on mains with nothing kept or held every machine keeps its
 // kernel's and firmware's settings, whether it has a battery or not.
@@ -1137,7 +1137,7 @@ fn the_service_acts_where_a_profile_is_kept_or_held_or_the_battery_discharges() 
     without.stopped();
 }
 
-// Requirement: once the machine is on mains again with nothing kept or
+// Once the machine is on mains again with nothing kept or
 // held, the settings the service found at its start are written back, as
 // at a hold's end (Q-631). Technique: the transition from the discharging
 // class to the class on mains with a battery. Oracle: the preference read
@@ -1413,7 +1413,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-// Requirement: decision 0202 -- the user in front may change the profile,
+// Decision 0202 -- the user in front may change the profile,
 // judged by the user the connection was made as (`SO_PEERCRED`, named by
 // atomos-peer, decision 0216), never by whichever process holds the
 // connection now. Technique: a connection made by a run that ended before

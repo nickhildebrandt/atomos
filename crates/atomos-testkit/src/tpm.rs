@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn the_last_port_is_refused_for_want_of_a_control_channel_and_nothing_started() {
-        // Requirement: the emulator's control channel is at the port after
+        // The emulator's control channel is at the port after
         // its commands' (the TPM stack's swtpm TCTI). Technique: boundary,
         // the highest port. Oracle: specification.
         let refused = served_on(Path::new("/nonexistent"), u16::MAX).expect_err("refused");

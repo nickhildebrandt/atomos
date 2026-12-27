@@ -772,7 +772,7 @@ pub(crate) fn paste_needs_an_entry() {
     converter.paste();
     super::until("the paste", || converter.texts().0 == "42");
     assert_eq!(converter.texts(), pair("42", "4200"));
-    // Requirement: a paste is bounded with the entry's text by the
+    // A paste is bounded with the entry's text by the
     // evaluation's input_characters, and its refusal said (archreview-r31
     // R31-10). Technique: boundary values. Oracle: Limits::interactive().
     let bound = atomos_calculator_model::budget::Limits::interactive().input_characters;
@@ -848,7 +848,7 @@ pub(crate) fn paste_needs_an_entry() {
 /// converter's own status line, an accessible status, never on the
 /// display's, which the Conversion view hides; leaving the view ends it.
 pub(crate) fn failures_stay_in_their_view() {
-    // Requirement: a converter's failure is seen where it happened and
+    // A converter's failure is seen where it happened and
     // cleared when that view is left, and one that comes while the view is
     // left is not said (archreview-r31 R31-10; the coordinator's ruling on
     // the quietfailures review's finding 1). Technique: state transition --
@@ -928,7 +928,7 @@ pub(crate) fn never_attached() {
     assert_eq!(converter.texts(), pair("0.", ""));
     converter.set_category("length");
     assert_eq!(converter.category(), "");
-    // Requirement: a converter without an equation to read in takes a
+    // A converter without an equation to read in takes a
     // focus move and a paste that finds no text, changes neither entry for
     // them and says the paste's failure on its own line (archreview-r31
     // R31-10). Technique: state transition of an unattached converter.

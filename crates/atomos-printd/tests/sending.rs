@@ -49,9 +49,11 @@ fn aborted(served: &Served, id: i32) -> String {
     }
 }
 
-/// Verifies: M12.72 (a job held while its printer is busy, and aborted,
+/// Verifies: M12.72.
+///
+/// A job held while its printer is busy, and aborted,
 /// said, once its printer is no longer the directory's; a second job for
-/// the printer waiting behind it, a job created beside them untouched).
+/// the printer waiting behind it, a job created beside them untouched.
 /// Technique: state transition, waiting -> aborted. Oracle: the outcome's
 /// reason.
 #[test]
@@ -76,8 +78,10 @@ fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
     assert_eq!(simulated.jobs(), []);
 }
 
-/// Verifies: M12.72 (a job whose document is gone while it waits is
-/// aborted, said). Technique: fault injection. Oracle: the outcome's
+/// Verifies: M12.72.
+///
+/// A job whose document is gone while it waits is
+/// aborted, said. Technique: fault injection. Oracle: the outcome's
 /// reason.
 #[test]
 fn a_waiting_job_whose_document_is_gone_is_aborted() {
@@ -134,9 +138,11 @@ fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
     );
 }
 
-/// Verifies: M12.72 (a printer that stops answering while a job waits for
+/// Verifies: M12.72.
+///
+/// A printer that stops answering while a job waits for
 /// it is waited for as long as the service waits, then the job aborted,
-/// said). Technique: state transition, waiting (busy) -> waiting
+/// said. Technique: state transition, waiting (busy) -> waiting
 /// (unreachable) -> aborted. Oracle: the outcome's reason.
 #[test]
 fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
@@ -157,8 +163,10 @@ fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
     );
 }
 
-/// Verifies: M12.72 (a printer that answers no IPP has its job aborted,
-/// said). Technique: fault injection. Oracle: the outcome, and the
+/// Verifies: M12.72.
+///
+/// A printer that answers no IPP has its job aborted,
+/// said. Technique: fault injection. Oracle: the outcome, and the
 /// simulator's jobs.
 #[test]
 fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
@@ -183,10 +191,12 @@ fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
     assert_eq!(simulated.jobs(), []);
 }
 
-/// Verifies: M12.72 (a job cancelled at its printer by a person there is
+/// Verifies: M12.72.
+///
+/// A job cancelled at its printer by a person there is
 /// over, said as cancelled there; a job its printer never ends is asked
 /// after, and left to its printer once followed as long as the service
-/// follows a job). Technique: state transition, printing -> aborted and
+/// follows a job. Technique: state transition, printing -> aborted and
 /// printing -> unfollowed. Oracle: the outcomes.
 #[test]
 fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
@@ -217,9 +227,11 @@ fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
     assert_eq!(simulated.jobs()[1].state, 5, "left printing at its printer");
 }
 
-/// Verifies: M12.72 (a job its owner cancels while it prints, its
+/// Verifies: M12.72.
+///
+/// A job its owner cancels while it prints, its
 /// printer no longer the directory's, is cancelled here, as nothing can
-/// be asked of its printer). Technique: state transition, printing ->
+/// be asked of its printer. Technique: state transition, printing ->
 /// cancelled. Oracle: the outcome.
 #[test]
 fn a_printing_job_cancelled_once_its_printer_left_the_directory_is_cancelled_here() {

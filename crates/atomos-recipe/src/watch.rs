@@ -137,7 +137,7 @@ impl TryFrom<RawWatch> for Watch {
 mod tests {
     use super::{Cadence, Releases, Watch};
 
-    /// Requirement: a watch entry names one place releases are seen and the
+    /// A watch entry names one place releases are seen and the
     /// cadence class M24.9's intake reads (brief; debianexit's addendum,
     /// item 5). Technique: equivalence partitioning. Oracle: the shapes'
     /// rules and the three classes.

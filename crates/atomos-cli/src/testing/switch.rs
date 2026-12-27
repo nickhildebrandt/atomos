@@ -666,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_degraded_switch_holds_or_loses_each_frame_and_a_cleared_one_passes_them_in_order() {
-        // Requirement: M3.175, every frame held by the delay and dropped by
+        // M3.175, every frame held by the delay and dropped by
         // the loss, and every frame passed once the link is clear, none
         // overtaking one held. Technique: a scenario over the switch's real
         // sockets; oracle: the profile's least delay, a lower bound that
@@ -745,7 +745,7 @@ mod tests {
 
     #[test]
     fn a_port_patched_into_a_provider_s_end_joins_a_card_to_it() {
-        // Requirement: the provider's wire runs through the switch, its port
+        // The provider's wire runs through the switch, its port
         // bound where the provider sends to the card, sending where the
         // provider listens. Technique: a scenario with a stand-in
         // provider's socket; oracle: the frames each side sent.

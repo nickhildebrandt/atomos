@@ -1657,7 +1657,7 @@ const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count |
 
 #[test]
 fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_start() {
-    // Requirement: the brief raiseunsaid, "clock late: raised, sentence
+    // The brief raiseunsaid, "clock late: raised, sentence
     // gone", and the review of 2026-12-26 (1) -- a machine that takes
     // updates, whose clock its world's time servers alone set, started with
     // its cable to them pulled: its raise's five minutes for the clock run
@@ -2027,7 +2027,7 @@ fn kept_and_raised(at: &Path, (version, before): (&str, &str), wire_at: usize, w
 #[test]
 fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_raises_its_minimum_later()
  {
-    // Requirement: the brief trialoffline, and decision 0078 as amended
+    // The brief trialoffline, and decision 0078 as amended
     // 2026-12-26 (REQ-UPDATE-230) -- a version on trial proves itself
     // without a clock: the check of the minimum, which needs the clock for
     // a version of an earlier day than the minimum alone, gives its verdict
@@ -2070,7 +2070,7 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
 #[test]
 #[ignore = "a measurement: run it with --ignored when a version's trial offline is in question (decision 0078, amended 2026-12-26)"]
 fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
-    // Requirement: the brief trialoffline -- a person whose laptop starts
+    // The brief trialoffline -- a person whose laptop starts
     // offline three times, and stops it a minute after switching it on each
     // time, keeps the version on trial: the fourth start is the version's,
     // not the version before's. A measurement, run by hand on a quiet
@@ -2123,7 +2123,7 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
 
 #[test]
 fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
-    // Requirement: the brief trialoffline, item 3, and decision 0078 as
+    // The brief trialoffline, item 3, and decision 0078 as
     // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default
     // target is `graphical.target`, which `systemd-boot-check-no-failures`
     // waits for as for `multi-user.target`, the check of the minimum calls

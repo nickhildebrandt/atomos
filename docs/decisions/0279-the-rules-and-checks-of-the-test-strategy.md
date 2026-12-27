@@ -550,3 +550,103 @@ hand-over): section 1's one shape of a rule and a check is built.
   `// Requirement:` lines converted, the fold of `Check::verifies`, the
   three rules of adopted projects, the register construction rule, and
   the reconciled rows of every book. Roadmap M0.2's share says the same.
+
+**Amended 2026-12-26** (block standardsregistry2, roadmap M0.2, its second
+hand-over): section 1's registry is built whole.
+
+- **The books define the ids, each in its own form**, and one reader,
+  `atomos_conformance::registry::books`, reads them: CONTRIBUTING's
+  `(C-<TOPIC>-<n>)` beside the sentence it names, in parentheses that hold
+  only ids and stand outside code (a code span runs across the lines of
+  its paragraph); the configuration's and the desktop's rulebooks by the
+  bold lead of their bullets; the API, command-line and database books by
+  the first cell of a row that begins with their prefix, so that a table
+  keyed otherwise -- the API standard's conflicts, `C-01` -- defines
+  nothing; `ci/rules/standards.tsv` by its first column. An id two places
+  define, one out of the grammar and a rule of a numbering book without
+  one are C-RULES-1's findings; the crate's own lists of ids are gone.
+  CONTRIBUTING's rules all carry ids now: the 426 that had none were
+  numbered (539 in all, C-REGISTER-1 the last), the roadmap's "rules
+  60-62" among them (C-ADOPTED-1, C-ADOPTED-2, C-FUZZ-4), and the
+  three rules learned from adopted projects stand in §5d, §7a and §12 as
+  C-REFUSALS-2, C-PEERS-1 and C-HARDENING-12.
+- **What holds a rule is read where the check is defined**
+  (`registry::holders`): a rule of the crate by its id and `verifies`; a
+  `Held { id, class }` anywhere in the Rust -- every job of the CI's driver
+  names the rules it holds, 29 in all; a test's `Verifies:` paragraph, on a
+  `#[test]`, on a test a `proptest!` block declares, on a function of a
+  test target that runs its own harness (`harness = false`), and in a fuzz
+  target's `//!`; a `reason` of `clippy.toml` and `deny.toml`, which
+  `ci/owners.tsv` writes, every row now naming its rule; a trailing
+  `# <id>` on a lint of `[workspace.lints]`; and a row of
+  `ci/rules/legacy-checks.tsv` for the checks of the shell's script and of
+  `ci/*.py`, which the driver hands the script as `ATOMOS_CI_CHECKS` and
+  the script runs exactly -- every stage fails a name it is handed that is
+  none of its checks, and a stage handed none, and the driver refuses a
+  repository with the script and no table. What no check holds yet has its
+  row in `ci/rules/reviews.tsv`, its reason, and for a check to be built
+  the roadmap row that builds it (`until M0.486`); what a check holds in
+  part keeps a row beside it, its reason `in part: <what review holds>`,
+  and the page says the rule held in part, never whole.
+- **The contract** is two rules of the lint stage. C-RULES-2 (class P)
+  holds the tree: a rule nothing holds and no review explains; a review
+  of a held rule that is no review in part, of an id no book defines, or
+  a run across books; a review in part of a rule no check holds; a check
+  naming an id no book defines, one withdrawn, or one with a prefix; a
+  legacy check the script does not define, and a check the script defines
+  or runs where it is handed that no row names, so that a row leaves only
+  with its check's code; a setting whose reason names no rule; a standard
+  whose state is none, a recorded one (or one to be replaced) whose
+  sources name no record or name one the tree does not hold -- a decision
+  of `docs/decisions/`, a settled question, a roadmap row, a section of
+  CONTRIBUTING, a heading or former number of the configuration rulebook,
+  a path, a rule; the coordinator's register and the owner's messages lie
+  outside the tree and are held to their form -- one naming a rule no book
+  defines. C-RULES-3 (class B) holds the change against its base: an id
+  the base defined that is now defined nowhere and not withdrawn, a
+  withdrawn id defined again or dropped from `ci/rules/withdrawn.tsv`,
+  and more rules held by review, alone or beside a check, than the base
+  held. Items 4 and 8
+  of the list above are the lists' rules' (C-LISTS-1, C-LISTS-2) and the
+  legacy table's, which the driver runs.
+- **The trace has one form.** C-TRACE-2 refuses a line of comment that
+  opens with `Requirement:`, `Requirements:` or `Holds:`, a `Verifies:` in
+  a plain comment, and one joined to another paragraph -- a test's in a
+  `proptest!` block too. The `Requirement:`
+  lines -- 1,257 at this block's base, 679 of documentation and 578 plain
+  -- were converted by a tool, not by hand: an id list that opens one is a
+  `Verifies:` paragraph of its own, the rest prose without the key; and a
+  `Verifies:` whose first sentence held prose beside its ids (106) was
+  split so that the paragraph names ids alone.
+- **`atomos-cli`'s checks of its standard hold `Held`.** The command-line
+  standard's `Check` had a `verifies` and a `Class` of its own; the fold
+  chosen is the driver's jobs': `holds: &[Held]`, the registry's one
+  `Class`, and the reason a security invariant gives beside it. Both
+  fields are the tests' build's alone (`#[cfg(test)]`, as the checks'
+  breakers were), so that `atomos-conformance` stays a dev-dependency of
+  the program. The other choice, each check a `Rule` with an id of
+  its own, was not taken: a check of the CLI book is no rule of any book,
+  and an id for it would be one no book defines.
+- **The standards' table** holds 469 rows: 457 recorded, each source a
+  record (a decision, a settled question, a roadmap row, a book's rule or
+  the owner's dated words); 1 to be replaced, a fourth state, recorded and
+  replaced by a recorded decision: STD-DESK-04, whose R4.2 and R4.3
+  (GObject ViewModels, GtkBuilder bindings) the own interface library
+  replaces (D-20261226-1736); 2 unconfirmed, contradictions put to the
+  owner, each with its two sources, Q-710 (STD-RUST-02) and Q-711
+  (STD-SEC-69); 9 withdrawn. The states are the table's, by id, as
+  standardsanswers checked them and the coordinator ruled on 2026-12-27;
+  STD-REL-15 and STD-RUST-11 rest on the coordinator's D-20261226-1827 and
+  D-20261226-1827-2. Its `rules`
+  column is still the seed's prose for most rows: mapping each standard to
+  the rules that serve it is a review of its own, not a reading.
+- **`docs/standards.md` is generated** from the three levels and held by a
+  golden test; CONTRIBUTING's preamble, its Enforcement paragraphs, §5d's
+  preamble and the configuration rulebook's "Where each rule is held"
+  point at it, and the hand-kept mappings are gone. It ends with the review
+  checklist of question 12.6 (a): book by book, every rule review holds,
+  alone or beside a check, with what the reviewer judges at intake.
+- **A register is one construction** (C-REGISTER-1, §6a): a closed enum or
+  one typed table, ids stable and withdrawn ones kept, its page generated
+  and golden, a property test both ways; the warnings' catalogue the
+  model, the keys' and the TPM's registers built so by their own blocks.

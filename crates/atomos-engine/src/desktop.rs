@@ -446,7 +446,7 @@ pub(crate) mod tests {
 
     #[test]
     fn every_place_of_the_desktop_is_named_and_nothing_beside_them() {
-        // Requirement: the desktop lays each program the Desktop root takes
+        // The desktop lays each program the Desktop root takes
         // where its role puts it, and nothing else (decision 0264; the
         // coordinator's placement ruling of 2026-12-22). Technique:
         // equivalence classes of places. Oracle: the roles' directories, as
@@ -570,7 +570,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_desktop_names_each_of_its_programs_once_and_none_of_its_data() {
-        // Requirement: the list of the crates each of the desktop's
+        // The list of the crates each of the desktop's
         // programs is built from is looked for by the program's name
         // (roadmap M4.102). Technique: a desktop laid as the release lays
         // it. Oracle: the Desktop root's closure, as atomos_programs
@@ -891,7 +891,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_internal_program_is_laid_with_its_catalogue_schema_and_activation_file() {
-        // Requirement: an internal program and an app go through one shape
+        // An internal program and an app go through one shape
         // -- each kind of data its crate declares is laid where its
         // specification puts it (archreview-r3's addendum: the session's
         // services, 19-sessioncompose). Technique: an example of a service

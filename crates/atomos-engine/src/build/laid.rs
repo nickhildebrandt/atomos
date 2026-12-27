@@ -278,7 +278,7 @@ mod tests {
 
     #[test]
     fn every_program_and_tree_atomos_laid_is_named_by_the_bytes_the_tree_holds() {
-        // Requirement: the record names every program and tree atomos
+        // The record names every program and tree atomos
         // places with the SHA-256 of the bytes laid (roadmap M4.102).
         // Technique: an example of a tree fitted out as the build fits it.
         // Oracle: SHA-256 (FIPS 180-4) of each file's bytes, as sha256sum
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_tree_handed_and_not_in_the_image_is_named_with_none_of_its_files() {
-        // Requirement: the record says what the image holds, not what the
+        // The record says what the image holds, not what the
         // build was handed. Technique: a breaker -- the manual and the
         // desktop handed, an empty tree. Oracle: the empty tree.
         let (_, desktop, manual, _directories) = fitted();
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn each_program_is_built_from_the_crates_of_the_list_handed_with_it_and_no_other() {
-        // Requirement: the record names, beneath each program, the crates
+        // The record names, beneath each program, the crates
         // the release that built it listed beside it, and says where none
         // was handed (roadmap M4.102, decision 0162). Technique: one of
         // each -- a program with a list, one without, a list of a program
@@ -451,7 +451,7 @@ mod tests {
     }
     #[test]
     fn a_program_laid_by_its_own_writer_is_named_as_every_other() {
-        // Requirement: the record names every program atomos lays, whatever
+        // The record names every program atomos lays, whatever
         // lays it (roadmap M4.102): `atomos-reflect`, which a list of the
         // programs' places once left out (line K's first run on real
         // machines, 2026-12-23). Technique: example, the reflector laid
@@ -492,7 +492,7 @@ mod tests {
                 0..12,
             ),
         ) {
-            // Requirement: no program lies in a directory of atomos's own
+            // No program lies in a directory of atomos's own
             // programs that the record does not name, and the record names
             // nothing there that is no program (roadmap M4.102). Technique:
             // property-based, over any names in either directory, each a

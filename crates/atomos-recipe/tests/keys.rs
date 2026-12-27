@@ -143,7 +143,7 @@ fn an_input_is_linked_or_run_once_and_cited() {
     );
 }
 
-/// Verifies: REQ-BUILD-704. Technique: state transition -- an input not
+/// Verifies: REQ-BUILD-704, C-CACHE-3. Technique: state transition -- an input not
 /// built yet, then built, then one more given than declared. Oracle: the
 /// invariant that what is laid for a build is what its key holds: each
 /// declared input at its own place, a `link` input where nothing runs,
@@ -253,7 +253,9 @@ fn digests(keyed: &Keyed) -> ([u8; 32], Option<[u8; 32]>) {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BUILD-702, REQ-BUILD-705. Requirement: a key holds
+    /// Verifies: REQ-BUILD-702, REQ-BUILD-705.
+    ///
+    /// A key holds
     /// of a `link` input its interface and of a `run` input all of it; the
     /// check's key holds all of every input. Technique: metamorphic, each
     /// digest of each input changed alone. Oracle: basebuildplan §3.1 --
@@ -295,7 +297,9 @@ proptest! {
         prop_assert_eq!(changed("expat", None, Some(interface)).0, key);
     }
 
-    /// Verifies: REQ-BUILD-702. Requirement: everything outside the recipe
+    /// Verifies: REQ-BUILD-702.
+    ///
+    /// Everything outside the recipe
     /// that its build reads is in its key -- the code that carries a plan
     /// out, the environment and its description, the compiler it is given
     /// -- and a compiler it is not given is not. Technique: metamorphic,
@@ -327,7 +331,7 @@ proptest! {
     }
 }
 
-/// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
+/// Verifies: REQ-BUILD-702, C-CACHE-3. Technique: metamorphic -- Rust's release
 /// changed alone, under a cargo build and under a C build. Oracle: the
 /// table of a key's parts -- Rust is laid, and so keyed, where cargo builds
 /// alone; and a cargo build's check runs in its crate's directory, where

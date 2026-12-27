@@ -35,7 +35,7 @@ fn parts(arguments: &[&str], input: &[u8], division: Option<&Path>) -> Said {
     Said::from(run.output().expect("the driver ran"))
 }
 
-// Requirement: M0.306, `parts` takes its three verbs and nothing else.
+// M0.306, `parts` takes its three verbs and nothing else.
 // Technique: partition over the misused command lines. Oracle: the usage
 // error's status, 3, and its words.
 #[test]
@@ -63,7 +63,7 @@ fn a_misused_parts_ends_in_three_and_says_what_it_takes() {
     }
 }
 
-// Requirement: M0.306, a part answers its tests and writes the whole
+// M0.306, a part answers its tests and writes the whole
 // division where the run named; outside a run, or given what is no part,
 // target, file of times or listing, it refuses with why. Technique:
 // partition over each input, the passing case first. Oracle: the
@@ -162,7 +162,7 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
     );
 }
 
-// Requirement: M0.306 (review effectparts, 3), a part says the tests it
+// M0.306 (review effectparts, 3), a part says the tests it
 // ran of a target, beside its division, for the verdict to hold to its
 // share; outside a run, or of what is no target, it refuses. Technique:
 // partition over the inputs, the passing case first. Oracle: the line as
@@ -272,7 +272,7 @@ fn checkout(under: &Path) -> (std::path::PathBuf, String) {
     (root, index)
 }
 
-// Requirement: M0.306, one command reads the evidence of every part and
+// M0.306, one command reads the evidence of every part and
 // gives one exit code: 0 all passed, 2 with skips, 1 otherwise, a missing
 // part or unreadable evidence among it. Technique: state over the runs
 // handed. Oracle: the CI's exit codes, and the verdict's words.
@@ -348,7 +348,7 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     );
 }
 
-// Requirement: M0.306, the times' file is written from a machine's
+// M0.306, the times' file is written from a machine's
 // history of the targets named, the median of each test's last passed
 // runs in the tier. Technique: state, a history of two targets, one
 // missing; misuse. Oracle: the file's form and the median by hand.

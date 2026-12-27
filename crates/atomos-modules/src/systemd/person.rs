@@ -351,7 +351,7 @@ mod tests {
 
     use super::{Exception, Unit, written_by};
 
-    /// Requirement: each unit of a person's says what it is for and nothing
+    /// Each unit of a person's says what it is for and nothing
     /// else (decisions 0138, 0205, 0239). Technique: one case per kind, a
     /// service of the session's infrastructure with no words after its
     /// program and of no case (one with words and a case is the next
@@ -422,7 +422,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a service of the session's infrastructure started with
+    /// A service of the session's infrastructure started with
     /// words, opening local sockets alone, and of a named case of the
     /// unprivileged baseline's, has exactly the case's directive lifted and
     /// says why in its unit (decision 0205; §5a). Technique: one unit with

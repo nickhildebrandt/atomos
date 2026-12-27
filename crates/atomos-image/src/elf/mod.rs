@@ -1105,7 +1105,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what made a binary is read as its `.comment` section
+    /// What made a binary is read as its `.comment` section
     /// says it, each string in order (roadmap M24.5). Technique: examples
     /// and the forms without one. Oracle: the section as GCC and LLD write
     /// it, NUL-separated.
@@ -1139,7 +1139,7 @@ mod tests {
         assert_eq!(comments(b"MZ"), read(b"MZ").map(|_| Vec::new()));
     }
 
-    /// Requirement: an object file's `.comment` is read as a program's --
+    /// An object file's `.comment` is read as a program's --
     /// a start file and every member of a static library is linked into
     /// later programs, so what made it is held as well (the review of
     /// block gnupart, finding 4) -- and a core, which no compiler made, is
@@ -1163,7 +1163,7 @@ mod tests {
         assert_eq!(comments(&core.bytes()), Err(Error::NotProgram));
     }
 
-    /// Requirement: a `.comment` section that cannot be read is refused,
+    /// A `.comment` section that cannot be read is refused,
     /// never a panic (CONTRIBUTING.md 7). Technique: breakers and every
     /// truncation. Oracle: the error each names.
     #[test]
@@ -1244,7 +1244,7 @@ mod tests {
     const ALL: [u32; 4] = [2, RELRO, STACK, PROPERTY];
     const BOTH: &[u8] = &3u32.to_le_bytes();
 
-    /// Requirement: what the build profile asks of the linker -- RELRO,
+    /// What the build profile asks of the linker -- RELRO,
     /// `BIND_NOW`, position independence, a stack that is not executable, and
     /// CET's two features -- is read back from what it made (decision 0300,
     /// M24.2). Technique: equivalence partitioning, one protection taken
@@ -1316,7 +1316,7 @@ mod tests {
         assert!(!unnoted.indirect_branch_tracking && !unnoted.shadow_stack);
     }
 
-    /// Requirement: a note of another owner or type says nothing of x86's
+    /// A note of another owner or type says nothing of x86's
     /// features (the gABI: a note is its owner's and its type's). Technique:
     /// equivalence partitioning. Oracle: the gABI's note format.
     #[test]
@@ -1334,7 +1334,7 @@ mod tests {
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
     }
 
-    /// Requirement: a note that points or says a length past its end is
+    /// A note that points or says a length past its end is
     /// refused, and no input ends in a panic (CONTRIBUTING section 7: every
     /// parser boundary). Technique: boundary values and every truncation.
     /// Oracle: the error each names.
@@ -1641,7 +1641,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a property segment glibc's loader does not read -- one
+    /// A property segment glibc's loader does not read -- one
     /// not aligned to eight bytes -- says no control-flow feature.
     /// Technique: boundary value of the alignment. Oracle: glibc's
     /// `_dl_process_pt_gnu_property`, which reads only one aligned so.

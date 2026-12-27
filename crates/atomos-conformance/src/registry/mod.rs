@@ -1,7 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The registry of the rules' ids (decision 0279, section 1): each in the
-//! grammar of a rule's id, and no two rules with one id.
+//! The registry of standards, rules and checks (decision 0279, section 1):
+//! every standard of the owner's by its rules, every rule of a book by the
+//! checks that hold it or by why review holds it, and every id in one
+//! grammar, defined once.
+//!
+//! Three levels, each with its own home:
+//!
+//! - a **standard**, the owner's intent in one sentence with the sources it
+//!   rests on, is a row of `ci/rules/standards.tsv` ([`tables`]);
+//! - a **rule**, a written norm a person can follow, stands with its id in
+//!   its book ([`books`]): CONTRIBUTING, the configuration's and the
+//!   desktop's rulebooks, the API, command-line and database standards;
+//! - a **check** says which rules it holds in its own definition
+//!   ([`holders`]): a rule of this crate, a job of the CI's driver, a test,
+//!   a setting of `clippy.toml` or `deny.toml`, a check of the shell's
+//!   script listed in its debt table ([`legacy`]).
+//!
+//! The registry's contract ([`contract`]) holds the three together, and the
+//! page a person reads, `docs/standards.md`, is generated from them
+//! ([`page`]).
 //!
 //! A rule's id is bare -- never with its book's name before it -- and has
 //! one of three forms:
@@ -11,7 +29,8 @@
 //!   `SC-13`; the number as the book writes it, its padding included;
 //! - `R<s>.<n>`, a rule of the desktop's rulebook: `R6.5`;
 //! - `<BOOK>-<TOPIC>-<n>`, a rule of a book by its topic: CONTRIBUTING's
-//!   `C-UNSAFE-1`, the configuration rulebook's `S-<TOPIC>-<n>`.
+//!   `C-UNSAFE-1`, the configuration rulebook's `S-<TOPIC>-<n>`; and the
+//!   standards' `STD-<AREA>-<nn>`, whose number has two digits at least.
 //!
 //! The two books 0279 gives the topic form, CONTRIBUTING (`C`) and the
 //! configuration rulebook (`S`), number no rule of their own: `C-15` would
@@ -24,107 +43,91 @@
 //!
 //! A new rule takes the topic form, `<BOOK>-<TOPIC>-<n>`: the next free
 //! ordinal of its topic, chosen by the lane that writes the rule, and never
-//! claimed beforehand. Two lanes that choose one id meet here, where their
-//! lists are joined, or in the rule over the citations
-//! ([`crate::rule_ids`]), where their books are.
+//! claimed beforehand. Two lanes that choose one id meet in the books'
+//! reader, where an id is defined once ([`books`]).
 //!
-//! The registry is one list: the ids of [`crate::RULES`] and
-//! [`crate::CHANGE_RULES`], whose checks this crate holds, and those of
-//! [`STATED`], the rules a book states with an id that no check of this
-//! crate holds yet ([`IDS`]). The functions are `const`, so that the crate
-//! holds that list to them when it compiles: a rule whose id is out of
-//! form, or one an earlier entry has, is no rule the build makes.
+//! The ids of this crate's own rules are held to the grammar, and none
+//! twice, when the crate compiles (`IDS`): a rule whose id is out of form,
+//! or one an earlier entry has, is no rule the build makes.
+
+pub mod books;
+pub mod contract;
+pub mod holders;
+pub mod legacy;
+pub mod page;
+pub mod tables;
 
 use std::collections::BTreeSet;
 
 use crate::{CHANGE_RULES, RULES, Tree};
 
-/// The rules a book states with an id that no check of this crate holds:
-/// decision 0264's conditions of the composition model, each by its id in
-/// its table, which `atomos-composition` holds by construction -- the
-/// eleventh, the finished image's accounts and groups what the composition
-/// meets, `atomos_engine::derived` before packing; two of
-/// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
-/// examples, run as the pages show them (C-DOCS-2), and every build ending
-/// with what its image needs (C-DOCS-4); the watch over the CI's
-/// long-running jobs, which `atomos-ci`'s `continuous watch` holds
-/// (C-CONTINUOUS-1); two of §7's over the fuzz targets: every input on
-/// one fixed stack, which the owner table's refusals, its rule over each
-/// target's `main` and the replay of `hold_the_fixed_stack` hold
-/// (C-FUZZ-1), and every reader's recursion counted against a named bound,
-/// which each reader's tests at its bound and one past it hold (C-DEPTH-1);
-/// and three that jobs of the CI's driver hold, each declaring it in its
-/// own definition -- the doc tests run as tests (C-DOCTEST-1), and each
-/// fuzz target paired with its corpus (C-FUZZ-11) and replayed over it
-/// (C-FUZZ-2).
-pub(crate) const STATED: &[&str] = &[
-    "C-COMPOSITION-1",
-    "C-COMPOSITION-2",
-    "C-COMPOSITION-3",
-    "C-COMPOSITION-4",
-    "C-COMPOSITION-5",
-    "C-COMPOSITION-6",
-    "C-COMPOSITION-7",
-    "C-COMPOSITION-8",
-    "C-COMPOSITION-9",
-    "C-COMPOSITION-10",
-    "C-COMPOSITION-11",
-    "C-CONTINUOUS-1",
-    "C-DOCS-2",
-    "C-DOCS-4",
-    "C-FUZZ-1",
-    "C-DEPTH-1",
-    "C-DOCTEST-1",
-    "C-FUZZ-11",
-    "C-FUZZ-2",
-];
-
-/// The ids of the registry: the rules over one tree, the rules over a
-/// change, then the rules a book states -- the one list the ids are unique
-/// across (decision 0279, section 1).
-pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + STATED.len()] = {
-    let mut ids = [""; RULES.len() + CHANGE_RULES.len() + STATED.len()];
+/// The ids of this crate's rules: the rules over one tree, then the rules
+/// over a change -- one list, whose ids are unique across both.
+pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len()] = {
+    let mut ids = [""; RULES.len() + CHANGE_RULES.len()];
     let mut index = 0;
     while index < RULES.len() {
         ids[index] = RULES[index].id;
         index += 1;
     }
-    while index < RULES.len() + CHANGE_RULES.len() {
-        ids[index] = CHANGE_RULES[index - RULES.len()].id;
-        index += 1;
-    }
     while index < ids.len() {
-        ids[index] = STATED[index - RULES.len() - CHANGE_RULES.len()];
+        ids[index] = CHANGE_RULES[index - RULES.len()].id;
         index += 1;
     }
     ids
 };
 
-/// Whether `id` is an id of the registry: a rule of this crate's, or one a
-/// book states that a check elsewhere holds.
+/// The names a book of the registry gives its ids: CONTRIBUTING's `C-`,
+/// the configuration rulebook's `S-`, the desktop rulebook's `R`, the API,
+/// command-line and database standards' and the standards' table's.
+const NAMES: &[&str] = &["C-", "S-", "API-", "CLI-", "DDS-", "DAS-", "STD-"];
+
+/// Whether `id` is of a book of the registry ([`books::BOOKS`]) by its
+/// name: what a check may name as a rule it holds.
 #[must_use]
-pub fn registered(id: &str) -> bool {
-    IDS.contains(&id)
+pub fn of_a_book(id: &str) -> bool {
+    NAMES.iter().any(|name| id.starts_with(name))
+        || (id.starts_with('R') && id[1..].starts_with(|next: char| next.is_ascii_digit()))
 }
 
-/// What every rule of this crate says it verifies beside its own id
-/// ([`crate::Rule::verifies`], [`crate::ChangeRule::verifies`]) that names
-/// nothing: neither a requirement in force on a page of
-/// `docs/specification/` in `tree` nor an id of the registry. Each is said
-/// as the rule's id and the id it names, in the registry's order.
+/// Every id of a book of the registry `text` names, in its order: each
+/// whole word of the grammar (`well_formed`) with a book's name.
+#[must_use]
+pub fn named(text: &str) -> Vec<String> {
+    text.split(|character: char| {
+        !(character.is_ascii_alphanumeric() || character == '-' || character == '.')
+    })
+    .map(|word| word.trim_end_matches('.'))
+    .filter(|word| of_a_book(word) && well_formed(word))
+    .map(str::to_owned)
+    .collect()
+}
+
+/// What every rule of this crate names that names nothing: its own id,
+/// and what it says it verifies beside it ([`crate::Rule::verifies`],
+/// [`crate::ChangeRule::verifies`]), each neither a requirement in force on
+/// a page of `docs/specification/` in `tree` nor a rule a book of `tree`
+/// defines. Each is said as the rule's id and the id it names, in the
+/// registry's order.
 #[must_use]
 pub fn unknown_verified(tree: &Tree) -> Vec<(&'static str, &'static str)> {
     unknown(
         RULES
             .iter()
-            .map(|rule| (rule.id, rule.verifies))
+            .map(|rule| (rule.id, std::slice::from_ref(&rule.id)))
+            .chain(RULES.iter().map(|rule| (rule.id, rule.verifies)))
+            .chain(
+                CHANGE_RULES
+                    .iter()
+                    .map(|rule| (rule.id, std::slice::from_ref(&rule.id))),
+            )
             .chain(CHANGE_RULES.iter().map(|rule| (rule.id, rule.verifies))),
         tree,
     )
 }
 
 /// What each of `rules`, an id with the ids it verifies, names that is
-/// neither a requirement in force in `tree` nor an id of the registry.
+/// neither a requirement in force in `tree` nor a rule its books define.
 fn unknown(
     rules: impl Iterator<Item = (&'static str, &'static [&'static str])>,
     tree: &Tree,
@@ -134,9 +137,10 @@ fn unknown(
         .filter(|requirement| requirement.in_force)
         .map(|requirement| requirement.id)
         .collect();
+    let defined = books::defined(tree);
     rules
         .flat_map(|(id, verifies)| verifies.iter().map(move |named| (id, *named)))
-        .filter(|(_, named)| !in_force.contains(*named) && !registered(named))
+        .filter(|(_, named)| !in_force.contains(*named) && !defined.ids.contains_key(*named))
         .collect()
 }
 
@@ -158,9 +162,11 @@ pub(crate) const fn well_formed(id: &str) -> bool {
                 // numbers its rules.
                 number(after) && !topical(name)
             } else {
-                // `<BOOK>-<TOPIC>-<n>`.
-                match after.split_at(topic).1 {
-                    [b'-', ordinal @ ..] => canonical(ordinal),
+                // `<BOOK>-<TOPIC>-<n>`; the standards' `STD-<AREA>-<nn>`,
+                // whose number has two digits at least.
+                match (name, after.split_at(topic).1) {
+                    ([b'S', b'T', b'D'], [b'-', ordinal @ ..]) => padded(ordinal),
+                    (_, [b'-', ordinal @ ..]) => canonical(ordinal),
                     _ => false,
                 }
             }
@@ -198,10 +204,10 @@ pub(crate) const fn malformed(ids: &[&'static str]) -> Option<&'static str> {
 }
 
 /// Whether `book` is one whose rules take the topic form alone:
-/// CONTRIBUTING's `C` and the configuration rulebook's `S` (decision 0279,
-/// section 1).
+/// CONTRIBUTING's `C`, the configuration rulebook's `S` and the standards'
+/// `STD`, whose area is its topic (decision 0279, section 1).
 const fn topical(book: &[u8]) -> bool {
-    matches!(book, [b'C' | b'S'])
+    matches!(book, [b'C' | b'S'] | [b'S', b'T', b'D'])
 }
 
 /// How many upper-case ASCII letters `bytes` begins with.
@@ -233,6 +239,13 @@ const fn canonical(bytes: &[u8]) -> bool {
     number(bytes) && (bytes.len() == 1 || bytes[0] != b'0')
 }
 
+/// Whether `bytes` is a standard's number in its one spelling (decision
+/// 0279, section 1, `<nn>`): two digits, a nought first below ten, and no
+/// nought first above 99.
+const fn padded(bytes: &[u8]) -> bool {
+    number(bytes) && (bytes.len() == 2 || (bytes.len() > 2 && bytes[0] != b'0'))
+}
+
 /// Whether `bytes` is `<s>.<n>`, both in their one spelling.
 const fn dotted(bytes: &[u8]) -> bool {
     let (section, rest) = bytes.split_at(digits(bytes));
@@ -262,16 +275,17 @@ const fn same(left: &str, right: &str) -> bool {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{IDS, STATED, doubled, malformed, registered, unknown, well_formed};
+    use super::{IDS, doubled, malformed, named, of_a_book, unknown, well_formed};
     use crate::{CHANGE_RULES, RULES, Tree};
 
     /// Verifies: REQ-CI-592. Technique: partition -- a requirement in
-    /// force, one superseded, one on no page, a registered rule, an id of
-    /// nothing. Oracle: specification (decision 0279, section 1: a rule
+    /// force, one superseded, one on no page, a rule a book defines, an id
+    /// of nothing. Oracle: specification (decision 0279, section 1: a rule
     /// verifies a requirement or a rule).
     #[test]
-    fn what_a_rule_verifies_is_a_requirement_in_force_or_a_registered_rule() {
+    fn what_a_rule_verifies_is_a_requirement_in_force_or_a_book_s_rule() {
         let mut tree = Tree::new();
+        tree.insert("CONTRIBUTING.md", "A rule (C-FUZZ-1).\n");
         tree.insert(
             "docs/specification/ci.md",
             "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n| REQ-CI-21 | x | y | in force | functional.correctness | critical | test: exhaustive |\n| REQ-CI-22 | x | y | in force; not met until M8.30 | functional.correctness | critical | test: exhaustive |\n| REQ-CI-23 | x | y | superseded by Q-1 | functional.correctness | minor | test: exhaustive |\n",
@@ -309,6 +323,9 @@ mod tests {
             "SC-13",
             "R6.5",
             "R22.35",
+            "STD-SEC-01",
+            "STD-SEC-84",
+            "STD-SEC-100",
         ] {
             assert!(well_formed(id), "{id} refused");
         }
@@ -320,6 +337,7 @@ mod tests {
             // A number in a book of the topic form: a paragraph's echo.
             "C-15",
             "S-3",
+            "STD-01",
             "",
             "C",
             "C-",
@@ -341,6 +359,10 @@ mod tests {
             "R6.05",
             "R6.5.1",
             "RX6.5",
+            // A standard's number has two digits, in one spelling.
+            "STD-SEC-1",
+            "STD-SEC-001",
+            "STD-SEC-010",
         ] {
             assert!(!well_formed(id), "{id:?} taken");
         }
@@ -362,36 +384,49 @@ mod tests {
         assert_eq!(doubled(&[]), None);
     }
 
-    /// Verifies: REQ-CI-592. Technique: exhaustive over the three lists.
+    /// Verifies: REQ-CI-592. Technique: exhaustive over the two lists.
     /// Oracle: specification (decision 0279, section 1: one registry of
     /// ids): the ids the crate holds to the grammar are those of every rule
-    /// over one tree, over a change and stated by a book, each once and in
-    /// the lists' order, and an id is registered exactly when it is one.
+    /// over one tree, then over a change, each once and in the lists'
+    /// order.
     #[test]
-    fn the_registry_s_ids_are_the_three_lists_rules() {
+    fn the_crate_s_ids_are_its_two_lists_rules() {
         let expected: Vec<&str> = RULES
             .iter()
             .map(|rule| rule.id)
             .chain(CHANGE_RULES.iter().map(|rule| rule.id))
-            .chain(STATED.iter().copied())
             .collect();
         assert_eq!(IDS.to_vec(), expected);
-        let stated = IDS.len() - STATED.len();
+        assert_eq!(doubled(&IDS), None);
+        assert_eq!(malformed(&IDS), None);
+    }
+
+    /// Verifies: REQ-CI-592. Technique: partition -- an id of each book's
+    /// name, one of no book, one out of the grammar, words around them.
+    /// Oracle: specification (decision 0279, section 1: what a check names
+    /// is a book's id in the grammar).
+    #[test]
+    fn the_ids_a_text_names_are_its_books_words_in_the_grammar() {
         assert_eq!(
-            IDS[stated - 5..stated],
+            named(
+                "refused (C-PROCESS-1); see R6.5. And S-WORD-1, API-012, CLI-001, DDS-200, \
+                   DAS-014, STD-SEC-01; not REQ-CI-1, Q-30, C-15, R6, STD-SEC-1 or C-X-01."
+            ),
             [
-                "C-LISTS-1",
-                "C-LISTS-2",
-                "C-QUARANTINE-1",
-                "C-QUARANTINE-2",
-                "C-TECHNOLOGY-2"
+                "C-PROCESS-1",
+                "R6.5",
+                "S-WORD-1",
+                "API-012",
+                "CLI-001",
+                "DDS-200",
+                "DAS-014",
+                "STD-SEC-01"
             ]
         );
-        assert_eq!(IDS[stated], "C-COMPOSITION-1");
-        assert!(IDS.iter().all(|id| registered(id)));
-        for id in ["C-COMPOSITION-12", "C-LISTS-3", "R6.6", "C-UNSAFE-1 ", ""] {
-            assert!(!registered(id), "{id:?} registered");
-        }
+        assert!(of_a_book("R22.35"));
+        assert!(!of_a_book("RX"));
+        assert!(!of_a_book("R"));
+        assert!(!of_a_book("REQ-CI-1"));
     }
 
     proptest! {
@@ -405,6 +440,7 @@ mod tests {
             topic in "[A-Z]{1,12}",
             ordinal in 1_u32..100_000,
         ) {
+            prop_assume!(book != "STD");
             let id = format!("{book}-{topic}-{ordinal}");
             prop_assert!(well_formed(&id), "{id} refused");
             let padded = format!("{book}-{topic}-0{ordinal}");

@@ -134,8 +134,10 @@ mod tests {
         value
     }
 
-    /// Verifies: Q-366 (every job logged: its UUID, the account, the
-    /// printer, the format, the impressions, the final state and why).
+    /// Verifies: Q-366.
+    ///
+    /// Every job logged: its UUID, the account, the
+    /// printer, the format, the impressions, the final state and why.
     /// Technique: equivalence partitioning of the final states. Oracle:
     /// the fields research `print-service.md` section 5 names, in order.
     #[test]

@@ -203,7 +203,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: a switch's reason is a decision, a roadmap row, a
+    /// A switch's reason is a decision, a roadmap row, a
     /// measurement or an upstream constraint with its citation -- the
     /// format's one vocabulary of justification (brief recipeeffective,
     /// item 1), or an open departure from a decision, never decided by

@@ -1004,7 +1004,9 @@ mod tests {
 
     use crate::Tree;
 
-    /// Verifies: C-CRYPTO-1 never passes emptily on atomos's own workspace.
+    /// Verifies: C-CRYPTO-1.
+    ///
+    /// Never passes emptily on atomos's own workspace.
     /// Technique: a test of the repository itself. Oracle: decision 0261 --
     /// the workspace holds the binding, and its dependents are the policy.
     #[test]

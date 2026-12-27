@@ -267,6 +267,7 @@ mod tests {
         assert!(!line_holds("[..]", ""), "a field is one character at least");
     }
 
+    /// Verifies: C-DOCS-11.
     #[test]
     fn every_other_character_is_held_as_it_is() {
         let shown = "a.b*c (d) [e] {f} |g| ^h$ \\i [.] [..";

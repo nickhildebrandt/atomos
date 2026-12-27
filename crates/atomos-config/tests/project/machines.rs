@@ -215,6 +215,7 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
     );
 }
 
+/// Verifies: S-INSTANCE-2.
 #[test]
 fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
     let desk = of_the_office("desk", "networks:\n  - network: lan\n    role: consumer\n")
@@ -237,6 +238,7 @@ fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
     assert!(providing.problem.contains("class"), "{}", providing.problem);
 }
 
+/// Verifies: S-FILE-2, S-CLASS-16.
 #[test]
 fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
     // Not a field a machine's file takes: refused at its line, with the keys
@@ -312,6 +314,7 @@ fn two_machines_providing_one_network_are_refused_naming_both() {
     .expect("one provider");
 }
 
+/// Verifies: S-INSTANCE-1.
 #[test]
 fn a_project_is_held_to_its_own_rules() {
     let with = |from: &str, to: &str| {
@@ -562,6 +565,7 @@ machines:
     );
 }
 
+/// Verifies: S-INSTANCE-4.
 #[test]
 fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
     // The instance's domain kept pointing at a class.

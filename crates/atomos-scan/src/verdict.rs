@@ -428,7 +428,7 @@ mod tests {
 
     #[test]
     fn programs_atomos_laid_whose_crates_are_not_known_are_said_and_leave_no_verdict() {
-        // Requirement: a program whose crates no list names is reported
+        // A program whose crates no list names is reported
         // as not assessed, and the scan holds no verdict (decisions 0075
         // and 0162, roadmap M4.102). Technique: one and two such programs.
         // Oracle: the warning's words, written by hand.
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn an_image_of_crates_alone_every_one_assessed_holds_a_verdict() {
-        // Requirement: an image whose crates a feed covers scans to a
+        // An image whose crates a feed covers scans to a
         // verdict (M4.117). Technique: an image of no source package and
         // three crates. Oracle: nothing not assessed, nothing found.
         let now = SystemTime::now();

@@ -146,7 +146,7 @@ mod tests {
 
     use super::{REQUEST_CLASS_INTERFACE, soft_reset};
 
-    // Requirement: SC-8 and ipp-usb's soft reset -- asked at "other", and
+    // SC-8 and ipp-usb's soft reset -- asked at "other", and
     // at the interface only where the device stalls it, both within the
     // one timeout a cancel leaves. Technique: partition of the first
     // answer (done, stalled, refused otherwise), and a stall that used the

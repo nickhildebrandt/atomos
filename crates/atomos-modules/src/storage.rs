@@ -2655,7 +2655,7 @@ esac
         (image, mount)
     }
 
-    /// Requirement: Q-128 -- the device vault is the dataset
+    /// Q-128 -- the device vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
     /// vault itself derives: the keyring it is for gives those. Technique:
@@ -2706,7 +2706,7 @@ esac
         }
     }
 
-    /// Requirement: Q-399 -- on an encrypted pool the device vault's dataset
+    /// Q-399 -- on an encrypted pool the device vault's dataset
     /// is opened with the early key, so its mount waits for the unit that
     /// loads it as well as the import. Technique: equivalence partitioning --
     /// an encrypted pool -- and error guessing: a device vault said without

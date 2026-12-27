@@ -384,10 +384,12 @@ fn lines(programs: &BTreeMap<String, Declared>) -> String {
     text
 }
 
-/// Requirement: one table of atomos's programs, derived from what each
+/// One table of atomos's programs, derived from what each
 /// crate declares and never typed by hand (the owner's "no static lists",
 /// decision 0264 point 2). Technique: golden file. Oracle: the
 /// derivation over the workspace's manifests as they are.
+///
+/// Verifies: C-PROGRAMS-1.
 #[test]
 fn the_table_is_what_the_workspace_s_manifests_declare() {
     let root = root();
@@ -396,7 +398,7 @@ fn the_table_is_what_the_workspace_s_manifests_declare() {
     atomos_testkit::golden::held(root.join(LINES), lines(&programs));
 }
 
-/// Requirement: the release's shell steps read the same sets the programs
+/// The release's shell steps read the same sets the programs
 /// do -- one derivation, two forms. Technique: equivalence of the two
 /// computations, the declarations' here and the library's. Oracle: the
 /// library's `desktop`, `beside` and the programs tested on machines,
@@ -427,7 +429,7 @@ fn the_sets_the_shell_reads_are_the_library_s() {
     );
 }
 
-/// Requirement: every binary target is in the table but the host's own,
+/// Every binary target is in the table but the host's own,
 /// each once (decision 0264: the program set derived). Technique:
 /// equivalence -- the table against the derivation, name by name and fact
 /// by fact. Oracle: the manifests.
@@ -455,11 +457,13 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
     }
 }
 
-/// Requirement: a program lives where its role puts it (the coordinator's
+/// A program lives where its role puts it (the coordinator's
 /// ruling of 2026-12-22; decision 0247 for a helper). Technique: an
 /// invariant over every row. Oracle: the rule, as `Role`'s documentation
 /// states it -- written here as the three directories, not the code under
 /// test.
+///
+/// Verifies: C-PROGRAMS-2.
 #[test]
 fn every_program_lives_in_its_role_s_directory_under_its_name() {
     for program in PROGRAMS {
@@ -473,7 +477,7 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
     }
 }
 
-/// Requirement: the facts of every row hold together -- an app has its
+/// The facts of every row hold together -- an app has its
 /// identifier and its entry; data named by an identifier has one; a
 /// service the Desktop root takes, and whatever a carried program needs, is
 /// carried; a
@@ -593,7 +597,7 @@ const REFUSALS: [(&str, bool, &str); 16] = [
     ),
 ];
 
-/// Requirement: what a crate declares is refused where it cannot be a
+/// What a crate declares is refused where it cannot be a
 /// program's facts (the reading never passes over a fact). Technique: one
 /// breaker per refusal, on a workspace of one member. Oracle: the
 /// derivation's contract, as this file's documentation states it.
@@ -639,7 +643,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     );
 }
 
-/// Requirement: the licence a program is conveyed under, where it is not
+/// The licence a program is conveyed under, where it is not
 /// its crate's own, is declared beside `host` or among a role's facts, and
 /// the table, which no reader of it needs yet, does not carry it
 /// (CONTRIBUTING §11). Technique: one example of each. Oracle: the
@@ -719,7 +723,7 @@ impl Drop for Scratch {
     }
 }
 
-/// Requirement: a program is found by its name, and only a program of the
+/// A program is found by its name, and only a program of the
 /// table is. Technique: equivalence classes. Oracle: the table.
 #[test]
 fn a_program_is_found_by_its_name() {
@@ -730,7 +734,7 @@ fn a_program_is_found_by_its_name() {
     assert_eq!(program("atomos-xtask"), None, "a tool is the host's");
 }
 
-/// Requirement: a program carries the data its crate declares, each kind
+/// A program carries the data its crate declares, each kind
 /// from the place the release gathers it from (`atomos-manual-build`'s
 /// desktop). Technique: an invariant over every row. Oracle: the crate's
 /// own files.
@@ -771,7 +775,7 @@ fn every_kind_of_data_a_program_declares_is_in_its_crate() {
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: an image's program set is the closure of its roots
+    /// An image's program set is the closure of its roots
     /// along the need edges (decision 0264 point 2). Technique: property
     /// test over any subset of the table as roots. Oracle: the definition
     /// of a closure -- it holds its roots, everything a member needs, and

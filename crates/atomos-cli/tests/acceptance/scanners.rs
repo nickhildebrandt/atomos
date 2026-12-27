@@ -1137,7 +1137,7 @@ impl Network {
     }
 }
 
-// Requirement: the acceptance tells the service's own listeners -- UDP
+// The acceptance tells the service's own listeners -- UDP
 // sockets, TCP ones listening, Unix ones listening -- by the descriptors
 // its process holds, never by a scan of the machine's, so that no
 // listener left (SC-2) is judged of the service alone. Technique:
@@ -1180,7 +1180,7 @@ fn a_process_s_listeners_are_told_by_its_own_descriptors() {
     );
 }
 
-// Requirement: the listings' 95th percentile the acceptance says (SC-2)
+// The listings' 95th percentile the acceptance says (SC-2)
 // is the sample at its nearest rank. Technique: boundary -- the 1st, the
 // 50th, the 95th and the 100th of five samples, and one sample alone.
 // Oracle: specification, the nearest-rank method's ceiling of p/100 of the
@@ -1195,7 +1195,7 @@ fn a_percentile_is_the_sample_at_its_nearest_rank() {
     assert_eq!(percentile(&[7], 95), 7);
 }
 
-// Requirement: the acceptance counts as a listing's answers those the
+// The acceptance counts as a listing's answers those the
 // scanners sent to its query's source alone, and as its queries those
 // about eSCL's services (SC-2). Technique: partition -- a query about
 // eSCL and one about another service; answers to its source, one twice,

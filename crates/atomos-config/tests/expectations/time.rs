@@ -547,7 +547,7 @@ fn time_sync_target_is_reached_by_the_waiter_once_the_clock_is_set() {
 
 #[test]
 fn the_target_of_the_clock_synchronised_is_reached_by_its_path_unit_where_anything_can_set_it() {
-    // Requirement: the brief raiseunsaid -- what is to happen once the
+    // The brief raiseunsaid -- what is to happen once the
     // clock is set, whenever it is set, is started by a target the time
     // service's mark of the clock synchronised reaches; claimed where
     // anything can set the clock, and nowhere else. Technique: equivalence

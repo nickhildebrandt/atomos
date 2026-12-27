@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn a_bus_at_a_socket_of_its_caller_s_is_reached_there_and_leaves_the_directory() {
-        // Requirement: a bus served in a directory its caller keeps -- a
+        // A bus served in a directory its caller keeps -- a
         // machine's, whose QEMU joins it -- is at that socket, and leaves
         // the directory to its caller once stopped. Technique: state
         // transition (served, stopped). Oracle: a client greeted there;

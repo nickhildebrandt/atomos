@@ -214,7 +214,7 @@ fn every_example_writes_every_choice_that_applies() {
 /// standards, itself held to the schema below: every value of every
 /// example and listing.
 ///
-/// Verifies: S-CLASS-7. Technique: exhaustive. Oracle: reference.
+/// Verifies: S-CLASS-7. Technique: exhaustive. Oracle: reference, S-CLASS-7.
 #[test]
 fn no_example_writes_the_standard() {
     let defaults = defaults();
@@ -410,6 +410,7 @@ fn of_the_project(out: &mut Defaults) {
     );
 }
 
+/// Verifies: S-CLASS-7.
 #[test]
 fn the_table_s_defaults_are_the_schema_s() {
     let table = defaults();

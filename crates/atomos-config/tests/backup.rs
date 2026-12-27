@@ -77,6 +77,7 @@ fn refusal_said<T: std::fmt::Debug>(result: Result<T, Error>) -> (String, String
     }
 }
 
+/// Verifies: S-INSTANCE-5.
 #[test]
 fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site() {
     let keeper = keeper();
@@ -236,6 +237,7 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
     assert!(machines.iter().all(|config| config.backup.is_none()));
 }
 
+/// Verifies: S-INSTANCE-5.
 #[test]
 fn a_class_s_data_no_hub_pulls_is_said_with_where_it_goes_instead() {
     // The hub pulls `files`, and never `desks`, a class: its devices have no

@@ -431,7 +431,7 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
 
 #[test]
 fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
-    // Requirement: a monitor plugged in while the machine runs reaches
+    // A monitor plugged in while the machine runs reaches
     // QEMU as one told before it ran: the head's console told its
     // size. Technique: state transition (plugged). Oracle: QEMU
     // 10.0.13's `SetUIInfo(qqiiuu)` of the head's console, as a
@@ -463,7 +463,7 @@ fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
 
 #[test]
 fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
-    // Requirement: a machine that fails before it is made leaves
+    // A machine that fails before it is made leaves
     // nothing running: its monitors' bus is served before its TPM
     // starts, which only the machine made stops. Technique: error
     // guessing (a directory where the bus's socket goes). Oracle: the
@@ -497,7 +497,7 @@ fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
 
 #[test]
 fn a_machine_s_buttons_and_cables_are_told_to_its_qmp_as_qemu_takes_them() {
-    // Requirement: the reset button, a card's cable and a connection of
+    // The reset button, a card's cable and a connection of
     // the test's own each reach the machine's QMP. Technique: one case
     // per method. Oracle: QEMU 10.0's QMP commands `system_reset` and
     // `set_link` of the card's netdev, as a stand-in of QMP hears them.
@@ -630,7 +630,7 @@ fn a_serial_line_is_connected_once_it_listens_and_is_none_once_qemu_has_ended() 
     stopped(&mut running);
 }
 
-/// Requirement: a serial line nobody listens on yet is asked again while
+/// A serial line nobody listens on yet is asked again while
 /// its QEMU runs, and is none once it ended. Technique: state transition,
 /// running to ended. Oracle: the answer, after at least one more ask.
 #[test]
@@ -645,7 +645,7 @@ fn a_serial_line_not_yet_listened_on_is_asked_again_while_its_qemu_runs() {
     assert!(connected(&line, &mut briefly).is_none(), "nobody opened it");
 }
 
-/// Requirement: a test's own constant that is no hardware address fails
+/// A test's own constant that is no hardware address fails
 /// the test saying so.
 /// Technique: error guessing. Oracle: the panic's words.
 #[test]
@@ -654,7 +654,7 @@ fn a_card_whose_address_is_none_fails_the_test() {
     let _ = card("no address", None, user_network());
 }
 
-/// Requirement: as above, for a disk's serial number. Technique: boundary
+/// As above, for a disk's serial number. Technique: boundary
 /// value, the empty one. Oracle: the panic's words.
 #[test]
 #[should_panic(expected = "a test's disk: ")]
@@ -688,6 +688,7 @@ fn failed_saying(test: impl FnOnce() -> String) -> String {
 /// ends `Halted`; one whose machine goes on saying nothing ends at its
 /// patience; one whose line was said returns the whole lines, a line
 /// found by its words where escape sequences lie inside them.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
@@ -778,6 +779,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
 /// fails each wait, naming what was not said, how the wait ended and
 /// the machine's last lines, escape sequences gone; a wait for several
 /// names only those not said.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_lines() {
@@ -847,7 +849,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 
 #[test]
 fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_runs_out() {
-    // Requirement: a machine still running is read again until what is
+    // A machine still running is read again until what is
     // waited for is said, and no longer than the patience; then all it
     // said is answered (the harness's waiting, §5d rule 35). Technique:
     // boundary of the patience, on a machine whose QEMU stands in as a
@@ -870,7 +872,7 @@ fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_r
 
 #[test]
 fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read_on() {
-    // Requirement: every machine starts under Secure Boot (decision
+    // Every machine starts under Secure Boot (decision
     // 0063). Technique: state transition over the readings of one boot,
     // before the kernel's verdict, after it, and after more lines.
     // Oracle: the kernel's verdict and the store's, which agree.
@@ -1623,6 +1625,7 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
     assert!(!path.exists(), "taken away once the test passed");
 }
 
+/// Verifies: C-TESTCODE-8.
 #[test]
 fn a_workspace_is_named_for_the_file_that_asks_for_it() {
     let under = tempfile::tempdir().expect("a directory of the test's own");

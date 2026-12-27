@@ -26,9 +26,10 @@
 //! Neither writes anything else, and a section is a [`Section`], a word
 //! systemd reads: a header no unit file has cannot be written.
 //!
-//! Its rule, as decision 0279's draft of classes has it until the registry
-//! of rules lands: roadmap M5.49, class C, construction -- a breaker's
-//! drop-in lies in its unit's directory and names a section systemd reads.
+//! It is a construction (decision 0279, class C) of roadmap M5.49 and of
+//! the rule that every claim is shown to fail where its property is broken
+//! (C-TEST-60): a breaker's drop-in lies in its unit's directory and names a
+//! section systemd reads.
 //! What it does not hold: an [`AddedUnit`]'s name is not checked against
 //! the units the image carries, which this crate does not know -- a unit
 //! the image does carry is then replaced whole, not shadowed -- and a
@@ -225,7 +226,7 @@ mod tests {
 
     #[test]
     fn each_section_is_written_under_the_header_systemd_reads_it_by() {
-        // Requirement: a breaker's drop-in is one systemd reads (Q-230): a
+        // A breaker's drop-in is one systemd reads (Q-230): a
         // header it has no section of makes a file it ignores, and the claim
         // holds while "broken". Technique: every partition of the type.
         // Oracle: the section names of systemd.unit(5) and the unit types'
@@ -252,7 +253,7 @@ mod tests {
             first in "[ -~\n]{0,60}",
             second in "[ -~\n]{0,60}",
         ) {
-            // Requirement: a drop-in is read after the image's own unit,
+            // A drop-in is read after the image's own unit,
             // never in its place -- the file is the unit's drop-in
             // directory's, whatever the unit's name holds -- and its lines
             // are written as they are given, quotes and dollars and all.
@@ -279,7 +280,7 @@ mod tests {
 
     #[test]
     fn an_added_unit_is_written_whole_under_its_name_where_systemd_reads_first() {
-        // Requirement: a unit the image does not carry is added under its
+        // A unit the image does not carry is added under its
         // own name in the administrator's directory, which systemd reads
         // before every other (systemd.unit(5), "Unit File Load Path"), so
         // that no unit of the image's shadows it (roadmap M5.49), its

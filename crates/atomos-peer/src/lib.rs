@@ -1031,7 +1031,7 @@ mod tests {
         ));
     }
 
-    // Requirement: a caller whose process the kernel cannot name is judged
+    // A caller whose process the kernel cannot name is judged
     // by nothing of its process (R22.35). Technique: each answer of
     // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
     // and pidfd_open(2) -- no task is a process gone, anything else is

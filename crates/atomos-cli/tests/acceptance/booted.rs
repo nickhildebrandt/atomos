@@ -84,7 +84,7 @@ fn the_flags_of(described: &atomos_qemu::machine::Machine) -> String {
 
 #[test]
 fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
-    // Requirement: a machine started on a named model is held to its
+    // A machine started on a named model is held to its
     // model's driver, never the host's (roadmap M15.87; the host of the
     // build machines has SHA-NI, Haswell has none). Technique: example of
     // the one model a test starts on. Oracle: Linux 6.12's `sha256_ssse3`
@@ -555,7 +555,7 @@ fn an_instance_failed(verdict: bool) -> String {
 
 #[test]
 fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() {
-    // Requirement: a unit that fails is a failed boot, but for the
+    // A unit that fails is a failed boot, but for the
     // transient instance a claim the test declared untrue was asked in,
     // recognised by the claim's drop-in in its verdict of the same boot.
     // Technique: decision table over the verdict and the declaration.

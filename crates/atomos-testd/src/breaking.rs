@@ -1259,7 +1259,7 @@ mod tests {
 
     #[test]
     fn a_breaker_that_takes_the_voter_breaks_only_while_the_others_keep_the_quorum() {
-        // Requirement: decision 0148, amended 2026-12-26 -- the same
+        // Decision 0148, amended 2026-12-26 -- the same
         // declaration for a breaker that stops k3s as for a claim: it
         // breaks only once the others keep the quorum, and where they do
         // not it is a breaker that could not break, said with why -- never
@@ -1449,7 +1449,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
     }
 
-    /// Requirement: docs/boot/testd.md, the breaking run -- a claim with
+    /// Docs/boot/testd.md, the breaking run -- a claim with
     /// no breaker is said as such, and a breaker after which the claim is
     /// another's or fails is a breaker that is wrong. Technique:
     /// equivalence partitioning over what the claim answers once mended and

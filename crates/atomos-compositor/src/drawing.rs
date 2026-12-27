@@ -677,7 +677,7 @@ mod tests {
         Renderer::new(&Display::surfaceless().expect("a surfaceless display")).expect("a renderer")
     }
 
-    /// Requirement: a card is a GPU's, with or without a render node, or
+    /// A card is a GPU's, with or without a render node, or
     /// not yet one -- none there, or the firmware's framebuffer, which
     /// stands until the GPU's driver takes the screen over. Technique:
     /// equivalence partitioning over the kernel's listing of a card.
@@ -721,7 +721,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a GPU whose driver binds after the session began to
+    /// A GPU whose driver binds after the session began to
     /// start -- the firmware's framebuffer first, simpledrm's, then i915
     /// taking the screen over -- is drawn on, never taken for none.
     /// Technique: state transition through the seam of the kernel's
@@ -745,7 +745,7 @@ mod tests {
         assert_eq!(waits.get(), 1, "one event, then the card");
     }
 
-    /// Requirement: a machine with nothing but the firmware's framebuffer,
+    /// A machine with nothing but the firmware's framebuffer,
     /// or no card at all, draws in software once the wait ends -- at its
     /// bound, or at once where nothing can be waited on. Technique:
     /// boundary values of the wait. Oracle: the bound given.
@@ -775,7 +775,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the wait for udev's word ends at its bound, and
+    /// The wait for udev's word ends at its bound, and
     /// without udev's socket at once. Technique: a socket nothing is sent
     /// on. Oracle: the bound given.
     #[test]
@@ -802,7 +802,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the machine is found as the kernel lays it out: no
+    /// The machine is found as the kernel lays it out: no
     /// card -- and nothing to wait on -- draws in software at once, and a
     /// GPU's card is drawn on by its render node. Technique: the
     /// function's seam, a kernel's view laid out. Oracle: the kernel's
@@ -829,7 +829,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: a card is waited for during the boot alone -- the
+    /// A card is waited for during the boot alone -- the
     /// bound whole early on, what is left of the boot's time near its
     /// end, nothing after it or for a later start. Technique: boundary
     /// values of the kernel's time. Oracle: [`BOOT_SETTLED`].
@@ -846,7 +846,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the machine draws on its GPU only where its card has a
+    /// The machine draws on its GPU only where its card has a
     /// render node, it opens, and Mesa's own driver -- not its software
     /// rasteriser -- answers on it; in software otherwise, saying why.
     /// Technique: equivalence partitioning over the card and the renderer
@@ -892,7 +892,7 @@ mod tests {
         assert_eq!(software, made.is_software());
     }
 
-    /// Requirement: the session's drawing units start with no environment
+    /// The session's drawing units start with no environment
     /// of their own on a GPU, and with exactly softpipe and GTK's cairo
     /// renderer in software -- nothing else can reach them. Technique:
     /// every variant of the answer. Oracle: the two contents the
@@ -924,7 +924,7 @@ mod tests {
         assert!(write_environment(&nodes.path().join("none/drawing.env"), SOFTWARE).is_err());
     }
 
-    /// Requirement: the compositor says a warning naming both answers
+    /// The compositor says a warning naming both answers
     /// where its own is not the one the session's units were started for,
     /// and nothing where they agree. Technique: decision table of its
     /// answer and its environment. Oracle: the ruling's "one warning
@@ -955,7 +955,7 @@ mod tests {
         );
     }
 
-    /// Requirement: `atomos-drawing.service` says what it found -- the GPU
+    /// `atomos-drawing.service` says what it found -- the GPU
     /// with its renderer and node, or software with its reason -- and the
     /// environment the units start with. Technique: both variants.
     /// Oracle: the environments of [`SOFTWARE`] and none.
@@ -980,7 +980,7 @@ mod tests {
         );
     }
 
-    /// Requirement: each reason for drawing in software is said in words,
+    /// Each reason for drawing in software is said in words,
     /// a warning where a GPU's node failed. Technique: every variant.
     /// Oracle: the compositor's lines before this function moved here.
     #[test]
@@ -1026,7 +1026,7 @@ mod tests {
         assert!(words[4].starts_with("no renderer could be made on /dev/dri/renderD128: "));
     }
 
-    /// Requirement: the render node opened to decide stays open, as the one
+    /// The render node opened to decide stays open, as the one
     /// open file, however the renderer made on it ended -- none held where
     /// nothing was opened. Technique: every way the decision ends after an
     /// open, the renderer's own descriptor closed by it. Oracle: the
@@ -1066,7 +1066,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the step lets go once the card is open, and only while
+    /// The step lets go once the card is open, and only while
     /// it is -- not at a short open closed again, nor at another node's
     /// open, nor at the close of an open from before the watch; and the
     /// wait says a descriptor it cannot read. Technique: state transition
@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(until_opened(&directory, "card0"), Err(Errno::ISDIR));
     }
 
-    /// Requirement: inotify's events are read each by its mask and its
+    /// Inotify's events are read each by its mask and its
     /// name, the padding cut, and a torn one ends the list. Technique:
     /// `struct inotify_event`s laid out by hand. Oracle: inotify(7).
     #[test]

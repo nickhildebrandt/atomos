@@ -875,7 +875,7 @@ pub(crate) mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
     }
 
-    /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
+    /// The library speaking TLS 1.0 and 1.1 for the TLS
     /// checker alone (decision 0261) never lets a client of atomos speak
     /// either (the coordinator's ruling on archreview-r30 R30-4, item 1).
     /// The client is the one configuration whose oldest version is below

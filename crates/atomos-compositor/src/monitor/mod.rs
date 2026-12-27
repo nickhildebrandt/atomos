@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn the_monitor_qemu_makes_for_the_scaled_claim_is_shown_at_1_5() {
-        // Requirement: the monitor of the desktop QEMU claim of a scale
+        // The monitor of the desktop QEMU claim of a scale
         // above 1 is one this choice shows at 1.5, by its timing's size and
         // by the kernel's alike. Technique: the fixture QEMU made. Oracle:
         // 161.95 dpi along its diagonal, 1.5 the exact scale nearest 110
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn the_test_laptop_s_panel_is_shown_at_1() {
-        // Requirement: the test laptop's panel is shown at 1: no scale
+        // The test laptop's panel is shown at 1: no scale
         // above 1 runs there, and the QEMU claim is where one does.
         // Technique: the fixture captured. Oracle: 141.7 dpi by its
         // timing's 344x194 mm and 143.7 by the kernel's 34x19 cm, each

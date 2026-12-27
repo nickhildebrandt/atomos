@@ -705,7 +705,7 @@ mod tests {
 
     use super::{ANSWER_BOUND_US, Answer, Ended, Kind, Liveness, kind_of_access};
 
-    /// Requirement: only a client the grant judged a part of the shell --
+    /// Only a client the grant judged a part of the shell --
     /// one of `atomos_programs::SHELL_PARTS` -- is ever ended for not
     /// answering; the greeter, the lock screen and every other privileged
     /// role, and every application, never are. Technique: exhaustive over
@@ -742,7 +742,7 @@ mod tests {
         assert_eq!(kind_of_access(&Access::Public), Kind::Application);
     }
 
-    /// Requirement: a part whose process is already gone is no failure;
+    /// A part whose process is already gone is no failure;
     /// any other refusal of the signal -- `EPERM` -- is an error the
     /// journal says. Technique: equivalence partitioning of the signal's
     /// answer. Oracle: `pidfd_send_signal(2)`'s errors.

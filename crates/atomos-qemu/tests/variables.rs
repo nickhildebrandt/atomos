@@ -371,7 +371,7 @@ fn a_boot_entry_and_the_boot_order_are_written_as_the_firmware_writes_its_own() 
 
 #[test]
 fn a_store_says_whether_its_firmware_enforces_secure_boot_as_edk2_decides_it() {
-    // Requirement: every machine starts under Secure Boot (decision 0063),
+    // Every machine starts under Secure Boot (decision 0063),
     // unless a test of a machine whose owner switched it off says so
     // (decision 0102); the harness holds each machine's kernel to what its
     // store says. Technique: partition of the stores by the two variables

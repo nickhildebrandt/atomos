@@ -745,7 +745,7 @@ mod tests {
 
     const DAY: u64 = 86_400_000;
 
-    /// Requirement: decisions 0078 and 0098 -- the clock counts as set
+    /// Decisions 0078 and 0098 -- the clock counts as set
     /// where the kernel says so by the time service's rule, and as not set
     /// where it says otherwise or would not say. Technique: equivalence
     /// partitioning over the kernel's answers, boundaries of the error.

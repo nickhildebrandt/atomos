@@ -1115,7 +1115,7 @@ mod tests {
 
     #[test]
     fn a_crate_two_programs_are_built_from_is_one_subject_carried_by_both() {
-        // Requirement: the scan holds every crate an image's programs are
+        // The scan holds every crate an image's programs are
         // built from to a feed, each crate at each version once, and says
         // what it cannot (roadmap M4.117). Technique: an example of each
         // form a crate is named in. Oracle: purl's specification of
@@ -1219,7 +1219,7 @@ mod tests {
 
     #[test]
     fn a_program_atomos_laid_whose_crates_are_not_known_is_not_assessed() {
-        // Requirement: what an image runs that no feed was held to is
+        // What an image runs that no feed was held to is
         // reported, never passed over (decisions 0075 and 0162, roadmap
         // M4.102). Technique: one program whose bill says its crates are
         // not known, beside one whose crates are named and none. Oracle:
@@ -1932,7 +1932,7 @@ mod tests {
 
     #[test]
     fn a_crate_is_found_vulnerable_as_rustsec_github_and_openssf_say_once_each() {
-        // Requirement: the crates of an image are held to OSV's records of
+        // The crates of an image are held to OSV's records of
         // crates.io, every vulnerability one finding, a withdrawn record
         // none (roadmap M4.117, decision 0287). Technique: real
         // advisories, each crate at a version within a range, at its edges
@@ -2011,7 +2011,7 @@ mod tests {
 
     #[test]
     fn a_crate_s_finding_says_what_its_advisories_say_and_blocks_by_a_score_or_as_malicious() {
-        // Requirement: GitHub's vector rates a finding as CVSS does, its
+        // GitHub's vector rates a finding as CVSS does, its
         // word alone ranks one and holds nothing back, malicious code is
         // critical (decision 0287, the coordinator's rule of 2026-12-22).
         // Technique: real advisories of each kind, as above. Oracle: each
@@ -2070,7 +2070,7 @@ mod tests {
 
     #[test]
     fn an_advisory_of_no_vulnerability_is_said_as_one_with_a_mirror_s_rating_and_holds_nothing() {
-        // Requirement: RustSec's informational advisories -- a crate
+        // RustSec's informational advisories -- a crate
         // unmaintained, a notice -- and GitHub's mirrors of them are said,
         // never suppressed, as advisories of maintenance; they hold
         // nothing back, whatever rating a mirror gives (decision 0287, the
@@ -2125,7 +2125,7 @@ mod tests {
 
     #[test]
     fn malicious_code_or_an_unsound_crate_is_a_vulnerability_whatever_kind_another_record_names() {
-        // Requirement: malicious code holds an image back and an unsound
+        // Malicious code holds an image back and an unsound
         // crate is a vulnerability, whatever informational kind another
         // record of the same names (decision 0287). Technique: records of
         // one vulnerability, an informational one beside a malicious and
@@ -2183,7 +2183,7 @@ mod tests {
 
     #[test]
     fn records_of_one_vulnerability_are_one_finding_by_its_cve_its_rustsec_or_its_own_name() {
-        // Requirement: a vulnerability is one finding however many records
+        // A vulnerability is one finding however many records
         // name it (decision 0075), across RustSec's, GitHub's and OSV's
         // own. Technique: records linked as OSV's aliases link them, one
         // step and two apart, and records linked by nothing. Oracle: OSV's

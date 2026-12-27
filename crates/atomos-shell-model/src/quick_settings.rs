@@ -437,7 +437,7 @@ mod tests {
 
     #[test]
     fn the_grid_lays_whole_items_alone_and_toggles_two_by_two() {
-        // Requirement: M22.12, gnome-shell's grid of two columns.
+        // M22.12, gnome-shell's grid of two columns.
         // Technique: partition (whole, half; an odd and an even count of
         // halves). Oracle: QuickSettingsLayout._getRows.
         assert_eq!(
@@ -461,7 +461,7 @@ mod tests {
 
     #[test]
     fn the_grid_keeps_the_menu_s_order_whatever_order_items_come_in() {
-        // Requirement: M22.12, GNOME's order. Technique: metamorphic
+        // M22.12, GNOME's order. Technique: metamorphic
         // (reversed and repeated input). Oracle: the enumeration's order.
         assert_eq!(
             rows(&[Item::DoNotDisturb, Item::System, Item::DoNotDisturb]),
@@ -482,7 +482,7 @@ mod tests {
 
     #[test]
     fn a_published_percent_is_shown_and_minus_one_is_none() {
-        // Requirement: decision 0215, -1 where the machine has no backlight
+        // Decision 0215, -1 where the machine has no backlight
         // or battery. Technique: boundary values. Oracle: interface.rs.
         assert_eq!(percent(-1), None);
         assert_eq!(percent(0), Some(0));
@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn a_slider_asks_the_nearest_whole_percent() {
-        // Requirement: the brightness written as the person drags.
+        // The brightness written as the person drags.
         // Technique: boundary values. Oracle: 0 to 100, rounded.
         assert_eq!(written(42.4), 42);
         assert_eq!(written(42.5), 43);
@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn the_battery_shows_its_tens_and_whether_it_charges() {
-        // Requirement: M22.12, the battery shown as GNOME shows it.
+        // M22.12, the battery shown as GNOME shows it.
         // Technique: boundary values. Oracle: PowerToggle._sync.
         assert_eq!(battery_icon(57, false), "battery-level-50-symbolic");
         assert_eq!(battery_icon(9, true), "battery-level-0-charging-symbolic");
@@ -520,7 +520,7 @@ mod tests {
 
     #[test]
     fn each_owner_s_answer_is_read_as_gnome_reads_it() {
-        // Requirement: the power menu offers what its owners offer.
+        // The power menu offers what its owners offer.
         // Technique: partition of each answer. Oracle: gnomeSession.js's
         // ActionAvailability and loginManager.js's canSuspend.
         assert_eq!(Availability::of_session(0), Availability::Unavailable);
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn the_session_s_end_is_offered_only_where_the_session_manager_answered() {
-        // Requirement: M22.94, the session's end through the session's
+        // M22.94, the session's end through the session's
         // path alone, offered on an answered call. Technique:
         // combinatorial (each owner answered or not). Oracle:
         // systemActions.js's availability; the session manager's answer
@@ -588,7 +588,7 @@ mod tests {
 
     #[test]
     fn a_toggle_shows_what_was_asked_until_its_owner_answers() {
-        // Requirement: Do Not Disturb is the notification daemon's
+        // Do Not Disturb is the notification daemon's
         // (decision 0217). Technique: state transition. Oracle: the owner's
         // word is the state; an asking refused leaves it; each answer is
         // its own asking's, by its ticket, in the order they were asked.
@@ -638,7 +638,7 @@ mod tests {
 
     #[test]
     fn one_submenu_is_open_at_a_time() {
-        // Requirement: M22.12, submenus expanding in place as one
+        // M22.12, submenus expanding in place as one
         // mechanism. Technique: state transition over every item, opened
         // and closed. Oracle: quickSettings.js -- one overlay, one menu
         // open; an item without a menu opens none.
@@ -672,7 +672,7 @@ mod tests {
 
     #[test]
     fn a_slider_shows_the_last_write_until_every_write_is_answered() {
-        // Requirement: the brightness written as the person drags (M22.12),
+        // The brightness written as the person drags (M22.12),
         // the daemon's word the state (decision 0217). Technique: state
         // transition. Oracle: the slider never pulled back by an echo of an
         // earlier write; the owner's last word shown once none runs.

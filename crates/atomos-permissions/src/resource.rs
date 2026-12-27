@@ -224,7 +224,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the sensors are the four the owner named (2026-12-22,
+    /// The sensors are the four the owner named (2026-12-22,
     /// ~22:29). Technique: every resource, partitioned. Oracle: his words.
     #[test]
     fn the_location_a_camera_a_microphone_and_the_screen_are_the_sensors() {

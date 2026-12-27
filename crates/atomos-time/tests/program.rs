@@ -223,7 +223,7 @@ fn a_status_that_cannot_be_printed_fails() {
 
 #[test]
 fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
-    // Requirement: decision 0207 -- `atomos-time wait` ends well only where
+    // Decision 0207 -- `atomos-time wait` ends well only where
     // the kernel says the clock is synchronised; a wait whose time ran out,
     // or that nothing can end, ends with its own status, the unit's
     // `SuccessExitStatus=`, and a failed one fails, each said in the
@@ -266,7 +266,7 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
 
 #[test]
 fn the_machine_s_waiter_asked_once_answers_as_the_kernel_says_the_clock_stands() {
-    // Requirement: decisions 0078 and 0207 -- the one wait for the clock,
+    // Decisions 0078 and 0207 -- the one wait for the clock,
     // `atomos-time wait`'s and the updater's check's, asks the kernel by
     // the time service's rule and watches the time service's runtime
     // directory. Technique: the waiter run on this host with no time to

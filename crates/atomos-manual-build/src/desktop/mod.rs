@@ -932,7 +932,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_release_s_shell_step_reads_the_table_s_programs_and_this_schema_directory() {
-        // Requirement: ci/release-flags.sh, which the effect stage and the
+        // Ci/release-flags.sh, which the effect stage and the
         // release step build the programs by, the package check finds each
         // in the place it names, and the schemas are compiled in, reads
         // the one table of programs -- its derived lines, which
@@ -1014,7 +1014,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_internal_program_is_gathered_with_its_catalogue_schema_and_activation_file() {
-        // Requirement: an internal program and an app are gathered in one
+        // An internal program and an app are gathered in one
         // shape, each kind of data its crate declares (archreview-r3's
         // addendum, for the session's services). Technique: an example of
         // a service with every kind but an entry and icons. Oracle: the
@@ -1101,7 +1101,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_program_is_gathered_with_no_more_data_than_it_declares() {
-        // Requirement: a program carries the data its crate declares, and
+        // A program carries the data its crate declares, and
         // nothing it does not -- its crate's directory found wherever it
         // lies, and the crates' directory listed or the gathering refused.
         // Technique: partition (one kind of data alone, in a crate under its

@@ -118,6 +118,7 @@ fn entry(entered_on: Day, until: Day) -> Entry {
 /// Example: a row of the quarantine's grammar reads into its entry, each
 /// field as written; the oracle is the grammar of decision 0259 §9 and
 /// CONTRIBUTING §10, written out by hand.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_row_reads_into_its_entry() {
@@ -142,6 +143,7 @@ fn a_row_reads_into_its_entry() {
 /// declaration of other columns or of data, a row not of its columns, and
 /// every field of a row missing at once; each error names its line and the
 /// field, and how to write it. The oracle is CONTRIBUTING §10's grammar.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
@@ -234,6 +236,7 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Property: any text as the quarantine is read without a panic -- its
     /// entries, or each place that does not read, by a line of the text.
+    ///
     /// Verifies: C-QUARANTINE-1
     #[test]
     fn any_text_is_read_without_a_panic(text in ".{0,400}", rows in "[a-z0-9:\t ./<>-]{0,300}") {
@@ -249,6 +252,7 @@ proptest! {
     /// quarantine every day from its entry to its last day, expired every
     /// day after, and mended at 300 passes in a row on any day; 299 do not
     /// mend it.
+    ///
     /// Verifies: C-QUARANTINE-1
     #[test]
     fn an_entry_stands_quarantined_then_expired_unless_mended(
@@ -273,6 +277,7 @@ proptest! {
     /// Property (idempotence): a text in its normal form is its own, and a
     /// signature is in its normal form; the oracle is the definition of a
     /// normal form.
+    ///
     /// Verifies: C-QUARANTINE-1
     #[test]
     fn a_normal_form_is_its_own(
@@ -294,6 +299,7 @@ proptest! {
     /// Property (metamorphic): the same panic in two checkouts at different
     /// absolute paths, its message naming the checkout, has one signature,
     /// which names the file within its crate.
+    ///
     /// Verifies: C-QUARANTINE-1
     #[test]
     fn a_panic_has_one_signature_wherever_it_is_checked_out(
@@ -322,6 +328,7 @@ proptest! {
 /// to its crate's file and line, the message's first line, numbers, long
 /// hexadecimal runs and absolute paths written as their kinds, a site
 /// beyond the crates kept absolute, the cut at 160 characters.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_signature_is_the_site_within_its_crate_and_the_message_s_kinds() {
@@ -372,6 +379,7 @@ fn a_signature_is_the_site_within_its_crate_and_the_message_s_kinds() {
 
 /// Boundary (decision 0259 §9: at most seven days after it entered): an
 /// entry standing seven days is admitted, eight refused.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn an_entry_stands_seven_days_at_most() {
@@ -390,6 +398,7 @@ fn an_entry_stands_seven_days_at_most() {
 /// Boundary (decision 0259 §9: failing each time it is broken, not flaky;
 /// a quarantine stands on proof): a test that failed every run is refused,
 /// one that passed one run of them admitted, one that never failed refused.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_test_in_quarantine_failed_and_passed() {
@@ -413,6 +422,7 @@ fn a_test_in_quarantine_failed_and_passed() {
 /// Boundary (decision 0259 §9: 300 passes in a row under the condition it
 /// failed under, the rule of three): 299 leave it in quarantine, 300 mend
 /// it.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn three_hundred_passes_in_a_row_mend_a_test() {
@@ -426,6 +436,7 @@ fn three_hundred_passes_in_a_row_mend_a_test() {
 /// Boundary values of a cause's site: a line, none, a file that is no
 /// relative path, and a message that names a line of its own. The oracle
 /// is decision 0259 §9's "the same cause": the file and the message.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_cause_is_its_file_and_message_without_its_line() {
@@ -455,6 +466,7 @@ fn a_cause_is_its_file_and_message_without_its_line() {
 /// same cause): a test whose cause the ledger before holds is refused when
 /// it enters again; for another cause it is admitted; an entry the list
 /// before has already is no second entry.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_cause_enters_the_quarantine_once() {
@@ -510,6 +522,7 @@ fn a_cause_enters_the_quarantine_once() {
 /// Partition: a list without a row that reads asks nothing of the ledger;
 /// a ledger changed against the one before is found at that one's row. The
 /// oracle is decision 0259 §9 (the ledger only grows).
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn the_ledger_only_grows() {
@@ -579,6 +592,7 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
 /// security is never exempt): without a trace, traced to a requirement of
 /// security by its id or its characteristic, or to one the specification
 /// has not, refused; traced to requirements all outside security, admitted.
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn a_test_of_security_enters_only_traced_outside_security() {
@@ -618,6 +632,7 @@ fn a_test_of_security_enters_only_traced_outside_security() {
 /// Partition over where a guarded test is found: a crate the tree holds
 /// no file of has no test program, so the test's trace is not read and it
 /// is refused (decision 0259 §9).
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn a_test_of_a_crate_the_tree_does_not_hold_is_refused() {
@@ -635,6 +650,7 @@ fn a_test_of_a_crate_the_tree_does_not_hold_is_refused() {
 /// Partition over the guarded set's three kinds of part -- a whole crate,
 /// a test program, a module -- each against the program, the module path
 /// and the crate one off; the oracle is decision 0259 §9's list.
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
@@ -711,6 +727,7 @@ fn a_test_is_guarded_by_its_crate_its_program_or_its_module() {
 /// Example over the registry: the rule over the tests of security reads
 /// the list, the specification and the crates of the guarded set, each
 /// once -- its places and the set cannot drift apart.
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn the_security_rule_reads_every_guarded_crate() {
@@ -734,6 +751,7 @@ fn the_security_rule_reads_every_guarded_crate() {
 /// program, a module -- is what the constructor of its kind builds, and
 /// none is both a program and a module; the oracle is the three kinds
 /// decision 0259 §9's list names.
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn every_guarded_part_is_of_one_kind() {
@@ -753,6 +771,7 @@ fn every_guarded_part_is_of_one_kind() {
 /// Example: a test of boot in its binary's root module and one in a binary
 /// of `src/bin/` are found and admitted by a trace outside security; the
 /// oracle is the program cargo builds of each file.
+///
 /// Verifies: C-QUARANTINE-2
 #[test]
 fn a_binary_s_tests_are_found_in_its_root() {
@@ -788,6 +807,7 @@ fn a_binary_s_tests_are_found_in_its_root() {
 /// without the base's row, is found at that row, judged against the base's
 /// ledger, never against the broken one; the commit that introduced the
 /// ledger alone stands without a verdict.
+///
 /// Verifies: C-QUARANTINE-1
 #[test]
 fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_wider() {

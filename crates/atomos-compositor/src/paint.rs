@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn a_tree_is_anchored_at_a_whole_pixel_and_its_surfaces_at_their_offsets() {
-        // Requirement: a surface drawn at its output's scale lands pixel for
+        // A surface drawn at its output's scale lands pixel for
         // pixel (wp_fractional_scale_v1: a buffer of its logical size at the
         // scale, rounded). Technique: boundary values of the rounding at
         // 1.25 -- an anchor at a quarter, a half and three quarters of a
@@ -615,7 +615,7 @@ mod tests {
             offset in -40_i32..40,
             child in 0_i32..400,
         ) {
-            // Requirement: a root surface, and a subsurface at a whole
+            // A root surface, and a subsurface at a whole
             // number of pixels from it, drawn at the scale it is told lands
             // pixel for pixel wherever its tree is, the anchor at any
             // fraction of a pixel; any subsurface stays joined to it.

@@ -137,6 +137,7 @@ fn an_unknown_top_level_field_is_rejected() {
     );
 }
 
+/// Verifies: C-CURATION-2.
 #[test]
 fn an_unknown_field_inside_a_block_is_rejected() {
     let source = indoc! {"
@@ -313,6 +314,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     }
 }
 
+/// Verifies: S-CLASS-15.
 #[test]
 fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
     // Harmless as a rule -- the second adds nothing -- and almost always the
@@ -352,6 +354,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
     }
 }
 
+/// Verifies: S-CLASS-1.
 #[test]
 fn a_field_written_with_nothing_in_it_is_refused_by_its_path() {
     // The absent field with more letters: a reader cannot tell whether
@@ -376,6 +379,7 @@ fn a_field_written_with_nothing_in_it_is_refused_by_its_path() {
     alone("packages:\n- vim\n").expect("a list at the key's own depth");
 }
 
+/// Verifies: S-CLASS-1.
 #[test]
 fn an_empty_list_that_says_something_of_its_own_is_kept() {
     // `reachable: []`: no port answers -- not the same as no test.

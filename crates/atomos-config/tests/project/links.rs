@@ -249,6 +249,7 @@ fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
     }
 }
 
+/// Verifies: S-INSTANCE-2.
 #[test]
 fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let (berlin, hamburg) = (
@@ -338,6 +339,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     );
 }
 
+/// Verifies: S-NAME-2.
 #[test]
 fn a_link_named_as_a_pod_s_interface_is_refused_at_its_name() {
     // Requirement (decision 0309, amended 2026-12-24): every interface whose

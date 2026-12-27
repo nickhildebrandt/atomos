@@ -1168,7 +1168,7 @@ impl Module for SystemdUnit {
 mod tests {
     use atomos_program_manifest::BASELINE;
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:

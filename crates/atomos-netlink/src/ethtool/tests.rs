@@ -494,6 +494,7 @@ proptest! {
 }
 
 /// Verifies: REQ-NETLINK-23, REQ-NETLINK-21. Technique: partition. Oracle: specification.
+///
 /// Verifies: REQ-NETLINK-23, REQ-NETLINK-21. Technique: partition. Oracle: specification.
 /// The monitor group carries notifications no reader of atomos reads
 /// beside those it does: a Wake-on-LAN one (`ETHTOOL_MSG_WOL_NTF`, 10)

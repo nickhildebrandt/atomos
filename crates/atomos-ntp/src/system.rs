@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn after_a_step_the_root_dispersion_is_the_estimate_s_own_not_the_step_s() {
-        // Requirement: the root dispersion the record and a server say after
+        // The root dispersion the record and a server say after
         // a step is the estimate's, not the step's (QEMU saved-time runs,
         // 2026-12-23: 7.07 times every step). Technique: a step of an hour
         // by two operators, the dispersion read on the clock's new time.

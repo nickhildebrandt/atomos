@@ -120,6 +120,7 @@ mod tests {
         Location::caller()
     }
 
+    /// Verifies: C-JOURNAL-8.
     #[test]
     fn a_line_says_its_burst_then_is_left_out_and_counted_until_its_interval_ends() {
         let mut limiter = Limiter::default();

@@ -169,7 +169,7 @@ fn operator_tests_named() -> Vec<String> {
         .collect()
 }
 
-/// Requirement: decision 0337 -- systemd's credentials that write units,
+/// Decision 0337 -- systemd's credentials that write units,
 /// files, mounts, rules, logins, keys and kernel settings are taken by no
 /// atomos machine, from wherever they come: here QEMU's SMBIOS table
 /// (type 11), as a hypervisor or a physical machine's firmware hands them,

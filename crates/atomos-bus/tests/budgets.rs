@@ -98,7 +98,7 @@ fn brim(bus: &mut Driven, peer: PeerId, limits: &Limits) -> usize {
     cost
 }
 
-/// Requirement: a connection's pidfd that `GetConnectionCredentials`
+/// A connection's pidfd that `GetConnectionCredentials`
 /// hands out is shared with the answer, never copied -- the broker's
 /// filter refuses the `fcntl` a copy takes (decision 0139) --, counted in
 /// the asker's outbox as any descriptor is, and open until the write hands
@@ -176,7 +176,7 @@ fn a_sender_beyond_its_share_of_a_stalled_reader_is_not_delivered_and_ends_nobod
     assert_eq!(bus.usage(stalled), bus.usage(reader));
 }
 
-/// Requirement: one user's many connections together hold one user's
+/// One user's many connections together hold one user's
 /// share of a reader's senders' budget: 200 connections of one user,
 /// flooding a reader of another that reads nothing, end no reader and do
 /// not starve a third user's calls to it (decision 0240, amended

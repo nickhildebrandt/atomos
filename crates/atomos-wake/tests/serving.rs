@@ -423,6 +423,7 @@ fn a_wake_the_kernel_will_not_set_is_answered_unset_and_none_is_held() {
     }
 }
 
+/// Verifies: R22.52.
 #[test]
 fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() {
     let uid = own_uid();
@@ -477,6 +478,7 @@ fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() 
     }
 }
 
+/// Verifies: R22.52.
 #[test]
 fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     // The child connects and ends before the broker accepts. Its number

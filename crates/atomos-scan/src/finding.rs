@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn a_crate_s_finding_is_critical_where_malicious_else_rated_by_nvd_then_github() {
-        // Requirement: malicious code is critical whatever else is said;
+        // Malicious code is critical whatever else is said;
         // NVD's CVSS rates a finding before GitHub's rating (decision
         // 0287). Technique: each source of a severity alone, and each
         // pair. Oracle: the decision's order.
@@ -890,7 +890,7 @@ mod tests {
 
     #[test]
     fn github_s_assessment_is_its_newest_vector_scored_and_none_of_another_database() {
-        // Requirement: GitHub's rating counts as CVSS only where its record
+        // GitHub's rating counts as CVSS only where its record
         // gives a vector, scored as CVSS scores it (decision 0287).
         // Technique: records of every case -- a vector of 3.1, of 3.1 and
         // 4.0, one that does not score, none, RustSec's. Oracle: the
@@ -950,7 +950,7 @@ mod tests {
 
     #[test]
     fn a_crate_is_urgent_by_its_cvss_or_as_malicious_and_by_github_s_word_alone_never() {
-        // Requirement: GitHub's rating alone ranks a finding and never
+        // GitHub's rating alone ranks a finding and never
         // makes it urgent; GitHub's vector scored, NVD's CVSS and
         // malicious code do (decision 0287, the owner's words of
         // 2026-12-23 04:01). Technique: each source of a critical rating
@@ -997,7 +997,7 @@ mod tests {
 
     #[test]
     fn the_newer_version_of_nvd_s_and_github_s_assessments_rates_a_finding() {
-        // Requirement: GitHub's scored vector is CVSS as decision 0075
+        // GitHub's scored vector is CVSS as decision 0075
         // means it, and a newer version of CVSS supersedes an older (0075,
         // 0287). Technique: pairs of NVD's and GitHub's assessments, of
         // older, equal and newer versions. Oracle: the rule.
@@ -1030,7 +1030,7 @@ mod tests {
 
     #[test]
     fn an_advisory_of_no_vulnerability_keeps_the_finding_s_names_and_a_mirror_s_rating() {
-        // Requirement: an informational advisory is said as one, the
+        // An informational advisory is said as one, the
         // rating of a mirror beside it (decision 0287). Technique: a
         // finding of every member, made one. Oracle: the members, and the
         // API standard's form.
@@ -1088,7 +1088,7 @@ mod tests {
 
     #[test]
     fn each_rating_maps_to_one_severity_and_one_word_of_every_format() {
-        // Requirement: one table maps a source's rating onto atomos's one
+        // One table maps a source's rating onto atomos's one
         // severity, SARIF 2.1.0's level, OCSF 1.x's severity_id, CycloneDX
         // 1.6's severity and the journal's priority; an unknown rating is a
         // warning when in doubt (Q-479). Technique: every rating, a row
@@ -1136,7 +1136,7 @@ mod tests {
 
     #[test]
     fn a_worse_rating_never_maps_to_a_lesser_severity_or_a_less_urgent_word() {
-        // Requirement: the mapping is monotone -- a worse rating never maps
+        // The mapping is monotone -- a worse rating never maps
         // to a lesser severity, SARIF level, OCSF id or CycloneDX word, nor
         // to a higher (less urgent) journal priority. Technique: property,
         // checked exhaustively over every ordered pair of the known
@@ -1177,7 +1177,7 @@ mod tests {
 
     #[test]
     fn a_rating_alone_makes_nothing_urgent_and_cisa_s_catalogue_makes_any_rating_urgent() {
-        // Requirement: urgent is KEV, a CVSS score of 9.0 or more,
+        // Urgent is KEV, a CVSS score of 9.0 or more,
         // otherwise known exploited, an embargo lifted -- the owner's words
         // of 2026-12-23 04:01; a rating said by no score (GitHub's word,
         // Debian's urgency) is none of them. Technique: partition by
@@ -1205,7 +1205,7 @@ mod tests {
 
     #[test]
     fn a_kev_entry_debian_holds_unimportant_is_not_urgent_and_is_shown_with_why() {
-        // Requirement: a known exploited vulnerability is urgent unless
+        // A known exploited vulnerability is urgent unless
         // the distribution's record holds it `unimportant` for its build;
         // the finding is still shown, with that reason, and does not fail
         // the scan (the coordinator's ruling of 2026-12-23 on review
@@ -1250,7 +1250,7 @@ mod tests {
 
     #[test]
     fn a_kev_entry_debian_rates_otherwise_stays_urgent_whatever_it_is_rated() {
-        // Requirement: the exception is Debian's `unimportant` alone; a
+        // The exception is Debian's `unimportant` alone; a
         // KEV entry of any other word of Debian's, or none, stays urgent
         // (the coordinator's ruling of 2026-12-23 on review finding 2).
         // Technique: every other urgency of the tracker's, and the boundary
@@ -1284,7 +1284,7 @@ mod tests {
 
     #[test]
     fn malicious_code_stays_urgent_whatever_debian_holds_and_says_no_exception() {
-        // Requirement: malicious code is urgent -- no distribution's word
+        // Malicious code is urgent -- no distribution's word
         // on its build excepts it, the package itself being the attack
         // (the owner's words of 2026-12-23 04:01, the coordinator's ruling
         // of the same day on review finding 2). Technique: malicious code
@@ -1307,7 +1307,7 @@ mod tests {
 
     #[test]
     fn a_cvss_score_of_nine_is_urgent_and_eight_point_nine_is_not_of_every_version() {
-        // Requirement: a CVSS score of 9.0 or more is urgent (the owner's
+        // A CVSS score of 9.0 or more is urgent (the owner's
         // words of 2026-12-23 04:01), but not where Debian holds it
         // unimportant for its build: the advisory step has no false
         // positives (Q-567, decision 0162) -- the one exception of KEV's
@@ -1369,7 +1369,7 @@ mod tests {
             malicious in proptest::prelude::any::<bool>(),
             unimportant in proptest::prelude::any::<bool>(),
         ) {
-            // Requirement: urgent is monotone in CVSS -- a higher score of
+            // Urgent is monotone in CVSS -- a higher score of
             // the same finding is never less urgent. Technique: property,
             // two scores of one finding over every other input. Oracle:
             // the order of scores.

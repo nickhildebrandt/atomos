@@ -64,6 +64,9 @@ fn a_plain_route_is_accepted() {
     );
 }
 
+/// Verifies: C-HOME-1.
+///
+/// Verifies: S-REF-1, S-REF-5.
 #[test]
 fn a_route_naming_an_undeclared_network_is_refused() {
     let c = expect_contradiction_on(
@@ -74,6 +77,7 @@ fn a_route_naming_an_undeclared_network_is_refused() {
     assert!(c.remedy.contains("private, external"), "{}", c.remedy);
 }
 
+/// Verifies: S-REACH-3.
 #[test]
 fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
     // The internet reaches services, never a network (Q-336): a route
@@ -154,7 +158,7 @@ fn a_route_out_by_one_of_several_ways_out_and_not_the_next_is_refused() {
 
 #[test]
 fn a_route_to_itself_is_refused_with_what_holds_within_its_network() {
-    // Verifies: Q-492 (a network's clients kept apart by default), the
+    // Q-492 (a network's clients kept apart by default), the
     // firewall page's "a route from a network to itself is refused".
     // Technique: equivalence partitioning of the network a route goes from
     // and to -- one the machine provides and keeps its clients apart on,

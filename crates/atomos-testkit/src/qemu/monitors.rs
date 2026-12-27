@@ -302,7 +302,7 @@ pub(super) mod tests {
 
     #[test]
     fn each_monitor_is_told_its_head_once_qemu_joined_and_the_machine_runs() {
-        // Requirement: a machine's monitors reach its virtio GPU before it
+        // A machine's monitors reach its virtio GPU before it
         // runs: QEMU's joining heard, each monitor told the console of its
         // head as QEMU's D-Bus display takes it, then `cont`. Technique:
         // state transition (held, told, running) against a stand-in of
@@ -351,7 +351,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_described_held_stays_held_once_its_monitors_are_told() {
-        // Requirement: `Start::Held` holds a machine with monitors too:
+        // `Start::Held` holds a machine with monitors too:
         // they are told, and nothing lets it run. Technique: partition
         // (held against running). Oracle: no QMP connection is made.
         let directory = shallow();
@@ -381,7 +381,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_without_monitors_is_given_none_and_left_as_it_started() {
-        // Requirement: a machine described without monitors has no bus,
+        // A machine described without monitors has no bus,
         // and nothing is told or let run -- it was never held for them.
         // Technique: partition (no monitors). Oracle: no QMP to let it run
         // is there, and asking it would fail.
@@ -393,7 +393,7 @@ pub(super) mod tests {
 
     #[test]
     fn what_else_the_test_s_connection_hears_is_passed_over_until_qemu_joins() {
-        // Requirement: QEMU's joining is the one thing waited for: a
+        // QEMU's joining is the one thing waited for: a
         // message from anyone else, while QEMU is not there, is passed
         // over. Technique: state transition (a stranger's signal, then
         // QEMU's name owned). Oracle: the wait ends once QEMU owns its
@@ -419,7 +419,7 @@ pub(super) mod tests {
     #[test]
     #[should_panic(expected = "QEMU ended before its display joined its bus")]
     fn qemu_that_ended_before_it_joined_is_said_to_have_ended() {
-        // Requirement: a QEMU that ended is said so, not taken for a slow
+        // A QEMU that ended is said so, not taken for a slow
         // one. Technique: state transition (ended, never joined). Oracle:
         // the panic's message.
         let directory = shallow();
@@ -432,7 +432,7 @@ pub(super) mod tests {
     #[test]
     #[should_panic(expected = "QEMU did not join its bus in 0ns")]
     fn qemu_that_never_joins_is_said_to_once_its_patience_is_out() {
-        // Requirement: a wait for QEMU is bounded. Technique: boundary
+        // A wait for QEMU is bounded. Technique: boundary
         // (no patience, nothing on the bus, a QEMU that runs: this test's
         // own process). Oracle: the panic's message names the patience.
         let directory = shallow();
@@ -443,7 +443,7 @@ pub(super) mod tests {
     #[test]
     #[should_panic(expected = "head 3: ")]
     fn a_monitor_nobody_takes_is_said_by_its_head() {
-        // Requirement: a monitor QEMU does not take fails the test where
+        // A monitor QEMU does not take fails the test where
         // it is told. Technique: error guessing (no QEMU on the bus).
         // Oracle: the bus refuses a call to a name nobody owns, and the
         // panic names the head.

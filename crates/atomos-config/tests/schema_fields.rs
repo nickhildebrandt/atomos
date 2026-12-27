@@ -111,7 +111,7 @@ fn undocumented<'a>(paths: impl IntoIterator<Item = &'a String>, prose: &str) ->
         .collect()
 }
 
-/// Verifies: REQ-CI-58. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-58, C-DOCS-12. Technique: partition. Oracle: specification.
 /// The valid partition: every field of both files, held to the
 /// repository's own pages, each field's last step a whole word of them (§8).
 #[test]
@@ -238,7 +238,7 @@ fn unworded<'a>(paths: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     out
 }
 
-/// Verifies: REQ-CI-60. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-60, S-WORD-7, S-BOOLEAN-6. Technique: partition. Oracle: specification.
 /// The valid partition: every key of both files, held to the rules'
 /// `snake_case` and the glossary's refused words (docs/schema/rules.md).
 #[test]
@@ -252,7 +252,7 @@ fn every_key_is_a_word_of_the_rules() {
     );
 }
 
-/// Verifies: REQ-CI-60. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-60, S-WORD-7, S-BOOLEAN-6. Technique: partition. Oracle: specification.
 /// A key, each class once: `snake_case`, each way short of it, each refused
 /// word and each refused beginning, a field renamed `src` among them --
 /// held to the rules' words, by hand.
@@ -410,7 +410,8 @@ fn unclaimed<'a>(
         .collect()
 }
 
-/// Verifies: REQ-CI-63. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-63, C-EXPECTATIONS-2, C-CURATION-1.
+/// Technique: partition. Oracle: specification.
 /// The valid partition: every field of both files, held to the derivation
 /// and the table of exemptions -- each field's whole path a string literal
 /// of `src/expectations` or the first column of a row of
@@ -515,7 +516,7 @@ fn a_field_is_claimed_by_its_whole_path_in_a_literal_and_nowhere_else() {
 /// read: the variables, which both files reach as `variables`.
 const ALONE: &[&str] = &["Declarations"];
 
-/// Verifies: REQ-CI-62. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-62, C-HOME-3. Technique: partition. Oracle: specification.
 /// The walk all four checks hold to reaches every block: every struct
 /// serde fills in under `src/schema` and `src/project`, as the sources
 /// declare it, read as Rust, against the blocks the walk of both files

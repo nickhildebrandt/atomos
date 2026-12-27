@@ -50,6 +50,7 @@ fn done(outcome: Outcome) -> Done {
     }
 }
 
+/// Verifies: C-PIPELINE-16.
 #[test]
 fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
     let output = Output::new(false);
@@ -253,7 +254,9 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
     assert!(skipped.is_empty() && quarantined.is_empty());
 }
 
-/// Verifies: REQ-CI-593 (§5d rule 51). Technique: decision table (the
+/// Verifies: REQ-CI-593.
+///
+/// §5d rule 51. Technique: decision table (the
 /// jobs passed or signalled, a place unread or none). Oracle:
 /// specification -- a place the run could not read for its kept cases
 /// fails a run whose jobs all passed (fail closed); a signal is still
@@ -284,7 +287,7 @@ fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
     assert_eq!(status(&unread, 15), code(143));
 }
 
-// Requirement: a run whose driver cannot find its own program, which
+// A run whose driver cannot find its own program, which
 // its jobs of its own run as, fails before any job, naming it (review
 // finding 7 of 2026-12-23), as the reaper does. Technique: error
 // guessing (no /proc in a sandbox). Oracle: the error's words.
@@ -299,7 +302,7 @@ fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
     assert_eq!(super::found(Ok(here.clone())).ok(), Some(here));
 }
 
-// Requirement: the driver's own jobs are programs whose status says
+// The driver's own jobs are programs whose status says
 // how they came out (crate::run): a pass 0, a failure 1 with its reason
 // said, an end the run asked for 128 and its signal. Technique:
 // partition over the outcomes. Oracle: the status every job of the run
@@ -346,7 +349,7 @@ fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
     );
 }
 
-// Requirement: a job of the driver's own is told the run it is a job
+// A job of the driver's own is told the run it is a job
 // of by the run's environment, and runs only within one (decision
 // 0200; every job a program). Technique: equivalence partitions (a
 // run's variables, one missing, a tier that is none). Oracle: the
@@ -405,7 +408,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     );
 }
 
-// Requirement: REQ-CI-607 -- the driver's own program runs the job that
+// REQ-CI-607 -- the driver's own program runs the job that
 // builds the lists of compromised passwords again. Technique: the one
 // partition that needs no cache, a repository without the record.
 // Oracle: the job's own refusal, naming the record it reads first.
@@ -532,7 +535,7 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_in_no_tier(
     }
 }
 
-// Requirement: M0.306, a part is one part of the effect stage, named
+// M0.306, a part is one part of the effect stage, named
 // alone. Technique: partition over where `--part` stands and what it
 // names, its boundaries. Oracle: the brief's grammar, `ci --part i/n
 // effect`.

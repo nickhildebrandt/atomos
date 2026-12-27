@@ -187,7 +187,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: a batch passed on after an answer, read with it, is
+    /// A batch passed on after an answer, read with it, is
     /// taken with it, since nothing makes the connection readable for it
     /// again (decision 0205, point 6). Technique: state transition -- one
     /// passed on before the ask, the answer, one passed on after it, all

@@ -26,7 +26,7 @@ use common::strings;
 /// The program.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-search");
 
-/// Requirement: a program says its version and how it is run, as every
+/// A program says its version and how it is run, as every
 /// atomos program does (decision 0068; §5d rule 27). Technique:
 /// partitions of the arguments. Oracle: `--version` says the program's
 /// identity and ends 0; anything but `serve` is answered with the usage at
@@ -56,7 +56,7 @@ fn it_says_its_version_and_answers_anything_else_with_how_it_is_run() {
     }
 }
 
-/// Requirement: what keeps the service from serving is said to the
+/// What keeps the service from serving is said to the
 /// journal, and the service ends with a failure for its manager to start
 /// it again (§5d rules 27 and 39; roadmap M22.48). Technique: partitions
 /// of the environment -- no home, a home that is no directory, no bus, a
@@ -149,7 +149,7 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
     );
 }
 
-/// Requirement: the service serves the shell's search from the home's
+/// The service serves the shell's search from the home's
 /// names, follows the home and keeps its index at the session's end
 /// (decision 0205, points 5 to 8; roadmap M22.48); an index kept before
 /// that does not read is said and walked over. Technique: state
@@ -293,7 +293,7 @@ fn served_until_the_end(home: &Path, bus: &Bus) -> (Option<i32>, String) {
     (status.code(), said)
 }
 
-/// Requirement: the index kept at the last session is read at the start,
+/// The index kept at the last session is read at the start,
 /// so that a search is answered before the walk; a place of it that
 /// cannot be read or written is said and costs only the file (decision
 /// 0205, point 7). Technique: partitions of the kept file -- an index, a

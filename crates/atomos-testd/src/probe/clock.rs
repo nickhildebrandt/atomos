@@ -1821,7 +1821,7 @@ mod tests {
 
     #[test]
     fn the_prober_s_keeping_differs_from_its_own_by_the_world_s_offset_alone() {
-        // Requirement: the world file's `offset` moves the world's time and
+        // The world file's `offset` moves the world's time and
         // nothing else of how the prober's clock is kept. Technique:
         // equivalence classes -- none, ahead, behind. Oracle: the fields.
         for ahead in [0, 5_284_625_300_000_000, -1] {

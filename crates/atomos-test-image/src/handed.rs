@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_text_is_handed_packed_and_read_back_as_it_was() {
-        // Requirement: what the machine reads is the text the test wrote,
+        // What the machine reads is the text the test wrote,
         // byte for byte, the record of it beside the packed file. Technique:
         // equivalence partitions -- empty, one line, the size of the
         // flagship's claims. Oracle: the round trip through the machine's
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_text_longer_than_a_machine_unpacks_is_not_handed() {
-        // Requirement: the host hands nothing the machine would refuse past
+        // The host hands nothing the machine would refuse past
         // its bound. Technique: boundary -- the bound and one past it.
         // Oracle: the error, no packed file, and the machine's reader.
         let directory = scratch();
@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(unpacked("claims", &packed).expect("read").len(), MOST);
     }
 
-    /// Requirement: the packed file the compressor refused is said by its
+    /// The packed file the compressor refused is said by its
     /// path and the compressor's word, and is not left behind. Technique:
     /// error guessing, by a compressor that refuses. Oracle: the error's
     /// path, its source, and the directory's files.

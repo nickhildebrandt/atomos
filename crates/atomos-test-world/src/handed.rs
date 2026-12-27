@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn a_text_packed_as_the_host_packs_it_is_read_back_as_it_was() {
-        // Requirement: what the machine reads is the text the test wrote,
+        // What the machine reads is the text the test wrote,
         // byte for byte. Technique: equivalence partitions -- empty, one
         // line, the size of the flagship's claims, and the bound itself.
         // Oracle: the round trip through the workspace's one encoder.
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn what_is_not_a_whole_packed_text_within_its_bounds_is_said_by_its_name() {
-        // Requirement: a file past its bound, cut short, not packed, asking
+        // A file past its bound, cut short, not packed, asking
         // for a window past the bound or not text is refused by its name,
         // never read as fewer claims. Technique: one fault each of the
         // five. Oracle: the error's kind and its words.

@@ -240,7 +240,7 @@ fn told_at_once(state: &State, client: &mut Client, shown: u32) {
 }
 
 fn a_failure_is_not_said_to_a_later_opening() {
-    // Requirement: a launch's failure is said to the opening it was asked
+    // A launch's failure is said to the opening it was asked
     // in, and to no later one. Technique: state transition -- the overview
     // left and opened again while the launch is still on its way; oracle:
     // the failure said to the journal as a warning, which is the launch's
@@ -276,7 +276,7 @@ fn overview_shown(state: &State, client: &mut Client) -> Overview {
 }
 
 fn without_a_bus_the_overview_says_the_launch_failed() {
-    // Requirement: the panel's launches report a missing bus plainly (the
+    // The panel's launches report a missing bus plainly (the
     // shellglue brief, item 4). Technique: error guessing on the one
     // dependency a launch has; oracle: the label the person reads, in
     // gnome-shell's words, cleared when the overview opens again, and the

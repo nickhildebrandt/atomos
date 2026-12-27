@@ -84,6 +84,7 @@ mod tests {
     /// first look is not waited for; one a thread makes after the watch
     /// wakes the wait by its change; one nothing makes is given up on at its
     /// bound; a directory that is gone is looked at once.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_state_is_looked_at_again_as_its_directory_changes() {
@@ -135,6 +136,7 @@ mod tests {
     /// Decision table, oracle `inotify(7)`: a file another thread creates
     /// and one it moves in are each found made; a name nothing makes is
     /// not, at its bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_file_created_or_moved_in_is_found_made() {

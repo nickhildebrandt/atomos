@@ -1171,7 +1171,7 @@ mod tests {
         assert!(!names.remove(ROOT, b"one"));
     }
 
-    /// Requirement: the names a directory loses together -- a mass
+    /// The names a directory loses together -- a mass
     /// deletion's -- are taken out of its children in one pass, and the
     /// directory is then as if each had been removed alone (review of
     /// M22.48, finding 4). Technique: equivalence with one removal after
@@ -1432,7 +1432,7 @@ mod tests {
         assert_eq!(paths("39999", 4), [b"d199/file-39999.txt".to_vec()]);
     }
 
-    /// Requirement: a result's node is found by its path (roadmap M22.48:
+    /// A result's node is found by its path (roadmap M22.48:
     /// a description's icon by the kind the index holds). Technique:
     /// partitions -- the home, a name at its top, a name deep, a part not
     /// held, a part beneath a file. Oracle: the node `insert` gave.
@@ -1453,7 +1453,7 @@ mod tests {
         assert_eq!(names.at_path(b"Documents//report.odt"), None);
     }
 
-    /// Requirement: a search the person typed over is given up, not
+    /// A search the person typed over is given up, not
     /// finished for nothing (roadmap M22.48: cancellation of a stale
     /// query), and one never given up is the search itself. Technique:
     /// state transition -- stale from the start, stale once it has been
@@ -1503,7 +1503,7 @@ mod tests {
         assert_eq!(counted.load(Ordering::Relaxed), 60_000 / ASKED_EVERY + 1);
     }
 
-    /// Requirement: a search found stale once its parts are scanned is
+    /// A search found stale once its parts are scanned is
     /// given up all the same (roadmap M22.48). Technique: boundary value --
     /// fewer names found than a part asks after, so the ask at the end is
     /// the only one. Oracle: `None`, and `stale` asked exactly once.
@@ -1523,7 +1523,7 @@ mod tests {
         assert_eq!(asked.load(Ordering::Relaxed), 1, "asked at the end alone");
     }
 
-    /// Requirement: a name matches only where it holds every term
+    /// A name matches only where it holds every term
     /// (atomos-matching's contained). Technique: equivalence partitioning --
     /// a name the scan finds by the longest term that lacks the other, and
     /// one that holds both. Oracle: the second alone is found.

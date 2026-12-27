@@ -1509,7 +1509,7 @@ mod tests {
         assert!(!network.admits(own), "{own}");
     }
 
-    // Requirement: no more threads stop jobs at once than one for each
+    // No more threads stop jobs at once than one for each
     // scanner a browse keeps, so that the service's threads stay within
     // `serving::MOST_THREADS` however the browses change (decision 0224,
     // amended 2026-12-23). Technique: boundary -- a stop asked with one

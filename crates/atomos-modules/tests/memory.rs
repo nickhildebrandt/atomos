@@ -249,7 +249,7 @@ fn a_seat_session_s_account_holds_what_every_login_together_may() {
     }
 }
 
-/// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412) --
+/// Decision 0152 as amended 2026-12-26 (measurement 0412) --
 /// what an image's slices beside the base and the workload keep, as
 /// atomos-init reads it from the image's own drop-ins at every start, is
 /// what the build reckons the workload's declared need against

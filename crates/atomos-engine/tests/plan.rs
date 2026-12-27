@@ -583,6 +583,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
     assert_eq!(order, ["z-writer", "a-reader"]);
 }
 
+/// Verifies: C-ORDER-3.
 #[test]
 fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     // The reader's module says it comes before the writer's -- through the

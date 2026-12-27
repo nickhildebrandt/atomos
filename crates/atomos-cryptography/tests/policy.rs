@@ -161,7 +161,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     );
 }
 
-/// Verifies: REQ-CRYPTO-4. Technique: scenario (each held profile's code
+/// Verifies: REQ-CRYPTO-4, C-CRYPTO-5. Technique: scenario (each held profile's code
 /// run once: a seal, a digest, the object seal). Oracle: specification
 /// (what the code writes has the lengths and the cipher its profile names).
 #[test]

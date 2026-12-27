@@ -217,7 +217,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: a stale query is answered with no results and never
+    /// A stale query is answered with no results and never
     /// searched; the current one is searched (roadmap M22.48:
     /// cancellation of a stale query). Technique: state transition of one
     /// sender's two queries over the same index. Oracle: the index holds a
@@ -249,7 +249,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a query is stale once a later one of its sender came,
+    /// A query is stale once a later one of its sender came,
     /// and only then (roadmap M22.48: generations). Technique: state
     /// transition over two senders. Oracle: decision 0262, point 6 -- the
     /// answers to a query typed over are dropped; another sender's query
@@ -268,7 +268,7 @@ mod tests {
         assert!(!Ticket::lasting().is_stale());
     }
 
-    /// Requirement: the senders counted are bounded (rulebook R18.2: what
+    /// The senders counted are bounded (rulebook R18.2: what
     /// another process sends bounds what is kept). Technique: boundary
     /// values at the bound and one past it, with and without a query in
     /// flight. Oracle: at most `SENDERS` are counted; a sender with a

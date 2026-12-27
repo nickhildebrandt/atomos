@@ -637,7 +637,7 @@ mod tests {
         after
     }
 
-    /// Requirement: the names consecutive removals take from one directory
+    /// The names consecutive removals take from one directory
     /// are taken out together, and the index is then as each event applied
     /// alone leaves it -- a run broken by another directory, by another
     /// kind of change, by a directory it removed whose names are told

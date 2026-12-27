@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(manifest.linked, Vec::<String>::new());
     }
 
-    /// Requirement: the one table of programs is derived from what each
+    /// The one table of programs is derived from what each
     /// package's manifest declares (`atomos-programs`). Technique:
     /// equivalence classes of the three forms a fact is written in, with
     /// the tables around them and the keys of the crate's place beside them
@@ -469,7 +469,7 @@ mod tests {
         assert_eq!(workspace.name, None);
     }
 
-    /// Requirement: a fact the derivation cannot read is refused, never
+    /// A fact the derivation cannot read is refused, never
     /// passed over -- a program read without it would be placed or carried
     /// otherwise than its crate declares. Technique: one breaker per
     /// refusal. Oracle: the reader's own contract, as its documentation
@@ -537,7 +537,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the crate's origin, declared under
+    /// The crate's origin, declared under
     /// `[package.metadata.atomos]` in its own two tables, is read past and
     /// changes no fact of the program; any other table under it is still
     /// refused. Technique: partition -- the facts with and without the

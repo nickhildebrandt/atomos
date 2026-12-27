@@ -464,7 +464,7 @@ pub(crate) mod tests {
         machine_s_unit(&placement).map(str::to_owned)
     }
 
-    // Requirement: the daemon counts each process of the machine's own to
+    // The daemon counts each process of the machine's own to
     // the atomos unit that holds it, and none of the test's (decision 0086,
     // decision 0216 amended 2026-12-22). Technique: equivalence classes of
     // systemd's group layout (systemd.unit(5), "Slice=", "Delegate=");

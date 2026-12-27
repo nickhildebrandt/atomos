@@ -195,6 +195,15 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         ),
     ),
     ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
+    // The books' rules no check holds, each with why review holds it
+    // (C-RULES-2).
+    (
+        "ci/rules/reviews.tsv",
+        "# The rules no check holds yet.\n# kind: data\n# columns:\trule\twhy\n\
+         API-001\tthe fixture's rule, read by review\n\
+         DDS-001\tthe fixture's rule, read by review\n\
+         DAS-001\tthe fixture's rule, read by review\n",
+    ),
     (
         "crates/atomos-modules/src/lib.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The modules.\n//!\n//! ```\n//! assert_eq!(atomos_modules::ssh::ID, \"ssh\");\n//! ```\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",

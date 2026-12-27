@@ -5,7 +5,7 @@
 //! testkit's session manager, which GTK asks the shell's inhibition of as
 //! it asks every app's (decision 0209): what it holds, and when it lets go.
 //!
-//! Requirements: M12.41 -- a toggle that turns the screen's blanking and
+//! M12.41 -- a toggle that turns the screen's blanking and
 //! the machine's suspend off and on, its state shown in the top bar while
 //! it is on, its inhibition let go on every path; decision 0209 and the
 //! rulebook's R23.15 -- one inhibition of the kit's, `KeptAwake` holding

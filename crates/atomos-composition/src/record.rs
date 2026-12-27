@@ -1302,6 +1302,8 @@ mod tests {
     }
 
     /// One breaker for each thing a record holds by construction.
+    ///
+    /// Verifies: C-COMPOSITION-1, C-COMPOSITION-7, C-COMPOSITION-8.
     #[test]
     fn a_composition_that_breaks_the_vocabulary_is_refused_naming_what() {
         let mut builder = sample();
@@ -1407,6 +1409,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-COMPOSITION-10.
     #[test]
     fn a_node_whose_text_is_not_its_own_is_refused() {
         let mut builder = Builder::new();
@@ -1434,6 +1437,8 @@ mod tests {
     }
 
     /// One breaker for each attribute a node cannot have.
+    ///
+    /// Verifies: C-COMPOSITION-9.
     #[test]
     #[expect(
         clippy::too_many_lines,
@@ -1543,6 +1548,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-COMPOSITION-9.
     #[test]
     fn a_resource_that_owns_a_file_cannot_also_be_its_writer() {
         let mut builder = sample();
@@ -1696,6 +1702,7 @@ mod tests {
         built(builder).canonical()
     }
 
+    /// Verifies: C-COMPOSITION-7, C-COMPOSITION-8, C-COMPOSITION-9.
     #[test]
     fn claims_writers_groups_and_attributes_are_tied_by_construction() {
         let mut builder = sample();
@@ -1760,6 +1767,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-COMPOSITION-9.
     #[test]
     fn a_writer_must_claim_the_path_it_writes() {
         let mut builder = Builder::new();
@@ -1796,6 +1804,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-COMPOSITION-7.
     #[test]
     fn every_reason_handed_over_is_held_to_the_grammar_whatever_its_order() {
         // A deriver's mistake beside a sound reason for the same edge:
@@ -2004,6 +2013,7 @@ mod tests {
         assert_eq!(composition.owner(&node(tpm)), None);
     }
 
+    /// Verifies: C-COMPOSITION-1, C-COMPOSITION-7, C-COMPOSITION-8, C-COMPOSITION-9, C-COMPOSITION-10.
     #[test]
     #[expect(
         clippy::too_many_lines,

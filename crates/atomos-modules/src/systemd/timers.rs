@@ -468,7 +468,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a deadline a boot has to meet, counted from the start
+    /// A deadline a boot has to meet, counted from the start
     /// of what it waits for and enabled for the boot's own target.
     /// Technique: one representative, its whole text compared. Oracle:
     /// systemd.timer(5) -- `OnActiveSec=` counts from the timer's own
@@ -536,7 +536,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a deadline says each part as it was given, or nothing
+    /// A deadline says each part as it was given, or nothing
     /// (section 12). Technique: equivalence partitioning of each part --
     /// empty, blank, a control character, a specifier -- of a unit it waits
     /// for: no type suffix, or a space -- of the service it starts: a space,
@@ -671,7 +671,7 @@ mod tests {
             .to_owned()
     }
 
-    /// Requirement: a target reached once a file marks a state of the
+    /// A target reached once a file marks a state of the
     /// machine, whatever the moment, by a path unit enabled for
     /// `paths.target` -- once a start, as a target stays active. Technique:
     /// one representative, the whole text of each unit compared. Oracle:
@@ -700,7 +700,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what a unit cannot say as it is given is refused, and
+    /// What a unit cannot say as it is given is refused, and
     /// nothing written. Technique: equivalence partitioning over each part
     /// -- a name that is no target's or no unit's, a description of two
     /// lines or with a specifier, a file that is relative, has a space or a

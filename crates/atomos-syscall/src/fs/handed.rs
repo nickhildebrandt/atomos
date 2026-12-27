@@ -97,7 +97,7 @@ mod tests {
     use super::{FileType, Unfit, handed};
     use crate::process::{Uid, geteuid};
 
-    /// Requirement: a handed place is used only where the object itself is
+    /// A handed place is used only where the object itself is
     /// of the kind wanted and its user's. Technique: equivalence classes --
     /// a directory and a socket of the process's own, a link to its own
     /// directory, another kind, another user, nothing there, a name the

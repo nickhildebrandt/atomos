@@ -906,7 +906,7 @@ const BOUND: usize = Limits::interactive().input_characters;
 
 #[test]
 fn typing_is_bounded_at_what_an_evaluation_reads() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters, with its message (archreview-r31 R31-10). Technique:
     // boundary values -- the bound, one past it -- on typing, which comes as
     // a replacement of no characters. Oracle: Limits::interactive() and the
@@ -936,7 +936,7 @@ fn typing_is_bounded_at_what_an_evaluation_reads() {
 
 #[test]
 fn a_drop_over_a_selection_is_bounded_without_what_it_replaces() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters (archreview-r31 R31-10).
     // Technique: boundary values of a drop, which replaces the selection.
     // Oracle: the expression after the drop is the text kept and the text
@@ -957,7 +957,7 @@ fn a_drop_over_a_selection_is_bounded_without_what_it_replaces() {
 
 #[test]
 fn a_paste_is_bounded_with_what_the_display_holds() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters (archreview-r31 R31-10).
     // Technique: boundary values of a paste into a display that holds text
     // already. Oracle: the bound is the expression's, not the paste's.
@@ -974,7 +974,7 @@ fn a_paste_is_bounded_with_what_the_display_holds() {
 
 #[test]
 fn digit_group_separators_are_no_characters_of_the_bound() {
-    // Requirement: the bound counts as the evaluation counts, in the
+    // The bound counts as the evaluation counts, in the
     // equation, where a separator between digits is read past. Technique:
     // boundary value with grouping shown. Oracle: the equation's length.
     let mut editor = grouping_editor();
@@ -990,7 +990,7 @@ fn digit_group_separators_are_no_characters_of_the_bound() {
 
 #[test]
 fn the_buttons_the_command_line_and_an_answer_are_bounded_alike() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters (archreview-r31 R31-10).
     // Technique: boundary values on every other way in: a button's
     // insertion, an insertion around the selection, a selected integer made
@@ -1033,7 +1033,7 @@ fn the_buttons_the_command_line_and_an_answer_are_bounded_alike() {
 
 #[test]
 fn a_refused_button_leaves_the_number_mode_as_it_was() {
-    // Requirement: a refused edit changes nothing (archreview-r31 R31-10;
+    // A refused edit changes nothing (archreview-r31 R31-10;
     // the quietfailures review's finding 2).
     // Technique: boundary value, the display at the bound, for each button
     // that sets a number mode after its insertion: a root with and without
@@ -1073,7 +1073,7 @@ fn a_refused_button_leaves_the_number_mode_as_it_was() {
 
 #[test]
 fn an_edit_that_makes_the_answer_plain_counts_its_digits() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters (archreview-r31 R31-10).
     // Technique: partition of the edits by whether they make the answer
     // plain text. Oracle: an edit inside the answer reads it as its digits
@@ -1093,7 +1093,7 @@ fn an_edit_that_makes_the_answer_plain_counts_its_digits() {
 
 #[test]
 fn a_replacement_that_ends_at_the_answer_s_start_counts_its_digits() {
-    // Requirement: no edit passes the bound (archreview-r31 R31-10).
+    // No edit passes the bound (archreview-r31 R31-10).
     // Technique: boundary values of a replacement whose removed characters
     // end where the answer starts: the deletion moves the answer to the
     // insertion's place, which makes it plain text
@@ -1125,7 +1125,7 @@ fn a_replacement_that_ends_at_the_answer_s_start_counts_its_digits() {
 
 #[test]
 fn a_logarithm_around_a_selection_inside_the_answer_is_refused_whole() {
-    // Requirement: a refused edit changes nothing (archreview-r31 R31-10).
+    // A refused edit changes nothing (archreview-r31 R31-10).
     // Technique: boundary values of a logarithm around a selection inside
     // the answer, whose `log` makes the answer plain text. Oracle: the
     // display before the edit, and the expression's length when it fits.
@@ -1150,7 +1150,7 @@ fn a_logarithm_around_a_selection_inside_the_answer_is_refused_whole() {
 
 #[test]
 fn a_replacement_of_a_digit_group_s_separator_stays_within_the_bound() {
-    // Requirement: no edit passes the bound, and a refused one changes
+    // No edit passes the bound, and a refused one changes
     // nothing (calculatorbound; QA, 2026-12-24: the property's minimal case,
     // seed cc c8fd4d60f573...). Technique: the minimal case, a digit group's
     // separator replaced by text that ends in an operator, the text and the
@@ -1187,7 +1187,7 @@ fn a_replacement_of_a_digit_group_s_separator_stays_within_the_bound() {
 
 #[test]
 fn a_refused_edit_leaves_undo_and_redo_as_they_were() {
-    // Requirement: a refused edit changes nothing, its history included
+    // A refused edit changes nothing, its history included
     // (archreview-r31 R31-10; the editor's bound). Technique: a refusal
     // between an undo and its redo, which an admitted edit would forget.
     // Oracle: redo and undo answer as they would without the refused edit.
@@ -1210,7 +1210,7 @@ fn a_refused_edit_leaves_undo_and_redo_as_they_were() {
 
 #[test]
 fn a_deletion_that_makes_the_answer_plain_is_bounded_too() {
-    // Requirement: no edit passes the bound, a deletion included: one
+    // No edit passes the bound, a deletion included: one
     // inside the answer makes it plain text, its digits characters of the
     // expression (math-equation.vala:1686-1763). Technique: boundary values
     // of a backspace inside an answer of seven digits. Oracle: the
@@ -1238,7 +1238,7 @@ fn a_deletion_that_makes_the_answer_plain_is_bounded_too() {
 
 #[test]
 fn past_the_bound_after_a_new_base_an_edit_may_shorten_but_not_lengthen() {
-    // Requirement: a new base, a setting, is not judged, and may leave an
+    // A new base, a setting, is not judged, and may leave an
     // expression past the bound; every edit then may shorten it, and none
     // lengthen it, undo included (the editor's bound). Technique: the longest number a
     // new base writes, a hexadecimal one of 65,535 bits and a half, negative,
@@ -1275,7 +1275,7 @@ fn past_the_bound_after_a_new_base_an_edit_may_shorten_but_not_lengthen() {
 
 #[test]
 fn a_text_longer_than_the_bound_is_refused_whole_and_its_separators_are_no_characters() {
-    // Requirement: a text longer than the bound is refused whole, however
+    // A text longer than the bound is refused whole, however
     // it comes -- a paste, typing, a text set whole -- and a text whose
     // separators are what makes it longer is admitted (the editor's bound;
     // that the refusal comes before the text is taken in is the unit test's
@@ -1356,7 +1356,7 @@ proptest! {
     // Each case edits a display of tens of thousands of characters.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: the display groups the digits of every number as the
+    /// The display groups the digits of every number as the
     /// locale's rule writes them, typed or pasted. Technique: property over
     /// every digit string with an optional fraction and the group sizes a
     /// locale has. Oracle: [`grouped_by_specification`], the rule written
@@ -1377,7 +1377,7 @@ proptest! {
         prop_assert_eq!(editor.equation(), number);
     }
 
-    /// Requirement: regrouping leaves the cursor after the same digits.
+    /// Regrouping leaves the cursor after the same digits.
     /// Technique: property over a number and a paste of digits anywhere in
     /// it. Oracle: the digits before the cursor are those before the place
     /// of the paste and the pasted ones, and the display is the
@@ -1710,7 +1710,7 @@ proptest! {
     // 256 cases took 158 s in a debug build on atomos-build12.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: no edit from a display within the bound leaves one
+    /// No edit from a display within the bound leaves one
     /// beyond it, and a refused edit changes nothing, its history included
     /// (archreview-r31 R31-10; calculatorbound). Technique: property over
     /// sequences of every edit there is, from displays at a few characters

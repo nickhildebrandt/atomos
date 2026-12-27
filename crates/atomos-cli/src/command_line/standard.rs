@@ -8,11 +8,14 @@
 //! [`super::command`], against them.
 //!
 //! Each [`Check`] says in its own definition which rules of the book it
-//! verifies, by their stable identifiers (`CLI-<n>`), and its class (decision
-//! 0279, draft, §2): positive, a property every command and argument of the
-//! grammar has, or a security invariant with its reason. Its tests prove it
-//! on grammars that break each rule it holds, by the departures it must find
-//! there and no others, and on one grammar that keeps them all. What the
+//! holds, as the registry's `Held`: each rule's stable identifier
+//! (`CLI-<n>`) and the class of the check (decision 0279, §2) -- positive, a
+//! property every command and argument of the grammar has, or a security
+//! invariant, with its reason. What it holds is said in the tests' build
+//! alone, as the registry reads it from the source and `atomos-conformance`
+//! is no dependency of the program. The tests prove each check on grammars
+//! that break each rule it holds, by the departures it must find there and
+//! no others, and on one grammar that keeps them all. What the
 //! grammar departs from today is `ci/cli-standard-gaps.tsv`, a list that only
 //! shrinks: a departure it does not list, and a row that no longer departs,
 //! both fail the test that holds the two equal.
@@ -20,6 +23,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+#[cfg(test)]
+use atomos_conformance::{Class, Held};
 use clap::error::ErrorKind;
 use clap::{Arg, ArgAction, Command};
 
@@ -441,27 +446,6 @@ const SECRETS: &[&str] = &["passphrase", "password", "secret", "token"];
 /// The longest first line of a command's help (CLI-070).
 const ABOUT_COLUMNS: usize = 72;
 
-/// The class of a check (decision 0279, draft, §2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Class {
-    /// States what the thing is, as a property of every command and
-    /// argument of the grammar.
-    Positive,
-    /// Holds a security invariant, for the reason given.
-    Security(&'static str),
-}
-
-impl Class {
-    /// The letter the book writes it with: `P` or `S`.
-    #[must_use]
-    pub const fn letter(self) -> char {
-        match self {
-            Self::Positive => 'P',
-            Self::Security(_) => 'S',
-        }
-    }
-}
-
 /// One place where the grammar departs from the standard.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Departure {
@@ -487,11 +471,14 @@ pub type Breaker = (fn() -> Command, &'static [&'static str]);
 /// One check of the grammar against the standard.
 #[derive(Debug, Clone, Copy)]
 pub struct Check {
-    /// The rules it verifies, by their identifiers in the book: its trace
-    /// (`Verifies:`, decision 0259).
-    pub verifies: &'static [&'static str],
-    /// Its class.
-    pub class: Class,
+    /// The rules it holds, each by its id in the book and the class of the
+    /// check: what the registry reads as this check's (decision 0279, §1).
+    #[cfg(test)]
+    pub holds: &'static [Held],
+    /// Why the security invariant it holds is one, as the book says it: a
+    /// reason exactly where it holds its rules as class S.
+    #[cfg(test)]
+    pub reason: Option<&'static str>,
     /// What it states of the grammar, as a sentence.
     pub statement: &'static str,
     /// Every departure it finds in a grammar.
@@ -505,8 +492,13 @@ pub struct Check {
 /// Every check of the grammar, in the order of the rules they hold.
 pub const CHECKS: &[Check] = &[
     Check {
-        verifies: &["CLI-001"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-001",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "a command is `atomos <verb>` or `atomos <noun> <verb>`, nothing deeper",
         found: deeper_than_two,
         #[cfg(test)]
@@ -516,8 +508,23 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-002", "CLI-003", "CLI-010"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[
+            Held {
+                id: "CLI-002",
+                class: Class::Positive,
+            },
+            Held {
+                id: "CLI-003",
+                class: Class::Positive,
+            },
+            Held {
+                id: "CLI-010",
+                class: Class::Positive,
+            },
+        ],
+        #[cfg(test)]
+        reason: None,
         statement: "every top-level verb, noun and verb is a word of the book's closed lists",
         found: outside_the_lists,
         #[cfg(test)]
@@ -531,8 +538,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-004"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-004",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "every name of a command and every long name is whole words of the book's \
                 vocabulary joined by single hyphens",
         found: misnamed,
@@ -549,8 +561,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-006"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-006",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "a command or an option is hidden exactly where its command is not for people, \
                 named `__`",
         found: hidden_outside_internal_commands,
@@ -565,8 +582,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-014"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-014",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "inverse verbs pair as `add`/`remove` and `rotate`/`retire`",
         found: unpaired,
         #[cfg(test)]
@@ -576,8 +598,23 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-020", "CLI-021", "CLI-022"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[
+            Held {
+                id: "CLI-020",
+                class: Class::Positive,
+            },
+            Held {
+                id: "CLI-021",
+                class: Class::Positive,
+            },
+            Held {
+                id: "CLI-022",
+                class: Class::Positive,
+            },
+        ],
+        #[cfg(test)]
+        reason: None,
         statement: "a positional is the verb's object, named for its kind; one, or two as the \
                 book's ordered pair, none hidden; the project is no positional and no value \
                 but `--project`'s",
@@ -596,8 +633,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-030"],
-        class: Class::Security(
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-030",
+            class: Class::Security,
+        }],
+        #[cfg(test)]
+        reason: Some(
             "a value on the command line is read by every user of the machine from \
              `/proc/<pid>/cmdline` and kept in the shell's history",
         ),
@@ -610,8 +652,19 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-035", "CLI-036"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[
+            Held {
+                id: "CLI-035",
+                class: Class::Positive,
+            },
+            Held {
+                id: "CLI-036",
+                class: Class::Positive,
+            },
+        ],
+        #[cfg(test)]
+        reason: None,
         statement: "a long name means one thing: the same short name, value, help and action \
                 wherever it is, the common table's where it is one of them, and only the \
                 table's short names",
@@ -628,8 +681,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-037"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-037",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "a flag is a switch or takes values: never a count, never a switch that unsets",
         found: counted_or_unsetting,
         #[cfg(test)]
@@ -639,8 +697,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-038"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-038",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "`-v/--verbose`, `-y/--yes[=<NAME>]` and `--json` are given once, at the top, \
                 for every command, and nothing else is global, anywhere",
         found: globals_off_the_table,
@@ -661,8 +724,13 @@ pub const CHECKS: &[Check] = &[
         ],
     },
     Check {
-        verifies: &["CLI-060"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-060",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "every command whose verb changes state, or is no verb of the book's, takes \
                 `-n/--dry-run`",
         found: changing_without_rehearsal,
@@ -673,8 +741,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-070"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-070",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "every command says what it does in one line of at most 72 columns, capitalised, \
                 with no full stop, and every argument has help",
         found: unhelpful,
@@ -691,8 +764,13 @@ pub const CHECKS: &[Check] = &[
         )],
     },
     Check {
-        verifies: &["CLI-082"],
-        class: Class::Positive,
+        #[cfg(test)]
+        holds: &[Held {
+            id: "CLI-082",
+            class: Class::Positive,
+        }],
+        #[cfg(test)]
+        reason: None,
         statement: "a command and a flag have no alias, and a command is named whole: no prefix of \
                 a command's name taken for it -- a long name's prefix is GNU's, and the reader of \
                 atomos-arguments holds it once atomos is read by it (M3.220)",
@@ -1647,11 +1725,8 @@ mod tests {
                         .map(str::to_owned),
                 );
             }
-            let held: BTreeSet<String> = check
-                .verifies
-                .iter()
-                .map(|rule| (*rule).to_owned())
-                .collect();
+            let held: BTreeSet<String> =
+                check.holds.iter().map(|rule| rule.id.to_owned()).collect();
             assert_eq!(
                 broken, held,
                 "{}: every rule it holds broken",
@@ -1667,8 +1742,9 @@ mod tests {
         assert_eq!(departures(&conforming), Vec::new());
     }
 
-    /// Verifies: CLI-082, as amended 2026-12-24. Technique: partition (a
-    /// grammar that takes every long name by a prefix). Oracle:
+    /// Verifies: CLI-082.
+    ///
+    /// As amended 2026-12-24. Technique: partition (a grammar that takes every long name by a prefix). Oracle:
     /// specification (a long name's unambiguous prefix is GNU's, and the
     /// standard's).
     #[test]
@@ -1684,8 +1760,9 @@ mod tests {
         assert_eq!(departures(&fixtures::top()), departures(&prefixed));
     }
 
-    /// Verifies: CLI-021, its last clause: an optional or repeated
-    /// positional stands last, which clap holds by refusing to build any
+    /// Verifies: CLI-021.
+    ///
+    /// Its last clause: an optional or repeated positional stands last, which clap holds by refusing to build any
     /// other order.
     #[test]
     fn clap_refuses_a_positional_after_an_optional_one_and_takes_the_real_and_conforming_grammars()
@@ -1709,16 +1786,33 @@ mod tests {
 
     /// Verifies: STD-UNI-09.
     #[test]
-    fn a_departure_is_said_as_its_rule_and_its_subject_and_a_class_by_its_letter() {
-        // Technique: example per form. Oracle: decision 0279's debt-row
-        // form, `<rule> <subject>` (draft, §5), and its class letters (§2).
+    fn a_departure_is_said_as_its_rule_and_its_subject() {
+        // Technique: example of the form. Oracle: decision 0279's debt-row
+        // form, `<rule> <subject>` (§5).
         let departure = Departure {
             rule: "CLI-022",
             subject: "atomos vault set".to_owned(),
         };
         assert_eq!(departure.to_string(), "CLI-022 atomos vault set");
-        assert_eq!(Class::Positive.letter(), 'P');
-        assert_eq!(Class::Security("a reason").letter(), 'S');
+    }
+
+    /// Verifies: STD-UNI-09.
+    #[test]
+    fn a_check_holds_its_rules_in_one_class_and_gives_a_reason_exactly_for_class_s() {
+        // Technique: invariant over every check. Oracle: decision 0279, §2:
+        // a check is of one class, and a security invariant says its reason
+        // -- the book's `tree (S): <reason>`.
+        for check in CHECKS {
+            let classes: BTreeSet<char> =
+                check.holds.iter().map(|rule| rule.class.letter()).collect();
+            assert_eq!(classes.len(), 1, "{}: one class", check.statement);
+            assert_eq!(
+                check.reason.is_some(),
+                classes.contains(&Class::Security.letter()),
+                "{}: a reason exactly for class S",
+                check.statement
+            );
+        }
     }
 
     /// Verifies: CLI-004.
@@ -1890,7 +1984,7 @@ mod tests {
         let rules = rules(&book());
         let held: BTreeSet<String> = CHECKS
             .iter()
-            .flat_map(|check| check.verifies.iter().map(|rule| (*rule).to_owned()))
+            .flat_map(|check| check.holds.iter().map(|rule| rule.id.to_owned()))
             .collect();
         let by_tree: BTreeSet<String> = rules
             .iter()
@@ -1899,15 +1993,17 @@ mod tests {
             .collect();
         assert_eq!(by_tree, held, "the rules the book holds by `tree`");
         for check in CHECKS {
-            for rule in check.verifies {
-                let said = match check.class {
-                    Class::Positive => "tree (P)".to_owned(),
-                    Class::Security(reason) => format!("tree (S): {reason}"),
-                };
+            for rule in check.holds {
+                let letter = rule.class.letter();
+                let said = check.reason.map_or_else(
+                    || format!("tree ({letter})"),
+                    |reason| format!("tree ({letter}): {reason}"),
+                );
                 assert!(
-                    rules[*rule].starts_with(&said),
-                    "{rule}: the book says `{}`, the check is `{said}`",
-                    rules[*rule]
+                    rules[rule.id].starts_with(&said),
+                    "{}: the book says `{}`, the check is `{said}`",
+                    rule.id,
+                    rules[rule.id]
                 );
             }
         }
@@ -1949,7 +2045,7 @@ mod tests {
             .map(|departure| {
                 let statement = CHECKS
                     .iter()
-                    .find(|check| check.verifies.contains(&departure.rule))
+                    .find(|check| check.holds.iter().any(|rule| rule.id == departure.rule))
                     .map_or("", |check| check.statement);
                 format!(
                     "{} {}: build it so that {statement}",
@@ -1980,7 +2076,7 @@ mod tests {
         let said = refused(&[&departure]);
         let rehearsal = CHECKS
             .iter()
-            .find(|check| check.verifies == ["CLI-060"])
+            .find(|check| check.holds.iter().any(|rule| rule.id == "CLI-060"))
             .map(|check| check.statement)
             .expect("CLI-060 has a check");
         assert!(

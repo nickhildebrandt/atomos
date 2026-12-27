@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(rows(&line), [row(12.3, "coverage")]);
     }
 
-    // Requirement: a stage's processor time is kept beside its wall time
+    // A stage's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4), and the lines
     // that say the clock's alone -- the shell script's, the runs before --
     // still read. Technique: partition by the number of fields (six, seven,
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(read[1].name, "docs");
     }
 
-    // Requirement: a name is the bytes it was kept with, whatever they are
+    // A name is the bytes it was kept with, whatever they are
     // (the shell script's awk compared bytes), and two names that are no
     // UTF-8 stay two. Technique: partition (bytes that are UTF-8, bytes
     // that are not). Oracle: the bytes written.
@@ -505,6 +505,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: C-PIPELINE-8.
     #[test]
     fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
         use std::os::unix::fs::PermissionsExt as _;

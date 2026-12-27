@@ -1184,7 +1184,7 @@ mod tests {
         assert!(run(&["admin", "add", "n", "low", "--mail", "m"]).flag(&MAIL));
     }
 
-    /// Verifies: REQ-ARG-7. Technique: decision-table (flag, variable,
+    /// Verifies: REQ-ARG-7, CLI-031. Technique: decision-table (flag, variable,
     /// default; each present or not). Oracle: specification (CLI-031: the
     /// flag over the variable, the variable over the default).
     #[test]

@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn here_the_most_is_the_share_of_the_memory_the_kernel_says() {
-        // Requirement: decision 0054 -- the ARC's most is the share of what
+        // Decision 0054 -- the ARC's most is the share of what
         // the machine has. Technique: an oracle. Oracle: the kernel's
         // `MemTotal` in `/proc/meminfo`, read apart from `sysinfo(2)`.
         let at = tempfile::tempdir().expect("a directory");

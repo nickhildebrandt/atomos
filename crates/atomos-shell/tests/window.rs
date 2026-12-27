@@ -199,6 +199,8 @@ pub(crate) fn told(state: &State, client: &mut Client, events: Vec<Event>) {
 
 /// Compares a widget's picture and accessibility tree with the goldens of
 /// `topic`, and finds no control unnamed.
+///
+/// Verifies: R11.1.
 pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
     if let Some(window) = widget
         .upcast_ref::<gtk::Widget>()

@@ -910,6 +910,7 @@ fn catalogue() -> Catalogue {
     Catalogue::of(&lines, DEBIAN, Some(atomos_engine::index::Component::Main)).expect("a catalogue")
 }
 
+/// Verifies: C-LOCK-1.
 #[test]
 fn an_image_held_to_its_lock_list_holds_exactly_what_it_pins() {
     let locking = Locking {
@@ -1066,6 +1067,7 @@ fn a_build_that_keeps_its_lock_list_leaves_it_with_what_the_image_holds() {
     assert_eq!(gw, ["2:9.1.1230-3"]);
 }
 
+/// Verifies: C-LOCK-1.
 #[test]
 fn a_lock_list_behind_the_archive_says_the_security_suite_loudest() {
     let lock = office();
@@ -1147,6 +1149,7 @@ fn office_downloading() -> Lock {
     ])
 }
 
+/// Verifies: C-LOCK-3.
 #[test]
 fn a_download_is_a_line_of_its_own_between_the_release_files_and_the_packages() {
     let lock = office_downloading();

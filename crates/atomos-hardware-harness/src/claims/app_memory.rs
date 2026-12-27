@@ -966,11 +966,13 @@ mod tests {
     /// otherwise: 100 MiB.
     const HOLDS: u64 = 100 * 1024;
 
-    /// Verifies: R22.9 and R22.7 -- every app of the kit has its budget,
+    /// Every app of the kit has its budget,
     /// none looser than R22.9's 150 MiB, each on its measurement record.
     /// Technique: partition (each app; the table's rows). Oracle:
     /// specification -- the rulebook's R22.9, atomos's one table of
     /// programs.
+    ///
+    /// Verifies: R22.9, R22.7.
     #[test]
     fn every_app_of_the_kit_has_one_budget_none_past_r22_9() {
         let read = budgets(BUDGETS).expect("the budgets read");
@@ -1069,11 +1071,13 @@ mod tests {
         series
     }
 
-    /// Verifies: R22.9 under R22.7's noise model, the budgets' breaker --
+    /// R22.9 under R22.7's noise model, the budgets' breaker --
     /// an app past its budget fails, one within holds, and one within the
     /// noise of the bound is decided only by the most starts. Technique:
     /// boundary (within, beyond, at the bound within its noise). Oracle:
     /// specification -- R22.9's bound and rule 45's sign test.
+    ///
+    /// Verifies: R22.9, R22.7.
     #[test]
     fn an_app_past_its_budget_fails_and_one_within_holds() {
         let within = series(&[120; 15], 150, 45);
@@ -1199,12 +1203,14 @@ mod tests {
         }
     }
 
-    /// Verifies: R22.9's GPU path is measured only on the GPU's renderer:
+    /// R22.9's GPU path is measured only on the GPU's renderer:
     /// a session drawn in software, or one whose renderer is not proven,
     /// is refused as a measurement of the wrong renderer, and a machine
     /// with no GPU leaves the claim to one with. Technique: state
     /// transition (the renderer claim's verdict) by combination with a GPU
     /// or none. Oracle: specification -- the renderer claim's verdicts.
+    ///
+    /// Verifies: R22.9.
     #[test]
     fn a_run_on_the_wrong_renderer_is_refused() {
         assert_eq!(
@@ -1587,12 +1593,14 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: R22.9 measured as the QEMU test measures it -- each app
+    /// R22.9 measured as the QEMU test measures it -- each app
     /// started alone by its unit, cold after the page cache dropped and
     /// warm, its unit's processes' proportional set size read once it drew
     /// on the GPU and settled, stopped after each start -- and judged.
     /// Technique: state transition (a whole claim on a laid-out machine).
     /// Oracle: specification -- measurement 0396's protocol.
+    ///
+    /// Verifies: R22.9.
     #[test]
     fn each_app_is_started_cold_and_warm_alone_and_judged() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1689,12 +1697,14 @@ mod tests {
         );
     }
 
-    /// Verifies: R20.1 and the protection of the person's session -- an
+    /// R20.1 and the protection of the person's session -- an
     /// app that draws in software on a machine with a GPU fails, its
     /// memory not judged; an app of the kit or any app of the person
     /// already running leaves the claim unmet and nothing is started or
     /// stopped. Technique: partition (software, running, the person's
     /// apps). Oracle: specification -- R20.1, measurement 0396's protocol.
+    ///
+    /// Verifies: R20.1.
     #[test]
     fn an_app_in_software_fails_and_the_person_s_apps_are_never_touched() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -2107,11 +2117,13 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: R22.7's verdict follows the median of the starts judged
+        /// R22.7's verdict follows the median of the starts judged
         /// -- its point is their median, it holds an app exactly where that
         /// median is within the budget, and a series of forty-five starts
         /// is always decided. Technique: property. Oracle: invariant -- rule
         /// 45's sign test of the median.
+        ///
+        /// Verifies: R22.7.
         #[test]
         fn the_verdict_follows_the_median(
             values in proptest::collection::vec(100_u64..200, 15..60),

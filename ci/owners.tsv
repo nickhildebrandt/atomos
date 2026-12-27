@@ -46,7 +46,7 @@
 # among them. A product's own way to start a program -- the CI's driver, the
 # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
 # exception of §15 and says why in an `expect`, where it is the one (§3).
-method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	everywhere	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run.rs	everywhere	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3) (C-TEST-57, C-TEST-54, C-PROCESS-4)
 # §3: everything atomos does, it does inside its own binary. The C library's
 # ways to start a program or to become one -- a shell's `system` and
 # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which
@@ -59,23 +59,23 @@ method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-
 # `exec` of the handover (decision 0009) and the test kit's `fork` stand in
 # atomos-syscall's, each with its `expect`, and the rows are proved to name
 # the C library's functions by a test that refuses each by name there.
-method	libc::system	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3)
-method	libc::popen	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3)
-method	libc::execv	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009)
-method	libc::execve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
-method	libc::execveat	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
-method	libc::execvp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
-method	libc::execvpe	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
-method	libc::execl	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
-method	libc::execle	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
-method	libc::execlp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
-method	libc::fexecve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
-method	libc::posix_spawn	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program: a build depends on no program being installed (§3)
-method	libc::posix_spawnp	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program found on PATH: a build depends on no program being installed (§3)
-method	libc::fork	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program: the tests' child of atomos-syscall's raw module alone (§3)
-method	libc::vfork	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program, sharing this one's memory until it does (§3)
-method	libc::forkpty	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program, on a terminal of its own (§3)
-method	libc::clone	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program (§3)
+method	libc::system	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::popen	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execv	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009) (C-PROCESS-4)
+method	libc::execve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execveat	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execvp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execvpe	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execl	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execle	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::execlp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::fexecve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::posix_spawn	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::posix_spawnp	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)
+method	libc::fork	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program: the tests' child of atomos-syscall's raw module alone (§3) (C-PROCESS-4)
+method	libc::vfork	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program, sharing this one's memory until it does (§3) (C-PROCESS-4)
+method	libc::forkpty	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program, on a terminal of its own (§3) (C-PROCESS-4)
+method	libc::clone	crates/atomos-syscall/src/raw/process.rs	where-depended	makes the process an exec turns into another program (§3) (C-PROCESS-4)
 # atomos-syscall's own: the handover's `execv` (decision 0009), atomos-init's
 # last act, which becomes the real init by its absolute path; and
 # `pidfd_spawn`, the one primitive that starts a program of the image's own
@@ -88,8 +88,8 @@ method	libc::clone	crates/atomos-syscall/src/raw/process.rs	where-depended	makes
 # a component's unit starts it, and the greeter's start the greeter as the
 # compositor does. The testkit's tests of its watched wait start the child
 # they watch.
-method	atomos_syscall::process::execv	crates/atomos-init/src/sys.rs,crates/atomos-syscall/src/process.rs	where-depended	becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)
-method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/src/launch.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/process.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-testkit/src/run.rs	where-depended	starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, and the tests of the testkit's watched wait (§3, decision 0139, §15.16)
+method	atomos_syscall::process::execv	crates/atomos-init/src/sys.rs,crates/atomos-syscall/src/process.rs	where-depended	becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009) (C-PROCESS-4)
+method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/src/launch.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/process.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-testkit/src/run.rs	where-depended	starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, and the tests of the testkit's watched wait (§3, decision 0139, §15.16) (C-CONFINEMENT-1)
 # A test's directory is a tempfile::TempDir, removed when the test ends and
 # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
 # rule 31, decision 0052). Code outside the tests that needs the system's
@@ -97,18 +97,18 @@ method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-compositor/src/shell/gre
 # path takes atomos_testkit::shallow::directory. tempfile's own way to the
 # system's temporary directory is refused alike, in the crates that have
 # tempfile, but in the shallow directory's module, which takes it.
-method	std::env::temp_dir	crates/atomos-testkit/src/qemu/mod.rs	everywhere	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)
-method	tempfile::env::temp_dir	crates/atomos-testkit/src/shallow.rs	where-depended	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)
+method	std::env::temp_dir	crates/atomos-testkit/src/qemu/mod.rs	everywhere	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31) (C-TESTCODE-7)
+method	tempfile::env::temp_dir	crates/atomos-testkit/src/shallow.rs	where-depended	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31) (C-TESTCODE-7)
 # A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
 # which lets it go by name the moment it is dropped: a close lets it go only
 # with the last copy of its descriptor, which a program another thread
 # starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
 # 0123).
-method	std::fs::File::lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
-method	std::fs::File::lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
-method	std::fs::File::try_lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
-method	std::fs::File::try_lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
-method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)
+method	std::fs::File::lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)
+method	std::fs::File::lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)
+method	std::fs::File::try_lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)
+method	std::fs::File::try_lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)
+method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42) (C-LOCKS-1)
 # A file's content is replaced through
 # atomos_syscall_process::replacement::replace, the one way: written unnamed
 # in its directory, given the mode and owner its caller states, synced --
@@ -120,79 +120,79 @@ method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywh
 # either, and tempfile's persist syncs neither. The one call of renameat2
 # is atomos-syscall-process's, beneath atomos-syscall, which the CI's driver
 # links too (decision 0200).
-method	std::fs::rename	-	everywhere	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	libc::rename	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	libc::renameat	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	libc::renameat2	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's
-method	tempfile::NamedTempFile::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	tempfile::NamedTempFile::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	tempfile::TempPath::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
-method	tempfile::TempPath::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	std::fs::rename	-	everywhere	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	libc::rename	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	libc::renameat	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	libc::renameat2	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	tempfile::NamedTempFile::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	tempfile::NamedTempFile::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	tempfile::TempPath::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
+method	tempfile::TempPath::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)
 # §6b, the command line speaks one way: a handle to standard output or
 # standard error is taken only where a reason is written -- the output
 # crates, a daemon inside an image answering its unit, a channel handed
 # to a child -- so that nothing prints around atomos-output. The print
 # macros are the lints print_stdout and print_stderr (Cargo.toml).
-method	std::io::stdout	crates/atomos-archive-reader/src/lib.rs,crates/atomos-bus/tests/program.rs,crates/atomos-ci/src/task/mod.rs,crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/sandbox/warden.rs,crates/atomos-feeds/src/main.rs,crates/atomos-files-thumbnailer/src/lib.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-login/src/main.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/src/lib.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-testd/src/confinement.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/kernel.rs,crates/atomos-testd/src/journal.rs,crates/atomos-testd/src/main.rs,crates/atomos-time/src/main.rs,crates/atomos-update/src/program.rs,crates/atomos-version/src/lib.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect
-method	std::io::stderr	crates/atomos-archive-manager-model/src/reading/session.rs,crates/atomos-archive-reader/tests/confined.rs,crates/atomos-bus/src/launcher/mod.rs,crates/atomos-bus/src/main.rs,crates/atomos-bus/tests/program.rs,crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/src/layers/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-files-model/src/thumbnail.rs,crates/atomos-files-thumbnailer/tests/confined.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-hotplug/src/main.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-journal/src/system.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/tests/confined.rs,crates/atomos-picture/src/client.rs,crates/atomos-realtime/src/main.rs,crates/atomos-reflect/src/main.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/seccomp/mod.rs,crates/atomos-testd/src/journal.rs,crates/atomos-time/src/main.rs,crates/atomos-tui/src/lib.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect
+method	std::io::stdout	crates/atomos-archive-reader/src/lib.rs,crates/atomos-bus/tests/program.rs,crates/atomos-ci/src/task/mod.rs,crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/sandbox/warden.rs,crates/atomos-feeds/src/main.rs,crates/atomos-files-thumbnailer/src/lib.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-login/src/main.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/src/lib.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-testd/src/confinement.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/kernel.rs,crates/atomos-testd/src/journal.rs,crates/atomos-testd/src/main.rs,crates/atomos-time/src/main.rs,crates/atomos-update/src/program.rs,crates/atomos-version/src/lib.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (C-OUTPUT-1)
+method	std::io::stderr	crates/atomos-archive-manager-model/src/reading/session.rs,crates/atomos-archive-reader/tests/confined.rs,crates/atomos-bus/src/launcher/mod.rs,crates/atomos-bus/src/main.rs,crates/atomos-bus/tests/program.rs,crates/atomos-compositor/src/shell/greeter.rs,crates/atomos-confinement/src/layers/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-files-model/src/thumbnail.rs,crates/atomos-files-thumbnailer/tests/confined.rs,crates/atomos-hardware-harness/src/main.rs,crates/atomos-hotplug/src/main.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-journal/src/system.rs,crates/atomos-output/src/lib.rs,crates/atomos-picture-loader/tests/confined.rs,crates/atomos-picture/src/client.rs,crates/atomos-realtime/src/main.rs,crates/atomos-reflect/src/main.rs,crates/atomos-syscall/src/io.rs,crates/atomos-syscall/src/seccomp/mod.rs,crates/atomos-testd/src/journal.rs,crates/atomos-time/src/main.rs,crates/atomos-tui/src/lib.rs	everywhere	a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (C-OUTPUT-1)
 # §5d rule 38: a socket given a timeout is read through
 # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
 # never by hand. The one module and the sockets it cannot take say why
 # in an expect.
-method	std::net::TcpStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-https/tests/interrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::net::TcpStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::net::UdpSocket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::net::UdpSocket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::os::unix::net::UnixStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/common/mod.rs,crates/atomos-login/tests/program.rs,crates/atomos-qemu/src/monitor.rs,crates/atomos-unbound-control/src/lib.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::os::unix::net::UnixStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-unbound-control/src/lib.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::os::unix::net::UnixDatagram::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/program.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	std::os::unix::net::UnixDatagram::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	socket2::Socket::set_read_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	socket2::Socket::set_write_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	atomos_syscall::net::sockopt::set_socket_timeout	crates/atomos-dyndns/src/address.rs,crates/atomos-keyring/src/early.rs,crates/atomos-syscall/src/net/sockopt.rs	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)
-method	atomos_cryptography::tls::Socket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
-method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)
+method	std::net::TcpStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-https/tests/interrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::net::TcpStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::net::UdpSocket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::net::UdpSocket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::os::unix::net::UnixStream::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/common/mod.rs,crates/atomos-login/tests/program.rs,crates/atomos-qemu/src/monitor.rs,crates/atomos-unbound-control/src/lib.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::os::unix::net::UnixStream::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-unbound-control/src/lib.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::os::unix::net::UnixDatagram::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-login/tests/program.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	std::os::unix::net::UnixDatagram::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs	everywhere	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	socket2::Socket::set_read_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	socket2::Socket::set_write_timeout	-	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	atomos_syscall::net::sockopt::set_socket_timeout	crates/atomos-dyndns/src/address.rs,crates/atomos-keyring/src/early.rs,crates/atomos-syscall/src/net/sockopt.rs	where-depended	a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	atomos_cryptography::tls::Socket::set_read_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
+method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptography/src/tls/uninterrupted.rs,crates/atomos-dyndns/src/address.rs	where-depended	Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)
 # And every ureq agent is atomos-https's: ureq's own ways to make one
 # take a proxy from the environment and read through ureq's transport,
 # which a signal fails. A configuration is begun and finished by
 # atomos-https alone, from a program's policy: no other crate depends on
 # ureq (the owners table's `crate` row), and inside it none is made twice.
-method	ureq::get	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::post	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::put	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::delete	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::head	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::options	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::connect	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::patch	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::trace	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::run	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::config	crates/atomos-https/src/lib.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::ConfigBuilder::build	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
-method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::get	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::post	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::put	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::delete	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::head	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::options	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::connect	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::patch	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::trace	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::run	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Agent::config	crates/atomos-https/src/lib.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
+method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::config::ConfigBuilder::build	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's alone, made for a program's policy: atomos_https::Client (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-RUNTIME-2)
 # And an answer's body is read by atomos-https's one bounded read alone,
 # within the size and the time its caller states; ureq's own reads of a
 # body stay in it -- its reader, under the bound -- and in its own tests of
 # its transport, each read the tests make granted to the file that makes it.
-method	ureq::Body::as_reader	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::into_reader	crates/atomos-https/src/body.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::read_to_string	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::read_to_vec	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
-method	ureq::Body::into_with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38)
+method	ureq::Body::as_reader	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Body::into_reader	crates/atomos-https/src/body.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Body::read_to_string	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Body::read_to_vec	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Body::with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	ureq::Body::into_with_config	-	where-depended	an answer's body is read within the bound its caller states: atomos_https::Answer (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
 # And every policy is in the register, `atomos_https::policy::ALL`: a policy
 # derived from one is a test's harness -- a server on the loopback, a
 # bound a loaded machine needs -- or the register's own, and so is a
 # client connecting every host to one address.
-method	atomos_https::policy::Policy::plain	crates/atomos-dyndns/tests/https.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/tests/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/client.rs,crates/atomos-https/src/policy.rs,crates/atomos-location/tests/asking.rs	where-depended	a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
-method	atomos_https::policy::Policy::within	crates/atomos-dyndns/tests/https.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/policy.rs,crates/atomos-https/tests/interrupted.rs,crates/atomos-https/tests/link.rs,crates/atomos-location/tests/asking.rs,crates/atomos-testd/tests/provider.rs	where-depended	a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38)
-method	atomos_https::Client::connecting_to	crates/atomos-escl/tests/client.rs	where-depended	every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38)
+method	atomos_https::policy::Policy::plain	crates/atomos-dyndns/tests/https.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/tests/fetch.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/client.rs,crates/atomos-https/src/policy.rs,crates/atomos-location/tests/asking.rs	where-depended	a policy over plain HTTP is the register's own or a test's server's: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	atomos_https::policy::Policy::within	crates/atomos-dyndns/tests/https.rs,crates/atomos-https/src/body.rs,crates/atomos-https/src/policy.rs,crates/atomos-https/tests/interrupted.rs,crates/atomos-https/tests/link.rs,crates/atomos-location/tests/asking.rs,crates/atomos-testd/tests/provider.rs	where-depended	a policy's deadline is the register's, raised by a test's harness alone: atomos_https::policy::ALL (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+method	atomos_https::Client::connecting_to	crates/atomos-escl/tests/client.rs	where-depended	every host connected to one address is a test's simulated device (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)
@@ -203,10 +203,10 @@ method	gtk4::prelude::GtkApplicationExt::uninhibit	crates/atomos-desktop-kit/src
 # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
 # as long as the row stands; a pause that is a test's subject, or a backoff
 # no event can end, by its file named in its row of ci/owners.tsv.
-method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-bluetooth/tests/client.rs,crates/atomos-cache/src/arriving.rs,crates/atomos-ci/tests/sweep.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/testing/breaking.rs,crates/atomos-cli/src/testing/building.rs,crates/atomos-cli/src/testing/switch.rs,crates/atomos-cli/tests/acceptance/desktop_shell.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/pointer.rs,crates/atomos-cli/tests/acceptance/shell_memory.rs,crates/atomos-cli/tests/qemu/clocked.rs,crates/atomos-confinement/src/trace.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-desktop-testkit/src/display.rs,crates/atomos-device-signer/src/serving.rs,crates/atomos-device-simulator/src/lib.rs,crates/atomos-device-simulator/src/usb.rs,crates/atomos-dyndns/src/main.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/snapshot.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/src/program.rs,crates/atomos-hardware-harness/src/pace.rs,crates/atomos-https/src/link.rs,crates/atomos-https/tests/link.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-keyring/src/early.rs,crates/atomos-keyring/src/give.rs,crates/atomos-keyring/src/keep.rs,crates/atomos-keyring/src/watch.rs,crates/atomos-location/src/program.rs,crates/atomos-metrics/src/collecting.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-node/src/program.rs,crates/atomos-node/src/sampling.rs,crates/atomos-output/src/board.rs,crates/atomos-output/src/timeline.rs,crates/atomos-pipewire/src/connection.rs,crates/atomos-pipewire/tests/common/daemon.rs,crates/atomos-printd/src/serving.rs,crates/atomos-printd/tests/serving.rs,crates/atomos-scand/src/serving.rs,crates/atomos-syscall/src/event/epoll.rs,crates/atomos-testd/src/breaking.rs,crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/held.rs,crates/atomos-testd/src/nts.rs,crates/atomos-testd/src/probe/audits.rs,crates/atomos-testd/src/probe/clock.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testd/src/probe/forged.rs,crates/atomos-testd/src/probe/lookup.rs,crates/atomos-testd/src/probe/mod.rs,crates/atomos-testd/src/probe/reflect.rs,crates/atomos-testd/src/provider.rs,crates/atomos-testd/src/scanners/standing.rs,crates/atomos-testd/src/settling.rs,crates/atomos-testkit/src/http.rs,crates/atomos-testkit/src/own_time.rs,crates/atomos-testkit/src/run.rs,crates/atomos-testkit/src/screen.rs,crates/atomos-time/src/serve.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/lookup.rs,crates/atomos-time/tests/serve.rs,crates/atomos-time/tests/steered.rs,crates/atomos-time/tests/stopped.rs,crates/atomos-usb/src/device.rs,crates/atomos-usb/src/ippusb/channel.rs,crates/atomos-wake/src/serving.rs,crates/atomos-wayland/tests/clients.rs,crates/atomos-xtask/tests/advisory_snapshot.rs	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
-method	std::thread::sleep_until	-	where-depended	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
-method	std::thread::park_timeout	-	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
-method	gstreamer::init	crates/atomos-gstreamer/src/lib.rs	where-depended	GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386)
+method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-bluetooth/tests/client.rs,crates/atomos-cache/src/arriving.rs,crates/atomos-ci/tests/sweep.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/testing/breaking.rs,crates/atomos-cli/src/testing/building.rs,crates/atomos-cli/src/testing/switch.rs,crates/atomos-cli/tests/acceptance/desktop_shell.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/pointer.rs,crates/atomos-cli/tests/acceptance/shell_memory.rs,crates/atomos-cli/tests/qemu/clocked.rs,crates/atomos-confinement/src/trace.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-desktop-testkit/src/display.rs,crates/atomos-device-signer/src/serving.rs,crates/atomos-device-simulator/src/lib.rs,crates/atomos-device-simulator/src/usb.rs,crates/atomos-dyndns/src/main.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/snapshot.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/src/program.rs,crates/atomos-hardware-harness/src/pace.rs,crates/atomos-https/src/link.rs,crates/atomos-https/tests/link.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-keyring/src/early.rs,crates/atomos-keyring/src/give.rs,crates/atomos-keyring/src/keep.rs,crates/atomos-keyring/src/watch.rs,crates/atomos-location/src/program.rs,crates/atomos-metrics/src/collecting.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-node/src/program.rs,crates/atomos-node/src/sampling.rs,crates/atomos-output/src/board.rs,crates/atomos-output/src/timeline.rs,crates/atomos-pipewire/src/connection.rs,crates/atomos-pipewire/tests/common/daemon.rs,crates/atomos-printd/src/serving.rs,crates/atomos-printd/tests/serving.rs,crates/atomos-scand/src/serving.rs,crates/atomos-syscall/src/event/epoll.rs,crates/atomos-testd/src/breaking.rs,crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/held.rs,crates/atomos-testd/src/nts.rs,crates/atomos-testd/src/probe/audits.rs,crates/atomos-testd/src/probe/clock.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testd/src/probe/forged.rs,crates/atomos-testd/src/probe/lookup.rs,crates/atomos-testd/src/probe/mod.rs,crates/atomos-testd/src/probe/reflect.rs,crates/atomos-testd/src/provider.rs,crates/atomos-testd/src/scanners/standing.rs,crates/atomos-testd/src/settling.rs,crates/atomos-testkit/src/http.rs,crates/atomos-testkit/src/own_time.rs,crates/atomos-testkit/src/run.rs,crates/atomos-testkit/src/screen.rs,crates/atomos-time/src/serve.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/lookup.rs,crates/atomos-time/tests/serve.rs,crates/atomos-time/tests/steered.rs,crates/atomos-time/tests/stopped.rs,crates/atomos-usb/src/device.rs,crates/atomos-usb/src/ippusb/channel.rs,crates/atomos-wake/src/serving.rs,crates/atomos-wayland/tests/clients.rs,crates/atomos-xtask/tests/advisory_snapshot.rs	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)
+method	std::thread::sleep_until	-	where-depended	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)
+method	std::thread::park_timeout	-	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)
+method	gstreamer::init	crates/atomos-gstreamer/src/lib.rs	where-depended	GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386) (R12.4)
 
 # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
 # program must not trust -- a photo from a web page, a message, a USB
@@ -277,15 +277,15 @@ type	glib::object::SendWeakRef	crates/atomos-desktop-kit/src/worker.rs	where-dep
 # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
 # and its configuration is finished by atomos-https alone; its TCP
 # connector is refused by ureq's path, atomos-https's own shares the name.
-type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::NativeTlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::SocksConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::ConnectProxyConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::WarnOnNoSocksConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
-type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
+type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-CRYPTO-3)
+type	ureq::unversioned::transport::NativeTlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2, C-CRYPTO-3)
+type	ureq::unversioned::transport::SocksConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::ConnectProxyConnector	-	where-depended	a proxy is asked on atomos-https's TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::WarnOnNoSocksConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
+type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)
 # A warning of atomos's own is an entry of the warnings catalogue, returned
 # to the command and said once at the end (decision 0042, CONTRIBUTING
 # §6a); a warning logged where it happens would not be in that overview.
@@ -293,8 +293,8 @@ type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an 
 # path, however it is imported. atomos-output's own tests log one as a
 # library's macro hands it to tracing, an event at its level, and lift
 # nothing.
-macro	tracing::warn	-	everywhere	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
-macro	log::warn	-	where-depended	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
+macro	tracing::warn	-	everywhere	a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (C-WARNINGS-1)
+macro	log::warn	-	where-depended	a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (C-WARNINGS-1)
 # AFL's loop as its crate's macros write it is refused as its function is,
 # by the macro's path: a lint of a call inside another crate's macro is
 # not reported, so the function's row alone would let a target written
@@ -316,25 +316,25 @@ macro	afl::fuzz_with_reset_nohook	-	where-depended	a fuzz target runs its input 
 crate	git-hash	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
 crate	git-repository	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
 crate	git2	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
-crate	gix	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
+crate	gix	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-CRATES-5)
 crate	gix-hash	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
 crate	libgit2-sys	-	-	no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)
 # Two crates no crate may bring back (decision 0068, amended 2026-12-20):
 # the SHA-1 with collision detection (sha1dc) and the zlib (zlib-rs) of its
 # own that gitoxide brought, beside OpenSSL's and Debian's (§4, decision
 # 0039).
-crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)
-crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, decision 0068)
+crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068) (C-CRYPTO-3)
+crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, decision 0068) (C-LINKING-1)
 # The four compressions' libraries, each its encoder and its decoder in one
 # crate (decision 0114, amended 2026-12-24; roadmap M12.90): a decoder
 # parses whatever bytes it is handed, so only the crates named may link
 # one directly. The Archive Manager's engine writes its compressions
 # through atomos-archive-encoder and is named by none, so it can no more
 # gain a decoder than a reader of an archive (REQ-SEC-25).
-crate	bzip2	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
-crate	flate2	atomos-archive,atomos-archive-decoder,atomos-archive-encoder,atomos-archive-read,atomos-archive-reader,atomos-cli,atomos-document-scanner-model,atomos-engine,atomos-feeds,atomos-forecasts,atomos-image-viewer-model,atomos-manual-build,atomos-oci,atomos-pdf-lab,atomos-pdf-syntax,atomos-scan,atomos-terminal-text,atomos-testkit,png	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
-crate	liblzma	atomos-archive-decoder,atomos-archive-encoder,atomos-engine,atomos-kernel-modules,atomos-modules,atomos-node,atomos-testkit	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
-crate	zstd	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader,atomos-image,atomos-node	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114)
+crate	bzip2	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114) (C-CRATES-2)
+crate	flate2	atomos-archive,atomos-archive-decoder,atomos-archive-encoder,atomos-archive-read,atomos-archive-reader,atomos-cli,atomos-document-scanner-model,atomos-engine,atomos-feeds,atomos-forecasts,atomos-image-viewer-model,atomos-manual-build,atomos-oci,atomos-pdf-lab,atomos-pdf-syntax,atomos-scan,atomos-terminal-text,atomos-testkit,png	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114) (C-CRATES-2)
+crate	liblzma	atomos-archive-decoder,atomos-archive-encoder,atomos-engine,atomos-kernel-modules,atomos-modules,atomos-node,atomos-testkit	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114) (C-CRATES-2)
+crate	zstd	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader,atomos-image,atomos-node	-	a compression's decoder parses untrusted bytes: linked only where named, never by the Archive Manager's engine (decision 0114) (C-CRATES-2)
 # One crate a single crate wraps (decision 0156, amended 2026-12-22):
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own
@@ -345,13 +345,13 @@ crate	zstd	atomos-archive-decoder,atomos-archive-encoder,atomos-archive-reader,a
 # it, and its ASN.1 types' picky-asn1-der derives it -- inside the binding,
 # which atomos-cryptography's module `tpm` alone reaches and whose types it
 # hands nobody.
-crate	zeroize	atomos-secret,picky-asn1-der,tss-esapi	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)
+crate	zeroize	atomos-secret,picky-asn1-der,tss-esapi	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23) (C-SECRET-2)
 # The HTTP library under the one client (§5d rule 38): `ureq` and its state
 # machines are atomos-https's alone, so that every caller asks through the
 # client's own types -- its program's policy, its requests, their answers --
 # and no caller holds an agent, a configuration or an error of the library's.
-crate	ureq	atomos-https	-	the HTTP library under the one client: atomos-https's alone, whose own types -- a program's policy, its requests, their answers and failures -- every other crate asks through (CONTRIBUTING.md §5d rule 38, Q-237)
-crate	ureq-proto	atomos-https,ureq	-	the HTTP library's state machines, under the one client: atomos-https's and the library's alone (CONTRIBUTING.md §5d rule 38, Q-237)
+crate	ureq	atomos-https	-	the HTTP library under the one client: atomos-https's alone, whose own types -- a program's policy, its requests, their answers and failures -- every other crate asks through (CONTRIBUTING.md §5d rule 38, Q-237) (C-SOCKETS-2)
+crate	ureq-proto	atomos-https,ureq	-	the HTTP library's state machines, under the one client: atomos-https's and the library's alone (CONTRIBUTING.md §5d rule 38, Q-237) (C-SOCKETS-2)
 # The terminal libraries (§6b, "One terminal interface"): whatever asks a
 # person is atomos-tui, whatever shows status is atomos-output, so a library
 # that draws on a terminal is theirs alone -- no other crate links one,
@@ -359,37 +359,37 @@ crate	ureq-proto	atomos-https,ureq	-	the HTTP library's state machines, under th
 # contract stage's reading of the manifests). Both draw their few lines
 # themselves today, so each library is banned outright; the one that takes
 # one names itself here as its wrapper.
-crate	console	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	crossterm	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	cursive	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	dialoguer	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	indicatif	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	inquire	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	ratatui	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
-crate	termion	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)
+crate	console	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	crossterm	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	cursive	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	dialoguer	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	indicatif	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	inquire	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	ratatui	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
+crate	termion	-	-	one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)
 # anyhow, the command line's alone (CONTRIBUTING.md §6): only atomos-cli, at
 # the boundary where an error becomes what a person reads, and the manual's
 # toolchain, which atomos-manual-build alone reaches, may depend on it, so no
 # library can return its untyped error -- a crate without the dependency
 # cannot name it (in place of the contract stage's scan of the manifests and
 # the sources, decision 0259 §14).
-crate	anyhow	atomos-cli,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer,mdbook-summary	-	the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product
+crate	anyhow	atomos-cli,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer,mdbook-summary	-	the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product (C-ERROR-9)
 # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
 # on GLib's own main loop, the one a GTK program is (decision 0103), and
 # atomos speaks D-Bus through its own client, synchronous (decision 0150).
 # So no crate brings an executor of its own: GLib's futures-executor is
 # GLib's alone, and the runtimes and their D-Bus crates are no crate's. An
 # `async fn` with no executor to run it does nothing.
-crate	futures-executor	glib	-	GLib's own executor, which runs the desktop's futures on its main loop (§14, decision 0103)
-crate	futures	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14, decision 0103)
-crate	tokio	-	-	an async runtime: atomos is synchronous, with threads (§14)
-crate	async-std	-	-	an async runtime: atomos is synchronous, with threads (§14)
-crate	smol	-	-	an async runtime: atomos is synchronous, with threads (§14)
-crate	async-executor	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14)
-crate	async-io	-	-	an async runtime's reactor: atomos is synchronous, with threads (§14)
-crate	pollster	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14)
-crate	zbus	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)
-crate	zvariant	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)
+crate	futures-executor	glib	-	GLib's own executor, which runs the desktop's futures on its main loop (§14, decision 0103) (C-RUNTIME-3)
+crate	futures	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14, decision 0103) (C-RUNTIME-1, C-RUNTIME-3)
+crate	tokio	-	-	an async runtime: atomos is synchronous, with threads (§14) (C-RUNTIME-1)
+crate	async-std	-	-	an async runtime: atomos is synchronous, with threads (§14) (C-RUNTIME-1)
+crate	smol	-	-	an async runtime: atomos is synchronous, with threads (§14) (C-RUNTIME-1)
+crate	async-executor	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14) (C-RUNTIME-1, C-RUNTIME-3)
+crate	async-io	-	-	an async runtime's reactor: atomos is synchronous, with threads (§14) (C-RUNTIME-1)
+crate	pollster	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14) (C-RUNTIME-1, C-RUNTIME-3)
+crate	zbus	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14) (C-RUNTIME-1)
+crate	zvariant	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14) (C-RUNTIME-1)
 # §14's boundary: the atomos Desktop runs futures on GLib's main context,
 # and nothing else does. GLib is reached directly or through a binding
 # built on it -- GIO, GTK, GStreamer and their kin, each of which gives its
@@ -400,30 +400,30 @@ crate	zvariant	-	-	atomos speaks D-Bus through its own client, synchronous (deci
 # graph. A crate of the desktop is one these rows name (the compositor and
 # the desktop's test kit among them, which link GTK); a new one is added to
 # the rows of the crates it depends on directly.
-crate	glib	atomos-activation,atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-clocks-alarms,atomos-clocks-interface,atomos-console,atomos-desktop-kit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-gstreamer,atomos-login-client,atomos-microphones,atomos-polkit-agent,atomos-shell,atomos-shell-interface,atomos-sound-recorder,atomos-system-clock,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,cairo-rs,gdk-pixbuf,gdk4,gdk4-wayland,gio,gio-unix,glib-unix,graphene-rs,gsk4,gstreamer,gstreamer-audio,gstreamer-base,gstreamer-pbutils,gstreamer-video,gtk4,libadwaita,pango,sourceview5,vte4	-	GLib, whose main context runs the desktop's futures: the desktop's crates and the bindings built on it alone (§14, decision 0103)
-crate	cairo-rs	gdk4,gsk4,gtk4,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gdk-pixbuf	gdk4,gtk4,sourceview5	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gdk4	gdk4-wayland,gsk4,gtk4,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gdk4-wayland	atomos-camera	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gio	atomos-activation,atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-clocks-alarms,atomos-clocks-interface,atomos-console,atomos-desktop-kit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-microphones,atomos-polkit-agent,atomos-shell,atomos-shell-interface,atomos-sound-recorder,atomos-system-clock,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,gdk-pixbuf,gdk4,gdk4-wayland,gio-unix,gtk4,libadwaita,pango,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gio-unix	atomos-activation,atomos-files,atomos-shell,atomos-shell-interface,atomos-system-settings	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	glib-unix	atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-system-clock	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	graphene-rs	gsk4,gtk4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gsk4	gtk4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gstreamer	atomos-camera,atomos-clocks-alarms,atomos-gstreamer,atomos-microphones,atomos-sound-recorder,gstreamer-audio,gstreamer-base,gstreamer-pbutils,gstreamer-video	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gstreamer-audio	gstreamer-pbutils	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gstreamer-base	atomos-camera,gstreamer-audio,gstreamer-video	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gstreamer-pbutils	atomos-camera,atomos-gstreamer,atomos-sound-recorder	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gstreamer-video	atomos-camera,atomos-gstreamer,gstreamer-pbutils	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	gtk4	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-compositor,atomos-console,atomos-desktop-kit,atomos-desktop-testkit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	libadwaita	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-compositor,atomos-console,atomos-desktop-kit,atomos-desktop-testkit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	pango	gdk4,gsk4,gtk4,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	sourceview5	atomos-calculator,atomos-text-editor	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
-crate	vte4	atomos-console	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
+crate	glib	atomos-activation,atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-clocks-alarms,atomos-clocks-interface,atomos-console,atomos-desktop-kit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-gstreamer,atomos-login-client,atomos-microphones,atomos-polkit-agent,atomos-shell,atomos-shell-interface,atomos-sound-recorder,atomos-system-clock,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,cairo-rs,gdk-pixbuf,gdk4,gdk4-wayland,gio,gio-unix,glib-unix,graphene-rs,gsk4,gstreamer,gstreamer-audio,gstreamer-base,gstreamer-pbutils,gstreamer-video,gtk4,libadwaita,pango,sourceview5,vte4	-	GLib, whose main context runs the desktop's futures: the desktop's crates and the bindings built on it alone (§14, decision 0103) (C-RUNTIME-3)
+crate	cairo-rs	gdk4,gsk4,gtk4,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gdk-pixbuf	gdk4,gtk4,sourceview5	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gdk4	gdk4-wayland,gsk4,gtk4,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gdk4-wayland	atomos-camera	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gio	atomos-activation,atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-clocks-alarms,atomos-clocks-interface,atomos-console,atomos-desktop-kit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-microphones,atomos-polkit-agent,atomos-shell,atomos-shell-interface,atomos-sound-recorder,atomos-system-clock,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,gdk-pixbuf,gdk4,gdk4-wayland,gio-unix,gtk4,libadwaita,pango,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gio-unix	atomos-activation,atomos-files,atomos-shell,atomos-shell-interface,atomos-system-settings	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	glib-unix	atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-system-clock	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	graphene-rs	gsk4,gtk4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gsk4	gtk4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gstreamer	atomos-camera,atomos-clocks-alarms,atomos-gstreamer,atomos-microphones,atomos-sound-recorder,gstreamer-audio,gstreamer-base,gstreamer-pbutils,gstreamer-video	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gstreamer-audio	gstreamer-pbutils	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gstreamer-base	atomos-camera,gstreamer-audio,gstreamer-video	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gstreamer-pbutils	atomos-camera,atomos-gstreamer,atomos-sound-recorder	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gstreamer-video	atomos-camera,atomos-gstreamer,gstreamer-pbutils	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	gtk4	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-compositor,atomos-console,atomos-desktop-kit,atomos-desktop-testkit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	libadwaita	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-compositor,atomos-console,atomos-desktop-kit,atomos-desktop-testkit,atomos-document-scanner,atomos-files,atomos-greeter,atomos-login-client,atomos-polkit-agent,atomos-shell,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	pango	gdk4,gsk4,gtk4,libadwaita,sourceview5,vte4	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	sourceview5	atomos-calculator,atomos-text-editor	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
+crate	vte4	atomos-console	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103) (C-RUNTIME-3)
 # §3: `nix`, a second wrapper of the system calls beside atomos-syscall
 # (decision 0200 rejected it), would let a crate start a program by safe
 # calls no row above refuses.
-crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)
+crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200) (C-PROCESS-4)
 # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
 # generated once, by `cargo xtask generate wayland`, into the files
 # atomos-wayland-protocols checks in -- never at build time by a macro, which
@@ -431,8 +431,8 @@ crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its ex
 # wayland-client and wayland-server run the scanner for their own core
 # modules inside themselves; no other crate depends on it, and none on
 # wayland-protocols, whose modules are the scanner's output.
-crate	wayland-scanner	wayland-client,wayland-server	-	generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)
-crate	wayland-protocols	-	-	protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)
+crate	wayland-scanner	wayland-client,wayland-server	-	generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74) (C-GENERATED-2)
+crate	wayland-protocols	-	-	protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74) (C-GENERATED-2)
 # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
 # is reached only through the safe crate built on it, which the reader of
 # its format depends on (CONTRIBUTING.md §4, one owner per data format), so

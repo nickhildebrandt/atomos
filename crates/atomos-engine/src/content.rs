@@ -415,7 +415,7 @@ mod tests {
         out
     }
 
-    /// Requirement: a release's content is named as git names its tree and
+    /// A release's content is named as git names its tree and
     /// as atomos's canonical form says, however its archive is made --
     /// another top directory, another member order, a global pax header,
     /// another compression -- and a changed byte, mode or link changes it
@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(content(&gzip(&written(&others))).expect("the same"), held);
     }
 
-    /// Requirement: what no archive of a commit holds is refused, never
+    /// What no archive of a commit holds is refused, never
     /// taken: another compression, a tar that does not read, a member of
     /// another kind, outside the one top directory or named twice, a path
     /// with `..`, a file at the top itself, and a member past what a file

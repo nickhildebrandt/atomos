@@ -388,7 +388,7 @@ fn a_debt_row_s_unit() -> Option<String> {
         .map(|row| row.unit.replace('*', "x"))
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34. Technique: partition -- one unit of
+/// Verifies: STD-SEC-32, STD-SEC-34, C-HARDENING-23. Technique: partition -- one unit of
 /// each class the claim knows, then one of none. Oracle: the classes'
 /// definition (`holding`'s documentation): a unit under a ceiling, one
 /// run as shipped for a written reason, one a debt row names, passes;
@@ -484,7 +484,11 @@ fn a_cluster_member() -> atomos_config::schema::Config {
         .expect("the acceptance tests' cluster")
 }
 
-/// Verifies: STD-SEC-32 (CONTRIBUTING §12b, §15.17). Requirement: k3s's
+/// Verifies: STD-SEC-32.
+///
+/// CONTRIBUTING §12b, §15.17.
+///
+/// K3s's
 /// unit, whose baseline the owner's grant under Q-550 lifts whole, is let
 /// through by the grant and not by a score, only as atomos wrote it -- its
 /// file under `/etc/systemd/system`, nothing laid beside it -- and the
@@ -664,7 +668,9 @@ fn a_supplicant_the_bus_would_start_again_is_masked_while_broken() {
     );
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon atomos holds
+/// Verifies: STD-SEC-34.
+///
+/// Every packaged daemon atomos holds
 /// under a ceiling cites its dated research. Technique: every configuration
 /// a module's page shows and every example, every unit under a ceiling that
 /// is not atomos's own unit or an operator's service. Oracle: `RESEARCHED`,
@@ -713,8 +719,10 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
     );
 }
 
-/// Verifies: STD-SEC-38 (the server half: every service a server image
-/// runs unconfined is its own debt row). Technique: every configuration a
+/// Verifies: STD-SEC-38.
+///
+/// The server half: every service a server image
+/// runs unconfined is its own debt row. Technique: every configuration a
 /// module's page shows and every example; every unit `holding` knows --
 /// under a ceiling, run as shipped, a debt row of `UNHELD` -- but those of
 /// a desktop's or a kiosk's session, which the server half does not ask.
@@ -840,7 +848,7 @@ fn own_unit_against(shown: &[(&str, &str)], present: &[&str]) -> (bool, String) 
     )
 }
 
-/// Requirement: the resolver runs under atomos's own unit and no other --
+/// The resolver runs under atomos's own unit and no other --
 /// systemd reads it from `/etc`, as the `unbound` account, reloaded through
 /// its control program, nothing run around its start -- and nothing of
 /// Debian's unit, its helper or its System V script is on the machine

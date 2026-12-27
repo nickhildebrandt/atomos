@@ -271,6 +271,7 @@ mod tests {
     /// Partition over a row's forms against the declaration's grammar: the
     /// optional columns present and absent, the debt's in its place, the
     /// figure, and every way a row is not its list's.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_row_is_read_by_its_list_s_columns() {
@@ -403,6 +404,7 @@ mod tests {
     }
 
     /// Boundary: in a list without a reason, the debt's columns end the row.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_reasonless_list_s_debt_ends_its_rows() {

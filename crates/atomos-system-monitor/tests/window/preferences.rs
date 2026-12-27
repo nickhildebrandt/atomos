@@ -65,6 +65,8 @@ fn shown_preferences(window: &Window) -> Preferences {
 
 /// `window` with its preferences, drawn and named, compared with the
 /// goldens of `name`.
+///
+/// Verifies: R11.1.
 fn compared_preferences(window: &Window, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();

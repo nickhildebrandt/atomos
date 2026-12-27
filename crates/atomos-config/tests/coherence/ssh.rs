@@ -10,6 +10,7 @@ use super::{accepts_on, gateway, providing};
 use crate::common::projects::alone;
 use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
 
+/// Verifies: S-REF-5, S-REACH-1.
 #[test]
 fn ssh_cannot_answer_on_an_undeclared_network() {
     let c = expect_contradiction_on(
@@ -35,6 +36,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
     );
 }
 
+/// Verifies: C-HOME-1.
 #[test]
 fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
     let c = expect_contradiction_on(
@@ -60,6 +62,7 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
     );
 }
 
+/// Verifies: S-SECRET-2.
 #[test]
 fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
     // Q-178, Q-250: root is every image's, with no entry under `users` -- its

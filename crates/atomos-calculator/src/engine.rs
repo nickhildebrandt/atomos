@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn every_way_in_is_bounded_by_what_an_evaluation_reads() {
-        // Requirement: a paste, a drop and typing are bounded alike by the
+        // A paste, a drop and typing are bounded alike by the
         // evaluation's input_characters (archreview-r31 R31-10). Technique:
         // boundary values, the bound and one past it. Oracle:
         // Limits::interactive() and the evaluation's own message.

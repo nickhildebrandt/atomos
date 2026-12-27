@@ -311,7 +311,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: outputs are data -- files with modes, links with
+    /// Outputs are data -- files with modes, links with
     /// targets, directories whole, owners named with their group (brief:
     /// "files, owners and modes as data"). Technique: equivalence
     /// partitioning. Oracle: the shapes' rules (decision 0282, S3).
@@ -388,7 +388,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what a build installs and no image lays is the recipe's
+    /// What a build installs and no image lays is the recipe's
     /// own statement, each path with its reason (the coordinator's ruling
     /// of 2026-12-25 on systemdrecipe's review, decision 2: systemd's
     /// factory `pam.d` is never laid, so that nothing can copy it).

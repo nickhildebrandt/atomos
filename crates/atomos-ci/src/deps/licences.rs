@@ -1549,7 +1549,7 @@ mod tests {
 
     #[test]
     fn each_class_of_licence_is_taken_or_refused_as_section_11_says() {
-        // Requirement: REQ-DEP-24 and REQ-CI-529 -- any open licence is
+        // REQ-DEP-24 and REQ-CI-529 -- any open licence is
         // taken, a program's licence follows what it links, and two that
         // cannot be joined are refused by name with the way out
         // (D-20261223-0809-6, D-20261224-1329-2). Technique: equivalence
@@ -1571,7 +1571,7 @@ mod tests {
 
     #[test]
     fn a_program_conveyed_under_the_gpl_names_what_makes_it_so() {
-        // Requirement: the report shows which programs change their
+        // The report shows which programs change their
         // licence, and by what, and which link weak copyleft (REQ-DEP-24).
         // Technique: one example. Oracle: the computed licence and the
         // report's words written by hand.
@@ -1609,7 +1609,7 @@ mod tests {
 
     #[test]
     fn a_package_that_states_no_expression_is_read_as_deny_toml_clarifies_it() {
-        // Requirement: a crate whose manifest names only its licence files
+        // A crate whose manifest names only its licence files
         // is computed over by the expression deny.toml's
         // [[licenses.clarify]] states (REQ-DEP-24). Technique: one example,
         // weak copyleft, whose source the offer carries. Oracle: the
@@ -1636,7 +1636,7 @@ mod tests {
 
     #[test]
     fn a_gpl_member_without_its_attribution_is_said() {
-        // Requirement: a port says where it comes from (decision 0103).
+        // A port says where it comes from (decision 0103).
         // Technique: one breaker. Oracle: the finding written by hand.
         let metadata = graph(&[("app", DESKTOP, "lib", None)], &[], &["app"]);
         let held = held(&[("case", &metadata)], &policy(), &BTreeSet::new());
@@ -1669,7 +1669,7 @@ mod tests {
 
     #[test]
     fn deny_toml_lists_exactly_the_licences_a_program_can_carry() {
-        // Requirement: deny.toml's list is the table's, and excepts no
+        // Deny.toml's list is the table's, and excepts no
         // crate (REQ-CI-529). Technique: one breaker of each kind and the
         // list as the table says it. Oracle: the findings written by hand.
         assert_eq!(policy().departures(), Vec::<String>::new());
@@ -1718,7 +1718,7 @@ mod tests {
 
     #[test]
     fn the_table_classes_each_licence_once_in_its_order() {
-        // Requirement: one class for each identifier, and the list
+        // One class for each identifier, and the list
         // deny.toml holds is every class a program can carry. Technique:
         // the table's invariants. Oracle: the classes' order, and the
         // identifiers sorted as the table writes them.
@@ -1764,7 +1764,7 @@ mod tests {
 
     #[test]
     fn the_gpl_a_program_is_conveyed_under_joins_its_parts() {
-        // Requirement: the licence that follows from what a program links
+        // The licence that follows from what a program links
         // (D-20261224-1329-2). Technique: decision table over Affero and
         // "only". Oracle: the GPL family's rules of combination.
         for (strong, under) in [
@@ -1895,7 +1895,7 @@ mod tests {
 
     #[test]
     fn the_alternative_of_the_least_reach_is_taken() {
-        // Requirement: a program takes the alternative that asks the least
+        // A program takes the alternative that asks the least
         // of it, and under the GPL one that joins it. Technique: decision
         // table. Oracle: the classes' order.
         let read = |text: &str| alternatives(text).expect("an expression");

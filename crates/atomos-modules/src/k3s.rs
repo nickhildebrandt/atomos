@@ -887,7 +887,11 @@ mod tests {
         server, settings,
     };
 
-    /// Verifies: STD-SEC-32 (CONTRIBUTING §15.17). Requirement: the one unit
+    /// Verifies: STD-SEC-32.
+    ///
+    /// CONTRIBUTING §15.17.
+    ///
+    /// The one unit
     /// the unit builder writes with the container host's exception, which
     /// lifts its baseline whole, is the unit the grant names where the
     /// running machine's claim lets it through

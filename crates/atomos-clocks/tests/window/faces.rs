@@ -637,6 +637,8 @@ fn enumerations() {
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
+///
+/// Verifies: R8.4.
 fn compiled_schema() {
     atomos_desktop_testkit::compiled::schemas(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),

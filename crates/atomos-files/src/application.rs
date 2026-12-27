@@ -340,7 +340,7 @@ mod tests {
     use super::{OPEN_FILE, SEARCH};
     use crate::settings::SCHEMA;
 
-    /// Requirement: what the person's search service asks Files for --
+    /// What the person's search service asks Files for --
     /// Files by its identifier, a result opened and the search launched,
     /// each an action of Files' -- is what Files answers to, so that a
     /// name changed on one side alone fails here, not on a person's

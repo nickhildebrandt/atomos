@@ -423,6 +423,8 @@ fn takes(
 
 /// Compares a widget's picture and accessibility tree with the goldens of
 /// `topic`, and finds no control unnamed.
+///
+/// Verifies: R11.1.
 pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), topic: &str) {
     // The picture is the last frame drawn: a change since, such as a page
     // replaced, is drawn first.

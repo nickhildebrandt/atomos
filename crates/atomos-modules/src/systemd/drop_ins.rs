@@ -1441,7 +1441,7 @@ mod tests {
         Step::new(crate::ssh::ID, "make a check", Limit::minutes(1))
     }
 
-    /// Requirement: decision 0078 -- a check that fails for good on a
+    /// Decision 0078 -- a check that fails for good on a
     /// machine an administrator signs versions for falls back at once; on
     /// any other it is said and nothing more. Technique: equivalence
     /// partitioning over the two machines, each word carried and read back
@@ -1494,7 +1494,7 @@ mod tests {
         assert!(!drop_in.contains("OnFailure="), "{drop_in}");
     }
 
-    /// Requirement: decision 0078 -- a check whose first verdict stands is
+    /// Decision 0078 -- a check whose first verdict stands is
     /// given no restarts, whatever its unit says, and is otherwise the check
     /// [`boot_critical`] makes; a unit of this project's own is required by
     /// a relative link, a package's by its absolute path. Technique:
@@ -1563,7 +1563,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a step kept from an earlier build is kept with what it
+    /// A step kept from an earlier build is kept with what it
     /// did, and one that says nothing the planner wrote is no check at all.
     /// Technique: error guessing -- no word, and a word of another
     /// vocabulary. Oracle: the two words the planner writes.
@@ -1581,7 +1581,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- what the units `atomos-trial-generator`
+    /// Decision 0067 -- what the units `atomos-trial-generator`
     /// lays it over do to the machine as they succeed or fail, and how long the one
     /// that runs may. Technique: equivalence partitioning over each flag,
     /// both set and none, the whole text compared. Oracle: systemd.unit(5)'s
@@ -1633,7 +1633,7 @@ mod tests {
         assert_eq!(body(&rootfs, path), "[Unit]\n");
     }
 
-    /// Requirement: decision 0152 §5 -- the bounds of a slice's memory and
+    /// Decision 0152 §5 -- the bounds of a slice's memory and
     /// tasks are the machine's, so the image carries each setting with its
     /// value left out, under the slice's section, for `atomos-init` to fill
     /// in. Technique: one case of three settings, the whole text compared.
@@ -1661,7 +1661,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the drop-in is carried, never laid
+    /// Decision 0067 -- the drop-in is carried, never laid
     /// over a unit by the build, and each line is one line. Technique:
     /// equivalence partitioning of the path -- relative, under the units'
     /// directories of the system's and of a person's manager, under `/run`,
@@ -1761,7 +1761,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 -- a package's service run as shipped
+    /// Decision 0152 §2 -- a package's service run as shipped
     /// is placed in its layer's slice by a drop-in that says that alone,
     /// and nothing that is no service's name is placed. Technique:
     /// equivalence partitioning -- a service, a unit of another kind, a

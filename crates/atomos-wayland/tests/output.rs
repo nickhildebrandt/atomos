@@ -193,7 +193,7 @@ fn surface_heard(
 
 #[test]
 fn a_surface_is_told_each_output_it_enters_and_leaves_once() {
-    // Requirement: a client knows the outputs each of its surfaces is on
+    // A client knows the outputs each of its surfaces is on
     // (wl_surface.enter and leave; porting record D-41). Technique: state
     // transition -- off, entered, entered again, left, left again, an
     // instance bound while entered, the output gone. Oracle: the protocol's
@@ -272,7 +272,7 @@ fn a_surface_destroyed_is_forgotten_by_the_output_it_was_on() {
 
 #[test]
 fn a_surface_whose_client_ended_leaves_its_output_without_a_word() {
-    // Requirement: an output a surface leaves tells only a client still
+    // An output a surface leaves tells only a client still
     // there. Technique: the two ways to leave -- one surface, all of them
     // as the output goes -- after the client ended. Oracle: nothing sent
     // to a client gone (it would be a closed connection's write), the

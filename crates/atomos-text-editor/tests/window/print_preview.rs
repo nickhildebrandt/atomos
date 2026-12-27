@@ -552,6 +552,8 @@ fn selected_pages() {
 /// warns (the kit's layout oracle), and no control of the dialog is
 /// unnamed (the kit's accessibility oracle); the turning buttons take the
 /// keyboard's focus and say what they do.
+///
+/// Verifies: R11.1.
 fn smallest_window() {
     let (window, page) = printing(&lines(100));
     let running = PrintRun::started(&window, &page, gtk::PrintOperationAction::Preview);

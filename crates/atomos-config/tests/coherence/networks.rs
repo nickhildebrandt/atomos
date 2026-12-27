@@ -13,6 +13,7 @@ use crate::common::refusals::{expect_contradiction_on, expect_invalid_on};
 /// The resolvers a machine that serves a network forwards to.
 const UPSTREAM: &str = "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
+/// Verifies: S-NAME-3, S-CLASS-15.
 #[test]
 fn two_networks_under_one_name_are_rejected_at_the_second() {
     let refused = expect_invalid_on(
@@ -420,6 +421,7 @@ fn a_subdomain_needs_a_domain() {
     assert!(refused.problem.contains("no domain"), "{}", refused.problem);
 }
 
+/// Verifies: S-NAME-4.
 #[test]
 fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
     // Q-278: the names it hands out there -- its own, its clients' -- and the
@@ -454,6 +456,7 @@ fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
     );
 }
 
+/// Verifies: S-NAME-4.
 #[test]
 fn a_machine_that_only_joins_networks_needs_no_domain() {
     // Somebody else's names on each: nothing of the instance's is handed out.
@@ -935,6 +938,7 @@ fn a_network_named_as_a_public_page_is_refused_naming_both() {
     );
 }
 
+/// Verifies: S-NAME-5.
 #[test]
 fn a_name_the_machine_serves_under_a_network_s_subdomain_is_refused() {
     // Under lan.office.example.com only the clients' leases are answered:

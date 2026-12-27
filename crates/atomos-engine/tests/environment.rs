@@ -347,6 +347,7 @@ fn each_variant(work: &Path) {
     assert_eq!(essential, expected);
 }
 
+/// Verifies: C-HARDENING-7.
 fn a_broken_signature(work: &Path) {
     let served = Served::start(&fixtures());
     let broken = environment_in(

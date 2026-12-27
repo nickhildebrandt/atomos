@@ -1099,7 +1099,7 @@ fn registered() -> Vec<&'static str> {
         .collect()
 }
 
-// Requirement: M5.53 -- the names the machine and atomos need are never
+// M5.53 -- the names the machine and atomos need are never
 // refused, whatever a feed lists: each feed's host, the clock's servers,
 // every host the register of atomos's own policies names, every base the
 // build's own code fetches below, and the hosts the build and the
@@ -1254,7 +1254,7 @@ fn feed_line_disagreement(line: &str) -> Option<String> {
     (comment != proposed).then(|| format!("says {comment:?}, the refusal {proposed:?}"))
 }
 
-/// Requirement: a document that shows a project's `threats` writes each
+/// A document that shows a project's `threats` writes each
 /// feed as `atomos validate` proposes it -- its word, two spaces, and its
 /// terms as its comment (Q-518, decision 0100) -- so that a line copied
 /// from a page, an example or a fixture is the refusal's, and no copy

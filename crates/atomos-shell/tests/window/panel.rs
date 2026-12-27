@@ -314,7 +314,7 @@ fn started() {
     }
 }
 
-/// Requirement: a part handed a settings' place that is not the
+/// A part handed a settings' place that is not the
 /// person's -- a link where her directory would be, to a directory of her
 /// own here, as the part judges the object and never what it names --
 /// runs on the settings' defaults; one that is hers reads them.

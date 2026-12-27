@@ -17,6 +17,7 @@ use crate::acceptance::reproducible::{
     the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
 };
 
+/// Verifies: C-REPRODUCIBILITY-1.
 #[test]
 fn the_same_configuration_built_twice_is_the_same_image() {
     // §13 as a standing check rather than a measurement: the flagship example,

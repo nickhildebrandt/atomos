@@ -133,6 +133,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     }
 }
 
+/// Verifies: S-DOC-2.
 #[test]
 fn every_configuration_the_repository_keeps_passes_the_check() {
     // Each by its path, which ci/affected.py reads (M0.27).

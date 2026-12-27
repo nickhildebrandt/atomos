@@ -382,6 +382,8 @@ impl Drop for Started {
 }
 
 /// The program without its schema says so and fails, before any window.
+///
+/// Verifies: R13.3.
 pub(crate) fn without_settings() {
     let empty = super::scratch("schemas-");
     let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-calculator"))

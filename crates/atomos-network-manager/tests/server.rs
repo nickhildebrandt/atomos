@@ -1731,7 +1731,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-// Requirement: decision 0136 point 6 -- a caller is the user the kernel
+// Decision 0136 point 6 -- a caller is the user the kernel
 // says it connected as (`SO_PEERCRED`, named by atomos-peer, decision
 // 0216), fixed at `connect` and not subject to the reuse of a process's
 // number. Technique: a connection whose process ended before the server

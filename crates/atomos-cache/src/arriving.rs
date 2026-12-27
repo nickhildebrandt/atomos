@@ -254,7 +254,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a writer that waits for a stem's lock gets it once its
+    /// A writer that waits for a stem's lock gets it once its
     /// holder lets go -- not before -- whether the holder took its name away
     /// as it let go, or was killed and left it. Technique: state
     /// transitions of the lock, a waiter on a thread of its own and the

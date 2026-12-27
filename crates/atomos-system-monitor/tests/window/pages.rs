@@ -49,6 +49,8 @@ const PAGES: [&str; 3] = ["resources", "processes", "disks"];
 
 /// `window` on `page`, drawn and named, compared with the goldens of
 /// `topic`.
+///
+/// Verifies: R11.1.
 pub(crate) fn compared(window: &Window, page: &str, topic: &str) {
     WidgetExt::activate_action(window, "win.show-page", Some(&page.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));

@@ -259,7 +259,7 @@ mod tests {
         }
     }
 
-    /// Requirement: measurement 0240 -- what the writer writes and reads
+    /// Measurement 0240 -- what the writer writes and reads
     /// back, a slot's part or the UKI it stages, is never held whole in the
     /// kernel's cache: a piece of [`SETTLED_EVERY`] at the most, and none
     /// once it is done. Technique: boundary values -- two and a half
@@ -292,7 +292,7 @@ mod tests {
         assert_eq!((device.unsettled.get(), device.unforgotten.get()), (0, 0));
     }
 
-    /// Requirement: a device that refuses a write or a settling says which
+    /// A device that refuses a write or a settling says which
     /// step it refused. Technique: error guessing, one refusal each.
     /// Oracle: the step and the device's word.
     #[test]

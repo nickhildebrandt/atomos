@@ -595,7 +595,7 @@ mod tests {
         read(line).expect_err(line).error
     }
 
-    /// Requirement: a line is split as `systemd-sysusers` splits it (M24.3:
+    /// A line is split as `systemd-sysusers` splits it (M24.3:
     /// the image's databases equal what it writes). Technique: equivalence
     /// partitioning over blanks, both quotes and the backslash. Oracle:
     /// systemd's `extract_first_word` with `EXTRACT_UNQUOTE`.
@@ -615,7 +615,7 @@ mod tests {
         assert_eq!(fields("u a 1\\"), Err(Error::Unterminated));
     }
 
-    /// Requirement: the declarations the base takes are read into their
+    /// The declarations the base takes are read into their
     /// fields, comments and empty lines declare nothing. Technique:
     /// equivalence partitioning by type. Oracle: sysusers.d(5).
     #[test]
@@ -665,7 +665,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what depends on the tree or the machine is refused,
+    /// What depends on the tree or the machine is refused,
     /// and so is what systemd refuses (closed shapes, decision 0282).
     /// Technique: one case per refusal, at the boundaries of names and ids.
     /// Oracle: sysusers.d(5) and systemd's `valid_user_group_name`,
@@ -735,7 +735,7 @@ mod tests {
         assert_eq!(refused.to_string(), "its line 3 is no declaration");
     }
 
-    /// Requirement: every refusal says what is wrong in words (the
+    /// Every refusal says what is wrong in words (the
     /// configuration principles: an error names the rule). Technique: one
     /// case per refusal. Oracle: the refusal's own sense.
     #[test]
@@ -774,7 +774,7 @@ mod tests {
         }
     }
 
-    /// Requirement: declarations resolve into one set of accounts or are
+    /// Declarations resolve into one set of accounts or are
     /// refused where `systemd-sysusers` would allocate, merge or make what
     /// was not declared. Technique: one case per conflict. Oracle:
     /// sysusers.d(5) and the base's rule of fixed ids (M24.3).
@@ -828,7 +828,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the four databases are written as `systemd-sysusers
+    /// The four databases are written as `systemd-sysusers
     /// --root` writes them into an empty tree. Technique: a worked example
     /// covering each rule of order and default. Oracle: the files
     /// systemd-sysusers 257 wrote from these lines on a build VM
@@ -933,7 +933,7 @@ mod tests {
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
 
-            /// Requirement: every database written is one the account
+            /// Every database written is one the account
             /// databases' reader takes whole (decision 0290). Technique:
             /// property over random fixed declarations. Oracle:
             /// `Database::check`, and each user's ids read back equal to

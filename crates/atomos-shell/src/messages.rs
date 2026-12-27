@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn every_message_with_a_placeholder_tells_translators_what_it_stands_for() {
-        // Requirement: R9.2, a placeholder explained to translators.
+        // R9.2, a placeholder explained to translators.
         // Technique: every message of the program's, each of which has
         // one; oracle: its note names it, and a message not of the
         // program's has none.

@@ -633,13 +633,15 @@ mod tests {
         assert_eq!(only.subkeys, []);
     }
 
-    /// Requirement: a key file atomos carries and pins is taken as the
+    /// A key file atomos carries and pins is taken as the
     /// pinned certificates alone -- one for each pin, in either case and
     /// any order -- and refused, naming what it holds, for another beside
     /// them, of a kind this reads or not, for one missing, and for none --
     /// else the other could sign by its own self-signatures. Technique:
     /// equivalence classes of what a file holds against what is pinned.
     /// Oracle: the pins of the crafted certificates.
+    ///
+    /// Verifies: C-SIGNATURE-1.
     #[test]
     fn a_pinned_key_file_holds_the_pinned_certificates_alone_or_is_refused() {
         let one = packet(6, &ed25519_key([2; 32]));
@@ -830,7 +832,7 @@ mod tests {
         assert_eq!(signers(&unbound), bound[..1], "the primary alone");
     }
 
-    /// Requirement: a pinned primary signs, and with it the subkeys it bound
+    /// A pinned primary signs, and with it the subkeys it bound
     /// validly to sign -- not one that encrypts, not one bound over SHA-1,
     /// and not a subkey of another primary set beneath it in its file.
     /// Technique: equivalence classes of a subkey, in a key file made by

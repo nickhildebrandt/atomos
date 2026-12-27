@@ -388,7 +388,7 @@ mod tests {
 
     #[test]
     fn a_program_s_declared_licence_and_its_targets_kinds_are_read() {
-        // Requirement: the licence a program's manifest declares it
+        // The licence a program's manifest declares it
         // conveyed under is read from `[package.metadata.atomos]`, and a
         // program and a procedural macro are known by their targets
         // (CONTRIBUTING §11). Technique: equivalence partitions -- the

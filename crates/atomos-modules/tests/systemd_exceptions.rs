@@ -11,6 +11,7 @@ use atomos_program_manifest::Exception;
 
 use common::units::{directives, plain, unit_of};
 
+/// Verifies: C-HARDENING-25.
 #[test]
 fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     // Q-109, each measured: it compiles the pages' scripts, reads the
@@ -111,7 +112,7 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     assert_eq!(rendered, baseline);
 }
 
-/// Requirement: the feed of a home's changes makes fanotify's two calls,
+/// The feed of a home's changes makes fanotify's two calls,
 /// opens the homes' mount points, and opens them by `openat2(2)`, and
 /// nothing else of the baseline moves (decision 0205 point 6). Technique:
 /// the case's unit compared with the plain one, directive by directive.

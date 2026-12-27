@@ -490,6 +490,8 @@ fn mended_trash() {
 
 /// The window drawn and its tree, compared with the goldens of `topic`,
 /// with no control unnamed; `under` is written `<scratch>` in the tree.
+///
+/// Verifies: R11.1.
 #[track_caller]
 fn compared(window: &Window, topic: &str, under: &Path) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));

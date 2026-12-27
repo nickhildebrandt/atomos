@@ -125,7 +125,7 @@ fn read(path: &str) -> Symbols {
     elf::symbols(&bytes).expect("an ELF file with its dynamic symbols")
 }
 
-/// Requirement: a replacement serves every program linked against the
+/// A replacement serves every program linked against the
 /// library it replaces (M24.18: "the ABI gate against zlib 1.4 and bzip2
 /// 1.0.8"). Technique: set comparison of the two interfaces, read as the
 /// loader reads them. Oracle: the replaced library, built from its signed
@@ -161,7 +161,7 @@ fn each_replacement_exports_the_replaced_interface_at_its_versions() {
     }
 }
 
-/// Requirement: a program linked against zlib asks for its symbols by
+/// A program linked against zlib asks for its symbols by
 /// version, and every version zlib's library defines is one zlib-rs's
 /// defines; bzip2 defines none, and libbz2-rs's none either (M24.18).
 /// Technique: set comparison of the version definitions, and of the
@@ -198,7 +198,7 @@ fn each_replacement_defines_the_replaced_versions_under_its_soname() {
     assert!(names(&read(&BZIP2.replaced())).is_empty());
 }
 
-/// Requirement: the gate is held to the recipe that builds the library, at
+/// The gate is held to the recipe that builds the library, at
 /// the version its fixture was made from, and an absence's reason to the
 /// release it names (M24.18). Technique: the fixture is the recipe's
 /// declared runtime output, of the recipe's version -- a bump fails here

@@ -121,6 +121,8 @@ fn shown_listing(window: &Window) -> ProcessListing {
 
 /// `dialog` over `window` drawn and named, compared with the goldens of
 /// `name` in `topic`.
+///
+/// Verifies: R11.1.
 fn drawn_and_named(window: &Window, dialog: &adw::Dialog, topic: &str, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();

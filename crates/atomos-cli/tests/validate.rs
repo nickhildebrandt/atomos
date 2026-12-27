@@ -1002,7 +1002,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
     temporary
 }
 
-/// Requirement: one machine validated is read with every machine of its
+/// One machine validated is read with every machine of its
 /// project, since what it needs in its project may be on another (Q-464;
 /// the review of moduleclosure, finding 1), and a machine that does not
 /// read is said by a machine's own validation, with its route, never by the
@@ -1218,7 +1218,7 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
 }
 
 fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
-    // Requirement: one finding per root cause (Q-617), said once per run
+    // One finding per root cause (Q-617), said once per run
     // (the review's finding 1): a large project of one owner -- 300 people
     // -- raises its one owner on every machine, at the project's line, with
     // one digest; `atomos validate` of the whole project says it once.

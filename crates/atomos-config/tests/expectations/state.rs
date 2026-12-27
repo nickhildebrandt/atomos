@@ -115,6 +115,7 @@ fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
     );
 }
 
+/// Verifies: C-TARGETS-3.
 #[test]
 fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
     let asked = claims_on(LEASED, ROUTER);

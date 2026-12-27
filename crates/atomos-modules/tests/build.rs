@@ -307,7 +307,7 @@ fn the_base_module_has_no_legacy_part() {
     );
 }
 
-/// Requirement: a unit in an image is the unit builder's typed record
+/// A unit in an image is the unit builder's typed record
 /// rendered, so the system-file writer refuses every directory systemd reads
 /// units from (archreview-r3). Technique: equivalence partitioning over the
 /// directories of the system's manager and of a person's, a directory itself
@@ -319,6 +319,8 @@ fn the_base_module_has_no_legacy_part() {
 /// systemd.unit(5)'s unit search path, as
 /// `atomos_config::schema::UNIT_DIRECTORIES` lists it, and its "Unit File
 /// Load Path": a link in it is loaded as the unit it points at.
+///
+/// Verifies: C-HARDENING-2.
 #[test]
 fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
     use atomos_modules::systemfile::{

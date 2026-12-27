@@ -303,8 +303,10 @@ fn jobs_are_listed_and_described_as_a_client_asks_for_them() {
     );
 }
 
-/// Verifies: M12.72 (a job aborted said with why, to its owner as the
-/// job's message and on the journal). Technique: state transition,
+/// Verifies: M12.72.
+///
+/// A job aborted said with why, to its owner as the
+/// job's message and on the journal. Technique: state transition,
 /// printing -> aborted at the printer. Oracle: the simulator's abort, and
 /// RFC 8011's job-state-message.
 #[test]
@@ -339,8 +341,10 @@ fn a_job_its_printer_aborts_is_aborted_and_says_why() {
     );
 }
 
-/// Verifies: M12.72 (the service's bounds: the jobs one account holds, the
-/// jobs over it keeps, the longest document). Technique: boundary value
+/// Verifies: M12.72.
+///
+/// The service's bounds: the jobs one account holds, the
+/// jobs over it keeps, the longest document. Technique: boundary value
 /// analysis. Oracle: RFC 8011's server-error-too-many-jobs and
 /// client-error-request-entity-too-large, and the jobs forgotten.
 #[test]
@@ -478,8 +482,10 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
     assert_eq!(found.said(), "");
 }
 
-/// Verifies: M12.72 (documents a run before this one left are removed as
-/// the service starts; one that cannot be is said). Technique: fault
+/// Verifies: M12.72.
+///
+/// Documents a run before this one left are removed as
+/// the service starts; one that cannot be is said. Technique: fault
 /// injection -- a directory where a document would be. Oracle: the spool
 /// emptied, and the line said.
 #[test]
@@ -529,9 +535,11 @@ fn the_service_starts_with_its_spool_emptied() {
     assert_eq!(said_after, said);
 }
 
-/// Verifies: M12.72 (the spool's budget: the documents of jobs not over
+/// Verifies: M12.72.
+///
+/// The spool's budget: the documents of jobs not over
 /// take at most the places' budget, an account's at most a quarter of it;
-/// a job over gives its room back). Technique: boundary value analysis
+/// a job over gives its room back. Technique: boundary value analysis
 /// over two accounts. Oracle: RFC 8011's client-error-request-entity-too-
 /// large and the reason said, and the other account served.
 #[test]

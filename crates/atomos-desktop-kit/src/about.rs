@@ -170,6 +170,7 @@ mod tests {
 
     use atomos_version::VERSION;
 
+    /// Verifies: R23.12.
     #[test]
     fn the_version_shown_is_the_release_alone_and_the_commit_is_left_to_the_debug_info() {
         // Dotted numbers, as a release is named: no commit, no "-dirty",

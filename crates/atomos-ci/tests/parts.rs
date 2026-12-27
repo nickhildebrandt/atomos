@@ -34,14 +34,22 @@ printf '%s\n%s\n' "$ATOMOS_FIXTURE_DIVISION" "$ATOMOS_FIXTURE_RAN" >>"$ATOMOS_CI
 exit 0
 "#;
 
-/// A repository with the stage above, staged, and the name Git gives its
-/// index.
+/// The table of the shell's checks with no row: the stage is handed none.
+const NO_CHECKS: &str = "# kind: exceptions\n# columns:\tcheck\tstage\trules\tclass\twhy\n";
+
+/// A repository with the stage above and the table of its checks, staged,
+/// and the name Git gives its index.
 fn effect_repository() -> (tempfile::TempDir, PathBuf, String) {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path().join("repository");
-    std::fs::create_dir_all(root.join("ci")).expect("made");
+    std::fs::create_dir_all(root.join("ci/rules")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
-    for arguments in [&["init", "--quiet"][..], &["add", "ci/legacy.sh"][..]] {
+    std::fs::write(
+        root.join(atomos_conformance::registry::legacy::TABLE),
+        NO_CHECKS,
+    )
+    .expect("written");
+    for arguments in [&["init", "--quiet"][..], &["add", "ci/"][..]] {
         let said = Run::new("git")
             .args(arguments)
             .current_dir(&root)
@@ -139,7 +147,7 @@ fn kinds(events: &str) -> Vec<String> {
         .collect()
 }
 
-// Requirement: M0.306, a part's run opens its events with what it is,
+// M0.306, a part's run opens its events with what it is,
 // writes its job's division and the tests it ran into them before the
 // job's end, closes them with its tree read again, and the stage is told
 // its part. Technique: state, a run followed through. Oracle: the events'
@@ -175,7 +183,7 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     assert!(log.contains("part 1/2\n"), "{log}");
 }
 
-// Requirement: M0.306, the stage is passed only when the evidence of all
+// M0.306, the stage is passed only when the evidence of all
 // parts says so, and a missing part is a red. Technique: state over the
 // parts run -- both, one alone, one whose division is garbled. Oracle: the
 // verdict's status, the CI's exit codes.

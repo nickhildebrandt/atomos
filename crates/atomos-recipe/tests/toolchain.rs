@@ -40,7 +40,7 @@ fn configured(plan: &Plan) -> Option<&Vec<String>> {
     })
 }
 
-/// Requirement: the toolchain is what a reviewer reads -- each of its
+/// The toolchain is what a reviewer reads -- each of its
 /// recipes with every switch, where its release says it and why, and every
 /// pass's plan, each with why the pass is needed (brief gnupart, item 2:
 /// "say each pass's reason in the plan's golden"). Technique: golden file.
@@ -105,7 +105,7 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
     );
 }
 
-/// Requirement: the fuzz target that reads the toolchain starts from the
+/// The fuzz target that reads the toolchain starts from the
 /// line's own (CONTRIBUTING.md 7). Technique: golden file. Oracle: the
 /// line's toolchain file, blessed with `ATOMOS_BLESS=1`.
 #[test]
@@ -116,7 +116,7 @@ fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
     );
 }
 
-/// Requirement: the passes are the fewest that give a C library and
+/// The passes are the fewest that give a C library and
 /// runtime libraries built only from the line's sources, in this order:
 /// the kernel's headers, binutils and a GCC without a C library for the
 /// first glibc, the whole GCC against it, and then the line's root --
@@ -146,7 +146,7 @@ fn the_passes_build_the_line_s_root_in_the_gnu_order() {
     );
 }
 
-/// Requirement: nothing of the environment reaches what the line ships: the
+/// Nothing of the environment reaches what the line ships: the
 /// tools are built by the official Clang for the build machine, named by no
 /// distribution, as a cross toolchain for the target; every pass for the
 /// sysroot and the destination is configured for the target as its host,
@@ -201,7 +201,7 @@ fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
     }
 }
 
-/// Requirement: the line's root is a root a program is built against and
+/// The line's root is a root a program is built against and
 /// runs in: a C and a C++ program, each built by the official Clang with
 /// the root as its sysroot and run under the root's own loader with the
 /// root's libraries alone (brief gnupart, tests). Technique: the plan's
@@ -250,7 +250,7 @@ proptest! {
     // and keys the whole toolchain four times, every pass's plan with it.
     #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
-    /// Requirement: the toolchain's key is a function of what makes its
+    /// The toolchain's key is a function of what makes its
     /// bytes -- the Debian environment's key and the protocol, the epoch of
     /// the code that carries a plan out, among
     /// them -- and changes with each (brief gnupart, tests: "the key
@@ -272,7 +272,7 @@ proptest! {
     }
 }
 
-/// Requirement: a changed pass, switch, recipe source, compiler or
+/// A changed pass, switch, recipe source, compiler or
 /// environment's description rebuilds the whole line, and a changed
 /// reason, citation or output's licence rebuilds nothing (brief gnupart;
 /// the recipes' rule that a reason is text for the review; roadmap M24.81:
@@ -374,7 +374,7 @@ fn pass<'a>(plans: &'a [(String, Plan)], title: &str) -> &'a Plan {
         .1
 }
 
-/// Requirement: GCC's runtime libraries, which its configure links by
+/// GCC's runtime libraries, which its configure links by
 /// `LDFLAGS_FOR_TARGET` and nothing of `LDFLAGS`, are linked with the
 /// line's flags, as every library the line ships is -- full RELRO among
 /// them (the review of gnupart, finding 6). Technique: breaker -- the
@@ -400,7 +400,7 @@ fn the_runtime_libraries_are_linked_with_the_line_s_flags() {
     );
 }
 
-/// Requirement: a pass that leaves its recipe's own switches out holds its
+/// A pass that leaves its recipe's own switches out holds its
 /// record to its own switches alone, and one that keeps them to both --
 /// so that no switch not passed is held and none passed goes unheld (the
 /// review of gnupart, finding 5). Technique: breaker -- the first glibc
@@ -443,7 +443,7 @@ fn read_recipe(name: &str, text: &str) -> Recipe {
     read(name, text).expect("a recipe")
 }
 
-/// Requirement: a text that is no toolchain is refused with the file it
+/// A text that is no toolchain is refused with the file it
 /// was read as and where (CONTRIBUTING.md 7). Technique: breaker. Oracle:
 /// the reader's own refusal.
 #[test]
@@ -456,7 +456,7 @@ fn a_text_that_is_no_toolchain_is_refused_where_it_is_wrong() {
     assert!(toolchain::read(LINE, &recipes()).is_ok());
 }
 
-/// Requirement: the toolchain's environment is named by its packages and
+/// The toolchain's environment is named by its packages and
 /// what the releases ask of them, each requirement cited in its release's
 /// installation notes and laid by the environment (brief gnupart, item 4).
 /// Technique: the line's own file. Oracle: glibc's `INSTALL` and GCC's

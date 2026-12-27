@@ -859,7 +859,7 @@ mod tests {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
-    // Requirement: the subcommand's arguments as docs/boot/testd.md states
+    // The subcommand's arguments as docs/boot/testd.md states
     // them. Technique: partition (well formed, too few, no number, nought
     // reads, no seed). Oracle: the grammar.
     #[test]
@@ -901,7 +901,7 @@ mod tests {
         );
     }
 
-    // Requirement: the boot's moments as systemd states them. Technique:
+    // The boot's moments as systemd states them. Technique:
     // partition (a target with both fields, one without its moment).
     // Oracle: systemctl(1)'s `show` output, blocks parted by an empty line.
     #[test]
@@ -915,7 +915,7 @@ mod tests {
         );
     }
 
-    // Requirement: the page cache and its neighbours as the kernel states
+    // The page cache and its neighbours as the kernel states
     // them. Technique: partition (asked keys, an unasked key, an unreadable
     // value). Oracle: proc_meminfo(5).
     #[test]
@@ -924,7 +924,7 @@ mod tests {
         assert_eq!(read.into_iter().collect::<Vec<_>>(), vec![("Cached", 12)]);
     }
 
-    // Requirement: a device's reads and sectors are read from its `stat`
+    // A device's reads and sectors are read from its `stat`
     // as `Documentation/block/stat.rst` lays it out. Technique: example
     // and partition (a whole line, a short one, none). Oracle: the first
     // and third fields; an error where they are not there.
@@ -939,7 +939,7 @@ mod tests {
         assert!(stat(&at.path().join("none")).is_err());
     }
 
-    // Requirement: what a device read between two looks. Technique:
+    // What a device read between two looks. Technique:
     // partition (a device seen before, one new). Oracle: subtraction.
     #[test]
     fn what_each_device_read_is_the_difference_of_two_looks() {
@@ -950,7 +950,7 @@ mod tests {
         assert_eq!(difference(&before, &after), "dm-0=2/16,vda3=2/16");
     }
 
-    // Requirement: files whose pages dropping the cache keeps are left
+    // Files whose pages dropping the cache keeps are left
     // out. Technique: partition (a file, an anonymous map, a deleted file,
     // a path with a space). Oracle: proc_pid_maps(5).
     #[test]
@@ -968,7 +968,7 @@ mod tests {
         );
     }
 
-    // Requirement: the tree is drawn from in an order that does not depend
+    // The tree is drawn from in an order that does not depend
     // on the directories' listing. Technique: partition (a file, an empty
     // file, a directory, a link). Oracle: the paths' order.
     #[test]
@@ -993,7 +993,7 @@ mod tests {
         assert!(regular_files(&at.path().join("none")).is_err());
     }
 
-    // Requirement: the system's files are told from the writable layer's
+    // The system's files are told from the writable layer's
     // by the device an overlay gives each layer. Technique: partition (a
     // majority, a tie, nothing). Oracle: overlayfs.rst's inode properties
     // and the rule stated in `of_the_system`.
@@ -1013,7 +1013,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: every read is a page of a file, at most one within
+        // Every read is a page of a file, at most one within
         // a mebibyte of a file, and the same seed draws the same pages.
         // Technique: property. Oracle: the invariants stated in `drawn`.
         #[test]
@@ -1048,7 +1048,7 @@ mod tests {
         }
     }
 
-    // Requirement: a draw is uniform over the pages, not over the files.
+    // A draw is uniform over the pages, not over the files.
     // Technique: statistical (a large and a small file). Oracle: the
     // share of pages, within four standard deviations.
     #[test]
@@ -1063,14 +1063,14 @@ mod tests {
         assert!((265..=335).contains(&large), "{large} of 400");
     }
 
-    // Requirement: a tree without pages is said to be one. Technique:
+    // A tree without pages is said to be one. Technique:
     // boundary (no files). Oracle: the error `drawn` names.
     #[test]
     fn no_pages_are_too_few_for_any_read() {
         assert!(drawn(&[], 1, 0).is_err_and(|why| why.contains("hold 0 pages")));
     }
 
-    // Requirement: the read times' distribution. Technique: known answer.
+    // The read times' distribution. Technique: known answer.
     // Oracle: nearest-rank percentiles of 1..=1000, and none of nothing.
     #[test]
     fn the_summary_says_nearest_rank_percentiles() {
@@ -1095,7 +1095,7 @@ mod tests {
         assert_eq!(summary(&[]), Vec::<String>::new());
     }
 
-    // Requirement: the whole measurement said on the report, in order, the
+    // The whole measurement said on the report, in order, the
     // cache dropped as proc(5) says. Technique: state transition (boot,
     // starts, reads, end) on a test's machine. Oracle: the report's
     // grammar in docs/boot/testd.md.
@@ -1199,7 +1199,7 @@ mod tests {
         assert_eq!(lines.last(), Some(&"end"));
     }
 
-    // Requirement: a program named to start cold that does not end by
+    // A program named to start cold that does not end by
     // itself costs the boot none of its other answers. Technique:
     // partition (a program that never ends within its time). Oracle: its
     // start is said `timed-out` once the time it is given has passed, and
@@ -1222,7 +1222,7 @@ mod tests {
         );
     }
 
-    // Requirement: a measurement that cannot be taken says why rather
+    // A measurement that cannot be taken says why rather
     // than a partial report. Technique: partition (an unwritable report, a
     // manager that fails, a program that cannot start, a cache that cannot
     // be dropped, too few pages, unreadable processor time or uptime, a
@@ -1359,7 +1359,7 @@ mod tests {
         )
     }
 
-    // Requirement: the report reaches the serial line whole although a
+    // The report reaches the serial line whole although a
     // getty hangs the console up while it is written. Technique: fault
     // injection over a scripted console (partial writes, an interrupted
     // write, hangups, a refused opening, other errors). Oracle: the line

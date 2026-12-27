@@ -1378,7 +1378,7 @@ mod tests {
     /// the boot image that transcript shows (C-DOCS-4): the page held to the
     /// one source, never to a copy of its numbers.
     ///
-    /// Verifies: STD-DOC-17, STD-UNI-05.
+    /// Verifies: STD-DOC-17, STD-UNI-05, C-DOCS-4.
     #[test]
     fn the_page_s_build_ends_with_the_requirements_its_configuration_derives() {
         let page = std::fs::read_to_string(
@@ -1617,7 +1617,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
-        // Requirement: the build reads the programs of atomos's own the
+        // The build reads the programs of atomos's own the
         // configuration's modules run, each once, where its option names
         // it (roadmap M15.101). Technique: one machine for each module's
         // condition, and one with none. Oracle: the module's condition as
@@ -1736,7 +1736,7 @@ mod tests {
 
     #[test]
     fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
-        // Requirement: the reflect module runs atomos-reflect where the
+        // The reflect module runs atomos-reflect where the
         // machine reflects anything (roadmap M5.68). Technique: equivalence
         // partitioning on whether the configuration reflects. Oracle: the
         // reflection's rule (R1) -- a route between two provided, wired,
@@ -1814,7 +1814,7 @@ mod tests {
 
     #[test]
     fn a_program_not_found_names_the_option_that_says_where_it_is() {
-        // Requirement: a program of atomos's own that is not beside this
+        // A program of atomos's own that is not beside this
         // program is refused naming it and the one option that says where
         // it is. Technique: every program a release puts beside atomos,
         // looked for beside the test binary, where no release is. Oracle:
@@ -2434,7 +2434,7 @@ mod tests {
 
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-        // Requirement: the bill names, beneath each program the image
+        // The bill names, beneath each program the image
         // holds, the crates of the list the release wrote beside it -- a
         // program handed in place of the release's with its own -- and
         // makes up none where no list is (roadmap M4.102). Technique: one
@@ -2562,7 +2562,7 @@ mod tests {
 
     #[test]
     fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-        // Requirement: the record names each program of atomos's an image
+        // The record names each program of atomos's an image
         // takes with the crates its release listed beside it (roadmap
         // M4.102) -- atomos-reflect once taken and not read (line K's first
         // run on real machines, 2026-12-23). Technique: exhaustive over the
@@ -2620,7 +2620,7 @@ mod tests {
 
     #[test]
     fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-        // Requirement: a list the release did not write is said, never
+        // A list the release did not write is said, never
         // read in part or passed over (roadmap M4.102). Technique: one
         // breaker of each kind -- no list's lines, no file to read, no
         // file named. Oracle: the refusal's words.

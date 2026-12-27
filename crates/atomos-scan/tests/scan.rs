@@ -278,7 +278,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
 
 #[test]
 fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() {
-    // Requirement: a crate's vulnerability is reported as one finding of
+    // A crate's vulnerability is reported as one finding of
     // the programs built from it (M4.117). Technique: the fixtures' image,
     // whose two programs are built from cggmp21 0.3.0. Oracle: RustSec's
     // and GitHub's records of RUSTSEC-2024-0393, read by hand.
@@ -433,7 +433,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
 
 #[test]
 fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry() {
-    // Requirement: an image of crates scans to a verdict (M4.117), what
+    // An image of crates scans to a verdict (M4.117), what
     // no feed covers still none (decision 0075). Technique: two bills of
     // crates alone, one with a crate of another registry. Oracle: OSV's
     // fixtures name neither crate.

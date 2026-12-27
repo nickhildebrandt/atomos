@@ -1179,7 +1179,7 @@ mod tests {
 
     #[test]
     fn a_kept_head_whose_monitor_changed_is_said_again_and_one_alike_is_not() {
-        // Requirement: a head kept across a hot plug whose line changed --
+        // A head kept across a hot plug whose line changed --
         // another scale, another mode -- is said again, and one whose line
         // is the same is not. Technique: state transition (kept alike,
         // kept at another scale). Oracle: the introduction's own text.

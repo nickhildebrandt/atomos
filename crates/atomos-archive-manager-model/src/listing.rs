@@ -357,7 +357,7 @@ mod tests {
         control
     }
 
-    /// Requirement: a listing is cancellable in each of its passes -- the
+    /// A listing is cancellable in each of its passes -- the
     /// last entries found, the folders placed, the sizes summed -- each
     /// ending at its first check with nothing handed back but the error
     /// (technique: state transition, each pass entered with its control
@@ -388,7 +388,7 @@ mod tests {
         assert_eq!(sizes.get(&EntryPath::root()), Some(&2));
     }
 
-    /// Requirement: an entry the root's own path names -- which no name
+    /// An entry the root's own path names -- which no name
     /// read makes, but an entry may still be given -- is placed in no
     /// folder, so that the root holds itself nowhere and a listing of it
     /// ends (technique: boundary value; oracle: the folders' definition).

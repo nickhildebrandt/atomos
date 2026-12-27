@@ -443,7 +443,7 @@ mod tests {
 
     #[test]
     fn the_system_bus_below_a_root_is_written_whatever_the_root_s_path_holds() {
-        // Requirement: the system bus below any root is reached at its
+        // The system bus below any root is reached at its
         // socket. Technique: error guessing (a comma, which ends a value of
         // an address unescaped). Oracle: the D-Bus Specification's
         // escaping, `%2c`.

@@ -1354,6 +1354,7 @@ mod tests {
         image
     }
 
+    /// Verifies: C-DEBIAN-5.
     #[test]
     fn the_tooling_goes_by_its_lists_and_what_stays_is_listed() {
         let mut image = as_built();

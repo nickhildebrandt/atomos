@@ -101,7 +101,7 @@ mod tests {
 
     use super::{Error, read};
 
-    /// Requirement: one socket handed to this process, named or not, is
+    /// One socket handed to this process, named or not, is
     /// read (`sd_listen_fds(3)`). Technique: partition, the valid class.
     /// Oracle: the protocol.
     #[test]
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(read(Some("42"), Some("1"), None, 42), Ok(()));
     }
 
-    /// Requirement: variables not set, or set for another process, hand
+    /// Variables not set, or set for another process, hand
     /// none. Technique: partition, the invalid classes of `LISTEN_PID`.
     /// Oracle: `sd_listen_fds(3)`.
     #[test]
@@ -129,7 +129,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a count is decimal digits alone, within a descriptor's
+    /// A count is decimal digits alone, within a descriptor's
     /// range. Technique: partition, boundary (2^32). Oracle: systemd's own
     /// writer, which writes digits.
     #[test]
@@ -143,7 +143,7 @@ mod tests {
         }
     }
 
-    /// Requirement: as many names as sockets, and a bus has one socket.
+    /// As many names as sockets, and a bus has one socket.
     /// Technique: boundary (0, 1, 2 sockets). Oracle: systemd.socket(5).
     #[test]
     fn names_are_as_many_as_the_sockets_and_a_bus_has_one() {
@@ -158,7 +158,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every refusal says its cause (§5d rule 22).
+    /// Every refusal says its cause (§5d rule 22).
     /// Technique: partition, one of each variant. Oracle: the text.
     #[test]
     fn every_refusal_says_why() {

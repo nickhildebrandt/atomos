@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn every_port_is_scanned_by_syns_and_an_emulated_machine_given_two_seconds_for_each_answer() {
-        // Requirement: a scan keeps its rate however long an answer takes
+        // A scan keeps its rate however long an answer takes
         // (decision 0132 item 6, amended 2026-12-23). Technique:
         // example-based over both clocks and both protocols; oracle: nmap's
         // documented options.

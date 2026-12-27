@@ -43,8 +43,10 @@ fn end_of(
     serving.recv_timeout(within.duration()).ok()
 }
 
-/// Verifies: M12.72 (the service started by its socket ends once nobody
-/// connected for its idle time -- and not while a job is left).
+/// Verifies: M12.72.
+///
+/// The service started by its socket ends once nobody
+/// connected for its idle time -- and not while a job is left.
 /// Technique: state transition of the service's run. Oracle: its end,
 /// and whether it ended while a job was left.
 #[test]
@@ -86,7 +88,9 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
     ));
 }
 
-/// Verifies: Q-366 and decision 0216 (a caller the kernel names, but no
+/// Verifies: Q-366.
+///
+/// And decision 0216 (a caller the kernel names, but no
 /// account of the machine is, prints nothing). Technique: equivalence
 /// partitioning of callers. Oracle: IPP's client-error-forbidden.
 #[test]
@@ -114,8 +118,10 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
     assert_eq!(simulated.jobs(), []);
 }
 
-/// Verifies: M12.72 (each user's connections bounded: one past the bound
-/// is answered that the service is busy, said, and closed). Technique:
+/// Verifies: M12.72.
+///
+/// Each user's connections bounded: one past the bound
+/// is answered that the service is busy, said, and closed. Technique:
 /// boundary value analysis. Oracle: RFC 9110's 503, and the line said.
 #[test]
 fn a_connection_past_a_user_s_bound_is_answered_503() {
@@ -150,8 +156,10 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     assert_eq!(simulated.jobs(), []);
 }
 
-/// Verifies: M12.72 (one connection past a user's bound answered `503`
-/// and closed before a byte of it is read): a caller whose request comes
+/// Verifies: M12.72.
+///
+/// One connection past a user's bound answered `503`
+/// and closed before a byte of it is read: a caller whose request comes
 /// only after the close reads the `503` still -- the order
 /// `a_connection_past_a_user_s_bound_is_answered_503` meets only where its
 /// caller is slower than the service, given here every time. Technique:
@@ -240,9 +248,11 @@ fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connecti
     );
 }
 
-/// Verifies: M12.72 (a caller saying a request's head a byte now and then
+/// Verifies: M12.72.
+///
+/// A caller saying a request's head a byte now and then
 /// holds no connection past one quiet span, though no read waits that
-/// long). Technique: error guessing -- the slow head of RFC 9110 section
+/// long. Technique: error guessing -- the slow head of RFC 9110 section
 /// 15.5.9's attack. Oracle: the connection's end within the span, while
 /// bytes still come.
 #[test]

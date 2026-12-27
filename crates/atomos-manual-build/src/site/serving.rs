@@ -470,6 +470,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-SITE-1.
     #[test]
     fn every_server_is_told_the_same_headers_in_its_own_form() {
         let served = served("/atomos/");

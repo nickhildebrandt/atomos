@@ -359,7 +359,7 @@ mod tests {
     use super::super::responder::{self, Advertised, SERVICE};
     use super::{LONGEST, PORT, Voices, answering};
 
-    // Requirement: serve-scanners ends as one program, every thread it
+    // Serve-scanners ends as one program, every thread it
     // started waited for: an answer the responder holds back for its delay
     // when it is told to end is sent and said before it ends, not cut off
     // with the program. Technique: state transition -- a query heard, then

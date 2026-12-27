@@ -8,8 +8,9 @@ product (CONTRIBUTING.md §8).
 
 - [What atomos is](planning/master-prompt.md) — the master prompt: the seven
   principles, the target system, and the decision register.
-- [CONTRIBUTING.md](../CONTRIBUTING.md) — the binding contract, and the check
-  behind each paragraph.
+- [CONTRIBUTING.md](../CONTRIBUTING.md) — the binding contract; each of its
+  rules with its id, and [the registry](standards.md) with the checks that
+  hold each.
 - [Open questions](QUESTIONS.md) — what is unresolved right now, each with the
   context needed to pick it up, and a note on why it was left rather than
   guessed at.
@@ -19,6 +20,7 @@ product (CONTRIBUTING.md §8).
 | Section | What lives there |
 | --- | --- |
 | [requirements.md](requirements.md) | What a machine needs to run atomos: the one machine type -- an x86-64 PC with UEFI, Secure Boot under the project's keys, TPM 2.0 and every boot disk at least 20 GB. |
+| [standards.md](standards.md) | The registry of standards and rules (decision 0279), generated: every standard the owner set, with its record; every rule of every book by its id; and for each rule the checks that hold it, with their class, or the review that explains why none does yet. |
 | [cli.md](cli.md) | The command line: every verb, what it prints, and what it does when it fails. |
 | [cli/](cli/standard.md) | [The command-line standard](cli/standard.md) (Q-422, Q-501): every rule the `atomos` command line follows -- its grammar, verbs, arguments, common flags, output, exit codes, confirmation, help -- each with its identifier and its check; and [its whole surface](cli/surface.txt), written from the grammar. |
 | [releases.md](releases.md) | What a release of atomos holds, the hybrid release key and its fingerprints, how to check a release before using it, and what is checked before one is published. |

@@ -942,7 +942,7 @@ mod tests {
         Encrypted,
     }
 
-    /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
+    /// Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open, and a
     /// vault that does not open is never retried; decision 0152 §7 -- it
     /// stands in the trust layer, nothing the network is up by waits for it,
@@ -1060,7 +1060,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §7 with decisions 0067 and 0078 -- on a
+    /// Decision 0152 §7 with decisions 0067 and 0078 -- on a
     /// machine an administrator signs versions for, a vault that does not
     /// open starts the updater's fallback, which starts the version before
     /// where this one is on trial; the early key still stops the machine,
@@ -1089,7 +1089,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-128 -- where the machine keeps a device vault the
+    /// Q-128 -- where the machine keeps a device vault the
     /// keyring is told where it is and waits for its mount, which it wants
     /// and never requires: a pool that is not there is said by the keyring,
     /// not a machine that stops. Technique: equivalence partitioning over
@@ -1147,7 +1147,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-399 -- the early key opens the way the vault does,
+    /// Q-399 -- the early key opens the way the vault does,
     /// once its pool is imported, before the local filesystems and before
     /// the unit that loads the key it gives, confined as the keyring is with
     /// the one device the sealed key is read through. Technique: equivalence
@@ -1248,7 +1248,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-115 -- where the vault opens with a passphrase, the
+    /// Q-115 -- where the vault opens with a passphrase, the
     /// serial line asks for it as the console does, where there is a serial
     /// line and it is not the kernel's console already. Technique:
     /// equivalence partitioning over the ways a vault opens at boot -- the
@@ -1306,7 +1306,7 @@ mod tests {
             .find(|step| step.inputs.contains_key(UNLOCK))
     }
 
-    /// Requirement: Q-399 and Q-128 -- the early unit is written only where
+    /// Q-399 and Q-128 -- the early unit is written only where
     /// the first pool is encrypted, and the device vault is kept wherever
     /// there is a pool, for every way the vault opens (decision 0258).
     /// Technique: equivalence partitioning over the way the vault opens and
@@ -1360,7 +1360,7 @@ mod tests {
         image
     }
 
-    /// Requirement: Q-399 and decision 0258 -- the keyring's units are
+    /// Q-399 and decision 0258 -- the keyring's units are
     /// written for the three ways a vault opens alone. Technique: error
     /// guessing -- a step carrying a word no way is, or none, which the
     /// planner never gives it. Oracle: the three ways as decided -- such a
@@ -1387,7 +1387,7 @@ mod tests {
         }
     }
 
-    /// Requirement: section 11c -- one file has one writer, which the engine
+    /// Section 11c -- one file has one writer, which the engine
     /// holds a step to by the places it declares. Technique: equivalence
     /// partitioning over the way the vault opens and the pool, the declared
     /// places compared with what running the step wrote. Oracle: the image
@@ -1463,7 +1463,7 @@ mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: decision 0031 and section 12 -- the keyring and the
+    /// Decision 0031 and section 12 -- the keyring and the
     /// early key are confined under the same ceiling the booted machine is
     /// held to (`hardening:confined/atomos-keyring.service`). Technique:
     /// equivalence partitioning over every way the units are written -- the

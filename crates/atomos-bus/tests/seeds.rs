@@ -74,7 +74,7 @@ fn command(command: Command) -> Message {
     command.message().expect("a command written")
 }
 
-/// Requirement: every seed of `read_bus_controller` is what the crate's
+/// Every seed of `read_bus_controller` is what the crate's
 /// codec writes (review of block busquotas, finding 6). Technique:
 /// golden -- the corpus's files. Oracle: the controller's codec.
 #[test]

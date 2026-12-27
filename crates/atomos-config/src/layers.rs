@@ -284,7 +284,7 @@ pub fn start_tasks(last: impl Fn(&str) -> Option<String>) -> u64 {
 mod tests {
     use super::{BASE, Layer, WORKLOAD};
 
-    /// Requirement: decision 0152 §1 -- six layers, each a slice; every
+    /// Decision 0152 §1 -- six layers, each a slice; every
     /// base layer above the clock a child of `base.slice`, as systemd
     /// reads a dash in a slice's name. Technique: exhaustive over
     /// [`Layer::ALL`]. Oracle: systemd.slice(5)'s naming of a child slice.
@@ -306,7 +306,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0152 as amended 2026-12-26 -- what the
+    /// Decision 0152 as amended 2026-12-26 -- what the
     /// workload's bound leaves room for is what the top-level slices beside
     /// the base and the workload keep. Technique: equivalence partitioning
     /// of unit names -- top-level slices, the base's and the workload's,

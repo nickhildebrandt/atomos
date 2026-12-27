@@ -827,8 +827,10 @@ pub struct Researched {
 /// every [`AS_SHIPPED`] pattern, and every unit under a ceiling whose
 /// program a package ships.
 ///
-/// Verifies: STD-SEC-34 (a packaged daemon's row cites its dated research,
-/// the recheck its last day), class P.
+/// Verifies: STD-SEC-34.
+///
+/// A packaged daemon's row cites its dated research,
+/// the recheck its last day, class P.
 pub const RESEARCHED: &[Researched] = &[
     Researched {
         unit: "ssh.service",
@@ -1495,7 +1497,9 @@ pub fn pattern_matches(pattern: &str, unit: &str) -> bool {
 /// A machine whose units systemd cannot list, or cannot say the slice of,
 /// fails it: what could not be asked was not seen to be held.
 ///
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Class P: every
+/// Verifies: STD-SEC-32, STD-SEC-34.
+///
+/// CONTRIBUTING §12b, §12e. Class P: every
 /// unit of the machine, read from systemd, classified -- under a ceiling,
 /// whose bound the unit's own claim holds, run as shipped for a reason, or
 /// a debt row -- and none left over.
@@ -1730,7 +1734,9 @@ pub fn unprofiled_on(config: &Config) -> Vec<(String, &'static Debt)> {
 /// half, the trusted session services' profiles and the apps' backstop,
 /// waits for the desktop's confinement question (open since 2026-12-20).
 ///
-/// Verifies: STD-SEC-38 (the server half). Class P: what confines each
+/// Verifies: STD-SEC-38.
+///
+/// The server half. Class P: what confines each
 /// process, read from the kernel.
 fn every_process_profiled(config: &Config) -> Expectation {
     // One arm for each debt row's unit.
@@ -1807,7 +1813,9 @@ const CONTROL_GROUPS: &str = "/sys/fs/cgroup";
 /// test must not pass over. Asked on every image, desktop or not: whatever
 /// profile refused, the test that saw it fails.
 ///
-/// Verifies: STD-SEC-38 (any denial in a VM test fails it). Class S: the
+/// Verifies: STD-SEC-38.
+///
+/// Any denial in a VM test fails it. Class S: the
 /// absence of a refusal is the property -- a machine whose profiles refuse
 /// nothing it runs, which no positive reading of the profiles can show.
 fn nothing_denied() -> Expectation {
@@ -1975,8 +1983,10 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 /// shadow and every other claim pass over, is found. Broken by a command
 /// run before its start, laid over the unit by a drop-in.
 ///
-/// Verifies: STD-SEC-32 (the resolver held by the one unit its ceiling is
-/// measured on, `hardening:exposure/every_unit_held` holding the rest).
+/// Verifies: STD-SEC-32.
+///
+/// The resolver held by the one unit its ceiling is
+/// measured on, `hardening:exposure/every_unit_held` holding the rest.
 /// Class P: the unit systemd reads, its account, what runs around its start
 /// and its reload, and each path of [`RESOLVER_NOT_UNPACKED`] absent.
 fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
@@ -2571,8 +2581,10 @@ fn sysctl(key: &str) -> Vec<String> {
 /// And the one that must stay loadable, because the owner said so and because
 /// the image is one: `squashfs`.
 ///
-/// Verifies: STD-SEC-37 (`lockdown=integrity` and `module.sig_enforce=1` read
-/// back from the running kernel), class P.
+/// Verifies: STD-SEC-37.
+///
+/// `lockdown=integrity` and `module.sig_enforce=1` read
+/// back from the running kernel, class P.
 fn modules() -> Vec<Expectation> {
     let mut out = vec![
         Expectation {

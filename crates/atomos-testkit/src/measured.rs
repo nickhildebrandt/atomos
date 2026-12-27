@@ -258,7 +258,7 @@ mod tests {
         assert!(programs_under(None).ends_with("../../target/release"));
     }
 
-    /// Requirement: a machine's test takes a program of atomos's only as the
+    /// A machine's test takes a program of atomos's only as the
     /// effect stage builds it, and is told by name what is missing.
     /// Technique: equivalence classes -- a program built, one the stage
     /// builds and is not there, one it builds for no test, no program.
@@ -294,7 +294,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a program the effect stage builds for no test stops the
+    /// A program the effect stage builds for no test stops the
     /// test that asks for it, named, before it lays anything into a
     /// machine. Technique: error guessing -- a name of no program at all.
     /// Oracle: the table, which holds no `atomos-nothing`.

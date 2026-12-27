@@ -130,7 +130,7 @@ fn granted(
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: a role of the shell's is granted to its component's
+    //! A role of the shell's is granted to its component's
     //! unit, directly in the person's session slice, and to nothing else
     //! (D-20261222-2030, D-20261223-0720-3; decision 0216's root-owned path).
     //! Technique: equivalence partitioning of the places a

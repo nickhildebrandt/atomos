@@ -132,6 +132,7 @@ fn the_clock_comes_from_three_keepers_of_legal_time_over_nts() {
     assert_eq!(names, atomos_config::choices::TIME_SERVERS);
 }
 
+/// Verifies: C-HARDENING-8.
 #[test]
 fn a_network_with_its_own_clock_names_it_and_never_plain_ntp() {
     let configuration = Configuration::read(&text(
@@ -829,7 +830,7 @@ const UNREACHED: common::Case<'static> = (
 
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
-    // Requirement: the wait for the clock where anything can set it
+    // The wait for the clock where anything can set it
     // (`atomos_config::schema::time::settable`), and nowhere else: a wait
     // that can only run out holds `time-sync.target` -- and every
     // calendar timer and unit ordered after it -- back for three minutes at

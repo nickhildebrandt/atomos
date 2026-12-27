@@ -1639,6 +1639,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
 
 // --- Secure Boot -------------------------------------------------------------
 
+/// Verifies: C-HARDENING-22.
 #[test]
 fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // Q-137 end to end: the build signs the UKI with the db key it finds

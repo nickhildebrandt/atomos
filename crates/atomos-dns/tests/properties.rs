@@ -252,7 +252,7 @@ proptest! {
         message in a_message(),
         cut in any::<prop::sample::Index>(),
     ) {
-        // Verifies: decision 0271 (one reader of DNS), RFC 1035 section
+        // Decision 0271 (one reader of DNS), RFC 1035 section
         // 4.1.
         // Technique: property-based, metamorphic -- the prefix of a
         // message's bytes, cut at any byte past its header, read against
@@ -282,7 +282,7 @@ proptest! {
     fn what_a_prefix_reads_of_any_bytes_is_what_their_whole_message_holds(
         bytes in vec(any::<u8>(), 0..=300),
     ) {
-        // Verifies: decision 0271.
+        // Decision 0271.
         // Technique: property-based over any bytes. Oracle: `read`, the
         // whole message's reader -- bytes read whole are read alike, and
         // what is read of a prefix is a message whose items its header

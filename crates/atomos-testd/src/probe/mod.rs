@@ -1433,7 +1433,7 @@ mod tests {
 
     #[test]
     fn a_device_is_never_printed_with_its_private_half() {
-        // Requirement: a private key is never printed (decision 0156, §5d
+        // A private key is never printed (decision 0156, §5d
         // rule 48). Technique: error guessing on Debug; oracle: everything
         // but the private half is printed.
         let device = super::Device {
@@ -2042,7 +2042,7 @@ mod tests {
 
     #[test]
     fn a_file_handed_that_does_not_unpack_is_said_by_its_name_and_read_as_nothing() {
-        // Requirement: a handed file cut short or not packed is no fewer
+        // A handed file cut short or not packed is no fewer
         // claims, it is the prober's failure, naming the file. Technique:
         // one fault each, in a required file and in one that may be left
         // out. Oracle: the error's words.
@@ -2266,7 +2266,7 @@ mod tests {
 
     #[test]
     fn a_silent_descriptor_is_heard_as_timed_out_and_one_that_answers_as_what_it_sent() {
-        // Requirement: a probe's wait for one message ends at its bound and
+        // A probe's wait for one message ends at its bound and
         // says so, or with the message (roadmap M21.7). Technique:
         // partition -- a socket that stays silent, asked with no wait, one
         // that answers. Oracle: the bytes written, and TIMEDOUT.

@@ -987,7 +987,7 @@ mod tests {
         pace
     }
 
-    /// Requirement: decision 0269's one judgment of a passage by the
+    /// Decision 0269's one judgment of a passage by the
     /// screen's whole frames. Technique: equivalence classes and the
     /// boundary at the passage. Oracle: too few whole frames timed leave
     /// the pace not known, which fades; one slow frame among fast ones
@@ -1031,7 +1031,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the frames that repaint a part judge a passage only
+    /// The frames that repaint a part judge a passage only
     /// where too few whole frames were timed, and only ever as too slow.
     /// Technique: equivalence classes, with the figures of the desktop
     /// image's logout on build13 on 2026-12-24 -- two whole frames timed,
@@ -1066,7 +1066,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the same judgment at each frame of a passage. Technique:
+    /// The same judgment at each frame of a passage. Technique:
     /// boundary at the passage. Oracle: a frame the passage or longer after
     /// the one before draws it at once on a screen judged fast before; one
     /// a microsecond less leaves the judgment to the pace.
@@ -1086,7 +1086,7 @@ mod tests {
         );
     }
 
-    /// Requirement: one line for each outcome, the same as a passage starts
+    /// One line for each outcome, the same as a passage starts
     /// and at its frames, naming what it was judged by. Technique: each
     /// basis said. Oracle: the lines, word for word.
     #[test]
@@ -1130,7 +1130,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a passage judged too slow at one of its frames ends
+    /// A passage judged too slow at one of its frames ends
     /// there, at its target, by what it was judged by -- the screen's whole
     /// frames as well as the frame's lateness. Technique: state transition.
     /// Oracle: a reveal whose whole frames are known to be slow ends in its
@@ -1168,7 +1168,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0294's passages within the stop's bound on a
+    /// Decision 0294's passages within the stop's bound on a
     /// screen that turns slow as a passage runs -- the effect stage's red of
     /// 2026-12-24, a stop whose frames took 0.6 to 1.3 s each. Technique:
     /// state transition, both ways. Oracle: the passage's first frame
@@ -1219,7 +1219,7 @@ mod tests {
         );
     }
 
-    /// Requirement: 92d2468390's allowance -- a single frame a little late
+    /// 92d2468390's allowance -- a single frame a little late
     /// leaves the passage a fade. Technique: boundary below the passage.
     /// Oracle: the first frame presented 140 ms late is counted out, the
     /// next comes 150 ms after it, less than the passage's 200 ms, and the

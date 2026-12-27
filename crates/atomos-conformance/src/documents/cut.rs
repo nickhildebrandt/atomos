@@ -47,7 +47,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "the page of every module that confines a daemon, and of Debian's own, says how it \
             is cut to atomos: its sources, its measurement and the day it was checked",
-    verifies: &[],
+    verifies: &["C-TAILORING-2"],
     // The pages matched to the modules in scope.
     class: Class::Positive,
     set: Set::Docs,

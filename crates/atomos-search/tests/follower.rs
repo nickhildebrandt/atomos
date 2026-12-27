@@ -76,7 +76,7 @@ fn kept_paths(kept: &Path) -> Vec<String> {
     paths
 }
 
-/// Requirement: the feed granted follows the home, with the datasets it
+/// The feed granted follows the home, with the datasets it
 /// tells of; refused, the person's own marks do; where neither can be had
 /// the home is walked at the start alone; each said (decision 0205, point
 /// 6). Technique: equivalence partitioning over the three answers. Oracle:
@@ -139,7 +139,7 @@ fn a_home_is_followed_by_the_feed_granted_by_its_own_marks_or_by_neither() {
     );
 }
 
-/// Requirement: a home followed by nothing is walked and kept at the start,
+/// A home followed by nothing is walked and kept at the start,
 /// and not written again at the end, where nothing changed. Technique:
 /// state transition, the shortest path. Oracle: the lines said and the
 /// file kept.
@@ -184,7 +184,7 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
     );
 }
 
-/// Requirement: the index is written again once it is due after a change,
+/// The index is written again once it is due after a change,
 /// without the follower's end (decision 0205, point 7). Technique: state
 /// transition with the delay at its boundary, zero. Oracle: a second
 /// "kept" line said, and the file holding the change, before the end.
@@ -222,7 +222,7 @@ fn a_change_is_kept_once_it_is_due() {
     });
 }
 
-/// Requirement: changes lost to the kernel's queue are said and the home
+/// Changes lost to the kernel's queue are said and the home
 /// walked again whole (decision 0205, point 6). Technique: boundary -- more
 /// changes than the kernel's queue holds (16384), made while the follower
 /// waits for the index. Oracle: the lines said and the file kept at the
@@ -271,7 +271,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
     assert_eq!(kept_paths(&kept).len(), 17_000);
 }
 
-/// Requirement: a directory the kernel refuses to mark is said, with what
+/// A directory the kernel refuses to mark is said, with what
 /// it costs (decision 0205, point 6). Technique: error guessing -- a
 /// "group" that is no group. Oracle: the warning said.
 #[test]
@@ -310,7 +310,7 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
     assert_eq!(index.home().unmarked(), 2);
 }
 
-/// Requirement: a feed granted is asked at once after the walk -- its
+/// A feed granted is asked at once after the walk -- its
 /// service passes nothing on before the first `?` -- so that what changed
 /// during the walk is applied, and what changes after is passed on as it
 /// comes; an answer of nothing keeps nothing again (decision 0205 points 5
@@ -370,7 +370,7 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
     );
 }
 
-/// Requirement: a feed that cannot be read ends the follower with what
+/// A feed that cannot be read ends the follower with what
 /// failed, and a file that cannot be kept is said and not fatal (decision
 /// 0205, point 7). Technique: error guessing -- the feed's service gone,
 /// the cache a file. Oracle: the error and the warning said.
@@ -402,7 +402,7 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
     assert!(text.contains("file/names"), "{text}");
 }
 
-/// Requirement: a walk that could not list a directory says which, first,
+/// A walk that could not list a directory says which, first,
 /// and why -- so that a home walked to nothing says its cause (decision
 /// 0205, point 3). Technique: error guessing -- two directories their
 /// owner took every permission from. Oracle: the line said, naming the

@@ -203,6 +203,7 @@ fn a_key_that_was_never_stored_is_a_miss() {
     assert!(!holds(&workspace.store(), KEY));
 }
 
+/// Verifies: C-FORMAT-5.
 #[test]
 fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
     let workspace = Workspace::new("foreign");
@@ -477,7 +478,7 @@ const A_DOWNLOAD: &[u8] = b"a download of known digest";
 
 #[test]
 fn a_download_that_holds_is_served_marked_used_and_noted() {
-    // Requirement: Q-307, a download checked on every read; decision 0091,
+    // Q-307, a download checked on every read; decision 0091,
     // a read is a use. Technique: partition, the class of entries that hold.
     // Oracle: the bytes put; the time of change set now; the build's usage.
     assert_eq!(
@@ -523,7 +524,7 @@ fn a_download_that_holds_is_served_marked_used_and_noted() {
 
 #[test]
 fn a_download_that_does_not_hold_is_taken_away_unnoted_and_what_is_not_an_entry_is_left() {
-    // Requirement: Q-307, "kaputte verwerfen und neu laden" (the owner,
+    // Q-307, "kaputte verwerfen und neu laden" (the owner,
     // 2026-12-08); decision 0091, only entries are ever taken. Technique:
     // partition of what a read can find -- an entry whose payload does not
     // hold, one cut short, a file of nobody's, a link. Oracle: the first two
@@ -581,7 +582,7 @@ fn a_download_that_does_not_hold_is_taken_away_unnoted_and_what_is_not_an_entry_
 
 #[test]
 fn an_entry_marked_used_unread_is_marked_and_noted_and_an_absent_one_is_not() {
-    // Requirement: decision 0091, what a build is made of is its root's
+    // Decision 0091, what a build is made of is its root's
     // and used when it is -- an index whose table alone was read.
     // Technique: partition, kept and not kept. Oracle: the time of change
     // set now and the build's usage; nothing noted for what is not there.
@@ -618,7 +619,7 @@ fn an_entry_marked_used_unread_is_marked_and_noted_and_an_absent_one_is_not() {
 
 #[test]
 fn a_broken_download_another_writer_has_replaced_since_it_was_read_is_left_whole() {
-    // Requirement: decision 0091, an entry is looked at again right before
+    // Decision 0091, an entry is looked at again right before
     // it is taken. Technique: state transition, a writer renaming a whole
     // entry into place between the read and the take. Oracle: the entry
     // the writer put is there afterwards, and served.

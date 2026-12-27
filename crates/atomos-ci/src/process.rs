@@ -1214,7 +1214,7 @@ mod tests {
         kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH)
     }
 
-    // Requirement: decision 0200, "a deadline after which the group is
+    // Decision 0200, "a deadline after which the group is
     // sent TERM". Technique: state transition (before its deadline, left
     // alone; past it, asked to end, once). Oracle: the decision's text,
     // and its end by SIGTERM rather than SIGKILL.
@@ -1232,7 +1232,7 @@ mod tests {
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
     }
 
-    // Requirement: a job's processor time is what it and what it waited for
+    // A job's processor time is what it and what it waited for
     // spent of the processor, kept once it is reaped (CONTRIBUTING §5d rule
     // 45, decision 0279 section 4). Technique: state transition (running,
     // reaped) and partition (work, a wait). Oracle: getrusage(2)'s
@@ -1261,7 +1261,7 @@ mod tests {
         assert!(spent < Duration::from_millis(100), "{spent:?}");
     }
 
-    // Requirement: a program that ended before its deadline is not
+    // A program that ended before its deadline is not
     // signalled, nor said to have overrun. Technique: state transition
     // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
     // its own status.
@@ -1285,7 +1285,7 @@ mod tests {
         assert!(!started.overran());
     }
 
-    // Requirement: decision 0200, "who ended a job decides its outcome":
+    // Decision 0200, "who ended a job decides its outcome":
     // one the driver asked to end before its deadline -- on a signal, on
     // another job's failure -- is the driver's, not an overrun. Technique:
     // state transition. Oracle: the decision's text.
@@ -1298,7 +1298,7 @@ mod tests {
         assert_eq!(started.stop().expect("stopped"), Exit::Signal(15));
     }
 
-    // Requirement: decision 0200, "and, ten seconds later, KILL".
+    // Decision 0200, "and, ten seconds later, KILL".
     // Technique: state transition (deaf to SIGTERM: held through the grace,
     // then killed). Oracle: its end by SIGKILL, no sooner than the grace
     // after the SIGTERM.
@@ -1315,7 +1315,7 @@ mod tests {
         assert!(started.overran());
     }
 
-    // Requirement: decision 0200, a job "and everything it starts is ended
+    // Decision 0200, a job "and everything it starts is ended
     // as one". Technique: state transition (the leader ends at SIGTERM, a
     // child deaf to it is left in its group). Oracle: the job's group,
     // which only its own processes answer, holds the child once the leader

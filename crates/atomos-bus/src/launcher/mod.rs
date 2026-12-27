@@ -800,7 +800,7 @@ mod tests {
         (supervised, broker.join().expect("the broker's thread"))
     }
 
-    /// Requirement: a broker that says what is none of its reports, or
+    /// A broker that says what is none of its reports, or
     /// that cannot be told its verdicts, is taken for ended -- its unit
     /// starts the bus again (roadmap M22.37, one life). Technique: fault
     /// injection, each way the controller fails the launcher. Oracle: the
@@ -859,7 +859,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the broker's end wakes the launcher's wait as its end,
+    /// The broker's end wakes the launcher's wait as its end,
     /// a start's outcome waiting wakes it at once, and an outcome a broker
     /// gone cannot be told ends the supervision -- its unit starts the bus
     /// again (roadmap M22.37, one life; decision 0228, amended 2026-12-26).
@@ -901,7 +901,7 @@ mod tests {
         words.iter().map(OsString::from).collect()
     }
 
-    /// Requirement: the launcher is told its bus, and whether it is a test
+    /// The launcher is told its bus, and whether it is a test
     /// image's, by its arguments alone (roadmap M22.37, P2). Technique:
     /// partition, every valid form and the invalid classes. Oracle: the
     /// usage.
@@ -959,7 +959,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a release's buses are monitored as P2 says, a test
+    /// A release's buses are monitored as P2 says, a test
     /// image's by anybody. Technique: decision table, scope by image.
     /// Oracle: P2.
     #[test]
@@ -990,7 +990,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the machine's ID is read as machine-id(5) writes it.
+    /// The machine's ID is read as machine-id(5) writes it.
     /// Technique: partition, boundary (31, 32, 33 digits). Oracle:
     /// machine-id(5).
     #[test]

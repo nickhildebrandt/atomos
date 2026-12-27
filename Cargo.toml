@@ -692,16 +692,16 @@ unreachable_pub = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
 
 [workspace.lints.clippy]
-pedantic = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 } # C-LINTS-2
 # CONTRIBUTING §5d: the restriction lints that hold its rules. A module with
 # submodules is `foo/mod.rs` (9); a struct's fields are all public or all
 # private (12); a test is named without `test_` (21); a lint is suppressed
 # with `expect` and a reason (23).
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
-partial_pub_fields = "deny"
+partial_pub_fields = "deny" # C-SURFACE-2
 redundant_test_prefix = "deny"
-self_named_module_files = "deny"
+self_named_module_files = "deny" # C-FILES-1
 # §6b: a tool shows what it does through atomos-output, and nothing prints
 # around it. The restriction lints refuse the print macros and `dbg!` outside
 # the tests (clippy.toml's `allow-print-in-tests`); a daemon inside an image,
@@ -711,7 +711,7 @@ self_named_module_files = "deny"
 # clippy.toml's `std::io::stdout` and `std::io::stderr`.
 dbg_macro = "deny"
 print_stderr = "deny"
-print_stdout = "deny"
+print_stdout = "deny" # C-OUTPUT-1
 
 # A debug build keeps the lines and drops the rest of what a debugger reads:
 # a backtrace still names every file and line, and the workspace's tests come

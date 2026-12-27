@@ -876,7 +876,7 @@ fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reaso
 
 #[test]
 fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
-    // Requirement: decision 0067 -- on a counted boot the barrier starts
+    // Decision 0067 -- on a counted boot the barrier starts
     // the machine again rather than stop it, by the drop-in the trial's
     // generator laid; elsewhere a restart is a barrier not taken. Technique:
     // state transition, the drop-in laid and not. Oracle: the claim's

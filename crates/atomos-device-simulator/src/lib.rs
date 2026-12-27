@@ -1165,7 +1165,7 @@ mod tests {
 
     #[test]
     fn connections_beyond_those_served_at_once_wait_for_the_oldest() {
-        // Requirement: at most eight connections are served at once, a
+        // At most eight connections are served at once, a
         // ninth once the oldest ends. Technique: boundary -- eight kept,
         // the ninth. Oracle: the server's own word that it waits, and the
         // ninth answered once the eight are let go.
@@ -1210,7 +1210,7 @@ mod tests {
 
     #[test]
     fn a_listener_that_cannot_take_a_connection_stops_listening_rather_than_spin() {
-        // Requirement: a device's listening waits on the kernel's word
+        // A device's listening waits on the kernel's word
         // alone, never in a loop of its own, and a listener that fails
         // otherwise than for a moment ends it (CONTRIBUTING §5d rule 44).
         // Technique: fault injection -- a socket bound and never listening,
@@ -1262,7 +1262,7 @@ mod tests {
 
     #[test]
     fn a_device_is_named_by_name_on_the_loopback_and_by_its_address_elsewhere() {
-        // Requirement: a test's client asks a device on the loopback by
+        // A test's client asks a device on the loopback by
         // the name its certificate holds, and one elsewhere by its address
         // (decision 0224). Technique: partition -- the loopback of each
         // family, an address of each family elsewhere. Oracle: the
@@ -1281,7 +1281,7 @@ mod tests {
 
     #[test]
     fn a_device_on_ipp_over_usb_is_at_no_address_to_move_to() {
-        // Requirement: a move is a network device's, and a device on IPP
+        // A move is a network device's, and a device on IPP
         // over USB told to move says why it stays (decision 0224).
         // Technique: partition -- the carrier that has no address. Oracle:
         // `OverUsb`, naming the address, and the device still at none.
@@ -1382,7 +1382,7 @@ mod tests {
 
     #[test]
     fn a_name_no_certificate_can_hold_presents_no_other_key() {
-        // Requirement: a device is given another key only under a
+        // A device is given another key only under a
         // certificate for its name, and otherwise says why and keeps the
         // one it presented (decision 0224). Technique: boundary -- a name
         // one character past what a certificate's common name holds.

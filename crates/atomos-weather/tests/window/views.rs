@@ -512,6 +512,8 @@ fn high_contrast() {
 
 /// Every main view in German: its picture, its tree, and every control
 /// named, a menu button's toggle by its button.
+///
+/// Verifies: R11.1.
 fn german() {
     let compiled = translations::compiled(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),

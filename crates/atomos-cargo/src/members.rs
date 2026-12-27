@@ -343,7 +343,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: the members a build script reads are Cargo's (the
+    /// The members a build script reads are Cargo's (the
     /// coordinator's ruling of 2026-12-24 on the move's member globs).
     /// Technique: equivalence classes of Cargo's expansion -- a glob, its
     /// order, a hidden name, a file, a path and a glob naming one member,
@@ -419,7 +419,7 @@ mod tests {
         );
     }
 
-    /// Requirement: as above. Technique: equivalence classes of `exclude`
+    /// As above. Technique: equivalence classes of `exclude`
     /// -- a directory and what lies beneath it, a name that only begins
     /// like it, a pattern (which excludes nothing), a directory with no
     /// manifest, an excluded directory a member names by its path, and
@@ -500,7 +500,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a member Cargo cannot load is refused here as Cargo
+    /// A member Cargo cannot load is refused here as Cargo
     /// refuses it. Technique: fault injection -- a glob finding a directory
     /// without a manifest, a glob finding nothing (Cargo takes it for a
     /// path), a path naming nothing, a pattern Cargo cannot read, and a
@@ -551,7 +551,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a name's pattern matches as Cargo's patterns match.
+    /// A name's pattern matches as Cargo's patterns match.
     /// Technique: equivalence classes of each part -- a character, `?`,
     /// `*` at each place, a set, its negation, a range, `]` first in a set
     /// -- each matching and not. Oracle: specification, the patterns Cargo

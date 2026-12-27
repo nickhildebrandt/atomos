@@ -239,7 +239,7 @@ fn as_published(feeds: &Feeds, published: &Published) {
 
 #[test]
 fn osv_s_records_of_the_crates_wanted_alone_are_read_and_none_of_none() {
-    // Requirement: the scan reads of OSV's archive of crates.io the
+    // The scan reads of OSV's archive of crates.io the
     // records of the crates its bills hold (M4.117). Technique: the
     // fixtures' archive, read for the crates of the fixtures' image and for
     // none. Oracle: the fixtures' records, by the crates they name.

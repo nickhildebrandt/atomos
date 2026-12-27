@@ -997,7 +997,7 @@ mod tests {
         assert!(!idle.project.contains("domain:"), "{}", idle.project);
     }
 
-    /// Requirement: a table whose pairs apart imply one it does not name is
+    /// A table whose pairs apart imply one it does not name is
     /// said in the table's own words -- the factor left no level, and each
     /// level beside it by its factor's and its own name. Technique:
     /// partition (one level beside, several). Oracle: the table's names of

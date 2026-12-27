@@ -974,7 +974,7 @@ mod tests {
 
     #[test]
     fn a_certificate_valid_by_an_unset_clock_is_taken_only_within_its_window() {
-        // Requirement: decision 0207 -- a clock not set judges a chain at a
+        // Decision 0207 -- a clock not set judges a chain at a
         // moment that may not be the time: at the image's date, a
         // certificate that ended since -- whose key may have been retired
         // and come into other hands -- is valid. Technique: boundary values

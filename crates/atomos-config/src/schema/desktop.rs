@@ -236,7 +236,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the scan service runs on a machine that declares a
+    /// The scan service runs on a machine that declares a
     /// desktop session, where the Desktop root takes it, and on no other
     /// -- and on none while it is not carried, until its reach is held to
     /// the scanners a browse found (decision 0224, roadmap M22.130, the

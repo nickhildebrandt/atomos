@@ -282,7 +282,7 @@ mod tests {
         .expect("a registry")
     }
 
-    /// Requirement: `atomos module list` says every module of the registry
+    /// `atomos module list` says every module of the registry
     /// by level with its needs on its machine and in its project (M3.60).
     /// Technique: partition -- a module with both kinds of need, one with
     /// none. Oracle: the declarations, written out.
@@ -300,7 +300,7 @@ mod tests {
         assert_eq!(listed(&registry()), expected);
     }
 
-    /// Requirement: `atomos module show` says a module's needs, its order
+    /// `atomos module show` says a module's needs, its order
     /// and its users, and refuses a name no module has, saying where the
     /// names are. Technique: partition. Oracle: the declarations.
     #[test]
@@ -321,7 +321,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a need in the project is met by any machine of the
+    /// A need in the project is met by any machine of the
     /// project, whichever machines a command was given, and a need no
     /// machine meets is refused naming the best-suited machine (Q-464).
     /// Technique: partition -- the need met on another machine, and met by
@@ -366,7 +366,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what a machine needs in its project is judged against
+    /// What a machine needs in its project is judged against
     /// every machine of it, also where one machine alone is validated or
     /// built (Q-464; the review of moduleclosure, finding 1). Technique:
     /// fault injection -- the machine not given does not read. Oracle: its
@@ -400,7 +400,7 @@ mod tests {
             .expect("nothing to meet");
     }
 
-    /// Requirement: a machine whose modules refuse its configuration keeps
+    /// A machine whose modules refuse its configuration keeps
     /// the project from being judged, and the refusal names the machine
     /// (§6: which one, and why). Technique: fault injection, a module
     /// refusing one machine. Oracle: the machine's name and the module's

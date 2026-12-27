@@ -482,7 +482,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_answer_carries_the_machine_the_requirements_every_shortfall_and_each_reason() {
-        // Requirement: doctor's `--json` answer is the one envelope, its
+        // Doctor's `--json` answer is the one envelope, its
         // warnings findings in the catalogue's one shape (roadmap M3.19,
         // decision 0154). Technique: partition -- acknowledged, not, and
         // no image named. Oracle: the envelope's specification.

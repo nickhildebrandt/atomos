@@ -1067,7 +1067,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the scanners' keys a person confirmed are a place of
+    /// The scanners' keys a person confirmed are a place of
     /// the model wherever the machine runs the scan service
     /// (`schema::desktop::scans`) -- kept on the machine's pool and in
     /// memory without one -- and nowhere else: not on a machine without a

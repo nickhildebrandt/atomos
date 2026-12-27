@@ -47,7 +47,7 @@ fn ended(program: Child) -> Output {
     output
 }
 
-// Requirement: a home the feed refuses never fails its unit (decision 0205
+// A home the feed refuses never fails its unit (decision 0205
 // point 6 refuses it; systemd-boot-check-no-failures counts a failed unit).
 // Technique: the program run as its socket starts it, a person's home that
 // is no mount's root passed over a real connection. Oracle: the reply the
@@ -76,7 +76,7 @@ fn a_home_it_refuses_is_said_to_the_peer_and_to_the_journal_and_ends_with_succes
     );
 }
 
-// Requirement: nothing a peer sends fails the unit. Technique: what is no
+// Nothing a peer sends fails the unit. Technique: what is no
 // message, and a peer gone before it said anything, each over a real
 // connection. Oracle: the exit status and the line's priority.
 #[test]
@@ -102,7 +102,7 @@ fn what_is_no_call_and_a_peer_gone_end_it_with_success_said_as_a_notice() {
     }
 }
 
-// Requirement: a fault of the service's own fails its unit. Technique:
+// A fault of the service's own fails its unit. Technique:
 // standard input that is no connection -- a pipe, where the socket unit
 // passes one: the kernel cannot say who connected. Oracle: exit status 1,
 // said as an error.

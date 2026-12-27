@@ -936,7 +936,7 @@ pub(crate) mod tests {
         parts
     }
 
-    /// Requirement: M17.3 -- the record is written one way and read back
+    /// M17.3 -- the record is written one way and read back
     /// as it was. Technique: worked example, and every way a value is
     /// written (spaces, bytes beyond ASCII, a backslash). Oracle: the
     /// record's grammar in the module's documentation.
@@ -975,7 +975,7 @@ pub(crate) mod tests {
         assert_eq!(read(&odd.lines()), Ok(odd));
     }
 
-    /// Requirement: §7 -- a line out of the record's one way is refused at
+    /// §7 -- a line out of the record's one way is refused at
     /// its line. Technique: equivalence classes of every way a line can be
     /// wrong, each in a record otherwise good. Oracle: the grammar.
     #[test]
@@ -1021,7 +1021,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: M17.3 -- only what a part has is recorded. Technique:
+    /// M17.3 -- only what a part has is recorded. Technique:
     /// boundary values: an empty value, a part with no value, a key or a
     /// value at and past the bound. Oracle: the module's documentation (an
     /// empty value is no value) and [`LONGEST`].
@@ -1058,7 +1058,7 @@ pub(crate) mod tests {
         assert!(parts.insert(Kind::Setting, &vec![0; LONGEST], []).is_err());
     }
 
-    /// Requirement: M17.3 -- each kind's fields are written in one order
+    /// M17.3 -- each kind's fields are written in one order
     /// and named one way. Technique: exhaustive over the kinds. Oracle:
     /// the invariant [`read`] relies on: no field twice in a kind, every
     /// word distinct and of lowercase letters and hyphens.
@@ -1089,7 +1089,7 @@ pub(crate) mod tests {
         assert!(words.contains("serial") && words.len() > 50);
     }
 
-    /// Requirement: Q-594 -- every change is reported with the serial of
+    /// Q-594 -- every change is reported with the serial of
     /// the part it is of. Technique: state transitions of one part: added,
     /// removed, a field changed, gained and lost. Oracle: the owner's
     /// decision (every change with its serial numbers).
@@ -1156,7 +1156,7 @@ pub(crate) mod tests {
         assert_eq!(changes(&before, &before), []);
     }
 
-    /// Requirement: decision 5(b) of the review (the owner, 2026-12-23:
+    /// Decision 5(b) of the review (the owner, 2026-12-23:
     /// detect and warn) -- a part marked unread, by itself or with its
     /// kind, is never reported removed or changed, a part first seen unread
     /// is not reported added, and the program keeps what it had of it.
@@ -1233,7 +1233,7 @@ pub(crate) mod tests {
     /// The fuzz target's seeds are read, each by the reader its first byte
     /// chooses, so that its runs start from what a machine says.
     ///
-    /// Requirement: §7 -- every parser's target starts from valid inputs.
+    /// §7 -- every parser's target starts from valid inputs.
     /// Technique: one seed a reader. Oracle: what each seed was written to
     /// say.
     #[test]
@@ -1286,7 +1286,7 @@ pub(crate) mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: M17.3 -- a record is read back as it was written,
+        /// M17.3 -- a record is read back as it was written,
         /// and written back as it was read. Technique: property, over
         /// generated machines. Oracle: identity both ways.
         #[test]
@@ -1297,7 +1297,7 @@ pub(crate) mod tests {
             prop_assert_eq!(read_back.map(|parts| parts.lines()), Ok(lines));
         }
 
-        /// Requirement: Q-594 -- the changes are exactly the difference of
+        /// Q-594 -- the changes are exactly the difference of
         /// two records, nothing reported that did not change and nothing
         /// changed left out. Technique: metamorphic property: the facts
         /// before, less what the changes took away, with what they brought,

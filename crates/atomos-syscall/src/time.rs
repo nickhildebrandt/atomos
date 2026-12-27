@@ -556,7 +556,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0207 -- the clock counts as set where the
+    /// Decision 0207 -- the clock counts as set where the
     /// kernel does not mark it unsynchronised and its maximum error is a
     /// second at most. Technique: boundary values of the error, and each
     /// status. Oracle: the decision's rule.

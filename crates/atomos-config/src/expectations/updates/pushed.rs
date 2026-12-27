@@ -1162,7 +1162,7 @@ mod tests {
 
     #[test]
     fn the_writer_s_clock_is_asked_first_where_it_is_expected_set_and_nothing_else_is() {
-        // Requirement: roadmap M9.95, as the coordinator asked it on
+        // Roadmap M9.95, as the coordinator asked it on
         // 2026-12-26 -- on a machine
         // whose clock something can set, `updates:writer_clock` asks the
         // kernel first and fails at once where the clock is not set,

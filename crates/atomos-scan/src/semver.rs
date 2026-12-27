@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn the_specifications_own_examples_are_in_its_order() {
-        // Requirement: OSV's SEMVER ranges are evaluated in SemVer 2.0.0's
+        // OSV's SEMVER ranges are evaluated in SemVer 2.0.0's
         // precedence. Technique: the examples of the specification's
         // paragraph 11, each pair of them. Oracle: the order the
         // specification lists them in.
@@ -200,7 +200,7 @@ mod tests {
         fn the_order_is_total_antisymmetric_and_transitive(
             one in version(), other in version(), third in version()
         ) {
-            // Requirement: a range's events sort and a version is placed
+            // A range's events sort and a version is placed
             // in them by one order (OSV's evaluation sorts its events).
             // Technique: the laws of a total order. Oracle: the laws.
             prop_assert_eq!(order(&one, &other), order(&other, &one).reverse());

@@ -117,7 +117,7 @@ fn a_destroyed_object_is_told_nothing() {
 
 #[test]
 fn the_ceiling_is_told_as_the_buffer_scale_once_for_each_whole_scale() {
-    // Requirement: a client without fractional scaling draws at the whole
+    // A client without fractional scaling draws at the whole
     // scale at or above the one shown (wl_surface version 6), as Mutter
     // and KWin tell it. Technique: partition of the scales by their
     // ceiling, and a state transition through them. Oracle: the ceiling of

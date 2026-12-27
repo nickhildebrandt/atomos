@@ -4,8 +4,9 @@
 //! decision 0279 §5; the owner, 2026-12-22: "exceptions expire and cannot
 //! be forgotten").
 //!
-//! Every `ci/*.tsv` says in its header whether it is **data** -- each row
-//! states a fact a rule needs, with why -- or **exceptions** -- each row
+//! Every list of `ci/`, a `.tsv` file at any depth, says in its header
+//! whether it is **data** -- each row states a fact a rule needs, with why
+//! -- or **exceptions** -- each row
 //! admits a breach of a rule -- and which columns its rows have
 //! (`declaration`). A row that admits a breach is a **debt**, its last day
 //! (`until:`, at most 92 days ahead -- seven in the quarantine of flaky
@@ -62,7 +63,7 @@ const ROWS_ID: &str = "C-LISTS-1";
 const BASE_ID: &str = "C-LISTS-2";
 
 /// The roadmap, whose rows end debts.
-const ROADMAP: &str = roadmap::PATH;
+pub(crate) const ROADMAP: &str = roadmap::PATH;
 
 /// The owner's questions, whose settled answers are the owner's grants.
 pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
@@ -148,7 +149,7 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
                 stands by a grant and a crate's figure rises only by the owner's grant: a question \
                 settled on the change's base that names the list and that the base's list cites \
                 nowhere",
-    verifies: &[],
+    verifies: &["C-RELEASE-3", "C-EXCEPTIONS-2"],
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
@@ -184,14 +185,13 @@ fn open(list: &str) -> bool {
     OPEN.contains(&list) || WRITTEN.iter().any(|(written, _)| *written == list)
 }
 
-/// Whether `path` is a list's: a `.tsv` file directly in `ci/`.
+/// Whether `path` is a list's: a `.tsv` file under `ci/` -- the registry's
+/// tables in `ci/rules/` among them.
 fn is_list(path: &str) -> bool {
-    path.strip_prefix("ci/").is_some_and(|name| {
-        !name.contains('/')
-            && std::path::Path::new(name)
-                .extension()
-                .is_some_and(|extension| extension == "tsv")
-    })
+    path.starts_with("ci/")
+        && std::path::Path::new(path)
+            .extension()
+            .is_some_and(|extension| extension == "tsv")
 }
 
 /// Every list of `tree`, with its text.
@@ -1251,6 +1251,7 @@ mod tests {
         /// taken off, figures lowered -- breaks nothing; one whose rows are
         /// renamed, each debt kept, breaks nothing; one breach more,
         /// ungranted, always does.
+        ///
         /// Verifies: C-LISTS-2
         #[test]
         fn a_list_only_falls_against_its_base(
@@ -1291,6 +1292,7 @@ mod tests {
         /// Property: any text as a list is read, every finding of either
         /// rule in that list or, where the base declares none, `ci/`, never
         /// a panic.
+        ///
         /// Verifies: C-LISTS-1, C-LISTS-2
         #[test]
         fn any_list_is_read_without_a_panic(base in ".{0,300}", now in ".{0,300}") {
@@ -1322,6 +1324,7 @@ mod tests {
     /// given for; a list taken out and put back with a breach more is
     /// judged against the base's list. The oracle is C-LISTS-2's statement,
     /// that a grant is given for what it comes with and a list only falls.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_grant_is_not_given_again_by_a_row_taken_out_and_put_back() {
@@ -1399,6 +1402,7 @@ mod tests {
     /// base declares it -- not as a list new as a whole, whose rows are
     /// debts the rule does not ask about. The oracle is C-LISTS-2's
     /// statement, that a list only shrinks commit by commit.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_commit_that_breaks_a_list_is_no_way_past_it_for_the_next_that_mends_it_wider() {
@@ -1490,6 +1494,7 @@ mod tests {
     /// the change as a whole, judged against its base, moves the day. The
     /// oracle is C-LISTS-2's statement, that a later day is the owner's to
     /// grant, held of the change as of each commit.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_is_judged_as_a_whole_against_its_base_besides_each_commit() {
@@ -1532,6 +1537,7 @@ mod tests {
     /// reads is found itself, so that no later commit moves the day from
     /// nothing. The oracle is C-LISTS-2's statement, that a debt's day only
     /// moves earlier but by the owner's grant.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_last_day_written_as_no_day_is_found_where_it_is_written() {
@@ -1564,6 +1570,7 @@ mod tests {
     /// before reached: the crate's figure doubled is found where it
     /// doubled. The oracle is C-LISTS-2's statement, that a figure summed
     /// over its lists only falls but by the owner's grant.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_list_put_back_from_the_base_raises_no_sum_the_tree_before_did_not_reach() {
@@ -1604,9 +1611,11 @@ mod tests {
     }
 
     /// Equivalence partitioning over the files of `ci/`: a list whose
-    /// declaration reads, one whose declaration does not, none, and a file
-    /// that is no list, which reads as it is. The oracle is what C-LISTS-2
-    /// reads of a list, its declaration.
+    /// declaration reads, one whose declaration does not, none, a file that
+    /// is no list, which reads as it is, and a list in a folder of `ci/`, as
+    /// the registry's tables are, read as every list is. The oracle is what
+    /// C-LISTS-2 reads of a list, its declaration.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_file_of_ci_reads_as_the_rule_reads_it() {
@@ -1629,11 +1638,12 @@ mod tests {
             reads(&tree, path)
         })
         .collect();
-        assert_eq!(read, [true, false, false, true, true]);
+        assert_eq!(read, [true, false, false, true, false]);
     }
 
     /// Partition: a path of a crate counts to the crate, any other to its
     /// first part.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_figure_counts_to_its_crate() {
@@ -1655,6 +1665,7 @@ mod tests {
     /// Partition: a crate is one by its name on both sides of the move --
     /// flat, placed, and renamed by a declaration -- and anything else by
     /// its first part.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_figure_counts_to_its_crate_by_its_name_across_the_move() {
@@ -1674,6 +1685,7 @@ mod tests {
     /// The rules' messages say what to do, whole: the oracle is CONTRIBUTING
     /// §10's account of each failure and its remedy, read on one breaker of
     /// each rule.
+    ///
     /// Verifies: C-LISTS-1, C-LISTS-2
     #[test]
     fn a_finding_says_what_is_wrong_and_what_to_do() {
@@ -1713,6 +1725,7 @@ mod tests {
     /// base's list already cites, or under a question still open on the
     /// base, it is found; under the owner's own settled grant it passes. No
     /// standing grant reaches the list.
+    ///
     /// Verifies: REQ-CI-618
     #[test]
     fn the_obsolete_list_grows_only_by_the_owner_s_own_grant() {
@@ -1746,6 +1759,7 @@ mod tests {
 
     /// Boundary: a debt is said from fourteen days before its last day to
     /// that day, and no other row is.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_debt_is_said_in_its_last_fourteen_days() {

@@ -530,7 +530,7 @@ mod tests {
         ),
     ];
 
-    /// Requirement: the members the cache epochs read without running
+    /// The members the cache epochs read without running
     /// cargo are cargo's own -- or the resolved features' inputs this
     /// generator records from cargo's list differ from those a build script
     /// works out from the manifest, and every build takes the file for

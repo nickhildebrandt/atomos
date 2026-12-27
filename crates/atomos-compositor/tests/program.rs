@@ -377,6 +377,7 @@ fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
     (status.success(), said, started.runtime)
 }
 
+/// Verifies: R22.33.
 #[test]
 fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_free() {
     // State transition (desktop-quality ST-7, R22.33): out of descriptors,
@@ -613,7 +614,7 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
     );
 }
 
-/// Requirement: asked to stop, the compositor tells systemd it stops once
+/// Asked to stop, the compositor tells systemd it stops once
 /// its content is concealed, so that the units bound to its unit -- the
 /// shell's parts -- are stopped then, and each session's parts begin
 /// afresh (the coordinator's ruling of 2026-12-23 22:15; `sd_notify(3)`'s `STOPPING=1`). Technique: the

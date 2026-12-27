@@ -109,7 +109,7 @@ fn macros(checkout: &Path) -> BTreeSet<String> {
 #[test]
 #[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
 fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
-    // Requirement: the release writes, beside every program it ships and
+    // The release writes, beside every program it ships and
     // every one of the desktop's, the crates it is built from -- each crate
     // of a registry at the version and with the SHA-256 the lock pins, a
     // procedural macro and what only it brings in as no part of what runs
@@ -207,7 +207,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
 #[test]
 #[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
 fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
-    // Requirement: a list that cargo could not answer for is never written
+    // A list that cargo could not answer for is never written
     // in part (roadmap M4.102). Technique: a breaker. Oracle: cargo's
     // refusal, said, and the directory of lists not there.
     // Its workspace names a member that is not there.
@@ -648,6 +648,7 @@ fn earlier_run(target: &Path, lists: &[(String, String)]) {
     }
 }
 
+/// Verifies: C-TEST-74.
 #[test]
 fn the_tests_hand_every_program_the_debian_package_puts_beside_atomos() {
     let checkout = Path::new(CRATES)
@@ -672,7 +673,7 @@ fn the_tests_hand_every_program_the_debian_package_puts_beside_atomos() {
     assert_eq!(handed.len(), programs().len(), "each once");
 }
 
-/// Requirement: the release ships beside `atomos` exactly the programs the
+/// The release ships beside `atomos` exactly the programs the
 /// one table of programs derives for it -- every program an image carries
 /// that the Desktop root does not take (decision 0264: the release set
 /// derived; decision 0069: the Debian package). cargo-deb reads its assets
@@ -704,7 +705,7 @@ fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it(
 
 #[test]
 fn the_release_builds_and_gathers_the_desktop_programs_the_table_derives() {
-    // Requirement: the release's shell step builds and gathers exactly the
+    // The release's shell step builds and gathers exactly the
     // programs of the Desktop root's closure, each from its package, into
     // its role's directory, with its profile. Technique: the release's own
     // function run by bash. Oracle: atomos_programs::desktop().
@@ -818,9 +819,10 @@ fn the_list_reads_every_way_cargo_deb_writes_an_asset_and_refuses_an_empty_or_un
     );
 }
 
+/// Verifies: C-TEST-74.
 #[test]
 fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
-    // Requirement: each command of COMMANDS takes its programs by the one
+    // Each command of COMMANDS takes its programs by the one
     // option `--program NAME=PATH`, and refuses the one COMMANDS says it
     // does not take. Technique: every program of the table named to every
     // command, parsed by the grammar itself. Oracle: COMMANDS, against what

@@ -1069,7 +1069,7 @@ mod tests {
         root
     }
 
-    /// Requirement: M17.3 (Q-594, fleet-management-complete §4.1) -- every
+    /// M17.3 (Q-594, fleet-management-complete §4.1) -- every
     /// kind of part is read from the kernel's files, each with its
     /// serials, and what is none of it left out. Technique: equivalence
     /// partitioning within each kind (a part and each kind of non-part
@@ -1217,7 +1217,7 @@ mod tests {
         assert_eq!(crate::parts::read(&parts.lines()), Ok(parts));
     }
 
-    /// Requirement: M17.3 -- a machine whose firmware has no SMBIOS, no
+    /// M17.3 -- a machine whose firmware has no SMBIOS, no
     /// EFI and nothing beside its processors has those parts, and Secure
     /// Boot absent. Technique: boundary: the least machine. Oracle: the
     /// module's table: none of a kind where its directory is not there.
@@ -1229,7 +1229,7 @@ mod tests {
         assert_eq!(reading.parts.lines(), "system system secure-boot absent\n");
     }
 
-    /// Requirement: §7, M17.3 and the review's decision 5(b) (the owner,
+    /// §7, M17.3 and the review's decision 5(b) (the owner,
     /// 2026-12-23: detect and warn) -- what is not what its writer writes,
     /// and a file there that cannot be read, marks its part unread with
     /// the file's path, or its whole kind where its parts cannot be told
@@ -1508,7 +1508,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the review's decision 5(b) and the self-review --
+    /// The review's decision 5(b) and the self-review --
     /// a kernel whose firmware has DMI tables but not the module that
     /// lists their entries (dmi-sysfs) leaves the memory modules unread,
     /// never gone; a kernel without either has none. Technique: boundary
@@ -1552,7 +1552,7 @@ mod tests {
         Loop,
     }
 
-    /// Requirement: the coordinator's ruling of 2026-12-23 (own hardware
+    /// The coordinator's ruling of 2026-12-23 (own hardware
     /// only) and the review's finding 1 -- nothing below a PCI function or
     /// a USB port the kernel marks `removable` is the machine's: a dock's
     /// bridge, the controller and card behind it, a device on its own
@@ -1596,7 +1596,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- a disk replaced by one of its model is the one
+    /// M17.3 -- a disk replaced by one of its model is the one
     /// removed and the other added, each with its serial; the same disks
     /// named otherwise by the kernel, and a reading of the same machine,
     /// are no change. Technique: state transitions: a reading again, the
@@ -1652,7 +1652,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the review's decision 4(a) -- two disks that say one
+    /// The review's decision 4(a) -- two disks that say one
     /// serial are both kept, neither in the other's place, each by its
     /// identity and its kernel name, and the repetition is warned of
     /// naming both. Technique: boundary: two disks of one identity.
@@ -1712,7 +1712,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the brief's oracle -- the kernel's own files of real
+    /// The brief's oracle -- the kernel's own files of real
     /// machines: an Azure build VM and a router's Supermicro board, captured
     /// 2026-12-23 with their serials masked (`tests/fixtures/machines/README.md`),
     /// read as what each is; and the review's finding 6 -- Microsoft's
@@ -1822,7 +1822,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M17.3 -- the machine the test runs on is read whole,
+    /// M17.3 -- the machine the test runs on is read whole,
     /// each part a file of which its account may not read marked unread
     /// and warned of. Technique: a real machine's kernel (the build VM's,
     /// where the gates run). Oracle: the files' modes -- a warning names a

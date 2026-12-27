@@ -818,7 +818,7 @@ fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
 
 #[test]
 fn a_window_destroyed_before_it_was_shown_leaves_nothing_behind() {
-    // Requirement: a window a client gives up before its first buffer --
+    // A window a client gives up before its first buffer --
     // a program that ends at its start -- is gone, nothing of it drawn.
     // Technique: state transition, configured but never mapped. Oracle:
     // the desktop's windows, and the next window shown as if it were the

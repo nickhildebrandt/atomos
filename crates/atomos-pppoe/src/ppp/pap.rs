@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn a_request_is_never_printed_with_its_password() {
-        // Requirement: a password is never printed (decision 0156).
+        // A password is never printed (decision 0156).
         // Technique: error guessing on Debug; oracle: the password is in
         // neither printing, the account and the password's length are.
         let request = Request {

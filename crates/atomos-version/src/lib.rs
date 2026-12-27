@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn the_answer_is_the_one_line_and_its_status_whether_it_was_taken() {
-        // Requirement: a program asked for its version says its one line
+        // A program asked for its version says its one line
         // and exits 0, and 1 where standard output did not take it.
         // Technique: the line written to a buffer, and to output that
         // refuses every byte. Oracle: the identity's own line.
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_program_not_asked_for_its_version_goes_on() {
-        // Requirement: anything but `--version` alone is no question of
+        // Anything but `--version` alone is no question of
         // the version, and the program goes on saying nothing. Technique:
         // equivalence classes -- nothing, another word, the word with
         // another after it. Oracle: no answer.

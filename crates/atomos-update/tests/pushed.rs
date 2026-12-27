@@ -192,7 +192,7 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
     );
 }
 
-/// Requirement: decision 0098 as amended 2026-12-23 -- a version written
+/// Decision 0098 as amended 2026-12-23 -- a version written
 /// whose reason to start the machine again cannot be left is no success:
 /// the machine would not start into it, which the administrator's command
 /// is told, and the unit fails. Technique: fault injection -- the units'
@@ -228,7 +228,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert_eq!(&system[..update.system.len()], update.system.as_slice());
 }
 
-/// Requirement: decisions 0067 and 0098 as amended 2026-12-23 -- a push
+/// Decisions 0067 and 0098 as amended 2026-12-23 -- a push
 /// decides whether the machine starts again only once the reasons earlier
 /// runs left are taken away; where they cannot be, it decides nothing,
 /// writes nothing, and fails, so that no reason it did not leave starts the
@@ -298,7 +298,7 @@ fn needing(machine: &Machine, version: &str, memory: u64) -> Update {
     update
 }
 
-/// Requirement: decision 0099, amended 2026-12-23 -- a version that needs
+/// Decision 0099, amended 2026-12-23 -- a version that needs
 /// more of the machine than its hardware has is refused before anything of
 /// it is written; a machine whose hardware was not recorded, or whose
 /// record does not read, is held to nothing it has: a version that needs
@@ -554,7 +554,7 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     );
 }
 
-/// Requirement: decision 0097 -- a push the velocity brake passes is
+/// Decision 0097 -- a push the velocity brake passes is
 /// written, counted; one that wants a consent is refused at every push
 /// until an approval gives it, as nothing is wrong with the machine, and
 /// one the brake cannot judge fails the writer's unit; `brake` shows the

@@ -1747,7 +1747,7 @@ mod tests {
         ]
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- a
+    /// The coordinator's design of 2026-12-24, point 1 -- a
     /// cursor plane carries physical pixels, the image made for the head
     /// the pointer is on at that head's scale, its hotspot scaled with it;
     /// another scale makes the image anew, once, kept per scale.
@@ -1823,7 +1823,7 @@ mod tests {
         assert_eq!(kept, images, "a move makes no image anew");
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- the
+    /// The coordinator's design of 2026-12-24, point 1 -- the
     /// image kept for a scale is made anew where the pointer's image
     /// changed: the pointer takes another shape at a scale drawn already,
     /// and the planes are written the new image, never the old one.
@@ -1866,7 +1866,7 @@ mod tests {
         assert_eq!(opaque(&kms), 36, "the new image's pixels, not the old's");
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 2 -- an
+    /// The coordinator's design of 2026-12-24, point 2 -- an
     /// image larger than a head's plane is drawn into that head's frames,
     /// sharp at its scale, never stretched onto the plane; another head
     /// keeps its plane. Technique: boundary values of a 12x12 plane against

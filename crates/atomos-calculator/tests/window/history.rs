@@ -483,6 +483,8 @@ pub(crate) fn alone() {
 /// The pane beside the keys, with three calculations: its picture and its
 /// tree; at the smallest size, the pane over the keys fits, and its
 /// picture.
+///
+/// Verifies: R11.1.
 pub(crate) fn pictures() {
     let window = sized(View::Basic, WIDE);
     for text in ["1+1", "6\u{d7}7", "2^10"] {

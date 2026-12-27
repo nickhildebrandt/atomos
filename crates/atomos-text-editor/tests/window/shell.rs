@@ -1877,6 +1877,8 @@ fn help() {
 }
 
 /// The program without its schema says so and fails, before any window.
+///
+/// Verifies: R13.3.
 fn without_schema() {
     let empty = scratch();
     let output = Run::new(PROGRAM)
@@ -2465,6 +2467,8 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
 /// The info bar of a restored draft, and that of a file's restored
 /// changes, name every control they show: the button that closes each is
 /// named, not merely given a tooltip, which names nothing.
+///
+/// Verifies: R11.1.
 fn info_bar_named() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");

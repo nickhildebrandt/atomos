@@ -26,7 +26,7 @@ const QUESTION: &str = "the question of the serial line agent";
 /// What is typed on the serial line in answer.
 const ANSWER: &str = "typed-on-the-serial-line";
 
-/// Requirement: Q-115 and §12b -- where the kernel's console is not the
+/// Q-115 and §12b -- where the kernel's console is not the
 /// first serial line, the keyring's passphrase is asked on that line as
 /// well, by systemd's agent in its unit of root's: no capability, the line
 /// its one device, local sockets alone, a read-only system. Technique:

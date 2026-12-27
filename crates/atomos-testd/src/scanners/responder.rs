@@ -407,7 +407,7 @@ mod tests {
             .collect()
     }
 
-    // Requirement: the responder answers every query it hears, and ends
+    // The responder answers every query it hears, and ends
     // when it is told to -- the orders' end, a byte in its pipe -- even
     // with a query waiting beside and a copy of the pipe's writing end
     // held, as a process forked meanwhile holds one, so that serve-scanners
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn a_browse_s_legacy_query_is_answered_by_each_scanner_with_itself_whole_to_its_source() {
-        // Requirement: a legacy unicast query, the scan service's browse,
+        // A legacy unicast query, the scan service's browse,
         // is answered by each scanner to its source, its identifier and
         // questions echoed, no record kept past ten seconds or marked to
         // flush, the instance whole (RFC 6762 section 6.7, RFC 6763
@@ -503,7 +503,7 @@ mod tests {
         }
     }
 
-    // Requirement: a querier on port 5353 is answered at the group, its
+    // A querier on port 5353 is answered at the group, its
     // records kept as long as RFC 6762 section 10 has them and the
     // device's own marked to flush, and by unicast where a question asks
     // for it (section 5.4). Technique: partition -- a question asking for
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(to, querier);
     }
 
-    // Requirement: a question for one record of a scanner's is answered by
+    // A question for one record of a scanner's is answered by
     // that scanner alone, with that record, a service's address beside it,
     // each record once (RFC 6763 section 12.2). Technique: partition --
     // its service, its text, its host's address in another case, any of
@@ -606,7 +606,7 @@ mod tests {
         );
     }
 
-    // Requirement: what a responder has no answer to is passed over in
+    // What a responder has no answer to is passed over in
     // silence, and a response is no question (RFC 6762 section 6).
     // Technique: partition -- each class of what no scanner is: the plain
     // eSCL service, another service, a type it has none of, another host,
@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn each_scanner_waits_its_own_delay_between_20_and_120_ms_the_same_for_the_same() {
-        // Requirement: each scanner answers a shared question after a
+        // Each scanner answers a shared question after a
         // delay between 20 and 120 ms (RFC 6762 section 6), the same for
         // the same, so that a run is read again as it ran.
         // Technique: boundary values and equivalence -- every scanner of
@@ -667,7 +667,7 @@ mod tests {
         assert_eq!(delay(usize::MAX, u16::MAX), delay(usize::MAX, u16::MAX));
     }
 
-    // Requirement: every query heard is said with where it came from and
+    // Every query heard is said with where it came from and
     // what it asks, and answered by each scanner asked about, from its own
     // place among them, after its own delay; a response is passed over
     // unsaid, and what reads as no message is said passed over -- the
@@ -716,7 +716,7 @@ mod tests {
         assert_eq!(due.len(), 0, "answered by none");
     }
 
-    // Requirement: every answer sent is said with the scanner, where it
+    // Every answer sent is said with the scanner, where it
     // was sent from and to, the query's identifier, the delay waited and
     // how many records it held; one that could not be sent says why.
     // Technique: partition -- sent, and not sent. Oracle: specification,
@@ -756,7 +756,7 @@ mod tests {
         fn every_scanner_standing_anywhere_is_found_by_the_browse_where_it_stands(
             lasts in proptest::collection::btree_set(1_u8..=254, 1..=20),
         ) {
-            // Requirement: every scanner, wherever on its network it
+            // Every scanner, wherever on its network it
             // stands, is found by the scan service's browse where it
             // stands. Technique: property, oracle by the browse's own
             // reading: any set of scanners, at any addresses of the

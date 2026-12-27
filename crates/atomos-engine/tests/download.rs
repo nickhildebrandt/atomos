@@ -441,6 +441,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     );
 }
 
+/// Verifies: C-LOCK-3.
 #[test]
 fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin() {
     let published = Published::start();
@@ -972,7 +973,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
 
 #[test]
 fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_again() {
-    // Requirement: Q-307 -- every download from the one cache, `--fresh`
+    // Q-307 -- every download from the one cache, `--fresh`
     // included, checked on every read and fetched again if broken.
     // Technique: state transition (kept, fresh, damaged) and fault
     // injection. Oracle: the pin.

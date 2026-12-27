@@ -598,7 +598,7 @@ mod tests {
     use super::{Agent, NETWORK_MANAGER, Refusal};
     use crate::secrets::Table;
 
-    /// Requirement: decision 0032 -- the keyring registers with each
+    /// Decision 0032 -- the keyring registers with each
     /// NetworkManager once, and again whenever another holds its name.
     /// Technique: state transition over the bus's word of the name, the
     /// holder the bus named when it was asked arriving after the answer.
@@ -630,7 +630,7 @@ mod tests {
         assert_eq!(agent.network_manager.as_deref(), Some(":1.7"));
     }
 
-    /// Requirement: a `PPPoE` session dials once its password is there, and
+    /// A `PPPoE` session dials once its password is there, and
     /// nothing else of its profile changes -- `Update2` takes the profile
     /// whole. Technique: equivalence partitioning -- a profile with
     /// `autoconnect` off, one that names none (NetworkManager leaves out a

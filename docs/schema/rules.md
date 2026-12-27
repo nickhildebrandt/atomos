@@ -160,6 +160,11 @@ every rule below serves:
   `true` and `false` the only yes and no, a number in decimal digits, `~` or
   `null` or nothing for no value -- and everything else text; `yes`, `on`,
   `0x1f` and `+5` are text, and refused where a yes or no or a number goes.
+  Where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as
+  another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- is
+  refused, to be written in quotes (Q-525). The project's reader reads so
+  every file and everything read with it: a variable's `value`, a
+  command's structured output, the editor's check (Q-521).
   No anchors, aliases, tags, document markers or folded text (`>`); text
   over several lines is a literal block (`|`). A refusal names its line and
   column and what to write instead.
@@ -1327,71 +1332,7 @@ data](#three-kinds-of-data)):
 
 ## Where each rule is held
 
-Each row names the rules it holds by their identifiers.
-
-| Rules | Held by |
-| --- | --- |
-| S-LANGUAGE-1 | Review: the paragraph is what the other rules hold together |
-| S-LANGUAGE-2 | The glossary's sources (S-WORD-3); not yet: the check that every key and value is a row with a source (M3.179). Review where no word is involved: a refusal's or a page's wording |
-| S-LANGUAGE-3 | The classes (S-CLASS-1 to S-CLASS-9) and S-SHAPE-2 in the reader; review where a block is designed (S-EXTEND-1) |
-| S-PRINCIPLE-1, S-PRINCIPLE-2, S-PRINCIPLE-3, S-PRINCIPLE-4, S-PRINCIPLE-5 | The rules that serve each; review of every block that touches the schema (S-EXTEND-1) |
-| S-PRINCIPLE-6 | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
-| S-PRINCIPLE-7 | The schema's types: a service's `speaks` read against the catalogue (`atomos_config::protocols::CATALOGUE`), and its `ports` refused as a removed key (`schema::removed::ServicePorts`) |
-| S-FILE-1 | The schema's types: what a person writes is a project file and an image file (`project::ImageFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
-| S-FILE-2 | The schema's types: each home's type -- `Project`, `Site`, `Entry`, `ImageFile` -- takes only its own keys, and a key of another home is refused naming that home (`atomos_config::layout`); the table of decision 0282's layout held to the types by `tests/layout.rs` |
-| S-FILE-3 | The reader of a machine's entry's `file`. Not yet: the `file` that names the file named after the machine refused, a consequence written (M3.56) |
-| S-FILE-4, S-VALUE-1, S-VALUE-2 | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- a variable's `value`, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
-| S-FILE-5 | The project's reader: every file read through `atomos_yaml::Document` and its variables substituted on the tree (`atomos_config::substitution`) before its type reads it, as S-SUBST-1 to S-SUBST-5 hold it |
-| S-DATA-1, S-DATA-3 | Review, as every word's sense is. In the manual, its terminology (`manual/terminology.yaml`): `device vault` is a term, and Vale, which the terminology generates its vocabulary for, holds every page to it |
-| S-DATA-2 | The schema's types: no block has a key for one, and `client_groups`, by which a firewall or a resolver once named devices, is refused at its line with the owner's reason (`schema::removed`, `tests/spellings.rs`). Not yet: people, whom `users` holds until M3.35 leaves it to accounts that are not persons. Client PCs, and every device atomos does not build, as runtime data -- not yet: Identity's directory of devices (M6.10, M6.11), its enrolment through the management API (M9.17) |
-| S-DATA-4 | The administrator list's type: a right is one of its five words, and nothing else grants one (decision 0096). A person's, through a role: M3.34's `roles`, and Identity's assignments (M6.10) |
-| S-DATA-5, S-DATA-6 | Not yet: the management API and its register of kinds (M9.17, M5.108), whose contract is [the API standard](../api/standard.md) (API-001, API-002) |
-| S-DATA-7 | Not yet: the command line on a device (M9.14), the same command tree, where a verb that would make such state is refused ([the CLI standard](../cli/standard.md), CLI-092). What a device makes for itself, outside the three kinds, is kept on it: the keyring ([decision 0033](../decisions/0033-the-runtime-vault.md)): the device vault's file on the device's own pool, made there at its first start, its key derived on the device from the vault its image carries, and an entry kept only for a unit the build's table names (`atomos-keyring`'s `device_vault` and `keep`, and their tests). Not yet: a key of each device's own -- a class's devices derive one from the one vault their image carries until the installer makes each device's (rule 4, below) |
-| S-WORD-1, S-BLOCK-2 | Review: a word's sense is not a program's to judge |
-| S-WORD-2 | Review |
-| S-WORD-3 | The glossary as data, [`glossary.yaml`](glossary.yaml), each row with its source, read by `atomos-config`'s test `tests/glossary.rs`, which generates the glossary above. Not yet: every key and value of the schema's walk resolved to a row or a catalogue (M3.179) |
-| S-WORD-4, S-WORD-6 | Not yet: the schema's walk, grouping the leaves by word across the three files, each variation declared in the word's glossary row (M3.179), each departure the glossary names listed with the row that ends it; a test's `holds` is no departure but S-BOOLEAN-6's one stated exception. Sense is review |
-| S-WORD-5 | Not yet: the schema's walk (M3.179) |
-| S-WORD-7 | `atomos-config`'s tests, over every field of the schema's walk (`tests/schema_fields.rs`) |
-| S-WORD-8 | The schema's types: each enumeration's words are its `rename_all`, a term of its owner's its own spelling |
-| S-BLOCK-1, S-BLOCK-3 | Review |
-| S-NAME-1 | One reader for every name |
-| S-NAME-2 | The reader of each name the operator writes, which takes no underscore, no `atomos-` dataset, no `-wg` network and no network, bond or link beginning `veth` |
-| S-NAME-3 | The check, as the project assembles its machines |
-| S-NAME-4 | The check, at the network's `role` |
-| S-NAME-5 | The check, at the subdomain or the network's name, on the machine and across the project (`subdomains_hide_no_name`), naming the name's line |
-| S-SHAPE-1, S-SHAPE-2, S-SHAPE-3, S-SHAPE-5 | Not yet: the schema's walk (M3.179). Today the schema's types hold S-SHAPE-3's one source per field |
-| S-SHAPE-4 | Not yet: by construction in the reader's types, every set read into a sorted set, and a metamorphic property -- a set's entries permuted, the same plan -- as its test (M3.179) |
-| S-SHAPE-6, S-SHAPE-7, S-SHAPE-8 | The schema's types |
-| S-BOOLEAN-1 | Withdrawn into S-BOOLEAN-6 |
-| S-BOOLEAN-2, S-BOOLEAN-4, S-BOOLEAN-5 | Review |
-| S-BOOLEAN-3, S-CLASS-6 | The findings' catalogue and the stop in `validate` and `build`. Not yet: a property test that a recommended value raises no warning (M3.56) |
-| S-BOOLEAN-6 | `atomos-config`'s tests refuse `enable_`, `disable_`, `no_` and `use_` in a key (`tests/schema_fields.rs`). Not yet: `is_` and the rest, the schema's walk with the glossary's form of each word, a test's `holds` its stated exception (M3.179) |
-| S-CLASS-1 | The check, on the text, after every field's own (`nothing_written`, its three fields where emptiness says something) |
-| S-CLASS-2 | Review, where a recommendation is chosen |
-| S-CLASS-3, S-CLASS-4, S-CLASS-5, S-CLASS-8 | The reader and the configuration's checks, field by field. Not yet: the contract of the classes over the reader's own types (M3.56) |
-| S-CLASS-15 | A list's second entry refused, naming the first (`schema::once`); a consequence, the standard or a choice written outside its home: as S-CLASS-7 |
-| S-CLASS-7, S-CLASS-16 | The reader (`choices.rs`, M3.54): every choice required where it applies, all missing ones refused at once as `choice-not-written`, each with its recommended line. Not yet: its contract (M3.56) -- no default in the reader for a choice, the standard read only as its deviation, each with a breaker. The examples: `tests/defaults.rs` holds every example to write every choice that applies (`every_example_writes_every_choice_that_applies`, its oracle `atomos_config::choices`) and none to write the standard (`no_example_writes_the_standard`), and every one-word standard the table names to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
-| S-CLASS-9, S-CLASS-10, S-CLASS-11, S-CLASS-12, S-CLASS-13 | `atomos-config`'s tests: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`tests/field_kinds.rs`), which refuses the table broken each way -- in the reader's kinds as it stands. Not yet: the classes, held by M3.56's contract test over the reader's own types; the table generated from the schema, by M3.59 |
-| S-CLASS-14 | The configuration's checks, block by block (§11b) |
-| S-REF-1, S-REF-5 | The check, before anything is built |
-| S-REF-2 | Review; not yet: the schema's walk, a reference's word against the kind it refers to (M3.179) |
-| S-REF-3, S-REF-4 | The schema's types: an image file (`project::ImageFile`) has no field for a noun of the project's but its name |
-| S-INSTANCE-1, S-INSTANCE-3 | The schema's types: `instances` required; a pair read as its two members |
-| S-INSTANCE-2 | The check, as the project assembles the machine (`project::assemble_one`): the network's `role` and `address`, the link's `between` |
-| S-INSTANCE-4 | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the device vault's key, which the installer makes each device's |
-| S-INSTANCE-5 | The derivation of the hub's machines (`project::backups`): a single machine alone |
-| S-REACH-1, S-REACH-2, S-REACH-3, S-REACH-4 | The schema's types: `reachable_from` the one field that opens, each opening's networks resolved; the firewall's derivation |
-| S-SECRET-1 | The schema's `vault:` reference, checked at every field that holds one |
-| S-SECRET-2 | The reader of each field that holds a public key |
-| S-SECRET-3 | The check of a class's image (S-INSTANCE-4) |
-| S-SECRET-4 | The schema's types: no field of a remote login or service takes a password |
-| S-ACK-1, S-ACK-2, S-ACK-3, S-ACK-4, S-ACK-5, S-ACK-6, S-ACK-7 | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
-| S-DERIVE-1, S-DERIVE-2, S-DERIVE-3 | The decisions `validate` prints (`decisions.rs`); the schema's types, which hold no loop, condition or override |
-| S-ERROR-1 | The reader's error types (`error::Error`), each with its file, line and column. Not yet: the fixed set of kinds with their identifiers of the catalogue, and the nearest keys of an unknown one (`near::nearest`, M3.179) |
-| S-FORM-1 | Not yet: `atomos format --check` in the contract stage (M3.183) |
-| S-EXTEND-1 | The checks of every rule above; review, for a word's meaning |
-| S-DOC-1 | The glossary above: generated from [`glossary.yaml`](glossary.yaml) and compared by `tests/glossary.rs` (`ATOMOS_BLESS=1` writes it). The manual's page: review. Not yet: the table of fields, the reference's tables and the JSON Schema generated from the schema (M3.59) |
-| S-DOC-2 | Every whole configuration in the documentation is checked |
-| S-DOC-3 | `tests/glossary.rs`: every `code` of the manual's terminology a key word of the glossary |
-| S-SUBST-1, S-SUBST-2, S-SUBST-3, S-SUBST-4, S-SUBST-5 | The reader's types: `atomos_yaml::Document`, whose replaced scalar is data and never offered again, and `atomos_config::substitution`, each refusal at its span; a property test that no substituted value changes the tree's shape, the variables' state tests, and the fuzz target `substitute_variables` |
+What holds each rule is said where the check that holds it is defined, and
+nowhere else. The page [docs/standards.md](../standards.md) lists every rule
+with its checks or its review; it is generated, and so never kept by hand
+(decision 0279, section 1).

@@ -606,7 +606,7 @@ fn a_member_read_without_the_others_is_refused() {
     );
 }
 
-/// Requirement: roadmap M5.87 and decision 0148 as amended 2026-12-25 --
+/// Roadmap M5.87 and decision 0148 as amended 2026-12-25 --
 /// the objects of the project's workloads are one file every member is
 /// given alike, the file with no object where none is declared; and the
 /// workloads run in one site's cluster, a second refused at its block until
@@ -685,7 +685,7 @@ fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
     );
 }
 
-/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// Decision 0097 as amended 2026-12-25 and roadmap M5.87 --
 /// every member of the cluster that runs the project's workloads publishes
 /// the entries the version keeps, a database by its cluster's name and its
 /// own, so that its updater counts each one a newer version takes out; a

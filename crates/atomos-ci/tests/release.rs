@@ -302,6 +302,7 @@ fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
+/// Verifies: C-HARDENING-21.
 #[test]
 fn a_release_build_that_attests_its_commit_is_signed_by_both_halves_over_its_own_list() {
     // Specification, decision 0115 §2 as amended 2026-12-24: the one
@@ -916,6 +917,7 @@ fn handed(exchange: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
     request.join(BUILD)
 }
 
+/// Verifies: C-RELEASE-2.
 #[test]
 fn the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
     // State transitions of the seam: no request, a request handed straight
@@ -1124,6 +1126,7 @@ proptest! {
     }
 }
 
+/// Verifies: C-RELEASE-2.
 #[test]
 fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing() {
     // The seam as the laptop holds it: each private half sealed to a TPM

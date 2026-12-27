@@ -263,7 +263,7 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
     );
 }
 
-/// Requirement: M24.56, the running system names itself atomos with the
+/// M24.56, the running system names itself atomos with the
 /// release that built it -- in os-release, hostnamectl and a console's
 /// login -- and each claim can be shown to fail. Technique: the claims of
 /// an empty file. Oracle: the release every program says
@@ -301,7 +301,7 @@ fn the_running_system_is_claimed_to_name_itself_atomos_with_its_release() {
     assert_eq!(needle("identity:issue"), format!("atomos {version}"));
 }
 
-/// Requirement: Q-099, a copy that replaces a file atomos writes is the
+/// Q-099, a copy that replaces a file atomos writes is the
 /// copy's, so what atomos would have said of it is not claimed. Technique:
 /// with and without the copy. Oracle: the claim's presence.
 #[test]

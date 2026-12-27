@@ -175,7 +175,7 @@ fn committed(world: &mut World, width: i32, height: i32) -> Window {
     window
 }
 
-/// Requirement: an application's window shown before the top bar the
+/// An application's window shown before the top bar the
 /// session awaits is placed once the bar is shown, in the work area
 /// beneath it, where it stays: it never moves under a click aimed at it as
 /// the bar comes (the coordinator's ruling of 2026-12-24, review finding 2
@@ -206,7 +206,7 @@ fn an_application_shown_before_the_awaited_bar_is_placed_beneath_it() {
     assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
 }
 
-/// Requirement: a session whose bar does not come shows its windows all
+/// A session whose bar does not come shows its windows all
 /// the same, at the wait's end, and says so; and a window shown after is
 /// placed at once. Technique: boundary value, the turn just before the
 /// wait's end and the one at it. Oracle: [`BAR_AWAITED_US`], and the
@@ -267,7 +267,7 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
     assert!(held(&world, &later).location.is_some(), "placed at once");
 }
 
-/// Requirement: the top bar spans its output's whole width, also where
+/// The top bar spans its output's whole width, also where
 /// its client first draws at its own natural width -- as GTK does, which
 /// takes no configured size with a side of 0 (block 00-shellinimage, found on
 /// the booted desktop). Technique: state transition, a bar first drawn
@@ -291,7 +291,7 @@ fn a_top_bar_drawn_narrower_is_configured_across_the_output() {
     assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
 }
 
-/// Requirement: Escape leaves the overview where its component draws it:
+/// Escape leaves the overview where its component draws it:
 /// the component, which shows its window only once it is told the
 /// overview opened, is given the keyboard as its window shows
 /// (block 00-shellinimage; the booted desktop's Escape). Technique: state
@@ -606,7 +606,7 @@ fn component_drawn(world: &mut World, at: Point<Logical>) -> Option<f32> {
 
 #[test]
 fn a_switch_started_while_the_last_fades_tells_the_component_the_last_is_over() {
-    // Requirement: the switcher's component shows the list of the switch
+    // The switcher's component shows the list of the switch
     // that runs, and none of one over (the coordinator's switcher decision
     // of 2026-12-22, points 2 and 4). Technique: state transition -- a
     // quick Alt+Tab, let go before its own list is due, while the last
@@ -631,7 +631,7 @@ fn a_switch_started_while_the_last_fades_tells_the_component_the_last_is_over() 
 
 #[test]
 fn a_switch_is_over_at_once_where_the_session_is_not_in_front() {
-    // Requirement: the component is told a switch is over without waiting
+    // The component is told a switch is over without waiting
     // for a frame that does not come while the session is away from the
     // front (another session on the seat). Technique: state transition --
     // the session leaving the front while a list fades, and a switch ended
@@ -667,7 +667,7 @@ fn a_switch_is_over_at_once_where_the_session_is_not_in_front() {
 
 #[test]
 fn the_switcher_s_component_ended_while_it_chooses_leaves_alt_tab_switching_with_no_list() {
-    // Requirement: without its component -- ended, not installed, or still
+    // Without its component -- ended, not installed, or still
     // starting -- Alt+Tab switches all the same, with no list (the
     // coordinator's switcher decision of 2026-12-22, point 5). Technique:
     // fault injection, the component's connection ended in the middle of a
@@ -769,6 +769,7 @@ fn full_screen_and_the_bar_gone(
     assert_eq!(world.session.desktop().work_area(), rect(0, 32, 320, 208));
 }
 
+/// Verifies: R22.34.
 #[test]
 fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
     // Security invariant, class S (the rulebook's R22.34, desktop-quality
@@ -801,6 +802,7 @@ fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
     }
 }
 
+/// Verifies: R22.34.
 #[test]
 fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
     // Security invariant, class S (R22.34, SE-16): a global a connection

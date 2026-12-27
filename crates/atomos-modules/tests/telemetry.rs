@@ -477,6 +477,8 @@ fn the_unit_is_claimed_confined_and_running() {
 /// Error guessing on a step the planner does not write: an input missing,
 /// a provider no declaration names; and an image whose settings' directory
 /// or keyring's table lies behind a link.
+///
+/// Verifies: C-METRICS-1.
 #[test]
 fn a_step_without_what_it_names_is_refused() {
     use atomos_modulekit::build::Build;

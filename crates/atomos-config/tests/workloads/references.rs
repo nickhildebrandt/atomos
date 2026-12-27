@@ -146,6 +146,8 @@ fn an_entry_is_one_workload_s() {
 /// Technique: decision table of DDS-006's consistency groups. Oracle: a
 /// cluster's databases are one workload's, or one consistency group's --
 /// workloads joined by uses restored `together` (Q-362 as amended).
+///
+/// Verifies: DDS-006.
 #[test]
 fn a_cluster_s_databases_are_one_consistency_group_s() {
     let two = |restore: &str| {
@@ -218,6 +220,8 @@ fn a_workload_does_not_use_itself() {
 /// workload refers to is reached by certificate alone; a password beside
 /// such a reference is refused naming both lines, and is taken on a
 /// database only outside systems reach.
+///
+/// Verifies: DAS-206, S-SECRET-4.
 #[test]
 fn a_password_is_for_an_outside_system_alone() {
     let cluster = "database_clusters:\n  - name: db\n    memory: 1GiB\n    databases:\n      - \
@@ -280,6 +284,8 @@ fn a_project_with_workloads_writes_its_domain() {
 /// one constructor with their trust a parameter; the project's never share
 /// an entry with the plane's (DDS-006), and the same lines checked as the
 /// plane's or the project's are refused alike.
+///
+/// Verifies: DDS-006.
 #[test]
 fn the_plane_and_the_project_never_share_an_entry() {
     let project = taken_as_valid(&format!("{}plane: alpha\n", project_of_machines(1, "")));
@@ -364,6 +370,8 @@ fn a_name_is_one_thing_across_the_declarers() {
 /// consistency group's, and a use where `restore` is no choice joins
 /// nothing: `shop` and `billing`, each calling a stateless `auth`, are not
 /// one group, and their databases in one cluster are refused.
+///
+/// Verifies: DDS-006.
 #[test]
 fn a_workload_that_keeps_nothing_joins_no_consistency_group() {
     let source = project_of_machines(

@@ -545,7 +545,7 @@ pub(crate) mod tests {
         file
     }
 
-    /// Requirement: decision 0097 as amended 2026-12-25 and the brief's
+    /// Decision 0097 as amended 2026-12-25 and the brief's
     /// "`publish` prints the destructive change until M9.16" -- an entry the
     /// running version keeps and the publication does not is counted as a
     /// deletion, named by its kind and its name, as the machine will count

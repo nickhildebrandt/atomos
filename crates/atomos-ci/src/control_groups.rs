@@ -652,6 +652,7 @@ mod tests {
         std::fs::read_to_string(path).expect("written by the code under test")
     }
 
+    /// Verifies: C-TEST-72.
     #[test]
     fn the_tests_weigh_ten_times_the_builds_which_take_three_quarters_of_the_machine_at_most() {
         let setting = |group, file, value: &str| Setting {

@@ -1858,7 +1858,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the program is started in a mode by
+    /// Decision 0067 -- the program is started in a mode by
     /// its words alone, each mode by words no other takes, each word its
     /// starter gives handed to it. Technique: each mode's words, those it
     /// names given as a starter gives them, and each one short. Oracle: the
@@ -1899,7 +1899,7 @@ mod tests {
         assert_eq!(started_by(Starter::Person), "`brake`");
     }
 
-    /// Requirement: decision 0078 -- where whether the version that runs
+    /// Decision 0078 -- where whether the version that runs
     /// is marked good cannot be said, the raise's unit fails, said at an
     /// alert's priority, and the minimum is not raised; marked good or not
     /// counted, it is; on trial -- a try left or none -- or marked bad, it
@@ -1952,7 +1952,7 @@ mod tests {
         assert_eq!(Priority::Alert.to_string(), "<1>");
     }
 
-    /// Requirement: the brief raiseunsaid -- a raise of the minimum the
+    /// The brief raiseunsaid -- a raise of the minimum the
     /// clock holds back is said after the raise's pass, and only while it
     /// is outstanding: never with the clock set, never on trial, never once
     /// the minimum is of the version's day, and never where the minimum or

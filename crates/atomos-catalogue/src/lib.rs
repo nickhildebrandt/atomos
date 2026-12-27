@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn an_entry_is_labelled_by_its_kind_and_nothing_else() {
-        // Requirement: a diagnostic is said with the label of its entry's
+        // A diagnostic is said with the label of its entry's
         // kind (roadmap M3.114, decision 0154): a held or met finding a
         // warning, information a note, a refusal an error. Technique:
         // equivalence partitioning, one entry of each kind. Oracle: the

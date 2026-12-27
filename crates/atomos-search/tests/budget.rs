@@ -143,7 +143,7 @@ fn latencies(names: &Names, typed: &[&str], runs: usize) -> Vec<f64> {
     samples
 }
 
-/// Requirement: a keystroke's search of a million names within measurement
+/// A keystroke's search of a million names within measurement
 /// 0151's figures (roadmap M22.48; decision 0205). Technique: a
 /// measurement over a seeded corpus, 320 samples of queries of three
 /// characters or more and 300 of single characters. Oracle: 0151's

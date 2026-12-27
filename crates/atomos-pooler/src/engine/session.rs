@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn a_session_is_never_printed_with_its_cancel_key() {
-        // Requirement: a cancel key is a credential, never printed
+        // A cancel key is a credential, never printed
         // (decision 0156). Technique: error guessing on the derived Debug;
         // oracle: the key's bytes appear in neither printing.
         let pool = PoolKey {

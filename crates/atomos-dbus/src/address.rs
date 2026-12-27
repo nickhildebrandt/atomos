@@ -385,7 +385,7 @@ mod tests {
 
         #[test]
         fn a_socket_s_address_names_its_path_whatever_bytes_it_holds(path in proptest::collection::vec(1_u8..=255, 1..40)) {
-            // Requirement: the address of a socket at any path names that
+            // The address of a socket at any path names that
             // path, written so that no byte of it ends the value or the
             // address. Technique: property over every path without NUL.
             // Oracle: the grammar's reading of what is written.

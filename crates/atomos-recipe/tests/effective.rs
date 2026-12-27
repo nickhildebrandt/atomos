@@ -58,7 +58,7 @@ fn differences(refused: Result<Effective, Refused>) -> Vec<String> {
     }
 }
 
-/// Requirement: OpenSSL's build took every switch its recipe asks -- what
+/// OpenSSL's build took every switch its recipe asks -- what
 /// it leaves out and what it keeps on purpose: TLS 1.0 and 1.1 (decision
 /// 0261), MD4, DES and the legacy provider (D-20261223-0556-2), RC4
 /// (D-20261223-0640) -- and the record says so (brief recipeeffective,
@@ -98,7 +98,7 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: util-linux's libraries' build took every switch its
+/// Util-linux's libraries' build took every switch its
 /// recipe asks, each read back from the conditional, definition or
 /// summary line it decides; the two options whose default is decided by
 /// the build host (`check`: btrfs, libeconf) are switches (brief
@@ -183,7 +183,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: kbd's build took every switch its recipe asks -- no
+/// Kbd's build took every switch its recipe asks -- no
 /// compressed data and no library to read it, no vlock, no XKB conversion,
 /// translations kept (roadmap M24.19, D-20261220-2110) -- and a build that
 /// sees a library of its host is refused: the build declares no libbz2, and
@@ -265,7 +265,7 @@ fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: glibc's one configure took every switch its recipe asks,
+/// Glibc's one configure took every switch its recipe asks,
 /// each held by the definition or the output variable it names, with the
 /// text config.log records of it -- and a switch the build ignored fails
 /// (the review of gnupart, finding 5). Technique: integration over the
@@ -536,7 +536,7 @@ fn ncurses_s_dickey_log_holds_its_switches_and_its_script_takes_them() {
     );
 }
 
-/// Requirement: a configure or meson run-check whose program the loader
+/// A configure or meson run-check whose program the loader
 /// refused -- a library it loads laid `noexec`, as a `link` input is laid
 /// -- fails, naming the check, its status and the library, so that the
 /// input is made `run`; the same check with its library runnable passes
@@ -575,7 +575,7 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
     );
 }
 
-/// Requirement: systemd's build took every switch its recipe asks -- what
+/// Systemd's build took every switch its recipe asks -- what
 /// it keeps on purpose (polkit for logind's console switch, decision 0293;
 /// the BPF framework that makes the walls hold, archreview-r29; `AppArmor`,
 /// Q-576; resolved for multicast DNS alone, Q-574; PID 1's metrics,
@@ -657,7 +657,7 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_eq!(host, Vec::<&str>::new());
 }
 
-/// Requirement: under `-Dauto_features=disabled`, which every meson plan
+/// Under `-Dauto_features=disabled`, which every meson plan
 /// sets and holds, no `auto` feature is decided by the build host: a
 /// feature no switch names stays `auto` in the record, and the build
 /// disables it; a switch that enables one is held to the record (brief
@@ -695,7 +695,7 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
     );
 }
 
-/// Requirement: a `CMake` build's cache holds every switch with its value,
+/// A `CMake` build's cache holds every switch with its value,
 /// a variable the project never declared is no option of it, and an option
 /// the project hid because its dependency is unmet is not taken (brief
 /// recipeeffective, item 2). Technique: integration over a fixture project
@@ -735,7 +735,7 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
     );
 }
 
-/// Requirement: a cargo build's root takes the features its recipe asks
+/// A cargo build's root takes the features its recipe asks
 /// (brief recipeeffective, item 2: "the resolved features"). Technique:
 /// integration over what `cargo tree` printed of zlib-rs 0.6.10's
 /// `libz-rs-sys-cdylib` with the plan's features, on a build VM. Oracle:
@@ -761,7 +761,7 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
     );
 }
 
-/// Requirement: a kernel symbol the recipe asks that `make olddefconfig`
+/// A kernel symbol the recipe asks that `make olddefconfig`
 /// left unset -- `CONFIG_DEBUG_INFO_BTF=y` without its dependencies, the
 /// case archreview-r29 found by hand -- fails the build naming it, its
 /// requested and its effective value (brief recipeeffective, test 1).
@@ -792,7 +792,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
     assert!(effective.entries.len() > 500, "{}", effective.entries.len());
 }
 
-/// Requirement: the system's `openssl.cnf`, which OpenSSL's install lays in
+/// The system's `openssl.cnf`, which OpenSSL's install lays in
 /// every image that carries OpenSSL, activates no provider: the legacy
 /// provider is loaded only by the programs the rulings name, each in a
 /// library context of its own (D-20261223-0556-2; the coordinator's
@@ -885,7 +885,7 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
     );
 }
 
-/// Requirement: every record is read as its own format, and the fuzz
+/// Every record is read as its own format, and the fuzz
 /// targets start from these real records (CONTRIBUTING section 7: a fuzz
 /// target for every parser). Technique: the corpus held to the fixtures,
 /// blessed with `ATOMOS_BLESS=1`. Oracle: the fixtures.

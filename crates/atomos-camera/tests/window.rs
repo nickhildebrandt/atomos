@@ -326,6 +326,8 @@ pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
+///
+/// Verifies: R11.1.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     // Drawn at once: a live viewfinder's next frame is drawn while the main
     // context runs, and a window waiting for it draws nothing of its own.

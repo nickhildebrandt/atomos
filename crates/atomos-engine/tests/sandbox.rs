@@ -1095,6 +1095,8 @@ fn what_only_root_can_set(work: &Path) {
 /// which takes no capability, with `ENOSPC`, its namespace's limit being 0 --
 /// which the programs cannot raise; and none of what is withheld comes back
 /// by running a set-user-ID file. A second process starts all the same.
+///
+/// Verifies: C-SANDBOX-4.
 fn no_further_reach(work: &Path) {
     for shape in SHAPES {
         no_further_reach_in(shape, work);

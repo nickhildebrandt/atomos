@@ -599,7 +599,9 @@ fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Er
 mod tests {
     use super::{Port, Protocol};
 
-    /// Verifies: REQ-RESOURCE-22, the port rules' premise (`a_port_is_one_thing_s`,
+    /// Verifies: REQ-RESOURCE-22.
+    ///
+    /// The port rules' premise (`a_port_is_one_thing_s`,
     /// `one_access_a_port`; roadmap M3.163, "with unchanged verdicts"): a
     /// port declared alone is bound on every address of both families, so
     /// two of them are refused together exactly where their protocols and

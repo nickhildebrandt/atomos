@@ -1173,7 +1173,7 @@ pub(crate) const RULE: Rule = Rule {
                 of a refusal stands in a file the table grants and names what the table grants it \
                 alone, every granted file lifts one, every path dependency is a crate of the \
                 workspace, and every fuzz target's main is one call of the fuzz harness",
-    verifies: &["REQ-CI-57", "REQ-CI-59"],
+    verifies: &["REQ-CI-57", "REQ-CI-59", "C-EXCEPTIONS-1"],
     // A construction (decision 0279): the refusals by resolved path and over
     // the dependency graph make the wrong call impossible; this holds them
     // to the one table, and the table's grants to the code.

@@ -1385,7 +1385,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the session's bus the unit was handed is reached only
+    /// The session's bus the unit was handed is reached only
     /// where the socket bound there is the person's own -- the
     /// compositor's user's. Technique: equivalence classes. Oracle: a
     /// socket of its own is kept, and so is a place with nothing there --
@@ -1416,7 +1416,7 @@ mod tests {
         assert_eq!(handed_bus(None, own, None), Ok(None));
     }
 
-    /// Requirement: a bus not the person's that is dropped drops what the
+    /// A bus not the person's that is dropped drops what the
     /// compositor starts on it -- the session's target, its apps -- and
     /// says both as an error. Technique: the line read, with a target to
     /// start and without. Oracle: the line names the bus, the interfaces

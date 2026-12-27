@@ -120,8 +120,10 @@ fn uri_of(socket: &Path) -> String {
     format!("ipp://{host}/printers/office")
 }
 
-/// Verifies: M12.76 (the simulator a printer as RFC 8011 and CUPS's
-/// standard tests hold one to). Technique: conformance testing. Oracle:
+/// Verifies: M12.76.
+///
+/// The simulator a printer as RFC 8011 and CUPS's
+/// standard tests hold one to. Technique: conformance testing. Oracle:
 /// `ipptool`, CUPS's client of IPP, its tests passed one and all, and the
 /// page it printed taken as sent.
 #[test]
@@ -139,7 +141,9 @@ fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
     );
 }
 
-/// Verifies: M12.72 and M12.76, and decision 0249 as amended on
+/// Verifies: M12.72.
+///
+/// And M12.76, and decision 0249 as amended on
 /// 2026-12-23 (one local socket speaking IPP, as libcups's clients speak
 /// it; each job printed onward over IPPS). Technique: conformance testing.
 /// Oracle: `ipptool`, CUPS's client of IPP, its tests passed one and all;

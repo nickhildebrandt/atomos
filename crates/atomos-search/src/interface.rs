@@ -400,7 +400,7 @@ mod tests {
         )
     }
 
-    /// Requirement: every method of `SearchProvider2` is read to its
+    /// Every method of `SearchProvider2` is read to its
     /// arguments (decision 0262: GNOME's semantics kept; roadmap M22.48).
     /// Technique: equivalence partitioning, one call of each method.
     /// Oracle: GNOME Shell's `org.gnome.Shell.SearchProvider2.xml`.
@@ -445,7 +445,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what another process sends is untrusted and bounded
+    /// What another process sends is untrusted and bounded
     /// (decision 0262, point 7; rulebook R18.2). Technique: boundary
     /// values -- the most terms, identifiers and bytes and one past each
     /// -- and partitions of wrong signatures and unknown methods. Oracle:
@@ -520,7 +520,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the answers are of the shapes the shell reads
+    /// The answers are of the shapes the shell reads
     /// (decision 0262; atomos-shell-model's `Meta::read`). Technique: one
     /// answer of each kind. Oracle: the introspection's out arguments,
     /// `as` and `aa{sv}`, and the keys `id`, `name`, `description` and

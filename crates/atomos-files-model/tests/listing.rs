@@ -411,6 +411,7 @@ proptest! {
     // Each case makes a folder on disk; a few dozen show the law.
     #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
+    /// Verifies: C-LISTING-1.
     #[test]
     fn a_listing_is_the_same_whatever_order_its_entries_were_made_in(
         names in Just(vec!["b", "a", "c~", ".d", "e1", "E", "f"]).prop_shuffle(),

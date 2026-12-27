@@ -190,7 +190,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-65. Technique: exhaustive. Oracle: specification.
+    /// Verifies: REQ-CI-65, C-CACHE-1. Technique: exhaustive. Oracle: specification.
     /// Every registered module's epoch and whether it installs are the
     /// generated table's: worked out from its sources, never written.
     #[test]

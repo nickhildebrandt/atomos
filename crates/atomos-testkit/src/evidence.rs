@@ -1489,7 +1489,7 @@ mod tests {
 
     #[test]
     fn a_failed_case_s_record_is_kept_aside_until_the_next_one_fails() {
-        // Requirement: the review's smaller point -- a property test runs
+        // The review's smaller point -- a property test runs
         // one test many times, each case's record replacing the one before,
         // so that a case that failed lost its record to the next. Technique:
         // state transition over a process's runs of one test (first, after

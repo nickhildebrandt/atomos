@@ -1388,7 +1388,7 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
 mod tests {
     use super::quoted;
 
-    /// Requirement: a plan's command, as printed, is the command a POSIX
+    /// A plan's command, as printed, is the command a POSIX
     /// shell runs: each word read back as itself. Technique: equivalence
     /// partitioning -- a plain word, one with a shell's characters, an empty
     /// one, one with a single quote. Oracle: POSIX's quoting rules (XCU

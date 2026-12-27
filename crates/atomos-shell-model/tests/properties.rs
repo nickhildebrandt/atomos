@@ -271,7 +271,7 @@ proptest! {
             0..8,
         ),
     ) {
-        // Requirement: M22.12, gnome-shell's grid. Technique: property.
+        // M22.12, gnome-shell's grid. Technique: property.
         // Oracle: QuickSettingsLayout._getRows -- the items in the menu's
         // order, each once; no row wider than the grid; a whole-width item
         // alone; a row ended only where the next item does not fit it.
@@ -300,7 +300,7 @@ proptest! {
         dragged in 0_u8..=100,
         steps in 0_u32..(2 * STEPS),
     ) {
-        // Requirement: decision 0215, the slider written as the person
+        // Decision 0215, the slider written as the person
         // drags and stepped by the daemon's twenty steps. Technique:
         // property. Oracle: the settings daemon's own mapping
         // (backlight.rs): the percent it publishes for the level a drag or

@@ -562,6 +562,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-code-coverage",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-doc-model",

@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn every_icon_the_shell_names_is_in_the_resource() {
-        // Requirement: R10.3, an icon of the shell's own is in its
+        // R10.3, an icon of the shell's own is in its
         // GResource. Technique: every icon named. Oracle: the icon theme's
         // resource layout, `<path>/scalable/status/<name>.svg`.
         register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -72,7 +72,7 @@ mod tests {
     #[test]
     #[ignore = "an oracle: needs /usr/bin/glib-compile-resources and /usr/bin/xmllint, and the mechanism stage runs it"]
     fn the_compiled_resource_is_glib_s() {
-        // Requirement: decision 0109, the committed bundle is what GLib's
+        // Decision 0109, the committed bundle is what GLib's
         // compiler makes of its list. Technique: oracle comparison.
         // Oracle: glib-compile-resources, its SVGs stripped by xmllint.
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");

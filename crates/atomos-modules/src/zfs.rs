@@ -1359,7 +1359,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the key OpenZFS is kept under is the same for a build
+    /// The key OpenZFS is kept under is the same for a build
     /// of the recipes alone, whose image the steps before laid with public
     /// halves made for the run, as for a build of the image, whose steps
     /// laid the project's own -- so that a store warmed by the first serves

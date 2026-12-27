@@ -230,7 +230,7 @@ fn a_waiter_on_the_machine_runs_out_or_fails_where_nothing_can_be_watched() {
 
 #[test]
 fn how_a_wait_ended_is_said_and_at_which_weight() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- the time service
+    // Decision 0078 as amended 2026-12-26 -- the time service
     // and the updater say a wait's end in the same words and by the same
     // rule: information where the clock is synchronised, a warning where
     // it is not. Technique: every end of a wait, and every failure with

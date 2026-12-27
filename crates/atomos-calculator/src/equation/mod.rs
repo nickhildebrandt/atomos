@@ -724,7 +724,7 @@ mod tests {
 
     #[test]
     fn a_clipboard_read_is_its_text_or_the_failure_to_say() {
-        // Requirement: a paste that finds no text is said, never swallowed
+        // A paste that finds no text is said, never swallowed
         // (archreview-r31 R31-10). Technique: partition of what GDK's read
         // gives: a text, none, an error. Oracle: the text, else the
         // program's one message for a clipboard without text.

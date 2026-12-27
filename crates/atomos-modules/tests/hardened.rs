@@ -48,7 +48,7 @@ networks:
 /// The unit of the network's Kea, atomos's own.
 const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
 
-/// Requirement: the resolver runs as its own account from its first
+/// The resolver runs as its own account from its first
 /// instruction, under the baseline, with binding port 53 and nothing more,
 /// and is reloaded through its own control program (Q-091, the owner,
 /// 2026-12-23 07:20). Technique: equivalence partitioning over what a unit
@@ -252,6 +252,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
     (out.status.success(), score, said)
 }
 
+/// Verifies: C-HARDENING-23.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
@@ -826,7 +827,7 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
     .expect("its mode");
 }
 
-/// Requirement: the units that drive the resolver reach its control socket
+/// The units that drive the resolver reach its control socket
 /// as members of its group, and nobody else does, however often it is
 /// reloaded -- with Unbound run as its unit says: its own account from its
 /// first instruction, its capabilities, no new privileges, its address
@@ -938,7 +939,7 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     );
 }
 
-/// Requirement: the resolver's unit is one systemd reads whole -- every
+/// The resolver's unit is one systemd reads whole -- every
 /// directive known, every value read, its programs there (§7). Technique:
 /// one representative per shape, the resolver over TLS, whose unit says the
 /// most. Oracle: `systemd-analyze verify`, the programs the build machine's

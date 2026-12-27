@@ -26,7 +26,7 @@ fn as_pairs(versions: &[(String, String)]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Requirement: every least version the toolchain's releases ask is held
+/// Every least version the toolchain's releases ask is held
 /// to the environment's packages, and one below it, or a package not laid,
 /// is said with where the release asks it (brief gnupart, item 4).
 /// Technique: boundary values of each requirement. Oracle: the
@@ -107,7 +107,7 @@ fn own() -> Own {
     Own::of(&toolchain, &line::toolchain_recipes().expect("its recipes"))
 }
 
-/// Requirement: what the toolchain's own files may name is the line's
+/// What the toolchain's own files may name is the line's
 /// GCC and the libraries its destination ships -- the C library's, its
 /// loader among them, and GCC's runtime libraries (brief gnupart, item 3).
 /// Technique: the line's own data. Oracle: the recipes' outputs as written.
@@ -134,7 +134,7 @@ fn the_line_s_own_are_its_gcc_and_the_libraries_it_ships() {
     assert!(own.libraries.is_sorted());
 }
 
-/// Requirement: a file built against the line's root alone names nothing
+/// A file built against the line's root alone names nothing
 /// of the environment. Technique: example. Oracle: the line's own names.
 #[test]
 fn a_library_of_the_line_s_own_is_clean() {
@@ -185,7 +185,7 @@ fn a_library_of_the_line_s_own_is_clean() {
     assert_eq!(contaminations(b"", &own()), []);
 }
 
-/// Requirement: a recipe whose output names `/usr/lib/x86_64-linux-gnu`
+/// A recipe whose output names `/usr/lib/x86_64-linux-gnu`
 /// fails (brief gnupart, item 3: the breaker). Technique: breaker. Oracle:
 /// the directory as Debian names it.
 #[test]
@@ -235,7 +235,7 @@ fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
     archive
 }
 
-/// Requirement: a start file or a static library's member that the
+/// A start file or a static library's member that the
 /// environment's compiler made is said -- each program later linked with
 /// it would carry it -- and an archive that cannot be read is not taken as
 /// clean (the review of block gnupart, finding 4: pass 4's first glibc,
@@ -280,7 +280,7 @@ fn an_object_or_an_archive_member_the_environment_made_fails() {
     );
 }
 
-/// Requirement: each way a file takes the environment is said, the
+/// Each way a file takes the environment is said, the
 /// environment's compiler, loader, libraries and search paths among them.
 /// Technique: breaker. Oracle: what Debian's own GCC and Clang write.
 #[test]
@@ -312,7 +312,7 @@ fn each_way_of_the_environment_is_said() {
     }
 }
 
-/// Requirement: an ELF file nothing can be said of is not taken as clean.
+/// An ELF file nothing can be said of is not taken as clean.
 /// Technique: breaker. Oracle: the one reader of ELF's own refusals.
 #[test]
 fn an_elf_file_that_cannot_be_read_is_said() {
@@ -371,7 +371,7 @@ fn mixed() -> impl Strategy<Value = Mixed> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: a file names the environment exactly where one thing
+    /// A file names the environment exactly where one thing
     /// it names is the environment's, and each such thing is said (brief
     /// gnupart, item 3: "a property test over every artefact"). Technique:
     /// property. Oracle: the choices the file was made of.
