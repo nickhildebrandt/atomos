@@ -32,11 +32,18 @@ use super::devices::FakeDevices;
 pub(crate) use atomos_testkit::bus::Bus;
 
 /// The system bus logind is on, of the test's own: logind's name its
-/// policy's alone, as on a machine.
+/// policy's alone, as on a machine -- and calls of `org.example`, of no
+/// interface the compositor serves, let through to it, for the test that
+/// sends it one to see it let go.
 pub(crate) fn system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
-        atomos_testkit::bus::Configuration::system().owning(logind::LOGIND),
+        atomos_testkit::bus::Configuration::system()
+            .owning(logind::LOGIND)
+            .policy(
+                "<busconfig><policy context=\"default\">\
+                 <allow send_interface=\"org.example\"/></policy></busconfig>",
+            ),
     )
 }
 

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240)"
+description = "atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); its policy, dbus-daemon's configuration read and compiled, by which every name owned and every message sent and received is judged, and each connection's budget (decision 0240)"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): the broker, which only its launcher
@@ -40,6 +40,10 @@ harness = false
 name = "program"
 
 [dependencies]
+# The users and groups a policy's `<policy user=...>` and `group=` name,
+# looked up in the machine's passwd(5) and group(5) by the one reader of
+# their lines (decision 0290).
+atomos-accounts = { workspace = true }
 # The broker's program confines itself before it reads a byte: limits, no
 # new privileges, Landlock with no path and its own seccomp list
 # (decision 0139).
@@ -71,6 +75,12 @@ atomos-systemd-client = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
+# The bus's policy files, dbus-daemon's configuration format, read by the
+# one XML reader (decision 0248).
+atomos-xml = { workspace = true }
+# The place a refused rule is named by, the one place type of every text
+# format atomos reads.
+atomos-yaml = { workspace = true }
 # A request's flags, as atomos-dbus's messages take theirs.
 bitflags = { workspace = true }
 thiserror = { workspace = true }

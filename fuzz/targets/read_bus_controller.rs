@@ -54,6 +54,7 @@ const fn named(command: &Command) -> &'static str {
     match command {
         Command::Start { .. } => "Start",
         Command::Configure(_) => "Configure",
+        Command::Unconfigured(_) => "Unconfigured",
         Command::Identified { .. } => "Identified",
         Command::Unidentified { .. } => "Unidentified",
         Command::ActivationStarted { .. } => "ActivationStarted",
@@ -67,16 +68,26 @@ fn command(message: Message) {
         return;
     };
     let name = named(&command);
-    let (policy, shown) = match &command {
-        Command::Configure(policy) | Command::Start { policy, .. } => (Some(policy.clone()), None),
+    let (configuration, shown) = match &command {
+        Command::Configure(configuration) | Command::Start { configuration, .. } => {
+            (Some(configuration.clone()), None)
+        }
         other => (None, Some(format!("{other:?}"))),
     };
     let again = Command::read(carried(command.message().expect("a command read writes")))
         .expect("a command written reads");
     assert_eq!(named(&again), name, "read again as another command");
     match &again {
-        Command::Configure(read) | Command::Start { policy: read, .. } => {
-            assert_eq!(Some(read), policy.as_ref(), "a policy read again otherwise");
+        Command::Configure(read)
+        | Command::Start {
+            configuration: read,
+            ..
+        } => {
+            assert_eq!(
+                Some(read),
+                configuration.as_ref(),
+                "a configuration read again otherwise"
+            );
         }
         other => assert_eq!(Some(format!("{other:?}")), shown, "read again otherwise"),
     }

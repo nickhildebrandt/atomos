@@ -1745,7 +1745,7 @@ can test.
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink |
 | `atomos-systemd-client` | systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors |
-| `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240) |
+| `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); its policy, dbus-daemon's configuration read and compiled, by which every name owned and every message sent and received is judged, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
@@ -2028,7 +2028,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-systemd-client`, the one client of systemd's manager, which the
   launcher asks to start that unit (D-20261223-0653), and on
   `atomos-confinement`, by which the launcher starts the broker and the
-  broker confines itself (decision 0139). It holds no `unsafe`. Its
+  broker confines itself (decision 0139); and on `atomos-xml`, the one XML
+  reader, by which its policy compiler reads `dbus-daemon`'s files,
+  `atomos-yaml`, for the place a refusal names (`Location`), and
+  `atomos-accounts`, the one reader of passwd(5) and group(5), by which a
+  policy's users and groups are resolved. It holds no `unsafe`. Its
   program, the broker, reads no file and starts no process: what it needs
   its launcher hands it over the controller (decision 0228); the
   launcher's work, `launcher`, is the one part that reads -- the socket
@@ -2737,8 +2741,8 @@ inherited from the workspace, each by the crate it is:
   bytes, and writes what it answers (roadmap M5.167).
 - `atomos-xml` depends on `atomos-yaml` alone of this project, for the one
   place type of every text format, `Location`, and the lines a place is
-  counted over. It is a language as YAML is, read by `atomos-escl`,
-  `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
+  counted over. It is a language as YAML is, read by `atomos-bus`,
+  `atomos-escl`, `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, and `atomos-error`, by which a

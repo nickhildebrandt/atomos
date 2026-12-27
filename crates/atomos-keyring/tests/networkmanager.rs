@@ -50,14 +50,34 @@ use common::Bus;
 /// The name the test's NetworkManager holds.
 const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
 
+/// What NetworkManager's policy file adds to let it ask a secret agent --
+/// a connection known by its unique name alone -- which it grants to
+/// NetworkManager's user, root; the test's connections are all its own
+/// user, so the default context's here, and the agent judges who asks.
+/// And, the test's own, the two interfaces of the bus's that it asks the
+/// agent outside the agent's: an image's bus refuses those calls before
+/// they reach the keyring, whose own answers the tests read.
+const SECRET_AGENTS: &str = r#"<busconfig>
+  <policy context="default">
+    <allow send_interface="org.freedesktop.NetworkManager.SecretAgent"/>
+    <allow send_interface="org.freedesktop.DBus.Introspectable"/>
+    <allow send_interface="org.freedesktop.DBus.Peer"/>
+  </policy>
+</busconfig>
+"#;
+
 /// The system bus, of the test's own, named after `topic`: its policy lets
 /// the test alone own NetworkManager's name, as an image's lets
-/// NetworkManager, and every connection watch it (`BecomeMonitor`), as on a
-/// test image's -- for the tests that watch who asks the bus what.
+/// NetworkManager, and ask a secret agent ([`SECRET_AGENTS`]), and every
+/// connection watch it (`BecomeMonitor`), as on a test image's -- for the
+/// tests that watch who asks the bus what.
 fn network_manager_s_bus(topic: &str) -> Bus {
     Bus::configured(
         topic,
-        Configuration::system().owning(NETWORK_MANAGER).monitored(),
+        Configuration::system()
+            .owning(NETWORK_MANAGER)
+            .policy(SECRET_AGENTS)
+            .monitored(),
     )
 }
 
@@ -72,6 +92,7 @@ fn flooded_network_manager_s_bus(topic: &str) -> Bus {
         topic,
         Configuration::system()
             .owning(NETWORK_MANAGER)
+            .policy(SECRET_AGENTS)
             .monitored()
             .outbox_budget(8 * QUEUED_BYTES),
     )
