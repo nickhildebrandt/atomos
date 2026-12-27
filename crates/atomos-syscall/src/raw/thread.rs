@@ -53,7 +53,7 @@ pub(crate) fn sched_getcpu() -> Result<libc::c_int, Errno> {
 }
 
 /// A `prctl(2)` option whose argument is an integer, and only such: the
-/// six this crate asks, each with its argument.
+/// seven this crate asks, each with its argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IntegerOption {
     /// `PR_CAPBSET_DROP`: the capability of this number taken out of the
