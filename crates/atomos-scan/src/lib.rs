@@ -43,6 +43,7 @@ pub mod report;
 pub mod scanning;
 pub mod semver;
 pub mod step;
+pub mod supplied;
 pub mod upstream;
 pub mod verdict;
 
