@@ -1535,7 +1535,7 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     assert!(
         errors.contains(
             "no capture is called \"weather\" (firmware, display, frames, input, power, kms, \
-             suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+             suspend, gestures, tpm, variables, sound, camera, wifi, devices or kdf)"
         ),
         "{errors}"
     );

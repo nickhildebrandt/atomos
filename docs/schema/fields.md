@@ -112,7 +112,7 @@ it is one of a closed set, `block` where it holds others.
 | `bonds.name` | identity | text | Refused: how a network's `socket` names the bond |
 | `bonds.mode` | fact | `lacp`, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb` | Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100) |
 | `bonds.sockets` | fact | list of text | Refused: which sockets the bond bundles; atomos cannot know the machine's wiring |
-| `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `audio`, `wifi`, `bluetooth` | none: the Debian standard and no more |
+| `hardware` | fact | list of `amd_graphics`, `intel_graphics`, `audio`, `wifi` | none: the Debian standard and no more |
 | `dns` | feature | block | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.upstream` | fact | list of text | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
 | `dns.dnssec` | standard | boolean | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |

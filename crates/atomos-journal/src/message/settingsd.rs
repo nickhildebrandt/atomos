@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of atomos-settingsd, the settings daemon of a person's
-//! session on the atomos Desktop (decisions 0215 and 0226): its start and
-//! end, what logind, systemd, the compositor and the power service told it
-//! or did not, what its policy of the person's absence did, the panel's
-//! backlight, the sound server it speaks to for the quick settings, and
-//! Bluetooth, which it hosts for Settings and the shell -- what the
-//! Bluetooth service it hosts notes among them.
+//! session on the atomos Desktop (decision 0215): its start and end, what
+//! logind, systemd, the compositor and the power service told it or did
+//! not, what its policy of the person's absence did, the panel's
+//! backlight, and the sound server it speaks to for the quick settings.
 
 use super::Message;
 use super::declaration::messages;
@@ -21,8 +19,8 @@ messages! {
                       person's graphical session: it dims, locks, blanks and \
                       suspends after their absence, sets the panel's \
                       brightness, warns of a low battery, locks the session \
-                      as the lid closes, and serves Bluetooth to Settings. It \
-                      ended as it started, for the reason the entry says: the \
+                      as the lid closes, and serves the sound's volumes to \
+                      the shell. It ended as it started, for the reason the entry says: the \
                       system or the session bus could not be reached or \
                       failed, logind names no graphical session of the \
                       person, nothing names the session bus, another process \
@@ -44,7 +42,7 @@ messages! {
         name: "settingsd-ended",
         subject: "The settings daemon failed and ended",
         explanation: "The settings daemon serves the session's power and \
-                      Bluetooth while the session lasts, and needs the \
+                      the sound's volumes while the session lasts, and needs the \
                       system bus, the session bus and the compositor's \
                       connection for it. One of them failed, or the kernel \
                       failed a wait or a timer -- the entry says which, with \
@@ -459,185 +457,6 @@ messages! {
         remedy: "Nothing, where the daemon was started by hand: the session \
                  starts it with the connection. Otherwise this is a defect \
                  of atomos: report the entry.",
-        finding: None,
-    };
-
-    /// Bluetooth is served at its socket.
-    SETTINGSD_BLUETOOTH_SERVED = Message {
-        id: 0x795c_901f_4ba6_440a_9992_63ee_619a_b94c,
-        name: "settingsd-bluetooth-served",
-        subject: "Bluetooth is served to Settings and the shell",
-        explanation: "The settings daemon hosts the session's one client of \
-                      BlueZ and its one pairing agent, and serves them to \
-                      Settings and the shell over Varlink. The entry names \
-                      the interface and the socket in the person's runtime \
-                      directory.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// Bluetooth is not served: its socket or BlueZ's bus failed.
-    SETTINGSD_BLUETOOTH_NOT_SERVED = Message {
-        id: 0xf1c1_d38b_78c9_45cd_9abf_39e5_d003_30c3,
-        name: "settingsd-bluetooth-not-served",
-        subject: "Bluetooth is not served",
-        explanation: "The settings daemon could not bind Bluetooth's socket \
-                      in the person's runtime directory, or could not reach \
-                      BlueZ on the system bus; the entry says which, with the \
-                      cause. It serves the rest without Bluetooth: Settings' \
-                      Bluetooth page says its service cannot be reached, and \
-                      nothing pairs or connects from the desktop until the \
-                      daemon starts again.",
-        remedy: "Where the runtime directory cannot be written, the \
-                 session is broken: log out and in again. Where BlueZ \
-                 cannot be reached, see that the system bus runs.",
-        finding: None,
-    };
-
-    /// A round of the Bluetooth service failed: the next rests.
-    SETTINGSD_BLUETOOTH_ROUND_FAILED = Message {
-        id: 0x0d97_5e4a_f6e8_4284_a391_394a_8ec7_4862,
-        name: "settingsd-bluetooth-round-failed",
-        subject: "A round of Bluetooth's client failed",
-        explanation: "The settings daemon's client of BlueZ failed in a \
-                      round: the system bus failed, or what BlueZ said could \
-                      not be read -- the entry says why. The next round \
-                      waits five seconds, since a failure that repeats would \
-                      come again at once; Settings sees no change \
-                      meanwhile.",
-        remedy: "Nothing, where it is rare. Where it repeats, read BlueZ's \
-                 entries (bluetooth.service) and the system bus's.",
-        finding: None,
-    };
-
-    /// A pairing could not be withdrawn as the session was locked.
-    SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN = Message {
-        id: 0x76dd_8165_07f0_4e70_95d0_5f22_3737_f027,
-        name: "settingsd-bluetooth-pairing-not-withdrawn",
-        subject: "A pairing could not be withdrawn as the session was locked",
-        explanation: "As the session is locked, or another session comes to \
-                      the front, everything that could bond a device is \
-                      withdrawn from BlueZ: the machine's visibility, a \
-                      search, a pairing under way. BlueZ refused a \
-                      withdrawal or did not answer, for the reason the entry \
-                      says. Every call that would bond a device is refused \
-                      all the same until the session is the person's again; \
-                      what BlueZ itself still holds may run out by its own \
-                      time.",
-        remedy: "Where it repeats, read BlueZ's entries (bluetooth.service). \
-                 `bluetoothctl show` says whether the machine is still \
-                 visible.",
-        finding: None,
-    };
-
-    /// Nothing pairs: the session is held as locked.
-    SETTINGSD_BLUETOOTH_PAIRING_WITHHELD = Message {
-        id: 0x2931_a151_06a1_4b6b_abb3_40cf_69c1_aa78,
-        name: "settingsd-bluetooth-pairing-withheld",
-        subject: "Bluetooth pairs nothing while the session is locked",
-        explanation: "The session was locked, or is no longer the active one \
-                      of its seat: the Bluetooth service holds it as locked, \
-                      and refuses every call that could bond a device until \
-                      it is the person's again (Q-594). Calls answered from \
-                      now on are answered so.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// Pairing may be asked again: the session is held as unlocked.
-    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED = Message {
-        id: 0x4289_69a7_cca3_4472_803c_38bf_be50_df6d,
-        name: "settingsd-bluetooth-pairing-allowed",
-        subject: "Bluetooth may pair again",
-        explanation: "The session is unlocked and the active one of its \
-                      seat again: the Bluetooth service holds it as \
-                      unlocked, and Settings may ask it to pair a device \
-                      again. Calls answered from now on are answered so.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
-    /// The Bluetooth service could not take a connection.
-    SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN = Message {
-        id: 0x4a47_d6df_fd89_443b_a63f_1219_78fc_36d1,
-        name: "settingsd-bluetooth-connection-not-taken",
-        subject: "The Bluetooth service could not take a connection",
-        explanation: "The Bluetooth service could not take a connection on \
-                      its socket, or the kernel could not say who made it -- \
-                      the entry says why. The caller, Settings or the shell, \
-                      finds the service unreachable and asks again; the \
-                      service tries again at its next round. At the error \
-                      level the process has most often run out of open \
-                      files.",
-        remedy: "Where it repeats, see what holds the settings daemon's \
-                 descriptors (/proc/PID/fd), and report the entry.",
-        finding: None,
-    };
-
-    /// A caller's unit could not be read: it may not pair.
-    SETTINGSD_BLUETOOTH_CALLER_UNPLACED = Message {
-        id: 0x9254_c62b_270e_4817_91f2_88be_ef1c_913f,
-        name: "settingsd-bluetooth-caller-unplaced",
-        subject: "A Bluetooth caller's unit could not be read",
-        explanation: "Only Settings, by its own unit, may pair a device; the \
-                      Bluetooth service reads each caller's unit from its \
-                      control group as it connects. A caller's could not be \
-                      read, for the reason the entry says: it is served, \
-                      but may not pair.",
-        remedy: "Nothing, where the caller is no Settings. Where Settings \
-                 cannot pair, start it again from its launcher.",
-        finding: None,
-    };
-
-    /// A connection to the Bluetooth service was ended as soon as it was
-    /// taken.
-    SETTINGSD_BLUETOOTH_CONNECTION_REFUSED = Message {
-        id: 0x07b6_fb05_e0aa_4c0b_8469_6a4d_dc11_b3eb,
-        name: "settingsd-bluetooth-connection-refused",
-        subject: "A connection to the Bluetooth service was refused",
-        explanation: "The Bluetooth service serves the person's own \
-                      processes alone, and of the apps only Settings, and \
-                      holds a bounded number of connections. A connection \
-                      was ended as soon as it was taken, for the reason the \
-                      entry says: another user's process, an app other than \
-                      Settings -- an app uses Bluetooth only once the person \
-                      allows it --, a process in the apps' slice outside any \
-                      app's unit, or as many connections held already.",
-        remedy: "Nothing, where the caller is not meant to use Bluetooth. \
-                 Where the connections are all held, see which program \
-                 holds them.",
-        finding: None,
-    };
-
-    /// A search for devices could not be started or stopped.
-    SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED = Message {
-        id: 0x7fd9_25cb_da30_4099_aa80_d929_c816_9884,
-        name: "settingsd-bluetooth-search-not-changed",
-        subject: "A Bluetooth search could not be started or stopped",
-        explanation: "The Bluetooth service searches for devices on an \
-                      adapter while a caller asks for it and the adapter is \
-                      on, and no longer. BlueZ refused to start or to stop \
-                      the search on the adapter the entry names, for the \
-                      reason it says. A search not started is tried again \
-                      once the adapter is switched off and on.",
-        remedy: "Switch the adapter off and on in Settings. Where it \
-                 repeats, read BlueZ's entries (bluetooth.service).",
-        finding: None,
-    };
-
-    /// A connection to the Bluetooth service was ended for a fault.
-    SETTINGSD_BLUETOOTH_CONNECTION_ENDED = Message {
-        id: 0xc76b_f884_d087_4e72_a413_838c_0046_19b5,
-        name: "settingsd-bluetooth-connection-ended",
-        subject: "A connection to the Bluetooth service was ended",
-        explanation: "The Bluetooth service ended a caller's connection for \
-                      the fault the entry says: the caller sent what it may \
-                      not -- a message too long, a reply where calls are \
-                      answered -- or its socket failed. A caller that hung \
-                      up is no fault, and is not said. The caller connects \
-                      again where it needs the service.",
-        remedy: "Nothing, where it is rare. Where it repeats for one \
-                 caller, report the entry as a defect of atomos.",
         finding: None,
     };
 

@@ -27,9 +27,9 @@ static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "Keeps the person's session's power -- the panel's brightness, the dim, the \
                   lock, the dark display and the suspend of an absence, the lid and the \
-                  battery's warnings, logind's inhibitors honoured -- and hosts Bluetooth for \
-                  Settings and the shell, on the buses its environment names and the \
-                  compositor's connection it is handed (WAYLAND_SOCKET). Nothing starts it yet: \
+                  battery's warnings, logind's inhibitors honoured -- on the buses its \
+                  environment names and the compositor's connection it is handed \
+                  (WAYLAND_SOCKET). Nothing starts it yet: \
                   the compositor is to, as a role of the person's graphical session (roadmap \
                   M22.71). What it says goes to the journal, and it ends only where it cannot \
                   go on, to be started again.",
