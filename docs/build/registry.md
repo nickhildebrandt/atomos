@@ -1,8 +1,10 @@
 # Images from a registry
 
-**No image atomos builds starts from a base image** (Q-375, Q-400): an
-image's root, and a build environment's, are laid from Debian's packages
-([the packages](packages.md#5-the-root-and-the-order-dpkg-installs-in)).
+**No image atomos builds starts from a foreign base image** (Q-375, Q-400):
+an image's root, and a build environment's, are laid from Debian's packages
+([the packages](packages.md#5-the-root-and-the-order-dpkg-installs-in)),
+and atomos's own service images rest on a base layer atomos lays itself
+([below](#the-image-store-at-every-site)).
 Until 2026-12-13 every build started from `debian:trixie-slim`; [measurement
 0091](../measurements/0091-a-root-from-debians-packages.md) says what that
 image carried without saying so.
@@ -174,6 +176,61 @@ name would.
 This happens in memory, whole, which is deliberate and is the first thing to
 revisit if an image ever grows enough to notice
 ([Q-029](../QUESTIONS.md)).
+
+## The image store at every site
+
+What this page fetches reaches the machines that run it in one of two
+ways, decided by whom the image belongs to ([decision
+0371](../decisions/0371-the-image-store.md); the owner, 2026-12-25 08:59
+and 09:11, and 2026-12-26 21:06, Q-709). Neither is built yet; the rows
+say what is planned.
+
+**The Management Plane's images travel with the system.** atomos's own
+services and the makers' images the plane runs -- k3s's pause image,
+CloudNativePG with its PostgreSQL, the telemetry stores, Grafana, and
+KubeVirt and CDI where a project declares virtual machines -- are pinned
+in atomos's code, fetched and checked by the build, and laid in the system
+slot as plain-tar OCI image-layout archives under
+`/usr/lib/atomos/containers`, one per unit that changes together, each
+named by its content's digest (roadmap M5.205). They sit under the slot's
+verity, change only with an update, and fall back with it: k3s imports
+them at its start, before any pod, and a fallback imports what its own
+slot names. A machine carries only the archives of what it may run.
+atomos's own services are two layers: one base of atomos's own build --
+glibc, OpenSSL, the libraries the services link and the CA certificates,
+taken from the recipes' outputs as the system's layer zero -- shared by
+every service of a release, and the service's own layer (M15.132).
+
+**A person's images come through the site's image store.** An image enters
+a project only by a workload naming it, from a registry or from the
+container tool of the computer that builds; a person's own software comes
+only so, as a finished image, and atomos never builds it from source. The
+build service resolves the tag once, pins the digest in the lock list,
+fetches each blob by digest as this page describes, checks the maker's
+signature under the roots atomos carries, holds a new digest in
+quarantine, reads its inventory for the advisory step and lists it in the
+release (M5.206, M4.199). Before a wave the release's digests are copied
+into the image store of every site that runs them (M5.201):
+
+- the store is the site relay's OCI distribution endpoint, read-only,
+  over mutual TLS, at every site with k3s, a one-machine site included
+  (M5.200);
+- only the site's k3s nodes read it, by their machine identity's role and
+  site; only the pre-staging writes it; it is never exposed to people and
+  nobody pushes into it;
+- it is a cache: its blobs lie in a site-local bucket of atomos's S3, kept
+  through the one write-once store of atomos-ledger, and what is kept
+  against a source that vanishes is the build service's copy, in the
+  project's backup (M5.202);
+- containerd on every node of the site is mirrored to it for every
+  registry, with no way to the upstream registry and no egress for pulls.
+
+Every image is held to the signed release twice: by an admission policy
+at the cluster's API (M5.203), and by a check of atomos's own on every
+node when a container is created, which needs neither the API nor the
+network and stops every creation where it is missing (M5.204). Nothing of
+it is configured: a person names the image, and `atomos validate` prints
+the rest as consequences.
 
 ## Related
 
