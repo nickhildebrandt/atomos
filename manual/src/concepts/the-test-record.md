@@ -34,7 +34,7 @@ entry says:
 | `id` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own |
 | `machine` and `whose` | The machine it is about, and whose claim it is: `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it: `port-open`, `file-equals` |
-| `place` | The file, the field, the line and, for the project's own tests, the column it was declared at; no line for a default nobody wrote |
+| `place` | Where it was declared, as its origin says it: the file -- the machine's own, or the project's for what it takes from there -- the field, the line and the column; no file, line or column for a default nobody wrote; and `unread: true`, with the origin's text whole as the field and no file, where the claims file said no origin `atomos` reads -- never taken for a default |
 | `phase` | `first`, `after:<disturbance>` or `breaking`; for a degraded link, `after:delay` and `after:loss` cover the round asked through it too |
 | `outcome` | One of six, below |
 | `reason` | Why, as the test daemon said it |
@@ -103,8 +103,11 @@ are: the same record whichever of their tests ran at once.
 - **`junit`** is JUnit's XML in the flat form most services read: a
   `testsuite` for each machine, and a `testcase` for each entry. A case's
   `classname` is the machine and the claim's family, its `name` the claim's
-  id with the phase after it for any phase but the first, and its `file`
-  and `line` the entry's place. The case's `system-out` holds the
+  id with the phase after it for any phase but the first, its `file`
+  and `line` the entry's place, and a failure's text begins `declared at`
+  and the place whole -- `<file>: <field>:<line>:<column>`, `<field>
+  (default)` for a default, `<field> (no origin)` where the claims file
+  said none. The case's `system-out` holds the
   answer's evidence, a line each (`asked:` or `asked digest:`, `raw:` or
   `raw digest:`, `at_ms:`), then the evidence kept, as
   `[[ATTACHMENT|<path>]]`.
