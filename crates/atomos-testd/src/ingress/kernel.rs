@@ -5,11 +5,15 @@
 //! `BPF_PROG_TEST_RUN`, `ip` asked what runs on a port; and the machine
 //! around it -- `/sys/class/net`, the claims' scripts, each network's Kea
 //! and its packet sockets in `/proc`, the networks' statements, the journal
-//! of the boot's assessment, the service manager's times, a card taken off
-//! its bus and found again, and the capabilities of atomos's units'
-//! processes; and the live program run once on a frame of the daemon's;
-//! and the daemon started again to make runs of its own, stopped and
-//! continued by `SIGSTOP` and `SIGCONT` and its state read in `/proc`. Every
+//! of the boot's assessment, the service manager's times, a unit's run
+//! that ended and what it said at the error level, a card's unit's runs
+//! refused by the links' pins' directory unwritable and the refusals the
+//! units state, a
+//! card taken off its bus and found again, and the capabilities of
+//! atomos's units' processes; and the live program run once on a frame of
+//! the daemon's; and the daemon started again to make runs of its own,
+//! stopped and continued by `SIGSTOP` and `SIGCONT` and its state read in
+//! `/proc`. Every
 //! call acts on the kernel or the service manager of the booted machine
 //! and needs root, `CAP_BPF` among it, which the daemon has there; so no
 //! test outside a machine reaches it, and the file is on
@@ -24,6 +28,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Read, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -32,13 +37,13 @@ use atomos_error::said;
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::budgets::Class;
-use atomos_ingress_definition::layout::{OBJECT, PINS};
-use atomos_ingress_definition::protected::{DIRECTORY, FILE};
+use atomos_ingress_definition::layout::{LINKS, OBJECT, PINS};
+use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE};
 
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
-use super::units::{Held, Kea, Process, Units, cursor_in, machine_s_unit};
+use super::units::{Ended, Held, Kea, Process, Units, cursor_in, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, output_within, talk_to};
 use crate::probe::itself;
@@ -58,6 +63,11 @@ const INTERFACES: &str = "/sys/class/net";
 
 /// The PCI bus, where a card is taken off and found again.
 const PCI: &str = "/sys/bus/pci";
+
+/// The permission of the links' pins' directory's owner to write in it,
+/// which the program's account is: taken away, the kernel refuses a
+/// card's unit's run the pin of its card's link (`BPF_OBJ_PIN`, `EACCES`).
+const OWNER_WRITES: u32 = 0o200;
 
 /// The capabilities that permit the `bpf` call, by their numbers:
 /// `CAP_SYS_ADMIN` and `CAP_BPF`.
@@ -255,6 +265,10 @@ impl Kernel for Machine {
 
     fn shown(&mut self, interface: &str) -> Result<String, String> {
         ip(&["-details", "link", "show", "dev", interface])
+    }
+
+    fn refused(&mut self, card: u32) -> Result<Option<String>, String> {
+        super::refusal_in(Path::new(CARDS), card)
     }
 
     fn verdicts(
@@ -482,6 +496,69 @@ impl Units for Machine {
         Ok(shown
             .get("ActiveEnterTimestampMonotonic")
             .and_then(|value| value.parse().ok()))
+    }
+
+    fn ended(&mut self, unit: &str) -> Result<Option<Ended>, String> {
+        let shown = properties(
+            unit,
+            &["ActiveState", "SubState", "InvocationID", "ExecMainStatus"],
+        )?;
+        let state = |name: &str| shown.get(name).map(String::as_str);
+        if state("ActiveState") != Some("active") || state("SubState") != Some("exited") {
+            return Ok(None);
+        }
+        let status = state("ExecMainStatus").unwrap_or_default();
+        Ok(Some(Ended {
+            invocation: state("InvocationID").unwrap_or_default().to_owned(),
+            status: status
+                .parse()
+                .map_err(|_| format!("{unit} ended with the status {status:?}"))?,
+        }))
+    }
+
+    fn stopped(&mut self, unit: &str) -> Result<bool, String> {
+        let shown = properties(unit, &["ActiveState"])?;
+        Ok(matches!(
+            shown.get("ActiveState").map(String::as_str),
+            Some("inactive" | "failed")
+        ))
+    }
+
+    fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String> {
+        let field = format!("_SYSTEMD_INVOCATION_ID={invocation}");
+        Ok(printed(&[
+            "journalctl",
+            "--no-pager",
+            "--boot",
+            "-o",
+            "cat",
+            "-p",
+            "err",
+            &field,
+        ])?
+        .lines()
+        .map(str::to_owned)
+        .collect())
+    }
+
+    fn refusing(&mut self, refused: bool) -> Result<(), String> {
+        let links = Path::new(PINS).join(LINKS);
+        let unchanged = |error: std::io::Error| format!("{}: {}", links.display(), said(&error));
+        let mode = std::fs::metadata(&links)
+            .map_err(unchanged)?
+            .permissions()
+            .mode();
+        let mode = if refused {
+            mode & !OWNER_WRITES
+        } else {
+            mode | OWNER_WRITES
+        };
+        std::fs::set_permissions(&links, std::fs::Permissions::from_mode(mode)).map_err(unchanged)
+    }
+
+    fn card(&mut self, socket: &str) -> Option<(String, u32)> {
+        let index = atomos_ingress::xdp::ports::card(Path::new(INTERFACES), socket)?;
+        Some((named(index)?, index))
     }
 
     fn unplug(&mut self, interface: &str) -> Result<(), String> {

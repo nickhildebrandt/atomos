@@ -19,7 +19,12 @@ use super::kept::vault_secret;
 use super::prober::the_prober_built;
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
+use super::vm::assembled;
 use crate::common::fixtures::{PRIVATE_CARDS, UPLINK_CARD, wired_router_settings};
+
+/// The name of the router's test of its own that has the first card of its
+/// bond plugged in again ([`card_returned_asked`]).
+pub(crate) const CARD_RETURNED: &str = "a-bond-s-card-plugged-in-again-is-judged";
 
 /// The project of a router and a client (round 15): `router`, a virtual
 /// machine that joins its way out on one card and runs `private` on
@@ -70,6 +75,40 @@ pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
     (project, settings)
 }
 
+/// The router's test of its own that takes the first card of its bond,
+/// [`PRIVATE_CARDS`]'s first, off its bus and has it plugged in again, the
+/// bond and `private` kept: the test daemon's `card-returned`, which takes
+/// the program off the card for a moment and so is no claim an image
+/// carries (D-20261224-1421; decision 0086, *A card of a bond*). `private`
+/// arrives untagged on the bond, numbered by its place among the router's
+/// networks in `router`, its file; the card's unit is named by the bond's
+/// first network of `private` and `guests`, which the settings put on it
+/// ([`wired_router_settings`]), and the card's number there, 1: its entry
+/// of the machine's `tests:`.
+fn card_returned_asked(router: &Path) -> String {
+    let attachments = atomos_config::ingress::attachments(&assembled(router));
+    let private = attachments
+        .iter()
+        .find(|attachment| attachment.interface == "private")
+        .expect("the router guards `private` by the ingress program");
+    let first = attachments
+        .iter()
+        .find(|attachment| ["private", "guests"].contains(&attachment.interface.as_str()))
+        .expect("the bond's networks");
+    card_returned_entry(private.number, &format!("{}-1", first.interface))
+}
+
+/// [`card_returned_asked`]'s entry for `private` numbered `number`, the
+/// card's unit named by `card`.
+fn card_returned_entry(number: u32, card: &str) -> String {
+    format!(
+        "  - name: {CARD_RETURNED}\n    command: [{}, card-returned, private, \"{number}\", \
+         \"0\", \"{}\", {card}]\n    timeout: 5min\n",
+        atomos_programs::TESTD.path,
+        PRIVATE_CARDS[0],
+    )
+}
+
 /// The router built for a test in `router_at`, from [`the_router_s_project`],
 /// its vault opened by `PASSPHRASE` at the build: its file.
 pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path) -> PathBuf {
@@ -94,14 +133,26 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// certificate is beside the project. The router carries a vault of its
 /// own, made from the project's, bound to its cards by its settings; the
 /// client binds its networks itself, to the slots its cards are in. The
-/// prober is the image every test with a world builds for it. The router's
-/// file, and its own passphrase, which its hypervisor hands it.
+/// prober is the image every test with a world builds for it. The router
+/// asks a card of its bond plugged in again by a test of its own
+/// ([`card_returned_asked`]). The router's file, and its own passphrase,
+/// which its hypervisor hands it.
 pub(crate) fn router_client_and_world_built(
     router_at: &Path,
     client_at: &Path,
     world_at: &Path,
 ) -> (PathBuf, String) {
     let (project, settings) = the_router_s_project(router_at);
+    // The router asks a card of its bond plugged in again by a test of its
+    // own, written here.
+    let file = project.join("router.atomos.yaml");
+    let shipped = std::fs::read_to_string(&file).expect("the router's file");
+    assert!(
+        !shipped.contains("\ntests:"),
+        "the router has no tests of its own"
+    );
+    let entry = card_returned_asked(&file);
+    std::fs::write(&file, format!("{shipped}tests:\n{entry}")).expect("the router, with its test");
     let router = std::thread::scope(|all| {
         let world = all.spawn(|| the_prober_built(world_at));
         let router = all.spawn(|| router_building(router_at, &project, &settings));
@@ -248,4 +299,46 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
         std::thread::sleep(Duration::from_millis(500));
     };
     every_claim_it_makes_about_itself(&again, &[], 30);
+}
+
+#[cfg(test)]
+mod tests {
+    /// An entry of the machine's `tests:`, as the workspace's own YAML
+    /// reader reads it back.
+    #[derive(serde::Deserialize)]
+    struct Entry {
+        name: String,
+        command: Vec<String>,
+        timeout: String,
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: example. Oracle:
+    /// specification of the machine's `tests:` and of the test daemon's
+    /// `card-returned`.
+    #[test]
+    fn a_card_of_the_bond_plugged_in_again_is_asked_by_a_test_running_the_daemon_s_command() {
+        let entry = super::card_returned_entry(2, "private-1");
+        let read: Vec<Entry> = atomos_yaml::read(&entry).expect("the entry reads as YAML");
+        let [read] = <[Entry; 1]>::try_from(read).unwrap_or_else(|_| panic!("one entry: {entry}"));
+        assert_eq!(read.name, super::CARD_RETURNED);
+        assert_eq!(
+            read.command,
+            [
+                "/usr/lib/atomos/atomos-testd",
+                "card-returned",
+                "private",
+                "2",
+                "0",
+                "52:54:00:00:01:02",
+                "private-1",
+            ]
+        );
+        // As the machine's file is read: a program, by its absolute path,
+        // and no control character in any word.
+        assert!(
+            atomos_config::schema::units::Program::from_words(read.command).is_some(),
+            "{entry}"
+        );
+        assert_eq!(read.timeout, "5min");
+    }
 }

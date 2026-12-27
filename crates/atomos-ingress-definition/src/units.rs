@@ -2,11 +2,15 @@
 
 //! The names the build and the ingress program's units share (decision
 //! 0086): each unit, the account the program runs as, where the program
-//! lies, the rule of udev's that starts a network's unit again, and the
-//! device each network's unit is upheld by. The build writes the units by
+//! lies, the rules of udev's that name each card of a bond, and the
+//! device each network's unit, and each card's, is upheld by. The build writes the units by
 //! them (atomos-modules' `ingress`), the configuration's expectations ask
 //! the machine for them, and the program and the test daemon name them
 //! alike.
+
+use atomos_programs::unit_name;
+
+use crate::attachment::{Attachment, socket_named};
 
 /// The unit that loads and pins the program.
 pub const UNIT: &str = "atomos-ingress.service";
@@ -27,8 +31,11 @@ pub const ACCOUNT: &str = "atomos-ingress";
 /// ships, in the verified system.
 pub const PROGRAM: &str = atomos_programs::INGRESS.path;
 
-/// The rule of udev's that reloads a network's unit whenever a card of its
-/// bond appears anew, which the build writes.
+/// The rules of udev's, which the build writes, that find each card of a
+/// bond by the socket the machine's binding gives it and name it by its
+/// name ([`card_name`]): an alias of the card's device's unit
+/// ([`card_device`]), which upholds the card's unit ([`card_instance`]).
+/// They name; they run nothing.
 pub const RULES: &str = "/etc/udev/rules.d/90-atomos-ingress.rules";
 
 /// The unit systemd has for the network device `interface`, its name
@@ -61,22 +68,241 @@ pub fn instance(interface: &str) -> String {
     format!("atomos-ingress@{interface}.service")
 }
 
-/// The unit that waits, before the network's [`instance`], for the cards
-/// of the bond the network whose interface is `interface` is on: one for
-/// each network the machine's binding gives a card, with no capability.
+/// The name of the card `socket` of a bond among `attachments`, as the
+/// configuration knows it: the first network of them that arrives on the
+/// card, and the card's number among that network's sockets, from 1 --
+/// `<network>-<number>`, which needs no escape in a unit's name or a claim's
+/// id. None where no network of them arrives on `socket`.
 #[must_use]
-pub fn cards(interface: &str) -> String {
-    format!("atomos-ingress-cards@{interface}.service")
+pub fn card_name(attachments: &[Attachment], socket: &str) -> Option<String> {
+    attachments.iter().find_map(|attachment| {
+        attachment
+            .sockets
+            .iter()
+            .position(|named| named == socket)
+            .map(|at| format!("{}-{}", attachment.interface, at + 1))
+    })
+}
+
+/// The network and the number the card's name `name` is made of
+/// ([`card_name`]): none where it is no such name -- a network's name of
+/// letters, digits, `-` and `_`, a `-`, and a number from 1 written as it
+/// reads.
+#[must_use]
+pub fn card_named(name: &str) -> Option<(&str, usize)> {
+    let (network, number) = name.rsplit_once('-')?;
+    let read: usize = number.parse().ok()?;
+    let named = !network.is_empty()
+        && network
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    (named && read > 0 && read.to_string() == number).then_some((network, read))
+}
+
+/// The socket of the card `name` among `attachments`, looked up as
+/// [`card_name`] names it: the socket at the card's number among its
+/// network's, which is the one `name` names. None where `name` is no
+/// card's name, its network is none of `attachments`, or the socket at its
+/// number is none, or no socket.
+#[must_use]
+pub fn card_socket(name: &str, attachments: &[Attachment]) -> Option<String> {
+    let (network, number) = card_named(name)?;
+    let attachment = attachments
+        .iter()
+        .find(|attachment| attachment.interface == network)?;
+    let socket = attachment.sockets.get(number - 1)?;
+    (socket_named(socket) && card_name(attachments, socket).as_deref() == Some(name))
+        .then(|| socket.clone())
+}
+
+/// The path the card `name` ([`card_name`]) is known by among systemd's
+/// devices: the alias udev gives the card's device (`SYSTEMD_ALIAS`,
+/// systemd.device(5)), in a directory of the program's own beside systemd's
+/// own names of the network devices, so that no interface's name is ever
+/// one of them.
+#[must_use]
+pub fn card_alias(name: &str) -> String {
+    format!("/sys/subsystem/net/atomos-cards/{name}")
+}
+
+/// The unit systemd has for the card `name`, by its alias
+/// ([`card_alias`]): the path escaped by systemd's one escape
+/// (`systemd-escape --path`, [`atomos_programs::unit_name`]). None where
+/// `name` is no card's name ([`card_named`]).
+#[must_use]
+pub fn card_device(name: &str) -> Option<String> {
+    let escaped = unit_name::escaped(&card_alias(name), unit_name::Mode::Path);
+    escaped
+        .filter(|_| card_named(name).is_some())
+        .map(|device| format!("{device}.device"))
+}
+
+/// The drop-in by which the card `name`'s device upholds the card's unit
+/// ([`card_instance`]), as [`upholding`] is a network's: none where
+/// `name` is no card's name ([`card_device`]).
+#[must_use]
+pub fn card_upholding(name: &str) -> Option<String> {
+    card_device(name).map(|device| format!("/etc/systemd/system/{device}.d/10-atomos-upholds.conf"))
+}
+
+/// The status a card's run ends with where no card is its socket yet: a
+/// card a bond is taking, which carries another card's address and not
+/// yet, in its `bonding_slave`, the one it came with -- the one failure of
+/// a card's run that its unit's next start mends (`EX_TEMPFAIL`).
+pub const NO_CARD_YET: u8 = 75;
+
+/// The status a card's run ends with where the kernel refused it -- its
+/// entries, its link, the pins' lock: said once, its refusal stated
+/// ([`crate::protected::REFUSED`]), and no failure of its unit, which is
+/// done and not started again until the card goes and comes back.
+pub const CARD_REFUSED: u8 = 3;
+
+/// The unit that judges the networks on a bond on its card `name`
+/// ([`card_name`]): one for each card of a bond the machine's binding
+/// names, started as the card appears.
+#[must_use]
+pub fn card_instance(name: &str) -> String {
+    format!("atomos-ingress-card@{name}.service")
+}
+
+/// The words a network's unit runs the program with to `verb` -- `attach`
+/// as it starts, `detach` as it stops -- for the network of `attachment`:
+/// the verb, the attachment, and each socket of `cards`, the cards of the
+/// machine's bonds that have units of their own ([`card_instance`]), that
+/// the network arrives on -- whose entries the network's unit leaves to
+/// those units.
+#[must_use]
+pub fn network_words(
+    verb: &str,
+    attachment: &crate::attachment::Attachment,
+    cards: &[String],
+) -> Vec<String> {
+    [verb.to_owned(), attachment.to_string()]
+        .into_iter()
+        .chain(
+            cards
+                .iter()
+                .filter(|socket| attachment.sockets.contains(socket))
+                .cloned(),
+        )
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{cards, device, instance, upholding};
+    use super::{
+        card_alias, card_device, card_instance, card_name, card_named, card_socket, card_upholding,
+        device, instance, network_words, upholding,
+    };
+
+    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_network_s_unit_is_told_the_cards_of_its_own_that_have_units() {
+        let bonded = crate::attachment::read("3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early")
+            .expect("an attachment");
+        let cards = [
+            "52:54:00:00:00:02".to_owned(),
+            "52:54:00:00:00:09".to_owned(),
+            "52:54:00:00:00:01".to_owned(),
+        ];
+        assert_eq!(
+            network_words("attach", &bonded, &cards),
+            [
+                "attach",
+                "3:bond+52:54:00:00:00:01+52:54:00:00:00:02=early",
+                "52:54:00:00:00:02",
+                "52:54:00:00:00:01",
+            ]
+        );
+        // A network on a card in no bond: no card of its has a unit.
+        let plain = crate::attachment::read("1:lan+52:54:00:00:00:07=early").expect("one");
+        assert_eq!(
+            network_words("detach", &plain, &cards),
+            ["detach", "1:lan+52:54:00:00:00:07=early"]
+        );
+    }
 
     #[test]
     fn each_network_has_a_unit_of_its_own() {
         assert_eq!(instance("lan"), "atomos-ingress@lan.service");
-        assert_eq!(cards("lan"), "atomos-ingress-cards@lan.service");
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
+    #[test]
+    fn each_card_of_a_bond_has_a_unit_of_its_own_named_by_its_network_and_its_number() {
+        // A card of a bond by its first network's name and its number
+        // there, its device by the alias udev gives it, escaped as
+        // systemd-escape --path escapes it: the unit's name needs no escape.
+        assert_eq!(
+            card_instance("lan-ber-2"),
+            "atomos-ingress-card@lan-ber-2.service"
+        );
+        assert_eq!(card_alias("lan-2"), "/sys/subsystem/net/atomos-cards/lan-2");
+        assert_eq!(
+            card_device("lan-ber-2").as_deref(),
+            Some("sys-subsystem-net-atomos\\x2dcards-lan\\x2dber\\x2d2.device")
+        );
+        assert_eq!(
+            card_upholding("lan-2").as_deref(),
+            Some(
+                "/etc/systemd/system/sys-subsystem-net-atomos\\x2dcards-lan\\x2d2.device.d/\
+                 10-atomos-upholds.conf"
+            )
+        );
+        // What is no card's name names no card's device, whatever systemd
+        // would make of its alias: a space, a `\`, a byte beyond ASCII, a
+        // part of a path, a socket, no number, a number from 0 or written
+        // with a 0 before it.
+        for name in [
+            ".a b\\\u{f6}-1",
+            "a/b-1",
+            "52:54:00:00:01:02",
+            "lan",
+            "lan-",
+            "-1",
+            "lan-0",
+            "lan-01",
+        ] {
+            assert_eq!(card_named(name), None, "{name:?}");
+            assert_eq!(card_device(name), None, "{name:?}");
+            assert_eq!(card_upholding(name), None, "{name:?}");
+        }
+        assert_eq!(card_named("lan-ber-12"), Some(("lan-ber", 12)));
+    }
+
+    /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle:
+    /// specification.
+    #[test]
+    fn a_card_is_named_by_the_first_network_on_it_and_its_number_and_looked_up_by_that_name() {
+        let attachments = [
+            "1:lan+52:54:00:00:00:07=early",
+            "3:bond+52:54:00:00:00:01+pci-0000:00:10.0=early",
+            "4:guests/20+52:54:00:00:00:01+pci-0000:00:10.0=early",
+        ]
+        .map(|written| crate::attachment::read(written).expect("an attachment"));
+        assert_eq!(
+            card_name(&attachments, "pci-0000:00:10.0").as_deref(),
+            Some("bond-2")
+        );
+        assert_eq!(
+            card_name(&attachments, "52:54:00:00:00:01").as_deref(),
+            Some("bond-1")
+        );
+        assert_eq!(card_name(&attachments, "52:54:00:00:00:09"), None);
+        assert_eq!(
+            card_socket("bond-2", &attachments).as_deref(),
+            Some("pci-0000:00:10.0")
+        );
+        // Each card by the first network on it alone, at a number it has.
+        for name in ["guests-1", "bond-3", "other-1", "bond-0", "bond"] {
+            assert_eq!(card_socket(name, &attachments), None, "{name}");
+        }
+        // Given the bond's networks alone, as its card's unit is, a card's
+        // name reads the same.
+        assert_eq!(
+            card_socket("bond-1", &attachments[1..]).as_deref(),
+            Some("52:54:00:00:00:01")
+        );
     }
 
     #[test]

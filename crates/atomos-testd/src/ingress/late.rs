@@ -184,6 +184,10 @@ pub(crate) mod tests {
             })
         }
 
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
