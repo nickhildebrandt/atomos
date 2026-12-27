@@ -2348,16 +2348,6 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
   version.
 - **Code the exit makes unneeded goes with it** (04:09), in the block that
   makes it unneeded.
-
-## The owner's decisions by their ids
-
-A decision the owner takes without a question that asks for it is entered
-here as a row of its own, its id the row's first cell, quoted as he took
-it; a mention elsewhere enters nothing.
-
-| ID | Taken | Decision |
-| --- | --- | --- |
-| D-20261224-1354 | 2026-12-24 13:54, the owner, by voice, passed on into the chat | The rule against scripts (no makeshift) is an internal quality rule for how we write atomos, not a feature: atomos neither checks nor reports nor tests whether scripts are in an image or run; no refusal, no warning, no hint |
 - *Amended 2026-12-24* (transitionrecords; the owner, voice and typed,
   00:10 to 02:10; decision 0300 as amended carries them): one build, never a
   second one to compare (D-20261224-0010), its repeatability held by a
@@ -2380,4 +2370,14 @@ it; a mention elsewhere enters nothing.
   AAC under the one switch (-0147), built with its project's own toolchain,
   its bundled libraries kept (-0138-4); no work on what is on its way out
   (-0210).
+
+## The owner's decisions by their ids
+
+A decision the owner takes without a question that asks for it is entered
+here as a row of its own, its id the row's first cell, quoted as he took
+it; a mention elsewhere enters nothing.
+
+| ID | Taken | Decision |
+| --- | --- | --- |
+| D-20261224-1354 | 2026-12-24 13:54, the owner, by voice, passed on into the chat | The rule against scripts (no makeshift) is an internal quality rule for how we write atomos, not a feature: atomos neither checks nor reports nor tests whether scripts are in an image or run; no refusal, no warning, no hint |
 | D-20261226-1707 | 2026-12-26 17:07, the owner, by voice | Questions about single files of Debian's in our images are no longer his: we leave Debian anyway. What atomos already does itself may leave the image (als-1, both parts: the second set-up of the sound card, NetworkManager's script-runner file), each proven by a check; Q-598 yields to that |

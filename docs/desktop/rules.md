@@ -606,9 +606,9 @@ no `glib::wrapper!`, no `#[weak]` closure and no gtk-rs macro: a component
 is a function or a struct with a `view` method (R3.5), and a handler gets
 the state by `&mut` (R4.3's rule 3), so no reference cycle needs a weak
 end. Media an app plays, records or converts is handled in its confined
-media worker, never in the app (R22.18). R6.3's three replacements by composition hold
-as Rust does them: one final type per role, a trait and an enum over the
-types, a typed field.
+media worker, never in the app (R22.18). R6.3's three replacements by
+composition hold as Rust does them: one final type per role, a trait and
+an enum over the types, a typed field.
 
 - **R6.1** A GObject type is subclassed only where GTK or GStreamer must
   see one: a template's class, a custom widget, an item of a
@@ -1911,7 +1911,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7). *For apps on the library (decision 0393,
   point 11):* video and camera frames come from the confined media
-  helper (R22.18) as DMA-BUFs, and the app shows each in the library's
+  worker (R22.18) as DMA-BUFs, and the app shows each in the library's
   external-buffer surface, a subsurface whose buffer the app forwards to
   the compositor without touching a pixel, so that the compositor can
   scan it out.

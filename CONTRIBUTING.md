@@ -10030,14 +10030,13 @@ services (decision 0325). And what atomos already does itself may leave
 the image, each proven by a check (the owner, 2026-12-26 17:07):
 NetworkManager's script runner, with its unit, the bus's files for it and
 its manual page, as no package the modules install gives it a script to
-run ([networkmanager](docs/modules/networkmanager.md#prerequisites)). One
-item waits for the owner's word (Q-598, a
-single item proposed, never removed by anyone else): alsa-utils' udev rule
-and its two units of a stored mixer state an atomos machine never keeps,
-whose work the drivers module's own rule does
+run ([networkmanager](docs/modules/networkmanager.md#prerequisites)), and
+alsa-utils' udev rule and its two units of a stored mixer state an atomos
+machine never keeps, whose work the drivers module's own rule does
 ([drivers](docs/modules/drivers.md#sound-cards-set-to-their-initial-state-as-they-appear),
-roadmap M4.165, measurement 0405) -- built, and landed only on his yes. Every package's translations are kept (the
-owner, 2026-12-20).
+roadmap M4.165, measurement 0405); Q-598, which asked the owner for that
+one item, yields to the same decision (D-20261226-1707). Every package's
+translations are kept (the owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or
 set-group-ID bit, or file capabilities.** No file of an image raises a
