@@ -1133,7 +1133,7 @@ fn a_value_from_the_release_is_its_tag_commit_or_date() {
     // A part the recipe does not say is refused, naming it.
     let mut without = built.clone();
     let underived = without
-        .derive(&super::Release {
+        .derive(&super::ReleaseIdentity {
             tag: &tag,
             commit: None,
             date: Some(&date),
@@ -1144,7 +1144,7 @@ fn a_value_from_the_release_is_its_tag_commit_or_date() {
         "set: a.Commit takes the release's commit, which its recipe's source does not name"
     );
     built
-        .derive(&super::Release {
+        .derive(&super::ReleaseIdentity {
             tag: &tag,
             commit: Some(&commit),
             date: Some(&date),

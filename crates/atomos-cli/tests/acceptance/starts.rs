@@ -302,7 +302,10 @@ pub(crate) fn app_started(
     (app, unit): (&Program, &str),
     cache: Cache,
 ) -> AppStart {
-    let name = app.identifier.expect("an app of the kit has an identifier");
+    let name = app
+        .identifier
+        .expect("an app of the kit has an identifier")
+        .word();
     let path = atomos_activation::object_path(name);
     as_root(
         port,
@@ -556,7 +559,10 @@ fn crashed(
     (key, root): (&Path, &Path),
     (app, unit): (&Program, &str),
 ) {
-    let name = app.identifier.expect("an app of the kit has an identifier");
+    let name = app
+        .identifier
+        .expect("an app of the kit has an identifier")
+        .word();
     let path = atomos_activation::object_path(name);
     let since = presentations(port, root);
     let said = as_ada(

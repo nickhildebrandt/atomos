@@ -126,7 +126,7 @@ fn a_paired_client(serving: &mut Serving) -> UnixStream {
 
 /// What `serving` said of its end on `bus`, how long it took, and how many
 /// apps were still connected once it was over.
-struct Ended {
+struct SessionEnd {
     /// The entries of its end -- those after the session's own, from the
     /// first of the graphical session's on -- each its priority, the name
     /// of its message and its text.
@@ -138,13 +138,13 @@ struct Ended {
 }
 
 /// `serving` ended on `bus`.
-fn the_end_said(serving: Serving, bus: &Bus) -> Ended {
+fn the_end_said(serving: Serving, bus: &Bus) -> SessionEnd {
     the_end_said_beside(serving, bus, &mut Vec::new())
 }
 
 /// [`the_end_said`], the debug detail written to `journal` as the
 /// compositor's journal takes it.
-fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -> Ended {
+fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -> SessionEnd {
     let mut said = Vec::new();
     let started = Instant::now();
     ending::end(
@@ -167,7 +167,7 @@ fn the_end_said_beside(mut serving: Serving, bus: &Bus, journal: &mut Vec<u8>) -
         .iter()
         .position(|(_, message, _)| ending.contains(message))
         .unwrap_or_else(|| panic!("nothing said of the graphical session: {said:?}"));
-    Ended {
+    SessionEnd {
         said: said.split_off(first),
         took,
         left: serving.session.app_count(),
@@ -197,7 +197,7 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     let client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, socket.clone(), client);
-    let Ended { said, took, left } = the_end_said(serving, &bus);
+    let SessionEnd { said, took, left } = the_end_said(serving, &bus);
     let Asked { call, socket_there } = first_asked(&asked);
     // The graphical session stopped, the job replacing any other of it;
     // asked once the socket was gone, so that nothing starts it again.
@@ -252,7 +252,7 @@ fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, socket, client);
     let mut journal = Vec::new();
-    let Ended { said, .. } = the_end_said_beside(serving, &bus, &mut journal);
+    let SessionEnd { said, .. } = the_end_said_beside(serving, &bus, &mut journal);
     first_asked(&asked);
     let journal = String::from_utf8(journal).expect("the journal's text");
     assert!(journal.contains("ended its connection"), "{journal}");
@@ -284,7 +284,7 @@ fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
     let _client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, serving.socket.clone(), ());
-    let Ended { said, took, left } = the_end_said(serving, &bus);
+    let SessionEnd { said, took, left } = the_end_said(serving, &bus);
     first_asked(&asked);
     assert!(took >= ending::ENDING, "{took:?}: {said:?}");
     assert_eq!(left, 1);
@@ -309,7 +309,7 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     let mut serving = a_display_server();
     let _client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
-    let Ended { said, took, .. } = the_end_said(serving, &bus);
+    let SessionEnd { said, took, .. } = the_end_said(serving, &bus);
     assert!(took < ending::ENDING, "{took:?}: {said:?}");
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
@@ -349,7 +349,7 @@ fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     assert_eq!(serving.session.app_count(), 1);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, serving.socket.clone(), app);
-    let Ended { said, took, left } = the_end_said(serving, &bus);
+    let SessionEnd { said, took, left } = the_end_said(serving, &bus);
     first_asked(&asked);
     assert!(took < ending::ENDING, "{took:?}: {said:?}");
     assert_eq!(

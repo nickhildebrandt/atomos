@@ -692,7 +692,10 @@ mod tests {
                 ),
                 (
                     "misjudged",
-                    Err("its finds.tsv: line 1: 1 fields, where a row has 8".to_owned())
+                    Err(
+                        "its finds.tsv: line 1: has no column `kind`: write it, a tab before it"
+                            .to_owned()
+                    )
                 ),
                 ("stopped", Err("it did not run every unit".to_owned())),
             ]

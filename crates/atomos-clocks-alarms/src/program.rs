@@ -19,9 +19,7 @@ use jiff::tz::TimeZone;
 
 use crate::bell::Sink;
 use crate::clocks::{self, Clocks};
-use crate::journal;
 use crate::service::{Service, Setup};
-use crate::wake;
 
 /// The directory the Clocks' catalogues are under, as Clocks binds them.
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";

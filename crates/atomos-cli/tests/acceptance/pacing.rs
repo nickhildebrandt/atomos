@@ -128,7 +128,7 @@ fn script(frames: u32, bound: Timeout) -> String {
 
 /// Says how long after the covered cube's start the test reached `what`,
 /// so that a failed run shows which step took its time.
-fn reached(what: &str, started: Instant) {
+fn step_timed(what: &str, started: Instant) {
     println!(
         "{what}: {:.1} s after the cube started",
         started.elapsed().as_secs_f64()
@@ -189,21 +189,21 @@ pub(crate) fn a_cube_in_fifo_mode_runs_to_its_end_shown_and_covered(
     first_screen_that(machine, "the cube's window drawn", |picture| {
         below_the_bar(picture, BAR_HEIGHT).share_of(BACKGROUND, 2) < EMPTY
     });
-    reached("the cube's window drawn", started);
+    step_timed("the cube's window drawn", started);
     machine
         .press_together(&["meta_l", "pgdn"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     first_screen_that(machine, "the empty workspace shown", |picture| {
         below_the_bar(picture, BAR_HEIGHT).share_of(BACKGROUND, 2) > EMPTY
     });
-    reached("the empty workspace shown", started);
+    step_timed("the empty workspace shown", started);
     let state = as_ada(
         port,
         key,
         &format!("systemctl --user is-active {CUBE}; true"),
         "the cube's state read",
     );
-    reached("the cube's state read", started);
+    step_timed("the cube's state read", started);
     assert_eq!(state.trim(), "active", "the cube runs on while covered");
     // Its window stayed on the workspace left: the screen is empty still.
     let still = machine

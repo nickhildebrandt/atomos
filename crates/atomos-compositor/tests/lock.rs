@@ -22,7 +22,8 @@ use atomos_compositor::input::Event;
 use atomos_compositor::lock_record::{Handed, LOCKED, NAME, Record, UNLOCKED};
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_LOCK_NOT_KEPT, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN, COMPOSITOR_SWITCH_NOT_MADE,
+    COMPOSITOR_INPUT_HELD_BACK, COMPOSITOR_LOCK_NOT_KEPT, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN,
+    COMPOSITOR_SWITCH_NOT_MADE,
 };
 use atomos_syscall::fs::SealFlags;
 use atomos_syscall::net::RecvFlags;
@@ -152,6 +153,7 @@ fn a_key_typed_for_a_window_before_the_lock_never_reaches_the_lock_screen() {
     );
     assert!(world.session.take_said().contains(&(
         Priority::Info,
+        &COMPOSITOR_INPUT_HELD_BACK,
         String::from("2 input event(s) made before the session locked were not handed on")
     )));
     world.tap(KEY_A);
@@ -202,6 +204,7 @@ fn a_key_typed_into_the_lock_screen_before_the_unlock_never_reaches_the_window()
     );
     assert!(world.session.take_said().contains(&(
         Priority::Info,
+        &COMPOSITOR_INPUT_HELD_BACK,
         String::from("2 input event(s) made before the session unlocked were not handed on")
     )));
     world.tap(KEY_A);

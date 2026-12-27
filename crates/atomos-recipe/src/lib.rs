@@ -451,7 +451,7 @@ impl TryFrom<RawRecipe> for Recipe {
             return Err(Contradiction::GoTestsOutsideGo(raw.build.kind().to_owned()));
         }
         let mut build = raw.build;
-        build.derive(&system::Release {
+        build.derive(&system::ReleaseIdentity {
             tag: &raw.tag,
             commit: raw.source.commit(),
             date: raw.source.date.as_ref(),

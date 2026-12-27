@@ -465,7 +465,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 7] = [
+    const READS: [(&str, &str); 8] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -588,7 +588,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 6);
+        assert_eq!(generators, 7);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -656,7 +656,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 6);
+        assert_eq!(check(root, every()).expect("as generated"), 7);
     }
 
     /// Generators named run alone, and a name of none is refused before
