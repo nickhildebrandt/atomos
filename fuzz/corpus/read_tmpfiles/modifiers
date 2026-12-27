@@ -1,0 +1,3 @@
+d /home/p/.config :0700 :p :p -
+d /var/lib/kea 0750 _kea _kea -
+d "/run/a b" ~:0700 - - bA:1h30min

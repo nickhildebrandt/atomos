@@ -216,6 +216,7 @@ Each held entry's own impact:
 | [`metrics-bearer-token`](metrics-bearer-token.md) | medium |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
 | [`application-without-tests`](application-without-tests.md) | medium |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | low |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
@@ -407,6 +408,7 @@ space of the identifiers here.
 | [`metrics-bearer-token`](metrics-bearer-token.md) | security | A workload's metrics are read with a bearer token | held until acknowledged | workload |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
 | [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | reliability | A person's own file or service sets a persistent place's state at every start | held until acknowledged | file |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |
