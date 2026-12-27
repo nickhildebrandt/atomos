@@ -25,19 +25,8 @@ fn kept(target: &str, seeds: &[(&str, Vec<u8>)]) {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus")
         .join(target);
-    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (file, bytes) in seeds {
-        let path = directory.join(file);
-        if blessing {
-            std::fs::create_dir_all(&directory).expect("the corpus made");
-            std::fs::write(&path, bytes).expect("the seed written");
-        }
-        let kept = std::fs::read(&path).expect("the seed, which ATOMOS_BLESS=1 writes");
-        assert!(
-            &kept == bytes,
-            "{} is other than the writer writes; ATOMOS_BLESS=1 writes it again",
-            path.display()
-        );
+        atomos_testkit::golden::held(directory.join(file), bytes);
     }
 }
 
