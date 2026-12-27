@@ -208,6 +208,20 @@ pub(crate) fn gated_starts(directory: &Path) -> Vec<u64> {
     lengths
 }
 
+/// Runs the main loop until `done`, woken by every file the helpers in
+/// `directory` leave beside them. A gated helper's start is a process of
+/// its own that dispatches nothing on the main context until its gate lets
+/// it through, so a monitor of their folder tells the wait (the test kit's
+/// `wait`).
+pub(crate) fn helpers_until(directory: &Path, what: &str, done: impl FnMut() -> bool) {
+    let monitor = gio::File::for_path(directory.join(HELPERS))
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    monitor.connect_changed(|_, _, _, _| ());
+    until(what, done);
+    monitor.cancel();
+}
+
 /// The gate the gated helpers in `directory` wait at, made as a named pipe
 /// and held open for reading and writing -- which opens at once, as no
 /// other end is waited for -- so that a helper's open never waits and its

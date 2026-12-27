@@ -32,7 +32,8 @@ use super::pages::fed;
 use super::services::PERSON_NAME;
 use super::{
     Buses, crashes, crashing_helper_in, descendants, drained, drawn_and_named, gate,
-    gated_helper_in, gated_starts, let_through, nowhere, scratch, texts, until, window_on,
+    gated_helper_in, gated_starts, helpers_until, let_through, nowhere, scratch, texts, until,
+    window_on,
 };
 
 /// The tests of this module.
@@ -359,7 +360,7 @@ fn said_in_turn() {
     // first decode began: one helper, on the second.
     page.show(person(&square_picture));
     page.show(person(&wide));
-    until("a decode began", || !starts().is_empty());
+    helpers_until(directory.path(), "a decode began", || !starts().is_empty());
     assert_eq!(starts(), [wide_length]);
     let_through(&mut gate);
     until("the picture said last is shown", || {
@@ -369,10 +370,14 @@ fn said_in_turn() {
     // Said while the square is decoded: the tall one is decoded once the
     // square's decode ends, and the square is never shown.
     page.show(person(&square_picture));
-    until("the square's decode began", || starts().len() == 2);
+    helpers_until(directory.path(), "the square's decode began", || {
+        starts().len() == 2
+    });
     page.show(person(&tall));
     let_through(&mut gate);
-    until("the tall picture's decode began", || starts().len() == 3);
+    helpers_until(directory.path(), "the tall picture's decode began", || {
+        starts().len() == 3
+    });
     let mut began = vec![square_length, wide_length, tall_length];
     began.sort_unstable();
     assert_eq!(starts(), began);
