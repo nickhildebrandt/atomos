@@ -91,7 +91,11 @@ mod tests {
 
     #[test]
     fn each_error_is_read_as_whose_word_it_is() {
-        for name in UNDELIVERED.map(ReverseDomainName::word).into_iter().chain([""]) {
+        for name in UNDELIVERED
+            .map(ReverseDomainName::word)
+            .into_iter()
+            .chain([""])
+        {
             assert_eq!(Word::of(name), Word::Undelivered, "{name}");
             assert!(!Word::of(name).callee_s(), "{name}");
         }
