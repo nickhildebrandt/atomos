@@ -54,6 +54,10 @@ mod end_to_end {
     }
 
     impl Wire for Card {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test's wire sends a frame to the provider simulator's card (ci/datagram-senders.tsv)"
+        )]
         fn send(&mut self, frame: &[u8]) {
             self.socket.send_to(frame, &self.remote).expect("sent");
         }
