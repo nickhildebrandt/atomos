@@ -16,6 +16,7 @@ ExecStart=/usr/lib/atomos/atomos-power
 Restart=on-failure
 WatchdogSec=120s
 WatchdogSignal=SIGKILL
+X-AtomosStopAnswered=atomos-power blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it with status 0
 # As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager, which takes a power-off from root alone, to power the machine off at an empty battery.
 User=root
 Group=root
