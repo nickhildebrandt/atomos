@@ -95,11 +95,17 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
     // claim of the machine's.
     let claims = derive(&built(POOLED));
     // A freeze, a kill, or an attack's units started -- the prelude every
-    // claim of the layers' shares defines `attack` and ends its units, and
-    // neither is an act.
+    // claim of the layers' shares defines `attack`, ends its units and
+    // defines the one way to freeze and thaw, and none of it is an act; a
+    // freeze is a call of that way's `freeze_unit`, and no claim freezes
+    // or thaws another way (QA's effect of a474931de2, 2026-12-27).
     let acts = |argv: &[String]| {
-        let script = argv.join(" ");
-        ["systemctl freeze", "systemctl kill", "; attack "]
+        let script = without_freezing(&argv.join(" "));
+        assert!(
+            !script.contains("systemctl freeze") && !script.contains("systemctl thaw"),
+            "a freeze or a thaw but the one way: {script}"
+        );
+        ["freeze_unit ", "systemctl kill", "; attack "]
             .iter()
             .any(|act| script.contains(act))
     };
@@ -598,7 +604,7 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
                 shell.as_str(),
                 flag.as_str()
             ),
-            ("timeout", "--kill-after=20", "bash", "-c"),
+            ("timeout", "--kill-after=30", "bash", "-c"),
             "{}",
             claim.id
         );
@@ -737,6 +743,179 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
 /// Where the words every claim is asked with end in its script, the
 /// prelude's last.
 const PRELUDE_ENDS: &str = "noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
+
+/// Where the one way the claims freeze and thaw a unit begins in a script,
+/// and the end of its last function, `thaw_unit`'s.
+const FREEZING_BEGINS: &str = "freezer_of() {";
+const FREEZING_ENDS: &str = "return 1; }; }; ";
+
+/// The words the one way to freeze and thaw a unit is defined with, as
+/// `script` holds them.
+fn freezing_in(script: &str) -> &str {
+    let begins = script.find(FREEZING_BEGINS).expect("the freezing's words");
+    let thaw = begins + script[begins..].find("thaw_unit() {").expect("thaw_unit");
+    let ends = thaw + script[thaw..].find(FREEZING_ENDS).expect("its end") + FREEZING_ENDS.len();
+    &script[begins..ends]
+}
+
+/// `script` without the words that define the one way to freeze and thaw
+/// a unit, where it holds them.
+fn without_freezing(script: &str) -> String {
+    if script.contains(FREEZING_BEGINS) {
+        script.replace(freezing_in(script), "")
+    } else {
+        script.to_owned()
+    }
+}
+
+#[test]
+fn a_unit_is_frozen_until_systemd_says_so_and_thawed_until_the_kernel_says_so() {
+    // QA's effect of a474931de2 on 2026-12-27: a cluster member's
+    // `layers:lower_layers_serve` met systemd 257's cancelled freeze of
+    // `workload.slice` -- "Freeze operation aborted", as in the cluster's
+    // QEMU test of 2026-12-25 -- failed, and its thaw, asked of a unit
+    // systemd said running, left the kernel's freeze written: k3s stood
+    // frozen for twelve minutes. Requirement (the coordinator's ruling of
+    // 08:15 that day): one way freezes a unit, asked until systemd says it
+    // frozen, within a bound, and says the last freezer state and
+    // `cgroup.freeze` it read where the bound runs out; and every thaw,
+    // where the kernel still holds the freeze written while systemd says
+    // the unit running, freezes and thaws it through systemd, and fails
+    // while it is written. Technique: partitions of the freeze (frozen at
+    // once; cancelled, then frozen; never frozen) and of the thaw (thawed;
+    // the cancelled freeze left written; a freeze that stays), in both
+    // shells that ask it. Oracle: systemd 257's freezer as
+    // `unit_freezer_complete` reads it -- a cancelled freeze says the unit
+    // running and leaves the group's freeze written, and a thaw of a unit
+    // it says running writes nothing -- stood in for by a `systemctl` that
+    // keeps the unit's state and its group's file in the test's directory,
+    // which the functions are given as the control groups' root.
+    let claims = layered(POOLED);
+    let freezing = freezing_in(script_in(&claims, "layers:floor")).to_owned();
+    // `cancelled` freezes are cancelled before one holds, and a `stuck`
+    // freeze is one no thaw takes away.
+    let systemctl = "#!/bin/sh\n\
+        echo \"systemctl $*\" >> \"$AT/log\"\n\
+        case \"$1\" in\n\
+        show) case \"$3\" in ControlGroup) echo /group ;; \
+              FreezerState) cat \"$AT/state\" ;; esac ;;\n\
+        freeze) echo 1 > \"$AT/group/cgroup.freeze\"; left=$(cat \"$AT/cancelled\"); \
+              if [ \"$left\" -gt 0 ]; then echo $((left - 1)) > \"$AT/cancelled\"; \
+              echo running > \"$AT/state\"; echo 'Freeze operation aborted' >&2; exit 1; fi; \
+              echo frozen > \"$AT/state\" ;;\n\
+        thaw) [ \"$(cat \"$AT/state\")\" = running ] && exit 0; echo running > \"$AT/state\"; \
+              [ -e \"$AT/stuck\" ] || echo 0 > \"$AT/group/cgroup.freeze\" ;;\n\
+        esac\n";
+    let both = "freeze_unit a.service && thaw_unit a.service";
+    for shell in ["sh", "bash"] {
+        for (partition, cancelled, stuck, asked, said, freezes) in [
+            ("frozen at once, thawed", 0, false, both, "", 1),
+            (
+                "cancelled twice, then frozen and thawed",
+                2,
+                false,
+                both,
+                "",
+                3,
+            ),
+            (
+                "never frozen",
+                99,
+                false,
+                "freeze_unit a.service",
+                "a.service was not frozen in 10 tries: FreezerState running, cgroup.freeze 1",
+                10,
+            ),
+            (
+                "the cancelled freeze left written, thawed through systemd",
+                10,
+                false,
+                "freeze_unit a.service >/dev/null; thaw_unit a.service",
+                "",
+                11,
+            ),
+            (
+                "a freeze that stays",
+                0,
+                true,
+                both,
+                "a.service was not thawed: FreezerState running, cgroup.freeze 1",
+                2,
+            ),
+        ] {
+            let (held, out, log, written) = freezer_stood_in(
+                (shell, &format!("{freezing}freezer_root=\"$AT\"; {asked}")),
+                systemctl,
+                (cancelled, stuck),
+            );
+            assert_eq!(held, said.is_empty(), "{shell}, {partition}: {out} {log}");
+            assert_eq!(out.trim_end(), said, "{shell}, {partition}: {log}");
+            assert_eq!(
+                log.matches("systemctl freeze ").count(),
+                freezes,
+                "{shell}, {partition}: {log}"
+            );
+            if said.is_empty() {
+                assert_eq!(written.trim(), "0", "{shell}, {partition}: thawed: {log}");
+            }
+            if cancelled == 10 {
+                // The thaw of a unit systemd says running wrote nothing; the
+                // freeze and the thaw asked after it did.
+                assert!(
+                    log.ends_with(
+                        "systemctl thaw a.service\nsystemctl show -P ControlGroup a.service\n\
+                         systemctl show -P FreezerState a.service\nsystemctl freeze a.service\n\
+                         systemctl thaw a.service\nsystemctl show -P ControlGroup a.service\n\
+                         systemctl show -P FreezerState a.service\n"
+                    ),
+                    "{shell}, {partition}: {log}"
+                );
+            }
+        }
+    }
+}
+
+/// What `script` did, run by `shell` with `systemctl` stood in for -- its
+/// unit `running`, its group's freeze `0`, `cancelled` freezes to cancel and
+/// the freeze `stuck` or not -- and no second waited between two asks:
+/// whether it ended well, what it printed, what systemd was asked, a line
+/// each, and the group's freeze as it was left.
+fn freezer_stood_in(
+    (shell, script): (&str, &str),
+    systemctl: &str,
+    (cancelled, stuck): (u32, bool),
+) -> (bool, String, String, String) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    std::fs::create_dir(at.join("group")).expect("a group");
+    std::fs::write(at.join("group/cgroup.freeze"), "0\n").expect("its freeze");
+    std::fs::write(at.join("state"), "running\n").expect("its state");
+    std::fs::write(at.join("cancelled"), format!("{cancelled}\n")).expect("cancelled");
+    if stuck {
+        std::fs::write(at.join("stuck"), "").expect("stuck");
+    }
+    atomos_testkit::executable::write(at.join("systemctl"), systemctl, 0o755);
+    atomos_testkit::executable::write(at.join("sleep"), "#!/bin/sh\n", 0o755);
+    let ran = atomos_testkit::run::command(shell)
+        .args(["-c", script])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("AT", at)
+        .output()
+        .expect("the shell runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        std::fs::read_to_string(at.join("log")).unwrap_or_default(),
+        std::fs::read_to_string(at.join("group/cgroup.freeze")).expect("its freeze read"),
+    )
+}
 
 /// What the programs of systemd the prelude's words run did, stood in for
 /// in `at`, each writing what it was asked, a line each, to `$LOG`: the
@@ -908,8 +1087,12 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
     // The cleanup's asks of systemd, each under its bound, and the kill
     // after the TERM longer than all of them -- but the wait for an attack's
     // units to be gone, which the claim's own time holds and a claim out of
-    // its time leaves to the next claim's first cleanup.
-    let bounds: Vec<u64> = prelude
+    // its time leaves to the next claim's first cleanup, and the freeze
+    // only a claim asks, never its cleanup.
+    let freeze = prelude.find("freeze_unit() {").expect("freeze_unit");
+    let frozen = freeze + prelude[freeze..].find("return 1; }; ").expect("its end");
+    let cleaned = format!("{}{}", &prelude[..freeze], &prelude[frozen..]);
+    let bounds: Vec<u64> = cleaned
         .split("timeout --foreground ")
         .skip(1)
         .filter(|rest| {
@@ -918,7 +1101,12 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         })
         .filter_map(|rest| rest.split_whitespace().next()?.parse().ok())
         .collect();
-    assert_eq!(bounds.len(), 3, "stop, reset-failed and thaw: {prelude}");
+    assert_eq!(
+        bounds.len(),
+        5,
+        "the thaw, the freeze and the thaw again of a freeze left written, the stop and \
+         reset-failed: {prelude}"
+    );
     let kill: u64 = killed
         .strip_prefix("--kill-after=")
         .and_then(|seconds| seconds.parse().ok())
