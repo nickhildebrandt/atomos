@@ -18,10 +18,11 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::process::ExitCode;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::PORT;
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_NS};
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
-use atomos_testkit::network_namespace::{PORT, Resolver, Test};
+use atomos_testkit::network_namespace::{Resolver, Test};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
