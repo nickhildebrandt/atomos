@@ -19,7 +19,7 @@ use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
     Term, Values, Verdict, families, protocols, states,
 };
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, NO_SOCKET, Space};
+use atomos_ruleset::space::{Atoms, Boundaries, Dimension, NO_INTERFACE, NO_SOCKET, Space};
 use proptest::prelude::*;
 
 /// One concrete packet: a value of every field a generated rule reads.
@@ -201,6 +201,9 @@ const RULES: &[&str] = &[
     "@th,0,8 7 accept",
     "tcp window 0 drop",
     "tcp window != { 1-599, 601-65535 } accept",
+    "tcp window set 1",
+    "tcp dport 22 tcp window set 1 accept",
+    "tcp window set 1 drop",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -216,6 +219,7 @@ const EARLY: &[&str] = &[
     "meta mark set 3",
     "iifname \"a\" meta mark set iifname map { \"a\" : 7, \"b\" : 8 }",
     "tcp window 0 notrack",
+    "tcp window 0 notrack tcp window set 1",
 ];
 
 /// A ruleset of the family: a chain before fragments are reassembled, an
@@ -427,6 +431,14 @@ fn interpreted(
                                 continue 'rules;
                             }
                         }
+                        // The write's own test, `meta l4proto tcp`, then the
+                        // window it writes, which a later test reads.
+                        Term::Statement(Statement::Window(window)) => {
+                            if packet.protocol != protocols::TCP {
+                                continue 'rules;
+                            }
+                            packet.window = u128::from(*window);
+                        }
                         Term::Statement(_) => {}
                         // What the SYN proxy does not take goes on.
                         Term::Verdict(Verdict::Synproxy) if !proxied(&packet) => continue 'rules,
@@ -476,8 +488,12 @@ fn every_fate(ruleset: &Ruleset, packet: &Packet, load: Load) -> BTreeSet<Concre
     fates
 }
 
-/// The atoms `packet` lies in, one of each dimension a rule of the family
-/// reads; a class holds it where it holds every one.
+/// The dimensions a rule of the family writes on a packet's way: its state,
+/// by `notrack`, and its window.
+const WRITTEN: [Dimension; 2] = [Dimension::State, Dimension::Window];
+
+/// The atoms `packet` lies in as it comes, one of each dimension a rule of
+/// the family reads.
 fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
     let at = |dimension: Dimension, value: u128| {
         let atom = space
@@ -521,26 +537,21 @@ fn atoms_of(space: &Space, packet: &Packet) -> Vec<(Dimension, usize)> {
     ]
 }
 
-/// The fates of the packet in `atoms` among `outcomes`, as the
-/// interpreter says them. A class `notrack` made untracked holds the
-/// packet whatever state it came with.
-fn symbolic(
-    space: &Space,
-    outcomes: &[Outcome],
-    atoms: &[(Dimension, usize)],
-) -> BTreeSet<Concrete> {
-    let untracked = space
-        .covering(Dimension::State, &[Interval::of(states::UNTRACKED)])
-        .iter()
-        .next()
-        .expect("an atom");
+/// The fates the evaluation gives the packet in `atoms` among `outcomes`,
+/// those of every packet that came in its state and with its window, as the
+/// interpreter says them: the outcomes whose classes hold it in each
+/// dimension no rule writes. A class says a packet as the rules left it, so
+/// what a rule writes on the way -- its state, its window -- is fixed as it
+/// came before the evaluation, and is the evaluation's to follow, never
+/// asked of a class it ends in.
+fn symbolic(outcomes: &[Outcome], atoms: &[(Dimension, usize)]) -> BTreeSet<Concrete> {
     outcomes
         .iter()
         .filter(|outcome| {
-            atoms.iter().all(|(dimension, atom)| {
-                let held = outcome.class.atoms(*dimension);
-                held.contains(*atom) || (*dimension == Dimension::State && held.contains(untracked))
-            })
+            atoms
+                .iter()
+                .filter(|(dimension, _)| !WRITTEN.contains(dimension))
+                .all(|(dimension, atom)| outcome.class.atoms(*dimension).contains(*atom))
         })
         .map(|outcome| match &outcome.fate {
             Fate::Accepted => (0, None),
@@ -583,10 +594,28 @@ fn differing(evaluated: &str, interpreted: &str) -> Option<String> {
     let space = evaluation.space();
     let packets = packets();
     for load in [Load::Any, Load::Within] {
-        let outcomes = evaluation.arriving(&space.everything(), load);
+        // The outcomes of the packets of each state and window as they
+        // came, evaluated once.
+        let mut arrived: BTreeMap<Vec<usize>, Vec<Outcome>> = BTreeMap::new();
         for packet in &packets {
             let concrete = every_fate(&interpreted, packet, load);
-            let found = symbolic(space, &outcomes, &atoms_of(space, packet));
+            let atoms = atoms_of(space, packet);
+            let came: Vec<(Dimension, usize)> = atoms
+                .iter()
+                .copied()
+                .filter(|(dimension, _)| WRITTEN.contains(dimension))
+                .collect();
+            let outcomes = arrived
+                .entry(came.iter().map(|(_, atom)| *atom).collect())
+                .or_insert_with(|| {
+                    let class = came
+                        .iter()
+                        .fold(space.everything(), |class, (dimension, atom)| {
+                            class.narrowed(*dimension, &Atoms::only(space.size(*dimension), *atom))
+                        });
+                    evaluation.arriving(&class, load)
+                });
+            let found = symbolic(outcomes, &atoms);
             if found != concrete {
                 return Some(format!(
                     "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter {concrete:?}"
@@ -634,6 +663,20 @@ fn each_rule_of_the_family_alone_meets_the_interpreter() {
     }
     for rule in 0..EARLY.len() {
         agree(&ruleset(&[rule], &[5, 0], &[16], (false, true))).expect("agrees");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-215. Technique: boundary, a write
+/// of the window that no TCP segment reaches -- every one accepted before
+/// it -- and one that every TCP segment does. Oracle: specification (the
+/// interpreter: what is not TCP passes the write as it came).
+#[test]
+fn a_write_no_tcp_segment_reaches_leaves_what_reaches_it_as_it_came() {
+    assert_eq!(RULES[15], "meta l4proto { tcp, udp } counter accept");
+    assert_eq!(RULES[33], "tcp window set 1");
+    assert_eq!(RULES[31], "tcp window 0 drop");
+    for input in [[15, 33, 31], [33, 15, 31]] {
+        agree(&ruleset(&[], &input, &[], (true, true))).expect("agrees");
     }
 }
 
@@ -796,10 +839,28 @@ fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
         .expect("the family is modelled");
     let space = evaluation.space();
     for load in [Load::Any, Load::Within] {
-        let outcomes = evaluation.sending(&space.everything(), load);
+        // The outcomes of the packets of each state and window as they
+        // came, evaluated once, as for what arrives.
+        let mut sent: BTreeMap<Vec<usize>, Vec<Outcome>> = BTreeMap::new();
         for packet in &sent_packets() {
             let concrete = every_fate(&interpreted, packet, load);
-            let found = symbolic(space, &outcomes, &atoms_of(space, packet));
+            let atoms = atoms_of(space, packet);
+            let came: Vec<(Dimension, usize)> = atoms
+                .iter()
+                .copied()
+                .filter(|(dimension, _)| WRITTEN.contains(dimension))
+                .collect();
+            let outcomes = sent
+                .entry(came.iter().map(|(_, atom)| *atom).collect())
+                .or_insert_with(|| {
+                    let class = came
+                        .iter()
+                        .fold(space.everything(), |class, (dimension, atom)| {
+                            class.narrowed(*dimension, &Atoms::only(space.size(*dimension), *atom))
+                        });
+                    evaluation.sending(&class, load)
+                });
+            let found = symbolic(outcomes, &atoms);
             if found != concrete {
                 return Some(format!(
                     "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter {concrete:?}"
@@ -880,4 +941,33 @@ fn the_comparison_of_what_the_machine_sends_tells_a_ruleset_from_its_mutants() {
         );
     }
     assert_eq!(differing_sent(&original, &original), None);
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-215. Technique: mutation of the
+/// oracle's input, a write of the window taken out, in the input chain
+/// and in the early one. Oracle: the comparison itself: a packet whose
+/// window a rule writes meets a later test of it as written, which an
+/// evaluation that did not write it would not tell apart.
+#[test]
+fn the_comparison_tells_a_written_window_from_one_left_as_it_came() {
+    assert_eq!(RULES[31], "tcp window 0 drop");
+    assert_eq!(RULES[33], "tcp window set 1");
+    assert_eq!(EARLY[9], "tcp window 0 notrack");
+    assert_eq!(EARLY[10], "tcp window 0 notrack tcp window set 1");
+    for (original, mutant) in [
+        (
+            ruleset(&[], &[33, 31], &[], (true, true)),
+            ruleset(&[], &[31], &[], (true, true)),
+        ),
+        (
+            ruleset(&[10], &[31], &[], (true, true)),
+            ruleset(&[9], &[31], &[], (true, true)),
+        ),
+    ] {
+        assert_eq!(differing(&original, &original), None);
+        assert!(
+            differing(&original, &mutant).is_some(),
+            "no packet tells apart\n{original}\nfrom\n{mutant}"
+        );
+    }
 }
