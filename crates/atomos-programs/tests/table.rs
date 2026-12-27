@@ -59,6 +59,10 @@ fn read(path: &Path) -> Manifest {
 }
 
 /// What a package declares of its one program.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each fact of the crate's manifest that is true or false, as it declares them"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Declared {
     name: String,
@@ -77,6 +81,7 @@ struct Declared {
     carried: bool,
     tested_on_machines: bool,
     profile: String,
+    opens_beneath: bool,
 }
 
 /// What a package declares of its one tool a machine's test runs.
@@ -117,7 +122,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 14] = [
+const FACTS: [&str; 15] = [
     "role",
     "host",
     "identifier",
@@ -130,6 +135,7 @@ const FACTS: [&str; 14] = [
     "tested_on_machines",
     "profile",
     "licence",
+    "opens_beneath",
     "serves",
     "waits",
 ];
@@ -254,6 +260,7 @@ fn declared(
         carried: truth("carried", true)?,
         tested_on_machines: truth("tested_on_machines", false)?,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
+        opens_beneath: truth("opens_beneath", false)?,
     };
     held_to_its_set(package, held_together(declared)?).map(Declaration::Program)
 }
@@ -513,6 +520,7 @@ fn written(derived: &Derived) -> String {
     \
              tested_on_machines: {tested_on_machines},
     profile: {profile:?},
+    opens_beneath: {opens_beneath},
 }};
 ",
             name = declared.name,
@@ -531,6 +539,7 @@ fn written(derived: &Derived) -> String {
             carried = declared.carried,
             tested_on_machines = declared.tested_on_machines,
             profile = declared.profile,
+            opens_beneath = declared.opens_beneath,
         );
     }
     text.push_str(
@@ -720,6 +729,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
                 .map(atomos_namespace::ReverseDomainName::word),
             declared.identifier.as_deref()
         );
+        assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(
             program
                 .needs
@@ -803,7 +813,7 @@ fn the_facts_of_every_program_hold_together() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 20] = [
+const REFUSALS: [(&str, bool, &str); 21] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -874,6 +884,11 @@ const REFUSALS: [(&str, bool, &str); 20] = [
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = \"yes\"\n",
         true,
         "`tested_on_machines`, which is true or false",
+    ),
+    (
+        "role = \"app\"\nopens_beneath = \"yes\"\n",
+        true,
+        "`opens_beneath`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",
