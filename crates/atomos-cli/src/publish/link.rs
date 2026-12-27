@@ -128,7 +128,7 @@ mod tests {
             &atomos_monotonic::Moved::new(),
         )
         .expect("the store");
-        let version = "20240101T0000Z";
+        let version = "20240101t0000z";
         let path = store.part(version, Part::System);
         std::fs::create_dir_all(path.parent().expect("its version's")).expect("made");
         std::fs::write(&path, b"the system").expect("written");

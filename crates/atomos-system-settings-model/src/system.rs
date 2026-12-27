@@ -178,7 +178,7 @@ mod tests {
     fn about_shows_the_machine_s_name_and_its_image_s_version() {
         let shown = about(&Release {
             name: Some(String::from("atomos laptop")),
-            version: Some(String::from("20261221T1200Z")),
+            version: Some(String::from("20261221t1200z")),
         });
         assert_eq!(
             shown.row("software", "name").map(|row| row.kind.clone()),
@@ -186,7 +186,7 @@ mod tests {
         );
         assert_eq!(
             shown.row("software", "build").map(|row| row.kind.clone()),
-            Some(Kind::Value(Some(Text::verbatim("20261221T1200Z"))))
+            Some(Kind::Value(Some(Text::verbatim("20261221t1200z"))))
         );
         assert_eq!(all().len(), 6);
     }

@@ -2029,7 +2029,7 @@ fn waits_of_the_check(said: &str) -> Vec<&str> {
 #[test]
 fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
     let verdict = format!(
-        "atomos-update[788]: atomos-update: {THE_CHECK_S_VERDICT} 2026-12-26, and 20261226T1111Z runs, as its image says"
+        "atomos-update[788]: atomos-update: {THE_CHECK_S_VERDICT} 2026-12-26, and 20261226t1111z runs, as its image says"
     );
     let said = [
         "systemd[1]: Starting atomos-update-floor.service - Read this machine's minimum version from its TPM...",

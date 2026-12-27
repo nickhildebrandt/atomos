@@ -310,7 +310,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert_eq!(
         held(
             pumped,
-            "20260130T0800Z",
+            "20260130t0800z",
             Clock::Synchronised(today),
             Proven::Of(today)
         ),
@@ -319,7 +319,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert!(matches!(
         held(
             pumped,
-            "20260130T0800Z",
+            "20260130t0800z",
             Clock::Unsynchronised,
             Proven::Of(today)
         ),
@@ -327,7 +327,7 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     ));
     // Raised: not, the unit failed on every start, said loudly.
     assert!(matches!(
-        target(pumped, "20260130T0800Z", today),
+        target(pumped, "20260130t0800z", today),
         Err(Error::Ahead(_))
     ));
     // Judged: by the version that runs alone.

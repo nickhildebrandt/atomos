@@ -381,7 +381,7 @@ mod tests {
                 .path()
                 .join(atomos_init::esp::EFIVARS.trim_start_matches('/'))
                 .join(atomos_init::slot::LOADER_ENTRY_SELECTED),
-            &crate::started::tests::variable("atomos_20261223T0900Z.efi@setup"),
+            &crate::started::tests::variable("atomos_20261223t0900z.efi@setup"),
         );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
         assert!(
@@ -508,7 +508,7 @@ mod tests {
         let esp = &laid.esp;
         std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
         crate::started::tests::made(
-            &esp.join(atomos_image::installer::boot_image("box", "20261223T0900Z")),
+            &esp.join(atomos_image::installer::boot_image("box", "20261223t0900z")),
             &laid.uki,
         );
         crate::started::tests::made(
@@ -559,7 +559,7 @@ mod tests {
         let whose = atomos_installer::install::Destination::This;
         let mut setup = super::Setup::new(
             directory.path().to_path_buf(),
-            "atomos_20261223T0900Z.efi@setup".to_owned(),
+            "atomos_20261223t0900z.efi@setup".to_owned(),
         );
         setup.found(&settings, &whose).expect("nothing held");
         // Made only by the wait, and only where nothing made it before:
@@ -569,7 +569,7 @@ mod tests {
         setup.found(&settings, &whose).expect("let go");
         let mut expected = vec![7, 0, 0, 0];
         expected.extend(
-            "atomos_20261223T0900Z.efi@setup\0"
+            "atomos_20261223t0900z.efi@setup\0"
                 .encode_utf16()
                 .flat_map(u16::to_le_bytes),
         );
@@ -577,7 +577,7 @@ mod tests {
         assert_eq!(std::fs::read(&one_shot).expect("written"), expected);
         let mut nowhere = super::Setup::new(
             directory.path().join("nothing"),
-            "atomos_20261223T0900Z.efi@setup".to_owned(),
+            "atomos_20261223t0900z.efi@setup".to_owned(),
         );
         let said = atomos_error::said(&nowhere.waiting(&["S1"]).expect_err("no variables"));
         assert!(said.starts_with("making "), "{said}");
