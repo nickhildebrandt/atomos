@@ -188,17 +188,18 @@ gnome-shell's order.
   in its row, toggles two to a row. The menu lays each row across the
   whole width and has no empty half beside a toggle alone in its row:
   every half toggle is shown today and they pair, so none is ever alone;
-  the first toggle shown only sometimes -- the power profile (M12.51),
-  Bluetooth (M22.20) -- brings that empty half back, as gnome-shell's
+  the first toggle shown only sometimes -- the power profile (M12.51) --
+  brings that empty half back, as gnome-shell's
   grid keeps a lone toggle to its column, with a window test of the odd
   count (noted at both rows, 2026-12-25). A later row adds its toggle or
   slider as a variant, and the compiler then asks for its arm in
   `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
   and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the network and
-  airplane mode (the third part), the power profile (M12.51), Bluetooth
-  (M22.20) and the location (M12.67). Keep awake (M12.41) is the first
-  such toggle: `Item::KeepAwake` after Do Not Disturb, the power profile's
-  place before it.
+  airplane mode (the third part), the power profile (M12.51) and the
+  location (M12.67); atomos has no Bluetooth (decision 0406), so
+  gnome-shell's Bluetooth toggle is not ported. Keep awake (M12.41) is the
+  first such toggle: `Item::KeepAwake` after Do Not Disturb, the power
+  profile's place before it.
 - **Keep awake** (M12.41; the owner, 2026-12-20; new in the port, GNOME's
   Caffeine extension as a quick toggle) is the person's own, not an
   owner's: the `ViewModel` holds one inhibition of the kit's
@@ -320,8 +321,8 @@ gnome-shell's order.
   item opens its menu itself, as the system row's power item does; a
   slider opens its devices' menu by its arrow, `submenu_of` naming the
   opener -- a toggle's or the arrow -- and the revealer alike. A menu
-  closes as its slider hides or its devices fall to one. The network's,
-  Bluetooth's and the power profiles' toggles are its next users.
+  closes as its slider hides or its devices fall to one. The network's
+  and the power profiles' toggles are its next users.
 - **Motion** (decision 0257): a submenu expands in place under its row,
   pushing the rows below down as gnome-shell's overlay does --
   disclosure, the `GtkRevealer`'s own slide -- and the rest of the grid is
