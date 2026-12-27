@@ -94,7 +94,7 @@ msgstr "_Saglabāt kā"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Test Integrity"
-msgstr "Pārbaudīt _integritāti..."
+msgstr "Pārbaudīt _integritāti"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Properties"

@@ -134,11 +134,11 @@ msgstr "Sken-d afeggag n yidis (_B)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files"
-msgstr "Rnu ifuyla… (_F)"
+msgstr "Rnu ifuyla (_F)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders"
-msgstr "Rnu ikaramen… (_O)"
+msgstr "Rnu ikaramen (_O)"
 
 msgctxt "Action"
 msgid "Open"

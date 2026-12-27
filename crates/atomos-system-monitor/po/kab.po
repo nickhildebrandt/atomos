@@ -154,7 +154,7 @@ msgid "_End"
 msgstr "Ta_ggara"
 
 msgid "_Force Stop"
-msgstr "_Ḥettem ahbas…"
+msgstr "_Ḥettem ahbas"
 
 msgid "Search processes and users"
 msgstr "Akala n unadi d yiseqdacen"

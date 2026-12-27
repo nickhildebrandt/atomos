@@ -43,6 +43,5 @@ msgid "This answer cannot be given: it is too long or holds a line break."
 msgstr "Cha ghabh an fhreagairt seo a thoirt seachad: tha i ro fhada no tha briseadh loidhne innte."
 
 # Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
-#, fuzzy
 msgid "Identity"
 msgstr "Dearbh-aithne"
