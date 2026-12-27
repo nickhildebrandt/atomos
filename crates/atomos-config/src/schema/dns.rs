@@ -590,7 +590,7 @@ fn each_allowance(path: &str, allowances: &[Allowance]) -> Result<(), Error> {
 fn validate_tls(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     let value = &name.value;
     if value.contains('.')
-        && super::dns_name(value)
+        && atomos_dns::name::host(value).is_ok()
         && super::networks::parse_octets(value).is_none()
         && !value.bytes().any(|byte| byte.is_ascii_uppercase())
     {

@@ -154,6 +154,15 @@ impl Name {
         }
     }
 
+    /// Its text in lower case and without a final dot, as `Display` writes
+    /// a name: the one spelling of a name that compares without regard to
+    /// case -- a machine's key, a suffix list's entry, a name in use --
+    /// so that `Printer.LAN.` and `printer.lan` are written alike.
+    #[must_use]
+    pub fn normalised(&self) -> String {
+        self.lowercased().to_string()
+    }
+
     /// How many bytes it takes on the wire, uncompressed.
     #[must_use]
     pub fn wire_length(&self) -> usize {
@@ -291,6 +300,23 @@ pub fn host(text: &str) -> Result<Name, Error> {
     Name::from_labels(labels)
 }
 
+/// The host name `text` writes in lower case, as a configuration writes the
+/// names it gives -- an instance's domain, a network's label, an object's
+/// name in a cluster -- so that one name is never two spellings: [`host`]'s
+/// rule, and no upper-case letter.
+///
+/// # Errors
+///
+/// [`host`]'s, and then [`Fault::UpperCase`] at the first upper-case
+/// letter.
+pub fn lower_case_host(text: &str) -> Result<Name, Error> {
+    let name = host(text)?;
+    match text.bytes().position(|byte| byte.is_ascii_uppercase()) {
+        Some(at) => Err(Error::new(at, Fault::UpperCase)),
+        None => Ok(name),
+    }
+}
+
 /// Whether `label` is a host name's label (RFC 1123 section 2.1): one to
 /// [`LONGEST_LABEL`] ASCII letters, digits and hyphens, neither beginning
 /// nor ending with a hyphen -- the rule [`host`] holds each label of a text
@@ -298,6 +324,26 @@ pub fn host(text: &str) -> Result<Name, Error> {
 #[must_use]
 pub fn is_host_label(label: &[u8]) -> bool {
     host_label_fault(label).is_none()
+}
+
+/// Whether `label` is a host name's label ([`is_host_label`]) written in
+/// lower case: the label of a name [`lower_case_host`] reads.
+#[must_use]
+pub fn is_lower_case_host_label(label: &[u8]) -> bool {
+    is_host_label(label) && !label.iter().any(u8::is_ascii_uppercase)
+}
+
+/// Whether `text` is a name of the project's: the one grammar of every
+/// name an operator gives -- a machine's, a network's, a pool's, a vault
+/// entry's, an administrator's -- one DNS label, since a machine's name
+/// becomes its host name and `<name>.<domain>`: a lower-case host label
+/// ([`is_lower_case_host_label`]) whose first character is a letter,
+/// `longest` characters at most (and never more than [`LONGEST_LABEL`]).
+#[must_use]
+pub fn is_name(text: &str, longest: usize) -> bool {
+    text.len() <= longest
+        && text.starts_with(|first: char| first.is_ascii_lowercase())
+        && is_lower_case_host_label(text.as_bytes())
 }
 
 /// Where in `label` and how it breaks a host name's label, the rules taken
