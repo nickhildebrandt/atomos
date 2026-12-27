@@ -418,7 +418,7 @@ fn apps_claimed(source: &str) -> Vec<(String, String)> {
         .into_iter()
         .filter_map(|claim| {
             let app = claim.id.strip_prefix("desktop:app/")?.to_owned();
-            Some((app, claim.origin.field))
+            Some((app, claim.origin.field().to_owned()))
         })
         .collect()
 }
