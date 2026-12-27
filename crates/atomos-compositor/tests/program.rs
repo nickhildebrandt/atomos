@@ -21,7 +21,6 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::PEER;
 use atomos_journal::Priority;
-use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING, COMPOSITOR_CLIENT_DISCONNECTED,
     COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
@@ -35,6 +34,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
@@ -428,7 +428,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     // a waiting connection is refused, the socket waits out each refusal
     // twice as long as the one before and says the run at each doubling;
     // with descriptors again, the connection is served and the run's end
-    // said. Oracle: atomos_journal::accepting's rule, stated below.
+    // said. Oracle: atomos_serving::accepting's rule, stated below.
     let mut program = started();
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The messages every program says through this crate: what the journal
-//! itself does with what a program says, and what a serving loop met.
+//! The messages every program says through this crate or atomos-serving:
+//! what the journal itself does with what a program says, and what a
+//! serving loop met.
 
 use super::Message;
 use super::declaration::messages;
@@ -27,7 +28,7 @@ messages! {
     };
 
     /// A serving loop could not accept a connection, at the first, second,
-    /// fourth failure in a row and on: [`crate::accepting`].
+    /// fourth failure in a row and on: `atomos_serving::accepting`.
     CONNECTION_NOT_ACCEPTED = Message {
         id: 0x16fd_6dc8_39b9_44b2_9e0d_cf10_9d8f_44ce,
         name: "connection-not-accepted",
@@ -56,6 +57,57 @@ messages! {
         explanation: "The program accepted a connection after a run of \
                       failures to accept, whose number the entry says: the run \
                       is over.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A serving loop's listening socket was shut for reading and left the
+    /// loop: `atomos_serving::accepting`.
+    SOCKET_SHUT = Message {
+        id: 0xe026_3b0d_d803_40d4_b256_1ee8_0609_08fe,
+        name: "socket-shut",
+        subject: "A listening socket was shut and accepts no more",
+        explanation: "The program serves a socket that was shut for reading \
+                      -- by the program's own code or by whoever holds the \
+                      socket with it -- and accepts no connection on it any \
+                      more: the socket left the program's loop. The program \
+                      goes on with its other sources.",
+        remedy: "Where nothing meant to shut the socket, restart the service \
+                 the entry names, and report it with the entries before.",
+        finding: None,
+    };
+
+    /// A serving loop closed a connection as it came, at the first, second,
+    /// fourth in a row and on: `atomos_serving::Serving`.
+    CONNECTION_CLOSED_AS_IT_CAME = Message {
+        id: 0xb101_4865_0c60_473a_bcb8_495b_e172_5b53,
+        name: "connection-closed-as-it-came",
+        subject: "A connection was closed as it came",
+        explanation: "The program serves a socket and closed a connection as \
+                      soon as it accepted it, as many times in a row as the \
+                      entry says, and why: its peer could not be named, the \
+                      service's rule refused it, or a cap of connections held \
+                      at once -- in all or of the peer's user -- was full. A run \
+                      is said at its first, second, fourth and eighth \
+                      connection and on.",
+        remedy: "Where a cap is full, see which user's programs hold the \
+                 connections (`ss -xp`); a client that connects and never \
+                 closes is the one to mend. Where the rule refused it, the \
+                 entry names whom: a process of another user that reaches a \
+                 socket of the person's was given a way into it -- find \
+                 which, and take it away.
+        finding: None,
+    };
+
+    /// A serving loop held a connection again after a run it closed as they
+    /// came: `atomos_serving::Serving`.
+    HOLDING_AGAIN = Message {
+        id: 0x4067_21fd_a1d6_469e_a075_28e9_63a2_ebc4,
+        name: "holding-again",
+        subject: "Connections are held again",
+        explanation: "The program held a connection after a run of connections \
+                      it closed as they came, whose number the entry says: the \
+                      run is over.",
         remedy: "Nothing.",
         finding: None,
     };

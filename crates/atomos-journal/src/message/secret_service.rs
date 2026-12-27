@@ -81,23 +81,6 @@ messages! {
         finding: None,
     };
 
-    /// A connection to the provider's socket was refused.
-    SECRET_SERVICE_CONNECTION_REFUSED = Message {
-        id: 0xc055_76ee_fa52_4134_9470_0e6e_503e_47ce,
-        name: "secret-service-connection-refused",
-        subject: "A connection to the Secret Service's socket was refused",
-        explanation: "A process connected to the provider's own socket and \
-                      was refused before it was answered: it runs as another \
-                      user than the person, the kernel could not say who it \
-                      is, or as many connections are open as there may be. \
-                      Nothing was handed out. The entry says which.",
-        remedy: "Nothing, where a program of the person's opened that many \
-                 connections at once and closes them. A process of another \
-                 user that reaches the socket was given a way into the \
-                 person's runtime directory: find which, and take it away.",
-        finding: None,
-    };
-
     /// A connection to the provider's socket did not authenticate as D-Bus
     /// asks.
     SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED = Message {

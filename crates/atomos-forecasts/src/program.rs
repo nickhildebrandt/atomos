@@ -309,15 +309,15 @@ fn thread(work: Work) -> Result<(), std::io::Error> {
 /// Serve `listener` with `service` for as long as `serving` says. A
 /// connection that could not be accepted is waited out and said in
 /// `journal` as every serving loop of atomos's
-/// ([`atomos_journal::accepting`]).
+/// ([`atomos_serving::accepting`]).
 pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, journal: &Journal) {
     let open = Arc::new(Opened::new());
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
-    atomos_journal::accepting::serve(
+    atomos_serving::accepting::serve(
         std::iter::from_fn(|| next(listener, &open, serving)),
         "its socket",
         |stream: UnixStream| {

@@ -43,7 +43,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE,
     COMPOSITOR_SWITCH_NOT_MADE, INPUT_DEVICE_TAKEN,
 };
-use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
@@ -505,7 +505,7 @@ impl Screen for Refusing {
         let file = OwnedFd::from(File::open("/proc/self/stat")?);
         handle.insert_source(
             Generic::<_, std::convert::Infallible>::new(file),
-            |(), _: &mut Session<T>| Ok(PostAction::Continue),
+            |_, _: &mut Session<T>| Ok(PostAction::Continue),
         )?;
         Ok(())
     }
@@ -1245,6 +1245,11 @@ fn what_the_socket_brings_is_served_or_said() {
         &ACCEPTING_AGAIN,
         String::from("again"),
     )));
+    session.accept(Accepted::Shut((
+        Priority::Warning,
+        &SOCKET_SHUT,
+        String::from("shut"),
+    )));
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
         stream: server,
@@ -1253,8 +1258,8 @@ fn what_the_socket_brings_is_served_or_said() {
     let said = named(session.take_said());
     // The file's peer cannot be told by the kernel: it is judged a public
     // client, and said so, before the display refuses to watch it; then
-    // the socket's refusal and its accepting again, as the socket said
-    // them, with the catalogue's messages the socket's loop named.
+    // the socket's refusal, its accepting again and its end, as the socket
+    // said them, with the catalogue's messages the socket's loop named.
     let messages: Vec<(Priority, &str)> = said
         .iter()
         .map(|(priority, message, _)| (*priority, *message))
@@ -1266,11 +1271,13 @@ fn what_the_socket_brings_is_served_or_said() {
             (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.name),
             (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
             (Priority::Info, ACCEPTING_AGAIN.name),
+            (Priority::Warning, SOCKET_SHUT.name),
         ],
         "{said:?}"
     );
     assert_eq!(said[2].2, "refused");
     assert_eq!(said[3].2, "again");
+    assert_eq!(said[4].2, "shut");
     // The pair's client is served: the display answers its sync.
     let connection = wayland_client::Connection::from_socket(client).expect("a client");
     let mut queue = connection.new_event_queue::<Synced>();

@@ -678,4 +678,21 @@ messages! {
                  as its build made it.",
         finding: None,
     };
+
+    /// The keyring's answering of hand-overs while the vault is shut ended,
+    /// for its loop's failure.
+    KEYRING_REFUSING_ENDED = Message {
+        id: 0xb47c_239c_d141_47d9_ae3f_fd8f_814d_5cfe,
+        name: "keyring-refusing-ended",
+        subject: "Hand-overs to a shut vault are answered no more",
+        explanation: "The vault did not open at this start, and the keyring \
+                      answers each unit that hands it something to keep with a \
+                      refusal that says why. That answering ended: the loop that \
+                      waits on the keep socket failed, as the entry says. A unit \
+                      that hands something over now waits until its own time \
+                      runs out, and fails.",
+        remedy: "Mend why the vault did not open (the entries before say it), \
+                 and restart atomos-keyring.service.",
+        finding: None,
+    };
 }
