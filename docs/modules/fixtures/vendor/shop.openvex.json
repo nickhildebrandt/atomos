@@ -1,0 +1,29 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://shop.example/vex/shop-2.4.1",
+  "author": "Shop Supplier",
+  "timestamp": "2026-12-01T09:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2021-25900"
+      },
+      "products": [
+        {
+          "@id": "shop",
+          "hashes": {
+            "sha-256": "b1cc54284f2ac2d4cca254f51c6b5223a672deb703c31fd64f3f90a6a855af33"
+          },
+          "subcomponents": [
+            {
+              "@id": "pkg:cargo/smallvec@1.15.1"
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present"
+    }
+  ]
+}
