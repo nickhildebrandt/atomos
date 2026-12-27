@@ -431,10 +431,11 @@ fn over_tls(dns: &crate::schema::dns::Dns) -> Vec<Expectation> {
         },
     };
     vec![
+        // TLS 1.3 alone, as the cryptography standard has every client of
+        // atomos's, is the machine's OpenSSL configuration's, which
+        // `system:openssl-policy` asks: Unbound's own `tls-protocols` holds
+        // only the TLS it serves.
         written("dns:over_tls", "forward-tls-upstream: yes\n"),
-        // And TLS 1.3 alone, as the cryptography standard has every client
-        // of atomos's: a resolver that offers less is not asked.
-        written("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
     ]
 }
 

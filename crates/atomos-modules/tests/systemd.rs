@@ -19,11 +19,13 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
-    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
+    Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User, Variable,
 };
 use atomos_scand::found::{Group, Prefix};
 
-use common::units::{BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, timed, unit_of};
+use common::units::{
+    BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, timed, unit_of, variable,
+};
 
 /// A recovery as a network's Kea has one.
 const RECOVERY: Recovery = Recovery {
@@ -317,7 +319,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         kind: Kind::Notify,
         restart: Restart::Always,
         working_directory: Some("/srv/app".to_owned()),
-        environment: [("PORT".to_owned(), "8080".to_owned())].into(),
+        environment: [(variable("PORT"), "8080".to_owned())].into(),
         start_before: vec![vec!["/usr/bin/app".to_owned(), "migrate".to_owned()]],
         start_after: vec![vec!["/usr/bin/app".to_owned(), "warm".to_owned()]],
         stop_after: vec![vec!["/usr/bin/app".to_owned(), "release".to_owned()]],
@@ -453,8 +455,8 @@ fn the_same_description_renders_the_same_bytes() {
     let build = || {
         unit_of(&Service {
             environment: [
-                ("B".to_owned(), "2".to_owned()),
-                ("A".to_owned(), "1".to_owned()),
+                (variable("B"), "2".to_owned()),
+                (variable("A"), "1".to_owned()),
             ]
             .into(),
             capabilities: vec![Capability::RawSocket, Capability::BindPrivilegedPort],
@@ -882,7 +884,7 @@ fn awkward_fields() -> Vec<Service> {
         },
         Service {
             environment: [(
-                "OPTS".to_owned(),
+                variable("OPTS"),
                 "-Xmx512m -Dprice=$5 100% \"q\" it's \\ tab\there\nline".to_owned(),
             )]
             .into(),
@@ -948,8 +950,8 @@ fn every_awkward_field_is_written_so_that_systemd_cannot_misread_it() {
 fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
     // Each of these would be a unit that loads and does something else: a
     // line systemd drops with a warning at boot, or a value cut short.
-    let environment = |name: &str, value: &str| Service {
-        environment: [(name.to_owned(), value.to_owned())].into(),
+    let environment = |name: &'static str, value: &str| Service {
+        environment: [(variable(name), value.to_owned())].into(),
         ..plain()
     };
     let credential = |name: &str, source: &str| Service {
@@ -972,9 +974,6 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
             },
             "NUL",
         ),
-        (environment("1ST", "x"), "\"1ST\""),
-        (environment("A-B", "x"), "\"A-B\""),
-        (environment("", "x"), "variable \"\""),
         (environment("A", "x\0"), "value of A"),
         (
             Service {
@@ -1345,7 +1344,7 @@ fn every_shape() -> Vec<Service> {
             restart: Restart::Always,
             user: User::Fixed("app".to_owned()),
             working_directory: Some("/srv/app".to_owned()),
-            environment: [("PORT".to_owned(), "8080".to_owned())].into(),
+            environment: [(variable("PORT"), "8080".to_owned())].into(),
             start_before: vec![vec!["/usr/bin/true".to_owned(), "migrate".to_owned()]],
             stop_after: vec![vec!["/usr/bin/true".to_owned(), "release".to_owned()]],
             refused_calls: vec![SystemCalls::Mount],
@@ -1542,6 +1541,12 @@ const HAND_OVER: &[&str] = &[
     "/etc/ssh/a b",
 ];
 
+/// The home a drop-in's processes are told.
+const HOME: Variable = match Variable::new("HOME") {
+    Ok(variable) => variable,
+    Err(_) => panic!("HOME is a variable a unit sets"),
+};
+
 fn keygen_changed() -> Changed<'static> {
     Changed {
         unit: "sshd-keygen.service",
@@ -1558,7 +1563,7 @@ fn keygen_changed() -> Changed<'static> {
         start: MAKE,
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
-        environment: &[("HOME", "/run/k")],
+        environment: &[(HOME, "/run/k")],
         groups: &["unbound", "_kea"],
         reloaded: &[&[
             "/usr/bin/systemctl",
@@ -1749,14 +1754,9 @@ fn a_group_a_drop_in_cannot_name_is_refused() {
 
 #[test]
 fn an_environment_a_drop_in_cannot_say_is_refused() {
-    // A name that is none, a value of two words, one systemd would expand,
-    // and none at all: each refused, and nothing written.
-    for environment in [
-        [("1HOME", "/run/k")],
-        [("HOME", "/run/a b")],
-        [("HOME", "$OTHER")],
-        [("HOME", "")],
-    ] {
+    // A value of two words, one systemd would expand, and none at all: each
+    // refused, and nothing written. A name that is none is no `Variable`.
+    for environment in [[(HOME, "/run/a b")], [(HOME, "$OTHER")], [(HOME, "")]] {
         let mut rootfs = Rootfs::new();
         let said = systemd::change(
             &mut rootfs,

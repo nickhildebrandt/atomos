@@ -21,14 +21,11 @@ use atomos_config::schema::update::{
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
+use crate::signer::BOOT;
 use crate::systemd::{
     Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
+    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, TPM_TOOLS_DEVICE, User,
 };
-
-/// The variable the velocity brake's clock is handed the boot's identifier
-/// in ([`Service::boot_in`]).
-const BOOT: &str = "ATOMOS_BOOT";
 
 /// How many connections the receiver takes at once, and how many from one
 /// address: a push and the reports an administrator's `atomos publish`
@@ -131,9 +128,8 @@ fn shell(script: &str) -> Command {
 /// `directory` of `/run`, kept past their run for the writer, which is
 /// shown it read-only.
 fn reaching_the_tpm(mut service: Service, directory: &str) -> Service {
-    service
-        .environment
-        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
+    let (name, value) = TPM_TOOLS_DEVICE;
+    service.environment.insert(name, value.to_owned());
     service.devices = vec![Device::Tpm];
     service.groups = vec!["tss".to_owned()];
     service.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
@@ -332,7 +328,7 @@ fn brake_clock() -> Service {
         directory,
     );
     service.after = vec!["tpm2.target".to_owned()];
-    service.boot_in = Some(BOOT.to_owned());
+    service.boot_in = Some(BOOT);
     service.commands = vec![shell(&sense), shell(&anchored).may_fail()];
     // `atomos-update brake anchor` reads the clocks as every pass does, the
     // kernel's word on the wall clock among them.

@@ -463,9 +463,6 @@ const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 /// minimum version.
 const TPM_TOOLS: &str = "tpm2-tools";
 
-/// What `tpm2-tools` reaches the TPM through: its resource manager.
-const TCTI: (&str, &str) = ("TPM2TOOLS_TCTI", "device:/dev/tpmrm0");
-
 /// How long opening or sealing may take: one TPM operation each.
 const SEALING_LIMIT: &str = "1min";
 
@@ -559,8 +556,8 @@ fn sealed_to_the_tpm(image: &mut Rootfs, step: &Step) -> Result<(), Error> {
         unit.groups = vec![systemd::TPM_GROUP.to_owned()];
     }
     for unit in [&mut open, &mut mark] {
-        unit.environment
-            .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
+        let (name, value) = systemd::TPM_TOOLS_DEVICE;
+        unit.environment.insert(name, value.to_owned());
     }
     systemd::install(image, ID, &directory)?;
     systemd::install(image, ID, &open)?;

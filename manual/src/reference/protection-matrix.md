@@ -9,10 +9,10 @@ Every protection layer, for every topology the reference projects build, and the
 
 | Topology | Firewall | Isolation | Rate limits | Encryption | DNS validation | NTS | Intrusion detection | Mandatory access control |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A machine on a network it joins | 2 claims | does not apply | 4 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
+| A machine on a network it joins | 2 claims | does not apply | 4 claims | 2 claims | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
 | A router with networks, the internet reaching in | 15 claims | 15 claims | 29 claims | 8 claims | 3 claims | 8 claims | planned, M5.58 | planned, M4.9 |
 | A router going out by several ways | 13 claims | 5 claims | 16 claims | 7 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
-| A machine dialling its provider (PPPoE) | 2 claims | does not apply | 3 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
+| A machine dialling its provider (PPPoE) | 2 claims | does not apply | 3 claims | 2 claims | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
 | Two sites linked by WireGuard | 5 claims | 3 claims | 10 claims | 4 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
@@ -26,7 +26,7 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 | Firewall | `firewall:answers`, `firewall:before_the_network` |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:verdicts` |
-| Encryption | `traffic:encrypted` |
+| Encryption | `system:openssl-policy`, `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
 | NTS | `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
@@ -41,7 +41,7 @@ The machine of `crates/atomos-cli/data/machines/gateway/gateway.atomos.yaml`, bo
 | Firewall | `firewall:answers` (4), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:unspoofed` (3), `ssh:unreachable` (3) |
 | Isolation | `firewall:closed` (9), `firewall:routes` (3), `networks:isolation` (3) |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:dhcp_flood` (2), `ingress:verdicts` |
-| Encryption | `dns:over_tls`, `dns:tls_protocol`, `ssh:audited`, `ssh:policy`, `time:nts_audited` (3), `traffic:encrypted` |
+| Encryption | `dns:over_tls`, `ssh:audited`, `ssh:policy`, `system:openssl-policy`, `time:nts_audited` (3), `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts` (3), `time:nts_given`, `time:nts_served` (3), `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
@@ -56,7 +56,7 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 | Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:bogons`, `firewall:unspoofed` (3), `ssh:unreachable` |
 | Isolation | `firewall:closed` (2), `firewall:routes` (2), `networks:isolation` |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `firewall:synproxy` (2), `ingress:dhcp_flood`, `ingress:verdicts` |
-| Encryption | `dns:over_tls`, `dns:tls_protocol`, `ssh:audited` (2), `ssh:policy`, `time:nts_audited`, `traffic:encrypted` |
+| Encryption | `dns:over_tls`, `ssh:audited` (2), `ssh:policy`, `system:openssl-policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
@@ -71,7 +71,7 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 | Firewall | `firewall:answers`, `firewall:before_the_network` |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
-| Encryption | `traffic:encrypted` |
+| Encryption | `system:openssl-policy`, `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver and asks the one its provider names (Q-053); whether that one validates is the provider's, not atomos's |
 | NTS | `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |
@@ -86,7 +86,7 @@ The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, b
 | Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:reverse_path`, `firewall:unspoofed` |
 | Isolation | `firewall:closed` (2), `networks:isolation` |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:verdicts` |
-| Encryption | `dns:over_tls`, `dns:tls_protocol`, `time:nts_audited`, `traffic:encrypted` |
+| Encryption | `dns:over_tls`, `system:openssl-policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |
 | Intrusion detection | planned, roadmap row M5.58 |

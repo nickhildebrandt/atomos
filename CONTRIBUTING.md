@@ -8639,10 +8639,13 @@ one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
 System V script with them ([unbound](docs/modules/unbound.md#hardening));
 and the scripts of packages that stay which no atomos machine runs: the
 SysV init scripts, the message of the day's and the X session's (no shell
-program ships, the owner, D-20261223-0745). One exception waits: Kea's own
-units, still unpacked and left disabled beside the unit of each network's
-Kea that atomos writes, until atomos's own DHCP server takes Kea's place
-(roadmap M4.147, M21.41). Every package's translations are kept (the
+program ships, the owner, D-20261223-0745); and OpenSSL's configuration
+and Debian's link to it, which atomos writes whole from the cryptography
+standard ([openssl](docs/modules/openssl.md), roadmap M4.25), so that no
+package's copy lies beside it or stands as the conffile in its place. One
+exception waits: Kea's own units, still unpacked and left disabled beside
+the unit of each network's Kea that atomos writes, until atomos's own DHCP
+server takes Kea's place (roadmap M4.147, M21.41). Every package's translations are kept (the
 owner, 2026-12-20).
 
 The two cases that made the rule:

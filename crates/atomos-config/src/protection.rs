@@ -218,7 +218,7 @@ impl Layer {
             Self::Encryption => &[
                 "traffic:encrypted",
                 "dns:over_tls",
-                "dns:tls_protocol",
+                "system:openssl-policy",
                 "ssh:policy",
                 "ssh:audited",
                 "time:nts_audited",

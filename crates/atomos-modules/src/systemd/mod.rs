@@ -50,6 +50,7 @@ mod sockets;
 mod targets;
 mod timers;
 mod user;
+mod variables;
 
 mod clock;
 mod escaping;
@@ -93,17 +94,20 @@ pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use reaching::Network;
 pub use record::placed_by_the_builder;
 pub use sealing::{
-    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,
+    unconfigured,
 };
 pub use serving::Serving;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
+    MESA_ENVIRONMENT, PersonBus, RENDER_NODES, RUNTIME_DIRECTORY, SESSION_BUS, SESSION_CLASS,
+    SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, WAYLAND_DISPLAY,
 };
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{Deadline, First, Timer, Watch, deadline, timer, watch, written_by_deadline};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
+pub use variables::{BYPASSING, Unsettable, Variable};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");
@@ -190,8 +194,10 @@ pub struct Service {
     pub stopped: Stopped,
     /// The directory it starts in, if it cares.
     pub working_directory: Option<String>,
-    /// Variables it is started with.
-    pub environment: BTreeMap<String, String>,
+    /// Variables it is started with: each a [`Variable`], which refuses a
+    /// name systemd does not set and one that would hand OpenSSL another
+    /// policy than the machine's.
+    pub environment: BTreeMap<Variable, String>,
     /// A file of variables systemd reads as it starts it
     /// (`EnvironmentFile=`), after [`Service::environment`]: one another
     /// unit writes for it, which must be there -- without it the service
@@ -348,7 +354,7 @@ pub struct Service {
     /// The environment variable its processes find the boot's identifier
     /// in, as systemd says it (`%b`): where the kernel says it, `/proc/sys`,
     /// is hidden from a unit by `ProcSubset=pid`.
-    pub boot_in: Option<String>,
+    pub boot_in: Option<Variable>,
     /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
     /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
     /// of another daemon's is there for it to reach, and none a later
@@ -442,9 +448,9 @@ impl PersonsOwn {
     #[must_use]
     pub fn environment(&self, at: &str) -> Vec<(String, String)> {
         let mut variables = vec![
-            ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+            (RUNTIME_DIRECTORY.word().to_owned(), format!("{at}/runtime")),
             (
-                "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                SESSION_BUS.word().to_owned(),
                 format!("unix:path={at}/runtime/bus"),
             ),
         ];
@@ -2323,7 +2329,11 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
     // with it (systemd.exec(5)), which is why a session's service sets
     // neither (`sayable`).
-    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
+    let _ = writeln!(
+        out,
+        "UnsetEnvironment={}",
+        SESSION_UNSET.map(Variable::word).join(" ")
+    );
 }
 
 /// Why the baseline's `directive` is left out of `service`'s unit, if it

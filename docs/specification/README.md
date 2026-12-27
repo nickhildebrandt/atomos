@@ -776,6 +776,7 @@ at the rates that measurement assumes.
 | crates/atomos-cryptography/src/tls/mutual.rs | critical | [0098](../decisions/0098-versions-pushed-without-a-management-server.md); REQ-SIGN-121; REQ-SIGN-122 | mutual TLS between atomos publish and a machine's receiver; a fault pushes a version to or from an unverified peer |
 | crates/atomos-cryptography/src/tls/nts.rs | critical | [0066](../decisions/0066-post-quantum-key-exchange.md); [0207](../decisions/0207-the-time-service.md) | NTS's key exchange over TLS 1.3, ALPN and the exporter; a fault agrees keys with an unverified server, which then sets the clock |
 | crates/atomos-cryptography/src/tls/server.rs | major | [0066](../decisions/0066-post-quantum-key-exchange.md) | a TLS server the tests stand up for the clients; no shipped program serves with it |
+| crates/atomos-cryptography/src/tls/system.rs | critical | REQ-SEC-244; REQ-SEC-245 | the machine's OpenSSL configuration, rendered from the policy for every program that says nothing of its own TLS; a fault lowers the TLS of every such program on every machine |
 | crates/atomos-cryptography/src/tls/trust.rs | critical | [0045](../decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md) | where the machine's trusted roots are found; a wrong store trusts roots the machine does not |
 | crates/atomos-cryptography/src/tls/uninterrupted.rs | major | CONTRIBUTING §5d | a socket read within a bound and never ended by a signal; a fault is a timeout, visible |
 | crates/atomos-cryptography/src/tpm/ | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; [0074](../decisions/0074-the-cryptography-crate.md); REQ-TPM-1; REQ-TPM-2; REQ-TPM-4; REQ-TPM-6 | the TPM reached through the one binding, its sessions and the moment's policy; a fault signs outside the moment |
@@ -1348,6 +1349,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/networkmanager.rs | major | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | the network backend's package, service and settings |
 | crates/atomos-modules/src/networks.rs | major | CONTRIBUTING §5b | what the machine serves on each network |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
+| crates/atomos-modules/src/openssl.rs | critical | REQ-SEC-244; REQ-SEC-247 | the one writer of the machine's `openssl.cnf` and Debian's link to it; a fault leaves every program that says nothing to OpenSSL's defaults |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
 | crates/atomos-modules/src/printing.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); M12.72; M12.103 | the print service's package, account, unit and socket where a person prints; a fault leaves printing absent or its unit reaching wider than the local networks |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
@@ -1363,6 +1365,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/systemd/presets.rs | critical | Q-398 | the image's preset: every unit atomos starts decided once under the module that asked, every other disabled; a unit left enabled runs a package's service unhardened |
 | crates/atomos-modules/src/systemd/sealing.rs | critical | REQ-BOOT-121 | the barrier on `systemd-pcrphase-sysinit.service` |
 | crates/atomos-modules/src/systemd/targets.rs | critical | REQ-BOOT-99 | the one writer of the target's directives |
+| crates/atomos-modules/src/systemd/variables.rs | critical | REQ-SEC-246 | the names a unit's environment may set; a fault lets a unit hand OpenSSL another policy |
 | crates/atomos-modules/src/systemfile.rs | critical | CONTRIBUTING §5a; CONTRIBUTING §12b; REQ-PERM-38 | the one place a file in /etc is written, with its owner and mode; a fault ships a configuration file with wrong rights |
 | crates/atomos-modules/src/telemetry.rs | major | M7.5 | ships the journal to the project's receiver by atomos-node |
 | crates/atomos-modules/src/test_generation.rs | minor | M16.13; M16.16; REQ-MIGRATIONS-18 | a test component that exists to be migrated, carried by no shipped image |

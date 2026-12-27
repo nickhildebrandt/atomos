@@ -383,7 +383,16 @@ const DPKG_REPLACED_BUS_POLICIES: &str = "\
 # what drives the radio alone call it (decision 0243, point 9).
 ";
 
-/// What follows the bus policies, before [`NOT_UNPACKED`].
+/// What follows the bus policies: OpenSSL's configuration, which atomos
+/// writes whole ([`crate::openssl`]).
+const DPKG_REPLACED_OPENSSL: &str = "\
+# OpenSSL's configuration file, and Debian's link to it where its libssl
+# reads it, are atomos's: one policy every program on the machine starts
+# its TLS from, written from the cryptography standard (its section 3.5).
+# The openssl package's own would take the policy back.
+";
+
+/// What follows OpenSSL's configuration, before [`NOT_UNPACKED`].
 const DPKG_REPLACED_UNITS: &str = "\
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
@@ -403,8 +412,9 @@ const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACK
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
-/// atomos's own replaces, and one for each path of a package a module's own
-/// unit takes the place of ([`NOT_UNPACKED`]).
+/// atomos's own replaces, one for OpenSSL's configuration and Debian's link
+/// to it, which atomos writes ([`crate::openssl`]), and one for each path of
+/// a package a module's own unit takes the place of ([`NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -415,6 +425,11 @@ fn dpkg_settings() -> String {
         "\n{DPKG_REPLACED_BUS_POLICIES}path-exclude {}\n",
         crate::drivers::DEBIAN_S_SUPPLICANT_POLICY
     );
+    settings.push('\n');
+    settings.push_str(DPKG_REPLACED_OPENSSL);
+    for path in [crate::openssl::CONFIGURATION, crate::openssl::DEBIAN_S_LINK] {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
     settings.push('\n');
     settings.push_str(DPKG_REPLACED_UNITS);
     for path in NOT_UNPACKED {
@@ -1498,6 +1513,14 @@ mod tests {
             ("/usr/lib/systemd/system/zfs-trim-monthly@.timer", true),
             ("/usr/lib/systemd/system/zfs-zed.service", false),
             ("/usr/lib/systemd/system/fstrim.timer", false),
+            // OpenSSL's configuration and Debian's link to it, atomos's
+            // (REQ-SEC-247); the trust store and the program beside them
+            // the packages'.
+            ("/etc/ssl/openssl.cnf", true),
+            ("/usr/lib/ssl/openssl.cnf", true),
+            ("/etc/ssl/certs/ca-certificates.crt", false),
+            ("/usr/lib/ssl/cert.pem", false),
+            ("/usr/bin/openssl", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }
