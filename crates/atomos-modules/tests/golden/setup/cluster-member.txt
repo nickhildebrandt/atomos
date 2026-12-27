@@ -62,6 +62,7 @@ StandardError=journal+console
 StandardOutput=journal+console
 ExecStart=/usr/lib/atomos/atomos-setup
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit installs the machine onto its disks in atomos Setup: the disks, their ESPs and the firmware's variables are root's.
 User=root
 Group=root
