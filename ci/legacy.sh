@@ -541,6 +541,8 @@ BREAKERS=(
     "check_one_power_writer|breaker_power_writer_script|-|image/tune.sh:2 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_rule|-|image/50-governor.rules:1 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_beside|-|crates/atomos-powertop/src/lib.rs:1 names a power setting's file"
+    "stage_clippy|breaker_clippy_each_crate|-|could not compile \`atomos-a\`"
+    "stage_clippy|breaker_clippy_each_crate|-|could not compile \`atomos-b\`"
 )
 
 # The environment a breaker runs in: of the run's, these names alone, where
@@ -2100,10 +2102,14 @@ stage_clippy() {
     # The owner table's three lints are given their level last (§7a rule
     # 17): Clippy's own arguments come after every manifest's [lints], the
     # workspace's lints and rustflags, so none of them lowers a refusal.
+    # Each pass goes on past a crate with findings (--keep-going), so that
+    # one run names every crate's: a pass that stopped at the first left the
+    # others' unread until the next round (two rounds lost so, 2026-12-27).
+    ask_breakers stage_clippy || return
     local refusals=(-D clippy::disallowed_methods -D clippy::disallowed_types
         -D clippy::disallowed_macros)
     cargo_step "cargo clippy" cargo \
-        cargo clippy --workspace --all-targets --all-features \
+        cargo clippy --keep-going --workspace --all-targets --all-features \
         -- -D warnings -D clippy::pedantic "${refusals[@]}" || return
     # No unwrap and no expect outside the tests (CONTRIBUTING.md §6): a
     # crate root sets no lint level but §3's (C-FORM-2, decision 0286), so
@@ -2113,7 +2119,7 @@ stage_clippy() {
     # pass would lint). The lint stage's rule of §6 refuses a lift of
     # either, which would outrank this command line.
     cargo_step "cargo clippy, the product's code" cargo \
-        cargo clippy --workspace --lib --bins --all-features \
+        cargo clippy --keep-going --workspace --lib --bins --all-features \
         --exclude atomos-testkit --exclude atomos-desktop-testkit \
         -- -D clippy::unwrap_used -D clippy::expect_used
     # fuzz/ is no member of the workspace, and its targets are held to the
@@ -2124,10 +2130,31 @@ stage_clippy() {
     # compiled: the owner table refuses it outside the harness (C-FUZZ-1).
     if [ -f "$REPO_ROOT/fuzz/Cargo.toml" ]; then
         cargo_step "cargo clippy (fuzz)" cargo \
-            env RUSTFLAGS="--cfg fuzzing" cargo clippy --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
+            env RUSTFLAGS="--cfg fuzzing" cargo clippy --keep-going --locked --manifest-path "$REPO_ROOT/fuzz/Cargo.toml" --all-targets \
             -- -A clippy::all -A clippy::pedantic "${refusals[@]}" \
             -D unfulfilled_lint_expectations
     fi
+}
+
+# Clippy's breaker: a workspace of its own whose two crates each hold a
+# finding, neither depending on the other, built one at a time and on no
+# jobserver of the run's -- so that a pass that stops at its first crate's
+# findings never starts the other's. Each of its two rows asks one crate's
+# findings named.
+breaker_clippy_each_crate() {
+    cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
+    printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
+    # Its crates' folder held in a variable, as breaker_epoch_shipped's.
+    local members="$1/crates" crate
+    for crate in atomos-a atomos-b; do
+        mkdir -p "$members/$crate/src"
+        printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$crate" \
+            >"$members/$crate/Cargo.toml"
+        printf '//! A crate.\n\n/// A finding: a variable never read.\npub fn found() {\n    let unread = 1;\n}\n' \
+            >"$members/$crate/src/lib.rs"
+    done
+    unset MAKEFLAGS MFLAGS CARGO_MAKEFLAGS
+    CARGO_BUILD_JOBS=1 stage_clippy
 }
 
 # ---------------------------------------------------------------------------
