@@ -1,7 +1,7 @@
 # Meridian Instruments: a company of three countries -- its head office in
 # Berlin, a branch in Vienna and one in Zurich -- each site with its own
 # gateway, and the head office with the file server every site reaches.
-# The example of the project's layout (decision 0282, amended 2026-12-25):
+# The project's layout:
 #
 # - What holds for every image stands here, once: the domain, the places,
 #   the networks, the names the threat feeds never block, the time servers,
@@ -100,7 +100,7 @@ threats:
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
 
 # The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
+# the release document of every version says first.
 organisation: Meridian Instruments
 title: The three countries' sites, their gateways and the file server
 language: en
