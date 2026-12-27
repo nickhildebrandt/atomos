@@ -799,17 +799,17 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         "grant-device" => exited(verb, devices::grant(&rest)),
-        // A zone of a view of the machine's resolver set and taken away, as
-        // a breaker of a name a network's view answers asks (decision 0313).
-        "view-local-zone" => exited(
+        // The machine's resolver told over its control socket by atomos's
+        // own client: a breaker's zone of a network's view set and taken
+        // away, and what the claim that nothing leaves in the clear asks of
+        // it (`dns:nothing_in_the_clear`, decision 0313).
+        "view-local-zone" | "view-local-zone-remove" | "flush-infra" | "list-auth-zones" => exited(
             verb,
-            resolver::view_local_zone(&rest, std::path::Path::new(atomos_unbound_control::SOCKET)),
-        ),
-        "view-local-zone-remove" => exited(
-            verb,
-            resolver::view_local_zone_remove(
+            resolver::verb(
+                verb,
                 &rest,
                 std::path::Path::new(atomos_unbound_control::SOCKET),
+                &mut std::io::stdout(),
             ),
         ),
         // A key held on a virtual keyboard of its own until it is killed:
@@ -2027,6 +2027,9 @@ pub(crate) mod tests {
             &["grant-device"],
             &["view-local-zone"],
             &["view-local-zone-remove"],
+            &["flush-infra"],
+            // And one that takes nothing, given something.
+            &["list-auth-zones", "all"],
             &["hold-key"],
             &["hold-key", "capslock"],
         ] {
