@@ -343,6 +343,7 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
     for file in [
         "atomos.project.yaml",
         "placed.atomos.yaml",
+        "copied.txt",
         "tests/readings.csv",
         "tests/readings.sha256",
     ] {
@@ -350,6 +351,14 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
     }
     let (said, passed) = atomos_test(&project.join("placed.atomos.yaml"), &at);
     assert!(passed, "the claims did not all hold:\n{said}");
+    // A copy below /var reaches the running machine (roadmap M3.167; the
+    // review of block conflictalgebra, finding 4): the root is one overlay
+    // over the image, /var no mount point of its own -- measured here on
+    // the booted machine, not read from atomos-init's code.
+    assert!(
+        said.contains("\u{2713} files:present/var/lib/placed/copied.txt ["),
+        "the copy below /var was not found on the running machine:\n{said}"
+    );
     // And again after each disturbance -- every claim held again -- each
     // ask of the import finding the readings the one before used up placed
     // anew: a reset just after the files were taken away finds them gone,

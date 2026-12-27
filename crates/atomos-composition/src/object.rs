@@ -540,6 +540,44 @@ impl Core {
         }
     }
 
+    /// The locked core atomos marks (decision 0276 point 9), the one list
+    /// every judgement reads -- the configuration's of a file's claims, the
+    /// catalogue's of a machine's declarations --, each object with its
+    /// reason:
+    ///
+    /// - `path:/etc/atomos/time.yaml` and `control:clock`, the time
+    ///   service's configuration and the clock's discipline: the machine's
+    ///   own authenticated time, on which update trust and certificate
+    ///   checks rest (item 1);
+    /// - `path:/etc/nftables.conf` and `aggregate:firewall`, the firewall's
+    ///   ruleset and its aggregate: a part of the base replaced would leave
+    ///   rules atomos composes beside rules it does not know (item 4; the
+    ///   base replaced whole is the one displacement the core allows, by the
+    ///   stand-down declaration roadmap M3.169 builds);
+    /// - `path:/efi/`, the EFI system partition: the boot chain and Secure
+    ///   Boot, the host's sealed keys and the pools' record beside them (the
+    ///   core's first item);
+    /// - `kmod:zfs`, the ZFS kernel module's presence: signed by the release
+    ///   beside the kernel, part of the Secure Boot chain (item 7).
+    ///
+    /// Built of its parts rather than read, so that no misspelling can drop
+    /// an object at run time: a test holds each to its one spelling.
+    #[must_use]
+    pub fn atomos() -> Self {
+        let path = |text: &str| NormalPath::from(TreePath::built(text.to_owned()));
+        Self::new([
+            Object::Path(path("/etc/atomos/time.yaml")),
+            Object::Control(Name::built("clock")),
+            Object::Path(path("/etc/nftables.conf")),
+            Object::Aggregate(Aggregate::Firewall),
+            Object::Subtree(path("/efi")),
+            Object::KernelModule {
+                name: ModuleName::built("zfs"),
+                aspect: Aspect::Presence,
+            },
+        ])
+    }
+
     /// The objects marked, each once.
     #[must_use]
     pub const fn objects(&self) -> &BTreeSet<Object> {

@@ -1694,14 +1694,17 @@ fn administration(project: &Project, project_path: &str) -> Option<Administratio
 }
 
 /// What of a machine's the project file says beyond its fields: a link's
-/// key, said of the link's line there, and a test of the project's, said of
-/// its lines there, whatever of it is refused or claimed.
+/// key and its port, said of the link's lines there, and a test of the
+/// project's, said of its lines there, whatever of it is refused or
+/// claimed.
 fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromTheProject> {
     config
         .links
         .iter()
-        .map(|link| FromTheProject {
-            at: link.entered,
+        .flat_map(|link| [Some(link.entered), link.port_at])
+        .flatten()
+        .map(|at| FromTheProject {
+            at,
             field: "links",
             written: "links",
         })

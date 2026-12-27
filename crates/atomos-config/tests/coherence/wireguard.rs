@@ -361,3 +361,88 @@ fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
     );
     assert_eq!(shared.related.len(), 1, "both accesses named");
 }
+
+/// Verifies: REQ-RESOURCE-50. Technique: scenario, an access moved onto
+/// the port the machine's resolver answers on for the networks it serves.
+/// Oracle: specification (decision 0276 point 6 and CD-F1 (a): two live,
+/// exclusive claims on one socket are a contradiction, an error, whoever
+/// holds the second -- here atomos's resolver).
+#[test]
+fn an_access_on_a_port_one_of_atomos_s_programs_answers_on_is_refused() {
+    let taken = expect_contradiction_on(
+        &project_replacing("    port: 51821\n", "    port: 53\n"),
+        GATEWAY,
+    );
+    assert!(
+        taken
+            .problem
+            .starts_with("the access to \"vpn\" answers on udp/53, which"),
+        "{taken:?}"
+    );
+    assert!(taken.primary.field.ends_with("wireguard.port"), "{taken:?}");
+}
+
+/// Verifies: REQ-RESOURCE-50. Technique: scenario, a service of the
+/// person's on the port an access answers on. Oracle: specification
+/// (decision 0276 point 6: two live, exclusive claims on one socket are a
+/// contradiction; REQ-RESOURCE-22: each binds its port on every address of
+/// both families) -- refused at the service, the access's line named.
+#[test]
+fn a_service_on_the_port_an_access_answers_on_is_refused() {
+    // The branch office's key written out, so that its device's file needs
+    // no way in named.
+    let taken = expect_contradiction_on(
+        &project_replacing(
+            "key: generate",
+            "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        ),
+        &format!(
+            "{GATEWAY}services:\n  - name: beacon\n    command: [/usr/bin/beacon]\n    \
+             speaks: [udp/51821]\n    reachable_from: [office]\n"
+        ),
+    );
+    assert!(
+        taken
+            .problem
+            .starts_with("the service beacon answers on udp/51821, which"),
+        "{taken:?}"
+    );
+    assert_eq!(taken.related.len(), 1, "{taken:?}");
+    // The access is the project's network: its name's line there.
+    assert_eq!(
+        taken.related[0].field, "atomos.project.yaml: networks.name",
+        "{taken:?}"
+    );
+    assert!(
+        taken.related[0]
+            .note
+            .contains("the WireGuard access into vpn"),
+        "{taken:?}"
+    );
+}
+
+/// Verifies: REQ-RESOURCE-49. Technique: scenario, an access beside two
+/// services of the person's that contradict each other on a port of their
+/// own. Oracle: specification (decision 0276 point 6: one finding per
+/// root cause, said where its holders are) -- the access is passed, and
+/// the second service is refused naming the first.
+#[test]
+fn an_access_beside_two_services_on_one_port_leaves_the_services_refused() {
+    let taken = expect_contradiction_on(
+        &project_replacing(
+            "key: generate",
+            "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        ),
+        &format!(
+            "{GATEWAY}services:\n  - name: first\n    command: [/usr/bin/first]\n    \
+             speaks: [tcp/7000]\n    reachable_from: [office]\n  - name: second\n    \
+             command: [/usr/bin/second]\n    speaks: [tcp/7000]\n    reachable_from: [office]\n"
+        ),
+    );
+    assert!(
+        taken
+            .problem
+            .starts_with("the service second answers on tcp/7000, which the service first"),
+        "{taken:?}"
+    );
+}

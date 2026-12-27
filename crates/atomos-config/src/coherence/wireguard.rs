@@ -5,6 +5,7 @@
 //! where it is reached from.
 
 use super::{Anchor, Contradiction, Error, Location, location};
+use crate::openings::Of;
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Fixed, Network, mask, parse_octets, parse_range};
@@ -15,7 +16,11 @@ use crate::schema::wireguard::{Tunnel, WireGuard};
 /// # Errors
 ///
 /// Returns the first [`Error::Contradiction`] found.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
+pub(super) fn validate(
+    path: &str,
+    config: &Config,
+    judged: &super::claims::Judged<'_>,
+) -> Result<(), Error> {
     // Each access is assembled from a network this machine provides: the
     // peers become its clients.
     for (access, network) in config.wireguard.iter().filter_map(|access| {
@@ -30,7 +35,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         there_is_a_way_in(path, config, access)?;
         a_whole_tunnel_has_a_way_out(path, config, access)?;
     }
-    one_access_a_port(path, config)?;
+    one_access_a_port(path, config, judged)?;
     one_tunnel_an_interface(path, config)?;
     a_generated_peer_knows_where_to_reach(path, config)
 }
@@ -365,37 +370,86 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
 }
 
 /// One port is one access: two on the same port would be one socket asked to
-/// be two servers. Whether they would is the kernel's rule
-/// ([`Port::overlaps`]): an access binds its UDP port on every address of
-/// both families.
-fn one_access_a_port(path: &str, config: &Config) -> Result<(), Error> {
-    let port = |access: &WireGuard| Port::udp(access.port_or_default());
+/// be two servers, and an access on a port one of atomos's programs answers
+/// on would find it taken and not start. Whether they would is the kernel's
+/// rule ([`Port::overlaps`]): an access binds its UDP port on every address
+/// of both families. A query over the judgement ([`super::claims`]): the
+/// access's claim on its port contradicts another's, or a program's behind
+/// atomos's openings.
+fn one_access_a_port(
+    path: &str,
+    config: &Config,
+    judged: &super::claims::Judged<'_>,
+) -> Result<(), Error> {
+    use super::claims::Holder;
+    let at = |access: &WireGuard| {
+        access
+            .port
+            .as_ref()
+            .map_or_else(|| location(&access.network), location)
+    };
     for (index, access) in config.wireguard.iter().enumerate() {
-        let Some(earlier) = config.wireguard[..index]
-            .iter()
-            .find(|earlier| port(earlier).overlaps(port(access)))
-        else {
+        let met: Vec<&Holder<'_>> = judged
+            .contradicting(&Holder::Access(index, access))
+            .map(|(other, _)| other)
+            .collect();
+        let earlier = met.iter().find_map(|other| match other {
+            Holder::Access(before, earlier) if *before < index => Some(*earlier),
+            _ => None,
+        });
+        if let Some(earlier) = earlier {
+            return Err(Contradiction {
+                path: path.to_owned(),
+                problem: format!(
+                    "the accesses to {:?} and {:?} both answer on port {}",
+                    earlier.network.value,
+                    access.network.value,
+                    access.port_or_default()
+                ),
+                primary: anchor(at(access), "wireguard.port", "this one"),
+                related: vec![anchor(at(earlier), "wireguard.port", "and this one")],
+                remedy: "give each access a port of its own — 51820 is WireGuard's own, and the \
+                         next is as good"
+                    .to_owned(),
+            }
+            .at());
+        }
+        let port = Port::udp(access.port_or_default());
+        let Some(opening) = judged.openings.iter().find(|opening| {
+            met.iter().any(|holder| {
+                matches!(holder, Holder::Opening(program) if *program == super::claims::program(opening.of()))
+            }) && Port {
+                protocol: opening.protocol(),
+                number: opening.port(),
+            }
+            .overlaps(port)
+        }) else {
             continue;
-        };
-        let at = |access: &WireGuard| {
-            access
-                .port
-                .as_ref()
-                .map_or_else(|| location(&access.network), location)
         };
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
-                "the accesses to {:?} and {:?} both answer on port {}",
-                earlier.network.value,
+                "the access to {:?} answers on {}, which {} answers on already",
                 access.network.value,
-                access.port_or_default()
+                port.written(),
+                opening.because()
             ),
             primary: anchor(at(access), "wireguard.port", "this one"),
-            related: vec![anchor(at(earlier), "wireguard.port", "and this one")],
-            remedy: "give each access a port of its own — 51820 is WireGuard's own, and the \
-                     next is as good"
-                .to_owned(),
+            // Where the file or the project asks for the program: a link's
+            // port in the project file, the networks a resolver serves.
+            related: super::services::whose(config, opening)
+                .into_iter()
+                .collect(),
+            remedy: match opening.of() {
+                Of::Link(link) => format!(
+                    "give the access a port of its own, or write `port:` on the link {link} in the \
+                     project file: one port answers one tunnel, and the second would not start"
+                ),
+                _ => "give the access a port of its own — 51820 is WireGuard's own, and the next \
+                      is as good: one program binds a port on every address the machine has, \
+                      and the second would not start"
+                    .to_owned(),
+            },
         }
         .at());
     }

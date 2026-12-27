@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Filesystems mounted by their UUID or label (Q-114), against the rest of the
-//! file: what they would cover, and what else is mounted where they are.
+//! file: what they would cover, and what else is mounted where they are. A
+//! copy one covers is the judgement's ([`super::claims`]), whatever mounts
+//! over it.
 
 use std::collections::BTreeMap;
 
@@ -15,12 +17,11 @@ use crate::schema::{Config, at as location};
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_mount_hides_no_system_path(path, config)?;
     one_path_is_one_mount(path, config)?;
-    a_mount_hides_no_copied_file(path, config)?;
     Ok(())
 }
 
 /// What a mount is, as a person reads it in an error.
-fn what(mount: &Mount) -> String {
+pub(super) fn what(mount: &Mount) -> String {
     let filesystem = match mount.found() {
         Some(Found::Uuid(uuid)) => format!("the filesystem {uuid}"),
         Some(Found::Label(label)) => format!("the filesystem labelled {label}"),
@@ -107,39 +108,6 @@ fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), Error> {
             .at());
         }
         seen.insert(at, (location(&mount.path), "mounts.path", what(mount)));
-    }
-    Ok(())
-}
-
-/// A copy into a path a mount covers: the copy succeeds, and the running
-/// system never sees it.
-fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), Error> {
-    for file in &config.files {
-        let to = file.to.value.as_str();
-        for mount in &config.mounts {
-            let at = mount.path.value.as_str();
-            if to != at && !to.starts_with(&format!("{at}/")) {
-                continue;
-            }
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!("{to} is written into the image and then covered by a mount"),
-                primary: Anchor {
-                    location: location(&file.to),
-                    field: "files.to".to_owned(),
-                    note: format!("copied from {}", file.from.value),
-                },
-                related: vec![Anchor {
-                    location: location(&mount.path),
-                    field: "mounts.path".to_owned(),
-                    note: format!("{at} is {}", what(mount)),
-                }],
-                remedy: "put the file outside the mount point, or onto the filesystem that is \
-                         mounted there"
-                    .to_owned(),
-            }
-            .at());
-        }
     }
     Ok(())
 }

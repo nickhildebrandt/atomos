@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the file's blocks claim, and the one judgement over those claims
+//! (decision 0276 points 1, 4 and 6; roadmap M3.167): each copy, mount,
+//! dataset, service and `WireGuard` access, each path the file's blocks
+//! generate, and what atomos does of its own accord beside them -- the
+//! files every image has, its programs behind their openings, the
+//! filesystems the kernel mounts fresh at every boot -- as claims of
+//! decision 0275's vocabulary, judged once by
+//! [`atomos_composition::judge`]. The checks of the file's copies, ports
+//! and accesses are queries over its findings ([`super`]), so that one
+//! relation is said once, whatever block meets whatever other. The
+//! queries are of class P (decision 0279): the file's claims held to the
+//! judgement's specification (REQ-RESOURCE-44 to -50), never a scan for a
+//! text.
+//!
+//! What each block claims, and how live (decision 0276 point 3):
+//!
+//! | Block | Party | Claim | Liveness |
+//! |---|---|---|---|
+//! | a copy (`files`) | the person | its path, taken over from atomos where it `replaces_atomos` | in the tree |
+//! | a path a block of the file generates (`hostname`, `timezone`, `keyboard`, `locale`, `name`, `description`) | the person | the path | in the tree |
+//! | a file every image has (the firewall's ruleset, the time service's configuration) | atomos | the path | in the tree |
+//! | a filesystem mounted by its identity (`mounts`), a pool's dataset | the person | everything at and below its path | at every boot |
+//! | a filesystem the kernel mounts fresh (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`) | atomos | everything at and below it | at every boot |
+//! | a service's port | the person | the port on every address of both families | running |
+//! | a `WireGuard` access's port | the person | its UDP port, likewise | running |
+//! | an opening of atomos's own program | atomos | its port, likewise | running |
+//!
+//! A port is claimed as bound on every address of both families, on no
+//! device and sharing nothing (REQ-RESOURCE-22), since a service, an
+//! access and atomos's openings say a port and nothing more. A copy of a
+//! whole tree claims its destination's path alone, as the copy's own
+//! checks read it.
+
+use std::cmp::Ordering;
+
+use atomos_composition::{
+    Claim, Claimed, Core, Finding, Liveness, NormalPath, Object, Outcome, Party, judge,
+};
+
+use crate::error::{Error, Invalid};
+use crate::openings::{Of, Opening};
+use crate::schema::firewall::Port;
+use crate::schema::mounts::Mount;
+use crate::schema::services::Service;
+use crate::schema::storage::{Dataset, Pool};
+use crate::schema::wireguard::WireGuard;
+use crate::schema::{Config, FileCopy, at as location};
+
+/// Who in the file, or of atomos, makes a claim -- a finding's root cause --
+/// with the block it is, so that a query reads the block from its finding.
+/// Two holders are one where they are the same block: compared by their
+/// kind and place in the file, never by their content.
+#[derive(Debug, Clone)]
+pub(super) enum Holder<'a> {
+    /// The copy `files[n]`.
+    Copy(usize, &'a FileCopy),
+    /// What writes a path a block of the file generates, or every image
+    /// has, by the block a person reads of it ([`generated`]).
+    Generated(&'static str),
+    /// A filesystem mounted over the tree at every boot.
+    Mounted(Cover<'a>),
+    /// The service `services[n]`.
+    Service(usize, &'a Service),
+    /// The `WireGuard` access `wireguard[n]`.
+    Access(usize, &'a WireGuard),
+    /// The program of atomos's behind an opening, by what the opening is
+    /// for ([`program`]).
+    Opening(Of),
+}
+
+/// A filesystem mounted over the tree at every boot.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Cover<'a> {
+    /// The filesystem `mounts[n]`, mounted by its identity.
+    Identity(usize, &'a Mount),
+    /// A dataset of a pool, the `n`th the file declares.
+    Dataset(usize, &'a Pool, &'a Dataset),
+    /// A filesystem the kernel mounts fresh, by its path.
+    Kernel(&'static str),
+}
+
+impl Holder<'_> {
+    /// Its kind, in the order holders are compared, and its place among
+    /// its kind's.
+    fn place(&self) -> (u8, usize, &str) {
+        match self {
+            Self::Copy(index, _) => (0, *index, ""),
+            Self::Generated(field) => (1, 0, field),
+            Self::Mounted(Cover::Identity(index, _)) => (2, *index, ""),
+            Self::Mounted(Cover::Dataset(index, _, _)) => (3, *index, ""),
+            Self::Mounted(Cover::Kernel(root)) => (4, 0, root),
+            Self::Service(index, _) => (5, *index, ""),
+            Self::Access(index, _) => (6, *index, ""),
+            Self::Opening(_) => (7, 0, ""),
+        }
+    }
+}
+
+impl Ord for Holder<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.place()
+            .cmp(&other.place())
+            .then_with(|| match (self, other) {
+                (Self::Opening(of), Self::Opening(another)) => of.cmp(another),
+                _ => Ordering::Equal,
+            })
+    }
+}
+
+impl PartialOrd for Holder<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Holder<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Holder<'_> {}
+
+/// The file's claims judged: what the queries read.
+pub(super) struct Judged<'a> {
+    /// Every opening of the machine's firewall.
+    pub(super) openings: Vec<Opening>,
+    /// The judgement's findings.
+    pub(super) findings: Vec<Finding<Holder<'a>>>,
+}
+
+impl<'a> Judged<'a> {
+    /// The holders that contradict `one`, with their findings.
+    pub(super) fn contradicting<'b>(
+        &'b self,
+        one: &Holder<'a>,
+    ) -> impl Iterator<Item = (&'b Holder<'a>, &'b Finding<Holder<'a>>)> + use<'a, 'b> {
+        let one = one.clone();
+        self.findings
+            .iter()
+            .filter(|finding| finding.outcome == Outcome::Contradiction)
+            .filter_map(move |finding| {
+                if finding.subject == one {
+                    Some((&finding.other, finding))
+                } else if finding.other == one {
+                    Some((&finding.subject, finding))
+                } else {
+                    None
+                }
+            })
+    }
+}
+
+/// The filesystems the kernel mounts fresh at every boot, over whatever
+/// the image holds there.
+pub(super) const KERNEL_MOUNTS: &[&str] = &["/proc", "/sys", "/dev", "/run", "/tmp"];
+
+/// The path the firewall's ruleset is written to, in every image.
+const RULESET: &str = "/etc/nftables.conf";
+
+/// A path a block of the file generates, or every image has.
+pub(super) struct Written {
+    /// The path.
+    pub(super) path: &'static str,
+    /// The block a person reads of what writes it.
+    pub(super) field: &'static str,
+    /// Whose it is: the person's where the file asks for it, atomos's where
+    /// every image has it.
+    pub(super) party: Party,
+    /// The block's line, where it has one.
+    pub(super) line: Option<u64>,
+}
+
+/// The paths the file's blocks generate, and the files every image has.
+pub(super) fn generated(config: &Config) -> Vec<Written> {
+    let line =
+        |spanned: Option<&atomos_yaml::Spanned<String>>| spanned.map(|value| value.defined.line());
+    let person = |path, field, line| Written {
+        path,
+        field,
+        party: Party::Person,
+        line,
+    };
+    let named = Some(config.name.defined.line());
+    let mut out = vec![
+        person("/etc/hostname", "hostname", line(config.hostname.as_ref())),
+        person("/etc/hosts", "hostname", line(config.hostname.as_ref())),
+        person("/etc/localtime", "timezone", line(Some(&config.timezone))),
+        person(
+            "/etc/default/keyboard",
+            "keyboard",
+            line(Some(&config.keyboard)),
+        ),
+        person(
+            "/etc/vconsole.conf",
+            "keyboard",
+            line(Some(&config.keyboard)),
+        ),
+        person("/etc/locale.conf", "locale", line(Some(&config.locale))),
+        person("/usr/lib/os-release", "name", named),
+        person("/etc/os-release", "name", named),
+        person("/etc/machine-id", "name", named),
+        // What every image has whatever the configuration says. The build
+        // refuses any other path two steps both write; these are the ones
+        // worth refusing before anything is built. What lives where the
+        // hardening does -- sshd's, sysctl's and modprobe's directories --
+        // is refused before this, with the rest of those places (Q-099).
+        Written {
+            path: RULESET,
+            field: "firewall",
+            party: Party::Atomos,
+            line: None,
+        },
+        // The time service's file, which every image carries (decision
+        // 0207).
+        Written {
+            path: crate::schema::time::CONFIGURATION,
+            field: "time",
+            party: Party::Atomos,
+            line: None,
+        },
+    ];
+    out.extend(config.description.as_ref().map(|description| {
+        person(
+            "/etc/machine-info",
+            "description",
+            Some(description.defined.line()),
+        )
+    }));
+    out
+}
+
+/// What an opening's program is: an opening for one peer's address is
+/// still the one program's (the backup's endpoint, a pair's failover, a
+/// cluster's ports), so that two openings of it are one claimant.
+pub(super) fn program(of: &Of) -> Of {
+    match of {
+        Of::Backup(_) => Of::Backup(String::new()),
+        Of::Failover(_) => Of::Failover(String::new()),
+        Of::Cluster(_) => Of::Cluster(String::new()),
+        other => other.clone(),
+    }
+}
+
+/// The file's claims, judged.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] for a path of a copy or a dataset that names no
+/// object of the system tree: one with a control character, which level
+/// one's form of such a path does not refuse.
+pub(super) fn judged<'a>(path: &str, config: &'a Config) -> Result<Judged<'a>, Error> {
+    let openings = crate::openings::openings(config);
+    let mut claims = paths(path, config)?;
+    claims.extend(ports(config, &openings));
+    let findings = judge(&claims, &Core::atomos());
+    Ok(Judged { openings, findings })
+}
+
+/// The object a path of the file names: the path, or everything at and
+/// below it where `whole`.
+fn object_at(
+    path: &str,
+    value: &atomos_yaml::Spanned<String>,
+    field: &str,
+    whole: bool,
+) -> Result<Object, Error> {
+    NormalPath::read(&value.value)
+        .map(|normal| {
+            if whole {
+                Object::Subtree(normal)
+            } else {
+                Object::Path(normal)
+            }
+        })
+        .map_err(|refused| {
+            Invalid {
+                path: path.to_owned(),
+                location: location(value),
+                field: field.to_owned(),
+                problem: "a path that names no file of the system".to_owned(),
+                expected: "an absolute path of printable characters".to_owned(),
+                found: format!("{:?}", value.value),
+                remedy: format!("{}: the path cannot be told apart", refused.why),
+            }
+            .at()
+        })
+}
+
+/// The claims on paths: the copies, what the file's blocks generate and
+/// every image has, the mounts, the datasets and the kernel's filesystems.
+fn paths<'a>(path: &str, config: &'a Config) -> Result<Vec<Claimed<Holder<'a>>>, Error> {
+    let mut claims = Vec::new();
+    for (index, copy) in config.files.iter().enumerate() {
+        let claimed = Claimed::new(
+            Holder::Copy(index, copy),
+            Party::Person,
+            Claim::Exclusive(object_at(path, &copy.to, "files.to", false)?),
+            Liveness::Present,
+        );
+        claims.push(if copy.replaces_atomos() {
+            claimed.taking_over()
+        } else {
+            claimed
+        });
+    }
+    for written in generated(config) {
+        claims.extend(NormalPath::read(written.path).map(|normal| {
+            Claimed::new(
+                Holder::Generated(written.field),
+                written.party,
+                Claim::Exclusive(Object::Path(normal)),
+                Liveness::Present,
+            )
+        }));
+    }
+    let mounted = |cover, object| {
+        Claimed::new(
+            Holder::Mounted(cover),
+            match cover {
+                Cover::Kernel(_) => Party::Atomos,
+                Cover::Identity(..) | Cover::Dataset(..) => Party::Person,
+            },
+            Claim::Exclusive(object),
+            Liveness::AtBoot,
+        )
+    };
+    for (index, mount) in config.mounts.iter().enumerate() {
+        claims.push(mounted(
+            Cover::Identity(index, mount),
+            object_at(path, &mount.path, "mounts.path", true)?,
+        ));
+    }
+    let datasets = config
+        .pools
+        .iter()
+        .flat_map(|pool| pool.datasets.iter().map(move |dataset| (pool, dataset)));
+    for (index, (pool, dataset)) in datasets.enumerate() {
+        claims.push(mounted(
+            Cover::Dataset(index, pool, dataset),
+            object_at(
+                path,
+                &dataset.path,
+                crate::schema::storage::DATASET_PATH,
+                true,
+            )?,
+        ));
+    }
+    for root in KERNEL_MOUNTS {
+        claims.extend(
+            NormalPath::read(root)
+                .map(|normal| mounted(Cover::Kernel(root), Object::Subtree(normal))),
+        );
+    }
+    Ok(claims)
+}
+
+/// The claims on ports: each service's, each access's, and each of
+/// atomos's programs' behind its openings -- a service's and an access's
+/// openings are their own blocks' claims.
+fn ports<'a>(config: &'a Config, openings: &[Opening]) -> Vec<Claimed<Holder<'a>>> {
+    let listen = |holder: Holder<'a>, party, port: Port| {
+        port.socket().map(|socket| {
+            Claimed::new(
+                holder,
+                party,
+                Claim::Exclusive(Object::Listen(socket)),
+                Liveness::Running,
+            )
+        })
+    };
+    let mut claims = Vec::new();
+    for (index, service) in config.services.iter().enumerate() {
+        claims.extend(
+            service.ports().filter_map(|(port, _)| {
+                listen(Holder::Service(index, service), Party::Person, port)
+            }),
+        );
+    }
+    for (index, access) in config.wireguard.iter().enumerate() {
+        claims.extend(listen(
+            Holder::Access(index, access),
+            Party::Person,
+            Port::udp(access.port_or_default()),
+        ));
+    }
+    claims.extend(
+        openings
+            .iter()
+            .filter(|opening| !matches!(opening.of(), Of::Service(_) | Of::WireGuard(_)))
+            .filter_map(|opening| {
+                listen(
+                    Holder::Opening(program(opening.of())),
+                    Party::Atomos,
+                    Port {
+                        protocol: opening.protocol(),
+                        number: opening.port(),
+                    },
+                )
+            }),
+    );
+    claims
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_composition::Object;
+
+    use super::{KERNEL_MOUNTS, judged};
+
+    /// Verifies: REQ-RESOURCE-50. Technique: exhaustive over the kernel's
+    /// filesystems. Oracle: specification (decision 0275's spelling of an
+    /// object, REQ-RESOURCE-1) -- each is a subtree in its one spelling.
+    #[test]
+    fn the_kernel_s_filesystems_are_objects_in_their_one_spelling() {
+        for root in KERNEL_MOUNTS {
+            let text = format!("path:{root}/");
+            let object = Object::read(&text)
+                .unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)));
+            assert_eq!(object.to_string(), text);
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-49. Technique: scenario, a gateway that
+    /// serves its network -- the resolver, DHCP, the clock, the files
+    /// every image has and the kernel's filesystems all atomos's. Oracle:
+    /// specification (the coordinator's ruling on the review of block
+    /// conflictalgebra, finding 7: two of atomos's own holders clash
+    /// nowhere in what atomos builds) -- of all the judgement finds there,
+    /// nothing is atomos's defect.
+    #[test]
+    fn atomos_s_own_holders_on_a_gateway_meet_nowhere() {
+        let config = crate::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 10.0.0.0/24\n    vlan: 10\n    \
+             dhcp: 10.0.0.100-10.0.0.200\n  - name: uplink\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  - \
+             network: uplink\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let judged = judged("gw.atomos.yaml", &config)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Atomos's programs answer there: the resolver over UDP and TCP,
+        // DHCP, the clock.
+        assert!(judged.openings.len() >= 4, "{:?}", judged.openings);
+        let defects: Vec<_> = judged
+            .findings
+            .iter()
+            .filter(|finding| finding.is_atomos_s_defect())
+            .map(|finding| (finding.outcome, finding.objects.clone()))
+            .collect();
+        assert_eq!(defects, Vec::new());
+    }
+}

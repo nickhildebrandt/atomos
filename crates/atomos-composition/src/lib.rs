@@ -44,6 +44,10 @@
 //!   kernel's own rule and held to it (roadmap M3.163).
 //! - [`Composition::met`]: the interfaces a composition's components meet,
 //!   the query an artefact is held to what the graph derives by.
+//! - [`judge`]: the judgement over claimants (decision 0276; roadmap
+//!   M3.167) -- where two holders' claims meet, what follows
+//!   ([`Outcome`]: a contradiction, a displacement, an unknown, a dormant
+//!   conflict), once for each root cause, in both directions.
 
 #![forbid(unsafe_code)]
 
@@ -51,6 +55,7 @@ mod accounts;
 mod declaration;
 mod effect;
 mod footprint;
+mod judgement;
 mod kernel;
 mod met;
 mod name;
@@ -70,6 +75,9 @@ pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read};
+pub use judgement::{
+    Claimed, Evidence, Finding, Liveness, Outcome, Party, Resolution, claims_of, judge,
+};
 pub use kernel::{KernelModules, Undrawn};
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,

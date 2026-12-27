@@ -14,8 +14,12 @@ use crate::schema::services::Service;
 use crate::schema::{Config, at as location};
 
 /// Every check of the services against the file.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
-    let openings = crate::openings::openings(config);
+pub(super) fn validate(
+    path: &str,
+    config: &Config,
+    judged: &super::claims::Judged<'_>,
+) -> Result<(), Error> {
+    let openings = &judged.openings;
     for (index, service) in config.services.iter().enumerate() {
         for wanted in &service.reachable_from {
             reached_from_a_declared_network(path, config, service, wanted)?;
@@ -27,9 +31,9 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
                 config,
                 service,
                 (port, written),
-                &openings,
+                openings,
             )?;
-            a_port_is_one_thing_s(path, config, (index, service), (port, written), &openings)?;
+            a_port_is_one_thing_s(path, config, (index, service), (port, written), judged)?;
         }
         its_package_is_said_once(path, config, service)?;
         its_name_is_no_account_s(path, config, service)?;
@@ -187,37 +191,64 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
 /// would find it taken and not start. Whether it would is the kernel's
 /// rule ([`Port::overlaps`]): a service declares its port alone, so that it
 /// binds the port on every address of both families, as atomos's own
-/// programs do.
+/// programs do. A query over the judgement ([`super::claims`]): the
+/// service's claim on the port contradicts an earlier service's, an
+/// access's or one of atomos's programs' behind their openings, in the
+/// openings' order.
 fn a_port_is_one_thing_s(
     path: &str,
     config: &Config,
     (index, service): (usize, &Service),
     (port, written): (Port, &atomos_yaml::Spanned<Spoken>),
-    openings: &[Opening],
+    judged: &super::claims::Judged<'_>,
 ) -> Result<(), Error> {
+    use super::claims::Holder;
     let name = &service.name.value;
-    let earlier = config.services[..index].iter().find_map(|other| {
-        other
-            .ports()
-            .find(|(theirs, _)| theirs.overlaps(port))
-            .map(|(_, at)| (other, at))
+    let this = Holder::Service(index, service);
+    // The port's socket: none for port 0 alone, which the schema refuses.
+    let ours = port.socket().map(atomos_composition::Object::Listen);
+    // What contradicts the service on this port: the pairs of a finding are
+    // its subject's object, then its other's.
+    let met: Vec<&Holder<'_>> = judged
+        .contradicting(&this)
+        .filter(|(_, finding)| {
+            finding.objects.iter().any(|(subject, other)| {
+                let held = if finding.subject == this {
+                    subject
+                } else {
+                    other
+                };
+                ours.as_ref() == Some(held)
+            })
+        })
+        .map(|(other, _)| other)
+        .collect();
+    let earlier = met.iter().find_map(|other| match other {
+        Holder::Service(at, earlier) if *at < index => Some(*earlier),
+        _ => None,
     });
-    let (taken_by, related) = if let Some((other, at)) = earlier {
+    let (taken_by, related) = if let Some(other) = earlier {
         (
             format!("the service {}", other.name.value),
-            Some(Anchor {
-                location: location(at),
-                field: "services.speaks".to_owned(),
-                note: format!("{} answers on {} in it", other.name.value, port.written()),
-            }),
+            other
+                .ports()
+                .find(|(theirs, _)| theirs.overlaps(port))
+                .map(|(_, at)| Anchor {
+                    location: location(at),
+                    field: "services.speaks".to_owned(),
+                    note: format!("{} answers on {} in it", other.name.value, port.written()),
+                }),
         )
-    } else if let Some(opening) = openings.iter().find(|opening| {
-        !matches!(opening.of(), Of::Service(_))
-            && Port {
-                protocol: opening.protocol(),
-                number: opening.port(),
-            }
-            .overlaps(port)
+    } else if let Some(opening) = judged.openings.iter().find(|opening| {
+        met.iter().any(|holder| match (holder, opening.of()) {
+            (Holder::Access(_, access), Of::WireGuard(network)) => access.network.value == *network,
+            (Holder::Opening(program), of) => *program == super::claims::program(of),
+            _ => false,
+        }) && Port {
+            protocol: opening.protocol(),
+            number: opening.port(),
+        }
+        .overlaps(port)
     }) {
         (opening.because().to_owned(), whose(config, opening))
     } else {
@@ -245,7 +276,7 @@ fn a_port_is_one_thing_s(
 
 /// Where the configuration asks for what an opening of atomos's own is for,
 /// where that is a line of this file.
-fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
+pub(super) fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
     let network = || {
         config
             .networks
@@ -341,12 +372,34 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                     opening.port()
                 ),
             }),
-        // A link is the project's, a machine's backup the project derives,
-        // a pair's failover its entry's in the project file, a cluster's
-        // openings its site's block there, and a service
-        // is another service's, which the caller anchors itself.
-        Of::Link(_) | Of::Failover(_) | Of::Cluster(_) | Of::Service(_) => None,
+        Of::Link(name) => link_s(config, name),
+        // A pair's failover is its entry's in the project file, a cluster's
+        // openings its site's block there, and a service is another
+        // service's, which the caller anchors itself.
+        Of::Failover(_) | Of::Cluster(_) | Of::Service(_) => None,
     }
+}
+
+/// Where the project file asks for the link `name`'s port: its `port:`
+/// where it writes one, else the link's name, which takes `WireGuard`'s
+/// own.
+fn link_s(config: &Config, name: &str) -> Option<Anchor> {
+    let link = config.links.iter().find(|link| link.name == name)?;
+    Some(match link.port_at {
+        Some(location) => Anchor {
+            location,
+            field: "links.port".to_owned(),
+            note: format!("the link {name} answers on udp/{}", link.port),
+        },
+        None => Anchor {
+            location: link.entered,
+            field: "links.name".to_owned(),
+            note: format!(
+                "the link {name} answers on udp/{}, WireGuard's own, as it writes no `port:`",
+                link.port
+            ),
+        },
+    })
 }
 
 /// The package a service's program comes from is said there, and not in

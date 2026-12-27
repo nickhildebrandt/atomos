@@ -339,7 +339,7 @@ impl Port {
 
     /// The socket a program answering on the port on every address the
     /// machine has binds, where the port names one.
-    fn socket(self) -> Option<SocketKey> {
+    pub(crate) fn socket(self) -> Option<SocketKey> {
         let transport = match self.protocol {
             Protocol::Tcp => Transport::Tcp,
             Protocol::Udp => Transport::Udp,

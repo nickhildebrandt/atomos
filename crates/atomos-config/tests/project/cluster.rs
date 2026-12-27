@@ -5,6 +5,7 @@
 //! named the founder -- and every member and every size held to what a
 //! voter of etcd is, each refusal at the field it is of.
 
+use atomos_config::error::Error;
 use atomos_config::project::{self, ClusterMember as Member};
 
 use super::{office_of, refused};
@@ -600,5 +601,46 @@ fn a_member_read_without_the_others_is_refused() {
     assert_eq!(
         (refusal.field.as_str(), refusal.problem.as_str()),
         ("sites.cluster.machines", "a member read without the others")
+    );
+}
+
+/// Verifies: REQ-RESOURCE-49. Technique: scenario, a router of the cluster
+/// whose devices' tunnel takes `WireGuard`'s own port, which the pods'
+/// tunnel answers on. Oracle: specification (decision 0276: the person's
+/// holder beside atomos's own stands down, with its way out; the review of
+/// block conflictalgebra, finding 3: the program's line named where the
+/// files ask for it) -- the access refused, the cluster's opening named by
+/// its text alone, as the site's block asks for it and no line of its own.
+#[test]
+fn an_access_on_a_member_is_refused_on_the_port_the_pods_tunnel_answers_on() {
+    let files = members();
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n  - network: uplink\n    address: dhcp\n",
+    ) + "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let project = LAB
+        .replace(
+            "    internet: none\n",
+            "    internet: none\n    vlan: 9\n    wireguard:\n      peers:\n        - name: \
+             phone\n          address: 10.9.1.200\n          key: generate\n  - name: uplink\n    \
+             internet: exposed\n",
+        )
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    let Err(Error::Contradiction(shared)) = cluster_lab(&project, [&files[0], &router, &files[2]])
+    else {
+        panic!("an access on the pods' tunnel's port is not refused");
+    };
+    assert!(
+        shared.problem.starts_with(
+            "the access to \"lab\" answers on udp/51820, which the pods' tunnel of the cluster "
+        ),
+        "{shared:?}"
+    );
+    assert_eq!(shared.related.len(), 0, "{shared:?}");
+    assert!(
+        shared
+            .remedy
+            .starts_with("give the access a port of its own"),
+        "{shared:?}"
     );
 }

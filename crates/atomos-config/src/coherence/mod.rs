@@ -19,6 +19,7 @@
 //! stable, it is meant to be complete for the schema as it stands.
 
 pub(crate) mod acknowledge;
+mod claims;
 mod desktop;
 mod dns;
 mod dyndns;
@@ -50,9 +51,11 @@ pub(crate) use networks::a_subdomain_hides;
 /// Returns the first [`Error::Contradiction`] found.
 pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     acknowledge::validate(path, &config.acknowledge)?;
+    let judged = claims::judged(path, config)?;
+    atomos_s_own_programs_do_not_clash(path, config, &judged)?;
     networks::validate(path, config)?;
     firewall::validate(path, config)?;
-    wireguard::validate(path, config)?;
+    wireguard::validate(path, config, &judged)?;
     ssh_reaches_declared_networks(path, config)?;
 
     // Resolving once and reusing the pairs is not only tidier: it is what
@@ -69,17 +72,16 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     pools_are_mounted_somewhere(path, config)?;
     mounts::validate(path, config)?;
 
-    files_do_not_overwrite_each_other(path, config)?;
-    files_are_not_hidden_by_a_mount(path, config)?;
-    files_do_not_fight_a_generated_file(path, config)?;
+    files_are_not_covered_at_boot(path, &judged)?;
+    files_do_not_overwrite_each_other(path, &judged)?;
+    files_do_not_fight_a_generated_file(path, config, &judged)?;
     a_copy_replaces_only_what_no_block_describes(path, config)?;
-    files_land_somewhere_that_persists(path, config)?;
     users::validate(path, config)?;
 
     a_service_user_is_not_a_person(path, config)?;
     a_service_user_has_no_way_in(path, config)?;
     operator_tests::validate(path, config)?;
-    services::validate(path, config)?;
+    services::validate(path, config, &judged)?;
     inward_services_know_their_subnet(path, config)?;
     kiosk::validate(path, config)?;
     desktop::validate(path, config)?;
@@ -840,119 +842,249 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error>
     Ok(())
 }
 
+// --- atomos's own ------------------------------------------------------
+
+/// Two of atomos's own programs on one port: a clash of two holders both
+/// atomos's, which is atomos's defect (decision 0276 point 6; the
+/// coordinator's ruling on the review of block conflictalgebra, finding
+/// 7), said as such, with no way out offered to the person. A query over
+/// the one judgement: its findings between two openings of atomos's
+/// programs, which are atomos's alone ([`claims`]). That every
+/// configuration the repository keeps passes the check is the test that
+/// atomos's own choices hold none.
+fn atomos_s_own_programs_do_not_clash(
+    path: &str,
+    config: &Config,
+    judged: &claims::Judged<'_>,
+) -> Result<(), Error> {
+    use crate::openings::{Of, Opening};
+    use crate::schema::firewall::Port;
+    let port = |opening: &Opening| Port {
+        protocol: opening.protocol(),
+        number: opening.port(),
+    };
+    let its = |program: &Of| {
+        let program = program.clone();
+        move |opening: &&Opening| claims::program(opening.of()) == program
+    };
+    let clash =
+        judged
+            .findings
+            .iter()
+            .find_map(|finding| match (&finding.subject, &finding.other) {
+                (claims::Holder::Opening(one), claims::Holder::Opening(other)) => {
+                    judged.openings.iter().filter(its(one)).find_map(|first| {
+                        judged
+                            .openings
+                            .iter()
+                            .filter(its(other))
+                            .find(|second| port(first).overlaps(port(second)))
+                            .map(|second| (first, second))
+                    })
+                }
+                _ => None,
+            });
+    let Some((first, second)) = clash else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} and {} both answer on {}: two of atomos's own programs on one port, a defect of \
+             atomos",
+            first.because(),
+            second.because(),
+            port(first).written()
+        ),
+        primary: Anchor {
+            location: location(&config.name),
+            field: "name".to_owned(),
+            note: "atomos runs both programs on this machine".to_owned(),
+        },
+        related: [first, second]
+            .into_iter()
+            .filter_map(|opening| services::whose(config, opening))
+            .collect(),
+        remedy: "nothing in the files is to change for it: two programs atomos runs are not to \
+                 share a port, and atomos is to mend that -- report it with this message"
+            .to_owned(),
+    }
+    .at())
+}
+
 // --- files -------------------------------------------------------------
 
+/// A copy the machine never sees: written into the image under a path a
+/// filesystem is mounted over at every boot -- one the file mounts by its
+/// identity, a pool's dataset, or one the kernel mounts fresh -- so that the
+/// copy succeeds, the file is there in the image, and the running system
+/// sees what is mounted instead. One relation, a mount's claim on
+/// everything below its path taking effect at every boot over a copy's
+/// claim on its path (a displacement of the copy, decision 0276 point 6),
+/// said once whatever covers it, with the remedy of its cause.
+fn files_are_not_covered_at_boot(path: &str, judged: &claims::Judged<'_>) -> Result<(), Error> {
+    let Some((file, cover)) =
+        judged
+            .findings
+            .iter()
+            .find_map(|finding| match (&finding.subject, &finding.other) {
+                (claims::Holder::Copy(_, file), claims::Holder::Mounted(cover)) => {
+                    Some((*file, *cover))
+                }
+                _ => None,
+            })
+    else {
+        return Ok(());
+    };
+    let copied = Anchor {
+        location: location(&file.to),
+        field: "files.to".to_owned(),
+        note: format!("copied from {}", file.from.value),
+    };
+    let (primary, related, remedy) = match cover {
+        claims::Cover::Identity(_, mount) => (
+            copied,
+            Some(Anchor {
+                location: location(&mount.path),
+                field: "mounts.path".to_owned(),
+                note: format!("{} is {}", mount.path.value, mounts::what(mount)),
+            }),
+            "put the file outside the mount point, or onto the filesystem that is mounted there",
+        ),
+        claims::Cover::Dataset(_, pool, dataset) => (
+            copied,
+            Some(Anchor {
+                location: location(&dataset.path),
+                field: crate::schema::storage::DATASET_PATH.to_owned(),
+                note: format!(
+                    "{} is mounted from pool {:?}",
+                    dataset.path.value, pool.name.value
+                ),
+            }),
+            "put the file outside the mount point, or create it at first boot on the mounted \
+             filesystem",
+        ),
+        claims::Cover::Kernel(root) => (
+            Anchor {
+                note: format!("{root} is mounted fresh by the kernel on every boot"),
+                ..copied
+            },
+            None,
+            "use a tmpfiles rule if the file has to exist at runtime",
+        ),
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} is written into the image and then covered by a mount at boot",
+            file.to.value
+        ),
+        primary,
+        related: related.into_iter().collect(),
+        remedy: format!(
+            "the copy would succeed and the running system would never see it: {remedy}"
+        ),
+    }
+    .at())
+}
+
 /// Two copies to one destination: the second wins, and the file does not say
-/// which is second.
-fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), Error> {
-    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-    for file in &config.files {
-        let to = file.to.value.as_str();
-        if let Some(there) = seen.get(to) {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!("two files are copied to {to}"),
-                primary: Anchor {
-                    location: location(&file.to),
-                    field: "files.to".to_owned(),
-                    note: format!("from {}", file.from.value),
-                },
-                related: vec![Anchor {
-                    location: *there,
-                    field: "files.to".to_owned(),
-                    note: "already written here".to_owned(),
-                }],
-                remedy: "whichever is copied second wins, and the file does not express an \
-                         order"
-                    .to_owned(),
+/// which is second -- two claims on one path with no written order between
+/// them, a contradiction (decision 0276 point 6).
+fn files_do_not_overwrite_each_other(path: &str, judged: &claims::Judged<'_>) -> Result<(), Error> {
+    let Some((_, earlier, file)) = judged
+        .findings
+        .iter()
+        .filter_map(|finding| match (&finding.subject, &finding.other) {
+            (claims::Holder::Copy(first, earlier), claims::Holder::Copy(second, file)) => {
+                Some(((*second, *first), *earlier, *file))
             }
-            .at());
-        }
-        seen.insert(to, location(&file.to));
+            _ => None,
+        })
+        .min_by_key(|(order, _, _)| *order)
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!("two files are copied to {}", file.to.value),
+        primary: Anchor {
+            location: location(&file.to),
+            field: "files.to".to_owned(),
+            note: format!("from {}", file.from.value),
+        },
+        related: vec![Anchor {
+            location: location(&earlier.to),
+            field: "files.to".to_owned(),
+            note: "already written here".to_owned(),
+        }],
+        remedy: "whichever is copied second wins, and the file does not express an order"
+            .to_owned(),
     }
-    Ok(())
+    .at())
 }
 
-/// A file written into the image under a path that a dataset is mounted at.
-/// The copy succeeds, the mount covers it, and the file is there in the image
-/// and absent on the running system.
-fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Error> {
-    for file in &config.files {
-        let to = file.to.value.as_str();
-        for one in mounted(config) {
-            let mount = one.path.as_str();
-            let covered = to == mount || to.starts_with(&format!("{mount}/"));
-            if !covered {
-                continue;
-            }
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!("{to} is written into the image and then covered by a mount"),
-                primary: Anchor {
-                    location: location(&file.to),
-                    field: "files.to".to_owned(),
-                    note: format!("copied from {}", file.from.value),
-                },
-                related: vec![Anchor {
-                    location: one.said,
-                    field: crate::schema::storage::DATASET_PATH.to_owned(),
-                    note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
-                }],
-                remedy: "the copy would succeed and the running system would never see it. \
-                         Put the file outside the mount point, or create it at first boot on \
-                         the mounted filesystem"
-                    .to_owned(),
-            }
-            .at());
-        }
-    }
-    Ok(())
-}
-
-/// A copy to a path the build generates from another block. Both are valid,
-/// and which one ends up on disk depends on the order the builder happens to
-/// run them in.
-fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<(), Error> {
-    for file in &config.files {
-        let to = file.to.value.as_str();
-        let Some((owner_field, owner_line)) = generated_by(config, to) else {
-            continue;
+/// A copy to a path the build generates from another block, or writes into
+/// every image. Both are valid, and which one ends up on disk depends on
+/// the order the builder happens to run them in: two claims on one path
+/// with no written order between them, a contradiction (decision 0276
+/// point 6) -- and over a file of the locked core one even where the copy
+/// says it replaces atomos's (point 9).
+fn files_do_not_fight_a_generated_file(
+    path: &str,
+    config: &Config,
+    judged: &claims::Judged<'_>,
+) -> Result<(), Error> {
+    let generated = claims::generated(config);
+    let Some((file, owner)) = judged.findings.iter().find_map(|finding| {
+        let (claims::Holder::Copy(_, file), claims::Holder::Generated(field)) =
+            (&finding.subject, &finding.other)
+        else {
+            return None;
         };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!("{to} is both copied in and generated from {owner_field}"),
-            primary: Anchor {
-                location: location(&file.to),
-                field: "files.to".to_owned(),
-                note: format!("copied from {}", file.from.value),
-            },
-            related: match owner_line {
-                Some(line) => vec![Anchor {
-                    location: Location { line, column: 1 },
-                    field: owner_field.to_owned(),
-                    note: "generates the same path".to_owned(),
-                }],
-                None => Vec::new(),
-            },
-            remedy: if file.replaces_atomos() {
-                // The field says the copy means it, and it still may not: it is
-                // for a file atomos writes of its own accord, not one this file
-                // describes somewhere else (Q-099).
-                format!(
-                    "`replaces_atomos` is for a file atomos writes of its own accord, and this \
-                     one is what {owner_field} says: two answers in one file. Remove the copy \
-                     and let {owner_field} describe it, or remove {owner_field}"
-                )
-            } else {
-                format!(
-                    "which one survives depends on the order the builder runs them in. Remove \
-                     the copy and let {owner_field} describe it, or remove {owner_field}"
-                )
-            },
-        }
-        .at());
+        generated
+            .iter()
+            .find(|written| written.field == *field)
+            .map(|written| (*file, written))
+    }) else {
+        return Ok(());
+    };
+    let owner_field = owner.field;
+    let to = file.to.value.as_str();
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!("{to} is both copied in and generated from {owner_field}"),
+        primary: Anchor {
+            location: location(&file.to),
+            field: "files.to".to_owned(),
+            note: format!("copied from {}", file.from.value),
+        },
+        related: owner
+            .line
+            .map(|line| Anchor {
+                location: Location { line, column: 1 },
+                field: owner_field.to_owned(),
+                note: "generates the same path".to_owned(),
+            })
+            .into_iter()
+            .collect(),
+        remedy: if file.replaces_atomos() {
+            // The field says the copy means it, and it still may not: it is
+            // for a file atomos writes of its own accord, not one this file
+            // describes somewhere else (Q-099), nor one of the locked core.
+            format!(
+                "`replaces_atomos` is for a file atomos writes of its own accord, and this \
+                 one is what {owner_field} says: two answers in one file. Remove the copy \
+                 and let {owner_field} describe it, or remove {owner_field}"
+            )
+        } else {
+            format!(
+                "which one survives depends on the order the builder runs them in. Remove \
+                 the copy and let {owner_field} describe it, or remove {owner_field}"
+            )
+        },
     }
-    Ok(())
+    .at())
 }
 
 /// A copy that says it replaces a file atomos writes may replace one atomos
@@ -1013,64 +1145,13 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     Ok(())
 }
 
-/// Which block, if any, already writes this path.
+/// Which block, if any, already writes this path: the file's claim on it
+/// ([`claims::generated`]).
 pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
-    let line = |s: Option<&atomos_yaml::Spanned<String>>| s.map(|v| v.defined.line());
-
-    match path {
-        "/etc/hostname" | "/etc/hosts" => Some(("hostname", line(config.hostname.as_ref()))),
-        "/etc/localtime" => Some(("timezone", line(Some(&config.timezone)))),
-        "/etc/default/keyboard" | "/etc/vconsole.conf" => {
-            Some(("keyboard", line(Some(&config.keyboard))))
-        }
-        "/etc/locale.conf" => Some(("locale", line(Some(&config.locale)))),
-        "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
-            Some(("name", Some(config.name.defined.line())))
-        }
-        "/etc/machine-info" => config
-            .description
-            .as_ref()
-            .map(|description| ("description", Some(description.defined.line()))),
-        // What every image has whatever the configuration says. The build
-        // refuses any other path two steps both write; these are the ones worth
-        // refusing before anything is built. What lives where the hardening
-        // does -- sshd's, sysctl's and modprobe's directories -- is refused
-        // before this, with the rest of those places (Q-099).
-        "/etc/nftables.conf" => Some(("firewall", None)),
-        // The time service's file, which every image carries (decision 0207).
-        crate::schema::time::CONFIGURATION => Some(("time", None)),
-        _ => None,
-    }
-}
-
-/// A copy into a filesystem that is replaced at boot. The build writes it, the
-/// kernel mounts over it, and nothing reports the difference.
-fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(), Error> {
-    const EPHEMERAL: &[&str] = &["/proc", "/sys", "/dev", "/run", "/tmp"];
-    for file in &config.files {
-        let to = file.to.value.as_str();
-        let Some(root) = EPHEMERAL
-            .iter()
-            .find(|ephemeral| to == **ephemeral || to.starts_with(&format!("{ephemeral}/")))
-        else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!("{to} is written at build time and replaced at boot"),
-            primary: Anchor {
-                location: location(&file.to),
-                field: "files.to".to_owned(),
-                note: format!("{root} is mounted fresh by the kernel on every boot"),
-            },
-            related: Vec::new(),
-            remedy: "the copy would succeed and the running system would never see it. Use a \
-                     tmpfiles rule if the file has to exist at runtime"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
+    claims::generated(config)
+        .into_iter()
+        .find(|written| written.path == path)
+        .map(|written| (written.field, written.line))
 }
 
 // --- firewall ----------------------------------------------------------

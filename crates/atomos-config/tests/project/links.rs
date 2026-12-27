@@ -412,21 +412,121 @@ fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
         ),
     );
     // One port answers one tunnel: not the link's and an access's of its
-    // end at once.
-    let shared = two_sites_and(
-        "    wireguard:\n      peers:\n        - name: phone\n          address: \
-         192.168.10.201\n          key: generate\n",
-        LINKED,
-        &berlin,
-        &hamburg,
-    )
-    .expect_err("refused")
-    .to_string();
-    assert!(
-        shared.contains("a link on a port an access of its end answers on")
-            && shared.contains("51820, which gw-berlin answers the access to lan-ber on"),
-        "{shared}"
+    // end at once -- the link's line named beside the access's, both in the
+    // project file, and both ways out offered: its name's line where it
+    // takes WireGuard's own, its `port:` where it writes one.
+    for (port, link, field) in [
+        ("", LINKED.to_owned(), "links.name"),
+        (
+            "      port: 51830\n",
+            format!("{LINKED}    port: 51830\n"),
+            "links.port",
+        ),
+    ] {
+        let Err(Error::Contradiction(shared)) = two_sites_and(
+            &format!(
+                "    wireguard:\n{port}      peers:\n        - name: phone\n          address: \
+                 192.168.10.201\n          key: generate\n"
+            ),
+            &link,
+            &berlin,
+            &hamburg,
+        ) else {
+            panic!("a link on an access's port is not refused");
+        };
+        let number = if port.is_empty() { 51820 } else { 51830 };
+        assert!(
+            shared.problem.starts_with(&format!(
+                "the access to \"lan-ber\" answers on udp/{number}, which WireGuard link ber-ham"
+            )),
+            "{shared}"
+        );
+        assert_eq!(
+            shared
+                .related
+                .iter()
+                .map(|anchor| anchor.field.as_str())
+                .collect::<Vec<_>>(),
+            [field],
+            "{shared}"
+        );
+        assert!(
+            shared.related[0]
+                .note
+                .contains("the link ber-ham answers on udp/")
+        );
+        assert!(
+            shared.remedy.contains("give the access a port of its own")
+                && shared
+                    .remedy
+                    .contains("write `port:` on the link ber-ham in the project file"),
+            "{shared}"
+        );
+    }
+}
+
+/// Verifies: REQ-RESOURCE-49. Technique: scenario, a router at the end of
+/// two links that both take `WireGuard`'s own port. Oracle: specification
+/// (the coordinator's ruling on the review of block conflictalgebra,
+/// finding 7: two of atomos's own programs on one port are atomos's
+/// defect, said as such, with no way out offered to the person; one
+/// program binds a UDP port on every address, and the second tunnel would
+/// not start).
+#[test]
+fn two_links_of_one_end_on_one_port_are_atomos_s_defect() {
+    let project = two_sites_project("", LINKED).replace(
+        "  - name: lan-ham\n",
+        "  - name: uplink-muc\n    internet: exposed\n  - name: lan-muc\n    range: \
+         192.168.30.0/24\n    vlan: 30\n  - name: lan-ham\n",
+    ) + "  - name: ber-muc\n    between: [gw-berlin, gw-munich]\n";
+    let project = project.replace(
+        "  - name: desk\n",
+        "  - name: gw-munich\n    site: munich\n    instances: one\n  - name: desk\n",
     );
+    let project = project.replace(
+        "networks:\n",
+        "  - name: munich\n    timezone: Europe/Berlin\nnetworks:\n",
+    );
+    let Err(Error::Contradiction(clash)) = assembled(
+        &project,
+        &[
+            &router("lan-ber", "uplink-ber", "dhcp"),
+            &router(
+                "lan-ham",
+                "uplink-ham",
+                "198.51.100.20/24\n    gateway: 198.51.100.1",
+            ),
+            &router(
+                "lan-muc",
+                "uplink-muc",
+                "198.51.100.30/24\n    gateway: 198.51.100.1",
+            ),
+            BERLIN_DESK,
+        ],
+    ) else {
+        panic!("two links on one port of one end are not refused:\n{project}");
+    };
+    assert_eq!(
+        clash.problem,
+        "WireGuard link ber-ham to gw-hamburg and WireGuard link ber-muc to gw-munich both \
+         answer on udp/51820: two of atomos's own programs on one port, a defect of atomos",
+        "{clash}"
+    );
+    // Said of the project file, where the machine and both links are
+    // named: the machine's name, then each link's.
+    assert_eq!(clash.path, "atomos.project.yaml", "{clash}");
+    assert_eq!(clash.primary.field, "machines.name", "{clash}");
+    assert_eq!(
+        clash
+            .related
+            .iter()
+            .map(|anchor| anchor.field.as_str())
+            .collect::<Vec<_>>(),
+        ["links.name"; 2],
+        "{clash}"
+    );
+    // No way out is offered to the person: the defect is atomos's.
+    assert!(clash.remedy.contains("atomos is to mend that"), "{clash}");
 }
 
 #[test]
