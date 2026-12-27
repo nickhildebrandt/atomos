@@ -59,3 +59,6 @@ pub mod alpha_modifier;
 
 /// The protocol `atomos_motion_v1`.
 pub mod atomos_motion;
+
+/// The protocol `atomos_keys_v1`.
+pub mod atomos_keys;
