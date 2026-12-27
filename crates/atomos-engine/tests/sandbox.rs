@@ -304,6 +304,11 @@ const TESTS: &[(&str, Test)] = &[
         module::as_a_module_runs_it,
     ),
     (
+        "a recipe a module builds goes through the facility's door into the sandbox behind the \
+         trait, handed everything it was given, and said under its grant",
+        module::a_recipe_is_built_behind_the_trait,
+    ),
+    (
         "a tree of the range's ids an earlier run left is taken away whole, and nothing a link \
          in it leads to",
         taken_away_whoever_owns_it,
