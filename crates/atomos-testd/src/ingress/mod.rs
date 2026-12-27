@@ -721,10 +721,8 @@ pub(crate) fn refusal_in(cards: &Path, card: u32) -> Result<Option<String>, Stri
         Err(error) => return Err(unread(cards, &error)),
     };
     for entry in entries {
-        let path = entry
-            .map_err(|error| unread(cards, &error))?
-            .path()
-            .join(REFUSED);
+        let entry = entry.map_err(|error| unread(cards, &error))?;
+        let path = entry.path().join(REFUSED);
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
