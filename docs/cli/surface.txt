@@ -258,6 +258,7 @@ atomos publish
     --cache <CACHE>
     --keys <KEYS>
     --planned
+    --risk-quorum
 
 atomos restore
     [CONFIG]

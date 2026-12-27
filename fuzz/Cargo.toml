@@ -158,6 +158,9 @@ atomos-dns = { path = "../crates/atomos-dns" }
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
+# What a server reads of its cluster's etcd (`read_etcd_answers`): its
+# members, its metrics, a lease and a transaction's answer.
+atomos-etcd = { path = "../crates/atomos-etcd" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
@@ -395,9 +398,8 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
-# (`read_manual_page`), and a cluster's etcd's answers
-# (`read_etcd_members`): the test daemon's library, which holds
-# those alone.
+# (`read_manual_page`): the test daemon's library, which holds those
+# alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`), and a leak search and a list of open
@@ -1009,8 +1011,8 @@ name = "read_manual_page"
 path = "targets/read_manual_page.rs"
 
 [[bin]]
-name = "read_etcd_members"
-path = "targets/read_etcd_members.rs"
+name = "read_etcd_answers"
+path = "targets/read_etcd_answers.rs"
 
 [[bin]]
 name = "read_dns_frames"

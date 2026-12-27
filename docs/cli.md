@@ -3734,6 +3734,23 @@ the prune, and another waits two minutes for it, then stops naming it. A
 run cut off is run again: it goes on where the machine is, and
 where the machine runs the version asked for already, it pushes nothing.
 
+**A server of a cluster keeps its quorum** (roadmap M5.244, [decision
+0148](decisions/0148-k3s-the-cluster-of-a-site.md)). A server of a site's
+cluster starts again into a version only once it took the cluster's one
+turn and found the other voters of the cluster's etcd keeping the quorum
+without it; two administrators publishing to two servers at the same
+moment never take both, as exactly one takes the turn. It waits for that
+for one start of k3s, four minutes, and the waiting is said. Where the
+quorum is not kept within it, the machine stays on the version it runs,
+the new one written and taken at the next publication, and the
+publication fails with the machine's counts -- how many of how many
+voters answered -- and what to do: bring the missing servers back, then
+publish again, or force it with `--risk-quorum`, which says what is
+lost. Once it runs the version, marked good, the next hop is pushed -- and
+the command ends, so that the next server may be published to -- only once
+the machine says it is back in its cluster with the quorum whole, asked
+for a quarter of an hour at most, then said with how it stood last.
+
 **The connection.** atomos's own TLS, both ends showing a certificate:
 TLS 1.3, the hybrid ML-KEM key agreement and the suites of the policy's
 server profile. For each connection, `atomos publish` makes a key and has
@@ -3763,6 +3780,7 @@ before anything is asked: update them by their installer stick.
 | `--cache <dir>` | Where results are kept between builds, for a build made here. Defaults to the user cache |
 | `--keys <dir>` | The keys directory the db certificate is in, and where the versions published are kept, where it is not the machine's |
 | `--planned` | Hold each hop's manifest back as `manifest.planned` in the versions kept of the machine, and push nothing, until [`atomos approve`](#atomos-approve-statement) approves it; a publication that wants four eyes or the recovery key is held back without it |
+| `--risk-quorum` | Restart a server of a site's cluster into each hop even where the other voters of the cluster's etcd do not keep the quorum without it. What is lost: while it starts, the cluster may lose its quorum -- no object of Kubernetes changes, no workload is placed, no lease or leader election holds -- and a second server away at once loses it for certain, until enough are back |
 
 **The velocity brake counts each hop first** ([decision
 0097](decisions/0097-the-velocity-brake.md)). The manifest declares what

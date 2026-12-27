@@ -26,6 +26,11 @@
 //! the names udev links them by, which this program tells it
 //! ([`machine::Machine::linked`], [`program`]).
 //!
+//! On a server of a site's cluster the restart into a version written is
+//! admitted only while the other voters of the cluster's etcd keep the
+//! quorum without it, and a member started again gives the cluster's turn
+//! back once the quorum is whole ([`quorum`], roadmap M5.244).
+//!
 //! [`judged`]: judged::judged
 //! [`written`]: written::written
 
@@ -40,6 +45,7 @@ pub mod machine;
 pub mod manifest;
 pub mod program;
 pub mod push;
+pub mod quorum;
 pub mod receive;
 pub mod release;
 pub mod report;
