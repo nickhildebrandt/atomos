@@ -25,7 +25,9 @@ atomos-programs = { workspace = true }
 # unit module typed as its typed form types it (`written::Line`), with the
 # one rendering of a line a claim compares -- a leaf (roadmap M3.340).
 atomos-unit-file = { workspace = true }
-# The typed error of a path a profile cannot say (decision 0007).
+# The typed error of a path a profile cannot say, and why a name is no
+# variable a unit's processes are started with (`Unsettable`), as every
+# library crate types its errors (decision 0007).
 thiserror = { workspace = true }
 
 [dev-dependencies]

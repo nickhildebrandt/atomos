@@ -208,8 +208,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
-    ProgramManifest, Recovery, Restart, Root, Screen, Session, Slice, User,
+    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
+    PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
+    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
+    Session, Slice, User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1838,9 +1840,7 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
     // Started again after the shell's waits whenever it ends by itself,
     // and stopped with the session.
     program.restart = Restart::Recovering(SHELL_RECOVERY);
-    program.environment = [("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned())]
-        .into_iter()
-        .collect();
+    program.environment = [(WAYLAND_DISPLAY, SOCKET.to_owned())].into_iter().collect();
     program.limits.unswapped = true;
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
@@ -1889,12 +1889,12 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
     program.environment = [
-        ("WAYLAND_DISPLAY", SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+        (WAYLAND_DISPLAY, SOCKET),
+        (SESSION_TYPE, "wayland"),
+        (SCHEMA_DIRECTORY, SCHEMAS),
     ]
     .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .map(|(variable, value)| (variable, value.to_owned()))
     .collect();
     // How it draws, as the machine draws: the file as it stands at each of
     // its starts -- one alone after it ended by itself among them -- which
@@ -2023,19 +2023,19 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     program.environment = [
         // A person's session on the seat, which logind starts the person's
         // own service manager beside.
-        ("XDG_SESSION_CLASS", "user"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "user"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
         // glibc's own first threshold for serving an allocation by mmap(2),
         // held: named, glibc no longer raises it to the size of each such
         // block freed, so that a window's pixels -- 2.5 MiB for a window of
         // 1082x602 -- are mapped and given back whole when the window goes,
         // never kept in the heap for a window that never comes back
         // (desktop-quality ST-5).
-        ("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072"),
+        (GLIBC_TUNABLES, "glibc.malloc.mmap_threshold=131072"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, found again before each of its starts -- its own
     // restarts among them: a start job of this unit, the one its
@@ -2130,12 +2130,12 @@ fn greeter_session() -> Service {
     program.environment = [
         // A session of the login screen's on the seat: logind's greeter
         // class, which no person's account is.
-        ("XDG_SESSION_CLASS", "greeter"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "greeter"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, as the person's session's compositor finds it.
     program.environment_file = Some(DRAWING_FILE.to_owned());
@@ -2186,13 +2186,13 @@ fn login_screen(uid: Option<u32>) -> Service {
     // run; its compositor's socket named by its path.
     let runtime = format!("/run/{GREETER}");
     program.environment = [
-        ("WAYLAND_DISPLAY", GREETER_SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_RUNTIME_DIR", runtime.as_str()),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+        (WAYLAND_DISPLAY, GREETER_SOCKET),
+        (SESSION_TYPE, "wayland"),
+        (RUNTIME_DIRECTORY, runtime.as_str()),
+        (SCHEMA_DIRECTORY, SCHEMAS),
     ]
     .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .map(|(variable, value)| (variable, value.to_owned()))
     .collect();
     program.environment_file = Some(DRAWING_FILE.to_owned());
     if let Some(uid) = uid {
@@ -2269,9 +2269,8 @@ fn drawing_unit() -> Service {
     // The renderer it makes to ask Mesa: on a render node Mesa has no
     // driver for, its software rasteriser answers, which here, as in the
     // session's units, must not compile code.
-    program.environment = [("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned())]
-        .into_iter()
-        .collect();
+    let (name, value) = SOFTWARE_RASTERISER;
+    program.environment = [(name, value.to_owned())].into_iter().collect();
     let mut service = Service::declared(program);
     // Started once by each start of the session, however often that comes:
     // the session's own start limit is the one that ends a crash loop, its
@@ -2319,12 +2318,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
         .directories
         .runtime
         .push(SESSION_MANAGER_RUNTIME.to_owned());
-    program.environment = [(
-        "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-        format!("unix:path={SESSION_MANAGER_BUS}"),
-    )]
-    .into_iter()
-    .collect();
+    program.environment = [(SESSION_BUS, format!("unix:path={SESSION_MANAGER_BUS}"))]
+        .into_iter()
+        .collect();
     if let Some(uid) = uid {
         program.slice = Slice::Account(uid);
         program.person_bus = Some(PersonBus {
