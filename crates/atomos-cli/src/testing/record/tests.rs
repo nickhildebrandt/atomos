@@ -1381,6 +1381,64 @@ mod recording {
         assert_eq!(said(asked.ended(Ok(()))), Ok(()));
     }
 
+    /// Verifies: REQ-TEST-853. Technique: metamorphic. Oracle: relation
+    /// -- the record of two machines' tests taken in at once, each
+    /// round of each beside the other's, is the record of the same
+    /// rounds taken in one machine after the other.
+    #[test]
+    fn machines_tested_at_once_leave_the_record_of_machines_tested_one_after_the_other() {
+        let run = kept_run();
+        let rounds = |machine: &str| {
+            let first = subject(run.path()).first(&answered());
+            (0..4)
+                .map(|_| {
+                    first
+                        .iter()
+                        .cloned()
+                        .map(|mut entry| {
+                            machine.clone_into(&mut entry.machine);
+                            entry
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        };
+        let machines = ["router", "desk"];
+        let alone = Recording::new(&[], SystemTime::now()).expect("begun");
+        for machine in machines {
+            for round in rounds(machine) {
+                alone.add(round).expect("nothing to write");
+            }
+        }
+        let together = Recording::new(&[], SystemTime::now()).expect("begun");
+        std::thread::scope(|scope| {
+            for machine in machines {
+                let together = &together;
+                let rounds = rounds(machine);
+                scope.spawn(move || {
+                    for round in rounds {
+                        together.add(round).expect("nothing to write");
+                    }
+                });
+            }
+        });
+        let (alone, together) = (alone.record(), together.record());
+        assert_eq!(together.entries, alone.entries);
+        let machines: Vec<&str> = together
+            .entries
+            .iter()
+            .map(|entry| entry.machine.as_str())
+            .collect();
+        let changes = machines
+            .windows(2)
+            .filter(|pair| pair[0] != pair[1])
+            .count();
+        assert_eq!(
+            (machines.first(), machines.last(), changes),
+            (Some(&"desk"), Some(&"router"), 1)
+        );
+    }
+
     #[test]
     fn two_reports_of_one_file_are_refused_before_either_is_written() {
         let run = kept_run();

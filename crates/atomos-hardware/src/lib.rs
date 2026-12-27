@@ -53,7 +53,10 @@
 //! - [`redundancy`]: how many of its disks a pool survives by the standard,
 //!   for its members' medium and count, and the layout that keeps a number
 //!   -- the one table `validate`, the installation's plan and the pools'
-//!   creation read.
+//!   creation read;
+//! - [`free`]: the memory a machine has free now, its control group's room
+//!   among it, which `atomos test` sizes how many machines it boots at once
+//!   by.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -77,6 +80,7 @@ pub mod disk;
 pub mod edac;
 pub mod fact;
 pub mod fitness;
+pub mod free;
 pub mod gpu_metrics;
 pub mod hwmon;
 pub mod hypervisor;
