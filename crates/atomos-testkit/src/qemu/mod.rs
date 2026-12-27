@@ -871,8 +871,9 @@ impl Machine {
 
     /// Wait until the machine stops at `prompt` -- what it said ends with
     /// it, on a line it leaves open because it waits for an answer, which no
-    /// wait for whole lines ever sees -- or has said any one of `or_any`;
-    /// and return all it said.
+    /// wait for whole lines ever sees, the blanks a screen's line is padded
+    /// with after it left out (a boot loader's menu, drawn and waiting) --
+    /// or has said any one of `or_any`; and return all it said.
     ///
     /// # Panics
     ///
@@ -888,7 +889,7 @@ impl Machine {
             let ended = crate::listening::ended(self.pid());
             let said = self.said();
             crate::evidence::heard(&self.serial);
-            let asked = plain(&said).ends_with(prompt);
+            let asked = plain(&said).trim_end().ends_with(prompt.trim_end());
             if asked
                 || or_any
                     .iter()
