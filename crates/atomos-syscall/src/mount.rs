@@ -223,7 +223,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let place = directory.path().to_path_buf();
         let status = forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::mount("tmpfs", &place, "tmpfs", MountFlags::empty(), "")
                     == Err(Errno::PERM)
                 && super::mount_bind(&place, &place) == Err(Errno::PERM)
@@ -292,7 +292,7 @@ mod tests {
         });
         assert_eq!(status, 0);
         let status = forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::mount_remount_bind(&target, MountFlags::RDONLY) == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
