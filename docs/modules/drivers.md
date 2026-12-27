@@ -42,7 +42,6 @@ The categories, and what each one installs:
 | --- | --- |
 | `amd_graphics` | `firmware-amd-graphics`, and the graphics stack below. `amdgpu` and `radeon` are in the kernel; Mesa's `radeonsi` and RADV are in the stack |
 | `intel_graphics` | `firmware-intel-graphics`, `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
-| `nvidia_graphics` | `firmware-nvidia-graphics` — the signed firmware nouveau needs from Turing onwards — and the graphics stack. **nouveau only**: NVIDIA's own driver is neither built nor offered ([Q-072](../QUESTIONS.md)) |
 | `audio` | `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound`. The sound server -- PipeWire, the one sound stack -- is the [`media`](media.md) module's, which a sound card brings as a desktop session does ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)) |
 | `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
 | `bluetooth` | `bluez`, and the controllers' firmware: `firmware-iwlwifi` (Intel's `ibt-*`), `firmware-realtek` (`rtl_bt/`), `firmware-atheros` (Qualcomm's `qca/`), `firmware-mediatek` (the MT7921, MT7922 and MT7925), `bluez-firmware` (Broadcom's BCM4343x and BCM4345x) and `firmware-ti-connectivity` (TI's `TIInit_*`). Not `firmware-misc-nonfree`: of Bluetooth it holds two Broadcom dongles' patches of 2009, in a package of every other kind of device |
@@ -420,7 +419,7 @@ records what it is asked:
 | `a_configuration_that_names_no_hardware_gets_none_of_this` | L1 | No Mesa, no PipeWire, no wireless firmware, no X server, and nothing written |
 | `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | AMD's firmware and the shared stack, and not another vendor's firmware |
 | `a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing_else` | L1 | Each graphics category's whole list, exactly: its vendor's part, the EGL, Vulkan and VA-API stack and the two console tools -- so nothing an X client alone uses |
-| `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
+| `no_graphics_category_brings_a_display_server` | L1 | Both graphics categories together name no X server package, and the video path is whole |
 | `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
 | `a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears` | L1 | REQ-IMAGE-341 by its decision table: under the header every file atomos writes has, the rule's lines exactly -- `alsactl init <n>` for a card's control device, `alsactl init` for every card where the device is an AMD ACP digital microphone's -- and no rule on a machine without `audio` |
 | `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
@@ -444,7 +443,7 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `alsa-ucm-conf`, `wpasupplicant`, `bluez` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `alsa-ucm-conf`, `wpasupplicant`, `bluez` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
 | `hardware:bluetooth/codec-sbc`, `-aptx`, `-ldac`, `-lc3`, `-opus` | L2 | Where `audio` is named too: PipeWire's Bluetooth plugin has each codec's module, `/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5/libspa-codec-bluez5-<codec>.so`, a file (ME-14, DQ-21). Broken by the daemon's moving it aside |
 | `hardware:bluetooth/no-aac` | L2 | And none of AAC, whose encoder Debian does not build: the directory's listing, asked of `ls`, never of a shell. Left unbroken: a claim that something is not so |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
@@ -497,9 +496,19 @@ A2DP and HFP endpoints.
 
 - **A graphics category is not a desktop.** It makes the card usable; it brings
   no display server, no compositor and no session.
-- **`nvidia_graphics` is nouveau.** NVIDIA's own driver is built on the machine
-  with DKMS, and the signing key and per-machine firmware enrolment it would
-  need under signed-only module loading were judged not worth it.
+- **No NVIDIA graphics in atomos 1.0**
+  ([decision 0407](../decisions/0407-no-nvidia-graphics-in-atomos-1-0.md)).
+  `nvidia_graphics` is no category, and a file that names it is refused at
+  the word, saying why. The kernel refuses nouveau and nova, so an NVIDIA card
+  stays without a driver and sleeps -- unless the firmware started on it,
+  when it keeps the console. On a laptop with Intel or AMD graphics beside
+  it, name that vendor's category: the session draws there, and a monitor
+  port wired to the NVIDIA card stays dark. A machine whose graphics cards
+  are all NVIDIA's runs no desktop and no graphical kiosk: `atomos install`
+  refuses it before anything is written, in one sentence naming each card by
+  its model where udev's hardware database knows it. A machine with no
+  graphics card in PCI at all draws in software on the firmware's
+  framebuffer.
 - **A radio needs its site's country.** It is taken from the site's zone
   where tzdata's `zone1970.tab` names one country for it; a zone several
   countries keep -- `Europe/Berlin` is Germany's, Denmark's, Norway's,
@@ -535,11 +544,11 @@ locale: de_DE.UTF-8
 hardware: [intel_graphics, audio, wifi]
 ```
 
-A machine with an NVIDIA card:
+A laptop with AMD graphics beside an NVIDIA card, which sleeps:
 
 ```yaml
 # workstation.atomos.yaml
-hardware: [nvidia_graphics, audio]
+hardware: [amd_graphics, audio]
 ```
 
 And a kiosk whose clock is kept for Zurich while it stands in Liechtenstein —
